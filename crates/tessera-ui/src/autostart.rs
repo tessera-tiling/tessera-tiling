@@ -22,19 +22,6 @@ pub fn format_autostart_run_command(executable: &str) -> String {
     format!("\"{executable}\" {AUTOSTART_ARG}")
 }
 
-#[cfg(test)]
-mod tests {
-    use super::format_autostart_run_command;
-
-    #[test]
-    fn formats_login_autostart_run_command() {
-        assert_eq!(
-            format_autostart_run_command(r"C:\Program Files\Tessera\tessera.exe"),
-            r#""C:\Program Files\Tessera\tessera.exe" --autostart"#
-        );
-    }
-}
-
 /// File name of the controller program the login-autostart entry launches.
 pub const CONTROLLER_PROGRAM: &str = "tessera";
 
@@ -209,5 +196,18 @@ impl AutostartProvider for UnsupportedAutostartProvider {
 
     fn try_disable(&self) -> Result<AutostartState, AutostartError> {
         Err(AutostartError::Unsupported(self.platform))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_autostart_run_command;
+
+    #[test]
+    fn formats_login_autostart_run_command() {
+        assert_eq!(
+            format_autostart_run_command(r"C:\Program Files\Tessera\tessera.exe"),
+            r#""C:\Program Files\Tessera\tessera.exe" --autostart"#
+        );
     }
 }

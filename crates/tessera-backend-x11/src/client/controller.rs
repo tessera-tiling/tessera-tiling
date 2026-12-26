@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use tessera_backend::operation::{Clock, OperationId};
-use tessera_backend::{BackendError, GeometryOutcome, GeometryStatus, WindowId};
+use tessera_backend::{BackendError, GeometryOutcome, WindowId};
 use tessera_core::geometry::Rect;
 use x11rb::protocol::xproto::{ConfigureWindowAux, Window};
 use x11rb::rust_connection::RustConnection;
@@ -58,10 +58,6 @@ impl WindowLifecycle {
             debounce,
             windows: HashMap::new(),
         }
-    }
-
-    pub fn debounce(&self) -> Duration {
-        self.debounce
     }
 
     pub fn state(&self, window: WindowId) -> Option<LifecycleState> {

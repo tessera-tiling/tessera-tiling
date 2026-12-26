@@ -2,6 +2,13 @@
 //! Drawing the HUD card: realizing its tree, painting its picture and miniature, and laying out and masking its text.
 
 use super::*;
+use objc2::AnyThread;
+use objc2_app_kit::{
+    NSAttributedStringNSStringDrawing, NSImageScaling, NSMutableParagraphStyle,
+    NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
+};
+use objc2_foundation::NSMutableAttributedString;
+use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -38,7 +45,15 @@ pub(super) fn paint(
                 text.weight.css().into(),
             )));
             label.setTextColor(Some(&thumbnail::color(text.color)));
+            if line.id == parts.title.id {
+                show_sign(label, parts.sign(), &drawn.hud, mtm);
+            }
         }
+    }
+    if let Some(view) = parts.mark.and_then(|node| factory.view_of(&node.id))
+        && view.constraints().is_empty()
+    {
+        fix_size(&view, drawn.hud.mark);
     }
     let Some(node) = parts.thumbnail else {
         return;
@@ -46,20 +61,98 @@ pub(super) fn paint(
     let (Some(miniature), Some(view)) = (&node.miniature, factory.view_of(&node.id)) else {
         return;
     };
-    if let Some(holder) = view.downcast_ref::<NSStackView>() {
-        // The title names the layout: the picture is decoration, and so is its holder.
-        view.setAccessibilityElement(false);
-        let picture = holder
+    if let Some(holder) = view.downcast_ref::<NSStackView>()
+        && let Some(picture) = holder
             .arrangedSubviews()
             .iter()
             .find_map(|view| view.downcast::<NSImageView>().ok())
-            .unwrap_or_else(|| {
-                let picture = picture(mtm);
-                holder.addArrangedSubview(&picture);
-                picture
-            });
+    {
+        // The title names the layout: the picture is decoration, and so is its holder.
+        view.setAccessibilityElement(false);
+        // The factory made the picture alone; the mark over it stays for the next notice.
+        if holder.subviews().len() == 1 {
+            let mark = self::picture(mtm);
+            mark.setImage(crate::peers::tessera_icon(mtm).as_deref());
+            let out = -f64::from(drawn.hud.thumbnail_mark_offset);
+            pin_over(
+                &mark,
+                holder,
+                &picture,
+                (out, out),
+                drawn.hud.thumbnail_mark,
+            );
+        }
         picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
+}
+
+fn fix_size(view: &NSView, side: u32) {
+    view.setTranslatesAutoresizingMaskIntoConstraints(false);
+    for anchor in [view.widthAnchor(), view.heightAnchor()] {
+        anchor
+            .constraintEqualToConstant(f64::from(side))
+            .setActive(true);
+    }
+}
+
+/// Puts the square `image` into `parent`, `(x, y)` from the top left corner of `of`.
+fn pin_over(image: &NSImageView, parent: &NSView, of: &NSView, (x, y): (f64, f64), side: u32) {
+    image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+    parent.addSubview(image);
+    fix_size(image, side);
+    image
+        .leftAnchor()
+        .constraintEqualToAnchor_constant(&of.leftAnchor(), x)
+        .setActive(true);
+    image
+        .topAnchor()
+        .constraintEqualToAnchor_constant(&of.topAnchor(), y)
+        .setActive(true);
+}
+
+/// Draws the sign of `level` before the first word of the title: a shape for each level, so the
+/// colour is not the only cue. The text itself stays as it is; only its first line moves aside.
+fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: MainThreadMarker) {
+    for old in title.subviews().iter() {
+        if old.downcast_ref::<NSImageView>().is_some() {
+            old.removeFromSuperview();
+        }
+    }
+    let Some(level) = level else { return };
+    let (card, side) = (*card, f64::from(card.sign));
+    let sign = picture(mtm);
+    sign.setImage(Some(&thumbnail::drawn((side, side), false, move |rect| {
+        paint_level_sign(
+            &mut crate::hud::AppKitVectorPainter::new(),
+            &card,
+            level,
+            RectF {
+                x: rect.origin.x,
+                y: rect.origin.y,
+                width: rect.size.width,
+                height: rect.size.height,
+            },
+            &|spec| spec.resolve(true),
+        );
+    })));
+    sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
+    let line = title.font().map_or(side, |font| {
+        font.ascender() - font.descender() + font.leading()
+    });
+    pin_over(&sign, title, title, (0.0, card.sign_top(line)), card.sign);
+
+    let shown = NSMutableAttributedString::initWithAttributedString(
+        NSMutableAttributedString::alloc(),
+        &title.attributedStringValue(),
+    );
+    let aside = NSMutableParagraphStyle::new();
+    aside.setFirstLineHeadIndent(f64::from(card.sign + card.sign_gap));
+    let whole = NSRange::new(0, shown.length());
+    // SAFETY: the attribute takes an `NSParagraphStyle`; the range is the whole string.
+    unsafe {
+        shown.addAttribute_value_range(NSParagraphStyleAttributeName, &aside, whole);
+    }
+    title.setAttributedStringValue(&shown);
 }
 
 /// The decorative picture the thumbnail of the card is drawn on; it keeps its size under
@@ -96,6 +189,61 @@ pub(super) fn wrap_text_at(view: &NSView, width: f64) {
     }
 }
 
+const SIGNED_TITLE: &str = "tessera-signed-title";
+
+/// Sizes the title beside a sign: AppKit leaves the first-line indent out of a label's own
+/// size, so the label would be too narrow and lose the last words.
+pub(super) fn size_signed_title(view: &NSView, indent: f64, room: f64) {
+    for child in view.subviews().iter() {
+        let Some(label) = child.downcast_ref::<NSTextField>() else {
+            size_signed_title(&child, indent, room);
+            continue;
+        };
+        // A reused label drops the size of the notice before.
+        for old in label.constraints().iter() {
+            if old
+                .identifier()
+                .is_some_and(|id| id.to_string() == SIGNED_TITLE)
+            {
+                old.setActive(false);
+            }
+        }
+        let signed = label
+            .subviews()
+            .iter()
+            .any(|sign| sign.downcast_ref::<NSImageView>().is_some());
+        let Some(cell) = label.cell().filter(|_| signed) else {
+            continue;
+        };
+        // Alignment rects: the label's frame keeps 2 points on each side of them.
+        let mut width = (label.attributedStringValue().size().width + indent).ceil();
+        if room > 0.0 {
+            width = width.min(room);
+        }
+        let bounds = NSRect::new(NSPoint::ZERO, NSSize::new(width + 4.0, f64::MAX));
+        let height = cell.cellSizeForBounds(bounds).height;
+        for constraint in [
+            label.widthAnchor().constraintEqualToConstant(width),
+            label.heightAnchor().constraintEqualToConstant(height),
+        ] {
+            constraint.setIdentifier(Some(&NSString::from_str(SIGNED_TITLE)));
+            constraint.setActive(true);
+        }
+    }
+}
+
+/// Draws the buttons under `view` as the action of a toast: the system bezel loses its label in
+/// the material of the card.
+pub(super) fn draw_buttons(view: &NSView, drawn: &DrawnValues) {
+    for child in view.subviews().iter() {
+        if let Some(button) = child.downcast_ref::<objc2_app_kit::NSButton>() {
+            crate::preferences::toast::draw_action(button, drawn);
+        } else {
+            draw_buttons(&child, drawn);
+        }
+    }
+}
+
 /// The design draws the title and its detail as one block centered in the card's room.
 /// The stack that arranges them packs them at its top, so they move into its center
 /// gravity, where the stack stands the block the way the design draws it.
@@ -103,7 +251,9 @@ pub(super) fn center_text_block(view: &NSView) {
     if let Some(stack) = view.downcast_ref::<NSStackView>() {
         let mut fields: Vec<Retained<NSView>> = Vec::new();
         for child in stack.arrangedSubviews().iter() {
-            if child.downcast_ref::<NSTextField>().is_some() {
+            if child.downcast_ref::<NSTextField>().is_some()
+                || child.downcast_ref::<objc2_app_kit::NSButton>().is_some()
+            {
                 fields.push(child.clone());
             }
         }
@@ -132,6 +282,9 @@ pub(super) fn text_block(view: &NSView) -> (f64, f64) {
                 // The stack lays a line out by its alignment rect, not its frame.
                 let own = label.alignmentRectForFrame(label.bounds());
                 found.push(label.convertRect_toView(own, Some(root)));
+            }
+            if child.downcast_ref::<objc2_app_kit::NSButton>().is_some() {
+                found.push(child.convertRect_toView(child.bounds(), Some(root)));
             }
             lines(root, &child, found);
         }

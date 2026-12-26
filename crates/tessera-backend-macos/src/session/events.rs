@@ -27,8 +27,14 @@ pub(crate) struct EventState {
     pub(super) arrived: HashMap<WindowId, Rect>,
     /// The pointer drag being followed, from the mouse-down to the end of the drag.
     pub(super) drag: DragTracker,
+    /// The monitor sends exactly one synchronous down per numbered request,
+    /// including presses with no readable point (which have no answer).
+    pub(super) press_number: u64,
     /// What the pointer rests on, for `PointerEntered`.
     pub(super) hover: super::hover::HoverTracker<ScreenWindow>,
+    /// The window under the resting pointer that the inventory beside it did not list: a newer
+    /// inventory decides.
+    pub(super) hover_unlisted: Option<(ScreenWindow, Option<Arc<Vec<AxWindowSnapshot>>>)>,
     /// The login session is in the background (fast user switch): no Accessibility access.
     pub(super) inactive: bool,
 }
@@ -47,16 +53,14 @@ impl EventState {
 
     /// Turns one platform notification into queued events; the queue bounds the backlog.
     pub(super) fn apply(&mut self, notification: AxNotification, now: Instant) {
-        if !matches!(
-            notification,
-            AxNotification::LeftButtonDown(_) | AxNotification::LeftButtonUp
-        ) {
+        if !notification.is_button() {
             self.invalidate_inventory();
         }
         if matches!(
             notification,
             AxNotification::WindowCreated(_)
                 | AxNotification::WindowDestroyed(_)
+                | AxNotification::ApplicationsChanged
                 | AxNotification::SpaceChanged
                 | AxNotification::Awake
                 | AxNotification::SessionActive(_)
@@ -104,6 +108,8 @@ impl EventState {
             AxNotification::WindowMetadataChanged(id) => {
                 self.queue.push(BackendEvent::WindowMetadataChanged(id));
             }
+            // The inventory read the sink asks for reports the windows; there is no event of its own.
+            AxNotification::ApplicationsChanged => {}
             // Spaces have no public API: one virtual workspace, so a Space switch is
             // reported as a change of it, which re-reads and re-tiles what is visible.
             AxNotification::SpaceChanged => {
@@ -123,7 +129,15 @@ impl EventState {
                     self.queue.push(BackendEvent::OutputsChanged);
                 }
             }
-            AxNotification::LeftButtonDown(point) => self.drag.press(point, &self.last),
+            AxNotification::LeftButtonDown(point) => {
+                self.press_number = self.press_number.wrapping_add(1);
+                self.drag.press(point, &self.last);
+            }
+            AxNotification::PressTarget(press, window) => {
+                if press == self.press_number {
+                    self.drag.confirm_click_target(window, now);
+                }
+            }
             AxNotification::LeftButtonUp => self.drag.release(),
         }
     }
@@ -190,34 +204,64 @@ impl<C: AxClient> MacOsAxSession<C> {
     /// (`BackendEvent::PointerEntered` is debounced). The window server's front-to-back list
     /// decides which window is on top, so a window covered by another is never reported;
     /// a window of another app, or an unmanaged one, reports nothing. Silent while a button
-    /// is down (a drag) or when the client cannot list the screen.
+    /// is down (a drag) or when the client cannot list the screen. The managed window is
+    /// looked up in the newest inventory; this runs on the ticking thread and never reads one.
     pub(super) fn track_hover(&self, state: &mut EventState) {
         let Some(point) = self.client.pointer_location() else {
             return;
         };
         let now = self.clock.now();
-        if !state
+        if state
             .hover
             .rested(point, now, || self.client.left_button_down())
         {
-            return;
+            let Some(order) = self.client.screen_windows() else {
+                return;
+            };
+            let at = Point::new(point.0, point.1);
+            let top = order.into_iter().find(|w| w.frame.contains_point(at));
+            if state.hover.top_changed(top) {
+                state.hover_unlisted = None;
+                match top {
+                    Some(top) => self.enter_hovered(state, top, true),
+                    None => {
+                        state.hover.entered(None);
+                    }
+                }
+                return;
+            }
         }
-        let Some(order) = self.client.screen_windows() else {
-            return;
+        let newer = |seen: &Option<Arc<_>>| {
+            seen.as_ref().map(Arc::as_ptr) != state.last_windows.as_ref().map(Arc::as_ptr)
         };
-        let at = Point::new(point.0, point.1);
-        let top = order.into_iter().find(|w| w.frame.contains_point(at));
-        if !state.hover.top_changed(top) {
-            return;
+        if state.hover.still_rests(point)
+            && let Some((top, seen)) = &state.hover_unlisted
+            && newer(seen)
+        {
+            let top = *top;
+            state.hover_unlisted = None;
+            self.enter_hovered(state, top, false);
         }
-        // Needs one AX inventory, only when the window under the pointer changed.
-        let entered = top.and_then(|top| {
-            let windows = self.client.windows().ok()?;
+    }
+
+    /// Reports the managed window at `top` as entered. When the newest inventory does not list
+    /// it and `may_read`, asks the worker for a newer one and decides then: the window may have
+    /// opened or changed its frame since.
+    fn enter_hovered(&self, state: &mut EventState, top: ScreenWindow, may_read: bool) {
+        let entered = state.last_windows.as_ref().and_then(|windows| {
             windows
                 .iter()
                 .find(|w| w.pid == Some(top.pid) && same_frame(w.frame, top.frame))
                 .map(|w| w.window_id)
         });
+        if entered.is_none()
+            && may_read
+            && let Some(inventory) = &self.inventory
+        {
+            state.hover_unlisted = Some((top, state.last_windows.clone()));
+            inventory.0.request_if_idle();
+            return;
+        }
         if let Some(window) = state.hover.entered(entered) {
             state.queue.push(BackendEvent::PointerEntered(window));
         }
@@ -236,6 +280,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             return;
         };
         let event = match step {
+            DragStep::Clicked(window) => BackendEvent::WindowClicked(window),
             DragStep::Moving { window, frame } => BackendEvent::WindowDragged { window, frame },
             DragStep::Resizing { window, frame } => {
                 BackendEvent::WindowResizedByMouse { window, frame }

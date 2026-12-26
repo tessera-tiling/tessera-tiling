@@ -18,7 +18,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{
     NSApplicationDidResignActiveNotification, NSBackingStoreType, NSColor, NSLayoutConstraint,
     NSPanel, NSStackView, NSView, NSWindow, NSWindowDidResignKeyNotification, NSWindowOrderingMode,
-    NSWindowStyleMask,
+    NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillMiniaturizeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
@@ -32,6 +32,7 @@ use crate::preferences::widgets::{
 };
 use tessera_core::geometry::Rect as ScreenRect;
 use tessera_ui::UnsupportedOpener;
+use tessera_ui::preferences::navigation::result_to_open;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
@@ -213,8 +214,7 @@ impl Results {
         drawn: &DrawnValues,
         localizer: &Localizer,
     ) {
-        let tree = Tree::new(TreeNode::new(popup.clone(), NodeKind::Group).with_children(nodes))
-            .expect("the live nodes hang under the popup");
+        let tree = Tree::of(TreeNode::new(popup.clone(), NodeKind::Group).with_children(nodes));
         live.realize(&tree, drawn, localizer, Placement::Containers)
             .expect("the containers of AppKit need no frame");
     }
@@ -323,14 +323,14 @@ impl Results {
         self.forget();
     }
 
-    /// What opening the first hit does; `None` when the list has none or is not on screen.
+    /// What Return opens, as the core says; `None` when the list has no hit or is not on screen.
     /// Returned, not run, so the caller runs it with nothing of its own borrowed. The hits
     /// stay after [`Results::hide`]: opening one hides the list while its action runs.
     pub fn first_run(&self) -> Option<Rc<dyn Fn()>> {
         if !self.panel.isVisible() {
             return None;
         }
-        self.runs.borrow().first().cloned()
+        result_to_open(&self.runs.borrow(), None).cloned()
     }
 
     /// Gives the keyboard to the first hit; `false` when the list has none, is not on screen
@@ -350,6 +350,10 @@ impl Results {
     /// Whether the list has the keyboard.
     pub fn has_keys(&self) -> bool {
         self.panel.isKeyWindow()
+    }
+
+    pub(crate) fn visible(&self) -> bool {
+        self.panel.isVisible()
     }
 }
 
@@ -376,9 +380,9 @@ fn take_away(panel: &NSPanel) {
     panel.orderOut(None);
 }
 
-/// Takes the list away when the window or the app stops being the one with the keys: the
-/// window loses them to another window or app, or closes. A turn later, so the hand-over
-/// to the list itself (the down arrow) is not taken for a loss.
+/// Takes the list away when the window or the app stops being the one with the keys. A turn
+/// later, so the hand-over to the list itself (the down arrow) is not taken for a loss. Before
+/// the window closes or goes to the Dock it goes at once: AppKit would give the list the keys.
 fn watch(
     panel: &Retained<ResultsWindow>,
     window: &NSWindow,
@@ -417,6 +421,26 @@ fn watch(
         // and runs on the thread that posts (the main one, for window and app events).
         observers.push(unsafe {
             center.addObserverForName_object_queue_usingBlock(Some(name), object, None, &block)
+        });
+    }
+    // SAFETY: these are AppKit constants.
+    let leaving = unsafe {
+        [
+            NSWindowWillCloseNotification,
+            NSWindowWillMiniaturizeNotification,
+        ]
+    };
+    for name in leaving {
+        let panel = panel.clone();
+        let block = RcBlock::new(move |_notification: NonNull<NSNotification>| take_away(&panel));
+        // SAFETY: as above.
+        observers.push(unsafe {
+            center.addObserverForName_object_queue_usingBlock(
+                Some(name),
+                Some(window as &AnyObject),
+                None,
+                &block,
+            )
         });
     }
     observers

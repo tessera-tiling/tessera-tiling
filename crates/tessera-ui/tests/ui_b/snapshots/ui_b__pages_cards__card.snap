@@ -1,0 +1,9 @@
+---
+source: crates/tessera-ui/tests/ui_b/pages_cards.rs
+expression: golden
+---
+preferences/window/content/card:session Card Group ui-areas-card-label
+  preferences/window/content/card:session/title Info Label ui-areas-group
+  preferences/window/content/card:session/line:0 Note Label ui-areas-count
+  preferences/window/content/card:session/line:1 Note Label ui-areas-card-floating
+  preferences/window/content/card:session/here Info Label ui-areas-here

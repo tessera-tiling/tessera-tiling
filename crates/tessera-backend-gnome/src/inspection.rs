@@ -135,7 +135,7 @@ fn describe_environment(read: &InspectionRead) -> EnvironmentDebugInfo {
             .iter()
             .filter_map(|output| {
                 Some(MonitorDebugInfo {
-                    name: output.name.clone(),
+                    name: output.connector.clone()?,
                     primary: output.primary,
                     frame: output.frame?,
                 })

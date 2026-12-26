@@ -57,6 +57,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         run.look = node.look;
         run.layout.text = node.layout.text;
         run.layout.weight = node.layout.weight;
+        run.layout.lines = node.layout.lines;
         // The library measures the words it is given: the title's own text, not an empty node.
         run.text.clone_from(&node.text);
         (self.measure)(&run, width.max(1))

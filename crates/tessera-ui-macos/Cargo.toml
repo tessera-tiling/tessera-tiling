@@ -31,7 +31,6 @@ name = "rule_editor_save"
 path = "tests/rules/rule_editor_save.rs"
 
 [dependencies]
-tessera-settings = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
@@ -40,13 +39,6 @@ thiserror = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tessera-ui-tables = { workspace = true }
-objc2-application-services = { workspace = true, features = [
-  "std",
-  "libc",
-  "HIServices",
-  "AXError",
-  "AXUIElement",
-] }
 block2.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
@@ -61,9 +53,6 @@ objc2-app-kit = { workspace = true, features = [
   "NSAppearance",
   "NSBezierPath",
   "NSBox",
-  "NSCollectionView",
-  "NSCollectionViewLayout",
-  "NSCollectionViewCompositionalLayout",
   "NSButton",
   "NSButtonCell",
   "NSCell",
@@ -130,6 +119,7 @@ objc2-app-kit = { workspace = true, features = [
   "NSStatusItem",
   "NSText",
   "NSTextContainer",
+  "NSTextStorage",
   "NSTextField",
   "NSTextFieldCell",
   "NSTextView",
@@ -196,10 +186,12 @@ objc2-foundation = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+tessera-settings.workspace = true
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
+tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 tessera-backend-test-support.workspace = true
-insta = { workspace = true }
+# The live Undo scenario over the session (`tests/undo/undo_live.rs`).
 
 [[test]]
 name = "provider_core_values"

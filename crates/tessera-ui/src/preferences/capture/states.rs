@@ -4,7 +4,36 @@
 use super::*;
 
 pub const STATES: &[State] = &[
+    with(
+        broken_configuration,
+        on(
+            "broken-configuration",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        missing_integration,
+        on(
+            "areas-sem-integracao",
+            SectionId::Session,
+            Mode::Accept,
+            &[],
+        ),
+    ),
+    first("boas-vindas", first_start),
+    first("boas-vindas-sem-integracao", first_start_missing),
     // Application (S3e, S5)
+    with(
+        |model| model.general.updates.answer = crate::preferences::VersionAnswer::Failed,
+        on(
+            "aplicativo-lista-de-versoes-nao-lida",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
     on(
         "aplicativo-salvo",
         SectionId::Application,
@@ -337,7 +366,26 @@ pub const STATES: &[State] = &[
             0,
         )],
     ),
+    with(
+        own_shortcuts,
+        sheet(
+            "ui-restore-page",
+            on(
+                "atalhos-restaurar-pagina-confirmar",
+                SectionId::Shortcuts,
+                Mode::Reject,
+                &[Step::Wait(700), press("ui-restore-page"), Step::Wait(1000)],
+            ),
+        ),
+    ),
     // About (S3f, S4)
+    with(
+        |model| {
+            model.general.updates.checked = true;
+            model.general.updates.available = Some("1.1".into());
+        },
+        on("sobre-versao-nova", SectionId::About, Mode::Reject, &[]),
+    ),
     on(
         "sobre-dobras-abertas",
         SectionId::About,
@@ -393,3 +441,30 @@ pub const STATES: &[State] = &[
         &[keyboard("ui-debug-refresh")],
     ),
 ];
+
+/// Every shortcut has other keys than the default, with the longest names.
+fn own_shortcuts(model: &mut PreferencesModel) {
+    use crate::preferences::ShortcutsPaneModel;
+    use tessera_settings::shortcuts::{Bindings, CommandBinding, KeyBinding};
+    let mut own = Bindings {
+        mod3: Some(
+            tessera_i18n::BASE_KEYS
+                .map(|(name, _)| name.to_owned())
+                .into(),
+        ),
+        ..Bindings::default()
+    };
+    for command in own.commands.values_mut() {
+        *command = CommandBinding::Key(KeyBinding {
+            modifier: "mod3".to_owned(),
+            key: "backspace".to_owned(),
+        });
+    }
+    let session = std::mem::replace(
+        &mut model.shortcuts,
+        ShortcutsPaneModel::from_bindings(&own),
+    );
+    model.shortcuts.registration = session.registration;
+    model.shortcuts.primary = session.primary;
+    model.bindings = Some(own);
+}

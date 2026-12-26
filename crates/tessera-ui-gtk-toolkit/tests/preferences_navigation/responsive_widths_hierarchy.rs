@@ -26,6 +26,7 @@ use support::{find_typed, find_widget, sidebar_rows, wait_until};
 
 /// The preferences window of the plain look in `locale`, presented at `width` px.
 fn open_at(app: &gtk4::Application, locale: &str, width: i32) -> gtk4::ApplicationWindow {
+    let contributions = tessera_ui_test_support::test_support::extension::register_fake_extension();
     let model = PreferencesModel::from_config(
         tessera_settings::Settings::default(),
         &Localizer::with_locale(locale),
@@ -36,7 +37,8 @@ fn open_at(app: &gtk4::Application, locale: &str, width: i32) -> gtk4::Applicati
         app,
         look,
         model,
-        PreferencesServices::new(Rc::new(move || snapshot.clone()), Rc::new(|_| Ok(()))),
+        PreferencesServices::new(Rc::new(move || snapshot.clone()), Rc::new(|_| Ok(())))
+            .with_sections(contributions),
     );
     app.activate_action("preferences", None);
     assert!(wait_until(|| app.windows().len() == 1));
@@ -204,6 +206,10 @@ fn check(width: i32, locale: &str) {
             "{tag}: list selection follows section {}",
             section.id()
         );
+        let start: &gtk4::Widget = selector
+            .as_ref()
+            .map_or(row.upcast_ref(), |s| s.upcast_ref());
+        walk(&window, &stack, start, section.id());
     }
 
     if let Some(selector) = &selector {
@@ -241,36 +247,6 @@ fn check(width: i32, locale: &str) {
         );
     }
 
-    // Keyboard traversal: Tab walks distinct widgets inside the window and reaches the navigation.
-    assert!(wait_until(|| window.is_mapped()));
-    // The dispatch above only waits for the stack to switch: GTK lays the opened section out in
-    // its next frame, and Tab skips widgets that have no size yet.
-    support::pump_frames(&window, 2);
-    let mut visited: Vec<gtk4::Widget> = Vec::new();
-    for _ in 0..120 {
-        if !window.child_focus(gtk4::DirectionType::TabForward) {
-            break;
-        }
-        let Some(focus) = gtk4::prelude::RootExt::focus(&window) else {
-            continue;
-        };
-        assert!(focus.is_ancestor(&root), "{tag}: focus stays in the window");
-        if !visited.contains(&focus) {
-            visited.push(focus);
-        }
-    }
-    assert!(visited.len() >= 3, "{tag}: Tab visits several widgets");
-    let navigation = match &selector {
-        Some(selector) => selector.clone().upcast::<gtk4::Widget>(),
-        None => list.clone().upcast::<gtk4::Widget>(),
-    };
-    assert!(
-        visited
-            .iter()
-            .any(|focus| *focus == navigation || focus.is_ancestor(&navigation)),
-        "{tag}: Tab reaches the section navigation"
-    );
-
     window.destroy();
 }
 
@@ -298,4 +274,35 @@ fn at_medium_width_the_sidebar_navigation_works_in_both_languages() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn at_compact_width_the_section_selector_navigates_by_keyboard_in_both_languages() {
     check_width(COMPACT_WIDTH);
+}
+
+fn walk(window: &gtk4::ApplicationWindow, stack: &gtk4::Stack, start: &gtk4::Widget, slug: &str) {
+    assert_eq!(stack.visible_child_name().as_deref(), Some(slug));
+    let page = stack.visible_child().expect("open page");
+    assert!(wait_until(|| window.is_active()
+        && page.is_mapped()
+        && page.width() > 0
+        && !stack.is_transition_running()));
+    assert!(start.grab_focus(), "{slug}: focus navigation");
+    let keyboard = tessera_ui_linux_test_support::gtk::KeyboardInput::new(window);
+    for key in ["Tab", "shift+Tab"] {
+        let mut seen = Vec::new();
+        let mut entered = false;
+        loop {
+            keyboard.press(key);
+            let focus = gtk4::prelude::RootExt::focus(window).expect("lost keyboard focus");
+            assert!(
+                window.is_active() && focus.is_ancestor(window),
+                "{slug}: {key} left window"
+            );
+            if focus == *start || focus.is_ancestor(start) {
+                assert!(entered, "{slug}: {key} skipped page");
+                eprintln!("{slug}: {key} presses={}", seen.len() + 1);
+                break;
+            }
+            entered |= focus.is_ancestor(&page);
+            assert!(!seen.contains(&focus), "{slug}: {key} repeated {focus:?}");
+            seen.push(focus);
+        }
+    }
 }

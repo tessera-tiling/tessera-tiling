@@ -5,11 +5,11 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use tessera_backend::{
-    BackendError, BackendEvent, FocusOutcome, GeometryRequest, GeometryStatus,
-    GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome,
-    KeyBinding, OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId,
-    OutputInfo, ScreenSpace, SessionDriver, Snapshot, WindowFocusRead, WindowFocusRequest,
-    WindowId, WindowSticky, WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
+    BackendError, BackendEvent, FocusOutcome, GeometryRequest, GlobalHotkeyRegister,
+    GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
+    OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId, OutputInfo,
+    ScreenSpace, SessionDriver, Snapshot, WindowFocusRead, WindowFocusRequest, WindowId,
+    WindowSticky, WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
     WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
 };
 use tessera_core::WorkspaceId;
@@ -142,22 +142,6 @@ type GeometryFn = Box<
         + Sync,
 >;
 
-/// The geometry answer of a window manager that does what it is told.
-pub fn apply_geometry(
-    window: WindowId,
-    target: Rect,
-) -> Result<OperationResult<tessera_backend::GeometryOutcome>, BackendError> {
-    Ok(OperationResult::Applied {
-        observed: tessera_backend::GeometryOutcome::new(
-            window,
-            target,
-            target,
-            GeometryStatus::Applied,
-        ),
-        at: Instant::now(),
-    })
-}
-
 /// A fake backend whose inventory is a closure: one workspace, the outputs of
 /// that inventory, and a geometry answer the test chooses.
 ///
@@ -170,6 +154,7 @@ pub struct StaticDriver {
     geometry: GeometryFn,
     hotkeys: bool,
     sticky: bool,
+    lists_workspaces: bool,
 }
 
 impl StaticDriver {
@@ -183,6 +168,7 @@ impl StaticDriver {
             geometry: Box::new(|window, _| Err(BackendError::WindowGone { window })),
             hotkeys: false,
             sticky: false,
+            lists_workspaces: true,
         }
     }
 
@@ -210,6 +196,12 @@ impl StaticDriver {
         self.sticky = true;
         self
     }
+
+    /// Lists no workspace, like macOS and Windows.
+    pub fn without_workspaces(mut self) -> Self {
+        self.lists_workspaces = false;
+        self
+    }
 }
 
 impl SessionDriver for StaticDriver {
@@ -219,6 +211,10 @@ impl SessionDriver for StaticDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {
@@ -239,7 +235,8 @@ impl SessionDriver for StaticDriver {
         Some(&self.workspace)
     }
     fn workspace_enumeration(&self) -> Option<&dyn WorkspaceEnumeration> {
-        Some(&self.workspace)
+        self.lists_workspaces
+            .then_some(&self.workspace as &dyn WorkspaceEnumeration)
     }
     fn workspace_activation(&self) -> Option<&dyn WorkspaceActivation> {
         Some(&self.workspace)

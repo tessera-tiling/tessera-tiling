@@ -7,10 +7,11 @@ use tessera_core::conciliation::{Order, OrderView, OrderWait};
 use tessera_core::geometry::Rect;
 
 impl App {
-    /// The windows of `snapshot` as the core state keeps them, in the tiling
+    /// The windows of `snapshot` as the core state keeps them, without the parts of the
+    /// desktop ([`tessera_core::rules::is_desktop_part`]), in the tiling
     /// order of `previous_order` (new windows last), with the orders the
     /// conciliator still holds overlaid. New windows get their assignment
-    /// orders and their first frame recorded.
+    /// orders and may claim a first frame after a restart.
     pub(super) fn refresh_windows(
         &mut self,
         snapshot: &tessera_backend::Snapshot,
@@ -28,7 +29,7 @@ impl App {
             window_minimum_width: rules.window_minimum_width,
             window_minimum_height: rules.window_minimum_height,
         };
-        let known: HashSet<WindowId> = previous_order.iter().copied().collect();
+        let mut known: HashSet<WindowId> = previous_order.iter().copied().collect();
         let parent_workspaces: HashMap<WindowId, CoreWorkspaceId> = snapshot
             .windows
             .iter()
@@ -49,7 +50,7 @@ impl App {
         let mut refreshed: Vec<Window> = snapshot
             .windows
             .iter()
-            .map(|window| {
+            .filter_map(|window| {
                 let output = self.translator.resolve_output(
                     window.window,
                     window.output,
@@ -73,6 +74,11 @@ impl App {
                         None
                     }
                 };
+                if metadata.as_ref().is_some_and(|meta| {
+                    tessera_core::rules::is_desktop_part(&meta.window_types, &meta.class)
+                }) {
+                    return None;
+                }
                 let parent_ws = metadata
                     .as_ref()
                     .and_then(|meta| meta.parent.parent())
@@ -96,34 +102,46 @@ impl App {
                     intent: Default::default(),
                     model: Default::default(),
                 };
-                let observed_size = state.client_size();
-                let natural_size = self.state.natural_size(state.id(), observed_size);
-                let rule_float = if let Some(deferred) = self
-                    .state
-                    .window(state.id())
-                    .and_then(|w| w.model.deferred_rules.as_ref())
+                if !known.contains(&state.id())
+                    && let Some(size) = self.recovery.claim(&mut state)
                 {
-                    should_float_with_instance_identity(&state, deferred, &title, natural_size)
-                        || should_float_with_title_and_size(
-                            &state,
-                            &structural_rules,
-                            Some(&title),
-                            natural_size,
-                        )
-                        .floats()
+                    self.state.restore_natural_size(state.id(), size);
+                }
+                let observed_size = state.client_size();
+                let id = state.id();
+                let (previous, natural_size) = if self.state.natural_sizes.replaced(&state) {
+                    known.remove(&id);
+                    self.recovery.watches.remove(&id);
+                    self.frames.conciliator.forget(id);
+                    (None, observed_size)
                 } else {
-                    should_float_with_instance_identity(&state, &rules, &title, natural_size)
+                    (
+                        self.state.window(id),
+                        self.state.natural_size(id, observed_size),
+                    )
                 };
-                state.model.floating_by_rule = rule_float;
-                state.model.floating_by_user = self
-                    .state
-                    .window(state.id())
-                    .and_then(|w| w.model.floating_by_user);
-                state.model.floating_by_overflow = self
-                    .state
-                    .window(state.id())
-                    .is_some_and(|w| w.model.floating_by_overflow);
-                if self.observed_once && !known.contains(&state.id()) {
+                let deferred = previous.and_then(|w| w.model.deferred_rules.as_ref());
+                let reason = should_float_with_instance_identity(
+                    &state,
+                    deferred.map_or(&rules, |deferred| deferred),
+                    &title,
+                    natural_size,
+                );
+                let reason = if deferred.is_some() && !reason.floats() {
+                    should_float_with_title_and_size(
+                        &state,
+                        &structural_rules,
+                        Some(&title),
+                        natural_size,
+                    )
+                } else {
+                    reason
+                };
+                state.model.set_rule_float(reason);
+                if let Some(previous) = previous {
+                    state.model.carry_over(&previous.model);
+                }
+                if self.may_tile() && self.observed_once && !known.contains(&state.id()) {
                     if let Some(matched_rule) =
                         tessera_core::rules::matching_window_rule(&state, &rules, Some(&title))
                     {
@@ -193,10 +211,17 @@ impl App {
                         }
                     }
                     if assignments_supported {
-                        assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
+                        let geometry = self.backend.output_geometry();
+                        if window.output.is_some_and(|output| {
+                            geometry.is_ok_and(|it| it.spans_workspaces(output))
+                        }) {
+                            assignments.consider_without_workspaces(&state, &rules, &title);
+                        } else {
+                            assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
+                        }
                     }
                 }
-                state
+                Some(state)
             })
             .collect();
 
@@ -212,14 +237,6 @@ impl App {
             self.state.set_declared_minimum(window, minimum);
             if self.observed_once && before != after {
                 self.frames.owe(RelayoutCause::WindowTopology);
-                let shrank = match (before, after) {
-                    (Some(_), None) => true,
-                    (Some(b), Some(a)) => a.width < b.width || a.height < b.height,
-                    _ => false,
-                };
-                if shrank {
-                    self.overflow.arm_reclaim();
-                }
             }
         }
         for (window, maximum) in declared_maximums {
@@ -234,18 +251,6 @@ impl App {
             self.state.set_declared_maximum(window, maximum);
             if self.observed_once && before != after {
                 self.frames.owe(RelayoutCause::WindowTopology);
-            }
-        }
-        if self.observed_once {
-            let freed_by_change = self.state.windows.values().any(|prev| {
-                self.state.window_placement(prev).is_tiled()
-                    && refreshed
-                        .iter()
-                        .find(|w| w.id() == prev.id())
-                        .is_none_or(|w| !self.state.window_placement(w).is_tiled())
-            });
-            if freed_by_change {
-                self.overflow.arm_reclaim();
             }
         }
         if !snapshot.windows.is_empty() && without_metadata == snapshot.windows.len() {
@@ -265,37 +270,23 @@ impl App {
         for detail in metadata_failures {
             self.record_observation_failure(ObservationStage::WindowMetadata, detail);
         }
-        for window in &mut refreshed {
-            if let Some(frame) = window.observed.frame
-                && !known.contains(&window.id())
-            {
-                window.model.initial = Some(tessera_core::observed::InitialFrame {
-                    frame,
-                    extents: snapshot
-                        .window(window.id())
-                        .and_then(|info| info.extents)
-                        .map(|e| tessera_core::geometry::Insets {
-                            top: e.top,
-                            right: e.right,
-                            bottom: e.bottom,
-                            left: e.left,
-                        }),
-                });
-            }
-        }
         for window in sticky_requests {
             if let Ok(facet) = self.backend.window_sticky() {
                 let _ = facet.set_window_sticky(window, true);
             }
         }
         for (window, frame) in float_placement_requests {
+            if let Some(entry) = refreshed.iter_mut().find(|w| w.id() == window) {
+                entry.record_first_frame();
+            }
             if let Ok(facet) = self.backend.geometry_submit() {
                 let _ = facet.submit(window, frame);
             } else if let Ok(facet) = self.backend.geometry_request() {
                 let _ = facet.request(window, frame);
             }
         }
-        let ranks = window_ranks(previous_order);
+        let mut ranks = window_ranks(previous_order);
+        ranks.retain(|id, _| known.contains(id));
         sort_by_previous_rank(
             &mut refreshed,
             &ranks,

@@ -80,7 +80,16 @@ where
 {
     serde_saphyr::from_str(text).map_err(|error| ConfigError::Parse {
         path: path.to_path_buf(),
-        message: error.to_string(),
+        line: error
+            .location()
+            .and_then(|loc| usize::try_from(loc.line()).ok())
+            .filter(|n| *n > 0),
+        message: error
+            .without_snippet()
+            .to_string()
+            .lines()
+            .collect::<Vec<_>>()
+            .join(" "),
     })
 }
 

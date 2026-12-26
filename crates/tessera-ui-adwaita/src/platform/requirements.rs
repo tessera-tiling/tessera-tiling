@@ -135,7 +135,11 @@ pub const ADW_CONTRACT: Contract = Contract {
             &["heading", "body", "default-response", "close-response"],
             &["response"],
         ),
-        adw("adw_style_manager_get_type", &["color-scheme", "dark"], &[]),
+        adw(
+            "adw_style_manager_get_type",
+            &["color-scheme", "dark", "high-contrast"],
+            &[],
+        ),
     ],
     symbols: &[
         "adw_init",

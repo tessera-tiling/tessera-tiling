@@ -1,7 +1,7 @@
 # tessera-backend-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -9,7 +9,9 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 
 - Checks attribute settability (`AXUIElementIsAttributeSettable`) before every write. Confirms geometry and focus changes through AX read-back.
 - Reports Spaces operations (`WorkspaceEnumerate`, `WorkspaceObserve`, `WorkspaceActivate`, `WindowWorkspaceMove`) and maximize operations (`WindowMaximize`, `WindowUnmaximize`) as unavailable (`UnsupportedReason`) because macOS offers no public API for them.
-- Every run that uses macOS Accessibility. Package with `TESSERA_BUNDLE_ID=app.tesseratiling.Smoke` and `TESSERA_CODESIGN_IDENTITY="Tessera Local Signing"`, and launch with `open -n --env …` under `lockf -k /tmp/tessera-mac-ax.lock`. Runs that test the untrusted state use `app.tesseratiling.SmokeNoGrant`.
+- For every run that uses macOS Accessibility, package with `TESSERA_BUNDLE_ID=app.tesseratiling.Smoke` and `TESSERA_CODESIGN_IDENTITY="Tessera Local Signing"`, and launch with `open -n --env …` under `lockf -k /tmp/tessera-mac-ax.lock`. Runs that test the untrusted state use `app.tesseratiling.SmokeNoGrant`.
+
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -24,13 +26,14 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 |`src/registry.rs`|Stable window ids.|
 |`src/contracts.rs`|`MacOsKeymap` (`ProtocolKeymap`) and the geometry `Mechanism`.|
 |`src/client.rs`, `src/client/model.rs`|`AxClient` trait seam and the values it reports.|
-|`src/client/system.rs`, `system/attributes.rs`, `snapshot.rs`, `ax.rs`, `tracking.rs`|`SystemAxClient`: real AX and CoreGraphics calls; attribute reads, the window snapshot, the `AxClient` impl and the per-window read bookkeeping (`LastKnown`, `RetryBudget`).|
+|`src/client/system.rs`, `system/attributes.rs`, `snapshot.rs`, `ax.rs`, `tracking.rs`|`SystemAxClient`: real AX and CoreGraphics calls; attribute reads, the window snapshot, the `AxClient` impl and the per-window read bookkeeping (`LastKnown`, `RetryBudget`; known deviation: these rules belong in `tessera-backend`).|
 |`src/client/system/observer.rs`, `observer/`, `pick.rs`|`AXObserver` event producers (per-application context in `app.rs`, notifications and mouse monitors in `monitors.rs`) and the click-pick overlay.|
 |`src/client/hotkey.rs`, `keyboard.rs`|Carbon hotkey registration and symbolic keyboard layout.|
-|`src/error.rs`|`AxError`, `AxFailure`, `DisplayReadError` and mapping to `BackendError`.|
+|`src/error.rs`|`AxError`, `DisplayReadError` and mapping to `BackendError`.|
 |`src/mock.rs`, `src/mock/`|`MockAxClient`, `AxWriteAction`, `ax_window`: the in-memory `AxClient` test double, compiled only with the non-default `test-doubles` feature; no shipped target enables it.|
 |`tests/contract/`|Shared contract tests: capabilities, permissions, geometry, outputs, drag.|
-|`tests/macos_*_live.rs`|Live tests that need Accessibility trust.|
+|`tests/smoke_macos/`, `tests/smoke_macos_live/`|Live tests that need Accessibility trust.|
+|`Cargo.toml`|Manifest: the `test-doubles` feature and the test targets (`contract`, `macos_behavior`, `smoke_macos`, `src_units`, `macos_live`).|
 
 ## Subdirectories
 
@@ -42,9 +45,9 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 ## Owns
 
 - `adapter.rs`, `session/`, and `registry.rs`: `MacOsAxFactory`, `MacOsAxSession` (`session.rs`), capability reporting with runtime TCC revalidation, and window ID bookkeeping.
-- `client.rs` and `client/`: the `AxClient` trait seam, `SystemAxClient` (`#[cfg(target_os = "macos")]`), `AXObserver` notifications, and interactive window picking. Production `unsafe` is denied by `src/lib.rs` except in `client/system`, `client/hotkey`, and `client/keyboard`; `tests/macos_live/macos_displays_live.rs` and `tests/macos_live/macos_screen_windows_live.rs` also opt into `unsafe`.
+- `client.rs` and `client/`: the `AxClient` trait seam, `SystemAxClient` (`#[cfg(target_os = "macos")]`), `AXObserver` notifications, and interactive window picking. Production `unsafe` is denied by `src/lib.rs` except in `client/system`, `client/hotkey`, and `client/keyboard`; the `macos_live` runner (`tests/smoke_macos_live/`) also opts into `unsafe`.
 - `hotkeys.rs`: pure chord-to-Carbon keycode translation and the hotkey client seam types. `client/hotkey.rs` registers through Carbon `RegisterEventHotKey`.
-- `error.rs`: `AxError`, `AxFailure`, and `DisplayReadError` mapping to `BackendError`.
+- `error.rs`: `AxError` and `DisplayReadError` mapping to `BackendError`.
 - Thread-safety invariants: `AxClient` implementations are `Send + Sync`. `AXObserver` and `CFRunLoop` sources run on their dedicated observation run loop.
 - Coordinate and DPI/scale handling: converts between Cocoa bottom-left screen coordinates and CoreGraphics top-left coordinates. Validates display backing scales as exact `RationalScale` values on the `1/120` or `1/1000` grid and never substitutes a fallback scale.
 
@@ -71,7 +74,7 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 ## Testing and focal command
 
 - Cross-platform unit and contract tests run against `MockAxClient` on any host.
-- Live Accessibility tests (`macos_displays_live`, `macos_screen_windows_live` and `macos_fullscreen_live`, the cases of the one `macos_live` runner binary; `macos_active_window_live`, `macos_hotkeys_live`) run only on macOS inside the signed `app.tesseratiling.Smoke` bundle under `lockf -k /tmp/tessera-mac-ax.lock`.
+- Live Accessibility tests (`macos_displays_live`, `macos_screen_windows_live`, `macos_fullscreen_live`, `macos_input_source_live` and `macos_reconcile_probe`, the cases of the one `macos_live` runner binary; `macos_active_window_live`, `macos_hotkeys_live`) run only on macOS inside the signed `app.tesseratiling.Smoke` bundle under `lockf -k /tmp/tessera-mac-ax.lock`.
 - Never write tests that check host macOS version and hardware strings.
 - Focal command: `cargo nextest run --locked -p tessera-backend-macos`
 - Cross-target lint: `cargo clippy --target aarch64-apple-darwin -p tessera-backend-macos -- -D warnings`
@@ -80,11 +83,11 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 
 - Workspace: `tessera-backend`, `tessera-core`
 - External (AppKit family, only here and in tessera-ui-macos): `block2`, `objc2`, `objc2-app-kit`, `objc2-application-services`, `objc2-core-foundation`, `objc2-core-graphics`, `objc2-foundation`
-- External: `thiserror`, `tracing`, `tracing-subscriber`
+- External: `libc` (macOS only), `thiserror`, `tracing`; `tracing-subscriber` (dev only)
 
 ## Known deviations
 
-- `src/client/system/observer.rs` keeps its own warm-up and resync loop instead of sharing the pure tracker state machine `tessera_backend::tracker`.
+- `src/client/system/observer.rs` keeps its own warm-up and resync loop. That rule belongs in `tessera_backend::tracker`.
 
 ## Manual Notes
 

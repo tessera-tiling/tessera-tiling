@@ -41,14 +41,14 @@ const PREPARED_PROPERTY: windows::core::PCWSTR = w!("TesseraPreferencesWindow");
 /// Gives the window its tray lifecycle and its core size: the close box hides it (`SW_HIDE`)
 /// instead of destroying it, and the frame keeps the fixed width. Runs on the UI thread after the
 /// native window exists.
-pub(crate) fn prepare_preferences_window() {
-    guarded_winui("winui window", (), attach_preferences_window)
+pub(crate) fn prepare_preferences_window(secondary: bool) {
+    guarded_winui("winui window", (), || attach_preferences_window(secondary))
 }
 
 /// Subclasses the window once per handle, so a window recreated by a later start gets its own
 /// subclass and policy, and takes the maximize box away before the first frame offers it.
-fn attach_preferences_window() {
-    let Some(window) = preferences_window() else {
+fn attach_preferences_window(secondary: bool) {
+    let Some(window) = surface_window(secondary) else {
         return;
     };
     // SAFETY: plain query of this window's property list.
@@ -56,7 +56,11 @@ fn attach_preferences_window() {
         return;
     }
     // The value is an address-shaped token that is never dereferenced.
-    let marker = HANDLE(std::ptr::without_provenance_mut(1));
+    let marker = HANDLE(std::ptr::without_provenance_mut(if secondary {
+        2
+    } else {
+        1
+    }));
     // SAFETY: the marker lives on this window and `WM_NCDESTROY` removes it.
     let _ = unsafe { SetPropW(window, PREPARED_PROPERTY, Some(marker)) };
     // SAFETY: `window` is this process's live top-level window on this thread; `WM_NCDESTROY`
@@ -66,16 +70,81 @@ fn attach_preferences_window() {
             window,
             Some(preferences_window_proc),
             PREFERENCES_SUBCLASS,
-            0,
+            usize::from(secondary),
         )
     };
     remove_maximize_box(window);
-    apply_preferences_size(window, false);
+    if !secondary {
+        apply_preferences_size(window, false);
+    }
+    move_into_work_area(window);
+}
+
+/// Moves the window so that its visible frame stands inside the work area of its monitor. Windows
+/// cascades a new window, and on a short screen its foot would open under the taskbar.
+fn move_into_work_area(hwnd: HWND) {
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut outer, mut frame) = (RECT::default(), RECT::default());
+    // SAFETY: plain queries about the live window into valid out-structures of the sizes given.
+    let read = unsafe {
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info).as_bool()
+            && GetWindowRect(hwnd, &mut outer).is_ok()
+            && DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            )
+            .is_ok()
+    };
+    if !read {
+        return;
+    }
+    let work = info.rcWork;
+    let by = (
+        inward((frame.left, frame.right), (work.left, work.right)),
+        inward((frame.top, frame.bottom), (work.top, work.bottom)),
+    );
+    if by == (0, 0) {
+        return;
+    }
+    // SAFETY: the flags keep the size and the stacking of the live window.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            outer.left + by.0,
+            outer.top + by.1,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
+}
+
+/// How far the span `(start, end)` moves to stand inside `room`; its start wins when it is longer.
+fn inward(span: (i32, i32), room: (i32, i32)) -> i32 {
+    (room.1 - span.1).min(0).max(room.0 - span.0)
 }
 
 /// The top-level window of this process: the preferences window the reactor just published.
 pub(crate) fn preferences_window() -> Option<HWND> {
-    let mut found: Option<HWND> = None;
+    surface_window(false)
+}
+
+struct Search {
+    secondary: bool,
+    found: Option<HWND>,
+}
+
+pub(crate) fn surface_window(secondary: bool) -> Option<HWND> {
+    let mut found = Search {
+        secondary,
+        found: None,
+    };
     // SAFETY: the callback only reads what `EnumWindows` passes and stores one handle.
     let _ = unsafe {
         EnumWindows(
@@ -83,12 +152,12 @@ pub(crate) fn preferences_window() -> Option<HWND> {
             LPARAM((&raw mut found) as isize),
         )
     };
-    found
+    found.found
 }
 
 unsafe extern "system" fn collect_process_window(hwnd: HWND, param: LPARAM) -> BOOL {
-    // SAFETY: `param` carries the `Option<HWND>` of `preferences_window`, which lives through this call.
-    let found = unsafe { &mut *(param.0 as *mut Option<HWND>) };
+    // SAFETY: `param` carries the `Search` of `surface_window`, which lives through this call.
+    let found = unsafe { &mut *(param.0 as *mut Search) };
     // SAFETY: plain queries about `hwnd`, the window being enumerated.
     let ours = unsafe {
         let mut process = 0u32;
@@ -108,7 +177,16 @@ unsafe extern "system" fn collect_process_window(hwnd: HWND, param: LPARAM) -> B
             && String::from_utf16_lossy(&class[..len]) != "TesseraRuntime"
     };
     if ours {
-        *found = Some(hwnd);
+        // SAFETY: read the role attached to this process window during its first layout.
+        let role = unsafe { GetPropW(hwnd, PREPARED_PROPERTY) }.0 as usize;
+        if role == 0 {
+            found.found.get_or_insert(hwnd);
+            return BOOL(1);
+        }
+        if (role == 2) != found.secondary {
+            return BOOL(1);
+        }
+        found.found = Some(hwnd);
         BOOL(0)
     } else {
         BOOL(1)
@@ -282,8 +360,16 @@ unsafe extern "system" fn preferences_window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
     subclass: usize,
-    _data: usize,
+    data: usize,
 ) -> LRESULT {
+    if data != 0 && msg != WM_NCDESTROY {
+        if msg == WM_CLOSE {
+            crate::preferences::window::send_to(true, RemoteEvent::Closed);
+            return LRESULT(0);
+        }
+        // SAFETY: the secondary surface uses its own client size and native resizing.
+        return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    }
     match msg {
         WM_CLOSE => match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
             tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
@@ -336,6 +422,19 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
+
+    #[test]
+    fn a_window_past_an_edge_moves_just_inside_the_room() {
+        for (span, moved) in [
+            ((49, 1317), -49),
+            ((0, 1268), 0),
+            ((100, 900), 0),
+            ((-20, 900), 20),
+            ((49, 1400), -49),
+        ] {
+            assert_eq!(super::inward(span, (0, 1268)), moved, "{span:?}");
+        }
+    }
 
     #[test]
     fn finding_the_window_waits_on_no_thread_of_this_process() {

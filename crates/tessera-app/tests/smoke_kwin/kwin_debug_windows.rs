@@ -59,6 +59,7 @@ impl FakeDaemon {
             }],
             active_workspace: 1,
             workspaces_count: 3,
+            workspace_keys: Vec::new(),
             focused_window: Some(7),
             pointer: None,
         };
@@ -78,6 +79,7 @@ fn kde_wayland() -> SessionFacts<'static> {
 
 /// What `tessera debug windows` reads in a KDE Wayland session.
 fn debug_windows() -> Result<Vec<WindowDebugInfo>, BackendError> {
+    tessera_app::platform::use_session_folders();
     connect_integrations_for(kde_wayland()).expect("integrations");
     let session = backend_registry_for(kde_wayland())
         .expect("registry")

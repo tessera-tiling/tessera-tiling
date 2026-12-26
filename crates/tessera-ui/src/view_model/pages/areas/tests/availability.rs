@@ -144,6 +144,40 @@ fn cards_on_counts_only_the_windows_of_one_monitor() {
     assert_eq!(state.cards(&model)[0].tiled, 3);
 }
 
+/// The layout that an area has of its own is not the one that its monitors show, when each of them
+/// has another one.
+#[test]
+fn a_card_names_the_layout_in_force_on_the_monitor() {
+    use tessera_core::layout::LayoutId::{Column, Tall, Wide};
+    let mut model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    model.per_workspace_layouts = true;
+    model.workspace_layout_rows = [(0, "One"), (1, "Two")]
+        .map(|(workspace, name)| WorkspaceLayoutRow {
+            workspace,
+            name: name.into(),
+            layout: Tall,
+        })
+        .to_vec();
+    model.monitors = vec![(1, "Left".into()), (2, "Right".into())];
+    model.focused_output = Some(1);
+    model.workspace_output_layouts = vec![
+        (0, "Left".into(), Wide),
+        (0, "Right".into(), Column),
+        (1, "Left".into(), Wide),
+    ];
+    let state = AreasState::new(vec![(0, "One".into()), (1, "Two".into())], &[], 0);
+    let layouts = |model: &PreferencesModel, output| {
+        let cards = state.cards_on(model, output);
+        [cards[0].layout, cards[1].layout]
+    };
+    // The entries of the other area wait while all monitors share one layout.
+    assert_eq!(layouts(&model, None), [Wide, Tall]);
+    assert_eq!(layouts(&model, Some(2)), [Column, Tall]);
+    model.arrangement = ArrangementChoice::IndependentPerOutput;
+    assert_eq!(layouts(&model, None), [Wide, Wide]);
+    assert_eq!(layouts(&model, Some(2)), [Column, Tall]);
+}
+
 #[test]
 fn clearing_the_selection_is_one_operation() {
     let rows = [window(1, 0, 1), window(2, 0, 1), window(3, 0, 1)];

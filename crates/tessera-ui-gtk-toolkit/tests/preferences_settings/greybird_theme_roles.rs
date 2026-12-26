@@ -31,6 +31,34 @@ fn under_theme(name: &str) -> ([u8; 3], [u8; 3], [u8; 3], [u8; 3]) {
             .lookup_color("theme_fg_color")
             .expect("theme_fg_color"),
     );
+    let css = tessera_ui_gtk_toolkit::preferences::style::rules::xfce_rules();
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_data("@define-color session_sidebar shade(@theme_bg_color, 1.07);");
+    context.add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    let card = rgb8(&context.lookup_color("theme_base_color").unwrap());
+    let sidebar = rgb8(&context.lookup_color("session_sidebar").unwrap());
+    for (selector, ground) in [
+        ("label.dim-label", theme_bg),
+        ("label.tessera-secondary", card),
+        ("list > label.tessera-group-title", sidebar),
+    ] {
+        let alpha: f64 = css
+            .split('}')
+            .find(|line| line.contains(selector) && line.contains("alpha(@theme_fg_color, "))
+            .unwrap()
+            .split_once("alpha(@theme_fg_color, ")
+            .unwrap()
+            .1
+            .split_once(')')
+            .unwrap()
+            .0
+            .parse()
+            .unwrap();
+        let bg = ground.map(f64::from);
+        let ink = std::array::from_fn(|i| bg[i] + alpha * (f64::from(theme_fg[i]) - bg[i]));
+        let ratio = tessera_ui::wcag::contrast_ratio(ink, bg);
+        assert!(ratio >= 4.5, "{name} {selector} {ground:?}: {ratio}");
+    }
     // An allocated, mapped window has no render node until its first frame draws it, and a
     // `WidgetPaintable` of it snapshots nothing until then.
     let mut painted = None;
@@ -98,11 +126,10 @@ fn xfce_window_roles_follow_greybird_and_greybird_dark() {
             near(light_ground, light_bg),
             "Greybird ground {light_ground:?} vs {light_bg:?}"
         );
+        // Greybird-dark ships no GTK 4 files: `dark_bg` is what GTK resolves for it, not #3b3e3f.
         assert!(
-            // The prototype names the dark Xfce window `#3b3e3f` (spec: "Preferences sidebar Xfce
-            // palette matches the prototype"), not the `@theme_bg_color` of Greybird-dark.
-            near(dark_ground, [0x3b, 0x3e, 0x3f]),
-            "Greybird-dark ground {dark_ground:?} vs the prototype's #3b3e3f (theme {dark_bg:?})"
+            near(dark_ground, dark_bg),
+            "Greybird-dark ground {dark_ground:?} vs {dark_bg:?}"
         );
         assert!(
             near(light_text, light_fg),

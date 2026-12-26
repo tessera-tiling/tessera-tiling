@@ -1,0 +1,321 @@
+---
+source: crates/tessera-ui/tests/ui_b/pages_areas/golden_and_filters.rs
+expression: golden
+---
+# one monitor
+preferences/window/content/page:session Group Group Info 
+  preferences/window/content/page:session/page-head Group Group Info 
+    preferences/window/content/page:session/page-head/title Info Label Info ui-tab-session
+    preferences/window/content/page:session/page-head/line Group Group Info 
+      preferences/window/content/page:session/page-head/line/description Note Label Info ui-header-desc-session
+  preferences/window/content/page:session/board AreaBoard Group Info ui-areas-area
+    preferences/window/content/page:session/board/card:7 Card Group Info ui-areas-card-label(name="Left", tiled=0, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:7/thumbnail Preview Image Info ui-areas-card-label(name="Left", tiled=0, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:7/head Group Group Info ui-verbatim(value="Left")
+        preferences/window/content/page:session/board/card:7/head/here Info Label Info ui-areas-here look=Here
+      preferences/window/content/page:session/board/card:7/caption Note Label Info ui-areas-card-caption-3(first=ui-areas-card-resolution(width=2560, height=1440), second=ui-areas-count(count=1), third=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-3(first=ui-areas-card-resolution(width=2560, height=1440), second=ui-areas-count(count=1), third=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:7/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Left")
+  preferences/window/content/page:session/head Group Group Info 
+    preferences/window/content/page:session/head/title Info Label Info ui-areas-heading(name="Left")
+    preferences/window/content/page:session/head/search TextField TextField Info ui-areas-search-placeholder name=ui-areas-search look=ListFilter
+  preferences/window/content/page:session/windows List List Info  look=RowList
+    preferences/window/content/page:session/windows/row:10 ListRow ListItem Info  name=ui-areas-window-label(title="Docs", app="Firefox", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:10/says Group Group Info 
+        preferences/window/content/page:session/windows/row:10/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:10/says/icon Diagram Image Info ui-verbatim(value="Firefox") symbol=Application(Browser)
+        preferences/window/content/page:session/windows/row:10/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:10/says/copy/app Info Label Info ui-verbatim(value="Firefox")
+          preferences/window/content/page:session/windows/row:10/says/copy/title Note Label Info ui-verbatim(value="Docs") name=ui-verbatim(value="Docs")
+        preferences/window/content/page:session/windows/row:10/says/mode Info Label Info ui-areas-floating look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:10/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:10/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Firefox") symbol=Section(Rules) look=Borderless
+  preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
+# two monitors
+preferences/window/content/page:session Group Group Info 
+  preferences/window/content/page:session/page-head Group Group Info 
+    preferences/window/content/page:session/page-head/title Info Label Info ui-tab-session
+    preferences/window/content/page:session/page-head/line Group Group Info 
+      preferences/window/content/page:session/page-head/line/description Note Label Info ui-header-desc-session
+  preferences/window/content/page:session/board AreaBoard Group Info ui-areas-area
+    preferences/window/content/page:session/board/card:7 Card Group Info ui-areas-card-label(name="Left", tiled=0, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:7/thumbnail Preview Image Info ui-areas-card-label(name="Left", tiled=0, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:7/head Group Group Info ui-verbatim(value="Left")
+        preferences/window/content/page:session/board/card:7/head/here Info Label Info ui-areas-here look=Here
+      preferences/window/content/page:session/board/card:7/caption Note Label Info ui-areas-card-caption-3(first=ui-areas-card-resolution(width=2560, height=1440), second=ui-areas-count(count=1), third=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-3(first=ui-areas-card-resolution(width=2560, height=1440), second=ui-areas-count(count=1), third=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:7/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Left")
+    preferences/window/content/page:session/board/card:9 Card Group Info ui-areas-card-label(name="Right", tiled=1, floating=0, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:9/thumbnail Preview Image Info ui-areas-card-label(name="Right", tiled=1, floating=0, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:9/head Group Group Info ui-verbatim(value="Right")
+      preferences/window/content/page:session/board/card:9/caption Note Label Info ui-areas-count(count=1) name=ui-areas-count(count=1)
+      preferences/window/content/page:session/board/card:9/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Right")
+  preferences/window/content/page:session/head Group Group Info 
+    preferences/window/content/page:session/head/title Info Label Info ui-areas-heading(name="Left")
+    preferences/window/content/page:session/head/search TextField TextField Info ui-areas-search-placeholder name=ui-areas-search look=ListFilter
+  preferences/window/content/page:session/windows List List Info  look=RowList
+    preferences/window/content/page:session/windows/row:10 ListRow ListItem Info  name=ui-areas-window-label(title="Docs", app="Firefox", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:10/says Group Group Info 
+        preferences/window/content/page:session/windows/row:10/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:10/says/icon Diagram Image Info ui-verbatim(value="Firefox") symbol=Application(Browser)
+        preferences/window/content/page:session/windows/row:10/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:10/says/copy/app Info Label Info ui-verbatim(value="Firefox")
+          preferences/window/content/page:session/windows/row:10/says/copy/title Note Label Info ui-verbatim(value="Docs") name=ui-verbatim(value="Docs")
+        preferences/window/content/page:session/windows/row:10/says/mode Info Label Info ui-areas-floating look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:10/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:10/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Firefox")
+        preferences/window/content/page:session/windows/row:10/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Firefox") symbol=Section(Rules) look=Borderless
+  preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
+# filter empty
+preferences/window/content/page:session Group Group Info 
+  preferences/window/content/page:session/page-head Group Group Info 
+    preferences/window/content/page:session/page-head/title Info Label Info ui-tab-session
+    preferences/window/content/page:session/page-head/line Group Group Info 
+      preferences/window/content/page:session/page-head/line/description Note Label Info ui-header-desc-session
+  preferences/window/content/page:session/board AreaBoard Group Info ui-areas-area
+    preferences/window/content/page:session/board/card:0 Card Group Info ui-areas-card-label(name="Work", tiled=1, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:0/thumbnail Preview Image Info ui-areas-card-label(name="Work", tiled=1, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:0/head Group Group Info ui-verbatim(value="Work")
+        preferences/window/content/page:session/board/card:0/head/here Info Label Info ui-areas-here look=Here
+      preferences/window/content/page:session/board/card:0/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:0/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Work")
+    preferences/window/content/page:session/board/card:1 Card Group Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:1/thumbnail Preview Image Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:1/head Group Group Info ui-verbatim(value="Dev")
+      preferences/window/content/page:session/board/card:1/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:1/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Dev")
+    preferences/window/content/page:session/board/card:2 Card Group Info ui-areas-card-label(name="Home", tiled=1, floating=0, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:2/thumbnail Preview Image Info ui-areas-card-label(name="Home", tiled=1, floating=0, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:2/head Group Group Info ui-verbatim(value="Home")
+      preferences/window/content/page:session/board/card:2/caption Note Label Info ui-areas-count(count=1) name=ui-areas-count(count=1)
+      preferences/window/content/page:session/board/card:2/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Home")
+  preferences/window/content/page:session/head Group Group Info 
+    preferences/window/content/page:session/head/title Info Label Info ui-areas-heading(name="Dev")
+    preferences/window/content/page:session/head/search TextField TextField Info ui-areas-search-placeholder name=ui-areas-search look=ListFilter
+  preferences/window/content/page:session/windows List List Info  look=RowList
+    preferences/window/content/page:session/windows/empty Group Group Info  look=EmptyList
+      preferences/window/content/page:session/windows/empty/title Info Label Info ui-areas-empty-search
+      preferences/window/content/page:session/windows/empty/hint Note Label Info ui-areas-empty-search-hint
+  preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
+# one window selected
+preferences/window/content/page:session Group Group Info 
+  preferences/window/content/page:session/page-head Group Group Info 
+    preferences/window/content/page:session/page-head/title Info Label Info ui-tab-session
+    preferences/window/content/page:session/page-head/line Group Group Info 
+      preferences/window/content/page:session/page-head/line/description Note Label Info ui-header-desc-session
+  preferences/window/content/page:session/board AreaBoard Group Info ui-areas-area
+    preferences/window/content/page:session/board/card:0 Card Group Info ui-areas-card-label(name="Work", tiled=1, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:0/thumbnail Preview Image Info ui-areas-card-label(name="Work", tiled=1, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:0/head Group Group Info ui-verbatim(value="Work")
+        preferences/window/content/page:session/board/card:0/head/here Info Label Info ui-areas-here look=Here
+      preferences/window/content/page:session/board/card:0/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:0/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Work")
+    preferences/window/content/page:session/board/card:1 Card Group Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:1/thumbnail Preview Image Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:1/head Group Group Info ui-verbatim(value="Dev")
+      preferences/window/content/page:session/board/card:1/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:1/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Dev")
+    preferences/window/content/page:session/board/card:2 Card Group Info ui-areas-card-label(name="Home", tiled=1, floating=0, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:2/thumbnail Preview Image Info ui-areas-card-label(name="Home", tiled=1, floating=0, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:2/head Group Group Info ui-verbatim(value="Home")
+      preferences/window/content/page:session/board/card:2/caption Note Label Info ui-areas-count(count=1) name=ui-areas-count(count=1)
+      preferences/window/content/page:session/board/card:2/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Home")
+  preferences/window/content/page:session/head Group Group Info 
+    preferences/window/content/page:session/head/title Info Label Info ui-areas-heading(name="Work")
+    preferences/window/content/page:session/head/search TextField TextField Info ui-areas-search-placeholder name=ui-areas-search look=ListFilter
+  preferences/window/content/page:session/windows List List Info  look=RowList
+    preferences/window/content/page:session/windows/row:10 ListRow ListItem Info  name=ui-areas-window-label(title="Docs", app="Firefox", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:10/says Group Group Info 
+        preferences/window/content/page:session/windows/row:10/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:10/says/icon Diagram Image Info ui-verbatim(value="Firefox") symbol=Application(Browser)
+        preferences/window/content/page:session/windows/row:10/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:10/says/copy/app Info Label Info ui-verbatim(value="Firefox")
+          preferences/window/content/page:session/windows/row:10/says/copy/title Note Label Info ui-verbatim(value="Docs") name=ui-verbatim(value="Docs")
+        preferences/window/content/page:session/windows/row:10/says/mode Info Label Info ui-areas-floating look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:10/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:10/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Firefox")
+        preferences/window/content/page:session/windows/row:10/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Firefox") symbol=Section(Rules) look=Borderless
+    preferences/window/content/page:session/windows/row:11 ListRow ListItem Info  name=ui-areas-window-label(title="tessera", app="Terminal", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:11/says Group Group Info 
+        preferences/window/content/page:session/windows/row:11/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:11/says/icon Diagram Image Info ui-verbatim(value="Terminal") symbol=Application(Terminal)
+        preferences/window/content/page:session/windows/row:11/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:11/says/copy/app Info Label Info ui-verbatim(value="Terminal")
+          preferences/window/content/page:session/windows/row:11/says/copy/title Note Label Info ui-verbatim(value="tessera") name=ui-verbatim(value="tessera")
+        preferences/window/content/page:session/windows/row:11/says/mode Info Label Info ui-areas-organized look=Tag(Brand)
+        preferences/window/content/page:session/windows/row:11/says/pane Info Label Info ui-areas-main-pane look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:11/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:11/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Terminal")
+        preferences/window/content/page:session/windows/row:11/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Terminal") symbol=Section(Rules) look=Borderless
+  preferences/window/content/page:session/selection Group Group Info  look=SelectionBar
+    preferences/window/content/page:session/selection/count Info Label Info ui-areas-selected(count=1)
+    preferences/window/content/page:session/selection/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-selected-to
+    preferences/window/content/page:session/selection/clear Button Button Info ui-areas-clear-selection
+  preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
+# two selected, one outside the list
+preferences/window/content/page:session Group Group Info 
+  preferences/window/content/page:session/page-head Group Group Info 
+    preferences/window/content/page:session/page-head/title Info Label Info ui-tab-session
+    preferences/window/content/page:session/page-head/line Group Group Info 
+      preferences/window/content/page:session/page-head/line/description Note Label Info ui-header-desc-session
+  preferences/window/content/page:session/board AreaBoard Group Info ui-areas-area
+    preferences/window/content/page:session/board/card:0 Card Group Info ui-areas-card-label(name="Work", tiled=1, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:0/thumbnail Preview Image Info ui-areas-card-label(name="Work", tiled=1, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:0/head Group Group Info ui-verbatim(value="Work")
+        preferences/window/content/page:session/board/card:0/head/here Info Label Info ui-areas-here look=Here
+      preferences/window/content/page:session/board/card:0/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:0/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Work")
+    preferences/window/content/page:session/board/card:1 Card Group Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:1/thumbnail Preview Image Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:1/head Group Group Info ui-verbatim(value="Dev")
+      preferences/window/content/page:session/board/card:1/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:1/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Dev")
+    preferences/window/content/page:session/board/card:2 Card Group Info ui-areas-card-label(name="Home", tiled=1, floating=0, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:2/thumbnail Preview Image Info ui-areas-card-label(name="Home", tiled=1, floating=0, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:2/head Group Group Info ui-verbatim(value="Home")
+      preferences/window/content/page:session/board/card:2/caption Note Label Info ui-areas-count(count=1) name=ui-areas-count(count=1)
+      preferences/window/content/page:session/board/card:2/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Home")
+  preferences/window/content/page:session/head Group Group Info 
+    preferences/window/content/page:session/head/title Info Label Info ui-areas-heading(name="Work")
+    preferences/window/content/page:session/head/search TextField TextField Info ui-areas-search-placeholder name=ui-areas-search look=ListFilter
+  preferences/window/content/page:session/windows List List Info  look=RowList
+    preferences/window/content/page:session/windows/row:10 ListRow ListItem Info  name=ui-areas-window-label(title="Docs", app="Firefox", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:10/says Group Group Info 
+        preferences/window/content/page:session/windows/row:10/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:10/says/icon Diagram Image Info ui-verbatim(value="Firefox") symbol=Application(Browser)
+        preferences/window/content/page:session/windows/row:10/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:10/says/copy/app Info Label Info ui-verbatim(value="Firefox")
+          preferences/window/content/page:session/windows/row:10/says/copy/title Note Label Info ui-verbatim(value="Docs") name=ui-verbatim(value="Docs")
+        preferences/window/content/page:session/windows/row:10/says/mode Info Label Info ui-areas-floating look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:10/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:10/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Firefox")
+        preferences/window/content/page:session/windows/row:10/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Firefox") symbol=Section(Rules) look=Borderless
+    preferences/window/content/page:session/windows/row:11 ListRow ListItem Info  name=ui-areas-window-label(title="tessera", app="Terminal", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:11/says Group Group Info 
+        preferences/window/content/page:session/windows/row:11/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:11/says/icon Diagram Image Info ui-verbatim(value="Terminal") symbol=Application(Terminal)
+        preferences/window/content/page:session/windows/row:11/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:11/says/copy/app Info Label Info ui-verbatim(value="Terminal")
+          preferences/window/content/page:session/windows/row:11/says/copy/title Note Label Info ui-verbatim(value="tessera") name=ui-verbatim(value="tessera")
+        preferences/window/content/page:session/windows/row:11/says/mode Info Label Info ui-areas-organized look=Tag(Brand)
+        preferences/window/content/page:session/windows/row:11/says/pane Info Label Info ui-areas-main-pane look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:11/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:11/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Terminal")
+        preferences/window/content/page:session/windows/row:11/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Terminal") symbol=Section(Rules) look=Borderless
+  preferences/window/content/page:session/selection Group Group Info  look=SelectionBar
+    preferences/window/content/page:session/selection/count Info Label Info ui-areas-selected-hidden(count=2, hidden=1)
+    preferences/window/content/page:session/selection/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-selected-to
+    preferences/window/content/page:session/selection/clear Button Button Info ui-areas-clear-selection
+  preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
+# moved with undo
+preferences/window/content/page:session Group Group Info 
+  preferences/window/content/page:session/page-head Group Group Info 
+    preferences/window/content/page:session/page-head/title Info Label Info ui-tab-session
+    preferences/window/content/page:session/page-head/line Group Group Info 
+      preferences/window/content/page:session/page-head/line/description Note Label Info ui-header-desc-session
+  preferences/window/content/page:session/board AreaBoard Group Info ui-areas-area
+    preferences/window/content/page:session/board/card:0 Card Group Info ui-areas-card-label(name="Work", tiled=1, floating=0, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:0/thumbnail Preview Image Info ui-areas-card-label(name="Work", tiled=1, floating=0, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:0/head Group Group Info ui-verbatim(value="Work")
+        preferences/window/content/page:session/board/card:0/head/here Info Label Info ui-areas-here look=Here
+      preferences/window/content/page:session/board/card:0/caption Note Label Info ui-areas-count(count=1) name=ui-areas-count(count=1)
+      preferences/window/content/page:session/board/card:0/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Work")
+    preferences/window/content/page:session/board/card:1 Card Group Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:1/thumbnail Preview Image Info ui-areas-card-label(name="Dev", tiled=0, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:1/head Group Group Info ui-verbatim(value="Dev")
+      preferences/window/content/page:session/board/card:1/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=1), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:1/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Dev")
+    preferences/window/content/page:session/board/card:2 Card Group Info ui-areas-card-label(name="Home", tiled=1, floating=1, layout=ui-layout-tall) look=AreaCard
+      preferences/window/content/page:session/board/card:2/thumbnail Preview Image Info ui-areas-card-label(name="Home", tiled=1, floating=1, layout=ui-layout-tall)
+      preferences/window/content/page:session/board/card:2/head Group Group Info ui-verbatim(value="Home")
+      preferences/window/content/page:session/board/card:2/caption Note Label Info ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1)) name=ui-areas-card-caption-2(first=ui-areas-count(count=2), second=ui-areas-card-floating(count=1))
+      preferences/window/content/page:session/board/card:2/layout Choice ComboBox Info ui-areas-layout-in-use-for(area="Home")
+  preferences/window/content/page:session/head Group Group Info 
+    preferences/window/content/page:session/head/title Info Label Info ui-areas-heading(name="Work")
+    preferences/window/content/page:session/head/search TextField TextField Info ui-areas-search-placeholder name=ui-areas-search look=ListFilter
+  preferences/window/content/page:session/windows List List Info  look=RowList
+    preferences/window/content/page:session/windows/row:11 ListRow ListItem Info  name=ui-areas-window-label(title="tessera", app="Terminal", area="Work") look=WindowRow
+      preferences/window/content/page:session/windows/row:11/says Group Group Info 
+        preferences/window/content/page:session/windows/row:11/says/select Switch Switch Info ui-areas-select-hint look=Checkbox
+        preferences/window/content/page:session/windows/row:11/says/icon Diagram Image Info ui-verbatim(value="Terminal") symbol=Application(Terminal)
+        preferences/window/content/page:session/windows/row:11/says/copy Group Group Info 
+          preferences/window/content/page:session/windows/row:11/says/copy/app Info Label Info ui-verbatim(value="Terminal")
+          preferences/window/content/page:session/windows/row:11/says/copy/title Note Label Info ui-verbatim(value="tessera") name=ui-verbatim(value="tessera")
+        preferences/window/content/page:session/windows/row:11/says/mode Info Label Info ui-areas-organized look=Tag(Brand)
+        preferences/window/content/page:session/windows/row:11/says/pane Info Label Info ui-areas-main-pane look=Tag(Muted)
+      preferences/window/content/page:session/windows/row:11/controls Group Group Info 
+        preferences/window/content/page:session/windows/row:11/controls/move Choice ComboBox Info ui-areas-move-to name=ui-areas-move-to-for(app="Terminal")
+        preferences/window/content/page:session/windows/row:11/controls/rule Button Button Info  name=ui-areas-create-rule-for(app="Terminal") symbol=Section(Rules) look=Borderless
+  preferences/window/content/page:session/toast:moved Toast Status Info ui-areas-moved(moved=1, failed=0, area="Home", app="Firefox")
+    preferences/window/content/page:session/toast:moved/action Button Button Info ui-areas-undo
+  preferences/window/content/page:session/on-move Group Group Info ui-section-areas-on-move
+    preferences/window/content/page:session/on-move/card Card Group Info 
+      preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown ListRow ListItem Info ui-label-follow-space-thrown-windows look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/description Note Label Info ui-tooltip-follow-space-thrown-windows
+        preferences/window/content/page:session/on-move/card/row:workspaces.follow-thrown/control Switch Switch Info ui-label-follow-space-thrown-windows
+      preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
+        preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor

@@ -65,10 +65,14 @@ pub(crate) fn require_realizable(
 /// dialog acts as a window (`DialogBehavior`), as the core's dialog nodes do; the handle only
 /// realizes it.
 pub struct AdwDialogHandle {
+    me: Weak<Self>,
     adw: Adw,
     dialog: gtk4::Widget,
     title: gtk4::Widget,
-    open: Cell<bool>,
+    open: Rc<Cell<bool>>,
+    /// Whether this presentation has shown its content. A window that hides has unmapped it by
+    /// the time it says so.
+    drawn: Rc<Cell<bool>>,
     /// Stops the close-with-window of the presentation that is open.
     release: RefCell<Option<Box<dyn FnOnce()>>>,
     closed: RefCell<Vec<Rc<dyn Fn()>>>,
@@ -79,6 +83,13 @@ pub struct AdwDialogHandle {
     sizing: Option<(LayoutSpec, DialogHeight)>,
     /// Holds the footer of a form under what scrolls, so its buttons stay in view.
     foot: Option<gtk4::Box>,
+    /// The wrapper at the top of the content's chain of parents, held for the life of the
+    /// handle ([`held_root`]).
+    #[expect(
+        dead_code,
+        reason = "held only to keep the dialog content wrapper alive"
+    )]
+    held: gtk4::Widget,
 }
 
 impl AdwDialogHandle {
@@ -172,6 +183,7 @@ impl AdwDialogHandle {
             title_widget,
             Some((node.layout, declared.height)),
             Some(foot),
+            held_root(content),
         )
     }
 
@@ -182,7 +194,7 @@ impl AdwDialogHandle {
         let alert = new_widget("AdwAlertDialog");
         alert.set_property("heading", title);
         alert.set_property("extra-child", content);
-        Self::wrap(adw, alert.clone(), alert, None, None)
+        Self::wrap(adw, alert.clone(), alert, None, None, held_root(content))
     }
 
     /// Makes Escape run `press`, which presses the node the core names
@@ -201,6 +213,20 @@ impl AdwDialogHandle {
         }
     }
 
+    /// Tells the close of an open dialog to whoever listens.
+    fn report_closed(&self) {
+        // The fade-out can report `closed` again; one report per open.
+        if !self.open.replace(false) {
+            return;
+        }
+        // It stays in the tree while it fades out: no longer a layer of the window.
+        self.dialog.set_widget_name("");
+        if let Some(release) = self.release.take() {
+            release();
+        }
+        self.notify_closed();
+    }
+
     /// The handle of `dialog`, which tells its `closed` to whoever listens, and which keeps
     /// Escape for the core: the native dialog would close itself on it.
     fn wrap(
@@ -209,32 +235,32 @@ impl AdwDialogHandle {
         title: gtk4::Widget,
         sizing: Option<(LayoutSpec, DialogHeight)>,
         foot: Option<gtk4::Box>,
+        held: gtk4::Widget,
     ) -> Rc<Self> {
-        let handle = Rc::new(Self {
+        let handle = Rc::new_cyclic(|me| Self {
+            me: me.clone(),
             adw: adw.clone(),
             dialog,
             title,
-            open: Cell::new(false),
+            open: Rc::default(),
+            drawn: Rc::default(),
             release: RefCell::new(None),
             closed: RefCell::new(Vec::new()),
             escape: RefCell::new(None),
             sizing,
             foot,
+            held,
         });
+        if let Some(child) = handle.dialog.property::<Option<gtk4::Widget>>("child") {
+            let drawn = Rc::clone(&handle.drawn);
+            child.connect_map(move |_| drawn.set(true));
+        }
         let weak = Rc::downgrade(&handle);
         handle.dialog.connect_local("closed", false, {
             let weak = weak.clone();
             move |_| {
-                if let Some(handle) = Weak::upgrade(&weak)
-                    // The fade-out can report `closed` again; one report per open.
-                    && handle.open.replace(false)
-                {
-                    // It stays in the tree while it fades out: no longer a layer of the window.
-                    handle.dialog.set_widget_name("");
-                    if let Some(release) = handle.release.take() {
-                        release();
-                    }
-                    handle.notify_closed();
+                if let Some(handle) = Weak::upgrade(&weak) {
+                    handle.report_closed();
                 }
                 None
             }
@@ -257,6 +283,18 @@ impl AdwDialogHandle {
         handle.dialog.add_controller(escape);
         handle
     }
+}
+
+/// The wrapper at the top of `content`'s chain of parents, held by the handle of its dialog.
+/// Until the dialog presents it, `content` hangs under the wrapper of the dialog's content box,
+/// which has no parent of its own and only its floating reference: a walker up the chain of
+/// parents (the Tab stops around a control) takes that reference over and drops it, which
+/// destroys the box and leaves the question of GNOME opening empty. Holding the wrapper here
+/// gives the box the owner every other widget of the tree already has.
+fn held_root(content: &gtk4::Widget) -> gtk4::Widget {
+    let mut chain: Vec<gtk4::Widget> =
+        std::iter::successors(Some(content.clone()), gtk4::Widget::parent).collect();
+    chain.pop().unwrap_or_else(|| content.clone())
 }
 
 /// What a scrolling widget holds, however many scrolls and viewports wrap it: the scroll asks
@@ -294,25 +332,6 @@ fn form_height(dialog: &gtk4::Widget, width: u32) -> u32 {
     u32::try_from(height).unwrap_or(0)
 }
 
-/// Closes `dialog` when the window of `anchor` hides: a dialog would outlive it, as a layer of
-/// the plain look cannot. Returns what stops that, for the dialog's own `closed` handler to run:
-/// the dialog gets no handler of its own here, so presenting it again adds none.
-fn close_with_window(adw: &Adw, dialog: &gtk4::Widget, anchor: &gtk4::Widget) -> Box<dyn FnOnce()> {
-    let Some(window) = anchor.root().and_downcast::<gtk4::Window>() else {
-        return Box::new(|| {});
-    };
-    let hide = window.connect_hide({
-        let adw = adw.clone();
-        let dialog = dialog.downgrade();
-        move |_| {
-            if let Some(dialog) = dialog.upgrade() {
-                adw.close_dialog(dialog.upcast_ref::<glib::Object>());
-            }
-        }
-    });
-    Box::new(move || window.disconnect(hide))
-}
-
 impl NativeDialog<gtk4::Widget> for AdwDialogHandle {
     fn set_title(&self, title: &str) {
         self.set_title_of(title);
@@ -320,6 +339,15 @@ impl NativeDialog<gtk4::Widget> for AdwDialogHandle {
 
     fn set_default_widget(&self, widget: &gtk4::Widget) {
         self.set_default_widget_of(widget);
+    }
+
+    fn describe_by(&self, message: &gtk4::Widget) {
+        // An `AdwAlertDialog` is described by the label of its own body, which stays empty: our
+        // message is in its extra child.
+        self.dialog
+            .update_relation(&[gtk4::accessible::Relation::DescribedBy(&[
+                message.upcast_ref()
+            ])]);
     }
 
     fn present(&self, anchor: &gtk4::Widget) {
@@ -361,11 +389,26 @@ impl AdwDialogHandle {
         self.dialog.set_property("default-widget", widget);
     }
 
+    /// Disconnect on close so each presentation listens to its own window only.
+    fn close_with_window(&self, anchor: &gtk4::Widget) -> Box<dyn FnOnce()> {
+        let Some(window) = anchor.root().and_downcast::<gtk4::Window>() else {
+            return Box::new(|| {});
+        };
+        let weak = self.me.clone();
+        let hide = window.connect_hide(move |_| {
+            if let Some(handle) = weak.upgrade() {
+                handle.close_now();
+            }
+        });
+        Box::new(move || window.disconnect(hide))
+    }
+
     /// Shows the dialog over the window that holds `anchor`.
     pub fn present_over(&self, anchor: &gtk4::Widget) {
         if self.open.replace(true) {
             return;
         }
+        self.drawn.set(is_drawn(&self.dialog));
         // The name `open_layer` finds it by, as it finds the layer of the plain look.
         self.dialog.set_widget_name(SHEET_LAYER_NAME);
         let mut refit = None;
@@ -399,10 +442,15 @@ impl AdwDialogHandle {
             };
             self.dialog.set_property("content-height", height);
         }
-        let release = close_with_window(&self.adw, &self.dialog, anchor);
+        let release = self.close_with_window(anchor);
         *self.release.borrow_mut() = Some(release);
         self.adw
             .present_dialog(self.dialog.upcast_ref::<glib::Object>(), anchor);
+        // libadwaita moves the focus into a dialog only the first time it shows: later the keys,
+        // Escape among them, would stay with the window under it.
+        if is_drawn(&self.dialog) {
+            self.dialog.grab_focus();
+        }
         // The form measured before the dialog took its style asks for less than it needs once
         // drawn: the height is taken again from the styled form.
         if let Some((layout, room, width)) = refit {
@@ -427,10 +475,29 @@ impl AdwDialogHandle {
 
     /// Closes the dialog; a no-op when it is closed.
     pub fn close_now(&self) {
-        if self.open.get() {
+        if !self.open.get() {
+            return;
+        }
+        if self.drawn.get() {
             self.adw
                 .close_dialog(self.dialog.upcast_ref::<glib::Object>());
+            return;
         }
+        // An `AdwDialog` closed before it shows its content never shows it again, and the window
+        // under it takes no input the next time: the native close waits for the content, unless
+        // the dialog is opened again first. The tick owns what it needs, as the handle may go.
+        let (adw, open) = (self.adw.clone(), Rc::clone(&self.open));
+        self.dialog.add_tick_callback(move |dialog, _| {
+            if open.get() {
+                return glib::ControlFlow::Break;
+            }
+            if !is_drawn(dialog) {
+                return glib::ControlFlow::Continue;
+            }
+            adw.close_dialog(dialog.upcast_ref::<glib::Object>());
+            glib::ControlFlow::Break
+        });
+        self.report_closed();
     }
 
     /// Whether the dialog is on screen.
@@ -442,6 +509,13 @@ impl AdwDialogHandle {
     pub fn connect_closed_once(&self, closed: Rc<dyn Fn()>) {
         self.closed.borrow_mut().push(closed);
     }
+}
+
+/// Whether `dialog` shows its content, which it does from its second frame on.
+fn is_drawn(dialog: &gtk4::Widget) -> bool {
+    dialog
+        .property::<Option<gtk4::Widget>>("child")
+        .is_some_and(|child| child.is_mapped())
 }
 
 /// The room of a dialog: the monitor area of the window that holds `anchor`, and no more than

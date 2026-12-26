@@ -61,3 +61,14 @@ fn a_new_toast_replaces_the_old_one_and_expiry_leaves_nothing() {
     notices.expire();
     assert!(notices.toast().is_none());
 }
+
+#[test]
+fn undo_key_belongs_to_the_sidebar_but_never_an_editor_or_recorder() {
+    use tessera_ui_windows::preferences::window::settings_undo;
+    assert!(settings_undo(0x5a, true, false, false));
+    for (editor, recording) in [(true, false), (false, true), (true, true)] {
+        assert!(!settings_undo(0x5a, true, editor, recording));
+    }
+    assert!(!settings_undo(0x5a, false, false, false));
+    assert!(!settings_undo(0x59, true, false, false));
+}

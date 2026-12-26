@@ -5,8 +5,6 @@ mod dialogs;
 mod style;
 mod toasts;
 
-pub use dialogs::ResponseAppearance;
-
 use std::ffi::c_uint;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};

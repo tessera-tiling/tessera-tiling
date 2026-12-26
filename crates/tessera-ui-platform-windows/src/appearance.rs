@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Windows desktop appearance, system accent, fatal alert, single-instance guard,
-//! application catalog, and Win32 key-capture translator.
+//! Windows desktop appearance, system accent, fatal alert, application catalog, and Win32 key-capture translator.
 
 use tessera_ui::application::catalog::{ApplicationCatalog, RgbaIcon};
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui::toolkit::recorder::{KeyCaptureTranslator, RawKeyStroke};
-use tessera_ui::{
-    EnvironmentAppearance, FatalAlert, FatalAlertError, SingleInstanceGuard, classify_color_scheme,
-};
+use tessera_ui::{EnvironmentAppearance, FatalAlert, FatalAlertError, classify_color_scheme};
 
 /// Windows application catalog implementing [`ApplicationCatalog`].
 #[derive(Clone, Copy, Debug, Default)]
@@ -17,26 +14,6 @@ pub struct WindowsApplicationCatalog;
 impl ApplicationCatalog for WindowsApplicationCatalog {
     fn load_icon(&self, _app_id: &str, _size: u32) -> Option<RgbaIcon> {
         None
-    }
-}
-
-/// Single-instance guard for Windows sessions.
-#[derive(Clone, Copy, Debug)]
-pub struct WindowsSingleInstanceGuard {
-    primary: bool,
-}
-
-impl WindowsSingleInstanceGuard {
-    /// Creates a guard recording whether this process holds the `Local\` named mutex.
-    #[must_use]
-    pub const fn new(primary: bool) -> Self {
-        Self { primary }
-    }
-}
-
-impl SingleInstanceGuard for WindowsSingleInstanceGuard {
-    fn is_primary(&self) -> bool {
-        self.primary
     }
 }
 
@@ -177,7 +154,8 @@ pub fn system_accent() -> tessera_ui::preview::PreviewColor {
         .or_else(|| published_accent(dark))
         .unwrap_or_else(|| {
             let os = os_accent();
-            tessera_ui::accent::painted_accent([os.0, os.1, os.2], dark)
+            let base = live_shades().map_or([os.0, os.1, os.2], |shades| shades[usize::from(dark)]);
+            tessera_ui::accent::painted_accent(base, dark)
         });
     tessera_ui::preview::PreviewColor(red, green, blue)
 }
@@ -225,12 +203,69 @@ fn os_accent() -> tessera_ui::preview::PreviewColor {
 /// The accent `UISettings` names now; `None` off Windows or when it cannot be read.
 fn live_accent() -> Option<[u8; 3]> {
     #[cfg(windows)]
-    if let Ok(settings) = windows::UI::ViewManagement::UISettings::new()
-        && let Ok(color) = settings.GetColorValue(windows::UI::ViewManagement::UIColorType::Accent)
-    {
-        return Some([color.R, color.G, color.B]);
+    return ui_color(windows::UI::ViewManagement::UIColorType::Accent);
+    #[cfg(not(windows))]
+    None
+}
+
+/// The shades of the system accent Fluent fills a control with (`AccentFillColorDefaultBrush`):
+/// one step darker in light, two steps lighter in dark. `None` off Windows or when they cannot be
+/// read.
+fn live_shades() -> Option<[[u8; 3]; 2]> {
+    #[cfg(windows)]
+    return ui_color(windows::UI::ViewManagement::UIColorType::AccentDark1)
+        .zip(ui_color(
+            windows::UI::ViewManagement::UIColorType::AccentLight2,
+        ))
+        .map(|(light, dark)| [light, dark]);
+    #[cfg(not(windows))]
+    None
+}
+
+#[cfg(windows)]
+fn ui_color(kind: windows::UI::ViewManagement::UIColorType) -> Option<[u8; 3]> {
+    let color = windows::UI::ViewManagement::UISettings::new()
+        .and_then(|settings| settings.GetColorValue(kind))
+        .ok()?;
+    Some([color.R, color.G, color.B])
+}
+
+/// The colours of the contrast theme that is on; `None` while none is, and off Windows.
+#[must_use]
+pub fn contrast_theme() -> Option<tessera_ui_tables::windows::ContrastTheme> {
+    #[cfg(windows)]
+    if query_system_high_contrast() {
+        use windows::Win32::Graphics::Gdi::{
+            COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT,
+            GetSysColor,
+        };
+        // SAFETY: `GetSysColor` takes an index and gives a value; it touches no memory of ours.
+        let color = |index| unsafe { GetSysColor(index) };
+        return Some(tessera_ui_tables::windows::ContrastTheme {
+            window: color(COLOR_WINDOW),
+            window_text: color(COLOR_WINDOWTEXT),
+            highlight: color(COLOR_HIGHLIGHT),
+            highlight_text: color(COLOR_HIGHLIGHTTEXT),
+            gray_text: color(COLOR_GRAYTEXT),
+        });
     }
     None
+}
+
+thread_local! {
+    /// The wake of the source this thread follows, for the window procedure of its runtime.
+    static FOLLOWER: std::cell::RefCell<Option<tessera_ui::WakeTrigger>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Windows told the runtime window that the system colours changed: who follows the appearance
+/// reads them again, after the message.
+pub(crate) fn system_colors_changed() {
+    FOLLOWER.with_borrow(|follower| {
+        if let Some(trigger) = follower {
+            trigger.trigger();
+        }
+    });
 }
 
 /// Where the UI-thread wake finds the core's change callback.
@@ -284,11 +319,16 @@ impl tessera_ui::system_appearance::SystemAppearanceSource for WindowsSystemAppe
         live_accent()
     }
 
+    fn accent_shades(&self) -> Option<[[u8; 3]; 2]> {
+        live_shades()
+    }
+
     fn watch(
         &self,
         changed: std::rc::Rc<dyn Fn()>,
     ) -> tessera_ui::system_appearance::AppearanceWatch {
         *self.changed.borrow_mut() = Some(changed);
+        FOLLOWER.set(Some(self.trigger.clone()));
         #[cfg(windows)]
         {
             let trigger = self.trigger.clone();
@@ -366,6 +406,39 @@ mod platform_contract_tests {
         // A missing or unreadable `AppsUseLightTheme` value falls back to Light.
         let missing = WindowsEnvironmentAppearance::scheme_from_key(|_| None);
         assert_eq!(missing, ColorScheme::Light);
+    }
+
+    /// The shades of `AccentFillColorDefaultBrush`, not the base accent the user picked.
+    #[cfg(windows)]
+    #[test]
+    fn the_reported_shades_are_the_fluent_fill_of_each_scheme() {
+        use windows::UI::ViewManagement::{UIColorType, UISettings};
+        let settings = UISettings::new().expect("UISettings exists on Windows");
+        let shade = |kind| {
+            let color = settings
+                .GetColorValue(kind)
+                .expect("the system publishes its accent shades");
+            [color.R, color.G, color.B]
+        };
+        assert_eq!(
+            live_shades(),
+            Some([
+                shade(UIColorType::AccentDark1),
+                shade(UIColorType::AccentLight2)
+            ])
+        );
+    }
+
+    /// The paint paths and the core read one accent: the one the followed source reported.
+    #[test]
+    fn the_painted_accent_is_the_one_in_force_in_the_core() {
+        tessera_ui::accent::report_system_accent([0xc4, 0x2b, 0x1c]);
+        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let accent = system_accent();
+        assert_eq!(
+            Some([accent.0, accent.1, accent.2]),
+            tessera_ui::accent::accent_in_force(dark)
+        );
     }
 
     /// The prototype teal illustration, never a system accent the tests accept.

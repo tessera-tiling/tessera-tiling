@@ -70,16 +70,20 @@ mod native {
     }
 
     fn the_probe_changes_every_tray_entry() {
-        // The Profile submenu makes an even count: reversing an odd one leaves the middle entry
-        // where it was, and the probe could not tell it moved.
-        let tree = tray_menu(
-            &TrayMenuModel::new(true, LayoutId::Column, LayoutId::ALL.to_vec()).with_profiles(
-                Some(tessera_ui::tray::TrayProfiles {
-                    names: vec!["docked".to_owned()],
-                    manual: None,
-                    locked: false,
-                }),
-            ),
+        // Reversing an odd count leaves the middle entry where it was, and the probe could not tell
+        // it moved: the Profile submenu then makes the count even.
+        let menu = TrayMenuModel::new(true, LayoutId::Column, LayoutId::ALL.to_vec());
+        let mut tree = tray_menu(&menu);
+        if tree.root().children.len() % 2 == 1 {
+            tree = tray_menu(&menu.with_profiles(Some(tessera_ui::tray::TrayProfiles {
+                names: vec!["docked".to_owned()],
+                manual: None,
+            })));
+        }
+        assert_eq!(
+            tree.root().children.len() % 2,
+            0,
+            "an even count of entries"
         );
         let other = restructured(&tree);
         let before = tray_realized(&tree, &DrawnValues::DEFAULT);
@@ -172,7 +176,7 @@ mod native {
             .into_iter()
             .find(|window| window.isVisible())
             .expect("the HUD panel is on screen");
-        panel.setAlphaValue(0.0);
+        crate::common::make_invisible(&panel);
         spin();
         // The material, the background and the content are siblings under the panel's root: the
         // labels beside the material draw as they are, not through its vibrancy.
@@ -284,9 +288,47 @@ mod native {
             );
         }
 
-        let pictures = visible::<NSImageView>(&root);
-        assert_eq!(pictures.len(), 1, "the layout thumbnail shows");
-        let picture = pictures[0]
+        let (holder, thumbnail) = visible::<NSStackView>(&root)
+            .into_iter()
+            .find_map(|holder| {
+                let thumbnail = holder
+                    .arrangedSubviews()
+                    .iter()
+                    .find_map(|view| view.downcast::<NSImageView>().ok())?;
+                Some((holder, thumbnail))
+            })
+            .expect("the layout thumbnail is arranged in its holder");
+        let mark = holder
+            .subviews()
+            .iter()
+            .filter_map(|view| view.downcast::<NSImageView>().ok())
+            .find(|view| **view != *thumbnail)
+            .expect("the thumbnail has a distinct Tessera mark overlay");
+        let mark_image = mark.image().expect("the mark has an image");
+        let expected_mark = tessera_ui_macos::peers::tessera_icon_for_native_test(mtm)
+            .expect("the Tessera mark is available");
+        assert_eq!(
+            mark_image
+                .TIFFRepresentation()
+                .expect("the mark rasterizes"),
+            expected_mark
+                .TIFFRepresentation()
+                .expect("the Tessera icon rasterizes"),
+            "the overlay is the Tessera mark"
+        );
+        is_probe(
+            mark.frame().size.width,
+            f64::from(probe.thumbnail_mark),
+            f64::from(default.thumbnail_mark),
+            "hud thumbnail mark width",
+        );
+        is_probe(
+            mark.frame().size.height,
+            f64::from(probe.thumbnail_mark),
+            f64::from(default.thumbnail_mark),
+            "hud thumbnail mark height",
+        );
+        let picture = thumbnail
             .image()
             .expect("the thumbnail has its picture")
             .size();

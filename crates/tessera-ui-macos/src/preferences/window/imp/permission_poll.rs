@@ -30,10 +30,6 @@ pub(super) fn start_permission_poll() {
                     )
                 })
             });
-            if visible {
-                // The pages read the session again.
-                app.post(WindowInput::ModelChanged);
-            }
             // Without a window there is no page to redraw: the next open reads the grant and
             // arms the timer again.
             let Some(permission) =
@@ -51,8 +47,19 @@ pub(super) fn start_permission_poll() {
                     }
                 });
             }
-            // The grant moved under a visible window: the sidebar lists the permissions page
-            // only while it is missing, and the core's shell says so.
+            if visible
+                && (poll
+                    || app
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_none_or(|page| page.follow_due()))
+            {
+                // The pages read the session again, and the title bar the grant.
+                app.post(WindowInput::ModelChanged);
+            }
+            // The core says when the page leaves the sidebar: it can keep a page whose grant
+            // arrived, so each read repeats the answer until the listing follows it.
             let listed = permission.borrow().listed();
             if visible && app.permission_listed() != listed {
                 app.set_permission_listed(listed);
@@ -94,6 +101,17 @@ pub(super) fn request_access() {
         open_system_settings();
     }
     start_permission_poll();
+}
+
+impl App {
+    /// A "Give permission…" button outside the permissions page: the core orders the steps and
+    /// no page opens. An open window follows the grant.
+    pub(crate) fn ask_permission(&self) {
+        let permission = Rc::clone(&self.host.permission);
+        permission.borrow_mut().ask(open_system_settings);
+        self.with_prefs(refresh_permission_page);
+        start_permission_poll();
+    }
 }
 
 pub(super) fn open_system_settings() {

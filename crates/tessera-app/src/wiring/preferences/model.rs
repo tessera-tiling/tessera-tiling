@@ -4,7 +4,7 @@
 use super::*;
 use crate::wiring::diagnostics::{CONFIG_RULE_SELECTOR_UNSUPPORTED, unsupported_selector_args};
 use tessera_i18n::{Message, ids};
-use tessera_ui::preferences::{DiagnosticRow, DivergenceRow, window_code};
+use tessera_ui::preferences::{DiagnosticRow, DivergenceRow, FileWarning, window_code};
 use tessera_ui::view_model::UiStyleChoice;
 
 /// The catalog id the Debug tab renders an observation failure of `stage`
@@ -88,6 +88,10 @@ fn workspace_warning_row(warning: &WorkspaceWarning) -> DiagnosticRow {
                 ("index", index.to_string()),
             ],
         },
+        WorkspaceWarning::AssignmentWithoutWorkspaces { window } => DiagnosticRow {
+            message_id: ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES,
+            args: vec![("window", window_code(window))],
+        },
     }
 }
 
@@ -102,18 +106,6 @@ fn ui_style_choices() -> Vec<UiStyleChoice> {
         )
     });
     CHOICES.clone()
-}
-
-/// An unavailable desktop reports MCP as unsupported even when no listener was requested.
-fn mcp_listener_for_desktop(
-    no_mcp: bool,
-    observed: tessera_ui::preferences::McpListenerState,
-) -> tessera_ui::preferences::McpListenerState {
-    if no_mcp {
-        tessera_ui::preferences::McpListenerState::Unsupported
-    } else {
-        observed
-    }
 }
 
 /// Builds the preferences snapshot the UI renders from the session.
@@ -134,6 +126,14 @@ fn preferences_model_with(
     let config = session.config();
     let state = session.state();
     let mut model = PreferencesModel::from_config(config, session.localizer());
+    super::overrides::mark(&session.store, &mut model, environment.forced().is_some());
+    session.updates.project(&mut model.general.updates);
+    model.configuration_fault = session
+        .store
+        .fault
+        .as_ref()
+        .map(|f| f.view(session.localizer()));
+    model.stopped = session.store.stopped;
     // `TESSERA_UI` outranks the stored `ui-style`. Names match the way the
     // provider resolution matches them. A forced name this build has no look
     // for reads as `auto`, which is what the row shows for a look it cannot
@@ -143,6 +143,7 @@ fn preferences_model_with(
             .unwrap_or(tessera_settings::UiStyle::AUTO);
     }
     model.drawn = session.drawn();
+    model.welcome = session.welcome();
     // What the last registration reported, kept by the session: no new read
     // of the display server. A registration that did not happen is carried
     // as such, never as "no collisions". Each collision lands on the command
@@ -211,12 +212,62 @@ fn preferences_model_with(
         .any(|failure| failure.stage == ObservationStage::WindowList);
     // The look is neither configuration nor the session's: the selected UI
     // provider draws every snapshot in its own (`tessera_ui::UiRegistry`).
-    let shared = state.shared_layout();
-    model.selected_layout = shared.layout;
+    let shared = state.effective(None);
+    // What the controls of the Layouts page change, so the page shows the entry they write.
+    let in_use = state.effective(state.command_output());
+    model.selected_layout = in_use.layout();
     // The choice the session started with, as `--debug-info` reports it.
     model.debug.ui_provider = session.ui.choice.clone();
     model.debug.runtime = runtime_facts(session);
-    model.debug.last_write_failure = session.last_write_failure.clone();
+    model.debug.last_write_failure = session.store.last_write_failure.clone();
+    model.debug.window_sizes_unsaved = session.store.window_sizes_unsaved;
+    model.debug.first_arrangement_failure = session.problems.first_failure.clone();
+    model.debug.log_folder = crate::platform::dirs()
+        .ok()
+        .and_then(|d| d.log_file("tessera"))
+        .and_then(|p| p.parent().map(|p| p.display().to_string()));
+    model.debug.file_warnings = session
+        .store
+        .file_warnings
+        .iter()
+        .map(|d| {
+            use tessera_ui::preferences::UnusedReason;
+            let reason = d.text(&session.localizer);
+            let (row, kind) = match &d.field {
+                Some(key) => (
+                    match session.store.line_number(key) {
+                        Some(n) => format!("{n}  {key} — {reason}"),
+                        None => format!("{key} — {reason}"),
+                    },
+                    if d.is_unsupported_key() {
+                        UnusedReason::Unknown
+                    } else {
+                        UnusedReason::Value
+                    },
+                ),
+                None => (reason, UnusedReason::Unnamed),
+            };
+            FileWarning {
+                row,
+                name: d.field.as_ref().unwrap_or(&d.code).clone(),
+                kind,
+            }
+        })
+        .collect();
+    model
+        .debug
+        .file_warnings
+        .extend(
+            model
+                .debug
+                .config_decode_failures
+                .iter()
+                .map(|row| FileWarning {
+                    row: session.localizer.text(row.message_id),
+                    name: row.message_id.as_str().to_owned(),
+                    kind: Default::default(),
+                }),
+        );
     // Read again on every build: the state is what is on disk now, not what the window opened with.
     model.debug.integration = session
         .ui
@@ -224,18 +275,8 @@ fn preferences_model_with(
         .as_ref()
         .map(|provider| tessera_ui::IntegrationHandle::new(std::sync::Arc::clone(provider)));
     model.debug.backend = Some(backend_facts(session));
-    // A session that reaches no window manager has nothing to configure yet; the page that
-    // can fix it (the integration's install action) is the one the window opens on.
-    if model.debug.integration.is_some()
-        && tessera_backend::BackendOperation::ALL
-            .into_iter()
-            .all(|operation| !session.backend.capabilities().is_available(operation))
-    {
-        model.active_tab = tessera_ui::preferences::PreferenceTab::About;
-    }
-
-    model.main_pane_count = u32::try_from(shared.options.main_pane_count).unwrap_or(u32::MAX);
-    model.main_pane_ratio_percent = (shared.options.main_pane_ratio * 100.0).round() as u32;
+    model.main_pane_count = u32::try_from(in_use.options.main_pane_count).unwrap_or(u32::MAX);
+    model.main_pane_ratio_percent = (in_use.options.main_pane_ratio * 100.0).round() as u32;
     model.scope = match state.policy.scope {
         TilingScope::AllOutputs => ScopeChoice::AllOutputs,
         TilingScope::Output(output) => ScopeChoice::Output(
@@ -291,36 +332,52 @@ fn preferences_model_with(
         .map(|(id, area)| (id.raw(), (area.width(), area.height())))
         .collect();
     model.focused_output = state.focused_output().map(|id| id.raw());
-    model.workspace_layout_rows = (0..state.workspace_count().unwrap_or(0))
-        .map(|workspace| tessera_ui::preferences::WorkspaceLayoutRow {
-            workspace,
-            // The name the window manager gave the workspace; a blank or
-            // missing one takes the localized numbered fallback, in
-            // the session language: the adapter leaves it empty.
-            name: tessera_ui::preferences::workspace_display_name(
-                session.localizer(),
+    model.layout_output = state
+        .resolve_scope(None)
+        .ok()
+        .and_then(|scope| scope.slot.output)
+        .map(|id| id.raw());
+    model.workspace_identities = session.translator.identities.by_number();
+    // Named by position: the ids of Windows desktops start at 1 and can have gaps.
+    model.workspace_layout_rows = (0..)
+        .zip(state.workspaces.iter().map(|known| known.id.raw()))
+        .map(
+            |(position, workspace)| tessera_ui::preferences::WorkspaceLayoutRow {
                 workspace,
-                session
-                    .translator
-                    .workspace_names()
-                    .get(workspace as usize)
-                    .map(String::as_str),
-            ),
-            layout: if workspace == state.workspace.raw() {
-                shared.layout
-            } else {
-                state
-                    .workspace_layout(CoreWorkspaceId::new(workspace))
-                    .map(|layouts| layouts.shared.layout)
-                    .or_else(|| config.workspace_layouts().get(&workspace).copied())
-                    .unwrap_or(shared.layout)
+                // The name the window manager gave the workspace; a blank or
+                // missing one takes the localized numbered fallback, in
+                // the session language: the adapter leaves it empty.
+                name: tessera_ui::preferences::workspace_display_name(
+                    session.localizer(),
+                    position,
+                    session
+                        .translator
+                        .workspace_names()
+                        .get(position as usize)
+                        .map(String::as_str),
+                ),
+                layout: if workspace == state.workspace.raw() {
+                    shared.layout()
+                } else {
+                    state
+                        .workspace_layout(CoreWorkspaceId::new(workspace))
+                        .map(|layouts| layouts.shared.layout)
+                        .or_else(|| config.workspace_layouts().get(&workspace).copied())
+                        .unwrap_or(shared.layout())
+                },
             },
-        })
+        )
         .collect();
+    // On the workspace in use, the layout in force on each monitor.
+    let live = session.translator.output_names().iter().map(|(id, label)| {
+        let entry = state.effective(Some(*id));
+        (state.workspace.raw(), label.clone(), entry.layout())
+    });
     // The file keys a monitor by its storage key; the model names it by its label.
-    model.workspace_output_layouts = model
+    let saved = model
         .workspace_layout_rows
         .iter()
+        .filter(|row| row.workspace != state.workspace.raw())
         .flat_map(|row| {
             let stored = config.workspace_output_layout_entries(row.workspace);
             session
@@ -338,8 +395,8 @@ fn preferences_model_with(
                         .map(|entry| (row.workspace, label.clone(), entry.layout))
                 })
                 .collect::<Vec<_>>()
-        })
-        .collect();
+        });
+    model.workspace_output_layouts = live.chain(saved).collect();
     model.active_workspace = state.workspace.raw();
     model.layout_suggestions = session.layout_suggestion_rows();
     model.workspace_assignment_rows = config
@@ -382,19 +439,19 @@ fn preferences_model_with(
                 .localizer()
                 .text("ui-workspace-assignments-unsupported")
         });
-    model.general.mcp_listener = mcp_listener_for_desktop(
-        tessera_ui::desktop_limits(session.platform).no_mcp,
-        session.mcp.listener,
-    );
+    model.general.mcp_listener = session.mcp.listener;
+    model.general.mcp_listener_failure = session.mcp.failure.clone();
     model.general.mcp_tools = session.extensions().mcp_tools().to_vec();
-    model.general.mcp_undo_count = session.mcp.undo_count;
+    model.general.agent_revision = session.mcp.revision;
+    model.general.agent_activity = session.mcp.activity.clone();
+    model.general.agent_undo = session.mcp.undo;
     model.layouts.active_cycle = config.layouts.clone();
     model.debug.diagnostic_summary = Some(tessera_ui::preferences::DiagnosticSummary {
         layout: model.selected_layout,
         scope: model.scope.clone(),
         arrangement: model.arrangement,
         main_pane_count: model.main_pane_count,
-        main_pane_ratio: shared.options.main_pane_ratio,
+        main_pane_ratio: in_use.options.main_pane_ratio,
         outputs: model.outputs.clone(),
         window_count: state.windows.len(),
         managed_window_count: state.managed_window_count(),
@@ -432,27 +489,38 @@ fn preferences_model_with(
             .iter()
             .map(workspace_warning_row)
             .collect(),
-        config_warnings: model
-            .debug
-            .config_decode_failures
+        config_warnings: session
+            .diagnostics
+            .unsupported_selectors()
             .iter()
-            .cloned()
-            .chain(
-                session
-                    .diagnostics
-                    .unsupported_selectors()
-                    .iter()
-                    .map(|selector| DiagnosticRow {
-                        message_id: CONFIG_RULE_SELECTOR_UNSUPPORTED,
-                        args: unsupported_selector_args(selector.field, session.backend.id()),
-                    }),
-            )
+            .map(|selector| DiagnosticRow {
+                message_id: CONFIG_RULE_SELECTOR_UNSUPPORTED,
+                args: unsupported_selector_args(selector.field, session.backend.id()),
+            })
+            .chain(config.unknown_layout_shortcuts().map(|key| DiagnosticRow {
+                message_id: ids::ERROR_CONFIG_UNKNOWN_LAYOUT_SHORTCUT,
+                args: vec![("field", key.to_owned())],
+            }))
             .collect(),
     });
     model.about = about_facts(session);
-    model.custom_layouts = session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS);
+    model.program_license = session.extensions.program_license();
+    model.layouts.custom_layouts = session.custom_layout_rows();
     model.extension = session.license_access().clone();
-    model.pages = session.extensions.pages.pages(session);
+    model.features = session.extensions.license.granted(session.license_access());
+    model.pages = session
+        .extensions
+        .sections
+        .iter()
+        .filter(|section| model.features.shows(section.requires))
+        .filter_map(|section| {
+            session
+                .extensions
+                .pages
+                .state(section.id, session)
+                .map(|state| (section.id.id().to_owned(), state))
+        })
+        .collect();
     model.fill_desktop_copy(session_desktop(session));
 
     model

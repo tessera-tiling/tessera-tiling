@@ -7,6 +7,10 @@ use super::names::{ControlSize, Measure, Spacing, Text};
 pub struct DesignValues;
 
 impl DesignValues {
+    /// Side of a leading icon tile in logical pixels.
+    pub const ICON_TILE_SIDE: u32 = 32;
+
+    pub(crate) const RULE_ROW_MIN_HEIGHT: u32 = 58;
     /// Inset of a card from the page edge, in logical pixels.
     pub const CARD_EDGE_INSET: u32 = 12;
     /// Maximum number of layout cards per gallery row.
@@ -36,7 +40,6 @@ impl DesignValues {
             Spacing::Page => 28,
             Spacing::Section | Spacing::Banner | Spacing::Group => 22,
             Spacing::Related
-            | Spacing::Row
             | Spacing::RowPadH
             | Spacing::RowPadV
             | Spacing::RuleRowPadH
@@ -51,8 +54,9 @@ impl DesignValues {
             | Spacing::Symbol
             | Spacing::InlineOptionLine => 6,
             Spacing::Head => 18,
-            Spacing::ControlPadV | Spacing::PanelInset => 10,
-            Spacing::ControlPadH => 12,
+            Spacing::Row => 16,
+            Spacing::ControlPadV | Spacing::PanelInset | Spacing::RowCompact => 10,
+            Spacing::ControlPadH | Spacing::IconTileGap => 12,
             Spacing::TextInset => 9,
             Spacing::Float | Spacing::BelowPagePicture | Spacing::FilterRow => 14,
             Spacing::NavBand => 4,
@@ -86,9 +90,14 @@ impl DesignValues {
     pub const fn metric(name: Measure) -> Option<u32> {
         Some(match name {
             Measure::MinRowHeight => 69,
+            // The height of a row that carries a description note under its title: the title's
+            // line (22), the gap under it (2), the description's line (16) and the row's own
+            // insets (20). The core measures the row from the content it resolved; this is the
+            // height of that content, so the rule never overrides it.
+            Measure::DescribedRowHeight => 60,
             Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
-            Measure::RuleRowMinHeight => 71,
+            Measure::AppTileSize => Self::ICON_TILE_SIDE,
+            Measure::RuleRowMinHeight => Self::RULE_ROW_MIN_HEIGHT,
             // One neutral step for both: neither outranks the other unless a provider
             // translates it to a native priority that does.
             Measure::RowTextCompressionResistance | Measure::ButtonCompressionResistance => 180,
@@ -96,15 +105,15 @@ impl DesignValues {
             Measure::NumberBoxWidth => 96,
             Measure::MinTextWidth
             | Measure::ValueWidth
-            | Measure::SwatchWidth
             | Measure::FilterFieldMinWidth
             | Measure::CardMinWidth => 180,
-            Measure::SidebarWidth => 232,
+            Measure::SwatchWidth => 50,
+            Measure::SidebarWidth => Measure::SIDEBAR_WIDTH,
             Measure::FooterHeight => 47,
             Measure::EntryMinWidth => 76,
             Measure::SelectorWidth => 158,
             Measure::AgentCommandMinWidth => 160,
-            Measure::IntroChars => 72,
+            Measure::IntroChars => 62,
             Measure::SliderWidth | Measure::SliderPreferredWidth => 150,
             Measure::PopupMaxWidth => 400,
             Measure::CardRadius => 12,
@@ -117,7 +126,8 @@ impl DesignValues {
             Measure::SearchLabelChars => 22,
             Measure::SearchPlaceChars => 16,
             Measure::SearchEntryChars => 12,
-            Measure::DescriptionChars | Measure::RowDescriptionChars => 72,
+            Measure::DescriptionChars => 55,
+            Measure::RowDescriptionChars => 64,
             Measure::StateTextChars => 24,
             Measure::FormDialogWidth => 520,
             Measure::FormDialogMinHeight => 648,
@@ -125,6 +135,7 @@ impl DesignValues {
             Measure::BrandMarkSize => 56,
             Measure::IdentityCardMinHeight => 130,
             Measure::LicenseSummaryMinHeight => 113,
+            Measure::LicenseFeatureMinHeight => 72,
             Measure::PageFadeMillis => 160,
             Measure::HudFadeStepMillis => 16,
             Measure::RowHeight => 32,
@@ -135,7 +146,7 @@ impl DesignValues {
             Measure::MinTarget => 24,
             Measure::PageColumnMaxWidth => 704,
             Measure::ParagraphMaxWidth => u32::MAX,
-            Measure::BannerBar => 4,
+            Measure::HealthBar => 4,
             Measure::DropLine => 2,
             Measure::IconSide | Measure::StatusItemSide => 16,
             Measure::ToastMaxWidth => 560,
@@ -144,7 +155,7 @@ impl DesignValues {
             Measure::FormLabelPercent => 40,
             Measure::HeadingTitleMaxPercent => 50,
             Measure::MarkRadiusPercent => 25,
-            Measure::RadioTitleInset => 28,
+            Measure::RadioTitleInset => 26,
             Measure::SidebarRowInset => 16,
             Measure::SidebarInset => 12,
             Measure::SidebarIconGap => 10,
@@ -175,7 +186,13 @@ mod tests {
         assert_eq!(DesignValues::CARD_EDGE_INSET, 12);
         assert_eq!(DesignValues::control_size(ControlSize::Regular), 32);
         assert_eq!(DesignValues::text(Text::Body), 22);
-        assert_eq!(DesignValues::metric(Measure::RuleRowMinHeight), Some(71));
+        assert_eq!(DesignValues::metric(Measure::IntroChars), Some(62));
+        assert_eq!(DesignValues::metric(Measure::DescriptionChars), Some(55));
+        assert_eq!(DesignValues::metric(Measure::RowDescriptionChars), Some(64));
+        assert_eq!(DesignValues::metric(Measure::RadioTitleInset), Some(26));
+        assert_eq!(DesignValues::metric(Measure::SwatchWidth), Some(50));
+        assert_eq!(DesignValues::metric(Measure::SidebarWidth), Some(232));
+        assert_eq!(DesignValues::metric(Measure::RuleRowMinHeight), Some(58));
         assert_eq!(
             DesignValues::metric(Measure::IdentityCardMinHeight),
             Some(130)

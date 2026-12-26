@@ -16,6 +16,7 @@ use std::time::Instant;
 use tessera_core::backoff::{BACKEND_FAILURE_LIMIT, FailureStreak};
 use tessera_i18n::Localizer;
 use tessera_ui::hud::HudNotice;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::tray::{TrayAction, TrayIcon};
 use tessera_ui::{ApplicationHandle, Notifier};
@@ -34,7 +35,11 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::preferences::remote::PreferencesService;
 mod tick;
+mod working_set;
 use tick::TickState;
+use working_set::WorkingSetSurface;
+#[cfg(test)]
+pub(crate) use working_set::assert_card_cancel;
 
 /// The outcome of one poll, as the failure streak counts it.
 ///
@@ -74,8 +79,8 @@ pub(crate) struct PollContext {
     pub(crate) session: Rc<RefCell<App>>,
     /// Desktop notifications for feedback and announcements.
     pub(crate) app_notifier: Rc<RefCell<Notifier>>,
-    /// Live HUD whose timeout follows the running configuration across reloads.
-    pub(crate) hud: Option<Rc<RefCell<Option<tessera_ui::Hud>>>>,
+    /// The live HUD, whose time on screen follows the running configuration.
+    pub(crate) hud: Rc<RefCell<Option<tessera_ui::Hud>>>,
     /// The GApplication that quits, or activates preferences.
     pub(crate) application: ApplicationHandle,
     /// Set when the loop must re-execute the binary after quitting.
@@ -84,6 +89,8 @@ pub(crate) struct PollContext {
     pub(crate) terminal_backend_error: Rc<RefCell<Option<AppError>>>,
     /// The language in force for rendered messages.
     pub(crate) active_locale: Rc<Cell<&'static str>>,
+    /// Read the current environment whenever the loop resolves a language.
+    pub(crate) locale_env: fn() -> tessera_i18n::LocaleEnv,
     /// Daemon signals, already installed by the caller.
     pub(crate) signals: SignalSource,
     /// Systemd-style lifecycle notifications.
@@ -95,6 +102,8 @@ pub(crate) struct PollContext {
     /// The wake-up handle the MCP listener needs; without one the listener
     /// cannot start and the wake channel's error is what gets reported.
     pub(crate) mcp_waker: Result<crate::platform::LoopWaker, super::wakeup::WakeUnavailable>,
+    /// The control port, open since the controller claimed its name.
+    pub(crate) control: crate::platform::ControlPort,
     /// Woken by the tray and signal threads after they queued an input.
     pub(crate) wakes: Option<crate::platform::WakeReceiver>,
     /// Pushes a fresh tray menu to the running tray item, when one exists.
@@ -103,9 +112,11 @@ pub(crate) struct PollContext {
     pub(crate) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
     pub(crate) startup_feedback: Vec<HudNotice>,
+    /// Whether a service manager starts the controller again when it fails.
+    pub(crate) supervised: bool,
 }
 
-/// Applies a reload request to the running session, optionally notifying a live HUD.
+/// Applies a reload request to the running session.
 ///
 /// A reload replaces the configuration of a controller that keeps running. The
 /// service manager gets `RELOADING=1` first and `READY=1` again once the
@@ -124,7 +135,6 @@ pub(crate) struct PollContext {
 /// the feedback the reload produced.
 pub fn apply_reload(
     session: &Rc<RefCell<App>>,
-    hud: Option<&Rc<RefCell<Option<tessera_ui::Hud>>>>,
     application: Option<&ApplicationHandle>,
     notifier: &DaemonNotifier,
     readiness: &ReadinessGate,
@@ -134,7 +144,7 @@ pub fn apply_reload(
     if let Err(error) = notifier.reloading() {
         report(localizer, &error);
     }
-    let handled = reload_configuration(session, hud, links);
+    let handled = reload_configuration(session, links);
     if readiness.is_declared()
         && let Err(error) = notifier.ready()
     {
@@ -157,7 +167,8 @@ pub fn apply_reload(
             | Reply::Ticked { .. }
             | Reply::Announce(_)
             | Reply::OpenPage(_)
-            | Reply::OpenPermissions
+            | Reply::AskIntegrationInstall
+            | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
             | Reply::Quit
@@ -266,15 +277,18 @@ pub(crate) fn install(context: PollContext) {
         relaunch_flag,
         terminal_backend_error,
         active_locale,
+        locale_env,
         signals,
         notifier,
         readiness,
         tray_requests,
         mcp_waker,
+        control,
         wakes,
         mirror_tray,
         reconcile_tray,
         startup_feedback,
+        supervised,
     } = context;
     let last_tray_model = tray_model(&session.borrow());
     // Backend events and inventory reconciliation run on the UI main loop, before tray
@@ -320,9 +334,10 @@ pub(crate) fn install(context: PollContext) {
         },
         Rc::new(preferences_on_change(
             Rc::clone(&session),
+            Rc::clone(&hud),
             Rc::clone(&app_notifier),
             Rc::clone(&active_locale),
-            crate::platform::locale_env(),
+            locale_env(),
         )),
     );
     let mcp = session
@@ -330,26 +345,32 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        redraw_tray: false,
+        working_set: WorkingSetSurface::new(mcp_waker.clone().ok()),
+        panel: Default::default(),
         session,
         app_notifier,
         application,
         relaunch_flag,
         terminal_backend_error,
         active_locale,
+        locale_env,
         signals,
         notifier,
         readiness,
         tray_requests,
-        control: crate::platform::ControlPort::start(mcp_waker.clone()),
+        control,
         prefs_service,
         mcp,
         pending_mcp,
         tray_mirror: mirror_tray,
         reconcile_tray,
         startup_feedback,
+        supervised,
         last_tray_model,
         autostart_checked: Instant::now(),
         backend_failures: FailureStreak::new(BACKEND_FAILURE_LIMIT),
+        shell_failures: Default::default(),
         hud,
         localizer_locale,
         localizer,
@@ -365,6 +386,33 @@ pub(crate) fn install(context: PollContext) {
         follow_backend,
         &Localizer::with_locale(localizer_locale),
     );
+}
+
+/// Shows `section` in the preferences window that runs in its own process, or presents the window
+/// when none is connected.
+fn show_page(
+    control: &crate::platform::ControlPort,
+    application: &ApplicationHandle,
+    section: SectionId,
+) {
+    if !control.activate_preferences(Some(section)) {
+        open_page(application, section);
+    }
+}
+
+fn show_integration_install(
+    control: &crate::platform::ControlPort,
+    application: &ApplicationHandle,
+) {
+    let actions = application.actions();
+    let local = actions.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+    if !control.activate_integration_install(!local) {
+        if local {
+            actions.activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION);
+        } else {
+            actions.activate_action(PREFERENCES_ACTION);
+        }
+    }
 }
 
 /// Presents the preferences window on `section`. A provider without per-page
@@ -406,7 +454,7 @@ fn copy_report(
     application.copy_to_clipboard(report, move |result| {
         let localizer = Localizer::with_locale(locale);
         let feedback = copy_feedback(result, &localizer);
-        show_feedback(&notifier.borrow(), &localizer, vec![feedback.into()]);
+        show_feedback(&notifier.borrow(), &localizer, vec![feedback]);
     });
 }
 
@@ -414,10 +462,10 @@ fn copy_report(
 fn copy_feedback(
     result: Result<(), tessera_ui::UiRuntimeFailure>,
     localizer: &Localizer,
-) -> String {
+) -> HudNotice {
     match result {
-        Ok(()) => localizer.text("ui-debug-copy-confirmed"),
-        Err(failure) => failure.text(localizer),
+        Ok(()) => HudNotice::told(Level::Info, localizer.text("ui-debug-copy-confirmed")),
+        Err(failure) => HudNotice::runtime_failed(&failure, localizer),
     }
 }
 

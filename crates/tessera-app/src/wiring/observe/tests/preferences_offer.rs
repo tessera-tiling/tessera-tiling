@@ -50,6 +50,7 @@ fn session_with(factory: &'static dyn BackendFactory, follow: bool) -> (App, tem
     let area = Rect::new(0, 0, 512, 768).unwrap();
     snapshot.outputs = (0..=2)
         .map(|raw| OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -189,6 +190,7 @@ fn a_changed_monitor_set_marks_the_preferences_stale_and_a_resolution_change_doe
     std::fs::write(&path, "layouts:\n  - tall\n").unwrap();
     let mut session = scripted_session(path, &NO_WORKSPACE_MOVE_FACTORY);
     let output = |raw: u64, name: &str, width: u32| tessera_backend::OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),

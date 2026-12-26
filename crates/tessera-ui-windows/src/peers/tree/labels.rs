@@ -3,43 +3,64 @@
 
 use super::*;
 
+/// The sign before the words of `node`, where the core keeps room for one: only the reason of a
+/// refusal, a note with a level's symbol, carries its severity sign. A library draws no sign of
+/// its own, or the row measures narrower than it draws.
+pub(super) fn sign_of(node: &TreeNode, table: &impl TranslationTable) -> Option<&'static str> {
+    if tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, table) > 0 {
+        glyph(node.symbol)
+    } else {
+        None
+    }
+}
+
+pub(super) fn row_text(text: String) -> TextBlock {
+    TextBlock::new()
+        .text(text)
+        .text_wrapping(TextWrapping::Wrap)
+        .text_trimming(TextTrimming::CharacterEllipsis)
+}
+
 impl Painter<'_, '_> {
     /// The node's text drawn as the core lays it out: the size, weight and ink of its role.
     pub(super) fn styled_text(&self, node: &TreeNode) -> TextBlock {
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let mut block = TextBlock::new()
-            .text(self.text(node))
-            .text_wrapping(TextWrapping::Wrap)
-            .font_size(text_size(node));
+        let mut block = row_text(self.text(node))
+            .font_size(text_size(node))
+            .foreground(role(self.child_hint(node).ink.unwrap_or(Role::Text)));
         if let Some(weight) = FontWeight::new(self.child_hint(node).weight.css()) {
             block = block.font_weight(weight);
         }
-        // A text the core caps (a name, a title) ends in an ellipsis instead of growing its row.
-        if let Some(lines) = self.child_hint(node).lines {
-            block = block
-                .max_lines(i32::from(lines.get()))
-                .text_trimming(TextTrimming::CharacterEllipsis);
-        }
-        if let Some(ink) = self.child_hint(node).ink {
-            let bgr = Win32Translation::role(ink, dark);
-            block = block.foreground(Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8));
-        }
-        with_heading_level(block, node)
+        with_heading_level(self.capped(block, node), node)
     }
 
-    /// A line of heading text: wrapped, `size` pixels high, at `weight`.
+    /// A text the core caps (a name) ends in an ellipsis instead of growing its row.
+    fn capped(&self, block: TextBlock, node: &TreeNode) -> TextBlock {
+        match self.child_hint(node).lines {
+            Some(lines) => block
+                .max_lines(i32::from(lines.get()))
+                .text_trimming(TextTrimming::CharacterEllipsis),
+            None => block,
+        }
+    }
+
+    /// A line of heading text: wrapped, `size` pixels high, at `weight`, in the text role.
     pub(super) fn heading_text(&self, node: &TreeNode, size: u32, weight: Weight) -> TextBlock {
+        let foreground = role(Role::Text);
+        if paint::is_page_title(node) {
+            tracing::debug!(?foreground, "Preferences page title");
+        }
         let mut block = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
-            .font_size(f64::from(size));
+            .font_size(f64::from(size))
+            .foreground(foreground);
         if let Some(weight) = FontWeight::new(weight.css()) {
             block = block.font_weight(weight);
         }
         if let Some(level) = node.heading {
             block = block.automation_heading_level(automation_heading(level));
         }
-        with_heading_level(block, node)
+        with_heading_level(self.capped(block, node), node)
     }
 
     /// The page title: the title size of `Win32Translation` at the page heading weight.
@@ -71,16 +92,21 @@ impl Painter<'_, '_> {
         if let Some(glyph) = glyph(node.symbol) {
             parts.push(KeyedView::new("glyph", FontIcon::new().glyph(glyph)));
         }
-        HyperlinkButton::new()
+        let link = HyperlinkButton::new()
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(6.0)
                     .keyed_children(parts),
-            )
-            .into()
+            );
+        match &self.focus_button {
+            Some((target, reference)) if *target == node.id => link.element_ref(*reference).into(),
+            _ => link.into(),
+        }
     }
 
     pub(super) fn note(&self, node: &TreeNode) -> View {
@@ -90,11 +116,14 @@ impl Painter<'_, '_> {
         let mut text = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
-            .font_weight(weight(self.child_hint(node).weight));
-        if node.level == Level::Success {
-            text = text.foreground(role(Role::Success));
-        } else if matches!(node.look, Look::Help) {
-            text = text.foreground(role(Role::SecondaryText));
+            .font_weight(weight(self.child_hint(node).weight))
+            .foreground(role(
+                self.child_hint(node).ink.unwrap_or_else(|| note_ink(node)),
+            ));
+        // A heading reads at its role's share of the body font (`.detail h3` at 1.15 em):
+        // plain notes keep the default body size.
+        if node.heading.is_some() {
+            text = text.font_size(text_size(node));
         }
         if let SizeRule::Metric(measure) = self.child_hint(node).size {
             text = text.width(f64::from(self.table.metric(measure)));
@@ -114,7 +143,40 @@ impl Painter<'_, '_> {
         if let Some(level) = node.heading {
             text = text.automation_heading_level(automation_heading(level));
         }
-        let text: View = with_heading_level(text, node).into();
+        let text = with_heading_level(self.capped(text, node), node);
+        let text: View = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => text
+                .is_text_selection_enabled(true)
+                .element_ref(*reference)
+                .into(),
+            _ => text.is_text_selection_enabled(node.selectable).into(),
+        };
+        // The severity sign the core gives a reason stands before its first word, in its ink, in
+        // the room the core keeps for it.
+        let text: View = match sign_of(node, &self.table) {
+            Some(sign) => Grid::new()
+                .columns([
+                    GridLength::Pixel(f64::from(self.table.metric(Measure::IconSide))),
+                    GridLength::Star(1.0),
+                ])
+                .column_spacing(spacing(&self.table, Some(Spacing::Tight)))
+                .keyed_children([
+                    KeyedView::new(
+                        "sign",
+                        FontIcon::new()
+                            .glyph(sign)
+                            .font_size(text_size(node))
+                            .foreground(role(
+                                self.child_hint(node).ink.unwrap_or_else(|| note_ink(node)),
+                            ))
+                            .vertical_alignment(VerticalAlignment::Top)
+                            .grid_column(0),
+                    ),
+                    KeyedView::new("words", Border::new().grid_column(1).content(text)),
+                ])
+                .into(),
+            None => text,
+        };
         // A help line under a radio stands in line with the radio's label.
         let text: View = match self.child_hint(node).note_inset {
             Some(inset) => Border::new()
@@ -156,17 +218,27 @@ impl Painter<'_, '_> {
                 f64::from(values.padding_block),
             ))
             .horizontal_alignment(HorizontalAlignment::Left);
+        let frame = frame.vertical_alignment(VerticalAlignment::Center);
         let frame = match paint.fill {
             Some(fill) => frame.background(fill),
             None => frame,
         };
+        // A badge of the sidebar speaks the core's words, not its "!".
+        let text = match (&node.accessible_name, node.look) {
+            (Some(name), Look::NavBadge(_)) => {
+                row_text(self.text(node)).automation_name(self.resolve(name))
+            }
+            _ => row_text(self.text(node)),
+        };
         frame
             .content(
-                TextBlock::new()
-                    .text(self.text(node))
-                    .font_size(14.0 * f64::from(values.text_percent) / 100.0)
+                text.font_size(14.0 * f64::from(values.text_percent) / 100.0)
                     .font_weight(weight(values.text_weight))
-                    .foreground(paint.ink),
+                    // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+                    .foreground(match self.child_hint(node).ink {
+                        Some(Role::Text) if matches!(node.look, Look::Tag(_)) => role(Role::Text),
+                        _ => paint.ink,
+                    }),
             )
             .into()
     }
@@ -175,7 +247,7 @@ impl Painter<'_, '_> {
     pub(super) fn keycap(&self, node: &TreeNode) -> View {
         let (padding, radius, border) =
             keycap_frame(DrawnValues::for_design(Design::Windows).keycap);
-        let label = TextBlock::new().text(self.text(node));
+        let label = key_label(self.text(node));
         let label = if self.expose_ids {
             label.automation_id(format!("{}#keycap", node.id))
         } else {
@@ -192,6 +264,25 @@ impl Painter<'_, '_> {
             .content(label)
             .into()
     }
+}
+
+/// The ink of a note or of a heading: the text role of the core unless its level or look names
+/// another, never the default of the theme, which is darker in the light scheme.
+pub(super) fn note_ink(node: &TreeNode) -> Role {
+    if node.level == Level::Success {
+        Role::Success
+    } else if matches!(node.look, Look::Help) {
+        Role::SecondaryText
+    } else {
+        Role::Text
+    }
+}
+
+/// The name of a key in its cap, in the ink of the core and not in the default of the theme, which
+/// is darker in the light scheme.
+pub(super) fn key_label(key: String) -> TextBlock {
+    let cap = DrawnValues::for_design(Design::Windows).keycap;
+    TextBlock::new().text(key).foreground(role(cap.ink))
 }
 
 /// The padding, corner radius and border of a key cap: the border is thicker at the bottom.

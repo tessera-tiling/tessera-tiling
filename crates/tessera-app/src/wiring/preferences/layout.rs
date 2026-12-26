@@ -12,6 +12,7 @@ pub(super) fn apply(
 ) -> Result<Option<Announcement>, AppError> {
     match change {
         PreferencesChange::SelectLayout(layout) => select(session, layout),
+        PreferencesChange::OnOutput { output, change } => on_output(session, output, *change),
         PreferencesChange::CycleLayout { forward } => cycle(session, forward),
         PreferencesChange::SelectScope(choice) => select_scope(session, choice),
         PreferencesChange::SetArrangement(choice) => set_arrangement(session, choice),
@@ -28,53 +29,57 @@ pub(super) fn apply(
         // No configuration key of their own: like the shortcuts that change
         // them, they are saved with the area while the area memory is on.
         PreferencesChange::SetMainPaneCount(count) => {
-            dispatch(session, Command::SetMainPaneCount(count as usize))?;
+            dispatch_layout(session, Command::SetMainPaneCount(count as usize))?;
             Ok(None)
         }
         PreferencesChange::SetMainPaneRatio(percent) => {
-            let ratio = (f64::from(percent) / 100.0).clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO);
-            dispatch(session, Command::SetMainPaneRatio(ratio))?;
+            dispatch_layout(session, main_pane_ratio(percent))?;
             Ok(None)
         }
         PreferencesChange::SetRestoreLayoutsOnLaunch(val) => {
-            session
-                .store
-                .update_prefs(|p| p.restore_layouts_on_launch = val)?;
+            session.update_prefs(|p| p.restore_layouts_on_launch = val)?;
             Ok(None)
         }
         PreferencesChange::SetPerWorkspaceLayouts(val) => {
-            session
-                .store
-                .update_prefs(|p| p.per_workspace_layouts = val)?;
+            // Capture the shared choice before the reducer switches to workspace slots.
+            let shared = (val
+                && session.state.policy.layout_memory == tessera_core::LayoutMemory::Global)
+                .then(|| session.state.effective(None).layout());
+            session.update_prefs(|prefs| {
+                prefs.per_workspace_layouts = val;
+                if let Some(layout) = shared {
+                    layout.key().clone_into(&mut prefs.active_layout);
+                }
+            })?;
             session.sync_layout_memory()?;
+            // Enabling already saves the live workspace in sync_layout_memory.
+            if !val {
+                session.persist_workspace_layouts();
+            }
             Ok(None)
         }
         // A one-shot recovery, the window's equivalent of the tray's "Restore layouts from
-        // the configuration": it rereads the file and never writes it.
+        // the configuration": it rereads the file, after a save that is still open.
         PreferencesChange::ResetLayouts => {
             session.reset_layouts()?;
             Ok(None)
         }
         PreferencesChange::SetLayoutSuggestions(enabled) => {
-            session
-                .store
-                .update_prefs(|p| p.layout_suggestions = enabled)?;
+            session.update_prefs(|p| p.layout_suggestions = enabled)?;
             session.refresh_layout_suggestions();
             Ok(None)
         }
         PreferencesChange::SetCenteredMaxWidth(percent) => {
             session
                 .store
-                .update_prefs(|p| p.centered_max_width_percent = percent)?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+                .edit_prefs(|p| p.centered_max_width_percent = percent)?;
+            super::margins::apply_sizes(session)
         }
         PreferencesChange::SetAdaptiveColumnMinWidth(mm) => {
             session
                 .store
-                .update_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+                .edit_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
+            super::margins::apply_sizes(session)
         }
         PreferencesChange::ApplyLayoutSuggestion { output } => {
             if !session.accept_layout_suggestion(&output)? {
@@ -98,22 +103,85 @@ pub(super) fn apply(
             let directory = session
                 .custom_layouts_directory()
                 .ok_or_else(|| unsupported("custom-layouts"))?;
-            open_directory(&directory, &session.localizer)?;
+            open_directory(session, &directory)?;
             Ok(None)
         }
         _ => Err(misrouted()),
     }
 }
 
+/// A shared layout can also leave a monitor other than the command target
+/// without room. Check those fallback retiles before the command can save.
+fn dispatch_layout(session: &mut App, command: Command) -> Result<(), AppError> {
+    session.admit(&command)?;
+    if session.state.policy.arrangement == ArrangementMode::Shared {
+        let mut candidate = session.state.clone();
+        if let Ok(effects) = session.run_command(&mut candidate, command.clone()) {
+            for effect in effects {
+                if let Effect::Retile { output } = effect
+                    && let Err(error) = tessera_core::commands::retile_after_change(
+                        &session.state,
+                        &candidate,
+                        output,
+                    )
+                {
+                    return Err(session.room_error(output, &error));
+                }
+            }
+        }
+    }
+    dispatch(session, command)
+}
+
+fn main_pane_ratio(percent: u32) -> Command {
+    Command::SetMainPaneRatio((f64::from(percent) / 100.0).clamp(MIN_MAIN_RATIO, MAX_MAIN_RATIO))
+}
+
+/// Applies `change` to the monitor the page showed. A monitor that is gone is refused: the
+/// change never goes to another one.
+fn on_output(
+    session: &mut App,
+    output: u32,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    let output = OutputId::new(output);
+    if session.state.output(output).is_none() {
+        return Err(unsupported("output"));
+    }
+    let (command, selected) = match change {
+        PreferencesChange::SelectLayout(layout) => (Command::SelectLayout(layout), Some(layout)),
+        PreferencesChange::SetMainPaneCount(count) => {
+            (Command::SetMainPaneCount(count as usize), None)
+        }
+        PreferencesChange::SetMainPaneRatio(percent) => (main_pane_ratio(percent), None),
+        _ => return Err(misrouted()),
+    };
+    dispatch_layout(
+        session,
+        Command::OnOutput {
+            output,
+            command: Box::new(command),
+        },
+    )?;
+    let Some(layout) = selected else {
+        return Ok(None);
+    };
+    persist_layout_selection(session, layout)?;
+    Ok(layout_announcement(session, layout))
+}
+
 fn select(session: &mut App, layout: LayoutId) -> Result<Option<Announcement>, AppError> {
-    dispatch(session, Command::SelectLayout(layout))?;
+    dispatch_layout(session, Command::SelectLayout(layout))?;
     persist_layout_selection(session, layout)?;
     Ok(layout_announcement(session, layout))
 }
 
 fn cycle(session: &mut App, forward: bool) -> Result<Option<Announcement>, AppError> {
-    dispatch(session, Command::CycleLayout { forward })?;
-    let layout = session.state.shared_layout().layout;
+    dispatch_layout(session, Command::CycleLayout { forward })?;
+    let layout = session
+        .state
+        .effective(session.state.command_output())
+        .layout();
     persist_layout_selection(session, layout)?;
     Ok(layout_announcement(session, layout))
 }
@@ -174,12 +242,34 @@ fn set_workspace_layout(
             .config
             .set_workspace_layout(workspace, saved.shared.layout)
         {
-            Ok(_) => session.save()?,
+            Ok(_) => session.save_or_keep()?,
             Err(malformed) => unsaved = Some(AppError::malformed_layout(&malformed)),
         }
     }
     session.flush_effects()?;
     unsaved.map_or(Ok(None), Err)
+}
+
+/// Stage the implicit switch without persisting it or applying intermediate
+/// frames. The picked output will be checked and retiled by its own command.
+fn stage_independent_layouts(session: &mut App, picked: Option<OutputId>) -> Result<(), AppError> {
+    let switch = Command::SelectArrangement(ArrangementMode::IndependentPerOutput);
+    session.admit(&switch)?;
+    let before = session.state.clone();
+    tessera_core::apply_command(&mut session.state, switch)
+        .map_err(|error| AppError::command(&error))?;
+    session.restore_monitors_after(ArrangementMode::Shared)?;
+    for output in session.state.tiled_outputs() {
+        if Some(output) != picked {
+            let effect =
+                tessera_core::commands::retile_after_change(&before, &session.state, output)
+                    .map_err(|error| session.room_error(output, &error))?;
+            session.effects.push(effect);
+        }
+    }
+    session
+        .store
+        .edit_prefs(|prefs| prefs.independent_layouts_per_output = true)
 }
 
 /// Saves the layout of `workspace` on the monitor `output` (its label in the window).
@@ -205,15 +295,34 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         .output_keys()
         .get(&id)
         .map_or_else(|| output.to_owned(), |key| key.key.clone());
+    let area = CoreWorkspaceId::new(workspace);
+    let switching = session.state.policy.arrangement == tessera_core::ArrangementMode::Shared;
+    if switching {
+        let visible = !session.per_workspace_layouts_enabled()
+            || area == session.state.workspace
+            || area == session.state.live_workspace(Some(id));
+        stage_independent_layouts(session, visible.then_some(id))?;
+    }
+    session.apply(Command::SetWorkspaceOutputLayout {
+        workspace: area,
+        output: id,
+        layout,
+    })?;
     let saved = if session.per_workspace_layouts_enabled() {
+        // On the active workspace the pick is for what the monitor shows.
+        let area = if area == session.state.workspace {
+            session.state.live_workspace(Some(id))
+        } else {
+            area
+        };
+        let workspace = area.raw();
         let entry = tessera_config::WorkspaceLayoutEntry::plain(layout);
-        let area = CoreWorkspaceId::new(workspace);
         // The output entry needs the area's own entry first; it takes the layout
         // the area shows now.
         let own = session
             .state
-            .workspace_layout(area)
-            .map(|saved| saved.shared.layout)
+            .stored_layout(Some(area), None)
+            .map(tessera_core::model::SlotLayout::layout)
             .or_else(|| {
                 session
                     .store
@@ -222,11 +331,11 @@ pub(in crate::wiring) fn set_workspace_output_layout(
                     .get(&workspace)
                     .copied()
             })
-            .unwrap_or_else(|| session.state.shared_layout().layout);
+            .unwrap_or_else(|| session.state.effective(None).user().layout());
         session
             .store
             .config
-            .set_workspace_output_layout_entry(workspace, &key, entry)
+            .set_workspace_output_layout_entry(workspace, &key, entry.clone())
             .and_then(|stored| {
                 if stored {
                     return Ok(true);
@@ -238,24 +347,21 @@ pub(in crate::wiring) fn set_workspace_output_layout(
                     .set_workspace_output_layout_entry(workspace, &key, entry)
             })
     } else {
-        session.store.config.set_output_layout(&key, layout)
+        session.store.config.set_output_layout(&key, layout, None)
     };
     saved.map_err(|malformed| AppError::malformed_layout(&malformed))?;
-    session.save()?;
+    // The session keeps the pick when this save fails, so the monitor follows it all the same.
+    let written = session.save();
     session.layout_suggestions.mark_explicit(&key);
-    // The pick is for this monitor alone: the core command gives the monitor an independent
-    // arrangement entry of its own and retiles only it. Narrowing the scope or storing the
-    // pick as the global `active-layout` would reach the other monitors too.
-    let area = CoreWorkspaceId::new(workspace);
     let follows = session.state.workspace == area || !session.per_workspace_layouts_enabled();
-    dispatch(
-        session,
-        Command::SetWorkspaceOutputLayout {
-            workspace: area,
-            output: id,
-            layout,
-        },
-    )?;
+    if switching {
+        session.resume_custom_layouts();
+    }
+    session.flush_effects()?;
+    // The entry above names the layout only, and a pick of the layout in force changes no
+    // slot, so the command saves nothing: the main pane goes back into the file here.
+    session.persist_workspace_layout(area);
+    written?;
     if follows {
         return Ok(layout_announcement(session, layout));
     }
@@ -266,17 +372,15 @@ fn set_cycle(session: &mut App, cycle: Vec<LayoutId>) -> Result<Option<Announcem
     session.store.config.layouts = cycle;
     // A new order does not change the layout in use: it is stored as such, or
     // the next start would select the cycle's new first entry instead.
-    let shown = session.state.shared_layout().layout;
-    persist_layout_selection(session, shown)?;
+    let in_use = session.state.effective(None).user().layout();
+    persist_layout_selection(session, in_use)?;
     // The cycle shortcut walks the core's copy, so it follows the save at once.
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
 
 fn set_resize_step(session: &mut App, percent: f64) -> Result<Option<Announcement>, AppError> {
-    session
-        .store
-        .update_prefs(|p| p.window_resize_step = percent)?;
+    session.update_prefs(|p| p.window_resize_step = percent)?;
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
@@ -307,10 +411,16 @@ fn layout_announcement(session: &App, layout: LayoutId) -> Option<Announcement> 
 ///
 /// The cycle order is the user's: only `SetLayoutCycle` changes it, so the
 /// selection is stored apart from it and restored at the next start.
+///
+/// With one layout for every area it names the shared one, which a pick for one monitor
+/// leaves as it is.
 fn persist_layout_selection(session: &mut App, layout: LayoutId) -> Result<(), AppError> {
-    session
-        .store
-        .update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
+    let layout = if session.per_workspace_layouts_enabled() {
+        layout
+    } else {
+        session.state.effective(None).user().layout()
+    };
+    session.update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
 }
 
 #[cfg(test)]

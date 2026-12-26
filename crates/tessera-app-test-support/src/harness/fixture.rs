@@ -79,7 +79,7 @@ pub fn reopen(config: &std::path::Path, shared: &Arc<Shared>) -> App {
     // the documented shape of the compiled-in registry.
     let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(shared))));
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_licensed(config.to_path_buf(), "en", &registry);
+    let mut session = load_on(config.to_path_buf(), "en", &registry, None, pro());
     session.with_feature_access(pro());
     session
 }
@@ -162,12 +162,39 @@ pub fn load_fixture_in(
     factory: &'static dyn BackendFactory,
     locale: &str,
 ) -> Fixture {
+    build_fixture(dir, config_text, inventory, shared, factory, locale, None)
+}
+
+/// Exercise platform policy independently of the build host.
+pub fn fixture_on(platform: tessera_ui::Platform, config_text: &str) -> Fixture {
+    let shared = Arc::new(Shared::default());
+    let factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    build_fixture(
+        tempfile::tempdir().unwrap(),
+        config_text,
+        None,
+        shared,
+        factory,
+        "en",
+        Some(platform),
+    )
+}
+
+fn build_fixture(
+    dir: tempfile::TempDir,
+    config_text: &str,
+    inventory: Option<Snapshot>,
+    shared: Arc<Shared>,
+    factory: &'static dyn BackendFactory,
+    locale: &str,
+    platform: Option<tessera_ui::Platform>,
+) -> Fixture {
     let config = dir.path().join("tessera.yml");
     std::fs::write(&config, config_text).unwrap();
 
     *shared.inventory.lock().unwrap() = inventory;
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_licensed(config.clone(), locale, &registry);
+    let mut session = load_on(config.clone(), locale, &registry, platform, free());
     session.with_feature_access(pro());
     shared.take();
 
@@ -184,7 +211,7 @@ pub const CONFIG: &str = "layouts:\n  - tall\n  - wide\n";
 
 /// Access with an active licence: every Pro feature is available.
 pub fn pro() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Available)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Available)
 }
 
 /// Loads a session that starts without Pro, whose licence refuses what its access
@@ -195,21 +222,37 @@ pub(crate) fn load_licensed(
     locale: &str,
     registry: &BackendRegistry,
 ) -> App {
+    load_on(config, locale, registry, None, free())
+}
+
+fn load_on(
+    config: std::path::PathBuf,
+    locale: &str,
+    registry: &BackendRegistry,
+    platform: Option<tessera_ui::Platform>,
+    licence: tessera_app::LicenseState,
+) -> App {
+    let monitor_arrangements = Some(config.with_file_name("monitor-arrangements.json"));
+    let first_frames = Some(config.with_file_name("first-frames.json"));
+    let env = tessera_app::wiring::StartupEnv::hermetic();
     App::load_with_registry_and_env(
         config,
         locale,
         registry,
         Box::new(tessera_app::wiring::SystemClock),
         tessera_app::wiring::StartupEnv {
+            monitor_arrangements,
+            first_frames,
+            platform: platform.or(env.platform),
             extensions: tessera_app::Extensions::none()
-                .with_license(crate::extension::FakeLicense(free()))
+                .with_license(crate::extension::FakeLicense(licence))
                 .with_mcp_tools(["list_windows", "list_outputs"].map(|name| {
                     tessera_ui::preferences::McpToolRow {
                         name: name.to_owned(),
                         mutates: false,
                     }
                 })),
-            ..tessera_app::wiring::StartupEnv::hermetic()
+            ..env
         },
     )
     .expect("the configuration loads")
@@ -242,7 +285,7 @@ pub fn scaled_fixture() -> (Fixture, tessera_core::OutputId, tessera_core::Outpu
 
 /// Access without a licence where Pro is sold: every Pro feature is locked.
 pub fn free() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Locked)
 }
 
 impl Fixture {

@@ -11,12 +11,13 @@ use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_BSTR};
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationCondition, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationRangeValuePattern, IUIAutomationScrollPattern, IUIAutomationTogglePattern,
-    PropertyConditionFlags, PropertyConditionFlags_MatchSubstring, PropertyConditionFlags_None,
-    ToggleState_On, TreeScope_Children, TreeScope_Descendants, UIA_ButtonControlTypeId,
-    UIA_ControlTypePropertyId, UIA_InvokePatternId, UIA_IsRangeValuePatternAvailablePropertyId,
-    UIA_IsScrollPatternAvailablePropertyId, UIA_IsTogglePatternAvailablePropertyId,
-    UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_RangeValuePatternId, UIA_ScrollPatternId,
-    UIA_ScrollPatternNoScroll, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+    IUIAutomationValuePattern, PropertyConditionFlags, PropertyConditionFlags_MatchSubstring,
+    PropertyConditionFlags_None, ToggleState_On, TreeScope_Descendants, UIA_ButtonControlTypeId,
+    UIA_ControlTypePropertyId, UIA_EditControlTypeId, UIA_InvokePatternId,
+    UIA_IsRangeValuePatternAvailablePropertyId, UIA_IsScrollPatternAvailablePropertyId,
+    UIA_IsTogglePatternAvailablePropertyId, UIA_MenuItemControlTypeId, UIA_NamePropertyId,
+    UIA_RangeValuePatternId, UIA_ScrollPatternId, UIA_ScrollPatternNoScroll,
+    UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EnumWindows, GW_OWNER, GetDesktopWindow, GetWindow, GetWindowThreadProcessId,
@@ -71,6 +72,38 @@ pub fn pump_messages() {
     }
 }
 
+/// Dispatches the messages of this thread for `duration`.
+pub fn pump_for(duration: Duration) {
+    let end = Instant::now() + duration;
+    loop {
+        pump_messages();
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let left = u32::try_from(left.as_millis()).unwrap_or(u32::MAX).max(1);
+        // SAFETY: `pHandles` is None (0 handles), waiting on this thread's input queue up to `left`.
+        let _ =
+            unsafe { MsgWaitForMultipleObjectsEx(None, left, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+    }
+}
+
+/// `pixels` of the screen as logical pixels at the DPI of `window`. UI Automation measures in
+/// physical pixels, and the core declares every length in logical ones.
+pub fn dip(window: HWND, pixels: i32) -> f64 {
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert_ne!(dpi, 0, "window DPI");
+    f64::from(pixels) * 96.0 / f64::from(dpi)
+}
+
+/// `dips` logical pixels as physical pixels at the DPI of `window`.
+pub fn px(window: HWND, dips: u32) -> i32 {
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
+}
+
 pub fn process_window() -> Option<HWND> {
     super::work_area::heal_stale_work_area();
     let mut found: Option<HWND> = None;
@@ -114,43 +147,56 @@ unsafe extern "system" fn collect_visible_window(hwnd: HWND, param: LPARAM) -> B
     }
 }
 
-/// Makes `window` the foreground window and answers whether it became one. Windows lets only the
-/// process that owns the foreground take it, so this thread joins the input queue of the window
-/// in front for the call, as the click of a user does.
+/// Makes `window` the foreground window and answers whether it became one. Windows refuses that to
+/// a process without the last user input, so a window that is not in front first gets a tap of Alt,
+/// which counts as such input, and a refused try is repeated.
 pub fn bring_to_foreground(window: HWND) -> bool {
-    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: reads the foreground window.
+    let in_front = || (unsafe { GetForegroundWindow() } == window).then_some(());
+    (0..5).any(|_| {
+        if in_front().is_none() {
+            raise(window);
+        }
+        wait_until(Duration::from_secs(1), in_front).is_some()
+    })
+}
+
+/// One try to put `window` in front. This thread joins the input queue of the window in front for
+/// the call.
+fn raise(window: HWND) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_MENU,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, SetForegroundWindow,
     };
-    // SAFETY: plain thread and window queries; the input queues are attached only for the call
-    // and detached before return.
+    let alt = [Default::default(), KEYEVENTF_KEYUP].map(|flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_MENU,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    // SAFETY: the events live through the call; the rest are plain thread and window calls. The
+    // input queues are attached only for the raise and detached before return.
     unsafe {
-        let front = GetForegroundWindow();
-        let front_thread = GetWindowThreadProcessId(front, None);
+        SendInput(&alt, size_of::<INPUT>() as i32);
+        let front_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let this_thread = GetCurrentThreadId();
         let attached = front_thread != 0
             && front_thread != this_thread
-            && windows::Win32::System::Threading::AttachThreadInput(
-                this_thread,
-                front_thread,
-                true,
-            )
-            .as_bool();
+            && AttachThreadInput(this_thread, front_thread, true).as_bool();
         let _ = BringWindowToTop(window);
         let _ = SetForegroundWindow(window);
         if attached {
-            let _ = windows::Win32::System::Threading::AttachThreadInput(
-                this_thread,
-                front_thread,
-                false,
-            );
+            let _ = AttachThreadInput(this_thread, front_thread, false);
         }
     }
-    wait_until(Duration::from_secs(5), || {
-        // SAFETY: reads the foreground window.
-        (unsafe { GetForegroundWindow() } == window).then_some(())
-    })
-    .is_some()
 }
 
 std::thread_local! {
@@ -366,14 +412,16 @@ pub fn tray_icon_center(tooltip: &str) -> Option<(i32, i32)> {
 /// A left click on the on-screen desktop button whose name contains `part`, through the input queue.
 /// `false` when no such button is shown.
 pub fn click_desktop_button(part: &str) -> bool {
+    desktop_button_center(part).is_some_and(|(x, y)| click_at(x, y))
+}
+
+/// A left click at the screen point `(x, y)`, through the input queue.
+pub fn click_at(x: i32, y: i32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
         SendInput,
     };
     use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
-    let Some((x, y)) = desktop_button_center(part) else {
-        return false;
-    };
     let button = |flags| INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
@@ -426,23 +474,6 @@ pub fn desktop_menu_state(name: &str) -> Option<(String, bool)> {
                 String::from_utf16_lossy(&element.CurrentName()?),
                 element.CurrentIsEnabled()?.as_bool(),
             ))
-        }
-    })
-}
-
-/// Whether the desktop menu item exactly named `name` is checked on.
-/// `None` when the item is missing or offers no toggle pattern.
-pub fn desktop_menu_toggle(name: &str) -> Option<bool> {
-    // SAFETY: the desktop window is always live.
-    let desktop = unsafe { GetDesktopWindow() };
-    with_uia(desktop, |automation, root| {
-        // SAFETY: plain state query about the live menu item under test.
-        unsafe {
-            Ok(menu_item_named(automation, root, name)?
-                .GetCurrentPattern(UIA_TogglePatternId)?
-                .cast::<IUIAutomationTogglePattern>()?
-                .CurrentToggleState()?
-                == ToggleState_On)
         }
     })
 }
@@ -539,46 +570,12 @@ pub fn desktop_menu_chosen(name: &str) -> Option<bool> {
     })
 }
 
-/// The accessible names of the direct children of the desktop submenu exactly named
-/// `name`. `None` when the submenu is missing; an empty list when it shows no children.
-pub fn desktop_submenu_children(name: &str) -> Option<Vec<String>> {
-    // SAFETY: the desktop window is always live.
-    let desktop = unsafe { GetDesktopWindow() };
-    with_uia(desktop, |automation, root| {
-        let submenu = menu_item_named(automation, root, name)?;
-        // SAFETY: plain queries over the live UI Automation tree.
-        unsafe {
-            let children =
-                submenu.FindAll(TreeScope_Children, &automation.CreateTrueCondition()?)?;
-            let mut names = Vec::new();
-            for index in 0..children.Length()? {
-                names.push(String::from_utf16_lossy(
-                    &children.GetElement(index)?.CurrentName()?,
-                ));
-            }
-            Ok(names)
-        }
-    })
-}
-
-/// Invokes the desktop menu item exactly named `name` through its invoke pattern.
-/// `false` when the item is missing or offers no invoke pattern.
+/// Presses the desktop menu item exactly named `name`, including checkable items.
 pub fn desktop_invoke(name: &str) -> bool {
     // SAFETY: the desktop window is always live.
     let desktop = unsafe { GetDesktopWindow() };
     with_uia(desktop, |automation, root| {
-        // SAFETY: the pattern acts on the live menu item under test.
-        unsafe {
-            let item = menu_item_named(automation, root, name)?;
-            // A checkable item takes the toggle pattern in place of invoke.
-            match item.GetCurrentPattern(UIA_InvokePatternId) {
-                Ok(pattern) => pattern.cast::<IUIAutomationInvokePattern>()?.Invoke()?,
-                Err(_) => item
-                    .GetCurrentPattern(UIA_TogglePatternId)?
-                    .cast::<IUIAutomationTogglePattern>()?
-                    .Toggle()?,
-            }
-        }
+        press_element(&menu_item_named(automation, root, name)?)?;
         Ok(true)
     })
     .unwrap_or(false)
@@ -767,15 +764,70 @@ pub fn scroll_to_end(
     scroll_to(automation, root, 100.0)
 }
 
+/// Scrolls the page through its extent until `probe` answers: an element outside the view has no
+/// geometry, and how much of a page shows depends on the height of the screen.
+pub fn scroll_until<T: PartialEq>(
+    window: HWND,
+    deadline: Duration,
+    mut probe: impl FnMut(&IUIAutomation, &IUIAutomationElement) -> windows::core::Result<T>,
+) -> Option<T> {
+    let mut places = [0.0, 25.0, 50.0, 75.0, 100.0].into_iter().cycle();
+    wait_until(deadline, || {
+        let place = places.next()?;
+        // A page that fits its window has nothing to scroll.
+        let _ = with_uia(window, |automation, root| {
+            scroll_to(automation, root, place)
+        });
+        // An element that is still moving has the geometry of the old place.
+        wait_until(Duration::from_secs(1), || {
+            with_uia(window, |automation, root| {
+                let mut arrived = true;
+                for view in vertical_views(automation, root)? {
+                    // SAFETY: plain read of a live pattern.
+                    let now = unsafe { view.CurrentVerticalScrollPercent()? };
+                    arrived &= (now - place).abs() < 1.0;
+                }
+                Ok(arrived)
+            })
+            .filter(|arrived| *arrived)
+        })?;
+        // The view reports its new position before the page has stopped moving: the target is at
+        // rest when two frames in a row show it at the same place.
+        let mut last = with_uia(window, &mut probe)?;
+        wait_until(Duration::from_secs(1), || {
+            // SAFETY: takes no argument; waits for the frame that is being composed.
+            let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
+            let now = with_uia(window, &mut probe)?;
+            let still = now == last;
+            last = now;
+            still.then_some(())
+        })?;
+        Some(last)
+    })
+}
+
 /// Scrolls every vertically scrollable element under `root` to `percent` of its height.
 pub fn scroll_to(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
     percent: f64,
 ) -> windows::core::Result<()> {
+    for view in vertical_views(automation, root)? {
+        // SAFETY: a scroll through a live pattern.
+        unsafe { view.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)? };
+    }
+    Ok(())
+}
+
+/// The scroll pattern of every vertically scrollable element under `root`.
+fn vertical_views(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+) -> windows::core::Result<Vec<IUIAutomationScrollPattern>> {
     let available = true_variant();
-    // SAFETY: plain queries and a scroll over the live UI Automation tree; `GetElement`
-    // indexes below the `Length` read from the same collection.
+    let mut views = Vec::new();
+    // SAFETY: plain queries over the live UI Automation tree; `GetElement` indexes below the
+    // `Length` read from the same collection.
     unsafe {
         let scrollable = root.FindAll(
             TreeScope_Descendants,
@@ -788,12 +840,13 @@ pub fn scroll_to(
                 .GetCurrentPattern(UIA_ScrollPatternId)?
                 .cast::<IUIAutomationScrollPattern>()?;
             if pattern.CurrentVerticallyScrollable()?.as_bool() {
-                pattern.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)?;
+                views.push(pattern);
             }
         }
     }
-    Ok(())
+    Ok(views)
 }
+
 /// The toggle pattern of the element named `name`: a label with the same name does not hide
 /// the switch, only an element that offers the pattern counts.
 pub fn named_toggle(
@@ -815,21 +868,89 @@ pub fn named_toggle(
     }
 }
 
+/// The number control named `name`: the one that offers a range value, not the label or the inner
+/// text box of the same name.
+pub fn number_element(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    name: &str,
+) -> windows::core::Result<IUIAutomationElement> {
+    let available = true_variant();
+    // SAFETY: plain query over the live UI Automation tree.
+    unsafe {
+        let condition = automation.CreateAndCondition(
+            &named_condition(automation, name)?,
+            &automation
+                .CreatePropertyCondition(UIA_IsRangeValuePatternAvailablePropertyId, &available)?,
+        )?;
+        root.FindFirst(TreeScope_Descendants, &condition)
+    }
+}
+
+/// The box of the stepper of the number `name`, or its button with the sign `sign`: the box has
+/// the name of the number, a button its sign as name and the name of the number as help.
+pub fn stepper_part(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    name: &str,
+    sign: Option<&str>,
+) -> windows::core::Result<IUIAutomationElement> {
+    let kind = sign.map_or(UIA_EditControlTypeId, |_| UIA_ButtonControlTypeId);
+    // SAFETY: plain queries over the live UI Automation tree.
+    unsafe {
+        let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+        for index in 0..all.Length()? {
+            let part = all.GetElement(index)?;
+            if part.CurrentControlType()? == kind
+                && part.CurrentName()? == *sign.unwrap_or(name)
+                && (sign.is_none() || part.CurrentHelpText()? == *name)
+            {
+                return Ok(part);
+            }
+        }
+    }
+    Err(windows::core::Error::empty())
+}
+
+/// The number in the box of the stepper `name`.
+pub fn stepper_number(window: HWND, name: &str) -> Option<f64> {
+    with_uia(window, |automation, root| {
+        let part = stepper_part(automation, root, name, None)?;
+        // SAFETY: a plain read of the value of a live element.
+        let text = unsafe {
+            part.GetCurrentPattern(UIA_ValuePatternId)?
+                .cast::<IUIAutomationValuePattern>()?
+                .CurrentValue()?
+        };
+        String::from_utf16_lossy(&text)
+            .parse()
+            .map_err(|_| windows::core::Error::empty())
+    })
+}
+
+/// Brings the stepper `name` to `value`, which is above its lowest number: writes one less into
+/// the box and presses plus, which steps from the text in the box.
+pub fn set_stepper(window: HWND, name: &str, value: u32) -> bool {
+    with_uia(window, |automation, root| {
+        let part = stepper_part(automation, root, name, None)?;
+        // SAFETY: one value set on a live element of the UIA tree.
+        unsafe {
+            part.GetCurrentPattern(UIA_ValuePatternId)?
+                .cast::<IUIAutomationValuePattern>()?
+                .SetValue(&windows::core::BSTR::from((value - 1).to_string()))?;
+        }
+        press_element(&stepper_part(automation, root, name, Some("+"))?)
+    })
+    .is_some()
+}
+
 /// The value of the number control named `name`, read through its range-value pattern (a
 /// number box offers it; its inner text box does not), and focus on it when `focus`.
 pub fn named_number(window: HWND, name: &str, focus: bool) -> Option<f64> {
     with_uia(window, |automation, root| {
-        let available = true_variant();
+        let element = number_element(automation, root, name)?;
         // SAFETY: plain reads and one focus call on elements of the live UIA tree.
         unsafe {
-            let condition = automation.CreateAndCondition(
-                &named_condition(automation, name)?,
-                &automation.CreatePropertyCondition(
-                    UIA_IsRangeValuePatternAvailablePropertyId,
-                    &available,
-                )?,
-            )?;
-            let element = root.FindFirst(TreeScope_Descendants, &condition)?;
             if focus {
                 element.SetFocus()?;
             }
@@ -841,6 +962,26 @@ pub fn named_number(window: HWND, name: &str, focus: bool) -> Option<f64> {
     })
 }
 
+/// Sets the number control named `name` through its range-value pattern, as assistive technology
+/// does; `false` when it is missing or disabled.
+pub fn set_named_number(window: HWND, name: &str, value: f64) -> bool {
+    with_uia(window, |automation, root| {
+        let element = number_element(automation, root, name)?;
+        // SAFETY: plain reads and one value set on a live element of the UIA tree.
+        unsafe {
+            if !element.CurrentIsEnabled()?.as_bool() {
+                return Ok(false);
+            }
+            element
+                .GetCurrentPattern(UIA_RangeValuePatternId)?
+                .cast::<IUIAutomationRangeValuePattern>()?
+                .SetValue(value)?;
+        }
+        Ok(true)
+    })
+    .unwrap_or(false)
+}
+
 /// Toggles the switch named `name` through its UI Automation toggle pattern.
 pub fn toggle_named_switch(window: HWND, name: &str) -> bool {
     with_uia(window, |automation, root| {
@@ -849,6 +990,28 @@ pub fn toggle_named_switch(window: HWND, name: &str) -> bool {
         Ok(true)
     })
     .unwrap_or(false)
+}
+
+/// Prefer Invoke. Only a missing pattern permits Toggle, never a failed press.
+fn press_element(element: &IUIAutomationElement) -> windows::core::Result<()> {
+    // SAFETY: both patterns act on the same live element under test.
+    unsafe {
+        match element.GetCurrentPattern(UIA_InvokePatternId) {
+            Ok(pattern) => pattern.cast::<IUIAutomationInvokePattern>()?.Invoke(),
+            Err(_) => element
+                .GetCurrentPattern(UIA_TogglePatternId)?
+                .cast::<IUIAutomationTogglePattern>()?
+                .Toggle(),
+        }
+    }
+}
+
+/// Presses a named control that may be a toggle button, through Invoke or Toggle.
+pub fn press_named(window: HWND, name: &str) -> bool {
+    with_uia(window, |automation, root| {
+        press_element(&named_element(automation, root, name)?)
+    })
+    .is_some()
 }
 
 /// Presses the button named `name` through its UI Automation invoke pattern.
@@ -866,11 +1029,29 @@ pub fn invoke_named(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Presses the button named `name` through its UI Automation invoke pattern, also when a group,
+/// a label or a field before it has the same name.
+pub fn invoke_button(window: HWND, name: &str) -> bool {
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live button under test.
+        unsafe {
+            largest_live_button(automation, root, name)?
+                .GetCurrentPattern(UIA_InvokePatternId)?
+                .cast::<IUIAutomationInvokePattern>()?
+                .Invoke()?;
+        }
+        Ok(true)
+    })
+    .unwrap_or(false)
+}
+
 /// Holds the process's one preferences window for the length of a test: the WinUI run is
 /// process-wide, so tests that open it take turns instead of reconfiguring each other's page.
 pub fn live_window() -> std::sync::MutexGuard<'static, ()> {
     static LIVE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LIVE_WINDOW
+    let guard = LIVE_WINDOW
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    tessera_ui_test_support::windows_live::wait_for_clear_desktop();
+    guard
 }

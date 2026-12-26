@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The fake window manager backend.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 #[cfg(unix)]
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::Arc;
@@ -42,7 +42,18 @@ impl Driver {
 }
 
 impl SessionDriver for Driver {
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
+    fn carries_surface_presses(&self) -> bool {
+        self.0.surface_press.get().is_some()
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
+        if *self.0.faults.no_inventory.lock().unwrap() {
+            return Err(BackendError::NoInventory);
+        }
         if *self.0.faults.fail_snapshot.lock().unwrap() {
             return Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowEnumerate,
@@ -71,8 +82,35 @@ impl SessionDriver for Driver {
         Ok(events)
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        if self.0.surface_press.get().is_some() {
+            self.0.log.lock().unwrap().push("fresh read".into());
+        }
+        self.tick()
+    }
+
+    fn trace_clock(&self) -> Arc<dyn tessera_backend::operation::Clock> {
+        match self.0.clock.lock().unwrap().clone() {
+            Some(clock) => Arc::new(clock),
+            None => Arc::new(tessera_backend::operation::SystemClock),
+        }
+    }
+
     fn builtin_output(&self) -> Option<OutputId> {
         *self.0.builtin_output.lock().unwrap()
+    }
+
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
+        self.0.handles.lock().unwrap().get(&output).cloned()
+    }
+
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        *self.0.restored_workspaces.lock().unwrap() = Some((known.clone(), next));
+        *self.0.names_workspaces.lock().unwrap()
     }
 
     fn screen_space(&self) -> ScreenSpace {
@@ -80,6 +118,9 @@ impl SessionDriver for Driver {
     }
     fn held_windows(&self) -> HashSet<WindowId> {
         self.0.held.lock().unwrap().clone()
+    }
+    fn lists_every_window(&self) -> bool {
+        *self.0.lists_every_window.lock().unwrap()
     }
 
     #[cfg(unix)]
@@ -282,16 +323,7 @@ impl GeometryRequest for Driver {
                     .unwrap()
                     .push((now + delay, window, effective));
             } else {
-                let mut inventory = self.0.inventory.lock().unwrap();
-                if let Some(info) = inventory
-                    .get_or_insert_with(snapshot)
-                    .windows
-                    .iter_mut()
-                    .find(|info| info.window == window)
-                {
-                    info.frame = effective;
-                    info.client = effective;
-                }
+                Shared::apply_frame(&mut self.0.inventory.lock().unwrap(), window, effective);
             }
         }
         let observed = GeometryOutcome::new(window, target, effective, status);
@@ -554,5 +586,9 @@ impl OutputGeometry for Driver {
 
     fn work_area_source(&self) -> WorkAreaSource {
         *self.0.work_area_source.lock().unwrap()
+    }
+
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.0.spanning.lock().unwrap().contains(&output)
     }
 }

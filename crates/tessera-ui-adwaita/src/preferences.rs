@@ -6,7 +6,6 @@
 //! [`AdwFactory`](crate::peers::AdwFactory); the node tree names them.
 
 pub mod chrome;
-pub mod style;
 pub mod widgets;
 
 use std::rc::Rc;

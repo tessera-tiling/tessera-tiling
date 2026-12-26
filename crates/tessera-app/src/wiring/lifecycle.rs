@@ -8,18 +8,48 @@
 //! the details of a single area (effects, events, preferences, layouts); this
 //! one owns the order in which those pieces are driven.
 
-use super::config_apply::{apply_config, settings_policy};
+use super::config_apply::{apply_config, initial_layout, settings_policy};
 use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_core::LayoutMemory;
-use tessera_core::apply_command;
-use tessera_ui::autostart::{AutostartError, AutostartState};
+use tessera_ui::autostart::{
+    AutostartError, AutostartProvider, AutostartState, UnsupportedAutostartProvider,
+};
 
 const LOG_OPERATION_TRACE_START_FAILED: &str = "log-warning-operation-trace-start-failed";
 pub(super) const LOG_BACKEND_REOPEN_FAILED: &str = "log-warning-events-backend-reopen-failed";
 pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
     crate::message_ids::BACKEND_EXPERIMENTAL;
+
+/// Builds the start-at-login provider of a session; its errors speak the given locale.
+pub type AutostartSource =
+    std::rc::Rc<dyn Fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>>;
+
+/// What a session can do to the computer outside its windows.
+pub struct HostServices {
+    /// What changes start at login.
+    pub autostart: AutostartSource,
+    /// Opens a folder in the file manager.
+    pub opener: std::rc::Rc<dyn tessera_ui::Opener>,
+    /// Shows the notification settings of the system.
+    pub open_notification_settings: fn() -> Result<(), tessera_ui::NotificationError>,
+}
+
+impl HostServices {
+    /// Refuses every request, so the session leaves the computer as it is.
+    pub fn unsupported() -> Self {
+        Self {
+            autostart: std::rc::Rc::new(|_| {
+                Ok(Box::new(UnsupportedAutostartProvider::new(
+                    std::env::consts::OS,
+                )))
+            }),
+            opener: std::rc::Rc::new(tessera_ui::UnsupportedOpener),
+            open_notification_settings: || Err(tessera_ui::NotificationError::UnsupportedPlatform),
+        }
+    }
+}
 
 /// Host facts a session starts with, read once by the composition root
 /// (`startup.rs::load_session`) so the loaders never reach the platform or
@@ -27,8 +57,15 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub releases: Option<super::ReleaseReader>,
+    pub update_state: Option<PathBuf>,
+    /// Where the settings that were not used are remembered; `None` remembers them in the session.
+    pub told_settings: Option<PathBuf>,
+    pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
+    /// What the session can do to the computer.
+    pub host: HostServices,
     /// The operation trace the harness asked for, if any.
     pub operation_trace: Option<OperationTraceSpec>,
     /// The UI, toolkit, integration and environment the controller runs on.
@@ -40,6 +77,9 @@ pub struct StartupEnv {
     pub sync_state: Option<PathBuf>,
     /// Where window sessions are saved; `None` when the platform has no such folder.
     pub sessions_dir: Option<PathBuf>,
+    /// Private crash recovery file, absent in hermetic sessions.
+    pub monitor_arrangements: Option<PathBuf>,
+    pub first_frames: Option<PathBuf>,
     /// What a restore launches missing applications with.
     pub launcher: std::rc::Rc<dyn tessera_core::saved_session::Launcher>,
     /// What the extensions of this build add to the core.
@@ -51,11 +91,18 @@ impl StartupEnv {
     /// headless test starts with.
     pub fn hermetic() -> Self {
         Self {
+            first_question: false,
             autostart: AutostartState::Disabled,
+            host: HostServices::unsupported(),
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
+            releases: None,
+            update_state: None,
+            told_settings: None,
             sync_state: None,
+            first_frames: None,
+            monitor_arrangements: None,
             sessions_dir: None,
             launcher: std::rc::Rc::new(tessera_core::saved_session::UnsupportedLauncher),
             extensions: crate::Extensions::none(),
@@ -68,51 +115,6 @@ impl StartupEnv {
 pub struct OperationTraceSpec {
     pub dir: PathBuf,
     pub name: String,
-}
-
-/// The frame a window had when it was first seen, and the frame extents it
-/// was measured under.
-///
-/// Pattern: none; a plain value.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct InitialFrame {
-    pub(super) frame: Rect,
-    /// `None` when the backend cannot measure them.
-    pub(super) extents: Option<tessera_backend::FrameExtents>,
-}
-
-impl InitialFrame {
-    /// The same client, framed by the `current` extents.
-    ///
-    /// A frame is the client plus the extents around it, so the recorded
-    /// frame means a client rectangle only under the extents it was measured
-    /// with. Sent as a frame under other extents, it would move and resize
-    /// the client by the difference: the first sight asks `Restored` of every
-    /// window, which grows the frame of one a crashed session left bare. The
-    /// recorded frame is kept when either extents are unknown or nothing
-    /// changed.
-    fn under(&self, current: Option<tessera_backend::FrameExtents>) -> Rect {
-        let (Some(then), Some(now)) = (self.extents, current) else {
-            return self.frame;
-        };
-        if then == now {
-            return self.frame;
-        }
-        let client = i32::try_from(then.left)
-            .ok()
-            .zip(i32::try_from(then.top).ok())
-            .and_then(|(left, top)| {
-                Rect::new(
-                    self.frame.x().checked_add(left)?,
-                    self.frame.y().checked_add(top)?,
-                    self.frame.width().checked_sub(then.horizontal())?,
-                    self.frame.height().checked_sub(then.vertical())?,
-                )
-            });
-        client
-            .and_then(|client| now.expand(client))
-            .unwrap_or(self.frame)
-    }
 }
 
 enum StartupConfigSource<'a> {
@@ -159,37 +161,10 @@ impl App {
         }
     }
 
-    /// Like [`App::load`] for the preferences window: a backend whose installable
-    /// component (the GNOME Shell extension) is missing opens as an unreachable session, with
-    /// no operation and no tiling, instead of refusing, so the reader can install it. The
-    /// daemon keeps [`App::load`]'s refusal.
-    pub fn load_for_preferences(
-        config_path: PathBuf,
-        locale: &str,
-        overrides: &ConfigOverrides,
-        env: StartupEnv,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let trace = env.operation_trace.clone();
-        let (mut session, diagnostics) = Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides,
-            },
-            locale,
-            &crate::platform::backend_registry()?,
-            Box::new(SystemClock),
-            true,
-            env,
-        )?;
-        session.start_operation_trace(trace);
-        Ok((session, diagnostics))
-    }
-
     pub(super) fn load_from_startup_config(
         startup: super::StartupConfig,
         locale: &str,
         registry: &BackendRegistry,
-        preferences_only: bool,
         env: StartupEnv,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let trace = env.operation_trace.clone();
@@ -198,30 +173,10 @@ impl App {
             locale,
             registry,
             Box::new(SystemClock),
-            preferences_only,
             env,
         )?;
         session.start_operation_trace(trace);
         Ok((session, diagnostics))
-    }
-
-    /// Like [`App::load_for_preferences`] with an explicit backend registry, for tests.
-    pub fn load_for_preferences_with_registry(
-        config_path: PathBuf,
-        locale: &str,
-        registry: &BackendRegistry,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides: &ConfigOverrides::default(),
-            },
-            locale,
-            registry,
-            Box::new(SystemClock),
-            true,
-            StartupEnv::hermetic(),
-        )
     }
 
     /// Like [`App::load`], with an explicit backend registry and
@@ -246,7 +201,6 @@ impl App {
             locale,
             registry,
             Box::new(SystemClock),
-            false,
             env,
         )
     }
@@ -256,7 +210,6 @@ impl App {
         locale: &str,
         registry: &BackendRegistry,
         clock: Box<dyn Clock>,
-        preferences_only: bool,
         env: StartupEnv,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let (store, mut diagnostics) = match source {
@@ -266,8 +219,7 @@ impl App {
         // A provider may open below the tiling minimum: selection
         // then degrades to diagnostic mode instead of failing, and tiling stays
         // off. The operations it lacks are reported by the Debug tab.
-        let backend =
-            Self::select_backend(registry, preferences_only, &Localizer::with_locale(locale))?;
+        let backend = Self::select_backend(registry, &Localizer::with_locale(locale))?;
         if backend.support_tier().is_experimental() {
             tracing::info!(
                 "{}",
@@ -275,40 +227,55 @@ impl App {
             );
         }
 
-        let topology_profiles = load_topology_profiles(&store.config);
-        let layout_suggestions = super::layout_suggestions::LayoutSuggestions::with_dismissed(
-            super::layout_suggestions::stored_dismissals(&store.config),
-        );
         let mut session = Self {
+            updates: super::new_version::Check::new(env.platform, env.releases, env.update_state),
             localizer: Localizer::with_locale(locale),
+            live_settings: super::live_settings::LiveSettings::of(&store.config),
             store,
             attempted_effects: std::cell::Cell::new(0),
             state: Session::default(),
             effects: Vec::new(),
             feedback: Vec::new(),
+            problems: super::problem_notices::ProblemNotices::load(env.told_settings),
             clock,
             frames: FrameConciliation::default(),
+            recovery: recovery::Recovery::load(env.first_frames),
+            monitors: monitor_return::MonitorReturn::load(env.monitor_arrangements),
             backend_reopened: false,
             overflow: OverflowDrain::default(),
             diagnostics: Diagnostics::default(),
             observed_once: false,
             workspace_layouts_unseeded: false,
+            output_layouts_unseeded: false,
             space_change_announcement_owed: false,
             translator: observe::ObservationTranslator::default(),
             preferences_changes: SessionChanges::default(),
+            preferences_seen: None,
             window_manager: Self::window_manager_name(&backend),
             backend,
             backends: registry.clone(),
             layouts: env.extensions.custom_layouts(),
+            discovered_layouts: Vec::new(),
+            failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
-            autostart: {
+            first_question: env.first_question,
+            welcome_login: true,
+            welcome_failures: Vec::new(),
+            login_pending: false,
+            welcome_requested: false,
+            revisiting: false,
+            welcome_visible: false,
+            host: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {
                     let text = Localizer::with_locale(locale)
                         .text(crate::message_ids::AUTOSTART_STATE_UNREADABLE);
                     tracing::warn!(error = %reason, "{text}");
                 }
-                state
+                Host {
+                    autostart: state,
+                    services: env.host,
+                }
             },
             tray_availability: Default::default(),
             pending_workspace_return: None,
@@ -320,24 +287,28 @@ impl App {
             access: env.extensions.license().access(env.platform)?,
             extensions: env.extensions,
             shortcuts: ShortcutState::default(),
-            last_write_failure: None,
             drop_hold: Default::default(),
+            drag_origin: None,
             resize_notice: None,
-            topology_profiles,
+            resize_loss: None,
+            topology_profiles: Default::default(),
             current_topology_key: None,
             sync: Default::default(),
-            layout_suggestions,
+            layout_suggestions: Default::default(),
             profiles: Box::new(crate::NoContextProfiles),
             window_sessions: super::window_sessions::WindowSessions::new(
                 env.sessions_dir,
                 env.launcher,
             ),
         };
+        session.load_initial_values();
+        session.project_custom_layout_access();
         session.open_sync(env.sync_state);
         session.extensions.license().plan();
         diagnostics.extend(session.warn_unsupported_selectors());
 
         session.project(ProjectionCause::Start)?;
+        session.compare_preferences_values();
         Ok((session, diagnostics))
     }
 
@@ -371,7 +342,6 @@ impl App {
             locale,
             registry,
             clock,
-            false,
             env,
         )
     }
@@ -398,11 +368,46 @@ impl App {
 
 mod accessors;
 mod commands;
+mod project;
+mod reload;
+
+fn workspace_ratios(
+    raw: Option<&tessera_config::RawValue>,
+    active: Option<u32>,
+) -> std::collections::BTreeMap<tessera_core::WorkspaceId, f64> {
+    use tessera_config::RawValue;
+    let Some(RawValue::Mapping(entries)) = raw else {
+        return Default::default();
+    };
+    entries
+        .iter()
+        .filter_map(|(key, value)| {
+            let number = key.parse::<u32>().ok()?;
+            if key.starts_with('+') || Some(number) == active {
+                return None;
+            }
+            let ratio = match value {
+                RawValue::Float(r) if r.is_finite() => *r,
+                // Integer sizes lie on or outside the ends of the unit interval.
+                RawValue::Integer(n) if *n <= 0 => 0.0,
+                RawValue::Integer(_) | RawValue::Unsigned(_) => 1.0,
+                _ => return None,
+            };
+            Some((
+                tessera_core::WorkspaceId::new(number),
+                tessera_core::commands::clamp_main_ratio(ratio),
+            ))
+        })
+        .collect()
+}
+
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
     let mut store = tessera_core::model::TopologyProfileStore::default();
-    let Some(tessera_config::RawValue::Mapping(map)) = config.extra.get("topology-profiles") else {
+    let Some(tessera_config::RawValue::Mapping(map)) =
+        config.extra.get(tessera_config::TOPOLOGY_PROFILES_KEY)
+    else {
         return store;
     };
     for (storage_id, raw_profile) in map {
@@ -423,28 +428,38 @@ fn load_topology_profiles(
             }
             _ => tessera_core::LayoutMemory::PerWorkspace,
         };
+        let workspace = match fields.get("workspace") {
+            Some(tessera_config::RawValue::Unsigned(n)) => u32::try_from(*n).ok(),
+            Some(tessera_config::RawValue::Integer(n)) => u32::try_from(*n).ok(),
+            _ => None,
+        };
         let main_pane_ratio = match fields.get("main-pane-ratio") {
-            Some(tessera_config::RawValue::Float(r)) => *r,
-            _ => 0.5,
+            Some(tessera_config::RawValue::Float(r)) => Some(*r),
+            _ => None,
         };
         let gap = match fields.get("gap") {
             Some(tessera_config::RawValue::Unsigned(g)) => u32::try_from(*g).unwrap_or(0),
             Some(tessera_config::RawValue::Integer(g)) => u32::try_from(*g).unwrap_or(0),
             _ => config.window_margin_size,
         };
-        let scope = match fields.get("scope") {
-            Some(tessera_config::RawValue::String(s)) if s == "all-outputs" => {
-                tessera_core::TilingScope::AllOutputs
+        let scoped_output = match (fields.get("scope"), fields.get("scope-output")) {
+            (
+                Some(tessera_config::RawValue::String(scope)),
+                Some(tessera_config::RawValue::String(output)),
+            ) if scope == "output" && !output.is_empty() => {
+                Some(tessera_core::OutputKey::new(output.clone()))
             }
-            _ => tessera_core::TilingScope::AllOutputs,
+            _ => None,
         };
         store.save(
             tessera_core::model::TopologyKey::from_outputs(keys),
             tessera_core::model::TopologyProfile {
                 layout_memory,
+                workspace: workspace.map(tessera_core::WorkspaceId::new),
+                workspace_ratios: workspace_ratios(fields.get("workspace-ratios"), workspace),
                 main_pane_ratio,
                 gap,
-                scope,
+                scoped_output,
             },
         );
     }
@@ -454,3 +469,18 @@ fn load_topology_profiles(
 mod backend;
 #[cfg(test)]
 mod tests;
+
+impl App {
+    fn load_initial_values(&mut self) {
+        self.topology_profiles = load_topology_profiles(&self.store.config);
+        self.layout_suggestions = super::layout_suggestions::LayoutSuggestions::with_dismissed(
+            super::layout_suggestions::stored_dismissals(&self.store.config),
+        );
+        self.current_topology_key = None;
+        self.workspace_layouts_unseeded = false;
+        self.state.forget_layouts();
+        // The next inventory counts as the first one: it numbers the desktops as the file does.
+        self.observed_once = false;
+        self.translator.workspace_keys.clear();
+    }
+}

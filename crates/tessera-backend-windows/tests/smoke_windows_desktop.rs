@@ -29,6 +29,7 @@ use tessera_backend::facets::{
 use tessera_backend::operation::{Clock, SystemClock};
 use tessera_backend::timing::{PICK_TIMEOUT, TITLE_READ_TIMEOUT_MS};
 use tessera_backend::{BackendEvent, DiagnosticCode, OperationResult, SessionDriver};
+use tessera_backend_test_support::windows_live;
 use tessera_backend_windows::types::DesktopLayout;
 use tessera_backend_windows::{
     Hwnd, RawRect, SystemWin32Client, Win32Client, WindowsUser32Session,
@@ -74,6 +75,7 @@ fn evidence(line: impl std::fmt::Display) {
 /// The client first: it fixes the process to per-monitor DPI awareness, which the fixture
 /// windows must be created under.
 fn live() -> (Arc<SystemWin32Client>, Session) {
+    windows_live::wait_for_clear_desktop();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let client = Arc::new(SystemWin32Client::new(Arc::clone(&clock)).expect("the client starts"));
     let session = WindowsUser32Session::new(Arc::clone(&client), clock);
@@ -1149,8 +1151,212 @@ fn a_live_display_change_reaches_the_output_frames() {
         after.iter().map(|o| o.frame).collect::<Vec<_>>(),
         client.enum_monitors().expect("the monitors read")
     ));
+    // The mode of the primary display changes, and it is not always the first output.
     assert_ne!(
-        before[0].frame, after[0].frame,
+        before.iter().map(|o| o.frame).collect::<Vec<_>>(),
+        after.iter().map(|o| o.frame).collect::<Vec<_>>(),
         "the output frame follows the display"
     );
+}
+
+fn banner_sender() -> Command {
+    // Keep this sender registered until the test closes its stdin. Its unique
+    // id lets us remove just this test's history and registration on exit.
+    let mut command = Command::new("powershell.exe");
+    command
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", r#"
+$ErrorActionPreference = 'Stop'
+$null = [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+$null = [Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
+$id = 'Tessera.Live.' + [guid]::NewGuid().ToString('N')
+$key = "HKCU:\Software\Classes\AppUserModelId\$id"
+$null = New-Item $key
+try {
+    $null = New-ItemProperty $key -Name DisplayName -Value 'Tessera test'
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Foreground test</text></binding></visual></toast>')
+    $manager = [Windows.UI.Notifications.ToastNotificationManager]
+    $notifier = $manager::CreateToastNotifier($id)
+    # Windows keeps no setting for a new sender before its first notice: the read is null until then.
+    $notifier.Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    $shown = [DateTime]::UtcNow
+    while ($null -eq ($setting = $notifier.Setting) -and ([DateTime]::UtcNow - $shown).TotalSeconds -lt 2) { Start-Sleep -Milliseconds 50 }
+    if ($null -eq $setting) { throw 'Windows gives no setting for the sender after its first notice' }
+    [Console]::WriteLine("Setting=$setting")
+    if ("$setting" -eq 'Enabled') { [Console]::WriteLine("ShownUtc=" + $shown.ToString('o')) }
+    [Console]::Out.Flush()
+    $null = [Console]::ReadLine()
+    $manager::History.Clear($id)
+} finally { Remove-Item $key }
+"#]);
+    command
+}
+
+#[test]
+#[ignore = "posts a notification on an interactive Windows desktop"]
+fn banner_sender_reports_setting_and_show_time() {
+    let output = banner_sender()
+        .output()
+        .expect("run sender with closed stdin");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report = String::from_utf8(output.stdout).unwrap();
+    let mut lines = report.lines();
+    match lines.next() {
+        Some("Setting=Enabled") => {}
+        Some(
+            "Setting=DisabledForApplication"
+            | "Setting=DisabledForUser"
+            | "Setting=DisabledByGroupPolicy"
+            | "Setting=DisabledByManifest",
+        ) => {
+            assert_eq!(lines.next(), None);
+            println!("UNRUN: {report}");
+            return;
+        }
+        _ => panic!("missing notifier setting in {report:?}"),
+    }
+    let shown = lines.next().unwrap().strip_prefix("ShownUtc=").unwrap();
+    assert!(shown.ends_with('Z') && shown.contains('T'), "{shown}");
+}
+
+fn notification_state() -> Result<(&'static str, bool), String> {
+    use windows::Win32::UI::Shell::{
+        QUNS_ACCEPTS_NOTIFICATIONS, QUNS_APP, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE,
+        QUNS_QUIET_TIME, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+    };
+
+    // SAFETY: the shell query takes no input and returns the state by value.
+    Ok(match unsafe { SHQueryUserNotificationState() } {
+        Ok(QUNS_ACCEPTS_NOTIFICATIONS) => ("accepting notifications", false),
+        Ok(QUNS_QUIET_TIME) => ("quiet time", true),
+        Ok(QUNS_RUNNING_D3D_FULL_SCREEN) => ("full-screen Direct3D", true),
+        Ok(QUNS_PRESENTATION_MODE) => ("presentation mode", true),
+        Ok(QUNS_BUSY) => ("busy", true),
+        Ok(QUNS_NOT_PRESENT) => ("user absent", true),
+        Ok(QUNS_APP) => ("immersive app", true),
+        other => return Err(format!("SHQueryUserNotificationState: {other:?}")),
+    })
+}
+
+fn observe_banner(reports: &mpsc::Receiver<String>) -> Result<bool, String> {
+    let read = || {
+        reports
+            .recv_timeout(Duration::from_secs(20))
+            .map_err(|error| format!("waiting for sender: {error}"))
+    };
+    let setting = read()?;
+    let (state, suppressed) =
+        notification_state().map_err(|error| format!("{setting}, {error}"))?;
+    let evidence = format!("{setting}, SHQueryUserNotificationState={state}");
+    match setting.as_str() {
+        "Setting=Enabled" => {}
+        "Setting=DisabledForApplication"
+        | "Setting=DisabledForUser"
+        | "Setting=DisabledByGroupPolicy"
+        | "Setting=DisabledByManifest" => {
+            println!("UNRUN: {evidence}");
+            return Ok(false);
+        }
+        _ => return Err(format!("unknown notifier setting: {evidence}")),
+    }
+    let shown = read().map_err(|error| format!("{error}, {evidence}"))?;
+    if !shown.starts_with("ShownUtc=") || !shown.ends_with('Z') {
+        return Err(format!("missing Show completion: {shown}, {evidence}"));
+    }
+    let start = Instant::now();
+    let evidence = format!("{evidence}, {shown}");
+    if suppressed {
+        println!("UNRUN: {evidence}");
+        return Ok(false);
+    }
+    println!("EVIDENCE {evidence}");
+    let limit = Duration::from_secs(10);
+    while !windows_live::banner_visible() {
+        let Some(left) = limit.checked_sub(start.elapsed()) else {
+            return Err(format!("test banner never appeared: {evidence}"));
+        };
+        match reports.recv_timeout(left.min(Duration::from_millis(50))) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(format!("sender exited early: {evidence}"));
+            }
+            Ok(line) => return Err(format!("unexpected sender output {line}: {evidence}")),
+        }
+    }
+    Ok(true)
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop with banners enabled"]
+fn a_new_fixture_waits_for_the_test_banner() {
+    assert!(
+        !windows_live::banner_visible(),
+        "need a clear desktop before posting"
+    );
+    let mut sender = banner_sender()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start the test sender");
+    let stdout = sender.stdout.take().expect("sender stdout");
+    let (sent, reports) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if sent.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let observed = observe_banner(&reports);
+    let opened_during_banner = if matches!(observed, Ok(true)) {
+        let _session = live();
+        let _window = Fixture::open("tessera-after-banner", (100, 100, 400, 300));
+        windows_live::banner_visible()
+    } else {
+        false
+    };
+    let early = sender.try_wait().expect("check sender").is_some();
+    // Closing stdin releases the sender's registration even on skip or timeout.
+    let output = sender.wait_with_output().expect("clean up the test sender");
+    reader.join().expect("read sender reports");
+    assert!(
+        !early && output.status.success(),
+        "banner sender exited (early={early}, {}): {} ({observed:?})",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    observed.unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        !opened_during_banner,
+        "fixture opened during a notification"
+    );
+}
+
+#[test]
+fn only_visible_shell_banners_delay_startup_for_at_most_thirty_seconds() {
+    use windows_live::{Readiness, is_banner, readiness};
+
+    let class = "Windows.UI.Core.CoreWindow";
+    let image = r"C:\Windows\SystemApps\ShellExperienceHost.EXE";
+    assert!(is_banner(true, 0, class, image));
+    assert!(!is_banner(false, 0, class, image));
+    assert!(!is_banner(true, 2, class, image));
+    assert!(!is_banner(true, 0, "Other", image));
+    assert!(!is_banner(true, 0, class, "OtherShellExperienceHost.exe"));
+
+    let limit = Duration::from_secs(30);
+    let last = Duration::from_millis(1);
+    assert_eq!(readiness(false, Duration::ZERO), Readiness::Ready);
+    assert_eq!(
+        readiness(true, Duration::ZERO),
+        Readiness::Wait(Duration::from_millis(100))
+    );
+    assert_eq!(readiness(true, limit - last), Readiness::Wait(last));
+    assert_eq!(readiness(true, limit), Readiness::TimedOut);
+    assert_eq!(readiness(false, limit), Readiness::Ready);
 }

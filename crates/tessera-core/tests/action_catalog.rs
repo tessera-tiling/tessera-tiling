@@ -382,3 +382,13 @@ fn select_layout_ids_are_built_from_the_layout_key_without_a_table_entry() {
         Some(LayoutId::Grid)
     );
 }
+
+#[test]
+fn working_set_slots_are_private_to_registration() {
+    assert_eq!(ShortcutAction::from_key("open-session-3"), None);
+    assert!(
+        !action_definitions()
+            .iter()
+            .any(|d| d.id == "open-session-3")
+    );
+}

@@ -3,8 +3,8 @@
 //! [`TitlePatterns`] can only serialize as [`REDACTED`] entries.
 
 use serde::Serialize;
-use tessera_core::layout::{SmartGapsMode, WindowId};
-use tessera_core::model::{LayoutChoice, Session, TilingScope, WorkspaceId};
+use tessera_core::layout::{LayoutId, SmartGapsMode, WindowId};
+use tessera_core::model::{OutputId, Session, TilingScope, WorkspaceId};
 use tessera_core::observed::Window;
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
@@ -22,24 +22,52 @@ pub struct StateView {
     pub scratchpad_visible: bool,
     pub presentation_mode: bool,
     pub smart_gaps: String,
+    /// The layout of every tiled monitor; `layout` and `main_ratio` name only the one a layout
+    /// command changes.
+    pub outputs: Vec<OutputLayoutView>,
+}
+
+/// The layout one monitor shows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OutputLayoutView {
+    pub id: u32,
+    /// The native layout key, or the key of the custom layout that arranges the monitor.
+    pub layout: String,
+    pub main_ratio: f64,
+    pub main_pane_count: usize,
+}
+
+impl OutputLayoutView {
+    fn new(state: &Session, output: OutputId) -> Self {
+        let in_force = state.effective(Some(output));
+        Self {
+            id: output.raw(),
+            layout: layout_key(state, Some(output), in_force.layout()).to_owned(),
+            main_ratio: in_force.options.main_pane_ratio,
+            main_pane_count: in_force.options.main_pane_count,
+        }
+    }
+}
+
+/// The key of the custom layout `output` has, else the one of `native`.
+fn layout_key(state: &Session, output: Option<OutputId>, native: LayoutId) -> &str {
+    state
+        .custom_layout_key(output)
+        .unwrap_or_else(|| native.key())
 }
 
 impl StateView {
     /// Builds a [`StateView`] from the core [`Session`], including the active
     /// native or custom layout choice.
     pub fn new(state: &Session) -> Self {
-        let in_force = state.focused_layout();
-        let layout = match state.layout_choice(state.focused_output()) {
-            Some(LayoutChoice::Custom(key)) => key.as_str(),
-            Some(LayoutChoice::Native) | None => in_force.layout.key(),
-        };
+        let in_force = state.effective(state.command_output());
         Self {
             workspace: state.workspace.raw(),
             scope: match state.policy.scope {
                 TilingScope::AllOutputs => "all_outputs".into(),
                 TilingScope::Output(output) => format!("output:{}", output.raw()),
             },
-            layout: layout.to_owned(),
+            layout: layout_key(state, state.command_output(), in_force.layout()).to_owned(),
             main_ratio: in_force.options.main_pane_ratio,
             tiling_enabled: state.policy.tiling_enabled,
             window_count: state.windows.len(),
@@ -53,6 +81,11 @@ impl StateView {
                 SmartGapsMode::SingleOrZoomed => "single-or-zoomed",
             }
             .to_owned(),
+            outputs: state
+                .tiled_outputs()
+                .into_iter()
+                .map(|output| OutputLayoutView::new(state, output))
+                .collect(),
         }
     }
 }

@@ -13,9 +13,8 @@
 //!   each change is a title of a row that reports it (the list of unsaved
 //!   edits names a refused control by that id);
 //! - [`preference_rows_dispatch`]: through the application layer, every change
-//!   is accepted and persisted (round trip through the configuration file) or
-//!   kept to the session (the main pane rows: where [`main_pane_destination`]
-//!   says), and the changes it must refuse leave the configuration alone;
+//!   is accepted and persisted (round trip through the configuration file), and
+//!   the changes it must refuse leave the configuration alone;
 //! - [`provider_rows_conform`]: a provider's own controls report exactly the
 //!   change of the table, reject what the table says they must reject, and
 //!   every row the provider does not expose is declared, never silent.
@@ -25,13 +24,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use tessera_core::layout::LayoutId;
 use tessera_core::overflow::OverflowPolicy;
 use tessera_i18n::Localizer;
-use tessera_settings::{NotificationStyle, Settings, UiStyle};
+use tessera_settings::{NotificationStyle, UiStyle};
 
 use crate::preferences::navigation::{SECTIONS, build_search_index};
-use crate::preferences::sections::{AdjustmentDestination, main_pane_destination};
 use crate::preferences::{
     ArrangementChoice, ChangeFailure, Margins, PreferencesChange, PreferencesModel, RuleFields,
-    ScopeChoice, ShortcutAction, preference_control_id,
+    ShortcutAction, preference_control_id,
 };
 use crate::view_model::{PreferencesDraft, UiModel};
 
@@ -44,12 +42,6 @@ pub enum RowAction {
     /// Saved in the configuration: the two variants save different values and
     /// each survives a reload from disk.
     Persisted(Variant),
-    /// Applied to the running session only: the configuration is unchanged.
-    Session(Variant),
-    /// The main pane rows: saved with the area (round trip, as `Persisted`)
-    /// when [`main_pane_destination`] of the configuration says so, kept to
-    /// the session (as `Session`) otherwise.
-    MainPane(Variant),
     /// Opens something on the host (a folder): checked for its control id only.
     Launches(PreferencesChange),
     /// Reports no change; the reason says what the control does instead.
@@ -72,6 +64,31 @@ pub enum Drive {
         error_id: &'static str,
         recorded: bool,
     },
+}
+/// An arrow key from a stored value between the main-pane slider's steps.
+#[derive(Clone, Copy, Debug)]
+pub struct MainPaneArrowCase {
+    pub initial: u32,
+    pub increase: bool,
+    pub expected: u32,
+}
+
+/// The shared arrow-key cases; the core's list must still have the five advertised steps.
+pub fn main_pane_arrow_cases() -> [MainPaneArrowCase; 2] {
+    use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
+    assert_eq!(MAIN_PANE_SIZES, [30, 40, 50, 60, 70]);
+    [
+        MainPaneArrowCase {
+            initial: 57,
+            increase: true,
+            expected: MAIN_PANE_SIZES[3],
+        },
+        MainPaneArrowCase {
+            initial: 57,
+            increase: false,
+            expected: MAIN_PANE_SIZES[2],
+        },
+    ]
 }
 
 /// One row of the table.
@@ -99,8 +116,7 @@ pub enum RowInput<'a> {
 }
 
 /// What the application layer did with one change. `C` is the stored
-/// configuration the application keeps; the contract compares it whole and reads
-/// it as [`Settings`] where the preferences model needs it.
+/// configuration the application keeps; the contract compares it whole.
 pub struct RowOutcome<C> {
     pub result: Result<(), ChangeFailure>,
     pub before: C,
@@ -132,7 +148,9 @@ mod tests {
     fn layouts_behavior_groups_are_direct_groups_without_fold() {
         let localizer = tessera_i18n::Localizer::with_locale("en-US");
         let mut model = PreferencesModel::new(&localizer);
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         let cycle = CycleState::new(&model, &localizer);
         let page = layouts::page(
             &NodeId::root(Surface::Preferences),

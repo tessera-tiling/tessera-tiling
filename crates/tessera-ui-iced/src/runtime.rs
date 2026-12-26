@@ -29,14 +29,12 @@ use tessera_ui::{
     UiApplicationHold, UiRuntimeError, WakeRegistration, WakeTrigger,
 };
 
-use crate::mirror::MirrorStore;
 use crate::preferences;
 use crate::preferences::{content_id, window_id};
 #[cfg(not(target_os = "linux"))]
 use crate::services;
 use crate::shell::{self, HudCommand, HudView};
 use crate::surface_draw;
-use tessera_ui::toolkit::id::Surface;
 
 /// Which renderer booted the daemon: the GPU one or the software fallback.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,9 +46,10 @@ pub enum IcedRenderer {
 /// The iced daemon: every application duty served, HUD windows hosted by the shell.
 pub struct IcedRuntime {
     actions: Rc<ActionRegistry>,
+    reduced_motion: Rc<dyn Fn() -> bool>,
     renderer: IcedRenderer,
     placement: HudPlacement,
-    shared: Arc<shell::Shared>,
+    pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
     /// The pages of the contributed sections, set by the composition root.
     sections: RefCell<Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>>,
@@ -64,6 +63,10 @@ impl IcedRuntime {
     pub fn new(renderer: IcedRenderer, placement: HudPlacement) -> Self {
         Self {
             actions: Rc::default(),
+            #[cfg(target_os = "linux")]
+            reduced_motion: Rc::new(crate::platform::watch_reduced_motion()),
+            #[cfg(not(target_os = "linux"))]
+            reduced_motion: Rc::new(crate::platform::reduced_motion),
             renderer,
             placement: crate::process::placement_in(
                 placement,
@@ -75,30 +78,6 @@ impl IcedRuntime {
             #[cfg(target_os = "linux")]
             tray: tessera_ui_platform_freedesktop::FreedesktopTrayHost::default(),
         }
-    }
-
-    /// Paints `surface` of `store` in the window of `key`: opens it, or repaints the open one.
-    /// Call it after the draw pass stored the surface's frames in the mirror.
-    pub fn paint(
-        &self,
-        key: u64,
-        surface: Surface,
-        store: &MirrorStore,
-        size: (u32, u32),
-        dark: bool,
-    ) {
-        self.shared.send_pane(shell::PaneCommand::Show {
-            key,
-            parent: None,
-            size,
-            dark,
-            items: surface_draw::plan(store, surface),
-        });
-    }
-
-    /// Closes the window of `key`; a key with no window is a no-op.
-    pub fn close_pane(&self, key: u64) {
-        self.shared.send_pane(shell::PaneCommand::Close(key));
     }
 
     /// Which renderer booted this daemon.
@@ -122,7 +101,7 @@ impl Drop for IcedRuntime {
 }
 
 /// The pane key of the preferences window.
-const PREFERENCES_PANE: u64 = 1;
+pub(crate) const PREFERENCES_PANE: u64 = 1;
 /// The pane key of the question or sheet over the preferences window.
 const DIALOG_PANE: u64 = 2;
 
@@ -134,12 +113,15 @@ impl UiApplicationHold for RuntimeHold {}
 static NEXT_HUD_ID: AtomicU64 = AtomicU64::new(1);
 
 struct RuntimeHud {
+    reduced_motion: Rc<dyn Fn() -> bool>,
+    input: tessera_ui::hud::HudInput,
     placement: HudPlacement,
     shared: Arc<shell::Shared>,
     localizer: Arc<tessera_i18n::Localizer>,
     card: HudCard,
     id: u64,
     timeout: std::cell::Cell<Duration>,
+    area: std::cell::Cell<Option<tessera_core::geometry::Rect>>,
 }
 
 impl RuntimeHud {
@@ -149,7 +131,11 @@ impl RuntimeHud {
 }
 
 impl HudSurface for RuntimeHud {
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(parts) = HudParts::of(tree) else {
             return;
         };
@@ -165,16 +151,27 @@ impl HudSurface for RuntimeHud {
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
+                labels: press.labels(&self.localizer),
+                speak: tree.root().live.is_some(),
+                press,
+                said: text(tree.root()),
                 title,
+                sign: parts.sign(),
                 detail,
                 thumbnail,
                 card: self.card,
+                reduced_motion: (self.reduced_motion)(),
             }),
         ));
         self.send(HudCommand::SetTimeout(self.id, self.timeout.get()));
+        // The shell keeps no place for a card that is not open yet.
+        if let Some(area) = self.area.get() {
+            self.send(HudCommand::PlaceWithin(self.id, area));
+        }
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         self.send(HudCommand::Destroy(self.id));
     }
 
@@ -188,6 +185,7 @@ impl HudSurface for RuntimeHud {
     }
 
     fn place_within(&self, area: tessera_core::geometry::Rect) {
+        self.area.set(Some(area));
         self.send(HudCommand::PlaceWithin(self.id, area));
     }
 }
@@ -277,6 +275,9 @@ impl Timers for IcedRuntime {
 }
 
 impl HudHost for IcedRuntime {
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new(self.shared.clone())))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -284,12 +285,15 @@ impl HudHost for IcedRuntime {
         drawn: DrawnValues,
     ) -> Box<dyn HudSurface> {
         Box::new(RuntimeHud {
+            reduced_motion: Rc::clone(&self.reduced_motion),
+            input: Default::default(),
             placement: self.placement,
             shared: Arc::clone(&self.shared),
             localizer,
             card: drawn.hud,
             id: NEXT_HUD_ID.fetch_add(1, Ordering::Relaxed),
             timeout: std::cell::Cell::new(timeout),
+            area: std::cell::Cell::new(None),
         })
     }
 }
@@ -299,26 +303,27 @@ impl IcedRuntime {
     /// The preferences actions of a layer-shell session: each opens (or keeps) the one window
     /// process; a process that cannot start is reported, never dropped.
     fn spawn_preferences_actions(&self) {
-        let process = match crate::process::PreferencesProcess::of_this_executable() {
-            Ok(process) => Rc::new(RefCell::new(process)),
-            Err(error) => {
-                eprintln!(
-                    "tessera-ui-iced: cannot find this executable for the preferences window: {error}"
-                );
-                return;
-            }
-        };
-        let open = |process: &Rc<RefCell<crate::process::PreferencesProcess>>| {
-            let process = Rc::clone(process);
+        match crate::process::PreferencesProcess::of_this_executable() {
+            Ok(process) => self.add_preferences_actions(process),
+            Err(error) => eprintln!(
+                "tessera-ui-iced: cannot find this executable for the preferences window: {error}"
+            ),
+        }
+    }
+
+    fn add_preferences_actions(&self, process: crate::process::PreferencesProcess) {
+        let process = Rc::new(RefCell::new(process));
+        let open = |page| {
+            let process = Rc::clone(&process);
             Rc::new(move || {
-                if let Err(error) = process.borrow_mut().open() {
+                if let Err(error) = process.borrow_mut().open(page) {
                     eprintln!("tessera-ui-iced: cannot start the preferences window: {error}");
                 }
             }) as Rc<dyn Fn()>
         };
-        self.add_action(tessera_ui::PREFERENCES_ACTION, open(&process));
+        self.add_action(tessera_ui::PREFERENCES_ACTION, open(None));
         for section in SectionId::all().iter().copied() {
-            self.add_action(&preferences_page_action(section), open(&process));
+            self.add_action(&preferences_page_action(section), open(Some(section)));
         }
     }
 }
@@ -383,6 +388,10 @@ impl PreferencesHost for IcedRuntime {
                 move || shared.send_pane(shell::PaneCommand::Close(PREFERENCES_PANE))
             }),
             preferences::Services {
+                focus: Box::new({
+                    let shared = Arc::clone(&shared);
+                    move |node| shared.send_pane(shell::PaneCommand::Focus(PREFERENCES_PANE, node))
+                }),
                 copy: Box::new({
                     let shared = Arc::clone(&shared);
                     move |text| shared.send_pane(shell::PaneCommand::Copy(text))
@@ -391,10 +400,10 @@ impl PreferencesHost for IcedRuntime {
                 paint_dialog: Rc::new({
                     let shared = Arc::clone(&shared);
                     move |items, dark| match items {
-                        Some(items) => shared.send_pane(shell::PaneCommand::Show {
+                        Some((items, size)) => shared.send_pane(shell::PaneCommand::Show {
                             key: DIALOG_PANE,
                             parent: Some(PREFERENCES_PANE),
-                            size: crate::dialogs::SIZE,
+                            size,
                             dark,
                             items,
                         }),
@@ -414,17 +423,30 @@ impl PreferencesHost for IcedRuntime {
                 if let Some(host) = host.upgrade()
                     && let Ok(mut host) = host.try_borrow_mut()
                 {
-                    host.open(section);
+                    host.present(section);
                 }
             }) as Rc<dyn Fn()>
         };
-        self.add_action(
-            tessera_ui::PREFERENCES_ACTION,
-            open(&host, SectionId::Application),
-        );
+        self.add_action(tessera_ui::PREFERENCES_ACTION, open(&host, None));
         for section in SectionId::all().iter().copied() {
-            self.add_action(&preferences_page_action(section), open(&host, section));
+            self.add_action(
+                &preferences_page_action(section),
+                open(&host, Some(section)),
+            );
         }
+        self.add_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION, {
+            let host = Rc::downgrade(&host);
+            Rc::new(move || {
+                if let Some(host) = host.upgrade()
+                    && let Ok(mut host) = host.try_borrow_mut()
+                {
+                    host.present(Some(SectionId::Session));
+                    host.handle_input(
+                        tessera_ui::preferences::window_controller::WindowInput::AskIntegrationInstall,
+                    );
+                }
+            })
+        });
         self.add_action(tessera_ui::PREFERENCES_RELOADED_ACTION, {
             let host = Rc::downgrade(&host);
             Rc::new(move || {
@@ -451,7 +473,10 @@ impl PreferencesHost for IcedRuntime {
                         shell::PaneEvent::Drop { node, onto } => {
                             host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                         }
+                        shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
+                        shell::PaneEvent::Undo(focus) => host.undo(focus),
                         shell::PaneEvent::Escape => host.escape(),
+                        shell::PaneEvent::Chord(stroke) => host.chord(&stroke),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
                         shell::PaneEvent::Closed(_) => {}
@@ -460,6 +485,9 @@ impl PreferencesHost for IcedRuntime {
                             if key == PREFERENCES_PANE =>
                         {
                             host.resized(width, height);
+                        }
+                        shell::PaneEvent::Resized(key, width, _) if key == DIALOG_PANE => {
+                            host.dialog_resized(width);
                         }
                         shell::PaneEvent::Resized(..) => {}
                     }
@@ -499,13 +527,67 @@ impl TrayHost for IcedRuntime {
         }
     }
 
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         #[cfg(target_os = "linux")]
-        return self.tray.create_notifier(drawn);
+        return self.tray.create_notifier(drawn, callback);
         #[cfg(not(target_os = "linux"))]
-        Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-            Arc::new(services::platform_notifier(&drawn)),
-        ))
+        {
+            let _ = drawn;
+            Rc::new(
+                tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
+                    services::platform_notifier(),
+                ))
+                .with_callback(callback),
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn check_card_motion(
+    placement: HudPlacement,
+    mut render: impl FnMut(&Arc<shell::Shared>) -> (HudView, std::time::Instant),
+) {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let reduced = Rc::new(std::cell::Cell::new(false));
+    let mut runtime = IcedRuntime::new(IcedRenderer::Software, placement);
+    let source = Rc::clone(&reduced);
+    runtime.reduced_motion = Rc::new(move || source.get());
+    let hold = Duration::from_secs(8);
+    let hud = runtime.create_hud(
+        hold,
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
+    let notice = Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        "Layout",
+    ));
+    for enabled in [false, true, false] {
+        reduced.set(enabled);
+        let before = std::time::Instant::now();
+        hud.show(&notice);
+        let (view, deadline) = render(&runtime.shared);
+        assert!((before + hold..=std::time::Instant::now() + hold).contains(&deadline));
+        let alpha = crate::hud_draw::card_alpha(&view, Duration::ZERO);
+        if enabled {
+            assert!((alpha - 1.0).abs() < f32::EPSILON);
+        } else {
+            assert!(alpha < 1.0);
+            let card = DrawnValues::DEFAULT.hud;
+            let fade = Duration::from_millis(u64::from(card.fade_in_ms));
+            let mut reference = tessera_ui::hud::HudTimeline::new(card, hold);
+            reference.trigger();
+            reference.advance(fade / 2);
+            let midpoint = crate::hud_draw::card_alpha(&view, fade / 2);
+            assert!((f64::from(midpoint) - reference.opacity()).abs() <= 1.0 / 255.0);
+            assert_eq!(crate::hud_draw::card_alpha(&view, fade), 1.0);
+        }
     }
 }
 
@@ -528,6 +610,67 @@ mod tests {
             assert_eq!(hud.placement(), HudPlacement::Surface);
             let _handle = tessera_ui::ApplicationHandle::from_runtime(runtime);
         }
+    }
+
+    /// The action of a tray entry that names a page starts the window process on that page; the
+    /// plain one names none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_tray_page_action_starts_the_window_on_its_page() {
+        let dir = std::env::temp_dir().join(format!("tessera-tray-page-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a directory");
+        for (action, spoken) in [
+            (
+                preferences_page_action(SectionId::Shortcuts),
+                "--page shortcuts",
+            ),
+            (tessera_ui::PREFERENCES_ACTION.to_owned(), ""),
+        ] {
+            // A pipe: reading it waits for the process that writes.
+            let heard = dir.join(&action);
+            let made = std::process::Command::new("mkfifo").arg(&heard).status();
+            assert!(made.expect("mkfifo runs").success(), "{heard:?}");
+            let script = format!("echo \"$@\" > {}", heard.display());
+            let runtime = IcedRuntime::new(IcedRenderer::Software, HudPlacement::Surface);
+            runtime.add_preferences_actions(crate::process::PreferencesProcess::new(
+                "/bin/sh".into(),
+                ["-c", &script, "sh"].map(String::from).to_vec(),
+            ));
+            runtime.activate_action(&action);
+            let arguments = std::fs::read_to_string(&heard).expect("the process started");
+            assert_eq!(arguments.trim(), spoken, "{action}");
+        }
+        std::fs::remove_dir_all(&dir).expect("the directory is removed");
+    }
+
+    /// The tray's consent action exists where a window of this process can answer it.
+    fn integration_action_of_a_runtime(placement: HudPlacement) -> IcedRuntime {
+        let runtime = IcedRuntime::new(IcedRenderer::Software, placement);
+        runtime.configure_preferences(
+            tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en")),
+            Rc::new(|| {
+                tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"))
+            }),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        runtime
+    }
+
+    #[test]
+    fn the_in_process_window_registers_the_tray_consent_action() {
+        let runtime = integration_action_of_a_runtime(HudPlacement::Unsupported);
+        assert!(runtime.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION));
+    }
+
+    /// The layer-shell daemon holds no window: the controller keeps the request for the window
+    /// process, so the daemon must not claim the action.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_layer_shell_daemon_registers_no_tray_consent_action() {
+        let runtime = integration_action_of_a_runtime(HudPlacement::Surface);
+        assert!(!runtime.has_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION));
     }
 
     /// Shutting the provider down asks the daemon to close every preferences window.

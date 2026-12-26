@@ -17,6 +17,7 @@ FieldRow {
 
     property alias model: box.model
     property alias textRole: box.textRole
+    property alias selected: box.selected
     property alias currentIndex: box.currentIndex
     // The help of the option the box shows; empty draws no label.
     property string help: ""
@@ -25,14 +26,20 @@ FieldRow {
 
     fillField: true
     Accessible.role: Accessible.ComboBox
-    onClicked: box.popup.open()
+    // The box is the one stop of the row: it has the keys that open the list and move in it.
+    focusPolicy: Qt.NoFocus
+    onActiveFocusChanged: if (activeFocus) box.forceActiveFocus(focusReason)
+    onClicked: {
+        box.forceActiveFocus();
+        box.popup.open();
+    }
 
-    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
+    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 
     ColumnLayout {
         parent: root.fieldHost
         Layout.fillWidth: true
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         ChoiceBox {
             id: box
@@ -40,16 +47,16 @@ FieldRow {
             objectName: root.objectName + "-box"
             Layout.fillWidth: true
             Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : implicitWidth
-            Layout.preferredHeight: Translation.measureControlHeight
+            Layout.preferredHeight: Translation.values.measureControlHeight
             Layout.alignment: root.compact || root.formRow ? Qt.AlignLeft : Qt.AlignRight
             implicitContentWidthPolicy: QQC2.ComboBox.WidestText
-            focusPolicy: Qt.NoFocus
             Accessible.name: root.label
-            Accessible.description: root.help
+            Accessible.description: [root.spokenField, root.help].filter(text => text !== "").join(" ")
             onActivated: position => root.activated(position)
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: root.objectName + "-help"
             visible: root.help !== ""
             Layout.fillWidth: true

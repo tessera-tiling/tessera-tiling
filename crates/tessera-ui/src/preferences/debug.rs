@@ -13,7 +13,7 @@ use super::sections::SnapshotState;
 mod recovery;
 mod report;
 
-pub use recovery::{RESET_LAYOUTS_DONE_ID, ResetLayoutsConfirmation, reset_layouts_prompt};
+pub use recovery::{RESET_LAYOUTS_DONE_ID, ResetLayoutsConfirmation};
 pub use report::{
     REPORT_LOCALE_PREFIX, REPORT_TILING_ENABLED_FIELD, REPORT_WINDOWS_FIELD, debug_short_report,
     debug_summary, layout_preview_slug,
@@ -36,6 +36,9 @@ pub struct BackendFacts {
     #[serde(deserialize_with = "crate::preferences::wire::interned::name_second")]
     pub capabilities: Vec<(String, &'static str)>,
 }
+
+/// An event the adapter reports, independent of the operations it accepts.
+pub(super) const MOUSE_RESIZE: &str = "mouse_resize";
 
 /// The capability name under which the backend reports that the system ships its own
 /// drag-to-tile organizer, which resizes a dropped window after Tessera placed it.
@@ -77,6 +80,21 @@ impl CapabilityState {
 }
 
 impl BackendFacts {
+    /// The stable name and status shared by Preferences and both diagnostic reports.
+    pub fn mouse_resize_capability(reported: bool) -> (String, &'static str) {
+        (
+            MOUSE_RESIZE.to_owned(),
+            if reported { "native" } else { "unavailable" },
+        )
+    }
+
+    /// Only an explicit event capability enables the resize switch.
+    pub(crate) fn reports_mouse_resize(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|(name, code)| name == MOUSE_RESIZE && *code == "native")
+    }
+
     /// Whether the backend reports the system's own drag-to-tile organizer
     /// ([`NATIVE_DRAG_TILING`]) as available.
     pub fn has_native_drag_tiling(&self) -> bool {
@@ -388,6 +406,9 @@ fn hidden_control_title(id: &str, localizer: &Localizer) -> Option<String> {
         "workspaces.assignments" => "ui-about-cap-areas",
         "rules.click-picker" => "ui-about-cap-click-pick",
         _ => match ControlId::parse(id) {
+            Some(ControlId::NotifyNewVersion | ControlId::CheckNewVersion) => {
+                "ui-section-application-updates"
+            }
             Some(
                 ControlId::FollowThrown
                 | ControlId::WorkspaceAutoBackAndForth

@@ -5,12 +5,13 @@
 //! `ResyncTracker` gating, `SnapshotCache` reuse/invalidation, and `InspectionFacet`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use tessera_backend::IpcFault;
 
-use crate::{IpcFault, Page, read_pages};
+use crate::{Page, read_pages};
 use tessera_backend::facets::off_space;
-use tessera_backend::link::IdentityWatch;
+use tessera_backend::link::SessionWatch;
 use tessera_backend::{
     AppDebugInfo, BackendError, BackendEvent, BackendTick, EnvironmentDebugInfo, InspectionFacet,
     InspectionRequest, InspectionScope, OperationId, OperationResult, ResyncTracker,
@@ -19,20 +20,6 @@ use tessera_backend::{
 };
 use tessera_core::inspection::group_apps;
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
-
-/// The error of a failed read of the peer after a wire `fault`: a lost peer is `gone`, a frame
-/// that does not parse is a malformed `read`, and any other fault is its own error.
-pub fn fault_error(
-    read: &'static str,
-    fault: IpcFault,
-    gone: impl FnOnce() -> BackendError,
-) -> BackendError {
-    match fault {
-        IpcFault::Disconnected => gone(),
-        IpcFault::Serialization(detail) => BackendError::malformed(read, detail),
-        other => other.into(),
-    }
-}
 
 /// IPC client contract shared by Wayland compositor-extension bridges.
 pub trait CompositorBridgeClient: Send {
@@ -66,6 +53,12 @@ pub trait CompositorBridgeClient: Send {
         pages: Vec<Self::PagePayload>,
     ) -> Result<Snapshot, Self::Error>;
 
+    /// The error of a failed snapshot read. An adapter whose errors do not say which request
+    /// failed names the read here.
+    fn snapshot_fault(error: Self::Error) -> BackendError {
+        error.into()
+    }
+
     /// Inspects client windows for debug and diagnostic reporting.
     fn inspect_windows(
         &self,
@@ -77,21 +70,23 @@ pub trait CompositorBridgeClient: Send {
     fn inspect_environment(&self) -> Result<EnvironmentDebugInfo, BackendError>;
 }
 
+/// Window numbers are local to the peer that supplied this snapshot.
+#[derive(Default)]
+struct SnapshotWindows {
+    epoch: u64,
+    by_id: HashMap<WindowId, WindowInfo>,
+}
+
 /// Shared session state for Wayland compositor-extension bridges.
 pub struct BridgeSessionCore<C> {
     client: Mutex<C>,
     resync: ResyncTracker,
     snapshot_cache: SnapshotCache,
     next_operation: AtomicU64,
-    windows: Mutex<HashMap<WindowId, WindowInfo>>,
+    windows: Mutex<SnapshotWindows>,
     /// The active workspace as last read or reported, which an event's off-space is judged on.
     active_workspace: AtomicU32,
-    link_lost: AtomicBool,
-    /// The client epoch of the last drain: another one is a restarted peer session.
-    drained_epochs: Mutex<IdentityWatch<u64>>,
-    /// Set when a link loss is announced, until a drain finds the next epoch: the loss already
-    /// told the app the session ended, so that epoch is not announced as a restart too.
-    loss_announced: AtomicBool,
+    watch: SessionWatch,
 }
 
 impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
@@ -105,9 +100,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
             next_operation: AtomicU64::new(OperationId::FIRST.0),
             windows: Mutex::default(),
             active_workspace: AtomicU32::new(0),
-            link_lost: AtomicBool::new(false),
-            drained_epochs: Mutex::new(IdentityWatch::new()),
-            loss_announced: AtomicBool::new(false),
+            watch: SessionWatch::default(),
         }
     }
 
@@ -135,12 +128,6 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         SessionEpoch::from_raw(raw).unwrap_or(SessionEpoch::initial())
     }
 
-    /// Resync tracker gating mutations after invalidation or sequence gaps.
-    #[must_use]
-    pub const fn resync(&self) -> &ResyncTracker {
-        &self.resync
-    }
-
     /// Event-invalidated snapshot cache.
     #[must_use]
     pub const fn snapshot_cache(&self) -> &SnapshotCache {
@@ -150,7 +137,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
     /// Reads a full [`Snapshot`] across bounded pages (`MAX_WINDOWS_PER_PAGE`) and marks
     /// the resync tracker ready on success.
     pub fn read_snapshot(&self) -> Result<Snapshot, BackendError> {
-        let snapshot = {
+        let (epoch, snapshot) = {
             let mut client = self.lock_client();
             let raw_epoch = client.epoch();
             let session_epoch =
@@ -158,10 +145,11 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
             let pages = read_pages::<C::PagePayload, C::Error>(raw_epoch, |page_index| {
                 client.fetch_snapshot_page(raw_epoch, page_index)
             })
-            .map_err(Into::into)?;
-            client
+            .map_err(C::snapshot_fault)?;
+            let snapshot = client
                 .assemble_snapshot(session_epoch, pages)
-                .map_err(Into::into)?
+                .map_err(C::snapshot_fault)?;
+            (raw_epoch, snapshot)
         };
         self.resync.snapshot_read();
         self.active_workspace
@@ -169,22 +157,26 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         *self
             .windows
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = snapshot
-            .windows
-            .iter()
-            .map(|info| (info.window, info.clone()))
-            .collect();
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = SnapshotWindows {
+            epoch,
+            by_id: snapshot
+                .windows
+                .iter()
+                .map(|info| (info.window, info.clone()))
+                .collect(),
+        };
         Ok(snapshot)
     }
 
-    /// What the last snapshot read of `window`.
-    #[must_use]
-    pub fn window(&self, window: WindowId) -> Option<WindowInfo> {
-        self.windows
+    pub(crate) fn window_with_epoch(&self, window: WindowId) -> Option<(u64, WindowInfo)> {
+        let windows = self
+            .windows
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        windows
+            .by_id
             .get(&window)
-            .cloned()
+            .map(|info| (windows.epoch, info.clone()))
     }
 
     /// Drains the client's pending events through [`ResyncTracker::drained`], led by
@@ -196,12 +188,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         let raw_epoch = client.epoch();
         let epoch = SessionEpoch::from_raw(raw_epoch).unwrap_or(SessionEpoch::initial());
         let drained = client.drain_events()?;
-        let restarted = self
-            .drained_epochs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .observe(raw_epoch)
-            .filter(|_| !self.loss_announced.swap(false, Ordering::AcqRel));
+        let restarted = self.watch.drained(raw_epoch);
         let mut fresh: Vec<BackendEvent> = restarted
             .map(|reason| BackendEvent::SessionInvalidated { epoch, reason })
             .into_iter()
@@ -210,7 +197,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         self.judge_off_space(&mut fresh);
         let mut events = self.resync.drained(epoch, fresh);
         if client.link_up() {
-            self.link_lost.store(false, Ordering::Release);
+            self.watch.restore();
         } else {
             events.extend(self.announce_link_loss(epoch));
         }
@@ -230,7 +217,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
                     .active_workspace
                     .store(workspace.raw(), Ordering::Release),
                 BackendEvent::WindowStateChanged { window, state } => {
-                    if let Some(info) = windows.get(window) {
+                    if let Some(info) = windows.by_id.get(window) {
                         state.off_space = off_space(
                             &info.membership,
                             WorkspaceId::new(self.active_workspace.load(Ordering::Acquire)),
@@ -246,22 +233,18 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
     /// [`ResyncTracker::drained`], or nothing when this loss was already announced: the drain
     /// and a redialing tick never both announce the same loss.
     pub fn announce_link_loss(&self, epoch: SessionEpoch) -> Vec<BackendEvent> {
-        if self.link_lost.swap(true, Ordering::AcqRel) {
+        let Some(reason) = self.watch.lose() else {
             return Vec::new();
-        }
-        self.loss_announced.store(true, Ordering::Release);
+        };
         self.resync.drained(
             epoch,
-            vec![BackendEvent::SessionInvalidated {
-                epoch,
-                reason: SessionInvalidation::IntegrationLost,
-            }],
+            vec![BackendEvent::SessionInvalidated { epoch, reason }],
         )
     }
 
     /// Records that the link is up again, so its next loss is announced.
     pub fn link_restored(&self) {
-        self.link_lost.store(false, Ordering::Release);
+        self.watch.restore();
     }
 
     /// Runs one tick: drains events through [`ResyncTracker::drained`], and reuses the cached
@@ -314,5 +297,25 @@ impl<C: CompositorBridgeClient> InspectionFacet for BridgeSessionCore<C> {
 
     fn environment(&self) -> Result<EnvironmentDebugInfo, BackendError> {
         self.lock_client().inspect_environment()
+    }
+}
+
+/// Clears drag state at the exact point where the stream lost an event.
+pub fn bridge_event<E>(
+    slot: tessera_backend::Slot<E>,
+    epoch: SessionEpoch,
+    held: &mut tessera_backend::HeldDrags,
+    out: &mut Vec<BackendEvent>,
+) -> Option<E> {
+    match slot {
+        tessera_backend::Slot::Event(event) => Some(event),
+        tessera_backend::Slot::Lost { .. } => {
+            held.clear();
+            out.push(BackendEvent::SessionInvalidated {
+                epoch,
+                reason: SessionInvalidation::EventLoss,
+            });
+            None
+        }
     }
 }

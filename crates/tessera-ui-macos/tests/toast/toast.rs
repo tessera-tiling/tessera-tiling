@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The toast and the failure band of the preferences window: the toast pill is inverted (the
-//! label colour fills it, the window colour inks it) with the width cap, shadow and action of
-//! the drawn values, a screen reader hears it without the keyboard focus moving, and the failure
-//! band draws the bar its node declares.
+//! The toast and the failure band of the preferences window: the toast pill has the fill and
+//! the ink of the drawn values, the same in light and dark, with their width cap, shadow and
+//! action, a screen reader hears it without the keyboard focus moving, and the failure band
+//! draws the bar its node declares.
 //!
 //! `harness = false`: the pages are `NSView`s that only exist on the process main thread. The
 //! windows are opened through the application's preferences action, made transparent and
@@ -41,7 +41,7 @@ mod native {
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
     use tessera_ui::toolkit::layout::TranslationTable;
-    use tessera_ui::toolkit::names::{Color, ColorSpec, Measure};
+    use tessera_ui::toolkit::names::{ColorSpec, Measure};
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_macos::peers::AppKitFactory;
@@ -198,6 +198,83 @@ mod native {
         )
     }
 
+    /// The contrast that `child` paints on the ground of its frame, read from the pixels of `pill`.
+    fn painted_contrast(pill: &NSView, child: &NSView) -> f64 {
+        let bounds = pill.bounds();
+        let bitmap = pill
+            .bitmapImageRepForCachingDisplayInRect(bounds)
+            .expect("a bitmap for the pill");
+        pill.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+        let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
+        let frame = pill.convertRect_fromView(child.bounds(), Some(child));
+        let top = if pill.isFlipped() {
+            frame.origin.y
+        } else {
+            bounds.size.height - frame.origin.y - frame.size.height
+        };
+        let pixel = |x: f64, y: f64| {
+            let color = bitmap
+                .colorAtX_y((x * scale) as isize, (y * scale) as isize)
+                .expect("a pixel of the pill");
+            rgba(&color).0.map(f64::from)
+        };
+        // The middle of the top edge is clear of the text.
+        let ground = pixel(frame.origin.x + frame.size.width / 2.0, top + 1.0);
+        let mut best = 1.0_f64;
+        for y in 0..(frame.size.height * scale) as usize {
+            for x in 0..(frame.size.width * scale) as usize {
+                let ink = pixel(frame.origin.x + x as f64 / scale, top + y as f64 / scale);
+                best = best.max(tessera_ui::wcag::contrast_ratio(ink, ground));
+            }
+        }
+        best
+    }
+
+    /// The text of the toast and the word on its button are legible as painted, in the light and
+    /// in the dark appearance and on the fill of a failure (WCAG AA for text, 4.5:1).
+    fn the_toast_and_its_undo_are_legible_in_both_appearances() {
+        let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+        let words = Localizer::with_locale("en");
+        let original = app.appearance();
+        // SAFETY: the appearance name statics are valid on macOS.
+        let themes = unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] };
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for theme in themes {
+                app.setAppearance(NSAppearance::appearanceNamed(theme).as_deref());
+                for (section, refused, text) in [
+                    (SectionId::Spacing, false, "ui-toast-undo"),
+                    (SectionId::Application, true, "ui-feedback-not-saved-toast"),
+                ] {
+                    let adapter = session(Rc::new(Cell::new(refused)));
+                    let window = present(&adapter, section);
+                    flip(&window);
+                    let content = window.contentView().expect("the window has content");
+                    let text = words.text(text);
+                    let shown = if refused {
+                        label(&content, &text)
+                    } else {
+                        button(&content, &text)
+                    }
+                    .unwrap_or_else(|| panic!("no {text:?} in the toast"));
+                    let pill = pill_of(&shown);
+                    for child in pill.subviews() {
+                        let ratio = painted_contrast(&pill, &child);
+                        println!("{theme} {section:?} {child:?}: {ratio:.2}:1");
+                        assert!(
+                            ratio >= tessera_ui::wcag::AA_NORMAL_TEXT_RATIO,
+                            "{theme} {section:?}: {child:?} has {ratio:.2}:1"
+                        );
+                    }
+                    window.close();
+                }
+            }
+        }));
+        app.setAppearance(original.as_deref());
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
+    }
+
     /// A saved edit floats a pill no wider than the core's cap, filled and shadowed as the
     /// drawn values say; the reader hears it and the focus stays where it was.
     fn the_saved_toast_has_the_drawn_form_and_is_heard_without_taking_focus() {
@@ -212,15 +289,13 @@ mod native {
         let pill = pill_of(&notice);
         let cap = f64::from(AppKitTable.metric(Measure::ToastMaxWidth));
         assert!(pill.frame().size.width <= cap + 0.5, "wider than {cap}");
-        // The pill is inverted: the label colour fills it and the window colour inks it,
-        // resolved in the appearance the window draws in.
         let appearance = window.effectiveAppearance();
-        let owed = resolved(ColorSpec::role(Color::Text), &appearance);
-        assert_eq!(fill(&pill), rgba(&owed), "toast fill is the inverted label");
-        let label = notice.downcast_ref::<NSTextField>().expect("a label");
+        let owed = resolved(DRAWN.light.toast.background, &appearance);
+        assert_eq!(fill(&pill), rgba(&owed), "the fill of the drawn values");
+        let field = notice.downcast_ref::<NSTextField>().expect("a label");
         // SAFETY: the localized text is nonempty and the range pointer may be null.
         let attributes = unsafe {
-            label
+            field
                 .attributedStringValue()
                 .attributesAtIndex_effectiveRange(0, std::ptr::null_mut())
         };
@@ -228,7 +303,7 @@ mod native {
         let ink = attributes
             .objectForKey(unsafe { objc2_app_kit::NSForegroundColorAttributeName })
             .and_then(|color| color.downcast::<NSColor>().ok())
-            .or_else(|| label.textColor())
+            .or_else(|| field.textColor())
             .and_then(|color| color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
             .expect("the toast text has an sRGB colour");
         let byte = |color: &NSColor| {
@@ -244,11 +319,8 @@ mod native {
         };
         assert_eq!(
             byte(&ink),
-            byte(&resolved(
-                ColorSpec::role(Color::WindowBackground),
-                &window.effectiveAppearance()
-            )),
-            "toast text is the inverted window colour"
+            byte(&resolved(DRAWN.light.toast.text, &appearance)),
+            "the ink of the drawn values"
         );
         let layer = pill.layer().expect("the pill draws in a layer");
         let values = DRAWN.toast;
@@ -292,25 +364,28 @@ mod native {
             held,
             "the toast moved the keyboard focus"
         );
-        // The toast's timer holds the window until the core's lifetime ends it.
+        // The core's lifetime ends the toast: the timer asks the state to expire it.
         spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
+        assert!(
+            label(&content, &saved).is_none(),
+            "the toast is gone when its lifetime ends"
+        );
         window.close();
     }
 
-    /// A saved edit of the Spacing page floats "Saved." over it, whole and inside the pane.
+    /// The real control and its inverse both reach the saved model.
     fn the_appearance_page_floats_the_saved_toast() {
         let adapter = session(Rc::default());
-        let saved = Localizer::with_locale("en").text("ui-feedback-retry-saved");
         let window = present(&adapter, SectionId::Spacing);
+        let content = window.contentView().unwrap();
         flip(&window);
-        let content = window.contentView().expect("the window has content");
-        let notice = label(&content, &saved).expect("the saved edit floats the toast");
-        let pill = pill_of(&notice);
-        assert!(
-            pill.frame().size.width >= notice.frame().size.width,
-            "the toast cuts its text"
-        );
-        spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
+        let undo = Localizer::with_locale("en").text("ui-toast-undo");
+        let action = button(&content, &undo).expect("a confirmed setting offers Undo");
+        let pill = pill_of(&action);
+        assert!(pill.frame().size.width >= action.frame().size.width);
+        send(action.downcast_ref::<NSButton>().unwrap());
+        settle(&window);
+        assert!(button(&content, &undo).is_none());
         window.close();
     }
 
@@ -403,6 +478,21 @@ mod native {
         );
         let action = undo.downcast_ref::<NSButton>().expect("Undo is a button");
         assert!(!action.isBordered(), "Undo keeps the bezel");
+        // SAFETY: the title is not empty, the range pointer may be null, and AppKit defines the key.
+        let style = unsafe {
+            action.attributedTitle().attribute_atIndex_effectiveRange(
+                objc2_app_kit::NSParagraphStyleAttributeName,
+                0,
+                std::ptr::null_mut(),
+            )
+        }
+        .and_then(|style| style.downcast::<objc2_app_kit::NSParagraphStyle>().ok())
+        .expect("the title has a paragraph style");
+        assert_eq!(
+            style.alignment(),
+            objc2_app_kit::NSTextAlignment::Center,
+            "the label starts at the edge of Undo"
+        );
         let layer = undo.layer().expect("Undo draws in a layer");
         // A layer rounds across and down apart: the radius stops at half the height.
         assert_eq!(
@@ -442,15 +532,24 @@ mod native {
             at = next;
         }
         assert!(reached, "Tab does not reach Undo");
-        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        let offered = || {
+            let name = Localizer::with_locale("en").text("ui-areas-undo");
+            button(&content, &name).is_some()
+        };
+        // The step of Tab, without a key or mouse event, as a reader moves the focus.
+        window.selectKeyViewFollowingView(&at);
         assert!(
-            button(
-                &content,
-                &Localizer::with_locale("en").text("ui-areas-undo")
-            )
-            .is_none(),
-            "the undo toast is gone when its lifetime ends"
+            window
+                .firstResponder()
+                .and_then(|responder| responder.downcast::<NSView>().ok())
+                .is_some_and(|view| view == undo),
+            "the step of Tab does not give Undo the focus"
         );
+        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        assert!(offered(), "the toast went while Undo had the focus");
+        assert!(window.makeFirstResponder(None));
+        spin_for(TOAST_ACTION_LIFETIME.as_secs_f64() + 0.5);
+        assert!(!offered(), "the undo toast is gone when its lifetime ends");
         window.close();
     }
 
@@ -480,49 +579,106 @@ mod native {
                 && frame.origin.x + frame.size.width <= bounds.size.width - edge + 0.5,
             "the toast {frame:?} is closer than {edge} pt to a side of {bounds:?}"
         );
+        // The core's lifetime ends the toast: the timer asks the state to expire it.
         spin_for(TOAST_LIFETIME.as_secs_f64() + 0.5);
+        assert!(
+            label(&content, &text).is_none(),
+            "the toast is gone when its lifetime ends"
+        );
         window.close();
     }
 
-    /// A refused edit shows the failure band with the bar its node declares at its start.
-    fn the_failure_band_draws_the_declared_bar() {
+    /// A refused edit shows the failure band without a side bar.
+    fn the_failure_band_has_no_side_bar() {
         let refuse = Rc::new(Cell::new(true));
         let adapter = session(Rc::clone(&refuse));
         let window = present(&adapter, SectionId::Application);
         flip(&window);
         let content = window.contentView().expect("the window has content");
-        let width = f64::from(AppKitTable.metric(Measure::BannerBar));
         let bar = find(&content, &|view| {
             view.layer()
                 // SAFETY: the sublayers of a view's own layer, read on the main thread.
                 .and_then(|layer| unsafe { layer.sublayers() })
                 .is_some_and(|subs| {
-                    subs.iter().any(|sub| {
-                        sub.name().is_some_and(|n| n.to_string() == "bar")
-                            && (sub.frame().size.width - width).abs() < 0.5
-                            && sub.frame().origin.x == 0.0
-                    })
+                    subs.iter()
+                        .any(|sub| sub.name().is_some_and(|n| n.to_string() == "bar"))
                 })
         });
-        assert!(bar.is_some(), "the band draws no {width} pt bar");
+        assert!(bar.is_none(), "unexpected side bar");
         let retry = button(
             &content,
             &Localizer::with_locale("en").text("ui-feedback-retry"),
         )
         .expect("the failure band has a retry button");
+        let native = retry.downcast_ref::<NSButton>().expect("retry is a button");
         assert!(
-            retry
-                .downcast_ref::<NSButton>()
-                .expect("retry is a button")
-                .isBordered(),
-            "retry uses the native bordered button"
+            native.isEnabled() && native.action().is_some() && native.target().is_some(),
+            "retry is enabled and wired"
         );
+        let cell = native.cell().expect("retry has an accessibility cell");
+        assert!(
+            cell.isAccessibilityElement(),
+            "retry is exposed to accessibility"
+        );
+        assert_eq!(
+            cell.accessibilityRole()
+                .map(|role| role.to_string())
+                .as_deref(),
+            Some("AXButton")
+        );
+        assert_eq!(
+            cell.accessibilityTitle().map(|title| title.to_string()),
+            Some(native.title().to_string())
+        );
+        let layer = native.layer().expect("retry has a drawn face");
+        // SAFETY: both names are immutable AppKit appearance constants.
+        for (name, scheme) in unsafe {
+            [
+                (NSAppearanceNameAqua, &DRAWN.light),
+                (NSAppearanceNameDarkAqua, &DRAWN.dark),
+            ]
+        } {
+            let appearance = NSAppearance::appearanceNamed(name).expect("a named appearance");
+            native.setAppearance(Some(&appearance));
+            let face = scheme.button_face;
+            let expected = |spec| {
+                let color = Cell::new(([0; 3], 0));
+                appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                    color.set(rgba(&tessera_ui_macos::peers::spec_color(spec)));
+                }));
+                color.get()
+            };
+            assert_eq!(
+                fill(&retry),
+                expected(face.fill),
+                "retry face fill in {name}"
+            );
+            assert_eq!(
+                layer.borderWidth(),
+                face.border_width,
+                "retry face border in {name}"
+            );
+            let border = layer
+                .borderColor()
+                .and_then(|color| NSColor::colorWithCGColor(&color))
+                .expect("retry has a border color");
+            assert_eq!(
+                rgba(&border),
+                expected(face.border),
+                "retry face border color in {name}"
+            );
+            assert_eq!(
+                layer.cornerRadius(),
+                f64::from(DRAWN.control_radius),
+                "retry face radius in {name}"
+            );
+        }
         window.close();
     }
 
-    /// A failure note stays red, and only the lines under the title of a band are muted:
-    /// the core declares the ink of each, the library maps it to the system colour.
-    fn a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted() {
+    /// A failure note is red. The title of a band has the normal ink, and the lines under it are
+    /// muted: the core declares the ink of each, the library maps it to the system colour.
+    fn a_failure_note_is_red_and_the_text_of_a_band_is_not() {
         let mtm = MainThreadMarker::new().expect("the test owns the main thread");
         let localizer = Localizer::with_locale("en");
         let root = NodeId::root(Surface::Preferences);
@@ -568,22 +724,22 @@ mod native {
         for (name, dark, values) in [(aqua, false, &DRAWN.light), (dark_aqua, true, &DRAWN.dark)] {
             let appearance = NSAppearance::appearanceNamed(name).expect("a named appearance");
             let wanted = values.danger.role.srgb(dark);
-            for (id, what) in [
-                ("ui-feedback-not-saved-detail-hint", "the failure note"),
-                ("ui-feedback-not-saved", "the failure band's title"),
-            ] {
-                let color = ink(id);
-                let got = Cell::new(([0; 3], 0));
-                appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
-                    got.set(rgba(&color));
-                }));
-                assert_eq!(
-                    got.get(),
-                    (wanted, 100),
-                    "{what} takes the drawn danger (dark: {dark})"
-                );
-            }
+            let color = ink("ui-feedback-not-saved-detail-hint");
+            let got = Cell::new(([0; 3], 0));
+            appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                got.set(rgba(&color));
+            }));
+            assert_eq!(
+                got.get(),
+                (wanted, 100),
+                "the failure note takes the drawn danger (dark: {dark})"
+            );
         }
+        assert_eq!(
+            ink("ui-feedback-not-saved"),
+            NSColor::labelColor(),
+            "only the icon of a band has the colour of its level"
+        );
         assert_eq!(
             ink("ui-feedback-retry-saved"),
             NSColor::secondaryLabelColor(),
@@ -672,7 +828,7 @@ mod native {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [(&str, fn()); 7] = [
+        let cases: [(&str, fn()); 8] = [
             (
                 "a_retry_says_what_it_did_even_when_the_band_reads_the_same",
                 a_retry_says_what_it_did_even_when_the_band_reads_the_same,
@@ -686,6 +842,10 @@ mod native {
                 the_appearance_page_floats_the_saved_toast,
             ),
             (
+                "the_toast_and_its_undo_are_legible_in_both_appearances",
+                the_toast_and_its_undo_are_legible_in_both_appearances,
+            ),
+            (
                 "the_undo_toast_keeps_the_focus_and_tab_reaches_undo",
                 the_undo_toast_keeps_the_focus_and_tab_reaches_undo,
             ),
@@ -694,12 +854,12 @@ mod native {
                 the_failure_toast_stays_inside_a_narrow_window,
             ),
             (
-                "the_failure_band_draws_the_declared_bar",
-                the_failure_band_draws_the_declared_bar,
+                "the_failure_band_has_no_side_bar",
+                the_failure_band_has_no_side_bar,
             ),
             (
-                "a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted",
-                a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted,
+                "a_failure_note_is_red_and_the_text_of_a_band_is_not",
+                a_failure_note_is_red_and_the_text_of_a_band_is_not,
             ),
         ];
         for (name, run) in cases {

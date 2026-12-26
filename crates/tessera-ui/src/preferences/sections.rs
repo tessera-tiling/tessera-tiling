@@ -17,8 +17,8 @@ mod shortcuts;
 
 pub use destinations::{
     AdjustmentDestination, SectionSummary, SnapshotState, destination_group_title,
-    main_pane_destination, main_pane_group_title, monitors_group_title, page_description_id,
-    section_header_description, section_header_description_id, section_header_title,
+    monitors_group_title, page_description_id, section_header_description,
+    section_header_description_id, section_header_title,
 };
 pub use mouse::{
     MouseControlAvailability, MouseControlDescription, MouseControlGroup, UNREACHABLE_REASON_ID,
@@ -65,6 +65,9 @@ impl ShortcutSubject {
         let id = canonical_id(id);
         if let Some((_, subject)) = FIXED_SUBJECTS.iter().find(|(fixed, _)| *fixed == id) {
             return Some(*subject);
+        }
+        if tessera_core::actions::layout_selection_layout(id).is_some() {
+            return Some(Self::Layouts);
         }
         match parse_indexed(id) {
             Some((IndexedFamily::ThrowSpace, _)) => Some(Self::Areas),
@@ -148,6 +151,8 @@ const FIXED_SUBJECTS: &[(&str, ShortcutSubject)] = {
         (ids::ENABLE_TILING, Session),
         (ids::DISABLE_TILING, Session),
         (ids::REEVALUATE_WINDOWS, Session),
+        (ids::SHOW_SHORTCUTS, Session),
+        (ids::RESTORE_WINDOW_POSITIONS, Session),
         (ids::TOGGLE_FOCUS_FOLLOWS_MOUSE, Session),
         (ids::TOGGLE_PRESENTATION_MODE, Session),
         (ids::RELAUNCH_CONTROLLER, Session),

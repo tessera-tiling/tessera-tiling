@@ -13,7 +13,7 @@ use objc2_app_kit::NSWindowStyleMask;
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBox, NSButton,
     NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSImage, NSImageView,
-    NSSlider, NSSplitViewController, NSSplitViewItemBehavior, NSStackView, NSStepper, NSSwitch,
+    NSSlider, NSSplitViewController, NSSplitViewItemBehavior, NSStackView, NSSwitch,
     NSTableCellView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
 };
 #[allow(unused_imports)]
@@ -61,7 +61,7 @@ use tessera_ui::toolkit::input::control_change;
 use tessera_ui::toolkit::layout::Inset;
 #[allow(unused_imports)]
 use tessera_ui::toolkit::layout::{
-    Axis, Direction, LayoutSpec, Rect, ShellFrame, Size, TranslationTable, Viewport, WindowSpec,
+    Axis, LayoutSpec, Rect, ShellFrame, Size, TranslationTable, Viewport, WindowSpec,
     container_hints,
 };
 #[allow(unused_imports)]
@@ -210,8 +210,9 @@ fn native_state(view: &NSView, outer: &NSView, node: &TreeNode, row: Option<isiz
                     value: value.unwrap_or_default(),
                     low,
                     high,
-                    step: crate::common::first_of::<NSStepper>(outer)
-                        .map_or(0, |stepper| stepper.increment().round() as u32),
+                    // A button of a stepper carries its step in its tag, minus below zero.
+                    step: crate::common::first_of::<NSButton>(outer)
+                        .map_or(0, |button| button.tag().unsigned_abs() as u32),
                     draft: value.is_none().then_some(text),
                 });
             };
@@ -285,7 +286,7 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
     let peers = realizer.factory().peers();
     let window = peers
         .iter()
-        .find(|record| record.id == shell_window_id())
+        .find(|record| record.id == tree.root().id)
         .and_then(|record| record.object.as_ref())
         .and_then(|object| object.downcast_ref::<NSWindow>().map(Retained::from))
         .expect("the preferences window");
@@ -380,13 +381,35 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
             .zip(nav_row)
             .and_then(|(table, row)| table.rowViewAtRow_makeIfNecessary(row, true))
             .map(Retained::into_super);
-        let framed: &NSView = row_view.as_deref().or(outer.as_deref()).unwrap_or(view);
+        // The solved separator is the line itself, as wide as the rows: its height is the one the
+        // box draws, without the room AppKit keeps around it, and its ends are those of its row.
+        // How far the line stands in from them is the subject of `sidebar_separator_width`.
+        let line = if record.kind == NodeKind::Separator
+            && let Some((table, row)) = table.zip(nav_row)
+        {
+            let cell = table
+                .viewAtColumn_row_makeIfNecessary(0, row, true)
+                .expect("separator cell");
+            Some(
+                cell.subviews()
+                    .iter()
+                    .find(|child| child.downcast_ref::<NSBox>().is_some())
+                    .expect("separator line"),
+            )
+        } else {
+            None
+        };
+        let framed: &NSView = line
+            .as_deref()
+            .or(row_view.as_deref())
+            .or(outer.as_deref())
+            .unwrap_or(view);
         // A text field's frame reaches out of the rectangle Auto Layout places by 2 pt on
         // each side; the place of a label is that rectangle. A row of the table holds the
         // intercell spacing, half above and half under its cell; its place is without it.
-        let bounds = if framed.downcast_ref::<NSTextField>().is_some() {
+        let bounds = if framed.downcast_ref::<NSTextField>().is_some() || line.is_some() {
             framed.alignmentRectForFrame(framed.bounds())
-        } else if let Some(table) = table.filter(|_| row_view.is_some()) {
+        } else if let Some(table) = table.filter(|_| row_view.is_some() && line.is_none()) {
             let mut bounds = framed.bounds();
             let spacing = table.intercellSpacing().height;
             bounds.origin.y += spacing / 2.0;
@@ -414,14 +437,22 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
             bounds.origin.x += inset.left;
             bounds.size.width -= inset.left + inset.right;
             bounds
-        } else if framed.downcast_ref::<objc2_app_kit::NSPopUpButton>().is_some() {
+        } else if framed
+            .downcast_ref::<objc2_app_kit::NSPopUpButton>()
+            .is_some()
+        {
             // Auto Layout places the alignment rect of a pop-up; the frame holds the arrow's
             // shadow beside it.
             framed.alignmentRectForFrame(framed.bounds())
         } else {
             framed.bounds()
         };
-        let frame = content.convertRect_fromView(bounds, Some(framed));
+        let mut frame = content.convertRect_fromView(bounds, Some(framed));
+        if let Some(row) = row_view.as_deref().filter(|_| line.is_some()) {
+            let row = content.convertRect_fromView(row.bounds(), Some(row));
+            frame.origin.x = row.origin.x;
+            frame.size.width = row.size.width;
+        }
         let y = if content.isFlipped() {
             frame.origin.y
         } else {

@@ -1,7 +1,7 @@
 # tessera-settings
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -18,26 +18,26 @@ Paths are relative to `crates/tessera-settings/`.
 | `src/lib.rs` | Crate root and public exports. |
 | `src/settings.rs` | `Settings` snapshot read by UI providers, and `UndecodableSection`. |
 | `src/preferences.rs` | `Preferences`, `InvalidPreference` and its kinds. |
-| `src/preferences/choices.rs` | Closed-choice types: `NotificationStyle`, `UiStyle`, `WindowDecorations`, `McpMode`. |
+| `src/preferences/choices.rs` | Closed-choice types: `NotificationStyle`, `WindowDecorations`, `ThemePreference`, `McpMode` and the open value `UiStyle`. |
 | `src/preferences/language.rs` | `LanguagePreference` and `LANGUAGE_AUTO`. |
 | `src/preferences/overflow_policy.rs` | Configuration spelling of the overflow policy (`overflow_policy_key`). |
 | `src/limits.rs` | Defaults, numeric bounds and stored keys (`unsigned_bounds`, `float_bounds`). |
 | `src/floating.rs` | Floating-rule models: `FloatingBundle`, `StoredValue`, `RemovedFloatingRule`. |
 | `src/profiles.rs` | Context profiles: `Profile`, `ProfileOverlay`, the closed `OverlayKey` set and `InvalidProfileKind`; names and conditions come from `tessera_core::profiles`. |
 | `src/shortcuts.rs` | `Bindings`, `KeyBinding`, chord parsing (`ChordError`) and `<Primary>` accelerator rules (`InvalidAccelerator`). |
-| `tests/` | Contract tests for accelerators, chords, defaults, language preference, shortcuts and validation. |
+| `Cargo.toml` | Manifest; `autotests = false` with the `settings` and `profiles` test targets. |
+| `tests/` | Contract tests for accelerators, chords, defaults, language preference, profiles, shortcuts and validation. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Settings snapshot, preferences, limits, floating models and shortcuts (see `src/AGENTS.md`) |
-| `tests/` | The `settings` test target (see `tests/AGENTS.md`) |
 
 ## Owns
 
 - Root `Settings` snapshot and `UndecodableSection` records (`src/settings.rs`) read by `tessera-ui` and UI providers.
-- `Preferences`, `LanguagePreference` (`LANGUAGE_AUTO`) and closed-choice enums (`NotificationStyle`, `UiStyle`, `WindowDecorations`, `McpMode`) with overflow policy key mapping (`src/preferences/`).
+- `Preferences`, `LanguagePreference` (`LANGUAGE_AUTO`) and closed-choice enums (`NotificationStyle`, `WindowDecorations`, `ThemePreference`, `McpMode`), the open value `UiStyle` with overflow policy key mapping (`src/preferences/`).
 - Numeric bounds, default constants (`HUD_DURATION_MS_*`, `WINDOW_RESIZE_STEP_*`, `UNSIGNED_KEYS`, `UNSIGNED_FULL_RANGE`) and range lookup helpers (`unsigned_bounds`, `float_bounds`) in `src/limits.rs`.
 - Neutral floating-rule models (`FloatingBundle`, `RemovedFloatingRule`, `StoredValue` in `src/floating.rs`) and neutral shortcut bindings with their accelerator grammar (`src/shortcuts.rs`).
 
@@ -49,7 +49,7 @@ Paths are relative to `crates/tessera-settings/`.
 
 ## Error model
 
-- Every error type derives `thiserror::Error`: `InvalidPreference` (`src/preferences.rs`), `ChordError` and `InvalidAccelerator` (`src/shortcuts.rs`).
+- Every error type derives `thiserror::Error`: `InvalidPreference` (`src/preferences.rs`), `ChordError` and `InvalidAccelerator` (`src/shortcuts.rs`), `InvalidProfileKind` (`src/profiles.rs`).
 - Validation is pure and deterministic. Callers in `tessera-config` and `tessera-ui` map these errors to `tessera-i18n` catalog ids.
 
 ## Where new code goes

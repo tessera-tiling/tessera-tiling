@@ -7,8 +7,18 @@ use std::collections::{BTreeSet, HashSet};
 use super::{OutputId, Session, WorkspaceId};
 use crate::error::CoreError;
 use crate::layout::WindowId;
+use crate::layout::bsp::BspTree;
 use crate::observed::{Intent, Observed, Window, WindowMembership};
 use crate::rules::{PlacementVerdict, WindowPlacementClass, placement_verdict};
+
+/// Where a window was when a pointer drag began.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DragOrigin {
+    pub window: WindowId,
+    pub output: OutputId,
+    workspace: WorkspaceId,
+    tree: Option<BspTree>,
+}
 
 impl Session {
     /// Connected outputs in observed order (or the fallback output 0 when none).
@@ -42,17 +52,29 @@ impl Session {
         if let Some(intent) = &window.intent.membership {
             return intent.value.clone();
         }
-        if let Some(intent) = window.intent.workspace
-            && !window.observed.membership.is_sticky()
-        {
+        if window.observed.membership.is_sticky() {
+            return window.observed.membership.clone();
+        }
+        if self.outputs_on_every_workspace.contains(&window.output()) {
+            // On its way there, it still reports the workspace it had on the other output.
+            if window.output() != window.observed.output {
+                return WindowMembership::One(self.workspace);
+            }
+        } else if let Some(intent) = window.intent.workspace {
             return WindowMembership::One(intent.value);
         }
         window.observed.membership.clone()
     }
 
+    /// Navigation may cross workspaces. Only a known minimize excludes a
+    /// candidate here, including one requested but not yet observed.
+    pub fn is_focus_candidate(&self, window: &Window) -> bool {
+        !self.effective_minimized(window).is_known_true()
+    }
+
     /// Whether `window` is visible on the active workspace (consulting pending intents).
     pub fn is_window_visible(&self, window: &Window) -> bool {
-        !self.effective_minimized(window).is_known_true()
+        self.is_focus_candidate(window)
             && !window.observed.off_space.is_known_true()
             && self.effective_membership(window).contains(self.workspace)
     }
@@ -102,7 +124,7 @@ impl Session {
         }
         let mut seen = HashSet::with_capacity(members.len());
         let mut ranked = Vec::with_capacity(members.len());
-        if let Some(area) = self.areas.get(&(workspace, output)) {
+        if let Some(area) = self.areas.get(&self.area_key(workspace, output)) {
             for &id in &area.rank {
                 if members.contains(&id) && seen.insert(id) {
                     ranked.push(id);
@@ -144,19 +166,18 @@ impl Session {
                 crate::observed::WindowMembership::Unknown(_) => {}
             }
         }
+        // A window another observation moved away keeps its place in the rank of its area, so a
+        // round trip returns it where it was; only the windows that no longer exist are dropped.
+        for area in self.areas.values_mut() {
+            area.rank.retain(|id| self.windows.contains_key(id));
+        }
         let new_to_main = self.policy.new_windows_to_main;
         for (ws, out) in targets {
             let members = self.area_members(ws, out);
-            let area = if members.is_empty() {
-                self.areas.get_mut(&(ws, out))
-            } else {
-                Some(self.areas.entry((ws, out)).or_default())
-            };
-            let Some(area) = area else { continue };
-            // A window another observation moved away keeps its place in this
-            // area's rank, so a round trip returns it where it was; only the
-            // windows that no longer exist are dropped.
-            area.rank.retain(|id| self.windows.contains_key(id));
+            if members.is_empty() {
+                continue;
+            }
+            let area = self.areas.entry(self.area_key(ws, out)).or_default();
             let unranked: Vec<WindowId> = members
                 .into_iter()
                 .filter(|id| !area.rank.contains(id))
@@ -206,7 +227,7 @@ impl Session {
             .ok_or(CoreError::UnknownWindow(window))?
             .output();
         let ws = self.workspace;
-        if let Some(area) = self.areas.get_mut(&(ws, old_output)) {
+        if let Some(area) = self.areas.get_mut(&self.area_key(ws, old_output)) {
             area.rank.retain(|id| *id != window);
         }
         let mut target_rank = self.area_members(ws, output);
@@ -218,8 +239,52 @@ impl Session {
         });
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
-        self.areas.entry((ws, output)).or_default().rank = target_rank;
+        self.areas
+            .entry(self.area_key(ws, output))
+            .or_default()
+            .rank = target_rank;
         Ok(())
+    }
+
+    /// The place `window` has now, for [`Self::return_to_origin`] when a pointer drag ends.
+    pub fn drag_origin(&self, window: WindowId) -> Option<DragOrigin> {
+        let output = self.window(window)?.output();
+        let area = self.areas.get(&self.area_key(self.workspace, output));
+        Some(DragOrigin {
+            window,
+            output,
+            workspace: self.live_workspace(Some(output)),
+            tree: area.and_then(|area| area.bsp.clone()),
+        })
+    }
+
+    /// Counts `window` as on `output` again; its place in the tiling order is left alone.
+    pub(crate) fn return_to_output(&mut self, window: WindowId, output: OutputId) {
+        let issued_after = self.observed_seq;
+        if let Some(window) = self.windows.get_mut(&window)
+            && window.output() != output
+        {
+            window.intent.output = Some(Intent {
+                value: output,
+                issued_after,
+            });
+        }
+    }
+
+    /// Counts the window as on the output its drag began on again, after an observation during
+    /// the drag listed it elsewhere. Its place in the tiling order waited for it; its leaf of
+    /// the BSP tree did not, so the tree of that moment is back too.
+    pub fn return_to_origin(&mut self, origin: DragOrigin) {
+        if self.window(origin.window).is_none() {
+            return;
+        }
+        self.return_to_output(origin.window, origin.output);
+        if let Some(area) = self.areas.get_mut(&(origin.workspace, origin.output))
+            && let (Some(now), Some(then)) = (&mut area.bsp, origin.tree)
+            && now.windows() != then.windows()
+        {
+            *now = then;
+        }
     }
 
     /// Moves a window to another workspace and leaves retiling to the caller.
@@ -237,6 +302,10 @@ impl Session {
             .get(&window)
             .ok_or(CoreError::UnknownWindow(window))?
             .output();
+        // An output that shows the same windows on every workspace keeps the window where it is.
+        if self.outputs_on_every_workspace.contains(&output) {
+            return Ok(());
+        }
         let old_ws = self.workspace;
         if let Some(area) = self.areas.get_mut(&(old_ws, output)) {
             area.rank.retain(|id| *id != window);

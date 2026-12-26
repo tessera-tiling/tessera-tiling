@@ -43,7 +43,7 @@ fn answer(window: &gtk4::ApplicationWindow, label: &str) {
 fn integration_consent_install_and_remove_in_adwaita() {
     if !test_env::require_profile(
         "integration_consent_install_and_remove_in_adwaita",
-        &["x11-bare", "x11", "all"],
+        support::DISPLAY_PROFILES,
     ) {
         return;
     }
@@ -138,14 +138,17 @@ fn integration_consent_install_and_remove_in_adwaita() {
         settle_until("the page offers Remove", || {
             button(&page, "debug.integration-remove").is_some()
         });
-        assert!(button(&page, "debug.integration-install").is_none());
+        // Installed but not turned on: the page offers to turn it on, too.
+        assert!(button(&page, "debug.integration-install").is_some());
         button(&page, "debug.integration-remove")
             .unwrap()
             .emit_clicked();
         settle();
         answer(&window, "Remove");
-        settle_until("absent state", || {
-            button(&page, "debug.integration-install").is_some()
+        settle_until("Remove disappears and Install is ready", || {
+            button(&page, "debug.integration-remove").is_none()
+                && button(&page, "debug.integration-install")
+                    .is_some_and(|install| install.is_mapped() && install.is_sensitive())
         });
         assert_eq!(fake.applied.load(Ordering::SeqCst), 2);
         assert!(texts().contains(&localizer.text("ui-integration-state-absent")));

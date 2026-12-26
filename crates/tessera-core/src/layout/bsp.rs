@@ -40,9 +40,18 @@ pub struct BspTree {
     /// as many splits as they describe.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     remembered: Vec<u16>,
+    /// Flip flags read from storage, which wait as `remembered` does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    remembered_flips: Vec<bool>,
 }
 
 impl BspTree {
+    pub(crate) fn remap(&mut self, map: &std::collections::BTreeMap<WindowId, WindowId>) {
+        for id in &mut self.windows {
+            *id = map[id];
+        }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -62,6 +71,17 @@ impl BspTree {
         };
         self.windows.swap(one, two);
         one != two
+    }
+
+    /// Gives the leaf of `old` to `new`. A leaf that `new` kept from an earlier stay goes.
+    pub(crate) fn replace_window(&mut self, old: WindowId, new: WindowId) {
+        if !self.contains(old) {
+            return;
+        }
+        self.remove(new);
+        if let Some(leaf) = self.windows.iter_mut().find(|id| **id == old) {
+            *leaf = new;
+        }
     }
 
     pub fn contains(&self, window: WindowId) -> bool {
@@ -128,9 +148,10 @@ impl BspTree {
         Ok(self.windows.iter().copied().zip(frames).collect())
     }
 
-    /// Resets all split ratios to `DEFAULT_SPLIT_RATIO`.
+    /// Resets all split ratios to `DEFAULT_SPLIT_RATIO`, those that wait for a window too.
     pub fn equalize(&mut self) {
         self.ratios.fill(DEFAULT_SPLIT_RATIO);
+        self.remembered.clear();
     }
 
     /// Flips the split orientation at `index`. Returns `false` if `index` is out of bounds.
@@ -151,6 +172,25 @@ impl BspTree {
         self.ratios.clone()
     }
 
+    /// The positions to store: those that still wait for their windows, unless a split of
+    /// the tree was moved meanwhile.
+    pub fn stored_ratios(&self) -> &[u16] {
+        if self.remembered.is_empty() || self.ratios.iter().any(|r| *r != DEFAULT_SPLIT_RATIO) {
+            &self.ratios
+        } else {
+            &self.remembered
+        }
+    }
+
+    /// The flip flags to store, by the rule of [`Self::stored_ratios`].
+    pub fn stored_flips(&self) -> &[bool] {
+        if self.remembered_flips.is_empty() || self.flipped.contains(&true) {
+            &self.flipped
+        } else {
+            &self.remembered_flips
+        }
+    }
+
     /// How many splits the tree has: one fewer than its windows.
     pub fn split_count(&self) -> usize {
         self.windows.len().saturating_sub(1)
@@ -163,6 +203,15 @@ impl BspTree {
         self.ratios
             .get_mut(index)
             .is_some_and(|current| std::mem::replace(current, milli) != milli)
+    }
+
+    /// Puts every split at the default and forgets what was read from storage. The windows keep
+    /// their order.
+    pub fn reset_splits(&mut self) {
+        self.ratios.fill(DEFAULT_SPLIT_RATIO);
+        self.flipped.fill(false);
+        self.remembered.clear();
+        self.remembered_flips.clear();
     }
 
     /// The splits whose position moves the edges of `window`, nearest first.
@@ -189,8 +238,19 @@ impl BspTree {
         self.apply_remembered();
     }
 
+    /// Adopts the flip flags read from storage, by the rule of [`Self::remember`].
+    pub fn remember_flips(&mut self, flips: &[bool]) {
+        self.remembered_flips = flips.to_vec();
+        self.apply_remembered();
+    }
+
     fn apply_remembered(&mut self) {
         let splits = self.split_count();
+        if self.remembered_flips.len() < splits {
+            self.remembered_flips.clear();
+        } else if self.remembered_flips.len() == splits && splits > 0 {
+            self.flipped = std::mem::take(&mut self.remembered_flips);
+        }
         if self.remembered.len() < splits {
             self.remembered.clear();
         } else if self.remembered.len() == splits && splits > 0 {

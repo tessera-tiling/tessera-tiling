@@ -14,7 +14,9 @@ use crate::{Design, Platform};
 /// there are no workspace rows and moving a window targets a monitor.
 pub fn macos_preferences_model(localizer: &Localizer) -> PreferencesModel {
     let mut model = UiModel::for_locale(localizer.locale()).preferences;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.drawn = crate::toolkit::drawn::DrawnValues::for_design(Design::MacOs);
     // The model leaves the session unreported (the adapter fills in the system's own line)
     // and the backend reports the window server.
@@ -26,6 +28,7 @@ pub fn macos_preferences_model(localizer: &Localizer) -> PreferencesModel {
         capabilities: vec![
             ("move_resize_window".to_owned(), "native"),
             ("focus_window".to_owned(), "native"),
+            BackendFacts::mouse_resize_capability(true),
             (crate::preferences::NATIVE_DRAG_TILING.to_owned(), "native"),
         ],
     });
@@ -46,9 +49,8 @@ pub fn macos_preferences_model(localizer: &Localizer) -> PreferencesModel {
     model
 }
 
-/// The MCP tools of the official build, by wire name and whether each changes the desktop, in
-/// the order its preferences list them.
-pub const MCP_TOOLS: [(&str, bool); 40] = [
+/// Sample rows for standalone previews. Keep a long list to exercise scrolling.
+pub const SAMPLE_MCP_TOOLS: [(&str, bool); 40] = [
     ("get_tiling_state", false),
     ("list_windows", false),
     ("list_workspaces", false),
@@ -91,9 +93,9 @@ pub const MCP_TOOLS: [(&str, bool); 40] = [
     ("apply_batch", true),
 ];
 
-/// [`MCP_TOOLS`] as the preferences rows that list them.
+/// [`SAMPLE_MCP_TOOLS`] as the preferences rows that list them.
 pub fn mcp_tool_rows() -> Vec<McpToolRow> {
-    MCP_TOOLS
+    SAMPLE_MCP_TOOLS
         .iter()
         .map(|&(name, mutates)| McpToolRow {
             name: name.to_owned(),

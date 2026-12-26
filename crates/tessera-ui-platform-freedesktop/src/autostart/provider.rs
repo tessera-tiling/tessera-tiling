@@ -222,9 +222,11 @@ fn enable_autostart(
     } else {
         Ok(())
     };
+    // An entry this run did not write is not its own to take back.
+    let undo_entry = rewritten && written.is_ok();
     if let Err(error) = written.and_then(|()| manager.run(&["enable", UNIT])) {
         // Best effort: the failure that stopped the enable is the one reported.
-        if rewritten {
+        if undo_entry {
             let _ = match entry.current.as_deref() {
                 Some(previous) => write_atomically(&entry.path, previous, true),
                 None => std::fs::remove_file(&entry.path).map_err(ServiceError::from),

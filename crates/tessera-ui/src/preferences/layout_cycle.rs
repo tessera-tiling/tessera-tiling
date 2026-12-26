@@ -9,11 +9,9 @@
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
-use super::{
-    PreferencesChange, PreferencesModel, cycle_toggled, layout_label, workspace_display_name,
-};
+use super::{PreferencesChange, PreferencesModel, cycle_toggled, workspace_display_name};
 use crate::ChangeFailure;
-use crate::toolkit::component::{TextArg, TextRef};
+use crate::toolkit::component::{TextArg, TextRef, monitor_label};
 use crate::view_model::pages::layouts::used_places;
 
 /// An edit of the cycle that waits for the answer of the session: the state changes only
@@ -112,8 +110,13 @@ impl CycleState {
                 model
                     .monitors
                     .iter()
-                    .find(|(id, _)| Some(*id) == model.focused_output)
-                    .map(|(_, name)| name.clone())
+                    .find(|(id, _)| Some(*id) == model.layout_output.or(model.focused_output))
+                    .map(|(id, name)| {
+                        monitor_label(
+                            name,
+                            model.monitor_connectors.get(id).and_then(Option::as_deref),
+                        )
+                    })
             })
             .flatten(),
             areas: model
@@ -162,18 +165,6 @@ impl CycleState {
         self.active
     }
 
-    /// Records the layout `workspace` now uses, for the badge.
-    pub fn set_area_layout(&mut self, workspace: u32, layout: LayoutId) {
-        for area in self.areas.iter_mut().filter(|a| a.workspace == workspace) {
-            area.layout = layout;
-        }
-    }
-
-    /// Records whether workspaces keep their own layout, for the badge.
-    pub fn set_per_workspace(&mut self, per_workspace: bool) {
-        self.per_workspace = per_workspace;
-    }
-
     pub fn shown(&self) -> LayoutId {
         self.shown
     }
@@ -193,14 +184,6 @@ impl CycleState {
     /// Whether the layout in the preview is the one in use.
     pub fn shown_is_active(&self) -> bool {
         self.shown == self.active
-    }
-
-    /// The title of the preview, using `ui-layouts-preview-of`.
-    pub fn preview_title(&self, localizer: &Localizer) -> String {
-        localizer.text_with_pairs(
-            "ui-layouts-preview-of",
-            &[("name", layout_label(self.shown, localizer))],
-        )
     }
 
     /// The pill next to the preview uses `ui-layouts-in-use` or `ui-layouts-in-use-in` and
@@ -396,7 +379,7 @@ mod tests {
             state.badge(&localizer),
             Some(localizer.text("ui-layouts-in-use"))
         );
-        state.set_per_workspace(true);
+        state.per_workspace = true;
         state.areas = vec![
             Area {
                 workspace: 1,
@@ -422,6 +405,27 @@ mod tests {
             .unwrap();
         state.show(elsewhere);
         assert_eq!(state.badge(&localizer), None);
+    }
+
+    #[test]
+    fn the_badge_names_the_focused_monitor_with_its_connector() {
+        let localizer = Localizer::with_locale("en");
+        let mut model = PreferencesModel::new(&localizer);
+        super::super::preview_monitors(&mut model);
+        // Workspaces cannot keep their own layout, so the badge names the focused monitor.
+        model.general.unavailable.insert(
+            super::super::edit::ControlId::PerWorkspaceLayouts
+                .id()
+                .to_owned(),
+            String::new(),
+        );
+        let badge = CycleState::new(&model, &localizer).badge(&localizer);
+        assert!(
+            badge
+                .as_deref()
+                .is_some_and(|b| b.contains("Primary (DP-2)")),
+            "{badge:?}"
+        );
     }
 }
 
@@ -487,30 +491,5 @@ mod area_tests {
         assert_eq!((state.active(), state.shown()), (active, shown));
         state.accept(&ask);
         assert_eq!((state.active(), state.shown()), (other, other));
-    }
-
-    #[test]
-    fn an_area_layout_follows_its_workspace() {
-        let localizer = Localizer::with_locale("en");
-        let mut model = PreferencesModel::new(&localizer);
-        model.per_workspace_layouts = true;
-        model.workspace_layout_rows = vec![super::super::WorkspaceLayoutRow {
-            workspace: 3,
-            name: "Desk".to_owned(),
-            layout: LayoutId::Tall,
-        }];
-        model.active_workspace = 3;
-        let mut state = CycleState::new(&model, &localizer);
-        state.show(0);
-        let shown = state.shown();
-        state.set_area_layout(3, shown);
-        assert!(state.badge(&localizer).unwrap().contains("Desk"));
-        state.set_per_workspace(false);
-        assert_eq!(
-            state.badge(&localizer),
-            state
-                .shown_is_active()
-                .then(|| localizer.text("ui-layouts-in-use"))
-        );
     }
 }

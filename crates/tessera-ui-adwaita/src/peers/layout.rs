@@ -226,6 +226,7 @@ pub(super) fn hide_row_chrome(list_row: &gtk4::Widget, link: &Link) {
     else {
         return;
     };
+    link.line.set(Some(line_box.upcast_ref()));
     let content = line_box.last_child();
     let mut child = line_box.first_child();
     while let Some(node) = child {

@@ -93,7 +93,48 @@ impl App {
     /// What changed in the session since the last call, for an open preferences window; the
     /// call clears it.
     pub fn take_preferences_changes(&mut self) -> SessionChanges {
+        self.compare_preferences_values();
         self.preferences_changes.take()
+    }
+
+    /// Records [`SessionChange::Values`] when a value the preferences show is no longer the one
+    /// of the last call. Comparing here catches every input, so none has to announce its change.
+    pub(in crate::wiring) fn compare_preferences_values(&mut self) {
+        let waiting = crate::platform::integration_deadline().is_some();
+        let reached = !self.backend.capabilities().operations().is_empty();
+        self.compare_integration_values(reached, waiting);
+    }
+
+    pub(super) fn compare_integration_values(&mut self, reached: bool, waiting: bool) {
+        let state = &self.state;
+        if self.preferences_seen.as_ref().is_some_and(|seen| {
+            seen.welcome == self.welcome()
+                && seen.waiting == waiting
+                && seen.reached == reached
+                && seen.workspace == state.workspace
+                && seen.policy == state.policy
+                && seen.layouts == *state.layouts()
+                && seen.profile_covers == *state.profile_covers()
+                && seen.last_write_failure == self.store.last_write_failure
+                && seen.config == self.store.config
+        }) {
+            return;
+        }
+        let seen = PreferencesSeen {
+            last_write_failure: self.store.last_write_failure.clone(),
+            welcome: self.welcome(),
+            reached,
+            waiting,
+            workspace: state.workspace,
+            policy: Arc::clone(&state.policy),
+            layouts: state.layouts().clone(),
+            profile_covers: state.profile_covers().clone(),
+            config: self.store.config.clone(),
+        };
+        // The first reading is what a window opens with, not a change.
+        if self.preferences_seen.replace(seen).is_some() {
+            self.record_preferences_change(SessionChange::Values);
+        }
     }
 
     /// Records that `change` happened in the session, so the poller tells an open preferences
@@ -124,13 +165,20 @@ impl App {
 
     /// Whether start-at-login is verified as enabled.
     pub fn autostart_enabled(&self) -> bool {
-        self.autostart.is_enabled()
+        self.host.autostart.is_enabled()
     }
 
     /// What the platform verified about start-at-login; `Unavailable` when it could
     /// not be read, which is not the same as off.
     pub fn autostart_state(&self) -> &AutostartState {
-        &self.autostart
+        &self.host.autostart
+    }
+
+    /// What changes start at login; its errors speak the language of the session.
+    pub(crate) fn autostart_provider(
+        &self,
+    ) -> Result<Box<dyn tessera_ui::autostart::AutostartProvider>, AppError> {
+        (self.host.services.autostart)(self.localizer().locale())
     }
 
     /// Updates the cached autostart status.
@@ -144,7 +192,7 @@ impl App {
 
     /// Caches what the platform verified, unreadable included.
     pub(crate) fn set_autostart_state(&mut self, state: AutostartState) {
-        self.autostart = state;
+        self.host.autostart = state;
     }
 
     /// Re-reads start-at-login while the system still waits for the user to
@@ -155,12 +203,12 @@ impl App {
         provider: &dyn tessera_ui::autostart::AutostartProvider,
     ) {
         if matches!(
-            self.autostart,
+            self.host.autostart,
             AutostartState::Unavailable {
                 reason: AutostartError::ApprovalRequired
             }
         ) {
-            self.autostart = provider.state();
+            self.host.autostart = provider.state();
         }
     }
 }

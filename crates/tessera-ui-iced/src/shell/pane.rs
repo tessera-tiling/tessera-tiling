@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+impl Panes {
+    /// Where a new window of `key` opens: centred over its parent's last known frame, or
+    /// `None` (the screen's centre) without a parent or while that frame is unknown.
+    pub(super) fn origin_for(&self, key: u64) -> Option<iced::Point> {
+        let scene = self.scenes.get(&key)?;
+        let parent = self.scenes.get(&scene.parent?)?;
+        let origin = parent.origin?;
+        Some(iced::Point::new(
+            origin.x + (parent.size.width - scene.size.width) / 2.0,
+            origin.y + (parent.size.height - scene.size.height) / 2.0,
+        ))
+    }
+
+    /// The open dialog that takes the input of `window` away, if any.
+    pub(super) fn modal_over(&self, window: window::Id) -> Option<window::Id> {
+        let key = self.windows.get(&window)?;
+        self.scenes
+            .values()
+            .filter(|scene| scene.parent == Some(*key))
+            .find_map(|scene| scene.window)
+    }
+}
+
+pub(super) fn apply_pane(
+    panes: &mut Panes,
+    command: PaneCommand,
+    shared: &Arc<Shared>,
+) -> Task<Message> {
+    match command {
+        PaneCommand::Show {
+            key,
+            parent,
+            size,
+            dark,
+            items,
+        } => {
+            let size = iced::Size::new(size.0 as f32, size.1 as f32);
+            let existing = panes.show(key, parent, size, dark, items);
+            let tree = panes.scenes[&key].tree();
+            // A repaint never resizes the window: the reader owns its size, and a stale size
+            // here fights the reader's drag.
+            if let Some(window) = existing {
+                a11y::adapter::update(window, tree);
+                return Task::none();
+            }
+            let position = panes
+                .origin_for(key)
+                .map_or(window::Position::Centered, window::Position::Specific);
+            // Hidden until the accessibility adapter is attached: the Windows adapter refuses a
+            // window that was ever visible, the macOS one a view anything observed.
+            let (window, task) = window::open(window::Settings {
+                size,
+                position,
+                visible: false,
+                ..window::Settings::default()
+            });
+            panes.opened(key, window);
+            a11y::adapter::expect(window, tree);
+            let shared = Arc::clone(shared);
+            task.then(move |window| {
+                a11y::adapter::attach(window, Arc::clone(&shared))
+                    .then(move |_| window::set_mode(window, window::Mode::Windowed))
+                    // Where it landed, for a dialog that opens over it later.
+                    .chain(window::position(window).map(move |origin| {
+                        origin.map_or(Message::Sink, |at| Message::Moved(window, at))
+                    }))
+            })
+        }
+        PaneCommand::Focus(key, id) => {
+            let Some(window) = panes.scenes.get(&key).and_then(|scene| scene.window) else {
+                return Task::none();
+            };
+            if panes.modal_over(window).is_some() {
+                return Task::none();
+            }
+            let Some(scene) = panes.scenes.get_mut(&key) else {
+                return Task::none();
+            };
+            if !scene
+                .items
+                .iter()
+                .any(|item| item.id == id && a11y::focusable(item))
+            {
+                return Task::none();
+            }
+            scene.menu = None;
+            scene.focus = Some(id.clone());
+            a11y::adapter::update(window, scene.tree());
+            iced::widget::operation::focus(id.to_string())
+        }
+        PaneCommand::Copy(text) => iced::clipboard::write(text),
+        PaneCommand::Close(key) => panes.close(key).map_or_else(Task::none, close),
+        PaneCommand::CloseAll => Task::batch(panes.close_all().into_iter().map(close)),
+    }
+}
+
+/// Closes a pane window, its accessibility adapter first.
+fn close(window: window::Id) -> Task<Message> {
+    a11y::adapter::detach(window);
+    window::close(window)
+}

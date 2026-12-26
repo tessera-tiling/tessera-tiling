@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The search field of the Shortcuts page against the content column it stands in.
 
 use gtk4::prelude::{Cast, FlowBoxChildExt, ObjectExt, WidgetExt};

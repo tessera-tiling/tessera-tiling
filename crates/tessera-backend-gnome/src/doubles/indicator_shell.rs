@@ -22,6 +22,8 @@ pub struct Script {
     pub refuse: Option<String>,
     /// Never answer an indicator command.
     pub silent: bool,
+    /// Never answer a read either: a Shell that hangs after its handshake.
+    pub mute: bool,
     /// Every publication the Shell received, in order.
     pub published: Vec<serde_json::Value>,
     /// How many removals it received.
@@ -98,7 +100,7 @@ impl IndicatorShell {
                         });
                         scripted(script.silent, &script.refuse, reply)
                     }
-                    _ => Some(one_window_page(epoch, 10)),
+                    _ => (!shared.lock().unwrap().mute).then(|| one_window_page(epoch, 10)),
                 }
             },
         );

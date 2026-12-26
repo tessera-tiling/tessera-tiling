@@ -7,6 +7,8 @@
 
 mod common;
 
+#[path = "smoke_winui/count_live.rs"]
+mod count_live;
 #[path = "smoke_winui/hud_area.rs"]
 mod hud_area;
 
@@ -22,16 +24,22 @@ mod tray_accent_capture;
 mod tray_explorer_restart;
 #[path = "smoke_winui/tray_tooltip_locale.rs"]
 mod tray_tooltip_locale;
+#[path = "smoke_winui/undo_live.rs"]
+mod undo_live;
 #[path = "smoke_winui/winui_about.rs"]
 mod winui_about;
 #[path = "smoke_winui/winui_areas_window_row.rs"]
 mod winui_areas_window_row;
+#[path = "smoke_winui/winui_contrast_theme.rs"]
+mod winui_contrast_theme;
 #[path = "smoke_winui/winui_headings.rs"]
 mod winui_headings;
 #[path = "smoke_winui/winui_layouts_main_size.rs"]
 mod winui_layouts_main_size;
 #[path = "smoke_winui/winui_layouts_matrix.rs"]
 mod winui_layouts_matrix;
+#[path = "smoke_winui/winui_layouts_press.rs"]
+mod winui_layouts_press;
 #[path = "smoke_winui/winui_mouse_link.rs"]
 mod winui_mouse_link;
 #[path = "smoke_winui/winui_page_states.rs"]
@@ -46,5 +54,7 @@ mod winui_reload_live;
 mod winui_reorder_live;
 #[path = "smoke_winui/winui_rules_no_areas.rs"]
 mod winui_rules_no_areas;
+#[path = "smoke_winui/winui_search_keys.rs"]
+mod winui_search_keys;
 #[path = "smoke_winui/winui_smoke.rs"]
 mod winui_smoke;

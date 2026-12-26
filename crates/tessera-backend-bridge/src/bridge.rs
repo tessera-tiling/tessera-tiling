@@ -5,58 +5,8 @@
 //! the same way, so one definition serves both adapters (the serde wire types are in
 //! the same crate).
 
-use tessera_backend::EventSequenceGap;
 pub use tessera_backend::limits::{MAX_FRAME_BYTES, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
-use tessera_backend::{BackendError, BackendOperation, Facet, OperationSet};
-
-/// The faults both bridges raise with the same fields and the same message. Each adapter's own
-/// error embeds it as `Fault`, next to what only that adapter can fail with.
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum IpcFault {
-    #[error("protocol version mismatch: found {found}, expected {expected}")]
-    IncompatibleVersion { found: u32, expected: u32 },
-    #[error("frame size {bytes} exceeds limit of {limit} bytes")]
-    FrameTooLarge { bytes: usize, limit: usize },
-    #[error("window inventory page count {count} exceeds limit of {limit} windows")]
-    PageTooLarge { count: usize, limit: usize },
-    #[error("window inventory announces {count} pages, more than the limit of {limit}")]
-    TooManyPages { count: usize, limit: usize },
-    #[error("stale epoch: command epoch {command_epoch} does not match active {active_epoch}")]
-    StaleEpoch {
-        command_epoch: u64,
-        active_epoch: u64,
-    },
-    #[error("event sequence gap detected: expected {expected_seq}, observed {observed_seq}")]
-    SequenceGap {
-        expected_seq: u64,
-        observed_seq: u64,
-    },
-    #[error("extension IPC disconnected or absent")]
-    Disconnected,
-    #[error("resnapshot required before mutation: sequence gap or invalidation occurred")]
-    ResnapshotRequired,
-    #[error("serialization error: {0}")]
-    Serialization(String),
-}
-
-impl From<EventSequenceGap> for IpcFault {
-    fn from(gap: EventSequenceGap) -> Self {
-        Self::SequenceGap {
-            expected_seq: gap.expected_seq,
-            observed_seq: gap.observed_seq,
-        }
-    }
-}
-
-/// One fault taxonomy at the session boundary: a bridge fault is a failed request.
-impl From<IpcFault> for BackendError {
-    fn from(fault: IpcFault) -> Self {
-        Self::Malformed {
-            property: "bridge".to_owned(),
-            detail: fault.to_string(),
-        }
-    }
-}
+use tessera_backend::{BackendOperation, Facet, IpcFault, OperationSet};
 
 /// The facets both bridges serve through `BridgeSessionDriver`:
 /// the facets of every shared command except the decoration one, which only some bridges serve.
@@ -212,6 +162,7 @@ pub fn read_pages<P, E: From<IpcFault>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tessera_backend::BackendError;
 
     #[test]
     fn every_shared_fault_keeps_its_message() {
@@ -271,6 +222,52 @@ mod tests {
         for (fault, message) in faults {
             assert_eq!(fault.to_string(), message);
         }
+    }
+
+    #[test]
+    fn bridge_fault_classes() {
+        use IpcFault::*;
+        use tessera_backend::{Classify, ErrorClass};
+        let mut mismatches = Vec::new();
+        for (fault, expected) in [
+            (Disconnected, ErrorClass::Fatal),
+            (
+                StaleEpoch {
+                    command_epoch: 1,
+                    active_epoch: 2,
+                },
+                ErrorClass::Transient,
+            ),
+            (
+                SequenceGap {
+                    expected_seq: 1,
+                    observed_seq: 3,
+                },
+                ErrorClass::Transient,
+            ),
+            (ResnapshotRequired, ErrorClass::Transient),
+            (
+                IncompatibleVersion {
+                    found: 1,
+                    expected: 2,
+                },
+                ErrorClass::Permanent,
+            ),
+            (FrameTooLarge { bytes: 2, limit: 1 }, ErrorClass::Permanent),
+            (PageTooLarge { count: 2, limit: 1 }, ErrorClass::Permanent),
+            (TooManyPages { count: 2, limit: 1 }, ErrorClass::Permanent),
+            (Serialization("invalid".into()), ErrorClass::Permanent),
+        ] {
+            let error = BackendError::from(fault.clone());
+            if error.class() != expected {
+                mismatches.push((fault, error));
+            } else if expected == ErrorClass::Fatal {
+                assert!(matches!(error, BackendError::UnavailableBackend { .. }));
+            } else if expected == ErrorClass::Permanent {
+                assert!(matches!(error, BackendError::Malformed { .. }));
+            }
+        }
+        assert!(mismatches.is_empty(), "{mismatches:?}");
     }
 
     #[test]

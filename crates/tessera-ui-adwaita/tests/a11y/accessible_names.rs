@@ -409,6 +409,38 @@ fn the_brand_is_the_title_of_the_side_bar_and_no_glyph_draws_before_it() {
     });
 }
 
+/// The mark of the About page stands beside the name of the application, so it is decoration: a
+/// screen reader must not meet a picture without a name.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_about_mark_is_hidden_from_assistive_technology() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (_app, window) =
+                open_on(Some(SectionId::About), style, look.as_ref(), "mark", "en");
+            let mut marks = Vec::new();
+            walk(window.upcast_ref(), &mut |widget| {
+                if widget.has_css_class("tessera-about-mark") {
+                    marks.push(widget.clone());
+                }
+            });
+            assert!(!marks.is_empty(), "the {style} window draws the mark");
+            for mark in marks {
+                let picture = mark
+                    .parent()
+                    .and_then(|over| over.first_child())
+                    .expect("the icon lies over the picture");
+                assert_eq!(
+                    picture.accessible_role(),
+                    gtk4::AccessibleRole::Presentation,
+                    "the {style} mark is hidden from assistive technology"
+                );
+            }
+            window.destroy();
+        }
+    });
+}
+
 /// A layout preview sits beside its layout's name, so the tree marks it decorative and a
 /// library keeps it out of the accessibility tree; only the diagrams are named pictures.
 #[test]
@@ -421,10 +453,10 @@ fn the_layout_preview_is_decorative_and_hidden_from_assistive_technology() {
             let mut diagrams = Vec::new();
             walk(window.upcast_ref(), &mut |widget| {
                 // A row diagram and the Appearance spacing picture are named by their label
-                // alone and stay in the tree; every other drawing is a layout preview.
+                // alone and stay in the tree.
                 if widget.has_css_class("row-diagram") || widget.has_css_class("spacing-preview") {
                     diagrams.push(widget.clone());
-                } else if widget.is::<gtk4::DrawingArea>() {
+                } else if widget.has_css_class("tessera-preview") {
                     previews.push(widget.clone());
                 }
             });
@@ -437,8 +469,9 @@ fn the_layout_preview_is_decorative_and_hidden_from_assistive_technology() {
                 assert!(has_label_property(diagram), "an illustration has a name");
             }
             for preview in previews {
-                assert!(
-                    support::accessible_hidden_is(&preview, true),
+                assert_eq!(
+                    preview.accessible_role(),
+                    gtk4::AccessibleRole::Presentation,
                     "the {style} layout preview is hidden from assistive technology"
                 );
             }

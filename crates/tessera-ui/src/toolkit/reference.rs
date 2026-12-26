@@ -49,7 +49,7 @@ fn node(id: &NodeId, kind: NodeKind, text: tessera_i18n::Message) -> TreeNode {
 }
 
 fn tree(root: TreeNode) -> Tree {
-    Tree::new(root).expect("the reference ids are unique and nested")
+    Tree::of(root)
 }
 
 /// One tree per [`Surface`], each in display order.
@@ -302,10 +302,12 @@ fn preferences() -> Tree {
                 TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_BASES_TITLE),
                 [],
             ),
-            node(
-                &window.keyed("toast", "tiling-on"),
-                NodeKind::Toast,
-                tessera_i18n::ids::UI_TOAST_TILING_ON,
+            crate::preferences::pages::notices::toast(
+                &window,
+                "tiling-on",
+                super::component::Level::Info,
+                TextRef::new(tessera_i18n::ids::UI_TOAST_TILING_ON),
+                None,
             ),
         ]),
     )

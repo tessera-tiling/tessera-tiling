@@ -3,7 +3,6 @@
 //! and the timer/wake scheduler.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -39,24 +38,26 @@ struct SchedState {
     wakes: HashMap<u64, ThreadBound<Box<dyn FnMut() -> bool>>>,
     queued_wakes: VecDeque<u64>,
     next_id: u64,
+    /// When the last [`Shared::tick`] returned.
+    ran: Option<Instant>,
 }
 
 /// Everything the loop and the poller threads share.
 pub(crate) struct Shared {
+    pub(crate) guide_event: Mutex<Option<tessera_ui::panel::PanelEvent>>,
     pub(super) queue: Mutex<VecDeque<Queued>>,
     sched: Mutex<SchedState>,
     pub(super) events: Mutex<VecDeque<PaneEvent>>,
-    pub(super) quit: AtomicBool,
 }
 
 impl Shared {
     #[must_use]
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
+            guide_event: Mutex::new(None),
             queue: Mutex::new(VecDeque::new()),
             sched: Mutex::new(SchedState::default()),
             events: Mutex::new(VecDeque::new()),
-            quit: AtomicBool::new(false),
         })
     }
 
@@ -64,6 +65,14 @@ impl Shared {
         self.queue.lock().expect("queue").push_back(queued);
     }
 
+    pub(crate) fn guide(&self, panel: Option<super::guide::Placed>) {
+        self.push(Queued::Guide(panel.map(Box::new)));
+    }
+    /// Keeps `event` for the guide, unless one that ended it waits already.
+    pub(crate) fn guide_reports(&self, event: tessera_ui::panel::PanelEvent) {
+        let mut waiting = self.guide_event.lock().unwrap();
+        *waiting = Some(event.after(waiting.take()));
+    }
     pub(crate) fn send_pane(&self, command: PaneCommand) {
         self.push(Queued::Pane(command));
     }
@@ -83,7 +92,6 @@ impl Shared {
     }
 
     pub(crate) fn request_quit(&self) {
-        self.quit.store(true, Ordering::Release);
         self.push(Queued::Quit);
     }
 
@@ -126,11 +134,20 @@ impl Shared {
             }
         }
         periodic.retain(|timer| !timer.dead);
+        let mut state = self.sched.lock().expect("sched");
+        state.periodic.append(&mut periodic);
+        state.ran = Some(Instant::now());
+    }
+
+    /// Whether the tick due at `due` came due while the last one was still running. The library
+    /// queues a tick every period, so a callback slower than the period would otherwise put ticks
+    /// in front of every other message.
+    pub(crate) fn stale(&self, due: Instant) -> bool {
         self.sched
             .lock()
             .expect("sched")
-            .periodic
-            .append(&mut periodic);
+            .ran
+            .is_some_and(|ran| due < ran)
     }
 
     pub(crate) fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {

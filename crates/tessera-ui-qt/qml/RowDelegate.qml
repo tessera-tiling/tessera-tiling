@@ -8,8 +8,9 @@
 // Mouse page) draws its switches and buttons as cards instead.
 //
 // An edit goes to `rowsModel`, which hands it to the shared row the factory built; what the
-// row then shows (the value it kept, the refusal under it) comes back through the model, and a
-// `Binding` puts it into the control again, so a refused edit reverts on screen. The roles
+// row then shows (the value it kept, the refusal under it) comes back through the model. After
+// each input a control is bound to the value of the row again, so a refused edit reverts on
+// screen. The roles
 // carry the prefix `row` because a delegate's own properties (`enabled`, `description`,
 // `model`) would otherwise be shadowed by them.
 import QtQuick
@@ -24,12 +25,26 @@ DelegateChooser {
 
     // The `RowsModel` the delegates report to.
     required property var rowsModel
+    property var page: null
+    readonly property var nodes: {
+        const items = {};
+        function visit(node) {
+            if (node) {
+                items[node.id] = node;
+                node.children.forEach(visit);
+            }
+        }
+        visit(page);
+        return items;
+    }
     // How many switches of the page carry a picture; any turns the page into cards.
     property int pictures: 0
     // Rows a card of the page already holds (the About log group): they take the card row, a
     // bold title with its help and the control at the end, and draw no card of their own.
     property bool inCard: false
     readonly property bool cards: pictures > 0 || inCard
+    // The rows are Plasma form rows even inside a group's card (the Layouts page).
+    property bool formRows: false
     // The folds of the page by the group they hide, as the tree declares them (the page that
     // draws folds sets them): the heading of a group in `folds` is its fold's header, which
     // reports its press. A group the page does not fold keeps a plain heading.
@@ -54,6 +69,9 @@ DelegateChooser {
 
         Item {
             id: heading
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: (Ui.part(declared, "heading") ?? declared)?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -106,6 +124,12 @@ DelegateChooser {
 
         SwitchRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -128,9 +152,12 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: chooser.cards || rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            card: chooser.cards || (rowInFold && !formRow)
+            formRow: chooser.formRows
+            sideHelp: formRow
+            compact: formRow
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
@@ -158,14 +185,12 @@ DelegateChooser {
                 description: control.rowDiagramName
             }
 
-            Binding {
-                target: control
-                property: "checked"
-                value: control.rowValue === "true"
-                restoreMode: Binding.RestoreNone
+            checked: rowValue === "true"
+            onToggled: {
+                const wanted = checked;
+                checked = Qt.binding(() => control.rowValue === "true");
+                chooser.rowsModel.toggle(control.index, wanted);
             }
-
-            onToggled: chooser.rowsModel.toggle(control.index, control.checked)
         }
     }
 
@@ -174,6 +199,12 @@ DelegateChooser {
 
         ChoiceRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -194,21 +225,16 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             textRole: "text"
             model: rowOptions.map(option => ({ text: option }))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
-            Binding {
-                target: control
-                property: "currentIndex"
-                value: control.rowSelected
-                restoreMode: Binding.RestoreNone
-            }
-
+            selected: rowSelected
             onActivated: position => chooser.rowsModel.select(control.index, position)
         }
     }
@@ -222,6 +248,9 @@ DelegateChooser {
         RadioRow {
             id: control
 
+            required property string rowNodeId
+            nodeId: chooser.nodes[rowNodeId]?.id ?? ""
+            readonly property bool placesItself: true
             required property int index
             required property int rowPosition
             required property string rowTitle
@@ -231,12 +260,12 @@ DelegateChooser {
             required property int rowSelected
             required property bool rowActive
             required property string rowDisabledReason
-            required property string rowAnchor
 
             objectName: "row-" + rowPosition
             width: chooser.delegateWidth(control)
             title: rowTitle
             description: rowDescription
+            spoken: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             options: rowOptions
             descriptions: rowOptionHelp
             selected: rowSelected
@@ -253,6 +282,12 @@ DelegateChooser {
 
         EntryRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -273,13 +308,14 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
-            Accessible.description: rowError !== "" ? rowError : rowDescription
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             unit: rowUnit
             unitObjectName: "row-" + rowPosition + "-unit"
             boxMaximumWidth: rowBoxWidth !== "" ? Ui.measure(rowBoxWidth) : Number.POSITIVE_INFINITY
@@ -305,12 +341,19 @@ DelegateChooser {
 
         ColorRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
             required property string rowTitle
             required property string rowDescription
             required property string rowValue
+            required property string rowError
             required property bool rowActive
             required property string rowDisabledReason
             required property bool rowInFold
@@ -322,12 +365,16 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
-            Accessible.description: rowDescription
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
+            status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            statusMessage: rowError
             value: rowValue
+            onEscaped: chooser.sendEscape(control)
 
             // The pick reaches the core as the text `#rrggbb`, like any edit of a text.
             onPicked: hex => chooser.rowsModel.text(control.index, hex)
@@ -339,6 +386,12 @@ DelegateChooser {
 
         NumberRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -360,16 +413,17 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: rowInFold
+            card: rowInFold && !formRow
+            formRow: chooser.formRows
             plain: rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             from: rowFrom
             to: rowTo
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
-            Accessible.description: rowError !== "" ? rowError : rowDescription
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             unit: rowUnit
             unitObjectName: "row-" + rowPosition + "-unit"
 
@@ -397,6 +451,12 @@ DelegateChooser {
 
         ButtonRow {
             id: control
+            required property string rowNodeId
+            readonly property var declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
+            controlNodeId: Ui.part(declared, "control")?.id ?? ""
+            descriptionNodeId: Ui.part(declared, "description")?.id ?? ""
+            unitNodeId: Ui.part(declared, "unit")?.id ?? ""
 
             required property int index
             required property int rowPosition
@@ -406,11 +466,10 @@ DelegateChooser {
             required property bool rowActive
             required property string rowDisabledReason
             required property string rowCard
-            required property string rowAnchor
             drawn: JSON.parse(chooser.rowsModel.drawn)
             required property bool rowInFold
             // The link to another page is a card of its own, a gap under the card above it.
-            readonly property real gap: chooser.cards && rowCard === "only" ? Translation.spacingPage : 0
+            readonly property real gap: chooser.cards && rowCard === "only" ? Translation.values.spacingPage : 0
 
             objectName: "row-" + rowPosition
             width: chooser.delegateWidth(control)
@@ -421,10 +480,11 @@ DelegateChooser {
             enabled: rowActive
             QQC2.ToolTip.text: rowDisabledReason
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
-            card: chooser.cards || rowInFold
-            leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
+            card: chooser.cards || (rowInFold && !formRow)
+            formRow: chooser.formRows
+            leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
             topPadding: verticalPadding + gap
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
@@ -444,18 +504,23 @@ DelegateChooser {
         InfoRow {
             id: control
 
+            required property string rowNodeId
+            readonly property string nodeId: chooser.nodes[rowNodeId]?.id ?? ""
             required property int index
             required property int rowPosition
             required property string rowTitle
             required property string rowDescription
             required property string rowValue
+            required property string rowTag
 
             objectName: "row-" + rowPosition
             width: chooser.delegateWidth(control)
             text: rowTitle
+            tagPill: rowTag !== "" ? JSON.parse(rowTag) : null
+            tagText: tagPill ? tagPill.text : ""
             body: rowValue !== "" ? rowValue : rowDescription
             Accessible.name: rowTitle
-            Accessible.description: body
+            Accessible.description: tagPill ? body + ", " + tagText : body
         }
     }
 

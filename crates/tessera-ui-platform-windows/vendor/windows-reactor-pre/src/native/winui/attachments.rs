@@ -397,119 +397,135 @@ fn build_menu_items(
     revision: u64,
 ) -> Result<(), WinUiError> {
     for entry in items {
-        let item: native::MenuFlyoutItemBase = match entry {
-            MenuItem::Item {
-                key,
-                label,
-                enabled,
-                icon,
-            } => {
-                let item = native::MenuFlyoutItem::new()?;
-                item.SetText(label)?;
-                item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
-                if let Some(uri) = icon {
-                    set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+        let item: native::MenuFlyoutItemBase =
+            match entry {
+                MenuItem::Item {
+                    key,
+                    label,
+                    enabled,
+                    icon,
+                    accelerator,
+                } => {
+                    let item = native::MenuFlyoutItem::new()?;
+                    item.SetText(label)?;
+                    item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
+                    if let Some(uri) = icon {
+                        set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                    }
+                    if let Some(text) = accelerator {
+                        item.cast::<native::IMenuFlyoutItem>()?
+                            .SetKeyboardAcceleratorTextOverride(text)?;
+                    }
+                    let clicked_key = key.clone();
+                    let clicked_queue = Rc::clone(event_queue);
+                    revokers.push(item.Click(local::handler(move |_, _| {
+                        clicked_queue.queue(
+                            None,
+                            Some(QueuedEvent {
+                                object: target,
+                                event: EventId::MenuItemInvoked,
+                                handler: QueuedHandler::Presentation {
+                                    revision,
+                                    key: clicked_key.clone(),
+                                },
+                            }),
+                        );
+                    }))?);
+                    item.cast()?
                 }
-                let clicked_key = key.clone();
-                let clicked_queue = Rc::clone(event_queue);
-                revokers.push(item.Click(local::handler(move |_, _| {
-                    clicked_queue.queue(
-                        None,
-                        Some(QueuedEvent {
-                            object: target,
-                            event: EventId::MenuItemInvoked,
-                            handler: QueuedHandler::Presentation {
-                                revision,
-                                key: clicked_key.clone(),
-                            },
+                MenuItem::Toggle {
+                    key,
+                    label,
+                    enabled,
+                    checked,
+                    icon,
+                    accelerator,
+                } => {
+                    let item = native::ToggleMenuFlyoutItem::new()?;
+                    item.cast::<native::IMenuFlyoutItem>()?.SetText(label)?;
+                    item.SetIsChecked(*checked)?;
+                    item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
+                    if let Some(uri) = icon {
+                        set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                    }
+                    if let Some(text) = accelerator {
+                        item.cast::<native::IMenuFlyoutItem>()?
+                            .SetKeyboardAcceleratorTextOverride(text)?;
+                    }
+                    let clicked_key = key.clone();
+                    let clicked_queue = Rc::clone(event_queue);
+                    revokers.push(item.cast::<native::IMenuFlyoutItem>()?.Click(
+                        local::handler(move |_, _| {
+                            clicked_queue.queue(
+                                None,
+                                Some(QueuedEvent {
+                                    object: target,
+                                    event: EventId::MenuItemInvoked,
+                                    handler: QueuedHandler::Presentation {
+                                        revision,
+                                        key: clicked_key.clone(),
+                                    },
+                                }),
+                            );
                         }),
-                    );
-                }))?);
-                item.cast()?
-            }
-            MenuItem::Toggle {
-                key,
-                label,
-                enabled,
-                checked,
-                icon,
-            } => {
-                let item = native::ToggleMenuFlyoutItem::new()?;
-                item.cast::<native::IMenuFlyoutItem>()?.SetText(label)?;
-                item.SetIsChecked(*checked)?;
-                item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
-                if let Some(uri) = icon {
-                    set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                    )?);
+                    item.cast()?
                 }
-                let clicked_key = key.clone();
-                let clicked_queue = Rc::clone(event_queue);
-                revokers.push(item.cast::<native::IMenuFlyoutItem>()?.Click(local::handler(
-                    move |_, _| {
-                        clicked_queue.queue(
-                            None,
-                            Some(QueuedEvent {
-                                object: target,
-                                event: EventId::MenuItemInvoked,
-                                handler: QueuedHandler::Presentation {
-                                    revision,
-                                    key: clicked_key.clone(),
-                                },
-                            }),
-                        );
-                    },
-                ))?);
-                item.cast()?
-            }
-            MenuItem::Radio {
-                key,
-                label,
-                enabled,
-                checked,
-                group,
-                icon,
-            } => {
-                let item = native::RadioMenuFlyoutItem::new()?;
-                item.cast::<native::IMenuFlyoutItem>()?.SetText(label)?;
-                item.SetGroupName(group)?;
-                item.SetIsChecked(*checked)?;
-                item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
-                if let Some(uri) = icon {
-                    set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                MenuItem::Radio {
+                    key,
+                    label,
+                    enabled,
+                    checked,
+                    group,
+                    icon,
+                    accelerator,
+                } => {
+                    let item = native::RadioMenuFlyoutItem::new()?;
+                    item.cast::<native::IMenuFlyoutItem>()?.SetText(label)?;
+                    item.SetGroupName(group)?;
+                    item.SetIsChecked(*checked)?;
+                    item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
+                    if let Some(uri) = icon {
+                        set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                    }
+                    if let Some(text) = accelerator {
+                        item.cast::<native::IMenuFlyoutItem>()?
+                            .SetKeyboardAcceleratorTextOverride(text)?;
+                    }
+                    let clicked_key = key.clone();
+                    let clicked_queue = Rc::clone(event_queue);
+                    revokers.push(item.cast::<native::IMenuFlyoutItem>()?.Click(
+                        local::handler(move |_, _| {
+                            clicked_queue.queue(
+                                None,
+                                Some(QueuedEvent {
+                                    object: target,
+                                    event: EventId::MenuItemInvoked,
+                                    handler: QueuedHandler::Presentation {
+                                        revision,
+                                        key: clicked_key.clone(),
+                                    },
+                                }),
+                            );
+                        }),
+                    )?);
+                    item.cast()?
                 }
-                let clicked_key = key.clone();
-                let clicked_queue = Rc::clone(event_queue);
-                revokers.push(item.cast::<native::IMenuFlyoutItem>()?.Click(local::handler(
-                    move |_, _| {
-                        clicked_queue.queue(
-                            None,
-                            Some(QueuedEvent {
-                                object: target,
-                                event: EventId::MenuItemInvoked,
-                                handler: QueuedHandler::Presentation {
-                                    revision,
-                                    key: clicked_key.clone(),
-                                },
-                            }),
-                        );
-                    },
-                ))?);
-                item.cast()?
-            }
-            MenuItem::Separator { .. } => native::MenuFlyoutSeparator::new()?.cast()?,
-            MenuItem::Submenu { label, items, .. } => {
-                let item = native::MenuFlyoutSubItem::new()?;
-                item.SetText(label)?;
-                build_menu_items(
-                    items,
-                    &item.Items()?,
-                    revokers,
-                    event_queue,
-                    target,
-                    revision,
-                )?;
-                item.cast()?
-            }
-        };
+                MenuItem::Separator { .. } => native::MenuFlyoutSeparator::new()?.cast()?,
+                MenuItem::Submenu { label, items, .. } => {
+                    let item = native::MenuFlyoutSubItem::new()?;
+                    item.SetText(label)?;
+                    build_menu_items(
+                        items,
+                        &item.Items()?,
+                        revokers,
+                        event_queue,
+                        target,
+                        revision,
+                    )?;
+                    item.cast()?
+                }
+            };
         output.Append(&item)?;
     }
     Ok(())

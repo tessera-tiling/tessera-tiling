@@ -8,7 +8,9 @@
 //! No number of design lives here.
 
 pub(crate) mod factory;
-mod hud;
+pub(crate) mod hud;
+pub(crate) use inline_flow::INLINE_RUN;
+pub(crate) mod card_box;
 mod inline_flow;
 mod least_width;
 mod recorder;
@@ -19,6 +21,7 @@ use flow_widget::FlowWidget;
 pub use factory::{GroupFrame, GtkFactory, PeerRecord};
 pub use hud::GtkHudWindow;
 pub use recorder::GtkRecorder;
+pub(crate) use recorder::press_of;
 pub use tessera_ui_tables::gtk::XfceGreybird;
 
 use std::cell::{Cell, RefCell};
@@ -70,7 +73,7 @@ const FLUSH_ROW_CLASS: &str = "tessera-flush-row";
 
 /// The class of the window while it is in the compact form: a framed group pads its rows only
 /// there, where the wide form's resolver expects the control to span the row.
-const COMPACT_CLASS: &str = "tessera-compact";
+pub const COMPACT_CLASS: &str = "tessera-compact";
 
 /// The class of the body of a banner, whose strip carries the padding.
 pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
@@ -371,9 +374,10 @@ fn lists(dropdown: &gtk4::DropDown, texts: &[&str]) -> bool {
 /// tree holds it as the draft of the row; the knob stays at the confirmed value.
 fn show_number(knob: Option<&gtk4::Adjustment>, box_: &gtk4::SpinButton, number: &NumberState) {
     let step = f64::from(number.step);
+    // The box holds a stored value that lies outside the track of the knob.
     box_.adjustment().configure(
         f64::from(number.value),
-        f64::from(number.low),
+        f64::from(number.box_low()),
         f64::from(u32::MAX),
         step,
         step,

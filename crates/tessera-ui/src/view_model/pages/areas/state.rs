@@ -212,26 +212,6 @@ impl AreasState {
             .map(|(_, name)| name.as_str())
     }
 
-    /// The name of `area`, or the catalog's numbered name for one the list does not name.
-    pub fn area_label(&self, area: u32, localizer: &tessera_i18n::Localizer) -> String {
-        self.area_name(area).map_or_else(
-            || {
-                tessera_i18n::workspace_name(
-                    localizer,
-                    u32::try_from(crate::preferences::labels::display_ordinal(area))
-                        .unwrap_or(u32::MAX),
-                )
-            },
-            str::to_owned,
-        )
-    }
-
-    /// The name of destination `id` (a monitor or an area), numbered when none names it.
-    pub fn destination_label(&self, id: u32, localizer: &tessera_i18n::Localizer) -> String {
-        self.destination_name(id)
-            .map_or_else(|| self.area_label(id, localizer), str::to_owned)
-    }
-
     /// The named areas, in order.
     pub fn areas(&self) -> &[(u32, String)] {
         &self.areas
@@ -299,15 +279,6 @@ impl AreasState {
         self.selected.len()
     }
 
-    /// The selected windows, in inspection order, whatever the filter and
-    /// the search show.
-    pub fn selected_windows(&self) -> Vec<&AreaWindow> {
-        self.windows
-            .iter()
-            .filter(|window| self.selected.contains(&window.window))
-            .collect()
-    }
-
     /// Selects `window`, or drops it from the selection when it was selected.
     /// An id the list does not hold is ignored.
     pub fn toggle(&mut self, window: WindowId) {
@@ -322,10 +293,6 @@ impl AreasState {
     /// Drops every window from the selection.
     pub fn clear_selection(&mut self) {
         self.selected.clear();
-    }
-
-    pub fn destination(&self) -> Option<u32> {
-        self.destination
     }
 
     pub fn set_destination(&mut self, destination: Option<u32>) {

@@ -66,7 +66,11 @@ const PARAMETERIZED_APP_IDS: &[tessera_i18n::Message] = &[
 ];
 
 fn run_tessera(arguments: &[&str], locale: &str, temp_dir: &Path) -> Output {
-    let mut cmd = isolated_command(env!("CARGO_BIN_EXE_tessera"), locale, temp_dir);
+    let mut cmd = isolated_command(
+        tessera_app_test_support::harness::cli::cli_test_binary(),
+        locale,
+        temp_dir,
+    );
     cmd.args(arguments);
     cmd.output().expect("launch tessera binary")
 }
@@ -274,6 +278,7 @@ fn test_underlying_error_sources_format_without_panicking() {
             source: std::io::Error::new(std::io::ErrorKind::NotFound, "file missing"),
         },
         ConfigError::Parse {
+            line: None,
             path: dummy_path.clone(),
             message: "invalid YAML sequence at line 5 column 10".into(),
         },

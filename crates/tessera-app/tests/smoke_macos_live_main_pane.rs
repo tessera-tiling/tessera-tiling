@@ -3,42 +3,13 @@
 //! `harness = false`: AppKit display reads answer only on the process main thread.
 //! Needs a logged-in session and Accessibility trust for this process; otherwise it prints `UNRUN`.
 
-/// Closes every `pane-*` TextEdit window, whichever TextEdit instance owns it, so a run never
-/// sees the windows of an earlier one.
-#[cfg(target_os = "macos")]
-fn close_pane_windows() {
-    for _ in 0..3 {
-        let _ = std::process::Command::new("osascript")
-            .args([
-                "-e",
-                "tell application \"System Events\" to tell (every process whose name is \"TextEdit\") to repeat with w in (every window whose name starts with \"pane-\")\ntry\nclick (button 1 of w)\nend try\nend repeat",
-            ])
-            .status();
-    }
-}
-
-/// Process ids of the running TextEdit instances.
-#[cfg(target_os = "macos")]
-fn textedit_pids() -> Vec<u32> {
-    std::process::Command::new("pgrep")
-        .args(["-x", "TextEdit"])
-        .output()
-        .map(|out| {
-            String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .filter_map(|line| line.trim().parse().ok())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 #[cfg(target_os = "macos")]
 fn main() {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use tessera_app::wiring::{App, Input};
-    use tessera_backend::{BackendRegistry, WindowId};
+    use tessera_backend::BackendRegistry;
     use tessera_backend_macos::MacOsAxFactory;
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_core::geometry::Rect;
@@ -53,62 +24,48 @@ fn main() {
         );
         return;
     }
-    close_pane_windows();
-    let is_pane = |w: &tessera_backend_macos::client::AxWindowSnapshot| {
-        w.app_name == "TextEdit" && w.title.starts_with("pane-")
-    };
-    // Windows an earlier run left behind that could not be closed are not this run's.
-    let stale: Vec<WindowId> = client
-        .windows()
-        .expect("windows")
-        .iter()
-        .filter(|w| is_pane(w))
-        .map(|w| w.window_id)
-        .collect();
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
-    std::fs::write(&path, "tiling-enabled: true\nlayouts:\n  - tall\n").expect("config");
     let factory: &'static _ = Box::leak(Box::new(MacOsAxFactory::new(Arc::clone(&client))));
     let registry = BackendRegistry::new().register(factory);
-    let (session, _) = App::load_with_registry(path.clone(), "en", &registry).expect("session");
 
-    let running_before = textedit_pids();
-
-    for name in ["pane-a", "pane-b", "pane-c"] {
-        let file = dir.path().join(format!("{name}.txt"));
-        std::fs::write(&file, name).expect("document");
-        let _ = std::process::Command::new("open")
-            // `-F`: no restored windows, so an instance shows only its own document.
-            .args(["-n", "-F", "-a", "TextEdit"])
-            .arg(&file)
-            .status();
-    }
+    let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let own = windows.open(&["pane-a", "pane-b", "pane-c"]);
 
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     let quitter = std::rc::Rc::clone(&adapter);
     let result = std::rc::Rc::new(std::cell::RefCell::new(None::<Result<(), String>>));
     let done = std::rc::Rc::clone(&result);
-    let mut session = session;
     use tessera_ui::Timers;
     adapter.once_after(
         Duration::from_secs(8),
         Box::new(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                // Listed again at every read, by title: TextEdit can replace a document's window
-                // while it loads, which leaves an earlier id `InvalidUiElement`.
+                let app_id = client
+                    .windows()
+                    .expect("windows")
+                    .into_iter()
+                    .find(|w| w.pid == Some(own))
+                    .expect("the windows of this test are open")
+                    .app_id;
+                std::fs::write(
+                    &path,
+                    tessera_backend_test_support::own_windows::tiles_only(&app_id),
+                )
+                .expect("config");
+                let (mut session, _) =
+                    App::load_with_registry(path.clone(), "en", &registry).expect("session");
                 let frames = || -> Vec<(String, Rect)> {
                     let mut panes: Vec<(String, Rect)> = client
                         .windows()
                         .expect("windows")
                         .into_iter()
-                        .filter(|w| is_pane(w) && !stale.contains(&w.window_id))
+                        .filter(|w| w.pid == Some(own))
                         .map(|w| (w.title, w.frame))
                         .collect();
                     panes.sort_by(|a, b| a.0.cmp(&b.0));
                     panes
                 };
-                // Other apps' windows are tiled too, so the three TextEdit frames are compared with
-                // each other, not against a fixed column count.
                 let settle = |session: &mut App,
                               differ_from: Option<&[(String, Rect)]>|
                  -> Vec<(String, Rect)> {
@@ -150,14 +107,14 @@ fn main() {
                     "the windows moved again after the retile"
                 );
                 // A new session may order the windows differently, and a window's height floor
-                // moves with it, so the restart is compared on the columns: how many visible
+                // moves with it, so the restart is compared on the columns: how many
                 // windows share each left edge and width.
                 let slots = || {
                     let mut slots: Vec<(i32, u32)> = client
                         .windows()
                         .expect("windows")
                         .into_iter()
-                        .filter(|w| !w.minimized && !w.off_space)
+                        .filter(|w| w.pid == Some(own))
                         .map(|w| (w.frame.x(), w.frame.width()))
                         .collect();
                     slots.sort_unstable();
@@ -176,7 +133,7 @@ fn main() {
                     retiled_slots,
                     "the restart tiled the windows into other columns"
                 );
-                assert_eq!(restarted.state().shared_layout().options.main_pane_count, 2);
+                assert_eq!(restarted.state().effective(None).options.main_pane_count, 2);
             }))
             .map_err(|panic| {
                 panic
@@ -191,16 +148,7 @@ fn main() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
-    close_pane_windows();
-    // `open -n` starts a TextEdit instance per document that outlives the run unless it is quit.
-    for pid in textedit_pids()
-        .into_iter()
-        .filter(|pid| !running_before.contains(pid))
-    {
-        let _ = std::process::Command::new("kill")
-            .arg(pid.to_string())
-            .status();
-    }
+    drop(windows);
     match result.borrow_mut().take() {
         Some(Ok(())) => {
             println!("test main_pane_change_retiles_once_and_survives_a_restart ... ok");

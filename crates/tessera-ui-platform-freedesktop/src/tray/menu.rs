@@ -151,7 +151,13 @@ fn to_ksni_item<T: Activate + 'static>(
     });
     let shortcut = shortcut
         .iter()
-        .map(|shortcut| shortcut.dbusmenu_keys())
+        .map(|shortcut| {
+            if *drawn == DrawnValues::for_design(tessera_ui::Design::Kde) {
+                shortcut.qt_menu_keys()
+            } else {
+                shortcut.dbusmenu_keys()
+            }
+        })
         .collect();
     if *mark == Mark::Check {
         CheckmarkItem {

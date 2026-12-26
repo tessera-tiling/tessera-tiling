@@ -73,8 +73,8 @@ pub(super) fn switch_language(locale: &str) -> Localizer {
     localizer
 }
 
-/// Applies a language chosen in the preferences window: saves it, and only
-/// once it is saved switches the language of the running interface to the one
+/// Applies a language chosen in the preferences window: saves it, and unless
+/// it is refused switches the language of the running interface to the one
 /// the configuration selects (`TESSERA_LANG`, then `language`,
 /// then the system languages).
 ///
@@ -82,8 +82,8 @@ pub(super) fn switch_language(locale: &str) -> Localizer {
 /// session's single entry point; the returned answer carries its result and
 /// feedback. The switch happens after the session borrow is released: the
 /// language listeners installed at startup borrow the session again to follow
-/// the new language, so switching while it is borrowed would panic. A refused
-/// save leaves the configuration, the session and the interface as they were.
+/// the new language, so switching while it is borrowed would panic. A choice whose
+/// save failed is in force too, and its save is tried again.
 pub fn apply_language(
     session: &Rc<RefCell<App>>,
     choice: Option<&'static str>,
@@ -92,9 +92,11 @@ pub fn apply_language(
     let (handled, locale) = {
         let mut session = session.borrow_mut();
         let handled = session.handle(Input::Preferences(PreferencesChange::SetLanguage(choice)));
+        let kept = |error: &AppError| error.is_config_save();
         let locale = handled
             .result
-            .is_ok()
+            .as_ref()
+            .map_or_else(kept, |_| true)
             .then(|| crate::configured_locale(session.config(), links));
         (handled, locale)
     };
@@ -102,6 +104,28 @@ pub fn apply_language(
         let _ = switch_language(locale);
     }
     handled
+}
+
+/// Puts the language the configuration selects in force when it is not the one the session
+/// speaks, and returns the feedback of the switch.
+///
+/// The session switches through [`Input::Language`] and the controller through
+/// `switch_language`, whose listeners follow it: the HUD, the running tray menu and an open
+/// preferences window. The listeners run after the session borrow is released, because they
+/// borrow the session again.
+pub(crate) fn follow_configured_language(
+    session: &Rc<RefCell<App>>,
+    links: &tessera_i18n::LocaleEnv,
+) -> Vec<HudNotice> {
+    let locale = crate::configured_locale(session.borrow().config(), links);
+    if locale == session.borrow().localizer().locale() {
+        return Vec::new();
+    }
+    let handled = session
+        .borrow_mut()
+        .handle(Input::Language(locale.to_owned()));
+    let _ = switch_language(locale);
+    handled.feedback
 }
 
 /// Puts the language of the controller in force once its configuration is
@@ -181,12 +205,4 @@ pub(super) fn install_language_listener(
 /// one a language switch rebuilds never disagree about the setting.
 pub fn configured_hud_timeout(session: &Rc<RefCell<App>>) -> std::time::Duration {
     session.borrow().config().hud_duration()
-}
-
-/// Puts the configured display duration on the live HUD, if one exists. The
-/// reload and the preferences window's "time on screen" edit both end here.
-pub fn apply_hud_timeout(session: &Rc<RefCell<App>>, hud: &Rc<RefCell<Option<Hud>>>) {
-    if let Some(hud) = hud.borrow().as_ref() {
-        hud.set_timeout(configured_hud_timeout(session));
-    }
 }

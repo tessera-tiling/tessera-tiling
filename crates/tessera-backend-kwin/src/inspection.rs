@@ -117,7 +117,7 @@ pub(crate) fn inspect_environment(
             .iter()
             .filter_map(|output| {
                 Some(MonitorDebugInfo {
-                    name: output.name.clone(),
+                    name: output.connector.clone()?,
                     primary: output.primary,
                     frame: output.frame?,
                 })

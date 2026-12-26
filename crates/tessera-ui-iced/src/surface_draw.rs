@@ -9,12 +9,14 @@
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
 use iced::widget::{
-    button, canvas, column, container, mouse_area, pick_list, pin, row, slider, stack, text,
-    text_input, toggler,
+    button, canvas, column, container, mouse_area, pick_list, pin, row, stack, text, text_input,
+    toggler,
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
-use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
+use tessera_ui::preferences::navigation::search_node;
+use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
+use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::names::Color;
@@ -22,24 +24,60 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod button_look;
+#[cfg(test)]
+pub(crate) use button_look::accent_button;
+pub(crate) use button_look::button_style;
+mod icon;
+pub(crate) use icon::TabIcon;
+mod look;
+pub(crate) use look::{
+    BODY, CHECK_GAP, CHECK_SIDE, FONT, HEADING_ONE, HEADING_TWO, RADIO_GAP, RADIO_SIDE, pill,
+    pill_text, role, theme,
+};
+use look::{tab_style, tile_style};
+mod notice;
+use notice::notice_ink;
+mod parts;
+pub(crate) use parts::words;
+use parts::{keycap, number_slider, reason, title_bar};
 mod plan;
-pub(crate) use plan::plan;
+pub(crate) use plan::{glyph, plan};
 mod row_drag;
+mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
+pub(crate) use semantics::set_order;
 
 /// What one node draws as.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Widget {
+    IconTile(TabIcon, IconTileValues),
     Label(String),
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
     Switch(bool),
-    /// A check box: a switch the core gives the check-box look.
-    Check(bool),
+    /// A check box: a switch the core gives the check-box look. `caption` is the text beside the
+    /// box, when the node itself carries it.
+    Check {
+        checked: bool,
+        caption: Option<String>,
+    },
     Slider {
         value: u32,
         low: u32,
         high: u32,
+        step: u32,
+        spoken: Option<String>,
+    },
+    /// A number between minus and plus; its box reads `text`, confirmed or not.
+    Stepper {
+        number: tessera_ui::toolkit::component::NumberState,
+        text: String,
+    },
+    /// Why something was refused: the sign of its severity before the first word.
+    Reason {
+        sign: &'static str,
+        text: String,
     },
     Choice {
         options: Vec<String>,
@@ -52,11 +90,11 @@ pub(crate) enum Widget {
         icon: Option<(&'static str, u32)>,
     },
     Button(String),
-    /// A navigation row: its section's glyph before the label, `open` when it is the open
+    /// A navigation row: its section's icon before the label, `open` when it is the open
     /// section, in the sidebar row's drawn values.
     Tab {
         label: String,
-        icon: Option<&'static str>,
+        icon: Option<TabIcon>,
         open: bool,
         row: tessera_ui::toolkit::drawn::SidebarItemValues,
     },
@@ -93,6 +131,13 @@ pub(crate) enum Widget {
     Placeholder(String),
 }
 
+impl Widget {
+    /// Whether the reader types in it.
+    pub(crate) const fn takes_text(&self) -> bool {
+        matches!(self, Self::Entry { .. } | Self::Stepper { .. })
+    }
+}
+
 /// One node at its frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Item {
@@ -109,121 +154,52 @@ pub(crate) struct Item {
 /// fill, which an assistive technology never sees.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Semantics {
+    pub(crate) order: Option<usize>,
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
+    /// The keys that a shortcut recorder holds.
+    pub(crate) value: Option<String>,
+    /// What a reader hears after the name: the unit, the notes and why the control is off.
+    pub(crate) description: Option<String>,
+    pub(crate) expanded: Option<bool>,
+    pub(crate) selected: Option<bool>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
-}
-
-impl Semantics {
-    /// The semantics the core resolved for `node`.
-    pub(crate) fn of(node: &ResolvedNode) -> Self {
-        Self {
-            // A separator is decorative: no assistive technology lists it.
-            role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
-                .then_some(node.role),
-            name: node
-                .accessible_name
-                .clone()
-                .or_else(|| node.text.clone())
-                .unwrap_or_default(),
-            live: node.live,
-        }
-    }
 }
 
 /// How an item's text is set beyond its widget: the ink role, the size and weight of a heading,
 /// and what an empty choice says.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
+    pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    /// The outline of a badge on a selected row: its width and the role of the row's text.
+    pub(crate) outline: Option<(u32, Color)>,
+    pub(crate) badge: Option<(
+        tessera_ui::toolkit::drawn::NavBadgeValues,
+        tessera_ui::toolkit::component::Level,
+    )>,
+    pub(crate) levels: Option<((Color, Color, Color), bool)>,
+    /// Surface against which a notice glyph must retain graphical contrast.
+    contrast_ground: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
+    pub(crate) monospace: bool,
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
+    /// What fills a prominent button: the accent, or the colour of a failure when it destroys.
+    pub(crate) fill: Option<Color>,
+    pub(crate) wrap_answer: bool,
+    /// The side of the buttons of a stepper.
+    pub(crate) stepper_button: u32,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
-}
-
-/// The system sans-serif family every text of the provider uses. iced's bundled face ships
-/// without a bold weight, so a bold heading in it falls back to a monospace face.
-#[cfg(target_os = "macos")]
-const SYSTEM_SANS: &str = "Helvetica";
-#[cfg(windows)]
-const SYSTEM_SANS: &str = "Segoe UI";
-#[cfg(not(any(target_os = "macos", windows)))]
-const SYSTEM_SANS: &str = "DejaVu Sans";
-pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
-
-/// The painter's body text size; the measurer shapes at the same size.
-pub(crate) const BODY: f32 = 16.0;
-pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = 17.0;
-
-/// The values of a pill the core draws for `look`, if it is one.
-pub(crate) const fn pill(
-    look: tessera_ui::toolkit::component::Look,
-    drawn: &DrawnValues,
-) -> Option<TagValues> {
-    use tessera_ui::toolkit::component::Look;
-    match look {
-        Look::Tag(_) => Some(drawn.areas.tag),
-        Look::Here => Some(drawn.areas.here),
-        _ => None,
-    }
-}
-
-/// The text size of a pill: its share of the body text.
-pub(crate) fn pill_text(values: TagValues) -> f32 {
-    BODY * values.text_percent as f32 / 100.0
 }
 
 /// A control's output for a node.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Msg(pub(crate) NodeId, pub(crate) IcedInput);
-
-/// iced's own theme for the light or dark mode, its primary the accent in force when the core
-/// holds one.
-fn native(dark: bool) -> Theme {
-    let stock = if dark { Theme::Dark } else { Theme::Light };
-    match tessera_ui::accent::accent_in_force(dark) {
-        Some([red, green, blue]) => Theme::custom(
-            String::from("Tessera"),
-            iced::theme::Palette {
-                primary: iced::Color::from_rgb8(red, green, blue),
-                ..stock.palette()
-            },
-        ),
-        None => stock,
-    }
-}
-
-/// The role as the active theme resolves it: a role iced's palette names is that system
-/// colour; any other role keeps the value `tessera-ui` declares.
-pub(crate) fn role(color: Color, dark: bool) -> Rgb {
-    let theme = native(dark);
-    let palette = theme.extended_palette();
-    match color {
-        Color::WindowBackground | Color::Field => palette.background.base.color,
-        Color::Text => palette.background.base.text,
-        Color::Card | Color::Sidebar | Color::Surface => palette.background.weakest.color,
-        Color::Outline | Color::Separator => palette.background.strong.color,
-        Color::Hover | Color::Inset => palette.background.weak.color,
-        Color::Accent | Color::Focus => palette.primary.base.color,
-        Color::OnAccent => palette.primary.base.text,
-        Color::Selection => palette.primary.weak.color,
-        other => {
-            let [red, green, blue] = other.srgb(dark);
-            Rgb::from_rgb8(red, green, blue)
-        }
-    }
-}
-
-/// The iced theme of the surface: iced's own light or dark theme.
-pub(crate) fn theme(dark: bool) -> Theme {
-    native(dark)
-}
 
 /// The surface a group, card or sidebar draws behind its rows: a card is iced's bordered box.
 fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
@@ -236,17 +212,6 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
-/// A navigation row: plain text, tinted while its section is open.
-fn tab_style(theme: &Theme, status: button::Status, open: bool, dark: bool) -> button::Style {
-    let mut style = button::text(theme, status);
-    if open {
-        style.background = Some(role(Color::Selection, dark).into());
-        style.text_color = role(Color::Text, dark);
-        style.border = container::bordered_box(theme).border.width(0);
-    }
-    style
-}
-
 fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
     let id = item.id.clone();
     let on = item.enabled;
@@ -255,16 +220,45 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         | Widget::Group { title: content, .. }
         | Widget::CycleRow(content)
         | Widget::TitleBar { title: content, .. } => {
-            let label = text(content.as_str()).size(item.style.size.unwrap_or(BODY));
+            let label = words(content.as_str()).size(item.style.size.unwrap_or(BODY));
             let mut label = label;
-            if item.style.bold {
+            if item.style.scrolls {
+                return iced::widget::scrollable(label.width(Length::Fill))
+                    .height(Length::Fill)
+                    .into();
+            }
+            if item.style.monospace {
+                label = label.font(iced::Font::MONOSPACE);
+            } else if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..FONT
                 });
             }
+            if let Some((badge, level)) = item.style.badge {
+                let ([r, g, b], [ir, ig, ib]) = badge.colors(level, dark);
+                return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
+                    .center(Length::Fill)
+                    .style({
+                        let outline = item.style.outline;
+                        move |_| {
+                            let mut border = iced::Border::default()
+                                .rounded(f32::from(badge.pill.radius as u16));
+                            if let Some((width, ink)) = outline {
+                                border = border.width(width as f32).color(role(ink, dark));
+                            }
+                            container::Style::default()
+                                .background(Rgb::from_rgb8(r, g, b))
+                                .border(border)
+                        }
+                    })
+                    .into();
+            }
             if let Some(ink) = item.style.ink {
-                label = label.color(role(ink, dark));
+                label = label.color(match item.style.contrast_ground {
+                    Some(ground) => notice_ink(ink, ground, dark),
+                    None => role(ink, dark),
+                });
             }
             // A pill's text sits in the middle of its tint, inside the padding it was measured with.
             if item.style.ink == Some(Color::OnSelection) {
@@ -284,7 +278,13 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 _ => label.into(),
             }
         }
-        Widget::Container => iced::widget::space().into(),
+        Widget::Reason { sign, text } => reason(
+            sign,
+            text,
+            role(item.style.ink.unwrap_or(Color::Text), dark),
+        ),
+        // Drawn by `element`: its box reports more than a control's input.
+        Widget::Stepper { .. } | Widget::Container => iced::widget::space().into(),
         Widget::Rule => container(iced::widget::rule::horizontal(1))
             .center_y(Length::Fill)
             .into(),
@@ -297,27 +297,37 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             iced::widget::radio(label.as_str(), true, selected.then_some(true), move |on| {
                 Msg(id.clone(), IcedInput::Toggle(on))
             })
+            .size(RADIO_SIDE)
+            .spacing(RADIO_GAP)
             .text_size(BODY)
+            .text_shaping(text::Shaping::Advanced)
             .into()
         }
-        Widget::Check(checked) => iced::widget::checkbox(*checked)
-            .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
-            .into(),
+        Widget::Check { checked, caption } => {
+            let mut check = iced::widget::checkbox(*checked)
+                .size(CHECK_SIDE)
+                .spacing(CHECK_GAP)
+                .text_size(BODY)
+                .text_shaping(text::Shaping::Advanced)
+                .text_wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .on_toggle_maybe(
+                    on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))),
+                );
+            if let Some(caption) = caption {
+                check = check.label(caption.as_str());
+            }
+            check.into()
+        }
         Widget::Switch(checked) => toggler(*checked)
             .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
             .into(),
-        Widget::Slider { value, low, high } => {
-            let (low, high) = (*low as f32, (*high).max(*low) as f32);
-            row![
-                slider(low..=high, *value as f32, move |value| {
-                    Msg(id.clone(), IcedInput::Number(value.round() as u32))
-                }),
-                text(value.to_string()).size(BODY),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center)
-            .into()
-        }
+        Widget::Slider {
+            value,
+            low,
+            high,
+            step,
+            ..
+        } => number_slider(id, *value, *low..=*high, *step),
         Widget::Choice { options, selected } => {
             let at = options.clone();
             let mut list = pick_list(
@@ -334,12 +344,16 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             list.text_size(BODY).into()
         }
         Widget::Entry { value, icon } => {
+            // Return in the search field is a press of it.
+            let submit = (on && id == search_node()).then(|| Msg(id.clone(), IcedInput::Press));
             let mut field =
                 text_input(item.style.placeholder.as_deref().unwrap_or_default(), value)
+                    .id(id.to_string())
                     .size(BODY)
                     .on_input_maybe(
                         on.then_some(move |typed| Msg(id.clone(), IcedInput::Text(typed))),
-                    );
+                    )
+                    .on_submit_maybe(submit);
             if let Some((glyph, gap)) = icon {
                 field = field.icon(text_input::Icon {
                     font: FONT,
@@ -351,33 +365,22 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             }
             field.into()
         }
-        Widget::Button(label) => {
-            // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
-            let pill = item.style.ink == Some(Color::OnSelection);
-            let flat = item.style.flat;
-            button(
-                text(label.as_str())
-                    .size(BODY)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .align_y(iced::alignment::Vertical::Center)
-                    .height(Length::Fill),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |theme: &Theme, status| {
-                if pill {
-                    let mut style = button::text(theme, status);
-                    style.text_color = role(Color::OnSelection, dark);
-                    style
-                } else if flat {
-                    button::text(theme, status)
+        Widget::Button(label) => button(
+            words(label.as_str())
+                .size(BODY)
+                .wrapping(if item.style.wrap_answer {
+                    iced::widget::text::Wrapping::WordOrGlyph
                 } else {
-                    button::secondary(theme, status)
-                }
-            })
-            .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
-            .into()
-        }
+                    iced::widget::text::Wrapping::None
+                })
+                .align_y(iced::alignment::Vertical::Center)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |theme, status| button_style(&item.style, theme, status, dark))
+        .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
+        .into(),
         // A navigation row reads as a row, not as a chip.
         Widget::Tab {
             label,
@@ -386,9 +389,12 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row: values,
         } => button(
             row(icon
-                .map(|glyph| text(glyph).size(BODY).into())
+                .map(|icon| match icon {
+                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
+                })
                 .into_iter()
-                .chain([text(label.as_str())
+                .chain([words(label.as_str())
                     .size(BODY)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .into()]))
@@ -401,6 +407,17 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         .style(move |theme: &Theme, status| tab_style(theme, status, *open, dark))
         .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
         .into(),
+        Widget::IconTile(icon, tile) => {
+            let style = tile_style(*tile, dark);
+            let content: Element<'_, Msg> = match *icon {
+                TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                TabIcon::Svg(svg) => icon::drawn(svg, false, dark, style.text_color),
+            };
+            container(content)
+                .center(tile.side as f32)
+                .style(move |_| style)
+                .into()
+        }
         Widget::Picture(picture, drawn) => canvas(PictureProgram {
             picture: picture.clone(),
             drawn: std::sync::Arc::clone(drawn),
@@ -413,63 +430,32 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
     }
 }
 
-/// The window's title bar: the title over the sidebar fill, `inset` from the start and centred
-/// in the bar's height, over iced's own separator.
-fn title_bar<'a>(title: text::Text<'a>, inset: u32, dark: bool) -> Element<'a, Msg> {
-    container(column![
-        container(title)
-            .padding(iced::Padding::ZERO.left(inset as f32))
-            .center_y(Length::Fill),
-        iced::widget::rule::horizontal(1),
-    ])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(role(Color::Sidebar, dark).into()),
-        ..container::Style::default()
-    })
-    .into()
-}
-
-/// A key hint drawn as the key cap the core names, at the end of its frame and in its middle.
-fn keycap<'a>(
-    content: &'a str,
-    cap: tessera_ui::toolkit::drawn::KeycapValues,
-    dark: bool,
-) -> Element<'a, Msg> {
-    let label = text(content)
-        .size(BODY * cap.text_percent as f32 / 100.0)
-        .color(role(cap.ink, dark))
-        .font(iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..FONT
-        });
-    let shape = cap.shape;
-    container(
-        container(label)
-            .padding([shape.padding_block as f32, shape.padding_inline as f32])
-            .style(move |_: &Theme| container::Style {
-                background: Some(role(cap.fill, dark).into()),
-                border: iced::Border {
-                    color: role(Color::Outline, dark),
-                    width: shape.border_width as f32,
-                    radius: (shape.radius as f32).into(),
-                },
-                ..container::Style::default()
-            }),
-    )
-    .align_right(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
-}
-
 /// The height the items need: the lowest bottom edge.
-pub(crate) fn content_height(items: &[Item]) -> u32 {
+pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u32 {
     items
-        .iter()
+        .into_iter()
         .map(|item| item.frame.1 + item.frame.3)
         .max()
         .unwrap_or(0)
+}
+
+pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
+
+fn footer_id(items: &[Item]) -> Option<&NodeId> {
+    items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id)
+}
+
+pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
+    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
+        return None;
+    }
+    items
+        .iter()
+        .find(|item| item.id == *focus)
+        .map(|item| item.frame.1)
 }
 
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
@@ -478,11 +464,37 @@ pub(crate) fn element<'a>(
     items: &'a [Item],
     dark: bool,
     drag: Option<&RowDrag>,
+    focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
-    let placed = items.iter().map(|item| {
+    // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
+    let footer = footer_id(items);
+    let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
+        .iter()
+        .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
+    let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
+    // The nodes around the footer are as tall as the window: they are no content to scroll.
+    let height = content_height(
+        scrolled
+            .iter()
+            .copied()
+            .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id))),
+    ) as f32;
+    let foot_height = (content_height(pinned.iter().copied()) - foot_top) as f32;
+    // The margin under the footer is the one at its side.
+    let margin = pinned.iter().map(|item| item.frame.0).min().unwrap_or(0) as f32;
+    let place = move |item: &'a Item, top: u32| {
         let (x, y, width, height) = item.frame;
-        let drawn = control(item, dark).map(Report::Control);
-        let drawn = if matches!(item.widget, Widget::CycleRow(_)) {
+        let y = y - top;
+        let drawn = match &item.widget {
+            Widget::Stepper { number, text } => parts::stepper(item, number, text),
+            _ => control(item, dark).map(Report::Control),
+        };
+        let drawn = if matches!(item.widget, Widget::Button(_)) {
+            mouse_area(drawn)
+                .on_enter(Report::Hover(item.id.clone(), true))
+                .on_exit(Report::Hover(item.id.clone(), false))
+                .into()
+        } else if matches!(item.widget, Widget::CycleRow(_)) {
             mouse_area(drawn)
                 .on_press(Report::Drag(Drag::Grab(item.id.clone())))
                 .on_enter(Report::Drag(Drag::Over(item.id.clone())))
@@ -492,11 +504,25 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        pin(container(drawn).width(width as f32).height(height as f32))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
-    });
+        let cell = container(drawn).width(width as f32).height(height as f32);
+        let mut layers = stack![cell];
+        if Some(&item.id) == focus {
+            let ring = container(iced::widget::space())
+                .width(width as f32)
+                .height(height as f32)
+                .style(move |_| container::Style {
+                    border: iced::Border {
+                        width: 2.,
+                        color: role(Color::Focus, dark),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            layers = layers.push(ring);
+        }
+        pin(layers).x(x as f32).y(y as f32).into()
+    };
+    let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
     let line = drag
         .and_then(|drag| drop_line(items, drag))
@@ -512,393 +538,32 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    iced::widget::scrollable(
-        stack(placed.chain(line))
-            .width(Length::Fill)
-            .height(content_height(items) as f32),
-    )
+    let mut form =
+        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if focus.is_some() {
+        form = form.id(WELCOME_SCROLL);
+    }
+    if pinned.is_empty() {
+        return form.into();
+    }
+    let foot_height = foot_height + margin;
+    // The footer has a layer and a ground of its own: the text of a field at the edge of the
+    // scroller is not clipped with it.
+    let foot = container(stack(pinned.into_iter().map(|item| place(item, foot_top))))
+        .width(Length::Fill)
+        .height(foot_height)
+        .style(|theme: &Theme| container::background(theme.palette().background));
+    stack![
+        column![
+            form.height(Length::Fill),
+            iced::widget::space().height(foot_height),
+        ],
+        column![iced::widget::space().height(Length::Fill), foot],
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
 #[cfg(test)]
-mod tests {
-    use std::rc::Rc;
-
-    use tessera_i18n::Localizer;
-    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
-    use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::factory::Position;
-    use tessera_ui::toolkit::id::Surface;
-    use tessera_ui::toolkit::layout::Rect;
-    use tessera_ui::toolkit::peers::Peer;
-
-    use super::*;
-    use crate::mirror::{IcedPeer, MirrorStore};
-
-    fn put(
-        store: &MirrorStore,
-        surface: Surface,
-        name: &'static str,
-        kind: NodeKind,
-        frame: Rect,
-    ) -> NodeId {
-        let id = NodeId::root(surface).child(name);
-        let node = TreeNode::new(id.clone(), kind);
-        let resolved = ResolvedNode::of(
-            &node,
-            None,
-            0,
-            Position::Frame(frame),
-            &Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
-        );
-        let mut peer = IcedPeer::new(&resolved, store);
-        peer.update(&resolved);
-        id
-    }
-
-    fn put_node(store: &MirrorStore, node: &TreeNode) {
-        let resolved = ResolvedNode::of(
-            node,
-            None,
-            0,
-            Position::Frame(FRAME),
-            &Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
-        );
-        let mut peer = IcedPeer::new(&resolved, store);
-        peer.update(&resolved);
-    }
-
-    /// A switch the core gives the check-box look draws as a check box, and a borderless
-    /// button draws with no frame of its own.
-    #[test]
-    fn a_check_box_and_a_borderless_button_draw_as_the_core_names_them() {
-        use tessera_ui::toolkit::component::Look;
-        let store = MirrorStore::new();
-        let root = NodeId::root(Surface::Preferences);
-        put_node(
-            &store,
-            &TreeNode::new(root.child("select"), NodeKind::Switch).with_look(Look::Checkbox),
-        );
-        put_node(
-            &store,
-            &TreeNode::new(root.child("rule"), NodeKind::Button).with_look(Look::Borderless),
-        );
-        let items = plan(&store, Surface::Preferences);
-        let item = |name: &'static str| {
-            items
-                .iter()
-                .find(|item| item.id == root.child(name))
-                .expect("an item")
-        };
-        assert_eq!(item("select").widget, Widget::Check(false));
-        assert!(item("rule").style.flat);
-    }
-
-    /// An icon button the core gives no text draws its symbol's glyph, and the icon of an
-    /// application with no picture of its own draws the initial of its name, not a blank square.
-    #[test]
-    fn a_symbol_without_text_draws_a_glyph() {
-        use tessera_ui::SectionId;
-        use tessera_ui::toolkit::app_glyph::AppGlyph;
-        use tessera_ui::toolkit::component::{Look, Symbol, TextRef};
-        let store = MirrorStore::new();
-        let root = NodeId::root(Surface::Preferences);
-        put_node(
-            &store,
-            &TreeNode::new(root.child("rule"), NodeKind::Button)
-                .with_symbol(Symbol::Section(SectionId::Rules))
-                .with_look(Look::Borderless),
-        );
-        put_node(
-            &store,
-            &TreeNode::new(root.child("edit"), NodeKind::Button).with_symbol(Symbol::Edit),
-        );
-        put_node(
-            &store,
-            &TreeNode::new(root.child("icon"), NodeKind::Diagram)
-                .with_text(TextRef::verbatim("firefox"))
-                .with_symbol(Symbol::Application(AppGlyph::Browser)),
-        );
-        let items = plan(&store, Surface::Preferences);
-        let widget = |name: &'static str| {
-            items
-                .iter()
-                .find(|item| item.id == root.child(name))
-                .expect("an item")
-                .widget
-                .clone()
-        };
-        assert_eq!(
-            widget("rule"),
-            Widget::Button(SectionId::Rules.glyph().to_owned())
-        );
-        assert_eq!(widget("edit"), Widget::Button("✎".to_owned()));
-        assert_eq!(widget("icon"), Widget::Label("F".to_owned()));
-    }
-
-    const FRAME: Rect = Rect {
-        x: 4,
-        y: 8,
-        width: 120,
-        height: 32,
-    };
-
-    /// Every kind the preferences tree uses draws as its own control; none is dropped.
-    #[test]
-    fn preferences_kinds_each_get_a_widget() {
-        let store = MirrorStore::new();
-        for (name, kind) in [
-            ("switch", NodeKind::Switch),
-            ("choice", NodeKind::Choice),
-            ("entry", NodeKind::Entry),
-            ("button", NodeKind::Button),
-            ("nav", NodeKind::NavItem),
-            ("group", NodeKind::Fold),
-            ("note", NodeKind::Note),
-            ("separator", NodeKind::Separator),
-        ] {
-            put(&store, Surface::Preferences, name, kind, FRAME);
-        }
-        let items = plan(&store, Surface::Preferences);
-        assert_eq!(items.len(), 8);
-        assert!(
-            items
-                .iter()
-                .all(|item| !matches!(item.widget, Widget::Placeholder(_)))
-        );
-        assert!(matches!(
-            items
-                .iter()
-                .find(|i| i.id == NodeId::root(Surface::Preferences).child("switch"))
-                .map(|i| &i.widget),
-            Some(Widget::Switch(false))
-        ));
-        // The line between navigation groups draws as a rule.
-        assert!(matches!(
-            items
-                .iter()
-                .find(|i| i.id.to_string().ends_with("separator"))
-                .map(|i| &i.widget),
-            Some(Widget::Rule)
-        ));
-    }
-
-    /// A cycle row draws as a row the reader drags. Its insertion line lies on the edge of the
-    /// row under the pointer where the dragged row lands, and nowhere while the pointer is over
-    /// the dragged row itself or over no row.
-    #[test]
-    fn a_cycle_row_drags_and_its_line_marks_where_it_lands() {
-        use tessera_ui::toolkit::component::Look;
-        let store = MirrorStore::new();
-        let root = NodeId::root(Surface::Preferences);
-        for (name, y) in [("a", 0), ("b", 50), ("c", 100)] {
-            let node = TreeNode::new(root.child(name), NodeKind::ListRow)
-                .with_look(Look::CycleRow)
-                .with_text(tessera_ui::toolkit::component::TextRef::verbatim(
-                    name.to_owned(),
-                ));
-            let resolved = ResolvedNode::of(
-                &node,
-                None,
-                0,
-                Position::Frame(Rect {
-                    x: 10,
-                    y,
-                    width: 200,
-                    height: 40,
-                }),
-                &Localizer::with_locale("en"),
-                Rc::new(DrawnValues::DEFAULT),
-            );
-            IcedPeer::new(&resolved, &store).update(&resolved);
-        }
-        let items = plan(&store, Surface::Preferences);
-        let row = items
-            .iter()
-            .find(|item| item.id == root.child("a"))
-            .expect("a row");
-        assert_eq!(row.widget, Widget::CycleRow("a".to_owned()));
-        let drag = |over: Option<&'static str>| RowDrag {
-            node: root.child("b"),
-            over: over.map(|name| root.child(name)),
-        };
-        assert_eq!(
-            drop_line(&items, &drag(Some("c"))),
-            Some((10, 138, 200, 2)),
-            "dragged down, the row lands under the row it is dropped on"
-        );
-        assert_eq!(
-            drop_line(&items, &drag(Some("a"))),
-            Some((10, 0, 200, 2)),
-            "dragged up, the row lands above the row it is dropped on"
-        );
-        assert_eq!(drop_line(&items, &drag(Some("b"))), None);
-        assert_eq!(drop_line(&items, &drag(None)), None);
-        let _ = element(&items, false, Some(&drag(Some("c"))));
-    }
-
-    /// A kind with no widget draws a visible placeholder naming it, not nothing.
-    #[test]
-    fn unknown_kind_draws_a_placeholder() {
-        let store = MirrorStore::new();
-        put(
-            &store,
-            Surface::Preferences,
-            "odd",
-            NodeKind::TrayMenu,
-            FRAME,
-        );
-        let items = plan(&store, Surface::Preferences);
-        assert!(
-            matches!(&items[0].widget, Widget::Placeholder(label) if label.contains("TrayMenu"))
-        );
-        let _ = element(&items, false, None);
-    }
-
-    /// A surface paints only its own nodes, at the frames solved for them.
-    #[test]
-    fn plan_filters_by_surface_and_keeps_frames() {
-        let store = MirrorStore::new();
-        put(&store, Surface::Preferences, "a", NodeKind::Button, FRAME);
-        put(&store, Surface::Secondary, "t", NodeKind::Note, FRAME);
-        let items = plan(&store, Surface::Secondary);
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].frame, (4, 8, 120, 32));
-    }
-
-    /// The surface draws iced's own light and dark theme: its roles are the system palette.
-    #[test]
-    fn the_roles_are_the_iced_theme_palette() {
-        for (dark, native) in [(false, Theme::Light), (true, Theme::Dark)] {
-            assert_eq!(theme(dark).palette(), native.palette());
-            let extended = native.extended_palette();
-            assert_eq!(
-                role(Color::WindowBackground, dark),
-                extended.background.base.color
-            );
-            assert_eq!(role(Color::Card, dark), extended.background.weakest.color);
-            assert_eq!(
-                role(Color::Separator, dark),
-                extended.background.strong.color
-            );
-            assert_eq!(role(Color::Accent, dark), extended.primary.base.color);
-        }
-    }
-
-    /// Body text is iced's default text size, the size the window reads at.
-    #[test]
-    fn body_text_is_the_iced_default_size() {
-        assert_eq!(BODY, iced::Settings::default().default_text_size.0);
-    }
-
-    /// A card is iced's bordered box; a sidebar is a flat fill with square corners.
-    #[test]
-    fn a_card_is_the_iced_bordered_box() {
-        for (dark, native) in [(false, Theme::Light), (true, Theme::Dark)] {
-            let card = surface_style(&native, Color::Card, dark);
-            let boxed = container::bordered_box(&native);
-            assert_eq!(card.background, boxed.background);
-            assert_eq!(card.border, boxed.border);
-            let side = surface_style(&native, Color::Sidebar, dark);
-            assert_eq!(side.border.radius, iced::border::Radius::default());
-        }
-    }
-
-    /// The open section's row keeps ink text on a light tint of the accent, at the list radius.
-    #[test]
-    fn the_open_section_is_tinted_not_filled() {
-        for (dark, native) in [(false, Theme::Light), (true, Theme::Dark)] {
-            let extended = native.extended_palette();
-            let open = tab_style(&native, button::Status::Active, true, dark);
-            assert_eq!(open.text_color, extended.background.base.text);
-            assert_eq!(open.background, Some(extended.primary.weak.color.into()));
-            assert_eq!(
-                open.border.radius,
-                container::bordered_box(&native).border.radius
-            );
-        }
-    }
-
-    /// The accent and every role follow the active theme in light and dark; the palette
-    /// primary is the theme accent, not a constant.
-    #[test]
-    fn theme_primary_is_the_theme_accent() {
-        for dark in [false, true] {
-            assert_eq!(theme(dark).palette().primary, role(Color::Accent, dark));
-        }
-        assert_ne!(
-            role(Color::WindowBackground, false),
-            role(Color::WindowBackground, true)
-        );
-    }
-
-    /// A diagram, a preview and an area board draw as the core plans them, never as the red
-    /// placeholder; a slider shows its value.
-    #[test]
-    fn drawn_pictures_are_not_placeholders() {
-        use tessera_ui::preferences::diagram::RowDiagram;
-        use tessera_ui::toolkit::component::PreviewFrame;
-        let store = MirrorStore::new();
-        let nodes = [
-            (
-                "diagram",
-                TreeNode::new(
-                    NodeId::root(Surface::Preferences).child("diagram"),
-                    NodeKind::Diagram,
-                )
-                .with_diagram(RowDiagram::SwapOnDrag.geometry()),
-            ),
-            (
-                "preview",
-                TreeNode::new(
-                    NodeId::root(Surface::Preferences).child("preview"),
-                    NodeKind::Preview,
-                )
-                .with_preview(PreviewFrame::monitor_topology(0.5)),
-            ),
-            (
-                "board",
-                TreeNode::new(
-                    NodeId::root(Surface::Preferences).child("board"),
-                    NodeKind::AreaBoard,
-                ),
-            ),
-        ];
-        for (_, node) in &nodes {
-            let resolved = ResolvedNode::of(
-                node,
-                None,
-                0,
-                Position::Frame(FRAME),
-                &Localizer::with_locale("en"),
-                Rc::new(DrawnValues::DEFAULT),
-            );
-            IcedPeer::new(&resolved, &store).update(&resolved);
-        }
-        let items = plan(&store, Surface::Preferences);
-        assert!(
-            items
-                .iter()
-                .all(|i| !matches!(i.widget, Widget::Placeholder(_)))
-        );
-        let by = |name: &str| {
-            items
-                .iter()
-                .find(|item| item.id.to_string().ends_with(name))
-                .map(|item| item.widget.clone())
-                .expect("the node is painted")
-        };
-        assert!(matches!(
-            by("diagram"),
-            Widget::Picture(Picture::Diagram(_), _)
-        ));
-        assert!(matches!(
-            by("preview"),
-            Widget::Picture(Picture::Preview(_), _)
-        ));
-        assert!(matches!(by("board"), Widget::Container));
-        let _ = element(&items, true, None);
-    }
-}
+mod tests;

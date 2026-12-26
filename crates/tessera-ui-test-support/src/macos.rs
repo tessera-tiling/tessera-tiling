@@ -53,6 +53,156 @@ pub mod thumbnail {
     }
 }
 
+/// A preview that leaves the screen, the keyboard and the pointer to the person at the Mac.
+pub mod quiet {
+    use std::mem::transmute;
+    use std::sync::OnceLock;
+
+    use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+    use objc2::{ClassType, sel};
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
+
+    static SET_POLICY: OnceLock<Imp> = OnceLock::new();
+    static ORDER_FRONT: OnceLock<Imp> = OnceLock::new();
+    static ORDER_FRONT_FOR: OnceLock<Imp> = OnceLock::new();
+    static ORDER_BESIDE: OnceLock<Imp> = OnceLock::new();
+    static ADD_CHILD: OnceLock<Imp> = OnceLock::new();
+    static BEGIN_SHEET: OnceLock<Imp> = OnceLock::new();
+    static SET_ALPHA: OnceLock<Imp> = OnceLock::new();
+
+    /// From here on no window of this process is seen, takes a click or takes the keyboard, and
+    /// the process never comes to the front. The windows stay ordered in, so AppKit lays them out
+    /// and their views can be read. Call it on the main thread before the first window opens.
+    pub fn begin() {
+        // SAFETY: each function below has the signature of the method it stands in for, and the
+        // caller runs this before AppKit calls any of them.
+        unsafe {
+            let back: Imp = transmute(stay_back as extern "C-unwind" fn(_, _));
+            let back_from_others: Imp =
+                transmute(stay_back_from_others as extern "C-unwind" fn(_, _, _));
+            let accessory: Imp = transmute(stay_accessory as extern "C-unwind" fn(_, _, _) -> _);
+            let clear: Imp = transmute(stay_clear as extern "C-unwind" fn(_, _, _));
+            let front: Imp = transmute(order_unseen as extern "C-unwind" fn(_, _));
+            let front_for: Imp = transmute(order_unseen_for as extern "C-unwind" fn(_, _, _));
+            let shown: Imp = transmute(show_unseen as extern "C-unwind" fn(_, _, _));
+            let beside: Imp = transmute(order_unseen_beside as extern "C-unwind" fn(_, _, _, _));
+            let child: Imp = transmute(add_unseen_child as extern "C-unwind" fn(_, _, _, _));
+            let sheet: Imp = transmute(begin_unseen_sheet as extern "C-unwind" fn(_, _, _, _));
+
+            let app = NSApplication::class();
+            replace(app, sel!(activate), back);
+            replace(app, sel!(activateIgnoringOtherApps:), back_from_others);
+            let _ = SET_POLICY.set(replace(app, sel!(setActivationPolicy:), accessory));
+
+            let window = NSWindow::class();
+            let _ = SET_ALPHA.set(replace(window, sel!(setAlphaValue:), clear));
+            let _ = ORDER_FRONT.set(replace(window, sel!(orderFrontRegardless), front));
+            let _ = ORDER_FRONT_FOR.set(replace(window, sel!(orderFront:), shown));
+            let _ = ORDER_BESIDE.set(replace(window, sel!(orderWindow:relativeTo:), beside));
+            let _ = ADD_CHILD.set(replace(window, sel!(addChildWindow:ordered:), child));
+            replace(window, sel!(makeKeyAndOrderFront:), front_for);
+            replace(window, sel!(makeKeyWindow), back);
+            let _ = BEGIN_SHEET.set(replace(window, sel!(beginSheet:completionHandler:), sheet));
+        }
+    }
+
+    /// # Safety
+    /// `with` must have the signature of `method`.
+    unsafe fn replace(class: &AnyClass, method: Sel, with: Imp) -> Imp {
+        let method = class.instance_method(method).expect("an AppKit method");
+        // SAFETY: the caller answers for the signature.
+        unsafe { method.set_implementation(with) }
+    }
+
+    extern "C-unwind" fn stay_back(_: &AnyObject, _: Sel) {}
+
+    extern "C-unwind" fn stay_back_from_others(_: &AnyObject, _: Sel, _: Bool) {}
+
+    extern "C-unwind" fn stay_accessory(app: &AnyObject, method: Sel, _: isize) -> Bool {
+        let set = SET_POLICY.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let set: extern "C-unwind" fn(&AnyObject, Sel, isize) -> Bool = unsafe { transmute(*set) };
+        set(app, method, NSApplicationActivationPolicy::Accessory.0)
+    }
+
+    /// A window that fades in, such as the notice, stays unseen too.
+    extern "C-unwind" fn stay_clear(window: &NSWindow, method: Sel, _: f64) {
+        let set = SET_ALPHA.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let set: extern "C-unwind" fn(&NSWindow, Sel, f64) = unsafe { transmute(*set) };
+        set(window, method, 0.0);
+    }
+
+    fn hide(window: &NSWindow) {
+        window.setAlphaValue(0.0);
+        window.setIgnoresMouseEvents(true);
+    }
+
+    extern "C-unwind" fn order_unseen(window: &NSWindow, _: Sel) {
+        hide(window);
+        let order = ORDER_FRONT.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let order: extern "C-unwind" fn(&NSWindow, Sel) = unsafe { transmute(*order) };
+        order(window, sel!(orderFrontRegardless));
+    }
+
+    extern "C-unwind" fn order_unseen_for(window: &NSWindow, method: Sel, _: *mut AnyObject) {
+        order_unseen(window, method);
+    }
+
+    extern "C-unwind" fn show_unseen(window: &NSWindow, method: Sel, sender: *mut AnyObject) {
+        hide(window);
+        let show = ORDER_FRONT_FOR.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let show: extern "C-unwind" fn(&NSWindow, Sel, *mut AnyObject) =
+            unsafe { transmute(*show) };
+        show(window, method, sender);
+    }
+
+    extern "C-unwind" fn order_unseen_beside(
+        window: &NSWindow,
+        method: Sel,
+        place: isize,
+        other: isize,
+    ) {
+        hide(window);
+        let order = ORDER_BESIDE.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let order: extern "C-unwind" fn(&NSWindow, Sel, isize, isize) =
+            unsafe { transmute(*order) };
+        order(window, method, place, other);
+    }
+
+    /// A child window comes to the screen with its parent and has an opacity of its own.
+    extern "C-unwind" fn add_unseen_child(
+        window: &NSWindow,
+        method: Sel,
+        child: &NSWindow,
+        place: isize,
+    ) {
+        hide(child);
+        let add = ADD_CHILD.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let add: extern "C-unwind" fn(&NSWindow, Sel, &NSWindow, isize) =
+            unsafe { transmute(*add) };
+        add(window, method, child, place);
+    }
+
+    extern "C-unwind" fn begin_unseen_sheet(
+        window: &NSWindow,
+        method: Sel,
+        sheet: &NSWindow,
+        done: *mut AnyObject,
+    ) {
+        hide(sheet);
+        let begin = BEGIN_SHEET.get().expect("the replaced method");
+        // SAFETY: the method AppKit had here, with its own signature.
+        let begin: extern "C-unwind" fn(&NSWindow, Sel, &NSWindow, *mut AnyObject) =
+            unsafe { transmute(*begin) };
+        begin(window, method, sheet, done);
+    }
+}
+
 /// What a harness reads of a live `NSStatusItem`: its menu, its button and the mark on it.
 pub mod status_item {
     use objc2::MainThreadMarker;

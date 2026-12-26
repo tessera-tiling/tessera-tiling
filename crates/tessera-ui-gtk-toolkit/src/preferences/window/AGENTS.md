@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/preferences/window
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Parts of the Preferences window assembled by `../window.rs`: the realization of one page, the question host, keyboard focus and the page header. The window is the `WindowHost` of the core `WindowController`; these files decide nothing.
@@ -18,6 +18,11 @@ Parts of the Preferences window assembled by `../window.rs`: the realization of 
 | `header.rs` | `PageHeader`: the title of the page on screen and the width report. |
 | `tests.rs` | Unit tests of the window host (pages in a window, live session). |
 
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `page/` | Parts of `PageView` (see `page/AGENTS.md`) |
+
 ## For AI Agents
 
 ### Working In This Directory
@@ -26,7 +31,7 @@ Parts of the Preferences window assembled by `../window.rs`: the realization of 
 - A drop-down reports from inside its own selection: `Edit::Choice` is posted from an idle, never inline.
 
 ### Testing Requirements
-- `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --lib --test window_contract --test preferences_window --test preferences_navigation --test a11y --run-ignored only --test-threads 1`.
+- `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --lib --test preferences_window --test preferences_navigation --test a11y --run-ignored only --test-threads 1`. The window contract runs in the `window_contract` targets of `tessera-ui-gtk` and `tessera-ui-adwaita`.
 
 ## Dependencies
 

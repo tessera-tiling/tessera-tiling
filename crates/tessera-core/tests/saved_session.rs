@@ -44,7 +44,7 @@ mod capture {
         let mut transient = window(4, "XTerm", 0);
         transient.observed.parent = ParentRelation::Parent(WindowId::new(1));
         let mut floating = window(6, "Gimp", 1);
-        floating.model.floating_by_user = Some(true);
+        floating.model.set_user_float(true);
         floating.observed.frame = Rect::new(1100, 80, 500, 400);
         floating.observed.membership = WindowMembership::One(WorkspaceId::new(1));
         let mut sticky = window(7, "Clock", 1);
@@ -103,7 +103,7 @@ mod capture {
 
     #[test]
     fn capture_keeps_tiled_windows_in_output_and_layout_order_then_untiled_ones_with_their_state() {
-        let saved = SavedSession::capture(&desktop(), name("work"), 1_700_000_000, true);
+        let saved = SavedSession::capture(&desktop(), name("work"), 1_700_000_000, true, None);
         let unknown_frame = SlotPlacement::Floating { frame: None };
         let mut sticky = entry("Clock", "output-1", None, unknown_frame);
         sticky.state.sticky = true;
@@ -112,7 +112,7 @@ mod capture {
         assert_eq!(
             saved,
             SavedSession {
-                version: 1,
+                version: 2,
                 name: name("work"),
                 saved_at_unix: 1_700_000_000,
                 entries: vec![
@@ -155,7 +155,7 @@ mod capture {
         let window = session.windows.get_mut(&WindowId::new(8)).unwrap();
         window.observed.maximized = Observed::Unknown(Unobserved::Unread);
         window.observed.fullscreen = Observed::Unknown(Unobserved::Unsupported);
-        let saved = SavedSession::capture(&session, name("work"), 0, false);
+        let saved = SavedSession::capture(&session, name("work"), 0, false, None);
         let thunar = saved
             .entries
             .iter()
@@ -173,8 +173,21 @@ mod capture {
     }
 
     #[test]
+    fn working_set_capture_uses_only_the_choice() {
+        let saved = SavedSession::capture(
+            &desktop(),
+            name("desk"),
+            0,
+            false,
+            Some(&[WindowId::new(2), WindowId::new(3)]),
+        );
+        assert_eq!(saved.entries.len(), 1);
+        assert_eq!(saved.entries[0].app.value, "firefox");
+    }
+
+    #[test]
     fn capture_without_workspace_moves_stores_no_workspace() {
-        let saved = SavedSession::capture(&desktop(), name("work"), 0, false);
+        let saved = SavedSession::capture(&desktop(), name("work"), 0, false, None);
         assert_eq!(saved.entries.len(), 5);
         assert!(saved.entries.iter().all(|entry| entry.workspace.is_none()));
     }
@@ -183,7 +196,7 @@ mod capture {
     fn capture_records_the_field_the_backend_fills() {
         let mut session = desktop();
         session.class_field = IdentityField::BundleId;
-        let saved = SavedSession::capture(&session, name("work"), 0, false);
+        let saved = SavedSession::capture(&session, name("work"), 0, false, None);
         assert!(
             saved
                 .entries
@@ -194,12 +207,12 @@ mod capture {
 
     #[test]
     fn the_saved_file_carries_no_title_pid_or_command_and_reads_back() {
-        let saved = SavedSession::capture(&desktop(), name("work"), 7, true);
+        let saved = SavedSession::capture(&desktop(), name("work"), 7, true, None);
         let json = serde_json::to_string(&saved).unwrap();
         for forbidden in ["title", "pid", "command", "exec", "path"] {
             assert!(!json.contains(forbidden), "{forbidden} in {json}");
         }
-        assert!(json.contains("\"version\":1"));
+        assert!(json.contains("\"version\":2"));
         assert_eq!(serde_json::from_str::<SavedSession>(&json).unwrap(), saved);
     }
 
@@ -410,6 +423,31 @@ mod planner {
     }
 
     #[test]
+    fn a_single_changed_platform_flag_needs_a_state_step() {
+        let mut session = desktop();
+        session
+            .window_mut(WindowId::new(1))
+            .unwrap()
+            .observed
+            .maximized = Observed::Known(false);
+        let mut saved = entry("output-0", None, SlotPlacement::Tiled { order: 0 });
+        saved.state.maximized = Some(true);
+        assert_eq!(
+            plan(&session, 1, &saved, true).steps,
+            [PlacementStep::SetState(saved.state)]
+        );
+    }
+
+    #[test]
+    fn reordering_on_the_same_output_still_needs_a_slot_step() {
+        let saved = entry("output-0", None, SlotPlacement::Tiled { order: 1 });
+        assert_eq!(
+            plan(&desktop(), 1, &saved, true).steps,
+            [PlacementStep::SlotOrder(1)]
+        );
+    }
+
+    #[test]
     fn a_window_already_where_it_was_saved_needs_no_step() {
         let session = desktop();
         let saved = entry("output-0", Some(0), SlotPlacement::Tiled { order: 1 });
@@ -469,12 +507,35 @@ mod planner {
         );
         let mut floating = desktop();
         let window = floating.windows.get_mut(&WindowId::new(1)).unwrap();
-        window.model.floating_by_user = Some(true);
+        window.model.set_user_float(true);
         window.observed.output = OutputId::new(1);
         window.observed.frame = Rect::new(1200, 200, 1000, 400);
         assert_eq!(
             plan(&floating, 1, &saved, true).outcome,
             RestoreOutcome::AlreadyPlaced
+        );
+    }
+
+    #[test]
+    fn a_floating_window_that_did_not_move_is_already_placed() {
+        let mut session = desktop();
+        session.set_work_area(OutputId::new(1), Rect::new(1000, 0, 1920, 1040).unwrap());
+        let window = session.windows.get_mut(&WindowId::new(1)).unwrap();
+        window.model.set_user_float(true);
+        window.observed.output = OutputId::new(1);
+        window.observed.frame = Rect::new(1201, 101, 643, 421);
+        let area = session.output_work_area(OutputId::new(1)).unwrap();
+        let frame = Some(RelativeRect::of(
+            Rect::new(1201, 101, 643, 421).unwrap(),
+            area,
+        ));
+        let saved = entry("output-1", None, SlotPlacement::Floating { frame });
+        assert_eq!(
+            plan(&session, 1, &saved, true),
+            EntryPlan {
+                steps: vec![],
+                outcome: RestoreOutcome::AlreadyPlaced,
+            }
         );
     }
 
@@ -496,7 +557,7 @@ mod planner {
             .get_mut(&WindowId::new(2))
             .unwrap()
             .model
-            .floating_by_user = Some(true);
+            .set_user_float(true);
         let saved = entry("output-0", None, SlotPlacement::Tiled { order: 1 });
         assert_eq!(
             plan(&session, 2, &saved, true).steps,
@@ -554,7 +615,7 @@ mod planner {
         let mut saved = entry("output-0", None, SlotPlacement::Floating { frame: None });
         saved.state.maximized = Some(true);
         let window = session.windows.get_mut(&WindowId::new(1)).unwrap();
-        window.model.floating_by_user = Some(true);
+        window.model.set_user_float(true);
         window.observed.maximized = Observed::Unknown(Unobserved::Unread);
         assert_eq!(
             plan(&session, 1, &saved, true).outcome,
@@ -579,7 +640,7 @@ mod planner {
             sticky: true,
         };
         let window = session.windows.get_mut(&WindowId::new(1)).unwrap();
-        window.model.floating_by_user = Some(true);
+        window.model.set_user_float(true);
         assert_eq!(
             plan(&session, 1, &saved, true).steps,
             [PlacementStep::SetState(saved.state)]
@@ -636,9 +697,96 @@ mod run {
     }
 
     #[test]
+    fn legacy_desktop_detection_considers_every_window_of_only_that_app() {
+        use tessera_core::saved_session::{SavedSession, SessionName};
+        let mut panel = entry("Panel");
+        panel.state.sticky = true;
+        panel.slot = SlotPlacement::Floating { frame: None };
+        let app = panel.app.clone();
+        let mut saved = SavedSession {
+            version: 1,
+            name: SessionName::new("desk").unwrap(),
+            saved_at_unix: 0,
+            entries: vec![panel.clone(), entry("Editor")],
+        };
+        assert!(saved.may_be_desktop_part(&app));
+        saved.version = 2;
+        assert!(!saved.may_be_desktop_part(&app));
+        saved.version = 1;
+        panel.state.sticky = false;
+        saved.entries.push(panel);
+        assert!(!saved.may_be_desktop_part(&app));
+        saved.entries[1].state.sticky = true;
+        assert!(!saved.may_be_desktop_part(&saved.entries[1].app));
+    }
+
+    #[test]
+    fn expiration_preserves_the_completed_entry_and_its_result() {
+        let saved = entry("XTerm");
+        let mut run = RestoreRun::new(vec![saved.clone()]);
+        assert_eq!(run.entries(), &[saved]);
+        run.claim(&[open(1, "XTerm")]);
+        run.confirm(0, RestoreOutcome::Placed);
+        run.expire(RESTORE_TIMEOUT);
+        assert_eq!(run.report().unwrap().outcomes, [RestoreOutcome::Placed]);
+    }
+
+    #[test]
+    fn unsupported_launcher_cannot_report_a_successful_launch() {
+        use tessera_core::saved_session::{
+            LaunchError, LaunchHandle, Launcher, UnsupportedLauncher,
+        };
+        assert_eq!(
+            UnsupportedLauncher.launch(&LaunchHandle::Command(vec!["editor".into()])),
+            Err(LaunchError::Unsupported)
+        );
+    }
+
+    #[test]
+    fn working_set_cancel_keeps_results_and_counts_only_placements() {
+        let mut run = RestoreRun::new(vec![entry("A"), entry("B"), entry("C")]);
+        run.claim(&[open(1, "A"), open(2, "B")]);
+        assert_eq!(run.progress(), (0, 3, Some((0, true))));
+        run.confirm(0, RestoreOutcome::AlreadyPlaced);
+        run.confirm(1, RestoreOutcome::OutputMissing { fallback: None });
+        assert_eq!(run.progress(), (1, 3, Some((2, false))));
+        run.cancel(RestoreOutcome::Canceled);
+        assert_eq!(
+            run.report().unwrap().outcomes,
+            [
+                RestoreOutcome::AlreadyPlaced,
+                RestoreOutcome::OutputMissing { fallback: None },
+                RestoreOutcome::Canceled
+            ]
+        );
+        assert!(run.claim(&[open(3, "C")]).is_empty());
+        assert!(run.placing().is_empty());
+    }
+
+    #[test]
     fn the_timeouts_are_twenty_seconds_per_application_and_a_minute_in_all() {
         assert_eq!(APP_WINDOW_TIMEOUT, secs(20));
         assert_eq!(RESTORE_TIMEOUT, secs(60));
+    }
+
+    #[test]
+    fn the_same_executable_does_not_override_a_saved_class() {
+        let mut run = RestoreRun::new(vec![entry("Start")]);
+        let mut start = open(1, "Start");
+        start.identity = start.identity.with_process_name("soffice");
+        let mut writer = open(1, "Writer");
+        writer.identity = writer.identity.with_process_name("soffice");
+        assert_eq!(run.claim(&[start]), [(0, WindowId::new(1))]);
+        run.claim(&[writer]);
+        assert!(run.placing().is_empty());
+    }
+
+    #[test]
+    fn a_reused_number_cannot_finish_another_applications_placement() {
+        let mut run = RestoreRun::new(vec![entry("XTerm")]);
+        assert_eq!(run.claim(&[open(1, "XTerm")]), [(0, WindowId::new(1))]);
+        run.claim(&[open(1, "Editor")]);
+        assert!(run.placing().is_empty());
     }
 
     #[test]
@@ -747,5 +895,117 @@ mod run {
             [RestoreOutcome::Placed, cancelled]
         );
         assert_eq!(run.next_deadline(), None);
+    }
+}
+
+mod relative_frame {
+    use tessera_core::geometry::Rect;
+    use tessera_core::saved_session::RelativeRect;
+
+    /// The work areas of common monitors at common scales, each at the origin and beside or above
+    /// another monitor, with a bar of the desktop at the top.
+    fn work_areas() -> Vec<Rect> {
+        let mut areas = Vec::new();
+        for (width, height) in [
+            (1280, 720),
+            (1366, 768),
+            (1920, 1080),
+            (2560, 1440),
+            (3440, 1440),
+            (3840, 2160),
+            (1080, 1920),
+            (7680, 4320),
+        ] {
+            for scale in [100, 125, 150, 175, 200] {
+                let (width, height) = (width * 100 / scale, height * 100 / scale);
+                for (x, y) in [(0, 0), (0, 27), (1920, 0), (-1707, -961)] {
+                    areas.push(Rect::new(x, y, width, height - 27).unwrap());
+                }
+            }
+        }
+        areas
+    }
+
+    /// Frames at odd places and of odd sizes, also partly outside of `area`.
+    fn frames(area: Rect) -> impl Iterator<Item = Rect> {
+        let (across, down) = (area.width() as i32, area.height() as i32);
+        let places = (-201..across)
+            .step_by(97)
+            .zip((-101..down).step_by(37).cycle());
+        places.enumerate().map(move |(n, (x, y))| {
+            let n = n as u32;
+            Rect::new(area.x() + x, area.y() + y, 1 + n * 61, 1 + n * 43).unwrap()
+        })
+    }
+
+    #[test]
+    fn offsets_follow_the_work_area_and_saturate_on_the_correct_side() {
+        let area = Rect::new(-1000, 100, 1000, 800).unwrap();
+        let frame = Rect::new(-900, 200, 400, 300).unwrap();
+        assert_eq!(RelativeRect::of(frame, area).within(area), Some(frame));
+        let far = Rect::new(-500_000, 500_000, 1, 1).unwrap();
+        let tiny = Rect::new(0, 0, 1, 1).unwrap();
+        let relative = RelativeRect::of(far, tiny);
+        assert_eq!((relative.x, relative.y), (i32::MIN, i32::MAX));
+    }
+
+    #[test]
+    fn a_frame_stays_on_its_pixel_through_fifty_saves_and_restores() {
+        for area in work_areas() {
+            for frame in frames(area) {
+                let mut now = frame;
+                for round in 1..=50 {
+                    let back = RelativeRect::of(now, area).within(area);
+                    assert_eq!(back, Some(frame), "round {round} in {area:?}");
+                    now = back.unwrap();
+                }
+            }
+        }
+    }
+
+    /// The files of before hold parts that were rounded towards zero, and were read the same way.
+    #[test]
+    fn a_file_of_before_opens_at_its_place_or_one_pixel_nearer_to_the_true_one() {
+        let saved = |offset: i32, length: u32| i64::from(offset) * 10_000 / i64::from(length);
+        let read = |part: i64, length: u32| (part * i64::from(length) / 10_000) as i32;
+        for area in work_areas() {
+            for frame in frames(area) {
+                let true_place = [
+                    (frame.x() - area.x(), area.width()),
+                    (frame.y() - area.y(), area.height()),
+                    (frame.width() as i32, area.width()),
+                    (frame.height() as i32, area.height()),
+                ];
+                let [x, y, width, height] =
+                    true_place.map(|(offset, length)| saved(offset, length));
+                let opened = RelativeRect {
+                    x: x as i32,
+                    y: y as i32,
+                    width: width as u32,
+                    height: height as u32,
+                }
+                .within(area)
+                .unwrap();
+                let opened = [
+                    opened.x() - area.x(),
+                    opened.y() - area.y(),
+                    opened.width() as i32,
+                    opened.height() as i32,
+                ];
+                for ((part, (truth, length)), now) in [x, y, width, height]
+                    .into_iter()
+                    .zip(true_place)
+                    .zip(opened)
+                {
+                    let before = read(part, length);
+                    assert!(
+                        now == before
+                            || (now - before).abs() == 1
+                                && (now - truth).abs() < (before - truth).abs(),
+                        "true {truth}, before {before}, now {now} of {length}"
+                    );
+                }
+            }
+        }
     }
 }

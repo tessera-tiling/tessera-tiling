@@ -23,6 +23,8 @@ mod script;
 /// parentheses, the rest keep the ASCII pair). `ui-caption-with-unit` is the same pair around a unit
 /// (Japanese, Korean and Chinese full-width without a space).
 const SHARED_TEXT_KEYS: &[&str] = &[
+    // Only puts the product name before an already localized announcement.
+    "hud-spoken",
     // Only join two already localized parts with a middle dot.
     "ui-tray-state-line",
     // Joins an entry's already localized label and reason with a full stop (full-width in CJK).
@@ -65,6 +67,8 @@ const SHARED_TEXT_KEYS: &[&str] = &[
     "ui-rules-verdict-chain",
     "ui-section-destination-group",
     "ui-caption-with-unit",
+    // A number and the percent sign.
+    "ui-layouts-main-pane-size-value",
     "ui-form-label",
     "ui-ui-style-adwaita",
     "ui-ui-style-qt",
@@ -108,6 +112,8 @@ const SHARED_TEXT_KEYS: &[&str] = &[
     "language-direction",
 ];
 
+#[path = "../support/address_form.rs"]
+mod address_form;
 #[path = "../support/borrowed_text.rs"]
 mod borrowed_text;
 
@@ -217,5 +223,47 @@ fn inline_text(inline: &ast::InlineExpression<&str>, text: &mut String) {
         }
         ast::InlineExpression::StringLiteral { value } => text.push_str(value),
         ast::InlineExpression::NumberLiteral { value } => text.push_str(value),
+    }
+}
+
+#[test]
+fn every_catalog_addresses_the_person_in_one_form() {
+    let wrong: Vec<_> = shipped_locales()
+        .into_iter()
+        .flat_map(|locale| {
+            text_by_id(tessera_i18n::manifest::catalog_source(locale).expect("locale catalog"))
+                .into_iter()
+                .filter_map(move |(id, text)| {
+                    address_form::wrong_form(locale, &text).map(|word| (locale, id, word))
+                })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn the_other_form_of_address_is_found() {
+    for (locale, wrong, right) in [
+        (
+            "de",
+            "Aktiviere den Schlüssel.",
+            "Aktivieren Sie den Schlüssel.",
+        ),
+        (
+            "de",
+            "Tessera ordnet deine Fenster.",
+            "Tessera ordnet Ihre Fenster.",
+        ),
+        ("es", "Ejecute el comando.", "Ejecuta el comando."),
+        ("es", "Su licencia", "La ventana vuelve a su monitor."),
+        (
+            "fr",
+            "Tessera gère tes fenêtres.",
+            "Tessera gère toutes les fenêtres.",
+        ),
+        ("zh-CN", "保存你的设置。", "保存您的设置。"),
+    ] {
+        assert!(address_form::wrong_form(locale, wrong).is_some(), "{wrong}");
+        assert_eq!(address_form::wrong_form(locale, right), None, "{right}");
     }
 }

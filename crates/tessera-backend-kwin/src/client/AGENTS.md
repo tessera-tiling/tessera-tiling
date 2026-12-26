@@ -1,7 +1,7 @@
 # crates/tessera-backend-kwin/src/client
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-12
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The daemon-side facade over the D-Bus service: `KWinIpcClient`, snapshot assembly, operation submission and interactive pick state.
@@ -10,11 +10,12 @@ The daemon-side facade over the D-Bus service: `KWinIpcClient`, snapshot assembl
 | File | Description |
 |---|---|
 | `../client.rs` | `KWinIpcClient` |
-| `snapshot.rs` | Page decoding and assembly (256 windows per page), sequence-gap gating, output geometry records |
+| `snapshot.rs` | Page decoding and assembly (256 windows per page), output geometry records; the sequence-gap gate is driven from `../client.rs` and `../service.rs` |
 | `submit.rs` | Operation submission and outcome decoding |
-| `settle.rs` | Daemon-owned settlement: the watch armed before a command, the signals the script pushes after its answer, judged by `tessera_backend::confirm` under the daemon's deadline |
-| `pick.rs` | Click-pick state; keeps adapter-owned poll/snapshot-walk budgets |
+| `settle.rs` | Daemon-owned settlement: the watch armed before a command, the signals the script pushes after its answer, judged by `tessera_backend::confirm` under the daemon's deadline; its tests are in `settle/tests.rs` |
+| `pick.rs` | Click-pick state; its durations come from `tessera_backend::timing` |
 | `bridge.rs` | `KwinBridgeClient`: the bridge compositor client and window operations over `KWinIpcClient` |
+| `wake.rs` | Tells the running KWin script that a new Tessera has started, and drops the late duplicate key press |
 
 ## For AI Agents
 

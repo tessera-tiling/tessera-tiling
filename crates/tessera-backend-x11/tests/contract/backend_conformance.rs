@@ -21,20 +21,20 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::{BackendTimings, PICK_TIMEOUT};
 use tessera_backend::{
-    BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, OutputId,
-    SupportProfile, WindowId, WindowSizeLimits,
+    BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, OutputHandle,
+    OutputId, OutputInfo, SupportProfile, WindowId, WindowSizeLimits,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
     Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, run,
 };
+use tessera_backend_test_support::contract::monitors::NativeMonitor;
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
 use tessera_backend_x11::XFWM4_SLUG;
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, Rect, Rotation};
 use tessera_core::rules::{ManageabilityFacts, TitleKnowledge};
 use x11rb::connection::Connection;
@@ -336,34 +336,29 @@ const STATE_HINT: u32 = 2;
 
 /// One mapped window per role, each with the initial state its client asks xfwm4 for before the
 /// map: `_NET_WM_STATE`, `_NET_WM_DESKTOP`, an iconic `WM_HINTS` for the minimized one and a
-/// `WM_TRANSIENT_FOR` the ordinary one for the modal one. The maximized window starts on
-/// `second_output` when the display has one.
+/// `WM_TRANSIENT_FOR` the ordinary one for the modal one. The maximized window starts at the
+/// second of `origins`, every other one at the first.
 fn open_roles(
     connection: &RustConnection,
     root: Window,
-    second_output: Option<(i16, i16)>,
+    origins: [(i16, i16); 2],
 ) -> Vec<(Role, Window)> {
     let mut windows: Vec<(Role, Window)> = Vec::new();
     for role in Role::ALL.iter().copied() {
-        let (x, y) = match (role, second_output) {
-            (Role::Maximized, Some(origin)) => origin,
-            _ => (0, 0),
-        };
+        let (x, y) = origins[usize::from(role == Role::Maximized)];
         let window = create_window_at(connection, root, x, y);
         name(connection, window, &format!("{role:?}"));
         // Without a position hint xfwm4 places a new window on the output under the pointer.
-        if role == Role::Maximized && second_output.is_some() {
-            WmSizeHints {
-                position: Some((
-                    WmSizeHintsSpecification::UserSpecified,
-                    i32::from(x),
-                    i32::from(y),
-                )),
-                ..WmSizeHints::default()
-            }
-            .set_normal_hints(connection, window)
-            .expect("WM_NORMAL_HINTS");
+        WmSizeHints {
+            position: Some((
+                WmSizeHintsSpecification::UserSpecified,
+                i32::from(x),
+                i32::from(y),
+            )),
+            ..WmSizeHints::default()
         }
+        .set_normal_hints(connection, window)
+        .expect("WM_NORMAL_HINTS");
         let states: Vec<u32> = role_states(role)
             .iter()
             .map(|state| atom(connection, state))
@@ -606,12 +601,6 @@ impl ConformanceHarness for XfceHarness {
         BackendTimings::DEFAULT
     }
 
-    // The adapter holds one X connection in process: no link of its own to back off, so the
-    // shared default policy.
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::default()
-    }
-
     // The window's own X properties: shown by its client, named, transient for another window.
     // xfwm4 unmaps a client on another desktop or iconified, so the map state says nothing about
     // whether the client shows the window: its ICCCM `WM_STATE` does (Normal or Iconic, never
@@ -642,6 +631,11 @@ impl ConformanceHarness for XfceHarness {
             transient: !property(AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW).is_empty(),
             ..ManageabilityFacts::default()
         }
+    }
+
+    // The private display takes no monitor with an EDID; the scripted server does.
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        crate::fake_conformance::scripted_monitors(connected)
     }
 
     // Two sessions of the same display list its outputs; RandR states their rotation.
@@ -805,10 +799,12 @@ impl ConformanceHarness for XfceHarness {
             .reply()
             .expect("monitors reply")
             .monitors;
+        let first_monitor = &monitors[0];
+        let second_monitor = monitors.get(1).unwrap_or(first_monitor);
         let windows = open_roles(
             connection,
             root,
-            monitors.get(1).map(|monitor| (monitor.x, monitor.y)),
+            [first_monitor, second_monitor].map(|monitor| (monitor.x, monitor.y)),
         );
         // A window xfwm4 leaves in another state is the kit's to report, not the fixture's.
         common::wait_for(common::DEADLINE, || {
@@ -913,7 +909,7 @@ impl ConformanceHarness for XfceHarness {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_backend_passes_the_backend_contract() {
-    if !common::require_profile("backend_conformance", &["x11", "all"]) {
+    if !common::require_profile("backend_conformance", &["x11", "x11-dummy"]) {
         return;
     }
     let Some(_live) = common::live_or_unrun() else {

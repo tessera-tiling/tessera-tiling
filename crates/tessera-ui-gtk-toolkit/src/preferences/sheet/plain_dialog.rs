@@ -50,10 +50,10 @@ impl PlainDialog {
     ) -> Option<Rc<Self>> {
         let declared = behavior(node)?;
         body.set_widget_name(name);
+        // The editor attaches its own titled card after the owner dialog is created.
+        let owns_card = owner_hosted && node.kind == NodeKind::Sheet;
         if node.kind == NodeKind::Sheet {
-            if owner_hosted {
-                hide_sheet_title(body);
-            } else {
+            if !owner_hosted {
                 hide_sheet_chrome(body);
             }
             body.set_size_request(-1, -1);
@@ -66,7 +66,7 @@ impl PlainDialog {
             .build();
         let foot = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        let owner_title = owner_hosted.then(|| gtk4::Label::new(Some(title)));
+        let owner_title = (owner_hosted && !owns_card).then(|| gtk4::Label::new(Some(title)));
         if let Some(title) = &owner_title {
             title.set_xalign(0.0);
             title.add_css_class("title-2");
@@ -77,7 +77,6 @@ impl PlainDialog {
         column.append(&foot);
         let (window, owner_layer) = if owner_hosted {
             let dimmer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            dimmer.set_opacity(0.35);
             dimmer.set_can_target(true);
             dimmer.add_css_class("tessera-owner-dialog-backdrop");
             let layer = gtk4::Overlay::new();
@@ -85,7 +84,9 @@ impl PlainDialog {
             layer.set_child(Some(&dimmer));
             layer.add_overlay(&column);
             // The theme's window surface and ink: without it the page shows through the form.
-            column.add_css_class("background");
+            if !owns_card {
+                column.add_css_class("background");
+            }
             column.set_halign(gtk4::Align::Center);
             column.set_valign(gtk4::Align::Center);
             column.set_margin_top(16);

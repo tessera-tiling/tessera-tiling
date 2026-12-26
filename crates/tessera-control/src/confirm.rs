@@ -42,15 +42,17 @@ pub fn required_operation(effect: &Effect) -> Option<EffectNeed> {
         Effect::ApplyFrames { .. }
         | Effect::Retile { .. }
         | Effect::LeaveUntouched { .. }
+        | Effect::KeepCrowded { .. }
         | Effect::ShowLayoutHud
         | Effect::SetFocusFollowsMouse { .. }
         | Effect::SetTilingEnabled { .. }
         | Effect::SetNewWindowsToMain { .. }
+        | Effect::ShowShortcuts
         | Effect::Relaunch
         | Effect::ReevaluateWindows
+        | Effect::RestoreWindowPositions
         | Effect::ForwardToCustomLayout { .. }
-        | Effect::SaveFocusedWindowRule { .. }
-        | Effect::Noop => None,
+        | Effect::SaveFocusedWindowRule { .. } => None,
     }
 }
 
@@ -104,15 +106,17 @@ impl Expectation {
             Effect::ApplyFrames { .. }
             | Effect::Retile { .. }
             | Effect::LeaveUntouched { .. }
+            | Effect::KeepCrowded { .. }
             | Effect::ShowLayoutHud
             | Effect::SetFocusFollowsMouse { .. }
             | Effect::SetTilingEnabled { .. }
             | Effect::SetNewWindowsToMain { .. }
+            | Effect::ShowShortcuts
             | Effect::Relaunch
             | Effect::ReevaluateWindows
+            | Effect::RestoreWindowPositions
             | Effect::ForwardToCustomLayout { .. }
-            | Effect::SaveFocusedWindowRule { .. }
-            | Effect::Noop => None,
+            | Effect::SaveFocusedWindowRule { .. } => None,
         }
     }
 
@@ -170,6 +174,7 @@ mod tests {
             ),
             (Effect::Retile { output }, None),
             (Effect::LeaveUntouched { output }, None),
+            (Effect::KeepCrowded { output }, None),
             (Effect::MinimizeWindow { window: W1 }, Some(Need::Minimize)),
             (Effect::ShowLayoutHud, None),
             (Effect::FocusWindow { window: W1 }, Some(Need::FocusRequest)),
@@ -207,8 +212,10 @@ mod tests {
             (Effect::SetFocusFollowsMouse { enabled: true }, None),
             (Effect::SetTilingEnabled { enabled: true }, None),
             (Effect::SetNewWindowsToMain { enabled: true }, None),
+            (Effect::ShowShortcuts, None),
             (Effect::Relaunch, None),
             (Effect::ReevaluateWindows, None),
+            (Effect::RestoreWindowPositions, None),
             (
                 Effect::ForwardToCustomLayout {
                     command: MainPaneCommand::ExpandMain.into(),
@@ -217,7 +224,6 @@ mod tests {
                 },
                 None,
             ),
-            (Effect::Noop, None),
         ];
         for (effect, expected) in &table {
             assert_eq!(required_operation(effect), *expected, "{effect:?}");

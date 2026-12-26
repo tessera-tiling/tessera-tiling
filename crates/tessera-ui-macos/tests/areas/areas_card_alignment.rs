@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every card of the Areas board holds its picture in one band, so the name, the caption and the
-//! pop-up of a portrait monitor sit at the same height as those of a landscape one, and a caption
-//! is one line.
+//! pop-up of a portrait monitor sit at the same height as those of a landscape one, though one card
+//! has the mark "You are here" and the other a name longer than its line, and a caption is one
+//! line.
 //!
 //! The page is a view that only exists on the process main thread, so the test has
 //! `harness = false`; it needs a macOS session.
@@ -18,6 +19,9 @@ mod native {
     use tessera_ui::preferences::{OpenWindows, PreferencesModel};
     use tessera_ui::{ActionBus, PreferencesHost, SESSION_CHANGED_ACTION};
     use tessera_ui_macos::AppKitRuntimeAdapter;
+
+    /// The name of the portrait monitor, longer than its line.
+    const LONG: &str = "A portrait monitor with a name longer than the line of its card";
 
     /// What the page holds that a card is made of, each with its top edge in the page's own
     /// coordinates.
@@ -43,7 +47,7 @@ mod native {
             };
             if let Some(field) = view.downcast_ref::<NSTextField>() {
                 let text = field.stringValue().to_string();
-                if text == "Left" || text == "Right" {
+                if text == "Left" || text == LONG {
                     parts.names.push(top);
                 } else if text.contains(" × ") && text.contains("window") {
                     parts.captions.push((top, field.maximumNumberOfLines()));
@@ -71,7 +75,7 @@ mod native {
 
         let localizer = Rc::new(tessera_i18n::Localizer::with_locale("en"));
         let mut model = PreferencesModel::new(&localizer);
-        model.monitors = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+        model.monitors = vec![(1, "Left".to_owned()), (2, LONG.to_owned())];
         model.monitor_move_targets = model.monitors.clone();
         model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
         model.focused_output = Some(1);

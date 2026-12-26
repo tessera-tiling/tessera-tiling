@@ -31,10 +31,6 @@ fn persisted(anchor: &str, make: fn(bool) -> PreferencesChange) -> PreferenceRow
     row(anchor, RowAction::Persisted(Box::new(make)))
 }
 
-fn session(anchor: &str, make: fn(bool) -> PreferencesChange) -> PreferenceRow {
-    row(anchor, RowAction::Session(Box::new(make)))
-}
-
 fn rules(float_rules: &str, small_window_threshold: u32) -> RuleFields {
     RuleFields {
         float_rules: float_rules.to_owned(),
@@ -103,18 +99,7 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             bottom: 3,
             left: if b { 4 } else { 9 },
         }),
-        session(K::SessionScope.id(), |_| {
-            C::SelectScope(ScopeChoice::AllOutputs)
-        }),
-        PreferenceRow {
-            refused: Some(C::SelectScope(ScopeChoice::Output(
-                "no-such-output".to_owned(),
-            ))),
-            ..session(K::SessionOutput.id(), |_| {
-                C::SelectScope(ScopeChoice::AllOutputs)
-            })
-        },
-        session(K::Arrangement.id(), |b| {
+        persisted(K::Arrangement.id(), |b| {
             C::SetArrangement(if b {
                 ArrangementChoice::Shared
             } else {
@@ -132,6 +117,7 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
         }),
         toggle(K::NewWindowsToMain.id(), C::SetNewWindowsToMain),
         toggle("session.follow-space", C::SetFollowSpaceThrownWindows),
+        toggle("session.return-monitor", C::SetReturnMonitor),
         toggle(
             "session.workspace-auto-back-and-forth",
             C::SetWorkspaceAutoBackAndForth,
@@ -153,6 +139,13 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             ),
         ),
         toggle(K::DisablePadding.id(), C::SetDisablePaddingOnBuiltinDisplay),
+        persisted(K::SmartGaps.id(), |b| {
+            C::SetSmartGaps(if b {
+                tessera_settings::SmartGapsMode::SingleTiled
+            } else {
+                tessera_settings::SmartGapsMode::SingleOrZoomed
+            })
+        }),
         // The header switch: the same command the tray runs, saved as `tiling-enabled`.
         toggle(K::Tiling.id(), C::SetTilingEnabled),
         // The row says "show"; the saved key hides, so the variant inverts.
@@ -162,6 +155,11 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             RowAction::ViewOnly(
                 "changes the login autostart through the platform provider, never the configuration; preferences_flow covers it",
             ),
+        ),
+        toggle(K::NotifyNewVersion.id(), C::SetNotifyNewVersion),
+        row(
+            K::CheckNewVersion.id(),
+            RowAction::Launches(C::CheckNewVersion),
         ),
         toggle(K::IgnoreMenuBar.id(), C::SetIgnoreMenuBar),
         toggle(K::LayoutHud.id(), C::SetEnablesLayoutHud),
@@ -193,6 +191,10 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
                 tessera_settings::ThemePreference::Light
             })
         }),
+        toggle(K::AccentFollow.id(), C::SetAccentFollow),
+        persisted(K::AccentColor.id(), |b| {
+            C::SetAccentColor(if b { "#336699" } else { "#abcdef" }.to_owned())
+        }),
         persisted(K::OverflowPolicy.id(), |b| {
             C::SetOverflowPolicy(if b {
                 OverflowPolicy::Float
@@ -222,14 +224,12 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
         persisted("layouts.layout", |b| {
             C::SelectLayout(if b { LayoutId::Tall } else { LayoutId::Wide })
         }),
-        row(
-            K::MainPaneCount.id(),
-            RowAction::MainPane(Box::new(|b| C::SetMainPaneCount(if b { 2 } else { 3 }))),
-        ),
-        row(
-            K::MainPaneRatio.id(),
-            RowAction::MainPane(Box::new(|b| C::SetMainPaneRatio(if b { 40 } else { 60 }))),
-        ),
+        persisted(K::MainPaneCount.id(), |b| {
+            C::SetMainPaneCount(if b { 2 } else { 3 })
+        }),
+        persisted(K::MainPaneRatio.id(), |b| {
+            C::SetMainPaneRatio(if b { 40 } else { 60 })
+        }),
         PreferenceRow {
             drive: Some(Drive::Text {
                 valid: "25".to_owned(),

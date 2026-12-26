@@ -89,6 +89,8 @@ impl MenuValues {
 pub struct NoticeValues {
     /// How long the notice shows, in milliseconds.
     pub timeout_ms: u32,
+    /// How long a notice with an action shows, in milliseconds: the time to read and press it.
+    pub action_timeout_ms: u32,
 }
 
 /// Size, weight and colour of a [`DrawnText`] style.
@@ -415,6 +417,24 @@ pub struct SidebarItemValues {
     pub radius: u32,
 }
 
+/// The line that sets the untitled last group of the sidebar apart (`.nav-sep`).
+///
+/// `gap_above` and `gap_below` are the distance from the line to the sidebar row above it and
+/// the row below it. The prototype draws that line as `.nav-sep { margin: 8px 10px 2px }` in
+/// the sidebar column, whose `.sidebar { gap: 2px }` stands between the line and those rows, so
+/// each distance is the line's margin plus the column's gap.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SidebarSeparatorValues {
+    /// Thickness of the line, in logical pixels.
+    pub thickness: u32,
+    /// Space between the row above and the line, in logical pixels.
+    pub gap_above: u32,
+    /// Space between the line and the row below, in logical pixels.
+    pub gap_below: u32,
+    /// Space between the line and each end of the sidebar rows, in logical pixels.
+    pub inset: u32,
+}
+
 /// A pill that states a fact: the text of a [`Look::Tag`](super::super::component::Look::Tag) or of
 /// the mark of the card the user is on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -431,4 +451,106 @@ pub struct TagValues {
     pub text_percent: u32,
     /// Weight of the text.
     pub text_weight: Weight,
+}
+
+/// The pill at the end of a sidebar row that counts or flags something (`.nav-badge`): it ends
+/// the row, holds no outline, and is filled with the colour of its level at a share of its
+/// strength, its text in that colour at full strength.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NavBadgeValues {
+    /// The shape and the text of the pill; `border_width` is 0.
+    pub pill: TagValues,
+    /// Opacity of the fill of a success, a warning or a failure, in percent.
+    pub fill_alpha_percent: u8,
+    /// Opacity of the fill of an information, in the accent, in percent.
+    pub info_fill_alpha_percent: u8,
+    /// The solid fill of a failure, the error red of the system: light, then dark.
+    pub failure_fill: [PreviewColor; 2],
+}
+
+impl NavBadgeValues {
+    /// The colour of a badge of `level`: its text at full strength, its fill at a share.
+    pub const fn ink(level: Level) -> Color {
+        match level {
+            Level::Info => Color::Accent,
+            Level::Success => Color::Success,
+            Level::Warning => Color::Warning,
+            Level::Failure => Color::Danger,
+        }
+    }
+
+    /// The ink of a warning badge (`--warn`): it reads on its own tint, where the warning colour
+    /// of a theme, made for marks, is too faint for small text.
+    #[must_use]
+    pub const fn warning_ink(dark: bool) -> PreviewColor {
+        if dark {
+            PreviewColor(0xf3, 0xcf, 0x73)
+        } else {
+            PreviewColor(0x7a, 0x4f, 0x00)
+        }
+    }
+
+    /// Width of the outline a badge of `level` takes on a selected row, outside the pill, in
+    /// the text colour of the row (`SidebarSelectionValues::text`). The accent may be the red
+    /// of the pill.
+    pub const fn outline(&self, level: Level) -> Option<u32> {
+        match level {
+            Level::Failure => Some(1),
+            _ => None,
+        }
+    }
+
+    /// The roles that paint a pill, fill then ink, in place of [`Self::colors`] while the system
+    /// runs a contrast theme: the window and window text of the theme. `None` without one.
+    pub const fn theme_roles(contrast_theme: bool) -> Option<(Color, Color)> {
+        if contrast_theme {
+            Some((Color::Card, Color::Text))
+        } else {
+            None
+        }
+    }
+
+    /// The tint behind the text of a badge below a failure; a failure is solid
+    /// ([`Self::colors`]).
+    pub const fn fill(&self, level: Level) -> ColorSpec {
+        let share = match level {
+            Level::Info => self.info_fill_alpha_percent,
+            _ => self.fill_alpha_percent,
+        };
+        ColorSpec::role(Color::Card).mixed(Self::ink(level), share)
+    }
+    /// Opaque fill and readable ink in sRGB, independent of the row beneath the pill.
+    pub fn colors(&self, level: Level, dark: bool) -> ([u8; 3], [u8; 3]) {
+        if level == Level::Failure {
+            let PreviewColor(r, g, b) = self.failure_fill[usize::from(dark)];
+            let fill = [r, g, b];
+            let ratio =
+                |ink: [u8; 3]| crate::wcag::contrast_ratio(fill.map(f64::from), ink.map(f64::from));
+            let (white, black) = ([0xff; 3], [0x1c, 0x1c, 0x1f]);
+            let ink = if ratio(white) >= ratio(black) {
+                white
+            } else {
+                black
+            };
+            return (fill, ink);
+        }
+        let fill = self.fill(level).resolve(dark);
+        let ground = [fill.red, fill.green, fill.blue];
+        let base = if level == Level::Warning {
+            let PreviewColor(r, g, b) = Self::warning_ink(dark);
+            [r, g, b]
+        } else {
+            Self::ink(level).srgb(dark)
+        };
+        let text = Color::Text.srgb(dark);
+        for share in 0..=100u16 {
+            let ink = std::array::from_fn(|i| {
+                ((u16::from(base[i]) * (100 - share) + u16::from(text[i]) * share) / 100) as u8
+            });
+            if crate::wcag::contrast_ratio(ground.map(f64::from), ink.map(f64::from)) >= 4.5 {
+                return (ground, ink);
+            }
+        }
+        (ground, text)
+    }
 }

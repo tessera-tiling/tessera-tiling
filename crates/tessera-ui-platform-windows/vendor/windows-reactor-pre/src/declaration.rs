@@ -765,6 +765,9 @@ pub enum MenuItem {
         label: Rc<str>,
         enabled: bool,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     /// A checkable item (`ToggleMenuFlyoutItem`); UI Automation exposes `checked` as its toggle state.
     Toggle {
@@ -773,6 +776,9 @@ pub enum MenuItem {
         enabled: bool,
         checked: bool,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     /// A single-choice item (`RadioMenuFlyoutItem`); items of one submenu sharing `group` are
     /// mutually exclusive and UI Automation exposes `checked` as the selection state.
@@ -783,6 +789,9 @@ pub enum MenuItem {
         checked: bool,
         group: Rc<str>,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     Separator {
         key: Key,
@@ -802,6 +811,7 @@ impl MenuItem {
             enabled: true,
             checked,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -812,6 +822,7 @@ impl MenuItem {
             enabled: false,
             checked,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -821,6 +832,7 @@ impl MenuItem {
             label: label.into(),
             enabled: true,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -830,6 +842,7 @@ impl MenuItem {
             label: label.into(),
             enabled: false,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -840,6 +853,18 @@ impl MenuItem {
             &mut self
         {
             *icon = Some(uri.into());
+        }
+        self
+    }
+
+    /// Shows `text` as the item's shortcut hint, apart from its label. Separators and submenus
+    /// take none.
+    pub fn with_accelerator(mut self, text: impl Into<Rc<str>>) -> Self {
+        if let Self::Item { accelerator, .. }
+        | Self::Toggle { accelerator, .. }
+        | Self::Radio { accelerator, .. } = &mut self
+        {
+            *accelerator = Some(text.into());
         }
         self
     }
@@ -873,6 +898,7 @@ impl MenuItem {
             checked,
             group: group.into(),
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -889,6 +915,7 @@ impl MenuItem {
             checked,
             group: group.into(),
             icon: None,
+            accelerator: None,
         }
     }
 }
@@ -2663,6 +2690,59 @@ pub(crate) mod generated_declarations {
     impl ReferenceElement for NavigationViewItem {}
     impl NavigationViewItem {
         reference_methods!(NavigationViewItem);
+    }
+    impl Sealed for TextBlock {}
+    impl ReferenceElement for TextBlock {}
+    impl TextBlock {
+        reference_methods!(TextBlock);
+    }
+    // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
+    impl Sealed for DropDownButton {}
+    impl ReferenceElement for DropDownButton {}
+    impl DropDownButton {
+        reference_methods!(DropDownButton);
+    }
+
+    // Tessera patch: a repeat button can leave the keyboard focus where it is, as the buttons of
+    // a number box do.
+    impl RepeatButton {
+        pub fn is_tab_stop(mut self, is_tab_stop: bool) -> Self {
+            self.0 = self
+                .0
+                .property(PropertyId::IsTabStop, PropertyValue::Bool(is_tab_stop));
+            self
+        }
+        pub fn allow_focus_on_interaction(mut self, allow_focus_on_interaction: bool) -> Self {
+            self.0 = self.0.property(
+                PropertyId::AllowFocusOnInteraction,
+                PropertyValue::Bool(allow_focus_on_interaction),
+            );
+            self
+        }
+    }
+
+    // Tessera patch: a navigation view takes resource overrides, as a button does, so an
+    // application can restyle the parts its template draws.
+    impl NavigationView {
+        pub fn resource_overrides(mut self, resource_overrides: ResourceOverrides) -> Self {
+            self.0 = self.0.property(
+                PropertyId::Resources,
+                PropertyValue::ResourceOverrides(resource_overrides),
+            );
+            self
+        }
+    }
+
+    // Tessera patch: a search field reports that the reader asks for a result, with Return or
+    // with a press on a suggestion. The text is the one of the field, or the marked suggestion.
+    impl AutoSuggestBox {
+        pub fn on_query_submitted(mut self, callback: impl IntoPayloadCallback<Rc<str>>) -> Self {
+            self.0 = self.0.event(
+                EventId::QuerySubmitted,
+                EventValue::String(callback.into_payload_callback()),
+            );
+            self
+        }
     }
 }
 

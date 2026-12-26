@@ -7,11 +7,12 @@
 //! the tree names.
 
 use super::*;
+use crate::peers::json::tag_json;
 use crate::preferences::widgets::PageRow;
 use crate::preferences::widgets::*;
 use crate::profile::QtProfile;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::toolkit::component::{CardPosition, NodeKind, NodeState};
+use tessera_ui::toolkit::component::{CardPosition, Look, NodeKind, NodeState, TagTone};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::profile::Profile;
 
@@ -68,8 +69,8 @@ impl qobject::RowsModel {
         let node = self.node(row);
         let control = self.control(row);
         match role {
+            RowRole::NodeId => variant(&row.node.to_string()),
             RowRole::Kind => variant(QtProfile::role(row.kind).qml),
-            RowRole::Anchor => variant(row.anchor.as_deref().unwrap_or_default()),
             RowRole::DisabledReason => variant(
                 &control
                     .and_then(|control| control.disabled_reason.as_ref())
@@ -126,6 +127,21 @@ impl qobject::RowsModel {
                     .collect();
                 QVariant::from(&help)
             }
+            RowRole::Tag => variant(
+                &node
+                    .and_then(|node| {
+                        node.children
+                            .iter()
+                            .find(|child| matches!(child.look, Look::Tag(_)))
+                    })
+                    .map(|tag| {
+                        let mut pill = tag_json(&drawn);
+                        pill["muted"] = (tag.look == Look::Tag(TagTone::Muted)).into();
+                        pill["text"] = text_of(Some(tag), &localizer).into();
+                        pill.to_string()
+                    })
+                    .unwrap_or_default(),
+            ),
             // The note under the pop-up exists only while the option it shows has help.
             RowRole::PopupHelp => variant(&text_of(
                 control.and_then(|control| {
@@ -257,10 +273,12 @@ impl qobject::RowsModel {
         true
     }
 
-    /// The button of the failure band: the controller sends the change again.
-    pub fn retry(self: Pin<&mut Self>) {
-        if let Some(app) = app() {
-            app.press_retry();
+    /// A button of a failure band: the controller sends what it asks for.
+    pub fn press_band(self: Pin<&mut Self>, band: i32, button: i32) {
+        if let (Some(app), Ok(band), Ok(button)) =
+            (app(), usize::try_from(band), usize::try_from(button))
+        {
+            app.press_band(band, button);
         }
         self.refresh_all();
     }
@@ -362,15 +380,28 @@ impl qobject::RowsModel {
         let drawn = crate::peers::json::drawn_json(&app.drawn());
         let (title, description) = app.page_head();
         let feedback = app.feedback();
+        let bands: serde_json::Value = feedback
+            .bands
+            .iter()
+            .map(|band| {
+                let buttons = band.buttons.iter().map(|button| {
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent })
+                });
+                serde_json::json!({
+                    "text": band.text,
+                    "lines": band.lines,
+                    "beforeDescription": band.before_description,
+                    "buttons": buttons.collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        self.as_mut()
+            .set_bands(QString::from(bands.to_string().as_str()));
         self.as_mut().set_drawn(QString::from(drawn.to_string()));
         self.as_mut()
             .set_header_title(QString::from(title.as_str()));
         self.as_mut()
             .set_description(QString::from(description.as_str()));
-        self.as_mut()
-            .set_feedback(QString::from(feedback.text.as_str()));
-        self.as_mut()
-            .set_feedback_action(QString::from(feedback.action.as_str()));
         self.as_mut().set_restart_pending(feedback.restart_pending);
     }
 }

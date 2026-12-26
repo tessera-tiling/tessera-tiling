@@ -31,6 +31,8 @@ fn theme_css(bg: [u8; 3], fg: [u8; 3], selected: [u8; 3]) -> String {
 /// text and the colour of the selected sidebar row.
 struct Look {
     ground: [u8; 3],
+    /// The sidebar colour of the look, resolved from the theme by GTK.
+    sidebar: [u8; 3],
     text: gtk4::gdk::RGBA,
     selected: [u8; 3],
 }
@@ -78,6 +80,7 @@ fn look_under(css: &str, id: &str, expected_text: [u8; 3]) -> Look {
     let selected = pixel_rgb(&bytes, tw, x.min(tw - 1), y.min(th - 1));
     let look = Look {
         ground,
+        sidebar: support::theme_color(root, "shade(@theme_bg_color, 1.07)"),
         text: root.color(),
         selected,
     };
@@ -100,18 +103,14 @@ fn xfce_rules_follow_gtk_theme_named_colours() {
         let a = look_under(&theme_css(bg_a, fg_a, [20, 60, 220]), "xfceTheme.a", fg_a);
         let b = look_under(&theme_css(bg_b, fg_b, [220, 40, 20]), "xfceTheme.b", fg_b);
 
-        // Surfaces are the prototype greys. Text still follows the theme.
-        let sidebar = [0xda, 0xe0, 0xe6];
-        assert!(
-            near(a.ground, sidebar),
-            "sidebar is #dae0e6: {:?}",
-            a.ground
-        );
-        assert!(
-            near(b.ground, sidebar),
-            "sidebar ignores the theme ground: {:?}",
-            b.ground
-        );
+        for look in [&a, &b] {
+            assert!(
+                near(look.ground, look.sidebar),
+                "the sidebar follows the theme ground: {:?} vs {:?}",
+                look.ground,
+                look.sidebar
+            );
+        }
         let rgb =
             |c: &gtk4::gdk::RGBA| [c.red(), c.green(), c.blue()].map(|v| (v * 255.0).round() as u8);
         assert!(
@@ -124,23 +123,19 @@ fn xfce_rules_follow_gtk_theme_named_colours() {
             "text follows the theme: {:?}",
             b.text
         );
-        let on_selection = |px: [u8; 3]| {
-            let lo = [0xb1 - 2, 0xb7 - 2, 0xbd - 2];
-            let hi = [0xb8 + 2, 0xbd + 2, 0xc1 + 2];
-            px.iter()
-                .zip(lo)
-                .zip(hi)
-                .all(|((p, l), h)| *p >= l && *p <= h)
-        };
+        // The accent of theme a is blue and the one of theme b is red: each tints the selection.
+        let lean = |px: [u8; 3], to: usize, from: usize| i32::from(px[to]) - i32::from(px[from]);
         assert!(
-            on_selection(a.selected),
-            "selection is the light grey: {:?}",
-            a.selected
+            lean(a.selected, 2, 0) > lean(a.ground, 2, 0) + 5,
+            "the blue accent tints the selection: {:?} on {:?}",
+            a.selected,
+            a.ground
         );
         assert!(
-            on_selection(b.selected),
-            "selection ignores the theme accent: {:?}",
-            b.selected
+            lean(b.selected, 0, 2) > lean(b.ground, 0, 2) + 5,
+            "the red accent tints the selection: {:?} on {:?}",
+            b.selected,
+            b.ground
         );
     });
 }

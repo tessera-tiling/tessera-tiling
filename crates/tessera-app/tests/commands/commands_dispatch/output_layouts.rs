@@ -6,20 +6,20 @@ fn select_layout_shortcut_toggles_back_but_the_select_command_only_sets() {
     use tessera_core::layout::LayoutId;
 
     let mut fx = fixture(CONFIG);
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
 
     // `select-wide-layout` shortcut: Tall -> Wide, then back to Tall.
     fx.session
         .handle(Input::Action("select-wide-layout".into()))
         .result
         .unwrap();
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     fx.session
         .handle(Input::Action("select-wide-layout".into()))
         .result
         .unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Tall,
         "shortcut toggles"
     );
@@ -36,7 +36,7 @@ fn select_layout_shortcut_toggles_back_but_the_select_command_only_sets() {
     .map(drop)
     .unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Wide,
         "command sets"
     );
@@ -52,13 +52,13 @@ fn reloading_the_configuration_does_not_toggle_the_active_layout_back() {
         .handle(Input::Action("select-wide-layout".into()))
         .result
         .unwrap();
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
 
     // Reload with `wide` first: the first configured layout is already current.
     std::fs::write(&fx.config, "layouts:\n  - wide\n  - tall\n").unwrap();
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Wide,
         "reload sets the first layout instead of toggling back to Tall"
     );
@@ -84,18 +84,21 @@ fn per_output_layout_survives_reload_and_restart() {
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Tall
     );
 
-    // The choice is on disk under the Tessera extension key, by output name.
+    // The choice is on disk under the Tessera extension key, by the key of the output.
     fx.write_scheduled_save();
     let (stored, diagnostics) = tessera_config::load_config(&fx.config).unwrap();
-    assert_eq!(stored.output_layouts().get("A"), Some(&LayoutId::Column));
+    assert_eq!(
+        stored.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
     assert!(
         diagnostics
             .iter()
@@ -107,27 +110,20 @@ fn per_output_layout_survives_reload_and_restart() {
     // Reload: the cycle starts with `tall`, yet A keeps its own layout.
     fx.session.handle(Input::Reload).result.unwrap();
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
 
-    // Restart: a fresh session restores A as soon as outputs choose alone.
-    let mut restarted = reopen(&fx.config, &fx.shared);
-    restarted
-        .handle(tessera_app::wiring::Input::Command(
-            Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
-        ))
-        .result
-        .map(drop)
-        .unwrap();
+    // Restart: a fresh session restores the arrangement and the layout of each output.
+    let restarted = reopen(&fx.config, &fx.shared);
     let a = output_id(&restarted, "A");
     let b = output_id(&restarted, "B");
     assert_eq!(
-        restarted.state().output_layout(a).unwrap().layout,
+        restarted.state().layouts()[&restarted.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        restarted.state().output_layout(b).unwrap().layout,
+        restarted.state().layouts()[&restarted.state().layout_slot(Some(b))].layout(),
         LayoutId::Tall
     );
 }
@@ -225,7 +221,7 @@ fn saving_per_output_layouts_keeps_unknown_yaml_keys_and_entries() {
     // B was stored as `wide` and restored; A is chosen now.
     let b = output_id(&fx.session, "B");
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide
     );
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
@@ -237,8 +233,11 @@ fn saving_per_output_layouts_keeps_unknown_yaml_keys_and_entries() {
 
     let text = std::fs::read_to_string(&fx.config).unwrap();
     let (stored, _) = tessera_config::load_config(&fx.config).unwrap();
-    assert_eq!(stored.output_layouts().get("A"), Some(&LayoutId::Column));
-    assert_eq!(stored.output_layouts().get("B"), Some(&LayoutId::Wide));
+    assert_eq!(
+        stored.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
+    assert_eq!(stored.output_layouts().get("port-b"), Some(&LayoutId::Wide));
     assert!(text.contains("mystery-key"), "unknown key kept: {text}");
     assert!(
         text.contains("Offline-1") && text.contains("future-layout"),
@@ -290,7 +289,7 @@ fn the_builtin_display_keeps_no_screen_padding_while_the_other_output_keeps_its_
 /// their layout independently.
 fn startup_output_layout(session: &App, name: &str) -> tessera_core::layout::LayoutId {
     let output = output_id(session, name);
-    session.state().output_layout(output).unwrap().layout
+    session.state().layouts()[&session.state().layout_slot(Some(output))].layout()
 }
 
 #[test]
@@ -377,7 +376,7 @@ fn restore_layouts_on_launch_off_still_persists_the_chosen_layouts() {
 
     let (stored, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(
-        stored.output_layouts().get("A"),
+        stored.output_layouts().get("port-a"),
         Some(&LayoutId::Column),
         "the preference off must not destroy the stored layouts"
     );

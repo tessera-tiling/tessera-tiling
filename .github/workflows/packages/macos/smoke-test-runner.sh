@@ -3,14 +3,15 @@
 # Cargo target runner: runs one test binary as the signed `app.tesseratiling.Smoke` bundle, so
 # macOS checks that bundle's own Accessibility grant, not the terminal's.
 # Usage (one live test at a time, from a logged-in desktop session), for a `harness = false` target:
-#   CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$PWD/packages/macos/smoke-test-runner.sh \
+#   CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$PWD/.github/workflows/packages/macos/smoke-test-runner.sh \
 #     cargo test --locked -p tessera-app --test smoke_macos_live_main_pane
 # or, for a libtest live test, `cargo nextest run --locked --profile tier4 ... --run-ignored only`.
 # The bundle id and the local certificate match the smoke bundle, so the grant the owner gave it
 # applies; the runner never asks for a permission. Listing (`--list`) runs the binary directly.
 # The app runs under /tmp/tessera-mac-ax.lock with a private HOME/XDG/TMPDIR; `open` returns no
 # exit status, so the libtest summary line decides it.
-# Env: TESSERA_CODESIGN_IDENTITY (default "Tessera Local Signing"), TESSERA_SMOKE_TIMEOUT (s, 300).
+# Env: TESSERA_CODESIGN_IDENTITY (default "Tessera Local Signing"), TESSERA_SMOKE_TIMEOUT (s, 300),
+# TESSERA_SMOKE_BACKGROUND=1 (start the app without bringing it to the front).
 set -euo pipefail
 
 exe=${1:?usage: smoke-test-runner.sh <test binary> [libtest args...]}
@@ -54,7 +55,11 @@ while IFS= read -r name; do
 done < <(compgen -e | grep -E '^(CARGO|NEXTEST|RUST|TESSERA)_' | grep -v '^TESSERA_SMOKE_')
 : >"$work/stdout.log"
 : >"$work/stderr.log"
-open -n -W --stdout "$work/stdout.log" --stderr "$work/stderr.log" \
+launch=(-n -W)
+if [[ ${TESSERA_SMOKE_BACKGROUND:-} == 1 || ${TESSERA_RECONCILE_PROBE:-} == quiet ]]; then
+    launch+=(-g)
+fi
+open "${launch[@]}" --stdout "$work/stdout.log" --stderr "$work/stderr.log" \
     --env HOME="$work/home" --env XDG_CONFIG_HOME="$work/home/.config" \
     --env XDG_DATA_HOME="$work/home/.local/share" --env XDG_STATE_HOME="$work/home/.local/state" \
     --env TMPDIR="$work/home/tmp/" ${envs[@]+"${envs[@]}"} "$app" --args "$@" &

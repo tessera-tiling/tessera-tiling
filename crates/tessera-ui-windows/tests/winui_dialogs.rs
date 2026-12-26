@@ -15,8 +15,8 @@ use tessera_ui::integration::{
 };
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::dialogs::{
-    CheatSheetEntry, DialogHeight, DialogRequest, DialogResult, DialogsState, add_to_cycle,
-    behavior, consent, default_button, reset_layouts, shortcuts_cheat_sheet, window_id,
+    DialogHeight, DialogRequest, DialogResult, DialogsState, add_to_cycle, behavior, consent,
+    default_button, reset_layouts, window_id,
 };
 use tessera_ui::preferences::pages::driver::{PageEffect, settle};
 use tessera_ui::preferences::pages::rule_editor;
@@ -243,11 +243,7 @@ fn rule_editor_tree() -> Tree {
 
 fn secondary_surfaces() -> Vec<(&'static str, Tree)> {
     let window = window_id();
-    let cheat_entries = vec![CheatSheetEntry {
-        section: tessera_i18n::ids::UI_SHORTCUTS_GROUP_LAYOUTS,
-        label: "Toggle tiling".to_owned(),
-        keycaps: vec!["Ctrl".to_owned(), "Alt".to_owned(), "T".to_owned()],
-    }];
+
     vec![
         (
             "reset-layouts",
@@ -279,10 +275,6 @@ fn secondary_surfaces() -> Vec<(&'static str, Tree)> {
                 &DrawnValues::DEFAULT,
             ))
             .expect("add sheet"),
-        ),
-        (
-            "shortcuts-cheat-sheet",
-            Tree::new(shortcuts_cheat_sheet(&window, &cheat_entries)).expect("cheat sheet"),
         ),
         ("rule-editor", rule_editor_tree()),
     ]
@@ -859,122 +851,4 @@ fn removing_a_rule_posts_an_undo_notice_and_undo_restores_it() {
         page.focus_return().is_some(),
         "undo names the restored pencil"
     );
-}
-
-#[cfg(windows)]
-#[path = "common/uia.rs"]
-mod uia;
-#[cfg(windows)]
-#[allow(dead_code)]
-#[path = "common/work_area.rs"]
-mod work_area;
-
-#[cfg(windows)]
-#[test]
-fn add_to_cycle_sheet_lives_in_window_closes_on_escape_and_reopens() {
-    use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
-    use tessera_ui::{ActionBus, PreferencesHost};
-    use tessera_ui_windows::{Win32RuntimeAdapter, platform};
-    use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
-        VK_ESCAPE,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
-
-    let localizer = Localizer::with_locale("en");
-    let add_label = localizer.text("ui-layouts-add-layout");
-    let sheet_title = localizer.text("ui-layouts-add-title");
-    let close_label = localizer.text("ui-button-close");
-
-    let adapter = Win32RuntimeAdapter::new();
-    let mut model = PreferencesModel::new(&localizer);
-    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    let snapshot = model.clone();
-    adapter.configure_preferences(
-        model,
-        Rc::new(move || snapshot.clone()),
-        Rc::new(|| OpenWindows::Listed(Vec::new())),
-        None,
-        Rc::new(|_| Ok(())),
-    );
-    adapter.activate_action(&preferences_page_action(SectionId::Layouts));
-
-    let timeout = std::time::Duration::from_secs(30);
-    let window = uia::wait_until(timeout, uia::process_window).expect("Layouts window appears");
-    uia::wait_until(timeout, || {
-        uia::has_named_element(window, &add_label).then_some(())
-    })
-    .expect("Add to cycle button appears");
-
-    assert!(uia::invoke_named(window, &add_label), "open Add to cycle");
-    uia::wait_until(timeout, || {
-        (uia::has_named_element(window, &sheet_title)
-            && uia::has_named_element(window, &close_label))
-        .then_some(())
-    })
-    .expect("Add to cycle sheet opens inside the window");
-
-    // SAFETY: `window` is the live Preferences HWND.
-    let owner_enabled = unsafe { IsWindowEnabled(window) }.as_bool();
-    assert!(
-        owner_enabled,
-        "owner Preferences window stays enabled while the in-window sheet is open"
-    );
-
-    // SAFETY: brings `window` to foreground and sends Escape to dismiss the sheet.
-    unsafe {
-        let _ = SetForegroundWindow(window);
-        let inputs = [
-            INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: VK_ESCAPE,
-                        ..Default::default()
-                    },
-                },
-            },
-            INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: VK_ESCAPE,
-                        dwFlags: KEYEVENTF_KEYUP,
-                        ..Default::default()
-                    },
-                },
-            },
-        ];
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-    }
-
-    uia::wait_until(timeout, || {
-        (!uia::has_named_element(window, &sheet_title)).then_some(())
-    })
-    .expect("Escape closes the Add to cycle sheet");
-
-    let focus_restored = uia::wait_until(timeout, || {
-        uia::with_uia(window, |automation, _| {
-            // SAFETY: UI Automation reads the live focus element of the open window.
-            unsafe {
-                let focused = automation.GetFocusedElement()?;
-                Ok(focused.CurrentControlType()? == UIA_ButtonControlTypeId
-                    && focused.CurrentName()? == add_label.as_str())
-            }
-        })
-        .filter(|ok| *ok)
-    });
-    assert!(
-        focus_restored.is_some(),
-        "closing the sheet restores keyboard focus to Add to cycle"
-    );
-
-    assert!(uia::invoke_named(window, &add_label), "reopen Add to cycle");
-    uia::wait_until(timeout, || {
-        (uia::has_named_element(window, &sheet_title)
-            && uia::has_named_element(window, &close_label))
-        .then_some(())
-    })
-    .expect("reopening Add to cycle shows the declared sheet again");
 }

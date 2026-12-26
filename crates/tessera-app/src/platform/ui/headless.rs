@@ -294,13 +294,15 @@ impl tessera_ui::TrayHost for HeadlessRuntime {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> std::rc::Rc<dyn tessera_ui::NotificationStrategy> {
-        self.tray.create_notifier(drawn)
+        self.tray.create_notifier(drawn, callback)
     }
     #[cfg(not(target_os = "linux"))]
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
     ) -> std::rc::Rc<dyn tessera_ui::NotificationStrategy> {
         std::rc::Rc::new(tessera_ui::NativeNotificationProvider::default())
     }

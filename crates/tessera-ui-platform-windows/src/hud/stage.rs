@@ -101,6 +101,22 @@ impl Stage {
         None
     }
 
+    /// The top-left corner in device pixels of a window whose `frame` stands in 96-dpi lengths
+    /// on the work area at the origin.
+    fn corner(&self, frame: Rect) -> Point {
+        Point::new(
+            self.work.x() + scale_dpi(frame.x().unsigned_abs(), self.dpi),
+            self.work.y() + scale_dpi(frame.y().unsigned_abs(), self.dpi),
+        )
+    }
+
+    /// Where a window of a toolkit stands: `fit` answers its frame for the work area at the
+    /// origin in 96-dpi lengths, and the corner is in device pixels.
+    pub(crate) fn window(&self, fit: impl FnOnce(Rect) -> Option<Rect>) -> Option<(Point, Rect)> {
+        let frame = fit(self.logical)?;
+        Some((self.corner(frame), frame))
+    }
+
     /// The widest a text line may get, device pixels: what the core leaves the text.
     pub(crate) fn text_room(&self, card: &HudCard, thumbnail: bool) -> i32 {
         scale_dpi(

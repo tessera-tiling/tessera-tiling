@@ -16,10 +16,10 @@ impl App {
 
         let stack = gtk4::Stack::builder()
             .transition_type(gtk4::StackTransitionType::Crossfade)
-            .transition_duration(GnomeHig.metric(Measure::PageFadeMillis))
             .hexpand(true)
             .vexpand(true)
             .build();
+        follow_motion(&stack);
         let app = page_application();
         let views: Vec<(SectionId, Rc<PageView>)> = SectionId::all()
             .iter()
@@ -54,7 +54,7 @@ impl App {
         });
 
         let header = PageHeader::build(initial, &localizer);
-        let shell = Rc::new(NavigationShell::build(
+        let shell = Rc::new(NavigationShell::build_for(
             Rc::clone(&localizer),
             build_search_index(&localizer).offered(&model),
             initial,
@@ -82,6 +82,7 @@ impl App {
                     }
                 }
             },
+            look.design(),
         ));
         shell.search.connect_search_changed({
             let post = Rc::clone(&post);
@@ -93,6 +94,22 @@ impl App {
         let followers: Rc<RefCell<Vec<Observer>>> = Rc::default();
         let fitters: Rc<RefCell<Vec<Fitter>>> = Rc::default();
         let tiling = TilingState {
+            pause_reason: model.pause_reason(),
+            waiting_for_answer: {
+                let me = self.me.clone();
+                Rc::new(move || {
+                    me.upgrade()
+                        .is_some_and(|app| (app.session.snapshot_provider)().welcome.is_some())
+                })
+            },
+            integration_reason: {
+                let me = self.me.clone();
+                Rc::new(move || {
+                    me.upgrade().and_then(|app| {
+                        (app.session.snapshot_provider)().debug.integration_reason()
+                    })
+                })
+            },
             enabled: model.tiling_enabled,
             // The way the tray and the shortcut run it: the command, no preference written.
             toggle: {
@@ -149,9 +166,13 @@ impl App {
             tessera_ui::color_scheme::SchemeChoice::from(model.general.theme),
         );
         // The toast floats over the sections; the window owns it.
-        let toasts = Toasts::install(&self.app, look, &stack, &self.session);
-        window.add_controller(search_shortcut(&shell));
-        window.add_controller(escape_key(&window, &post));
+        let toasts = Toasts::install(&self.app, look, &stack, &self.session, &post);
+        window.add_controller(search_shortcut(&window, &shell));
+        window.add_controller(escape_key(
+            &window,
+            &post,
+            toasts.as_ref().map(Rc::downgrade),
+        ));
         window.connect_close_request({
             let me = self.me.clone();
             move |window| {
@@ -189,12 +210,7 @@ impl App {
             shown: Cell::new(None),
         });
         // A window that was narrow before it was built again stays so until the width says.
-        for (_, view) in &ui.views {
-            view.set_compact(self.narrow.get());
-        }
-        if let Some(toasts) = &ui.toasts {
-            toasts.set_narrow(self.narrow.get());
-        }
+        ui.show_form(self.narrow.get());
         let me = self.me.clone();
         *ui.tick.borrow_mut() = Some(glib::timeout_add_local(
             Duration::from_millis(1000),
@@ -215,7 +231,22 @@ impl App {
         {
             let controller = self.controller.borrow();
             if let (Some(view), Some(page)) = (ui.shown_view(), controller.page()) {
-                let _ = view.render_page(page);
+                let _ =
+                    view.render_page(page, controller.finished_page().expect("the page is open"));
+                if let Some(toast) = controller.page_toast_id()
+                    && let Some(action) = page
+                        .tree()
+                        .nodes()
+                        .find(|n| n.kind == tessera_ui::toolkit::component::NodeKind::Toast)
+                        .and_then(|t| t.children.first())
+                    && let Some(widget) = view.native(&action.id)
+                {
+                    let send = self.poster();
+                    super::super::toast::watch_action(
+                        &widget,
+                        Rc::new(move |held| send(WindowInput::PageToastHeld { toast, held })),
+                    );
+                }
             }
             if let Some(tree) = controller.question() {
                 ui.question.follow(tree);
@@ -228,6 +259,7 @@ impl App {
     /// of the sections, the compact selector labels, and the organization switch of the header.
     pub(super) fn follow_model(&self, ui: &Ui) {
         let model = (self.session.snapshot_provider)();
+        ui.shell.follow_model(&self.session.spoken(), &model);
         let badges = section_badges(&model);
         ui.shell.set_badges(&self.session.spoken(), &badges);
         if let Some(window) = ui.window()
@@ -238,7 +270,7 @@ impl App {
         let followers: Vec<Observer> = ui.followers.take();
         let kept: Vec<Observer> = followers
             .into_iter()
-            .filter(|follow| follow(model.tiling_enabled))
+            .filter(|follow| follow(model.tiling_enabled, model.pause_reason()))
             .collect();
         ui.followers.borrow_mut().extend(kept);
     }
@@ -265,12 +297,7 @@ impl App {
     pub(super) fn form(&self, narrow: bool) {
         self.narrow.set(narrow);
         let Some(ui) = self.ui() else { return };
-        for (_, view) in &ui.views {
-            view.set_compact(narrow);
-        }
-        if let Some(toasts) = &ui.toasts {
-            toasts.set_narrow(narrow);
-        }
+        ui.show_form(narrow);
         for fit in ui.fitters.borrow().iter() {
             fit(narrow);
         }
@@ -306,7 +333,7 @@ impl App {
         };
         let Some(window) = self.window() else { return };
         // The new window adds its own chrome to the height it is given.
-        let height = window.default_height() - crate::preferences::chrome::default_chrome(&window);
+        let height = crate::preferences::chrome::asked_height(&window);
         let carried = self.controller.borrow().carried();
         self.drop_ui();
         self.build_window(&*look, Some(height));
@@ -334,4 +361,36 @@ impl App {
             window.destroy();
         }
     }
+}
+
+fn follow_motion(stack: &gtk4::Stack) {
+    fn update(stack: &gtk4::Stack) {
+        use crate::preferences::pictures::picture::are_animations_enabled;
+        stack.set_transition_duration(if are_animations_enabled() {
+            GnomeHig.metric(Measure::PageFadeMillis)
+        } else {
+            0
+        });
+    }
+    update(stack);
+    let Some(settings) = gtk4::Settings::default() else {
+        return;
+    };
+    let mut listeners = Vec::new();
+    for property in ["gtk-enable-animations", "gtk-interface-reduced-motion"] {
+        if settings.find_property(property).is_some() {
+            let weak = stack.downgrade();
+            listeners.push(settings.connect_notify_local(Some(property), move |_, _| {
+                if let Some(stack) = weak.upgrade() {
+                    update(&stack);
+                }
+            }));
+        }
+    }
+    let listeners = std::cell::RefCell::new(listeners);
+    stack.connect_destroy(move |_| {
+        for listener in listeners.take() {
+            settings.disconnect(listener);
+        }
+    });
 }

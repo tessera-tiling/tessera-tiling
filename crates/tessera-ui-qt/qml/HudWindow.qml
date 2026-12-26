@@ -6,23 +6,24 @@
 // core declares (`DrawnValues.hud`); this file holds none of its own. `HudLayer.qml` is this
 // window as a layer-shell overlay for Wayland.
 import QtQuick
-import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Window {
     id: hud
 
-    // What the card shows, as `present` was given it: `{message, detail, summary, frames}`.
+    // What the card shows, as `present` was given it: `{message, detail, summary, frames, mark,
+    // sign}`.
     // `message` is the line in bold, `detail` the smaller one under it (empty shows none),
     // `summary` the whole announcement on one line for a screen reader (empty means `message`),
-    // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels.
-    property var shown: ({ message: "", detail: "", summary: "", frames: "" })
-    // The motion the card declares, as the JSON `{fadeInMs, fadeInScale, fadeInCurve}`: the
-    // fade-in with its easing (the control points `[x1, y1, x2, y2]` of a cubic Bezier). The
-    // card's own style is set on `card`.
-    property string motion: "{}"
-    // Until the core declares them, no fade: no duration, no scale.
-    readonly property var drawnMotion: JSON.parse(motion)
+    // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels,
+    // `mark` whether the card has the mark of Tessera, `sign` what the core paints before the title.
+    property var shown: ({ message: "", detail: "", summary: "", frames: "", mark: false, sign: "" })
+    // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
+    // timeline of the core moves the card, this window never does.
+    property bool lessMotion: Translation.lessMotion
+    // Whether the desktop asks for more contrast, read by `hud.rs` in the same way. Qt before 6.10
+    // has no such hint and says no.
+    property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
     // Where the core puts the card: the window's offset from the top-left corner of the screen
     // it appears on, set by `hud.rs` for each announcement (the layer-shell overlay reads it,
     // `HudLayer.qml`), and the index of that screen in `screenRects`.
@@ -38,8 +39,6 @@ Window {
     property bool above: false
     // `Qt.Tool` is part of `flags`; the test reads this, not a second copy of the flag.
     readonly property bool toolWindow: (flags & Qt.Tool) !== 0
-    // The fade-in's Bezier spline as Qt reads it: the control points, then the end point (1, 1).
-    readonly property var fadeInSpline: (JSON.parse(motion).fadeInCurve || []).concat([1, 1])
 
     // The size in device pixels the composition root places the window by.
     readonly property real pixelWidth: width * Screen.devicePixelRatio
@@ -47,15 +46,19 @@ Window {
     // Room around the card for its shadow, the same on every side so the card stays centred.
     readonly property real shadowRoom: card.shadowBlur + card.shadowOffsetY
 
-    // Shows `content` (the JSON object `shown` holds); the card fades in and goes away after
-    // `milliseconds`.
+    // Shows `content` (the JSON object `shown` holds); the card goes away after `milliseconds`.
     function present(content, milliseconds) {
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
-        appear.restart();
-        hideTimer.interval = milliseconds;
-        hideTimer.restart();
+        const speech = shown.summary || shown.message;
+        if (speak && speech)
+            card.Accessible.announce(speech, Accessible.Polite);
+        hideTimer.stop();
+        if (milliseconds >= 0) {
+            hideTimer.interval = milliseconds;
+            hideTimer.start();
+        }
     }
 
     // Takes the card away at once.
@@ -64,9 +67,25 @@ Window {
         visible = false;
     }
 
+    function clickButton(label, unused) {
+        for (let i = 0; i < card.buttons.count; ++i) {
+            const button = card.buttons.itemAt(i);
+            if (button.text === label) {
+                button.click();
+                return;
+            }
+        }
+    }
+
+    property string buttonLabels: "[]"
+    property bool speak: true
+
     objectName: "hud"
     title: TextCatalog.tr("hud-window-title")
-    flags: Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    property bool layerRejectsKeyboard: true
+    readonly property bool rejectsKeyboard: layerRejectsKeyboard && (flags & Qt.WindowDoesNotAcceptFocus) !== 0
+    property string pointerMode: ""
+    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     width: Math.ceil(card.width + 2 * shadowRoom)
     height: Math.ceil(card.height + 2 * shadowRoom)
@@ -75,31 +94,6 @@ Window {
         id: hideTimer
 
         onTriggered: hud.visible = false
-    }
-
-    ParallelAnimation {
-        id: appear
-
-        // The card's own fade-in curve.
-        NumberAnimation {
-            objectName: "fadeIn"
-            target: card
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: hud.drawnMotion.fadeInMs ?? 0
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: hud.fadeInSpline
-        }
-        NumberAnimation {
-            target: card
-            property: "scale"
-            from: hud.drawnMotion.fadeInScale ?? 1
-            to: 1
-            duration: hud.drawnMotion.fadeInMs ?? 0
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: hud.fadeInSpline
-        }
     }
 
     HudCard {
@@ -111,5 +105,13 @@ Window {
         detail: hud.shown.detail
         summary: hud.shown.summary
         frames: hud.shown.frames
+        mark: hud.shown.mark
+        sign: hud.shown.sign
+        announces: hud.speak
+        labels: JSON.parse(hud.buttonLabels)
+        onActivated: index => {
+            hud.dismiss();
+            ShellActions.activateNotice(index);
+        }
     }
 }

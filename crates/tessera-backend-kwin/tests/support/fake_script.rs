@@ -14,7 +14,29 @@ use tessera_backend_kwin::{KWinIpcClient, Timeouts};
 /// `true` under a profile whose private session bus these tests may claim a name on; elsewhere
 /// the test prints `UNRUN` and returns.
 pub fn on_bus() -> bool {
-    crate::test_env::require_profile(env!("CARGO_CRATE_NAME"), &["all", "dbus"])
+    let test = env!("CARGO_CRATE_NAME");
+    if !crate::test_env::require_profile(test, &["all", "dbus"]) {
+        return false;
+    }
+    crate::test_env::private_session_bus(test);
+    true
+}
+
+/// Ends a test whose bus name belongs to somebody else as one that did not run.
+fn unrun(Occupied(name): Occupied) -> ! {
+    crate::test_env::exit_unrun("KWin", "private D-Bus", &format!("{name} already taken"))
+}
+
+/// The daemon side of the fake, on this test's private bus.
+pub fn claim_bus(
+    serve: impl FnOnce(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
+) -> OnBus {
+    tessera_backend_kwin::fake_script::claim_bus(serve).unwrap_or_else(|taken| unrun(taken))
+}
+
+/// The script side of the fake: a connection that owns `org.kde.KWin`.
+pub fn connect_script() -> Script {
+    Script::connect().unwrap_or_else(|taken| unrun(taken))
 }
 
 pub fn serve_on_bus(

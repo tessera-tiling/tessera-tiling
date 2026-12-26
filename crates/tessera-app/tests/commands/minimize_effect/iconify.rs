@@ -20,5 +20,5 @@ fn the_minimize_policy_floats_a_window_that_does_not_fit_instead_of_iconifying_i
         state.effective_minimized(window),
         tessera_core::observed::Observed::Known(false)
     );
-    assert!(window.model.floating_by_overflow, "the window floats");
+    assert!(window.waits_for_space(), "the window floats");
 }

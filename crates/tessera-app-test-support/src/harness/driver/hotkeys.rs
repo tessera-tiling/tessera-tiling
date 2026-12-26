@@ -28,6 +28,17 @@ impl GlobalHotkeyRegister for Driver {
         if let Some(hook) = &mut *self.0.on_shortcut_register.lock().unwrap() {
             hook();
         }
+        if *self.0.faults.unsupported_hotkeys.lock().unwrap() {
+            return Ok(OperationResult::Unsupported {
+                reason: tessera_backend::operation::DiagnosticCode::CapabilityUnavailable,
+            });
+        }
+        if *self.0.faults.shortcut_confirmation_timeout.lock().unwrap() {
+            return Ok(OperationResult::Partial {
+                observed: None,
+                detail: tessera_backend::DiagnosticCode::ConfirmationTimeout,
+            });
+        }
         let fail_once = {
             let mut fail_once = self.0.faults.fail_shortcut_register_once.lock().unwrap();
             std::mem::take(&mut *fail_once)

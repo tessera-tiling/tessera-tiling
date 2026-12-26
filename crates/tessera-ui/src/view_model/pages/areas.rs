@@ -45,13 +45,11 @@ mod wording;
 
 pub use model::{
     AreaCard, AreaFilter, AreaGroup, AreaInitials, AreaMoveOutcome, AreaWindow, BoardTexts,
-    CardApps, CardTexts, MoveStep, card_apps, filler_cells, initial_card, layout_options,
-    monitor_resolution, monitor_resolution_text,
+    CardTexts, MoveStep, initial_card, layout_options, monitor_resolution, monitor_resolution_text,
 };
 pub use state::AreasState;
 pub use wording::{
-    empty_list_hint, empty_list_text, group_title, heading_text, listed_windows, selection_text,
-    session_description_id,
+    empty_list_hint, empty_list_text, group_title, heading_text, session_description_id,
 };
 
 pub(crate) const BOARD_ANCHOR: &str = "session.board";
@@ -84,4 +82,20 @@ pub fn destination_unavailable(model: &crate::preferences::PreferencesModel) -> 
         .unavailable
         .get("workspaces.assignments")
         .map(String::as_str)
+}
+
+/// The text under the switch that returns windows with their monitor: it names the workspace only
+/// when the session can move a window to one.
+pub(crate) fn return_monitor_description(
+    model: &crate::preferences::PreferencesModel,
+) -> tessera_i18n::Message {
+    if destination_unavailable(model).is_none()
+        && model
+            .general
+            .control_offered(crate::preferences::edit::ControlId::FollowThrown.id())
+    {
+        tessera_i18n::ids::UI_RETURN_MONITOR_WORKSPACE
+    } else {
+        tessera_i18n::ids::UI_RETURN_MONITOR_PLACE
+    }
 }

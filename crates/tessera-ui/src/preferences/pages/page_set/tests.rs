@@ -2,7 +2,6 @@
 //! What each kind of access to Pro leaves on the core pages and the search.
 
 use super::PageSet;
-use crate::extension::FeatureGate;
 use crate::preferences::navigation::{SectionId, build_search_index};
 use crate::preferences::pages::notices::state::NoticesState;
 use crate::preferences::{PreferencesModel, WindowSession};
@@ -22,9 +21,12 @@ impl Profile for UnitProfile {
     fn sidebar_role() -> Self::Role {}
 }
 
-fn model(gate: FeatureGate) -> PreferencesModel {
+fn model(gate: bool) -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = gate;
+    model.features = gate
+        .then_some(crate::extension::Feature::CUSTOM_LAYOUTS)
+        .into_iter()
+        .collect();
     model
 }
 
@@ -47,12 +49,11 @@ fn page(model: &PreferencesModel, section: SectionId) -> Tree {
         .clone()
 }
 
-/// Unsupported custom layouts leave no card and no search entry; locked ones stay.
+/// Only granted layouts have a card and a search entry.
 #[rstest::rstest]
-#[case::available(FeatureGate::Available, true)]
-#[case::locked(FeatureGate::Locked, true)]
-#[case::unsupported(FeatureGate::Unsupported, false)]
-fn the_custom_layouts_follow_their_gate(#[case] gate: FeatureGate, #[case] shown: bool) {
+#[case::available(true, true)]
+#[case::locked(false, false)]
+fn the_custom_layouts_follow_their_gate(#[case] gate: bool, #[case] shown: bool) {
     let model = model(gate);
     let layouts = page(&model, SectionId::Layouts);
     assert_eq!(
@@ -67,4 +68,20 @@ fn the_custom_layouts_follow_their_gate(#[case] gate: FeatureGate, #[case] shown
             .any(|entry| entry.anchor.as_str() == "layouts.custom-layouts-folder"),
         shown
     );
+}
+
+#[test]
+fn both_custom_layout_entries_have_conditional_targets() {
+    use crate::preferences::navigation::{Presence, SectionAnchors};
+    let SectionAnchors::Controls(controls) = SectionId::Layouts.descriptor().anchors else {
+        panic!("Layouts must declare its controls");
+    };
+    for key in ["layouts.custom", "layouts.custom-layouts-folder"] {
+        let entry = controls.iter().find(|entry| entry.key == key).unwrap();
+        assert_eq!(entry.presence, Presence::WhenOffered, "{key}");
+        assert_eq!(
+            entry.requires,
+            Some(crate::extension::Feature::CUSTOM_LAYOUTS)
+        );
+    }
 }

@@ -138,6 +138,35 @@ struct Outcome {
     log: String,
 }
 
+fn resize_windows(display: &str, count: usize) -> (Display, Vec<x11_session::TitledWindow>) {
+    let x = Display::open(display);
+    let windows: Vec<_> = (0..count)
+        .map(|n| map_titled_window(display, &format!("resize-live-{n}")).expect("a window"))
+        .collect();
+    x11_session::assert_only_windows(&x.conn, x.root, windows.iter().map(|w| w.id()));
+    (x, windows)
+}
+
+#[test]
+#[ignore = "requires the private xfwm4 display"]
+fn resize_rejects_a_foreign_window_even_with_a_fixture_title() {
+    if !test_env::require_profile("mouse_resize_live", &["x11", "x11-dummy", "all"]) {
+        return;
+    }
+    let display = std::env::var("DISPLAY").expect("test display");
+    test_env::assert_not_user_display(&display);
+    let _serial = x11_session::display_turn();
+    let foreign = map_titled_window(&display, "resize-live-0").expect("foreign client");
+    let error = std::panic::catch_unwind(|| {
+        let _windows = resize_windows(&display, 3);
+    })
+    .expect_err("resize accepted a foreign client");
+    assert_eq!(
+        error.downcast_ref::<String>(),
+        Some(&format!("HARNESS: foreign X11 window {}", foreign.id()))
+    );
+}
+
 fn run(layout: &str, count: usize) -> Option<Outcome> {
     if !test_env::require_profile("mouse_resize_live", &["x11", "x11-dummy", "all"]) {
         return None;
@@ -146,10 +175,7 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     test_env::assert_not_user_display(&display);
     let _serial = x11_session::display_turn();
 
-    let x = Display::open(&display);
-    let windows: Vec<_> = (0..count)
-        .map(|n| map_titled_window(&display, &format!("resize-live-{n}")).expect("a window"))
-        .collect();
+    let (x, windows) = resize_windows(&display, count);
     let read = || -> Vec<Rect> { windows.iter().map(|w| x.frame(w.id())).collect() };
 
     let home = tempfile::tempdir().expect("temp home");

@@ -14,15 +14,15 @@ language-direction = ltr
 ui-tray-state-on = Organisation active
 ui-tray-state-off = Organisation désactivée
 ui-tray-organize = Organiser les fenêtres
+ui-tray-give-permission = Donner l’autorisation…
 ui-tray-layout = Disposition : { $layout }
 ui-tray-layout-in = Disposition sur { $where }
 ui-tray-profile = Profil
 ui-tray-profile-automatic = Automatique
 ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organisation en pause : autorisation d’accessibilité manquante
-ui-feedback-open-permissions = Ouvrir l’autorisation d’accessibilité…
+ui-feedback-open-permissions = Donner l’autorisation…
 ui-tray-preferences = Préférences…
-ui-tray-pro-required = Nécessite Pro
 ui-tray-quit = Quitter Tessera
 ui-verbatim = { $value }
 ui-tray-help = Aide
@@ -46,6 +46,7 @@ error-layout-invalid-main-pane-count = le nombre de fenêtres dans la zone princ
 error-layout-invalid-main-pane-ratio = la proportion de la zone principale doit être une valeur finie comprise entre 0 et 1
 error-layout-degenerate-geometry = la zone est trop petite pour la disposition demandée
 error-layout-floors-exceed-area = les fenêtres ne tiennent pas dans la zone à leur taille minimale
+error-control-stored-no-room = la valeur est enregistrée, mais aucune fenêtre n’a bougé : les fenêtres de l’écran ne tiennent pas
 
 
 ui-workspace-name = Espace de travail { $number }
@@ -57,7 +58,7 @@ ui-workspace-name = Espace de travail { $number }
 
 error-config-parse = le fichier de configuration n’est pas un YAML valide
 error-config-unknown-layout = la configuration mentionne une disposition que cette version ne fournit pas
-error-config-unsupported-key = la configuration utilise une clé que cette version ne gère pas encore
+error-config-unsupported-key = Tessera ne connaît pas ce réglage
 error-config-missing-file = aucun fichier de configuration n’a été trouvé à l’emplacement attendu
 error-config-read-failed = le fichier de configuration n’a pas pu être lu
 error-config-save-failed = le fichier de configuration n’a pas pu être enregistré
@@ -77,9 +78,11 @@ error-config-layout-shape = une entrée de disposition d’espace de travail enr
 error-config-layout-outputs-shape = les dispositions par écran d’un espace de travail doivent associer des noms d’écran à des dispositions, trouvé : { $got }
 error-config-layout-splits-shape = les positions de division d’un espace de travail doivent associer des noms d’écran à des listes, trouvé : { $got }
 error-config-layout-splits-range = les positions de division doivent être des entiers de { $low } à { $high }, trouvé : { $got }
+error-config-layout-flips-shape = les divisions inversées d’un espace de travail doivent associer des noms d’écran à des listes de true et false, trouvé : { $got }
 error-config-legacy-glob-window-title = les motifs de titre de fenêtre exigent des expressions rationnelles ; mettez à jour manuellement les motifs glob hérités
 error-config-unknown-language = la configuration indique une langue que cette version ne fournit pas ; la langue du système est utilisée
 error-config-unknown-preference-value = la configuration donne à un réglage une valeur que cette version ne connaît pas ; sa valeur par défaut est utilisée
+error-config-unknown-layout-shortcut = Le raccourci { $field } nécessite une disposition intégrée.
 error-config-invalid-shortcut = la configuration des raccourcis est invalide
 error-config-invalid-chord-empty = le raccourci de { $field } a un modificateur, une touche ou un groupe de modificateurs vide
 error-config-invalid-chord-unknown-group = le raccourci de { $field } utilise le groupe de modificateurs non défini { $group }
@@ -109,19 +112,18 @@ error-config-invalid-layouts-refused = le réglage { $field } n'accepte pas de d
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = le chemin du fichier de configuration n’a pas pu être déterminé
-error-app-config-path-collision = un fichier de configuration hérité et un fichier de configuration Windows existent ; définissez XDG_CONFIG_HOME pour en choisir un explicitement
 error-app-config-migration = Impossible de déplacer la configuration vers son nouveau dossier
-error-app-config-path-appdata = APPDATA est indisponible et aucun fichier de configuration hérité existant n’a été trouvé
 error-app-config-load = le fichier de configuration n’a pas pu être chargé
 error-app-config-save = le fichier de configuration n’a pas pu être enregistré
+error-app-config-save-open = Impossible d’enregistrer. La modification s’applique maintenant et Tessera réessaie. Si vous rechargez la configuration avant, la modification est perdue.
 log-info-app-config-defaults = aucun fichier de configuration trouvé ; utilisation des valeurs par défaut intégrées
 log-info-app-config-migrated = configuration déplacée de { $from } vers { $to }
-log-warning-app-config-duplicate = configuration trouvée dans { $legacy } et dans { $native } : celle de { $native } est conservée
+log-warning-app-config-duplicate = configuration trouvée dans { $former } et dans { $current } : celle de { $current } est conservée
 log-warning-app-language-override = la langue demandée n’est pas prise en charge ; utilisation de l’anglais
-log-warning-app-config-path-check-failed = l’emplacement du fichier de configuration n’a pas pu être vérifié
 error-app-backend = le moteur de gestion des fenêtres n’a pas pu être initialisé
 error-app-backend-runtime = le moteur de gestion des fenêtres n’a pas pu terminer l’opération
 error-app-backend-unsupported = le moteur de gestion des fenêtres ne prend pas en charge cette opération
+error-app-output-without-window = cet écran n’a aucune fenêtre à activer
 error-app-backend-unsupported-picker = sélecteur de fenêtre
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -136,14 +138,14 @@ error-app-unavailable-ewmh-atoms = les atomes EWMH n’ont pas pu être lus
 error-app-unavailable-wm-check-absent = aucun gestionnaire de fenêtres compatible EWMH n’est en cours d’exécution
 error-app-unavailable-wrong-wm = le gestionnaire de fenêtres est { $found } et non { $expected }
 error-app-unavailable-wm-query-failed = le nom du gestionnaire de fenêtres n’a pas pu être lu : { $detail }
-error-app-unavailable-gnome-extension = l’extension d’intégration Wayland de GNOME Shell est absente ou non connectée ; installez-la avec `tessera gnome-extension install`, fermez puis rouvrez votre session, puis relancez Tessera
+error-app-unavailable-gnome-extension = L’intégration avec GNOME est absente. Installez-la avec `tessera gnome-extension install`, puis fermez et rouvrez votre session
 error-app-unavailable-gnome-extension-incompatible = l'extension d'intégration Wayland de GNOME Shell est incompatible : { $detail }
 error-app-unavailable-gnome-extension-unverified = l'extension d'intégration Wayland de GNOME Shell n'est pas vérifiée : { $detail }
 error-app-gnome-extension-drifted = l'extension GNOME Shell installée diffère de la copie fournie avec Tessera : { $detail }
 error-app-gnome-extension-missing = l'extension GNOME Shell installée est introuvable, elle ne peut donc pas être comparée à la copie fournie : { $detail }
 error-app-gnome-extension-unreadable = l'extension GNOME Shell installée ne peut pas être lue : { $detail }
 error-app-unavailable-gnome-extension-refused-peer = l'extension d'intégration Wayland de GNOME Shell a refusé ce processus comme contrôleur : { $detail }
-error-app-unavailable-kwin-script = le script d’intégration Wayland de KWin est absent ou non connecté ; installez-le avec `tessera kwin-script install`, fermez puis rouvrez votre session, puis relancez Tessera
+error-app-unavailable-kwin-script = L’intégration avec KDE Plasma est absente. Installez-la avec `tessera kwin-script install`
 error-app-unavailable-kwin-script-incompatible = le script d’intégration Wayland de KWin est incompatible : { $detail }
 error-app-unavailable-kwin-peer-unverified = l’appelant de l’intégration KWin n’est pas vérifié comme étant KWin : { $detail }
 error-app-unavailable-missing-operation = la session n’offre pas l’opération { $operation } dont l’organisation a besoin
@@ -153,7 +155,8 @@ error-app-degraded-physical-outputs = Seuls les écrans physiques sont disponibl
 error-app-degraded-shortcut-inventory = xfconf-query est absent : les raccourcis Xfce déjà utilisés ne peuvent pas être lus
 error-app-degraded-accessibility-permission = autorisation d’accessibilité de macOS non accordée : les fenêtres ne peuvent être ni déplacées ni redimensionnées
 error-app-degraded-drag-drop-polled = le suivi du déplacement des fenêtres est moins efficace sur cet affichage
-error-app-degraded-kwin-script-drifted = le script KWin installé diffère de celui fourni
+error-app-degraded-kwin-script-drifted = le script KWin installé vient d’une autre version de Tessera : la disposition des fenêtres fonctionne, et la mise à jour du script ajoute les fonctions manquantes, comme le retour des fenêtres sur leur écran branché à un autre port
+error-app-degraded-gnome-extension-drifted = l’extension GNOME Shell installée vient d’une autre version de Tessera : la disposition des fenêtres fonctionne, et la mise à jour de l’extension suivie d’une reconnexion ajoute les fonctions manquantes, comme le retour des fenêtres sur leur écran branché à un autre port
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } n’est pas implémentée par cet adaptateur
 error-app-unsupported-inspection-read-only = une session d’inspection en lecture seule ne prend pas d’instantanés
@@ -183,12 +186,16 @@ error-app-operation-window-not-found = la fenêtre n’existe plus
 error-app-operation-workspace-not-found = l’espace de travail n’existe pas
 error-app-lifecycle = le cycle de vie de l’application n’a pas pu être mené à terme
 error-app-decorations-restore = la barre de titre et la bordure d’une fenêtre n’ont pas pu être restaurées
+error-app-windows-not-back = certaines fenêtres n’ont pas encore retrouvé leur place. La fenêtre d’une application lente peut encore arriver
 error-app-logging-init = la sortie des journaux n’a pas pu être démarrée
 error-app-command = la commande d’organisation demandée n’a pas pu être menée à terme
 error-command-unavailable = cette version de Tessera n’inclut pas cette commande
 error-app-application-id = l’application a un identifiant d’application inattendu
 error-app-already-running = Tessera est déjà en cours d’exécution dans cette session
 error-app-service-not-running = Tessera n’est pas en cours d’exécution dans cette session, il n’y a donc rien à recharger
+error-app-not-running = Tessera n’est pas en cours d’exécution dans cette session. Démarrez-le et réessayez
+error-app-starting = Tessera est encore en cours de démarrage et n’a pas pu exécuter la commande. Réessayez dans quelques secondes
+error-app-awaiting-desktop = Tessera n’est pas encore connecté au bureau et ne peut donc pas organiser les fenêtres. Il se connecte tout seul ; après un plantage, cela peut prendre une demi-minute. Sinon, exécutez `tessera --debug-info` pour en voir la raison
 ui-app-reopen-forwarded = Tessera est déjà en cours d’exécution ; ouverture des Préférences dans l’instance active
 error-app-usage = les arguments de la ligne de commande sont invalides
 error-app-platform-unsupported = cette plateforme ne prend pas en charge la fonctionnalité demandée
@@ -200,6 +207,7 @@ error-app-command-unknown-output = la commande d’organisation demandée mentio
 error-app-command-no-window = il n’y a aucune fenêtre active sur laquelle agir
 error-app-command-no-tiled-window = il n’y a aucune fenêtre organisée sur l’écran actif
 error-app-command-no-output = aucun écran connecté ne correspond à la requête
+error-app-command-monitor-without-workspaces = cet écran affiche les mêmes fenêtres sur tous les espaces de travail, la fenêtre reste donc ici
 error-app-command-unsupported = cette commande n’est pas prise en charge sur cette plateforme
 error-app-command-invalid-value = la commande a reçu une valeur que Tessera ne peut pas utiliser
 error-app-command-geometry-refused = la disposition ne peut pas faire tenir les fenêtres dans la zone disponible
@@ -259,8 +267,6 @@ cli-mcp-disabled = le serveur MCP est désactivé ; définissez mcp-enabled: tru
 cli-mcp-daemon-not-running = le démon Tessera n’est pas en cours d’exécution ou son écouteur MCP n’a pas démarré, il n’y a donc rien à quoi se connecter
 cli-mcp-daemon-closed = le démon Tessera a fermé la connexion sans répondre ; il sert peut-être déjà le nombre maximal d’agents MCP
 cli-mcp-daemon-untrusted = le socket MCP de Tessera n’est pas fiable : son dossier ou le socket n’est pas privé pour votre utilisateur (propriétaire ou permissions), ou le processus d’un autre utilisateur a répondu ; rien n’a été relayé
-cli-mcp-unsupported-profile = le serveur MCP nécessite un backend de gestionnaire de fenêtres qui prend en charge cette session
-cli-mcp-unsupported-platform = le pont MCP n'est pas encore disponible sur ce système d'exploitation
 error-service-exit-status = la commande du service s’est terminée avec un code d’erreur
 error-service-terminated = la commande du service a été interrompue avant la fin
 cli-service-status = LaunchAgent de Tessera : { $plist ->
@@ -320,6 +326,8 @@ ui-section-main-pane = Zone principale
 ui-label-small-window-threshold = Largeur et hauteur inférieures à
 ui-tooltip-small-window-threshold = La largeur et la hauteur doivent toutes deux être sous la valeur.
 ui-disabled-small-window-threshold = Pour fixer cette limite, activez « { ui-label-float-small-windows } ».
+ui-limit-minimum = Le minimum est { $value }.
+ui-limit-maximum = Le maximum est { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = fenêtres
@@ -338,10 +346,11 @@ ui-action-arrangement-independent = Disposition indépendante par écran
 error-ui-margin-invalid = Les marges acceptent des nombres entiers de 0 à 4294967295.
 error-ui-padding-invalid = La distance aux bords de l'écran accepte des nombres entiers de 0 à 4294967295.
 error-ui-main-pane-count-invalid = La zone principale accepte de 1 à 32 fenêtres.
-error-ui-main-pane-ratio-invalid = La taille de la zone principale accepte des nombres entiers de 1 à 99.
+error-ui-main-pane-ratio-invalid = La taille de la zone principale accepte des nombres entiers de { $min } à { $max }.
 error-ui-small-window-threshold-invalid = Le seuil des petites fenêtres accepte des nombres entiers de { $min } à { $max }.
 error-ui-shortcut-accelerator-invalid = Les raccourcis nécessitent un modificateur et une touche, comme <Alt>space.
 error-ui-window-rule-invalid = Les règles de fenêtre sont des motifs non vides séparés par des virgules.
+error-ui-accent-color-invalid = Les couleurs s'écrivent avec un # et six chiffres hexadécimaux, comme #336699.
 
 ui-layout-tall = Principal à gauche
 ui-layout-tall-right = Principal à droite
@@ -390,7 +399,6 @@ ui-header-desc-application = Comment Tessera se présente : langue, démarrage, 
 ui-tab-session = Espaces de travail et fenêtres
 ui-header-desc-session = Ce que Tessera organise maintenant. Changez la disposition d’un espace de travail ou déplacez des fenêtres d’ici même.
 ui-header-desc-session-monitors = Ce que Tessera organise sur chaque écran. Changez la disposition ou déplacez des fenêtres d’ici même.
-ui-search-synonym-session = session moniteurs zone principale
 ui-tab-layouts = Dispositions
 ui-tab-shortcuts = Raccourcis
 ui-tab-mouse = Souris
@@ -412,9 +420,12 @@ ui-label-window-max-count = Nombre maximal de fenêtres
 ui-tooltip-window-max-count = Nombre maximal de fenêtres organisées à la fois.
 ui-label-new-windows-to-main = Ouvrir les nouvelles fenêtres dans la zone principale
 ui-tooltip-new-windows-to-main = La nouvelle fenêtre entre dans la zone principale de la disposition.
+ui-section-return-monitors = Écrans
+ui-label-return-monitor = Replacer les fenêtres quand un écran est reconnecté
+ui-return-monitor-workspace = Chaque fenêtre ouverte retrouve son écran, son espace de travail et sa position.
+ui-return-monitor-place = Chaque fenêtre ouverte retrouve son écran et sa position.
 ui-label-follow-space-thrown-windows = Suivre la fenêtre vers l’espace de travail de destination
 ui-tooltip-follow-space-thrown-windows = Désactivé, vous restez où vous êtes et la fenêtre part seule.
-ui-tooltip-follow-space-thrown-windows-on = Activé, vous suivez la fenêtre vers l’espace de travail de destination.
 ui-tooltip-independent-per-output = Désactivé, tous les écrans utilisent la même disposition.
 ui-tooltip-independent-per-output-on = Activé, chaque écran a sa propre disposition.
 ui-label-disable-padding-on-builtin-display = Supprimer les bordures sur l’écran intégré
@@ -433,7 +444,6 @@ ui-label-ignore-menu-bar-plasma = Utiliser la zone réservée par les tableaux d
 ui-label-ignore-menu-bar-xfce = Utiliser la zone réservée par les tableaux de bord de XFCE
 ui-label-ignore-menu-bar-windows = Utiliser la zone réservée par les barres de Windows
 ui-tooltip-ignore-menu-bar = Les fenêtres peuvent passer sous les panneaux et barres du système.
-ui-tooltip-ignore-taskbar = Les fenêtres peuvent passer sous la barre des tâches.
 ui-tooltip-ignore-menu-bar-macos = Peut placer des fenêtres sous la barre des menus et le Dock.
 ui-label-enables-layout-hud = Au changement de disposition
 ui-tooltip-enables-layout-hud = Affiche le nom et le dessin de la disposition choisie.
@@ -554,7 +564,7 @@ ui-feedback-retry-failed = Toujours pas enregistré.
 ui-feedback-not-saved = Impossible d’enregistrer
 ui-feedback-not-saved-detail-hint = Votre modification reste à l’écran, mais n’a pas encore été enregistrée. La raison se trouve dans À propos et diagnostic.
 ui-feedback-not-saved-toast = Impossible d’enregistrer. La modification s’applique maintenant, mais n’a pas encore été écrite.
-ui-feedback-rule-not-saved-toast = Impossible d’enregistrer. La règle conserve son état précédent.
+ui-feedback-rule-not-saved-toast = Impossible d’enregistrer. Les règles restent comme avant.
 ui-preference-draft-not-saved = Non enregistrée ni confirmée ; la valeur affichée par ce contrôle est un brouillon non appliqué.
 ui-preference-pending = { $control }{ "\u00A0" }: { ui-preference-draft-not-saved } { $reason }
 ui-shortcuts-hint = Utilisez des combinaisons de touches GTK telles que <Control><Alt>Return. Videz un champ pour désactiver la commande.
@@ -610,6 +620,7 @@ ui-shortcuts-bases-note = les modificateurs communs aux raccourcis
 ui-shortcut-change-for = Modifier le raccourci de { $action }
 ui-shortcut-disable-for = Désactiver le raccourci de { $action }
 ui-shortcut-restore-default-for = Rétablir le raccourci par défaut de { $action }
+ui-shortcut-default-again = Retour au raccourci par défaut, car une autre action utilise les touches : { $names }
 ui-shortcut-announce-set = Raccourci de { $action } : { $combination }
 ui-shortcut-announce-disabled = Raccourci de { $action } désactivé
 ui-shortcut-collision-occupied = Déjà utilisée par { $owner }.
@@ -713,6 +724,9 @@ ui-permission-state-granted = Accordée
 ui-permission-state-denied = Non accordée
 ui-permission-state-revoked = Révoquée
 ui-permission-state-unknown = Inconnue
+ui-permission-granted = Autorisation accordée
+ui-permission-granted-tiling-on = Tessera organise vos fenêtres.
+ui-permission-granted-tiling-off = L’organisation des fenêtres est désactivée. Pour l’activer, utilisez l’interrupteur de la barre de titre.
 ui-permission-revoked-hint = L’accès a été retiré dans Réglages Système. La gestion des fenêtres est suspendue jusqu’à ce qu’il soit de nouveau accordé.
 ui-permission-denied-hint = Si vous avez déjà autorisé Tessera et que l’accès n’est toujours pas accordé, dans Confidentialité et sécurité > Accessibilité, retirez Tessera puis ajoutez-le de nouveau.
 ui-permission-denied-hint-override = Si vous avez déjà autorisé Tessera et que l’accès n’est toujours pas accordé, dans Confidentialité et sécurité > Ignorer les protections du système et des apps, retirez Tessera puis ajoutez-le de nouveau.
@@ -725,7 +739,6 @@ ui-permission-benefit-local = Les informations sur les fenêtres restent sur vot
 # Section groups and states
 ui-section-mouse-focus = Focus et pointeur
 ui-section-mouse-movement = Glisser
-ui-section-layouts-session-hint = Le nombre de fenêtres et la proportion de la zone principale ne s’appliquent qu’à cette session. Ils ne sont pas écrits dans le fichier de configuration.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Écrans
 ui-section-application-notifications = Avis
@@ -762,7 +775,6 @@ ui-layout-in-cycle = Déjà dans le cycle des dispositions
 ui-layout-mark-default = Par défaut
 ui-layout-preview-description = Un schéma de la disposition, et non la géométrie réellement appliquée aux fenêtres.
 ui-section-layouts-preview = Aperçu
-ui-layouts-preview-of = Aperçu de { $name }
 ui-layouts-in-use-in = Utilisée dans { $areas }
 ui-layout-tall-description = Fenêtre principale à gauche, les autres empilées à droite.
 ui-layout-tall-right-description = Fenêtre principale à droite, les autres empilées à gauche.
@@ -772,11 +784,11 @@ ui-layout-two-pane-right-description = Fenêtre principale à droite, toutes les
 ui-layout-three-column-left-description = Fenêtre principale dans la colonne de gauche, les autres réparties sur deux colonnes.
 ui-layout-middle-wide-description = Fenêtre principale au centre, les autres en colonnes de part et d’autre.
 ui-layout-three-column-right-description = Fenêtre principale dans la colonne de droite, les autres réparties sur deux colonnes.
-ui-layout-four-column-left-description = Quatre colonnes, avec la fenêtre principale à gauche.
-ui-layout-four-column-right-description = Quatre colonnes, avec la fenêtre principale à droite.
+ui-layout-four-column-left-description = Quatre colonnes, avec la fenêtre principale dans la deuxième.
+ui-layout-four-column-right-description = Quatre colonnes, avec la fenêtre principale dans la troisième.
 ui-layout-maximized-description = Une fenêtre à la fois occupe tout l’écran.
-ui-layout-column-description = Fenêtres côte à côte, en colonnes égales.
-ui-layout-row-description = Fenêtres empilées, en lignes égales.
+ui-layout-column-description = Fenêtres côte à côte ; la zone principale fixe la largeur des premières.
+ui-layout-row-description = Fenêtres empilées ; la zone principale fixe la hauteur des premières.
 ui-layout-floating-description = Tessera ne positionne pas les fenêtres dans cette disposition.
 ui-layout-widescreen-tall-description = Fenêtres principales en colonnes pleine hauteur à gauche, les autres empilées à droite.
 ui-layout-widescreen-tall-right-description = Fenêtres principales en colonnes pleine hauteur à droite, les autres empilées à gauche.
@@ -872,6 +884,7 @@ ui-debug-config-preferences-undecodable = Les préférences enregistrées sont i
 ui-debug-config-bindings-undecodable = Les raccourcis enregistrés sont illisibles ; aucun n’est affiché et les valeurs enregistrées sont conservées.
 ui-debug-workspace-index-out-of-range = Une disposition enregistrée mentionne l’espace de travail d’indice { $index }, que ce bureau n’a pas ; elle est ignorée.
 ui-debug-workspace-assignment-out-of-range = La fenêtre { $window } est affectée à l’espace de travail d’indice { $index }, que ce bureau n’a pas ; elle reste là où elle s’est ouverte.
+ui-debug-workspace-assignment-without-workspaces = La fenêtre { $window } est affectée à un espace de travail, mais son écran affiche les mêmes fenêtres sur tous ; elle reste là où elle s’est ouverte.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = espacement
@@ -922,7 +935,17 @@ ui-overflow-policy-help = Que faire des fenêtres en trop.
 ui-overflow-hud-warning-help = Affiche un avis lors de cette action.
 hud-overflow-applied = Limite de fenêtres atteinte : { $policy } appliqué à { $window }
 hud-size-limit-floated = La fenêtre { $window } ne tient pas dans ses limites de taille et flotte maintenant
+hud-windows-do-not-fit = Les fenêtres de l’écran { $output } ne tiennent pas
+hud-minimum-size-does-not-fit = La taille minimale des fenêtres définie dans les préférences ne tient pas sur l’écran { $output }
 hud-resize-clamped = La fenêtre { $window } a atteint sa limite de taille
+hud-reorganized = { $count ->
+    [one] { $count } fenêtre en place
+   *[other] { $count } fenêtres en place
+}
+hud-reorganized-nothing = Les fenêtres sont déjà en place
+hud-reorganized-returned = De retour dans la disposition : { $windows }
+hud-reorganized-waiting = Pas de place dans la disposition : { $windows }
+hud-reorganized-blocked = Écran { $output } non organisé : { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1041,7 +1064,6 @@ log-warning-decorations-restore-failed = impossible de restaurer les décoration
 log-warning-decorations-restore-no-frame = aucun cadre n’est apparu sur une fenêtre à temps ; les indications enregistrées restent pour une restauration ultérieure
 log-warning-preferences-create-dir-failed = impossible de créer le dossier des dispositions
 log-warning-preferences-open-folder-failed = impossible d’ouvrir le dossier dans le gestionnaire de fichiers
-log-warning-config-store-persist-layouts-failed = impossible de conserver les dispositions mémorisées
 log-warning-diagnostics-observation-failed = échec de l’observation
 log-warning-effects-transient-tiling-failed = échec de l’effet d’organisation transitoire
 log-warning-events-shortcut-names-no-command = le raccourci ne désigne aucune commande
@@ -1063,7 +1085,7 @@ log-debug-overflow-learned-window-minimum-size = taille minimale de la fenêtre 
 log-warning-overflow-ignored-move = déplacement de dépassement ignoré
 log-warning-pick-cancel-failed = la sélection par clic n’a pas pu être annulée
 log-warning-kwin-origin-uid-unreadable = la vérification d’origine de KWin ne peut pas lire l’uid de ce processus, l’intégration KWin reste donc indisponible
-log-warning-shortcuts-action-unsupported = l’action du raccourci configuré n’est pas prise en charge par ce moteur
+log-warning-shortcuts-action-unsupported = action de raccourci inconnue
 log-warning-startup-no-wake-channel = aucun canal de réveil ; la zone de notification et les signaux attendent le prochain cycle
 log-warning-hud-placement-unsupported = l’avis à l’écran ne peut pas être positionné dans cette session ; il apparaît là où le compositeur le place
 log-warning-hud-above-unsupported = cette session ne peut pas garder l’avis à l’écran au-dessus des autres fenêtres ; il s’empile comme n’importe quelle autre fenêtre
@@ -1187,14 +1209,12 @@ ui-report-capability-tray = Icône dans la zone de notification
 ui-report-capability-agents = Passerelle pour agents IA
 ui-report-privacy = Ni titres de fenêtre ni chemins.
 error-mcp-listen-failed = l’écouteur MCP n’a pas pu démarrer
-ui-preferences-mcp-enabled = Autoriser les agents IA à se connecter
+ui-preferences-mcp-enabled = Autoriser les agents à se connecter
 ui-preferences-mcp-off-hint = Tessera n’ouvre aucune connexion pour les agents.
 ui-preferences-mcp-mode = Ce que les agents peuvent faire
 ui-preferences-mcp-mode-read-only = Lecture seule
 ui-preferences-mcp-mode-control = Contrôle
 ui-preferences-mcp-tools-title = Outils autorisés
-ui-preferences-mcp-tools-all = Tous les outils que le mode permet
-ui-preferences-mcp-tools-chosen = Seulement ceux que je choisis
 ui-preferences-mcp-tools-read = Lecture
 ui-preferences-mcp-tools-control = Contrôle
 ui-preferences-mcp-tools-count = { $chosen ->
@@ -1209,9 +1229,8 @@ ui-preferences-mcp-status-read-only = Mode lecture seule : l'agent voit seulemen
 ui-preferences-mcp-status-control = Mode Contrôle : l’agent peut déplacer, activer et faire flotter les fenêtres.
 ui-preferences-mcp-status-running = Le serveur MCP est en cours d’exécution
 ui-preferences-mcp-status-failed = Le serveur MCP n’a pas pu démarrer
-ui-preferences-mcp-status-unsupported = Le serveur MCP n’est disponible que sous Linux et macOS
+ui-preferences-mcp-status-unsupported = Le serveur MCP n’est disponible que sous Linux, macOS et Windows
 ui-preferences-mcp-status-not-in-build = Le serveur MCP n’est pas inclus dans cette version ; il est fourni avec Tessera Pro
-ui-preferences-mcp-status-locked = Le serveur MCP nécessite Tessera Pro
 error-config-invalid-output-layout = les dispositions par écran sont mal formées et n’ont pas été appliquées
 error-app-layout-malformed = la disposition n’a pas été enregistrée car la configuration contient une valeur mal formée
 error-config-rule-selector-unsupported = le sélecteur de règle { $field } n’est jamais renseigné par le backend { $backend } ; la règle ne correspond donc à aucune fenêtre
@@ -1246,6 +1265,7 @@ ui-rules-badge-float = Flotter
 ui-rules-dialog-new = Nouvelle règle
 ui-rules-dialog-pick = Choisir une fenêtre ouverte…
 ui-rules-edit = Modifier la règle
+ui-rules-verdict-edit = Édition
 ui-rules-edit-title = Texte du titre
 ui-rules-edit-for = Modifier la règle de { $app }
 ui-rules-remove-for = Supprimer la règle de { $app }
@@ -1280,12 +1300,12 @@ ui-rule-editor-cancel = Annuler
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = Installer l’extension Tessera pour GNOME Shell dans { $path } ? Elle permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous GNOME Wayland, et GNOME est invité à l’activer. Rien d’autre n’est modifié. Continuer ? [y/N]
+cli-gnome-ext-consent-install = Installer l’extension Tessera pour GNOME Shell dans { $path } ? Elle permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous GNOME Wayland. Tessera l’active dans la liste des extensions de GNOME (enabled-extensions). Si la disposition est activée, vos fenêtres sont organisées dès qu’elle fonctionne. Rien d’autre n’est modifié. Continuer ? [y/N]
 cli-gnome-ext-consent-remove = Désactiver l’extension Tessera et supprimer { $path } ? Tessera cessera de gérer les fenêtres sous GNOME Wayland. Continuer ? [y/N]
 cli-gnome-ext-declined = Rien n’a été modifié.
 cli-gnome-ext-installed = Extension Tessera installée dans { $path }.
-cli-gnome-ext-enabled = GNOME a activé l’extension. Relancez Tessera pour vous connecter.
-cli-gnome-ext-enable-pending = GNOME n’a pas encore chargé l’extension ({ $detail }). Fermez puis rouvrez votre session, puis exécutez : gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = Installée et active.
+cli-gnome-ext-enable-pending = GNOME ne l’a pas activée ({ $detail }). Activez-la dans les réglages des extensions de GNOME ou exécutez : gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = Extension Tessera supprimée de { $path }. Fermez puis rouvrez votre session pour la décharger du GNOME Shell en cours d’exécution.
 cli-gnome-ext-not-installed = L’extension Tessera n’est pas installée ({ $path }).
 cli-gnome-ext-status-current = L’extension Tessera est installée et correspond à cette version de Tessera ({ $path }).
@@ -1296,8 +1316,8 @@ error-app-gnome-extension-needs-consent = modifier l’extension GNOME Shell né
 error-app-gnome-extension-failed = l’extension GNOME Shell n’a pas pu être modifiée
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = Installer le script KWin de Tessera dans { $path } ? Il permet à Tessera de lister, focaliser, déplacer et redimensionner tes fenêtres sur KDE Plasma Wayland, et Plasma le charge à ta prochaine connexion. Rien d’autre n’est modifié. Continuer ? [y/N]
-cli-kwin-script-consent-remove = Retirer le script KWin de Tessera et supprimer { $path } ? Tessera ne gérera plus tes fenêtres sur KDE Plasma Wayland. Continuer ? [y/N]
+cli-kwin-script-consent-install = Installer le script Tessera pour KWin dans { $path } ? Il permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous KDE Plasma Wayland. Tessera l’active dans les réglages de KWin (kwinrc). Si la disposition est activée, vos fenêtres sont organisées juste après. Rien d’autre n’est modifié. Continuer ? [y/N]
+cli-kwin-script-consent-remove = Retirer le script KWin de Tessera et supprimer { $path } ? Tessera ne gérera plus vos fenêtres sur KDE Plasma Wayland. Continuer ? [y/N]
 cli-kwin-script-declined = Rien n’a été modifié.
 cli-kwin-script-installed = Script KWin de Tessera installé dans { $path }.
 cli-layout-suggest-line = { $output } ({ $class }, { $width ->
@@ -1313,13 +1333,13 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] aucune suggestion, elle n’est proposée que lorsque l’écran se connecte ou change de forme
     }
 cli-layout-suggest-applied = { $layout } appliquée à { $output }
-cli-kwin-script-restart-note = Déconnecte-toi puis reconnecte-toi (ou redémarre Plasma) pour que KWin charge le script, puis relance Tessera.
+cli-kwin-script-enabled = Installé et actif.
 cli-kwin-script-removed = Script KWin de Tessera supprimé de { $path }.
 cli-kwin-script-not-installed = Le script KWin de Tessera n’est pas installé ({ $path }).
 cli-kwin-script-status-current = Le script KWin de Tessera est installé et correspond à cette version de Tessera ({ $path }).
-cli-kwin-script-status-drifted = Le script KWin de Tessera installé diffère de la copie de cette version ({ $path }). Exécute `tessera kwin-script install` pour le mettre à jour.
+cli-kwin-script-status-drifted = Le script KWin de Tessera installé diffère de la copie de cette version ({ $path }). Exécutez `tessera kwin-script install` pour le mettre à jour.
 cli-kwin-script-status-unreadable = Le script KWin de Tessera installé n’a pas pu être lu ({ $path }) : { $detail }
-error-app-kwin-script-needs-consent = Modifier le script KWin de Tessera requiert ton consentement et aucun terminal n’est disponible. Exécute la commande à nouveau avec --yes pour accepter
+error-app-kwin-script-needs-consent = Modifier le script KWin de Tessera requiert votre consentement et aucun terminal n’est disponible. Exécutez la commande à nouveau avec --yes pour accepter
 error-app-kwin-script-failed = Le script KWin de Tessera n’a pas pu être modifié
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
@@ -1327,37 +1347,43 @@ ui-section-integration = Intégration avec le gestionnaire de fenêtres
 ui-integration-gnome-title = Extension GNOME Shell
 ui-integration-gnome-description = Permet à Tessera de lister, activer, déplacer et redimensionner les fenêtres sous GNOME Wayland. Elle n’est installée que si vous le demandez.
 ui-integration-state-absent = Non installée.
-ui-integration-state-installed = Installée. Fermez la session puis reconnectez-vous pour que GNOME Shell charge l'extension.
-ui-integration-state-outdated = Installée, mais différente de cette version de Tessera. Mettez-la à jour pour qu'elle corresponde.
-ui-integration-state-unreadable = L'extension installée n'a pas pu être lue ({ $detail }).
+ui-integration-state-installed = Intégration désactivée.
+ui-integration-state-outdated = Installée, mais d'une autre version de Tessera. Mettez-la à jour pour avoir toutes les fonctions, comme le retour des fenêtres sur leur écran branché à un autre port.
+ui-integration-state-unreadable = L’intégration installée n’a pas pu être lue ({ $detail }).
 ui-integration-state-connected = Installée et connectée.
-ui-integration-action-install = Installer l'extension…
-ui-integration-action-update = Mettre à jour l'extension…
-ui-integration-action-remove = Supprimer l'extension…
-ui-integration-consent-install = Installer l'extension Tessera pour GNOME Shell dans { $path } ? Elle permet à Tessera de lister, focaliser, déplacer et redimensionner vos fenêtres sous GNOME Wayland, et GNOME est invité à l'activer. Rien d'autre n'est modifié.
-ui-integration-consent-remove = Désactiver l'extension Tessera et supprimer { $path } ? Tessera cessera de gérer les fenêtres sous GNOME Wayland.
+ui-integration-action-install = Installer…
+ui-integration-action-update = Mettre à jour…
+ui-integration-action-remove = Supprimer…
+ui-integration-consent-install = Installer l’extension Tessera pour GNOME Shell dans { $path } ? Elle permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous GNOME Wayland. Tessera l’active dans la liste des extensions de GNOME (enabled-extensions). Si la disposition est activée, vos fenêtres sont organisées dès qu’elle fonctionne. Rien d’autre n’est modifié.
+ui-integration-consent-remove = Désactiver l’extension Tessera et supprimer { $path } ? Tessera cessera d’organiser les fenêtres sous GNOME Wayland.
 ui-integration-confirm-install = Installer
 ui-integration-confirm-remove = Supprimer
 ui-integration-cancel = Annuler
 ui-integration-working = Application du changement…
-ui-control-unavailable-unreachable = Tessera ne peut pas encore joindre le gestionnaire de fenêtres. Installez l'extension dans la page « Diagnostic », puis fermez la session et reconnectez-vous.
+ui-control-unavailable-mouse-resize = Ce système ne permet pas d’ajuster la division en faisant glisser un bord.
+ui-control-unavailable-unreachable = Tessera ne peut pas joindre le gestionnaire de fenêtres dans cette session.
 ui-mouse-native-tiling-title = Placement de fenêtres natif de macOS
 ui-mouse-native-tiling-warning = Désactivez le placement de fenêtres de macOS (Réglages Système → Bureau et Dock → Fenêtres : placement aux bords, placement avec Option et Stage Manager). Sinon le système redimensionne la fenêtre relâchée et Tessera la remet à son emplacement.
-ui-integration-result-installed = Extension installée. Fermez la session puis reconnectez-vous pour que GNOME Shell la charge.
-ui-integration-result-installed-unenabled = Extension installée, mais GNOME n'a pas encore pu l'activer ({ $detail }). Fermez la session puis reconnectez-vous, et activez-la dans les réglages des extensions de GNOME.
-ui-integration-result-removed = Extension supprimée. Fermez la session puis reconnectez-vous pour la décharger du GNOME Shell en cours d'exécution.
-ui-integration-result-removed-warning = Extension supprimée, mais une étape de nettoyage n'a pas abouti ({ $detail }). Vérifiez les réglages des extensions de GNOME, puis fermez la session et reconnectez-vous.
-ui-integration-error-data-directory = L'extension n'a pas pu être modifiée : le dossier de données est introuvable ({ $detail }).
-ui-integration-error-files = Les fichiers de l'extension n'ont pas pu être modifiés ({ $detail }).
-ui-integration-error-interrupted = Le changement a été interrompu avant la fin. Vérifiez l'état de l'extension affiché ici.
+ui-integration-result-installed = Installée. Fermez la session puis reconnectez-vous pour l’activer.
+ui-integration-result-installed-unenabled = Installée, mais GNOME ne l’a pas activée ({ $detail }). Activez-la dans les réglages des extensions de GNOME.
+ui-integration-script-result-unenabled = Installée, mais KWin ne l’a pas activée ({ $detail }). Activez le script dans la Configuration du système, à la page « Scripts KWin ».
+ui-integration-result-removed = Supprimée. Fermez la session puis reconnectez-vous pour la décharger du GNOME Shell en cours d’exécution.
+ui-integration-script-result-removed = Supprimée. KWin n’exécute plus le script.
+ui-integration-result-removed-warning = Supprimée, mais une étape de nettoyage n’a pas abouti ({ $detail }). Vérifiez les réglages des extensions de GNOME.
+ui-integration-script-result-removed-warning = Supprimée, mais une étape de nettoyage n’a pas abouti ({ $detail }). Vérifiez la page « Scripts KWin » dans la Configuration du système.
+ui-integration-error-data-directory = L’intégration n’a pas pu être modifiée : le dossier de données est introuvable ({ $detail }).
+ui-integration-error-files = Les fichiers de l’intégration n’ont pas pu être modifiés ({ $detail }).
+ui-integration-error-interrupted = La modification a été interrompue avant la fin. Vérifiez l’état affiché ici.
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Fenêtres organisées
 ui-header-tiling-off = Fenêtres non organisées
+ui-header-tiling-paused = Organisation en pause
 ui-header-window-lists-unreadable = Fenêtres illisibles
 ui-header-window-lists-unreadable-hint = Tessera a accès à l’Accessibilité mais n’a pu lire les fenêtres d’aucune autre app : rien n’est organisé. Retirez Tessera dans Réglages Système > Confidentialité et sécurité > Accessibilité, rouvrez Tessera et accordez de nouveau l’accès.
 ui-header-window-lists-unreadable-hint-override = Tessera a accès à l’Accessibilité mais n’a pu lire les fenêtres d’aucune autre app : rien n’est organisé. Retirez Tessera dans Réglages Système > Confidentialité et sécurité > Ignorer les protections du système et des apps, rouvrez Tessera et accordez de nouveau l’accès.
 ui-header-tiling-switch = Organiser les fenêtres
+ui-header-tiling-switch-permission = Organiser les fenêtres : autorisation d’accessibilité manquante
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Espace de travail
@@ -1408,6 +1434,7 @@ ui-areas-move-failed = { $failed ->
         [one] La fenêtre n’a pas pu être déplacée vers { $area } et reste sélectionnée.
        *[other] { $failed } fenêtres n’ont pas pu être déplacées vers { $area } et restent sélectionnées.
     }
+ui-areas-move-reason = { $result } Raison : { $reason }
 ui-areas-undo = Annuler
 ui-areas-move-undone = Déplacement annulé.
 ui-areas-count = { $count ->
@@ -1463,7 +1490,6 @@ ui-button-open-notification-settings = Ouvrir Réglages Système
 ui-label-open-autostart-settings = Éléments de connexion
 ui-button-open-autostart-settings = Autoriser dans Éléments de connexion…
 ui-notification-access-title = Accès aux notifications
-ui-notification-access-granted = Autorisées
 ui-notification-access-not-determined = Pas encore demandé
 ui-notification-access-denied = Refusées dans Réglages Système
 ui-notification-access-alerts-off = Autorisées, mais les alertes sont désactivées
@@ -1472,6 +1498,21 @@ hud-shortcut-needs-accessibility = Tessera a besoin d’Accessibilité : { $path
 hud-permission-granted = Organisation reprise : autorisation d’Accessibilité accordée
 hud-focus-follows-mouse-on = Focus au survol : activé
 hud-focus-follows-mouse-off = Focus au survol : désactivé
+hud-tiling-off = Organisation suspendue
+hud-tiling-on = Organisation reprise
+hud-new-windows-to-main-on = Nouvelles fenêtres dans la zone principale : activé
+hud-new-windows-to-main-off = Nouvelles fenêtres dans la zone principale : désactivé
+hud-presentation-mode-on = Mode présentation : activé
+hud-presentation-mode-off = Mode présentation : désactivé
+hud-rule-saved = Règle enregistrée pour { $app }
+hud-rule-not-saved = Aucune règle enregistrée : cette fenêtre n’a pas de nom d’application
+hud-monitor-outside-scope = Aucun changement : l’écran est hors de la portée de l’organisation
+hud-scratchpad-empty = Aucune fenêtre dans le bloc-notes
+hud-window-maximum = { $count ->
+    [0] Nombre maximal de fenêtres : illimité
+   *[other] Nombre maximal de fenêtres : { $count }
+}
+hud-scratchpad-assigned = Fenêtre du bloc-notes : { $app }
 error-ui-freedesktop-tray-stopped = le service StatusNotifierItem s’est arrêté
 ui-macos-translocated-title = Déplacez Tessera dans le dossier Applications
 ui-macos-translocated-message = Tessera s’exécute depuis une image disque ou un emplacement en quarantaine, en lecture seule et temporaire. Quittez-le, faites glisser Tessera.app dans le dossier Applications, ouvrez-le depuis là, puis autorisez-le dans Confidentialité et sécurité > Accessibilité.
@@ -1518,7 +1559,6 @@ ui-unavailable-usable-area = Le système garde les fenêtres sous la barre des m
 ui-unavailable-builtin-display = Cet ordinateur n’a pas d’écran intégré.
 ui-unavailable-workspace-switches = Cette session ne signale pas les changements d’espace de travail.
 ui-unavailable-window-pick = Ce gestionnaire de fenêtres ne peut pas choisir une fenêtre d’un clic.
-ui-unavailable-mcp-windows = Le pont pour agents IA (`tessera mcp`) n’existe pas sous Windows.
 ui-unavailable-autostart-flatpak = Le lancement à l’ouverture de session ne peut pas être réglé depuis le bac à sable Flatpak.
 
 ui-rules-test-label = Tester avec une fenêtre ouverte
@@ -1542,6 +1582,9 @@ ui-rules-area-hint = La première règle qui correspond décide de l’espace.
 ui-rules-order-moved = { $rule } est maintenant la règle d’espace { $position }.
 ui-rules-move-earlier = Déplacer la règle { $rule } plus tôt
 ui-rules-move-later = Déplacer la règle { $rule } plus tard
+ui-rules-already-first = C’est déjà la première règle.
+ui-rules-already-last = C’est déjà la dernière règle.
+ui-rules-only-rule = C’est la seule règle.
 ui-rules-order-keys = Pour changer l’ordre, faites glisser, utilisez les boutons ou, avec le focus sur la règle, appuyez sur { $modifier } et la flèche haut ou bas.
 ui-rules-order-hint = Pour changer l’ordre, faites glisser, utilisez les boutons ou, avec le focus sur la règle, appuyez sur { $alt }+{ $up } ou { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1584,10 +1627,15 @@ ui-layouts-use-in = Utiliser sur { $place }
 ui-layouts-used-notice = { $layout } utilisée sur { $place }. L’ordre du cycle n’a pas changé.
 ui-layouts-sample-windows = Fenêtres d'exemple
 ui-layouts-no-main-pane = Cette disposition n'a pas de zone principale : son nombre et sa taille ne changent rien ici.
+ui-layouts-main-pane-not-in-use = Utilisez cette disposition pour modifier sa zone principale.
+ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } est passé à la position { $position } sur { $count }.
 ui-layouts-change-refused = Le changement n’a pas été appliqué. { $reason }
+ui-layouts-count-no-room-on = { $count } ne tiennent pas : les fenêtres de { $output } ont besoin de plus de place.
+ui-layouts-count-no-room = { $count } ne tiennent pas : les fenêtres ont besoin de plus de place.
 ui-layouts-add-title = Ajouter au cycle
-ui-layouts-gallery-count = { $available } dispositions sur { $total } disponibles à ajouter, en plus des dispositions personnalisées.
+ui-layouts-gallery-count = { $available } dispositions sur { $total } disponibles à ajouter.
+ui-layouts-gallery-count-custom = { $available } dispositions sur { $total } disponibles à ajouter, en plus des dispositions personnalisées.
 ui-layouts-add-layout = Ajouter une disposition…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Faites glisser une disposition pour changer sa position, ou appuyez sur { $alt } + ↑ ou ↓ quand elle a le focus.
@@ -1618,7 +1666,7 @@ ui-areas-move-selected-to = Déplacer les fenêtres sélectionnées vers
 ui-shortcuts-conflict-system-uses = Le système utilise déjà cette combinaison.
 ui-shortcuts-group-label = Afficher
 ui-shortcut-more-for = Plus d’options pour { $action }
-ui-shortcut-needs-modifier = Incluez Ctrl, Alt ou Super dans la combinaison.
+ui-shortcut-needs-modifier = Incluez { $ctrl }, { $alt } ou { $super } dans la combinaison.
 ui-shortcuts-bases-saved = Enregistré. { $count ->
        [one] { $count } raccourci a changé.
        *[other] { $count } raccourcis ont changé.
@@ -1728,9 +1776,8 @@ ui-layouts-cli-title = Studio JS
 ui-layouts-cli-description = Créez, validez et surveillez des scripts de disposition depuis le terminal.
 ui-layouts-cli-copied = Commande copiée dans le presse-papiers.
 ui-shortcuts-cheat-sheet = Aide-mémoire
-ui-shortcuts-cheat-sheet-title = Raccourcis clavier
 ui-shortcuts-cheat-sheet-copy = Copier en Markdown
-ui-shortcuts-cheat-sheet-copied = Aide-mémoire copié dans le presse-papiers.
+ui-shortcuts-cheat-sheet-copied = Raccourcis copiés dans le presse-papiers.
 
 
 
@@ -1743,13 +1790,20 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = Cette fonction nécessite Tessera Pro. Activez une clé de licence pour l’utiliser.
 error-access-platform-unavailable = Tessera Pro n’est pas disponible sur cette plateforme.
-ui-feature-gate-custom-layout-suspended = Disposition personnalisée suspendue, car elle nécessite Tessera Pro
+ui-pro-ended = Tessera Pro n’est plus actif.
+ui-custom-layout-not-restored = Disposition personnalisée non restaurée, le script est absent ou illisible : { $names }
+ui-custom-layout-not-restored-without-pro = Disposition personnalisée non restaurée, car elle nécessite Tessera Pro : { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Disposition suggérée pour { $output } : { $layout }
-ui-layouts-suggestion-apply = Appliquer
+ui-layouts-suggestion = Essayez { $layout } sur { $output }
+ui-layouts-suggestion-apply = Utiliser
+ui-layouts-reason-portrait = L’écran est en mode portrait.
+ui-layouts-reason-ultrawide = L’écran est ultra-large.
+ui-layouts-reason-super-ultrawide = L’écran est super ultra-large.
+ui-layouts-reason-large = L’écran est grand ({ $width } mm).
+ui-layouts-reason-estimated = L’écran est grand (environ { $width } mm).
 ui-layouts-suggestion-dismiss = Ignorer
 ui-layouts-suggestions-switch = Suggérer une disposition pour chaque écran
 ui-layouts-suggestions-switch-help = Quand un écran est branché ou change de forme, propose une disposition adaptée. Rien ne change tant que vous ne l’appliquez pas.
@@ -1769,14 +1823,11 @@ error-layout-suggestion-none = Aucune suggestion de disposition n’attend pour 
 
 ui-preferences-license-key-label = Clé de licence
 ui-preferences-license-remove = Retirer la licence
-ui-feature-gate-requires-pro = Nécessite Pro
-ui-feature-gate-open-pro = Ouvrir Tessera Pro
 error-profile-not-found = aucun profil nommé { $name } n’est défini dans la configuration
 error-profile-invalid = un profil n’est pas valide et n’a pas été utilisé
 error-profile-overlay-key = Le profil { $name } définit { $key }, qu’un profil ne peut pas modifier : le profil n’a pas été utilisé.
 
 ui-preferences-open-config-folder = Modifier dans le fichier de configuration
-ui-feature-gate-profiles-requires-pro = Nécessite Tessera Pro
 
 
 error-sync-off = la synchronisation est désactivée : choisissez d’abord un dossier de synchronisation
@@ -1784,6 +1835,12 @@ error-sync-folder-invalid = le dossier de synchronisation doit être un dossier 
 error-sync-folder-inside-tessera = le dossier de synchronisation ne peut pas se trouver dans le dossier de configuration ou d’état de Tessera
 error-sync-folder-unwritable = le dossier de synchronisation ne peut être ni lu ni écrit
 error-sync-symlink = le dossier de synchronisation contient un lien symbolique à la place d’un fichier de l’instantané ; il n’est jamais suivi
+error-sync-file-too-large = un fichier du dossier de synchronisation est trop volumineux pour être lu ; cet ordinateur n’est donc pas synchronisé
+error-sync-session-invalid = un fichier de session du dossier de synchronisation n’est pas une session enregistrée valide ; il n’a donc pas été repris
+error-sync-snapshot-invalid = un ordinateur du dossier de synchronisation a des réglages illisibles ; il n’est donc pas synchronisé
+error-sync-file-unread = ce fichier ou ce dossier est illisible, trop volumineux ou n’est pas du texte ; il n’est donc pas synchronisé et les autres ordinateurs gardent leur version
+error-sync-file-name-taken = un autre fichier porte ici ce nom avec d’autres majuscules ou minuscules ; celui-ci n’existe donc que sur les autres ordinateurs
+error-sync-file-name-refused = Windows n’autorise pas ce nom de fichier ; le fichier n’existe donc que sur les autres ordinateurs tant qu’il n’y reçoit pas un autre nom
 error-sync-conflict-not-found = aucun conflit n’est enregistré pour cette clé
 
 ui-folder-chooser-title = Choisir un dossier…
@@ -1792,6 +1849,7 @@ ui-folder-chooser-failed = Impossible de choisir un dossier de synchronisation.
 
 ui-window-sessions-save = Enregistrer
 ui-window-sessions-restore = Restaurer
+ui-window-sessions-launch-missing = Lancer les applications manquantes
 ui-window-sessions-rename = Renommer
 ui-window-sessions-delete = Supprimer
 ui-window-sessions-restored = Session restaurée : { $name }
@@ -1801,9 +1859,263 @@ error-session-corrupt = le fichier de session { $path } est illisible ; il n’a
 error-session-version = le fichier de session { $path } a été enregistré par une version plus récente de Tessera
 error-session-too-large = le fichier de session { $path } est trop volumineux pour être lu
 error-session-busy = une autre session est en cours de restauration ; attendez qu’elle se termine
+error-session-selection = Sélectionnez au moins une fenêtre.
 error-session-name = un nom de session utilise des minuscules, des chiffres et des traits d’union, 64 caractères au plus
 error-session-write = le fichier de session { $path } n’a pas pu être enregistré ; le fichier précédent a été conservé
 error-session-partial = la session { $name } n’a été restaurée qu’en partie
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+ui-setting-on = activé
+ui-setting-off = désactivé
+ui-setting-changed = Modification · { $label }: { $old } → { $value }
+ui-setting-undone = Annulé{ $page }: { $label } → { $value }.
+ui-setting-empty = Rien à annuler.
+ui-restore-page = Réinitialiser cette page…
+ui-restore-confirm = Réinitialiser ({ $count })
+ui-restore-standard = Tous les réglages ont leur valeur par défaut.
+ui-restore-count = Réglages modifiés: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Seuls ces réglages changent:
+ui-restore-rules = Vos règles ne sont pas réinitialisées.
+ui-restore-done = { $page } — Valeurs par défaut rétablies ({ $count }).
+ui-setting-undo-in-area = Revenez à « { $area } » pour annuler cette modification.
+ui-setting-stale = Une modification ultérieure a été conservée.
+ui-restore-unreadable = Vérifiez les raccourcis illisibles du fichier.
+ui-setting-unbound = Aucun raccourci
+ui-setting-cycle = Votre cycle
+ui-restore-safe = Aucune règle, disposition, session ou profil ne sera supprimé.
+ui-setting-cycle-removed = « { $name } » a été retiré du cycle.
+ui-setting-cycle-added = « { $name } » a été ajouté au cycle.
+ui-setting-cycle-moved = « { $name } » passe en position { $position } dans le cycle.
+
+
+ui-command-restore-window-positions = Arrêter d’organiser et remettre les fenêtres en place
+hud-windows-restored =
+    Les fenêtres ont retrouvé leur place
+    Tessera n’organise plus les fenêtres.
+hud-windows-already =
+    Les fenêtres sont déjà en place
+    Tessera n’organise plus les fenêtres.
+hud-windows-empty =
+    Aucune fenêtre à remettre en place
+    Tessera n’organise plus les fenêtres.
+hud-windows-unavailable =
+    Les fenêtres n’ont pas encore retrouvé leur place
+    Tessera n’organise plus les fenêtres, mais ne peut pas les lire pour l’instant. Réessayez dans un instant.
+ui-arrange-again = Réorganiser
+hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
+
+ui-working-progress = { $name } — { $placed } sur { $total } en place
+ui-working-moving = Déplacement de { $app }
+ui-working-opening = Ouverture de { $app }
+ui-working-checking = Recherche des fenêtres manquantes
+ui-working-cancel = Annuler
+ui-working-done = Tout est en place.
+ui-working-stopped = Annulé. Les fenêtres déplacées restent en place.
+ui-working-monitor = Écran déconnecté. Utilisation de l’écran principal.
+ui-working-closed = Fermée et lancement désactivé.
+ui-working-missing = Application non installée.
+ui-working-timeout = Aucune fenêtre à temps.
+ui-working-workspace = Espace indisponible.
+ui-working-failed = Impossible d’ouvrir ou de déplacer la fenêtre.
+ui-working-canceled = Annulé avant cette fenêtre.
+ui-working-retry = Réessayer
+ui-working-license = Tessera Pro est nécessaire. Aucune fenêtre déplacée. La session reste enregistrée.
+ui-working-close = Fermer
+
+
+
+ui-section-application-updates = Mises à jour
+ui-label-notify-new-version = Me prévenir des nouvelles versions
+ui-help-notify-new-version = Tessera consulte la liste publique des versions une fois par jour. Aucun identifiant n’est envoyé. Comme sur tout site web, le serveur voit votre adresse internet.
+ui-label-running-version = Version installée { $version }
+ui-button-check-new-version = Vérifier maintenant
+ui-new-version-never = Aucune vérification effectuée.
+ui-new-version-reading = Vérification…
+ui-new-version-none = Vous avez la dernière version.
+ui-new-version-failed = Impossible de lire la liste des versions. Vérifiez votre connexion internet et réessayez.
+ui-new-version-available = Tessera { $version } est disponible
+ui-new-version-card = Vous utilisez la version { $version }. La page des nouveautés s’ouvre dans votre navigateur.
+ui-button-new-version-notes = Voir les nouveautés
+hud-new-version = Vous utilisez la version { $version }. Tessera ne télécharge et n’installe rien. Consultez À propos et diagnostic.
+ui-unavailable-new-version-flatpak = Le Flatpak de Tessera n’a pas accès au réseau et ne recherche donc pas de nouvelles versions.
+
+error-config-paused = Corrigez le fichier pour modifier les réglages
+error-window-stopped = Tessera a arrêté la disposition : il a perdu le contact avec le système de fenêtres
+ui-config-back = Configuration lue : la disposition reprend. Tessera a lu le fichier corrigé, sans redémarrer.
+ui-config-off = Configuration lue. La disposition reste désactivée : le fichier contient « tiling-enabled: false ».
+ui-config-paused = Disposition en pause
+ui-config-line = Erreur de configuration à la ligne { $line }
+ui-config-setting = Le fichier de configuration contient une valeur incorrecte pour { $setting }
+ui-config-read = Tessera ne peut pas lire la configuration
+ui-config-paused-detail = Disposition en pause.
+ui-config-unchanged = Tessera n’a pas modifié le fichier.
+ui-config-open = Ouvrir le fichier
+ui-config-preferences = Ouvrir les préférences
+ui-config-unmoved = Aucune fenêtre déplacée. Le fichier est intact.
+ui-config-tray = Disposition en pause : erreur à la ligne { $line }
+ui-config-resumed = Tessera dispose à nouveau les fenêtres
+ui-config-restarted = Tessera a redémarré
+ui-config-still = Les fenêtres restent en place.
+ui-config-retry = Le fichier a été relu et contient encore une erreur.
+ui-config-retry-line = Le fichier a été relu. L’erreur de la ligne { $line } est toujours là.
+ui-config-detail = Tessera ne comprend pas cette ligne : { $detail }
+ui-config-lost = Aucun contact avec le système de fenêtres : la disposition est arrêtée. Relancez Tessera.
+ui-config-no-contact = Aucun contact
+ui-config-state-paused = En pause
+ui-config-stopped = Disposition arrêtée
+ui-config-tray-stopped = Disposition arrêtée : aucun contact avec le système de fenêtres
+ui-config-login-read = Disposition en pause : Tessera ne peut pas lire la configuration
+ui-config-login-setting = Disposition en pause : valeur incorrecte pour { $setting }
+ui-config-login-line = Disposition en pause : erreur à la ligne { $line } de la configuration
+
+
+hud-problem-sizes = Impossible d’enregistrer la taille des fenêtres.
+hud-problem-disk = Le disque est plein ou le dossier est en lecture seule.
+hud-problem-keys = { $count ->
+    [one] Le système a refusé un raccourci.
+   *[other] Le système a refusé { $count } raccourcis.
+    }
+hud-problem-held = Un autre programme utilise peut-être les mêmes touches.
+hud-spoken = Tessera : { $text }
+hud-spoken-warning = Tessera, avertissement : { $text }
+hud-spoken-error = Tessera, erreur : { $text }
+hud-notified-error = Erreur : { $text }
+hud-problem-settings = { $count ->
+    [one] Un réglage du fichier n’a pas été utilisé
+   *[other] { $count } réglages du fichier n’ont pas été utilisés
+    }
+hud-problem-first = La première disposition des fenêtres a échoué.
+hud-problem-start = { $count } avis au démarrage
+hud-problem-held-count = { $count } avis pendant la présentation
+hud-problem-count = { $count } avis
+hud-problem-see = Voir À propos et diagnostic.
+ui-problem-view = Voir les problèmes
+ui-problem-unknown = Tessera ne connaît pas « { $setting } ».
+ui-problem-unknown-title = Réglage inconnu dans le fichier de configuration
+ui-problem-value = Tessera ne peut pas utiliser la valeur de « { $setting } ».
+ui-problem-value-title = Valeur non valide dans le fichier de configuration
+ui-problem-rest = { $text } Les autres réglages sont utilisés.
+ui-problem-retry = Réessayer
+ui-problem-file = Voir dans le fichier
+ui-problem-arrange = Réorganiser
+ui-problem-log = Journal de Tessera
+ui-problem-open = Ouvrir le dossier du journal
+ui-problem-register = Réenregistrer
+ui-problem-reread = Corrigé, relire
+ui-problem-saved = Tailles et dispositions enregistrées.
+ui-problem-failed = Échec de l’enregistrement.
+ui-problem-registered = Raccourcis enregistrés.
+ui-problem-read = Fichier relu sans erreur.
+ui-problem-arranged = Fenêtres organisées.
+ui-problem-no-answer = Une fenêtre n’a pas répondu à temps. Les fenêtres sont restées en place.
+
+ui-integration-action-enable = Activer…
+ui-integration-retry = Réessayer…
+ui-integration-result-on = Installée et active.
+ui-integration-script-title = Script de KWin (KDE Plasma)
+ui-integration-script-description = Permet à Tessera de lister, activer, déplacer et redimensionner les fenêtres sous KDE Plasma Wayland. Il n’est installé que si vous le demandez.
+ui-integration-script-missing = L’intégration avec KDE Plasma est absente
+ui-integration-script-question-enable = Activer l’intégration avec KDE Plasma ?
+ui-integration-script-question-install = Installer l’intégration avec KDE Plasma ?
+ui-integration-script-question-remove = Supprimer l’intégration avec KDE Plasma ?
+ui-integration-script-question-update = Mettre à jour l’intégration avec KDE Plasma ?
+ui-integration-script-old = L’intégration avec KDE Plasma ne correspond pas à cette version de Tessera
+ui-integration-script-off = L’intégration avec KDE Plasma est désactivée
+ui-integration-script-waiting = En attente de la réponse de KWin.
+ui-integration-script-consent-install = Installer le script Tessera pour KWin dans { $path } ? Il permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous KDE Plasma Wayland. Tessera l’active dans les réglages de KWin (kwinrc). Si la disposition est activée, vos fenêtres sont organisées juste après. Rien d’autre n’est modifié.
+ui-integration-shell-missing = L’intégration avec GNOME est absente
+ui-integration-shell-question-enable = Activer l’intégration avec GNOME ?
+ui-integration-shell-question-install = Installer l’intégration avec GNOME ?
+ui-integration-shell-question-remove = Supprimer l’intégration avec GNOME ?
+ui-integration-shell-question-update = Mettre à jour l’intégration avec GNOME ?
+ui-integration-shell-old = L’intégration avec GNOME ne correspond pas à cette version de Tessera
+ui-integration-shell-off = L’intégration avec GNOME est désactivée
+ui-integration-shell-waiting = En attente de la réponse de GNOME Shell.
+ui-integration-script-consent-remove = Désactiver le script Tessera pour KWin et supprimer { $path } ? Tessera cessera d’organiser les fenêtres sous KDE Plasma Wayland.
+cli-kwin-script-enable-failed = KWin ne l’a pas activé ({ $detail }). Activez-le dans la Configuration du système, à la page « Scripts KWin ».
+cli-kwin-script-cleanup-warning = Une étape de nettoyage n’a pas pu être terminée ({ $detail }). Vérifiez la page « Scripts KWin » dans la Configuration du système.
+cli-gnome-ext-next-login = Fermez la session puis reconnectez-vous pour l’activer.
+ui-control-unavailable-integration = Tessera ne peut pas encore joindre le gestionnaire de fenêtres. Voyez ce qui manque à la page « Espaces de travail et fenêtres ».
+ui-integration-paused = L’organisation des fenêtres est en pause.
+cli-kwin-script-next-login = Fermez la session puis reconnectez-vous pour l’activer.
+ui-integration-missing-detail = Sans cette intégration, Tessera ne peut pas déplacer les fenêtres.
+ui-integration-old-detail = Avec la version installée, Tessera ne peut pas déplacer les fenêtres.
+ui-integration-off-detail = Tant que cette intégration est désactivée, Tessera ne peut pas déplacer les fenêtres.
+ui-integration-installing = Installation de l’intégration…
+ui-integration-updating = Mise à jour de l’intégration…
+ui-integration-enabling = Activation de l’intégration…
+ui-integration-install-failed = Échec de l’installation de l’intégration
+ui-integration-update-failed = Échec de la mise à jour de l’intégration
+ui-integration-enable-failed = Échec de l’activation de l’intégration
+ui-integration-tray-install = Installer l’intégration…
+ui-integration-tray-update = Mettre à jour l’intégration…
+ui-integration-tray-enable = Activer l’intégration…
+ui-integration-confirm-update = Mettre à jour
+ui-integration-confirm-enable = Activer
+
+ui-command-show-shortcuts = Afficher les raccourcis à l’écran
+ui-tray-shortcuts = Raccourcis à l’écran
+ui-panel-hold = Maintenir puis appuyer
+ui-panel-toggle = ouvre et ferme
+ui-panel-close = ferme
+ui-panel-change = Modifier les raccourcis…
+ui-panel-active = actif
+ui-panel-title = Raccourcis
+ui-panel-layouts = Dispositions
+ui-panel-windows = Fenêtres
+ui-panel-monitors = Écrans
+ui-panel-areas = Écrans et espaces
+ui-panel-line-size = Zone principale : réduire · agrandir
+ui-panel-line-count = Fenêtres principales : plus · moins
+ui-panel-line-focus = Focus : précédente · suivante
+ui-panel-line-swap = Échanger : précédente · suivante
+ui-panel-line-focus-main = Focus sur la principale
+ui-panel-line-swap-main = Échanger avec la principale
+ui-panel-line-float = Flotter ou organiser
+ui-panel-line-tiling = Activer ou suspendre Tessera
+ui-panel-line-focus-side = Focus : précédent · suivant
+ui-panel-line-focus-number = { $count ->
+        [2] Focus sur l’écran { $first } ou { $last }
+       *[other] Focus sur l’écran { $first } à { $last }
+    }
+ui-panel-line-move-side = Déplacer : précédent · suivant
+ui-panel-line-move-number = { $count ->
+        [2] Déplacer vers l’écran { $first } ou { $last }
+       *[other] Déplacer vers l’écran { $first } à { $last }
+    }
+ui-panel-line-area-side = Déplacer vers l’espace voisin
+ui-panel-line-area-number = { $count ->
+        [2] Déplacer vers l’espace { $first } ou { $last }
+       *[other] Déplacer vers l’espace { $first } à { $last }
+    }
+
+
+
+ui-welcome-title = Bienvenue dans Tessera
+ui-welcome-intro = Tessera organise les fenêtres ouvertes pour éviter tout chevauchement.
+ui-welcome-before = Avant
+ui-welcome-after = Après : { $layout }
+ui-welcome-five = Cinq raccourcis pour commencer
+ui-welcome-all = Tous les raccourcis
+ui-welcome-login = Ouvrir Tessera à la connexion
+ui-welcome-arrange = Organiser mes fenêtres
+ui-welcome-later = Pas maintenant
+ui-welcome-permission = Autoriser…
+ui-welcome-missing = L’autorisation d’accessibilité manque
+ui-welcome-missing-detail = Sans elle, Tessera ne peut pas déplacer les fenêtres.
+ui-welcome-missing-asked = Dans Réglages Système, activez Tessera dans Confidentialité et sécurité → Accessibilité.
+ui-welcome-missing-asked-override = Dans Réglages Système, activez Tessera dans Confidentialité et sécurité → Ignorer les protections du système et des apps.
+ui-welcome-connecting = En attente de la réponse du gestionnaire de fenêtres.
+ui-welcome-wait = En attente de votre réponse
+ui-welcome-granted = Aucune fenêtre n’a bougé. Tessera attend votre réponse.
+hud-tiling-left-off = Tessera est ouvert et l’organisation est désactivée
+hud-first-arrangement = Vos fenêtres sont organisées
+ui-welcome-tray = Menu Tessera dans la zone de notification
+ui-welcome-menu = Menu Tessera dans la barre des menus
+ui-welcome-tooltip = Tessera attend votre réponse pour organiser les fenêtres
+ui-welcome-unavailable = Le démarrage automatique est indisponible.
+ui-welcome-installed = Intégration installée
+ui-welcome-relogin = Déconnectez-vous puis reconnectez-vous pour activer l’intégration. Ouvrez ensuite Tessera pour organiser vos fenêtres.
+ui-welcome-open = Ouvrir l’accueil

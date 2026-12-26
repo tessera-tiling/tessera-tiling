@@ -6,32 +6,71 @@ fn the_overrides_take_accent_separator_card_and_shadow_from_the_table() {
         "{ACCENT}",
         "{CARD}",
         "{SEPARATOR}",
+        "{TEXT}",
         "{TITLEBAR_HEIGHT}",
         "{PAGE_BOTTOM}",
         "{PAGE_TAIL}",
         "{BARE_END}",
         "{ROW_BLOCK}",
         "{FORM_ROW_BLOCK}",
+        "{ROW_GAP}",
+        "{ROW_GAP_COMPACT}",
+        "{COMPACT}",
     ] {
         assert!(!css.contains(placeholder), "unfilled {placeholder}");
     }
     assert!(
-        css.contains(
-            "background-color: @card_bg_color; box-shadow: 0 1px 2px alpha(@window_fg_color, 0.15)"
-        ),
+        css.contains("background-color: @card_bg_color; box-shadow: 0 1px 2px @tessera_separator"),
         "card/shadow"
     );
     assert!(
-        css.contains("border: 1px solid alpha(@window_fg_color, 0.15)"),
+        css.contains("border: 1px solid @tessera_separator"),
         "separator"
     );
     assert!(css.contains("min-height: 47px"), "titlebar");
     assert!(css.contains("margin-bottom: 112px"), "page tail");
     assert!(
+        css.contains("label.heading { color: @window_fg_color; }"),
+        "group heading takes the table text ink"
+    );
+    assert!(
         css.contains("preferencespage.tessera-page-bare-end clamp > box { margin-bottom: 90px; }"),
         "bare end"
     );
     assert!(!css.contains("#0003"), "hard-coded shadow colour");
+    assert!(
+        css.contains("window.tessera-adw row:not(.entry) > box.header { border-spacing: 16px; }"),
+        "the text of a row stands the core's row gap from its control"
+    );
+    assert!(
+        css.contains(
+            "window.tessera-adw.tessera-compact row:not(.entry) > box.header { border-spacing: 10px; }"
+        ),
+        "the compact form brings them closer"
+    );
+}
+
+/// A chip that stands alone is a pill; a monitor of the map and a segment keep `--r-ctl`.
+#[test]
+fn a_chip_is_a_pill_and_a_monitor_or_a_segment_keeps_the_control_radius() {
+    let css = super::overrides_css(&DrawnValues::for_design(Design::Gnome));
+    let segment = format!(
+        "{} .tessera-drawn-chip",
+        tessera_ui::toolkit::names::AREA_SEGMENT_STYLE
+    );
+    for (target, radius) in [
+        ("button.tessera-drawn-chip", "99px"),
+        (".tessera-mon-nodes button.tessera-drawn-chip", "8px"),
+        (segment.as_str(), "8px"),
+    ] {
+        let head = format!("window.tessera-adw {target} {{");
+        let at = css.find(&head).expect("the rule");
+        let rule = &css[at..at + css[at..].find('}').expect("closes")];
+        assert!(
+            rule.contains(&format!("border-radius: {radius};")),
+            "{target}: {rule}"
+        );
+    }
 }
 
 use gtk4::gio;
@@ -333,5 +372,249 @@ fn new_toast_always_disables_libadwaita_timeout() {
         assert_eq!(plain.property::<u32>("timeout"), 0);
         let with_action = new_toast("Moved.", Some(("Undo", Rc::new(|| {}))), true);
         assert_eq!(with_action.property::<u32>("timeout"), 0);
+    });
+}
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn icon_tile_centres_an_ignored_glyph() {
+    gtk4::test_synced(|| {
+        use tessera_ui::toolkit::component::{Look, Symbol};
+        use tessera_ui::toolkit::id::Surface;
+        let adw = initialized().expect("adwaita");
+        let app = test_app("IconTile");
+        let factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("factory");
+        let mut realizer = Realizer::new(factory);
+        let page = NodeId::root(Surface::Preferences);
+        let id = page.child("tile");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Page).with_child(
+                TreeNode::new(id.clone(), NodeKind::Diagram)
+                    .with_look(Look::IconTile)
+                    .with_symbol(Symbol::Edit)
+                    .with_decorative(true),
+            ),
+        )
+        .expect("tree");
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Gnome),
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+            )
+            .expect("realize");
+        let tile = realizer.factory().native(&id).expect("tile");
+        assert!(tile.has_css_class("tessera-icon-tile"));
+        assert_eq!((tile.width_request(), tile.height_request()), (32, 32));
+        let icon = tile.last_child().expect("glyph");
+        assert_eq!(icon.halign(), gtk4::Align::Center);
+        assert_eq!(icon.accessible_role(), gtk4::AccessibleRole::Presentation);
+    });
+}
+
+mod segments;
+
+/// The keyboard meets only the controls of the first window: libadwaita leaves the list of a
+/// group focusable, which is no control of the group.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tab_stops_only_on_the_controls_of_the_first_window() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome, welcome};
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
+    let test = "tab_stops_only_on_the_controls_of_the_first_window";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let (body, answers, _) =
+            welcome::split(welcome::tree(&model).expect("the first window")).expect("its answers");
+        let app = test_app("FirstWindowStops");
+        let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        let realizers: Vec<_> = [Tree::of(body), Tree::of(answers)]
+            .into_iter()
+            .map(|tree| {
+                let mut realizer = Realizer::new(
+                    AdwFactory::new(adw.clone(), &app, Rc::clone(&localizer), Rc::new(|_| {}))
+                        .expect("libadwaita initializes"),
+                );
+                realizer
+                    .realize(
+                        &tree,
+                        &DrawnValues::for_design(Design::Gnome),
+                        &localizer,
+                        Placement::Containers,
+                    )
+                    .expect("realize succeeds");
+                column.append(&realizer.factory().native(&tree.root().id).expect("root"));
+                realizer
+            })
+            .collect();
+        let window = gtk4::Window::builder().child(&column).build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            [
+                "Open Tessera when I log in",
+                "Not now",
+                "Arrange my windows"
+            ]
+        );
+        window.destroy();
+        drop(realizers);
+    });
+}
+
+/// Tab and Shift+Tab pass a line of text that wraps inside a row of a list.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_wrapping_line_of_text_in_a_list_row_takes_no_focus() {
+    use tessera_ui_linux_test_support::gtk::audit::{stop_labels, text_flow_in_a_row};
+
+    let test = "a_wrapping_line_of_text_in_a_list_row_takes_no_focus";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let tree = text_flow_in_a_row();
+        let app = test_app("TextFlowStops");
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), Rc::new(|_| {}))
+                .expect("libadwaita initializes"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let window = gtk4::Window::builder()
+            .child(&realizer.factory().native(&tree.root().id).expect("root"))
+            .build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            ["before", "link", "after"]
+        );
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabBackward),
+            ["after", "link", "before"]
+        );
+        window.destroy();
+    });
+}
+
+/// The keyboard reaches each card of the add-layout catalog once, and Return and Space add it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn each_layout_card_is_one_stop_that_adds_the_layout() {
+    use tessera_ui_linux_test_support::gtk::audit::{add_layout_catalog, press_card_stops};
+
+    let test = "each_layout_card_is_one_stop_that_adds_the_layout";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let (tree, cards) = add_layout_catalog();
+        let app = test_app("CardStops");
+        let presses = Rc::new(std::cell::Cell::new(0));
+        let counted = Rc::clone(&presses);
+        let sink = Rc::new(move |_| counted.set(counted.get() + 1));
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), sink)
+                .expect("libadwaita initializes"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let window = gtk4::Window::builder()
+            .child(&realizer.factory().native(&tree.root().id).expect("root"))
+            .default_width(900)
+            .build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        assert_eq!(press_card_stops(&window), cards, "each card is a stop");
+        assert_eq!(presses.get(), 2 * cards, "Return and Space each press");
+        let stops = tessera_ui_linux_test_support::gtk::audit::tab_stops(
+            &window,
+            gtk4::DirectionType::TabForward,
+        );
+        assert_eq!(stops.len(), cards, "no other stop beside a card");
+        window.destroy();
+    });
+}
+
+/// A card that only holds what it shows is no Tab stop, however it is named.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_named_card_that_only_holds_is_no_tab_stop() {
+    use tessera_ui::toolkit::component::{Look, TextRef};
+
+    let test = "a_named_card_that_only_holds_is_no_tab_stop";
+    if !crate::test_env::require_profile(test, crate::DISPLAY_PROFILES) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let card = NodeId::root(Surface::Preferences).child("identity-card");
+        let tree = Tree::of(
+            TreeNode::new(card.clone(), NodeKind::Card)
+                .with_look(Look::Identity)
+                .with_accessible_name(TextRef::verbatim("Tessera")),
+        );
+        let app = test_app("IdentityCard");
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), Rc::new(|_| {}))
+                .expect("libadwaita initializes"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        let widget = realizer.factory().native(&card).expect("the card");
+        assert!(!widget.is_focusable());
+        assert_eq!(widget.accessible_role(), gtk4::AccessibleRole::Group);
     });
 }

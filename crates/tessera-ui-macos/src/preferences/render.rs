@@ -5,7 +5,7 @@
 //! The core controller owns the page (its state, its requests, its effects); this file only
 //! brings the tree the page declares to `AppKitFactory` peers and reports what a peer says as a
 //! [`WindowInput`]. Three things of the page are native presentation and nothing else: the bar
-//! of the Areas page that floats over its scroll area, the sheet of the Rules editor and the
+//! of the Areas page that floats over its scroll area, the page sheet and the
 //! sheet that carries a shortcut recording.
 
 use std::cell::{Cell, RefCell};
@@ -23,10 +23,8 @@ use objc2_foundation::{NSArray, NSEdgeInsets, NSString};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::dialogs;
-use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage};
-use tessera_ui::preferences::pages::shortcuts::{
-    page_id as shortcuts_page, recorder_id, row_id, search_id,
-};
+use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
+use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, row_id, search_id};
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{Level, NodeKind, TextArg, TextRef, Tree, TreeNode};
@@ -61,9 +59,9 @@ fn wrapped(section: SectionId) -> bool {
     )
 }
 
-/// The sheet that carries a recording of the Shortcuts page.
+/// The sheet that carries a recording of a page row.
 struct Sheet {
-    cmd: String,
+    target: NodeId,
     /// Keeps the peers of the sheet alive.
     _body: Realizer<AppKitFactory>,
     window: Retained<NSWindow>,
@@ -84,11 +82,11 @@ pub(crate) struct PageView {
     hung: Vec<Retained<NSLayoutConstraint>>,
     /// Set while the peers are brought to a tree: what they report then is the program's own doing.
     realizing: Rc<Cell<bool>>,
-    /// The command whose recording the sheet of the Shortcuts page holds, for the stand-in.
-    recording: Rc<RefCell<Option<String>>>,
+    /// The page recorder represented by the sheet.
+    recording: Rc<RefCell<Option<NodeId>>>,
     sheet: Option<Sheet>,
-    /// Whether the Rules editor sheet is on screen.
-    editor_open: bool,
+    /// The sheet currently attached to the window.
+    editor_id: Option<NodeId>,
     events: EventSink,
     escape: EscapeHook,
     page: NodeId,
@@ -113,7 +111,7 @@ impl PageView {
         mtm: MainThreadMarker,
     ) -> Self {
         let realizing = Rc::new(Cell::new(false));
-        let recording: Rc<RefCell<Option<String>>> = Rc::default();
+        let recording: Rc<RefCell<Option<NodeId>>> = Rc::default();
         let events: EventSink = {
             let (post, realizing, recording) = (
                 Rc::clone(post),
@@ -126,7 +124,12 @@ impl PageView {
                 }
                 match event {
                     UiEvent::Control { node, input } => {
-                        post(WindowInput::Edit(stand_in(&recording, &node), input));
+                        let target = stand_in(&recording, &node);
+                        if input == Edit::Press && node != target {
+                            post(cancel_recording(&target));
+                        } else {
+                            post(WindowInput::Edit(target, input));
+                        }
                     }
                     UiEvent::Reorder { node, arrow } => post(WindowInput::Reorder { node, arrow }),
                     UiEvent::Drop { node, onto } => post(WindowInput::Drop { node, onto }),
@@ -171,7 +174,7 @@ impl PageView {
             realizing,
             recording,
             sheet: None,
-            editor_open: false,
+            editor_id: None,
             events,
             escape,
             page: page_node(section),
@@ -184,29 +187,37 @@ impl PageView {
 
     /// Brings the peers to the tree `page` declares now, with the failure band of the window
     /// and the dialog the page holds.
-    pub(crate) fn render_page(&mut self, page: &dyn PreferencesPage) -> Result<(), RealizeError> {
+    pub(crate) fn render_page(
+        &mut self,
+        page: &dyn PreferencesPage,
+        tree: Tree,
+    ) -> Result<(), RealizeError> {
         self.page = page.tree().root().id.clone();
-        let tree = self.tree_of(page);
+        let tree = Self::tree_of(page, tree);
         self.render_tree(&tree)?;
-        if self.section == SectionId::Rules {
-            self.follow_editor(page.dialog());
-        }
+        self.follow_editor(active_sheet(None, Some(page)));
         Ok(())
     }
 
-    fn tree_of(&self, page: &dyn PreferencesPage) -> Tree {
-        let banded = self.ctx.with_band(page.tree());
-        if !wrapped(self.section) {
+    fn tree_of(page: &dyn PreferencesPage, banded: Tree) -> Tree {
+        let mut body = banded.root().clone();
+        // A contributed sheet belongs to the page. A window-owned dialog is
+        // its sibling under the window, as declared by its node path.
+        let dialog = active_sheet(None, Some(page)).map(Tree::root);
+        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&body.id)) {
+            body.children.push(node.clone());
+            if !wrapped(page.section()) {
+                return Tree::of(body);
+            }
+        } else if !wrapped(page.section()) && dialog.is_none() {
             return banded;
         }
-        let mut content = TreeNode::new(content_id(), NodeKind::Group);
-        content.children.push(banded.root().clone());
-        let mut root = TreeNode::new(window_id(), NodeKind::Group);
-        root.children.push(content);
-        if let Some(dialog) = page.dialog() {
-            root.children.push(dialog.root().clone());
+        let content = TreeNode::new(content_id(), NodeKind::Group).with_child(body);
+        let mut root = TreeNode::new(window_id(), NodeKind::Group).with_child(content);
+        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&root.id)) {
+            root.children.push(node.clone());
         }
-        Tree::new(root).expect("the nodes of the page are unique and under the window")
+        Tree::of(root)
     }
 
     fn render_tree(&mut self, tree: &Tree) -> Result<(), RealizeError> {
@@ -432,10 +443,7 @@ fn split_float(tree: &Tree) -> (Tree, Tree) {
     body.children = kept;
     let mut over = TreeNode::new(page, NodeKind::Group);
     over.children = float;
-    (
-        Tree::new(body).expect("the page declares one node per id"),
-        Tree::new(over).expect("the floating nodes are the page's"),
-    )
+    (Tree::of(body), Tree::of(over))
 }
 
 /// The sheet window of a realized question: the one native window its peers hold.
@@ -449,31 +457,34 @@ pub(crate) fn sheet_of(body: &Realizer<AppKitFactory>) -> Option<Retained<NSWind
     })
 }
 
-/// The node of the page the sheet's stand-in `node` draws: the field of the sheet takes the keys
-/// of the row's recorder and its cancel ends the recording, at the real row ids the state routes.
-fn stand_in(recording: &RefCell<Option<String>>, node: &NodeId) -> NodeId {
-    let Some(cmd) = recording.borrow().clone() else {
-        return node.clone();
-    };
+/// The sheet stands in for the exact recorder declared by the page.
+fn stand_in(recording: &RefCell<Option<NodeId>>, node: &NodeId) -> NodeId {
     let question = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-    let page = shortcuts_page(&content_id());
-    if *node == question.child("recorder") {
-        recorder_id(&page, &cmd)
-    } else if *node == question.child(dialogs::CANCEL_KEY) {
-        row_id(&page, &cmd).child("controls").child("cancel")
-    } else {
-        node.clone()
+    if (*node == question.child("recorder") || *node == question.child(dialogs::CANCEL_KEY))
+        && let Some(target) = recording.borrow().as_ref()
+    {
+        return target.clone();
     }
+    node.clone()
 }
 
-/// The command the core records now — its row's recorder declares the recording — and the name
-/// of that row, as the sheet's question names it.
-fn recording_of(node: &TreeNode) -> Option<(String, TextRef)> {
-    if node.recording
-        && let Some(command) = node.id.key("row")
+fn cancel_recording(target: &NodeId) -> WindowInput {
+    let page = shortcuts_page(&content_id());
+    if target.is_under(&page)
+        && let Some(command) = target.key("row")
     {
+        return WindowInput::Edit(
+            row_id(&page, command).child("controls").child("cancel"),
+            Edit::Press,
+        );
+    }
+    WindowInput::Edit(target.clone(), Edit::Toggle(false))
+}
+
+fn recording_of(node: &TreeNode) -> Option<(NodeId, TextRef)> {
+    if node.kind == NodeKind::ShortcutRecorder && node.recording {
         return Some((
-            command.to_owned(),
+            node.id.clone(),
             node.subject.clone().or_else(|| node.text.clone())?,
         ));
     }
@@ -519,7 +530,7 @@ impl PageForTest {
             )
         }) {
             self.keep
-                .render_page(&*self.page)
+                .render_page(&*self.page, self.page.tree().clone())
                 .expect("the page realizes");
         }
         self.keep.anchors().iter().any(|(name, _)| name == anchor)
@@ -556,10 +567,24 @@ pub fn page_for_test(
     let page = pages.open(section).expect("the page opens");
     let post: Post = Rc::new(|_| {});
     let mut view = PageView::new(&ctx, &post, section, compact, mtm);
-    view.render_page(&*page).expect("the page realizes");
+    view.render_page(&*page, page.tree().clone())
+        .expect("the page realizes");
     PageForTest {
         view: view.page_view().expect("the page node has its peer"),
         page,
         keep: view,
     }
 }
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        PageView::tree_of(page, page.tree().clone())
+            .nodes()
+            .find(|n| n.kind == NodeKind::Sheet)
+            .cloned()
+    });
+}
+
+#[cfg(test)]
+mod tests;

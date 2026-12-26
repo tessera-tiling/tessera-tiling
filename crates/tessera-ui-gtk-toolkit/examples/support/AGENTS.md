@@ -11,7 +11,7 @@ GTK mechanics shared by the capture previews. Example-only: the `tessera-ui-gtk-
 |---|---|
 | `preferences_state_driver.rs` | Which state of the core capture table a run asks for, and how its steps press, flip, choose and type in the real widgets. Finds the sheet a state opens so the preview never photographs the window instead. |
 | `preferences_measure.rs` | `dump`: writes the widget geometry, computed text colour and rendered samples of a window to a JSON file. |
-| `preview_config.rs` | The environment contract of the previews: `from_env()` owns every `std::env` read, `from_map()` is the test seam. |
+| `preview_config.rs` | The environment contract of the previews: `from_env()` owns every `std::env` read. |
 
 ## For AI Agents
 

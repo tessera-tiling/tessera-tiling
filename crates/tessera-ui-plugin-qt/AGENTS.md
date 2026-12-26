@@ -1,13 +1,15 @@
 # tessera-ui-plugin-qt
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-12 · **Updated:** 2026-12-12
+**Generated:** 2026-12-12 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 `tessera-ui-plugin-qt` is the packaging crate of the Qt UI provider. It builds `tessera-ui-qt` (`QtProvider`) into the Linux runtime shared library `libtessera_ui_plugin_qt.so` (crate type `cdylib` only). It exports the versioned C-ABI entry `tessera_ui_plugin` and the optional `tessera_ui_plugin_set_language`, `tessera_ui_plugin_set_scheme` and `tessera_ui_plugin_set_accent` through `tessera_ui::export_ui_plugin!`. The loader calls `tessera_ui_plugin_set_language(ptr, len)` on every loaded plugin after a language switch; a plugin without it still loads. The `tessera` binary links no Qt and compiles no Qt provider in: this library is its only source of Qt. It holds no widgets, rules or strings.
 
 Why a crate of its own: only plugin libraries are `cdylib` (`cargo nextest run --locked -p tessera-backend --test dependency_rules`, R4), and Cargo builds every crate type of a dependency (rust-lang/cargo#11232), so a `cdylib` in `tessera-ui-qt` would link a Qt shared object in every build that depends on the provider, its own tests included. No crate depends on this one, so it needs no `rlib`.
+
+This crate must obey `tessera-ui`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
@@ -22,7 +24,7 @@ Why a crate of its own: only plugin libraries are `cdylib` (`cargo nextest run -
 
 | Directory | Purpose |
 |---|---|
-| `src/` | The single `lib.rs` with the `export_ui_plugin!` call (see `src/AGENTS.md`) |
+| `src/` | The whole crate: `lib.rs` invokes `tessera_ui::export_ui_plugin!` for the Qt provider factory and carries the in-process tests that the exported header validates and the language function is exported |
 
 ## Must not
 
@@ -41,6 +43,7 @@ Why a crate of its own: only plugin libraries are `cdylib` (`cargo nextest run -
 - Only the `export_ui_plugin!` registration of the Qt provider belongs here.
 - QML, `cxx-qt` bridges, the Qt runtime and the provider: `tessera-ui-qt`.
 - Plugin ABI contract changes: `crates/tessera-ui/src/plugin/`.
+- `src/`: Only the macro registration belongs here; QML, widgets, rules and strings stay in `tessera-ui-qt` and `tessera-ui`. Do not export other C symbols or declare a `#[global_allocator]`. The test uses `#[allow(unsafe_code)]` for the one in-process `ValidatedPlugin::validate` call.
 
 ## Allowed dependencies
 

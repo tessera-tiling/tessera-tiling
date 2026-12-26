@@ -6,12 +6,11 @@
 
 #![cfg(target_os = "linux")]
 
-use std::path::PathBuf;
 use std::process::Command;
 
 #[test]
 fn the_indicator_is_drawn_from_the_daemons_menu_and_ends_with_its_controller() {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest = crate::support::manifest_dir();
     let output = Command::new("node")
         .arg(manifest.join("tests/js/indicator.mjs"))
         .arg(manifest.join("extension/extension.js"))

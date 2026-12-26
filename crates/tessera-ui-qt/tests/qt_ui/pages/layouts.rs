@@ -5,11 +5,17 @@
 //! controls and the texts are the panel's own and are tested in `components/gallery.rs`.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
 use std::rc::Rc;
+use tessera_core::layout::{LayoutId, OutputClass};
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::preferences::{LayoutsGallery, PreferencesChange, PreferencesModel};
+use tessera_ui::preferences::{
+    CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
+    PreferencesModel,
+};
+use tessera_ui::toolkit::focus_ring;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
@@ -26,7 +32,8 @@ fn open_gallery(model: PreferencesModel, width: u32, height: u32, compact: bool)
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n objectName: \"gallery-probe-window\"\n width: {width}\n height: {height}\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ objectName: \"layouts-panel\"; anchors.fill: parent }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; objectName: \"layouts-panel\"; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     OpenWindow::builder()
@@ -64,7 +71,247 @@ fn catalog(window: &OpenWindow) -> Vec<tessera_core::layout::LayoutId> {
         .collect()
 }
 
+/// The monitor DP-2, higher than wide, with a layout suggested for it.
+fn portrait_monitor() -> LayoutSuggestionRow {
+    LayoutSuggestionRow {
+        output: "DP-2".to_owned(),
+        name: "DP-2".to_owned(),
+        class: OutputClass::Portrait,
+        width_mm: 340,
+        measured: true,
+        layout: Some(LayoutId::Row),
+    }
+}
+
+/// The Preferences window on the Layouts page, with a layout suggested for the monitor DP-2.
+fn open_with_a_suggestion() -> OpenWindow {
+    let window = OpenWindow::builder()
+        .edit(|model| {
+            model.layout_suggestions = vec![portrait_monitor()];
+        })
+        .follow(|model, change| match change {
+            PreferencesChange::ApplyLayoutSuggestion { output } => {
+                if let Some(row) = model
+                    .layout_suggestions
+                    .iter_mut()
+                    .find(|row| &row.output == output)
+                    && let Some(layout) = row.layout.take()
+                {
+                    model.workspace_output_layouts.push((
+                        model.active_workspace,
+                        row.name.clone(),
+                        layout,
+                    ));
+                }
+            }
+            PreferencesChange::DismissLayoutSuggestion { output } => {
+                if let Some(row) = model
+                    .layout_suggestions
+                    .iter_mut()
+                    .find(|row| &row.output == output)
+                {
+                    row.layout = None;
+                }
+            }
+            _ => {}
+        })
+        .open();
+    window.show(SectionId::Layouts);
+    window
+}
+
 crate::support::qt_tests! {
+    /// The suggested layout of a monitor is a band over the cycle, with the sentence and the
+    /// two buttons the core declares.
+    fn the_layout_suggestion_band_is_drawn_over_the_cycle() {
+        let window = open_with_a_suggestion();
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let band = rect("layouts-suggestion");
+        assert_eq!(window.text("layouts-suggestion", "visible"), "true");
+        assert!(window.text("layouts-suggestion", "text").contains("DP-2"));
+        assert!(
+            band[1] + band[3] <= rect("layouts-cycle")[1],
+            "the band is over the cycle: {band:?}"
+        );
+        for (button, label) in [
+            ("action", "ui-layouts-suggestion-apply"),
+            ("dismiss", "ui-layouts-suggestion-dismiss"),
+        ] {
+            let name = format!("layouts-suggestion-{button}");
+            let [_, _, width, height] = rect(&name);
+            assert!(width > 0.0 && height > 0.0, "{name} has an area");
+            assert_eq!(window.text(&name, "visible"), "true", "{name}");
+            let expected = if button == "dismiss" { "×".to_owned() } else { window.state.text(label) };
+            assert_eq!(window.text(&name, "text"), expected, "{name}");
+        }
+        keep_both_schemes(window.root, "layouts-suggestion");
+    }
+
+    /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
+    /// keeps the width beside it.
+    fn a_monitor_row_ends_with_the_tag_of_its_shape() {
+        let window = open_with_a_suggestion();
+        assert!(window.root.set_text("preferences", "openHeight", "2000"));
+        support::settle();
+        let page = window.state.pages().iter().position(|shown| shown.section == SectionId::Layouts).expect("the page is open");
+        let rows = window.state.rows_of(page);
+        let row = rows.iter().find(|row| row.node.key("output") == Some("DP-2"));
+        let row = format!("row-{}", row.expect("the list holds the monitor").position);
+        let shown = |name: &str| window.text(&format!("{row}-{name}"), "text");
+        assert_eq!(shown("tag"), window.state.text("ui-layouts-suggestion-class-portrait"));
+        assert!(shown("text").contains("340"), "{}", shown("text"));
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(&format!("{row}-{name}"))
+                .unwrap_or_else(|| panic!("the row draws no {name}"))
+        };
+        let (width, tag) = (rect("text"), rect("tag"));
+        assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
+        assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
+        keep_both_schemes(window.root, "layouts-monitors");
+    }
+
+    /// The resize step stands in the card of the layout shown, under the sizes of the main pane,
+    /// and no longer in the list under the cycle.
+    fn the_resize_step_stands_in_the_card_of_the_layout_shown() {
+        for (width, name) in [(1400, "wide"), (430, "narrow")] {
+            let window = open_gallery(gallery_model(), width, 900, width < 600);
+            let rect = |name: &str| {
+                window
+                    .root
+                    .item_rect(name)
+                    .unwrap_or_else(|| panic!("the page draws no {name}"))
+            };
+            let (card, step) = (rect("layouts-detail"), rect("layout-knob-layouts.resize-interval"));
+            assert!(
+                step[0] >= card[0]
+                    && step[1] >= card[1]
+                    && step[0] + step[2] <= card[0] + card[2]
+                    && step[1] + step[3] <= card[1] + card[3],
+                "{name}: {step:?} stands in {card:?}"
+            );
+            let marks = rect("layout-main-pane-steps");
+            assert!(marks[1] + marks[3] <= step[1], "{name}: {step:?} is under {marks:?}");
+            let slider = rect("layout-knob-session.main-pane-ratio-slider");
+            assert!(slider[1] + slider[3] <= marks[1], "{name}: {marks:?} is under {slider:?}");
+            let numbers = MAIN_PANE_SIZES.map(|size| rect(&format!("layout-main-pane-step-{size}")));
+            for pair in numbers.windows(2) {
+                assert!(pair[0][0] + pair[0][2] <= pair[1][0], "{name}: {pair:?} stand apart");
+                assert_eq!(pair[0][1], pair[1][1], "{name}: the numbers stand in one line");
+            }
+            assert!(
+                numbers[0][0] >= card[0] && numbers[4][0] + numbers[4][2] <= card[0] + card[2],
+                "{name}: {numbers:?} stand in {card:?}"
+            );
+            assert!(rect("layout-detail-actions")[1] >= step[1] + step[3], "{name}: the actions close the card");
+            keep_both_schemes(window.root, &format!("layouts-step-{name}"));
+        }
+    }
+
+    /// Each button of the band answers for the monitor of the suggestion, and the band goes.
+    fn a_button_of_the_layout_suggestion_band_answers_and_the_band_goes() {
+        let output = || "DP-2".to_owned();
+        for (button, change) in [
+            ("action", PreferencesChange::ApplyLayoutSuggestion { output: output() }),
+            ("dismiss", PreferencesChange::DismissLayoutSuggestion { output: output() }),
+        ] {
+            let window = open_with_a_suggestion();
+            assert!(
+                window.root.emit(&format!("layouts-suggestion-{button}"), "click"),
+                "{button} takes a click"
+            );
+            support::settle();
+            assert_eq!(window.sent(), [change], "{button}");
+            assert!(
+                support::until(|| window.text("layouts-suggestion", "visible") == "false"),
+                "{button}: the band stays after its answer"
+            );
+        }
+    }
+
+    /// A custom layout that fails is a failure band over the cycle, with the script, the reason
+    /// and the button that opens the folder of the scripts.
+    fn a_custom_layout_that_fails_is_said_over_the_cycle() {
+        let window = OpenWindow::builder()
+            .edit(|model| {
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
+                model.layouts.custom_layouts = vec![CustomLayoutRow {
+                    id: "broken".to_owned(),
+                    name: "broken.js".to_owned(),
+                    status: CustomLayoutStatus::Fails("SyntaxError".to_owned()),
+                }];
+            })
+            .open();
+        window.show(SectionId::Layouts);
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let band = rect("layouts-failure");
+        assert_eq!(window.text("layouts-failure", "visible"), "true");
+        assert_eq!(window.text("layouts-failure", "text"), "broken.js: SyntaxError");
+        assert_eq!(window.text("layouts-suggestion", "visible"), "false");
+        assert!(
+            band[1] + band[3] <= rect("layouts-cycle")[1],
+            "the band is over the cycle: {band:?}"
+        );
+        assert_eq!(
+            window.text("layouts-failure-action", "text"),
+            window.state.text("ui-button-open-custom-layouts-folder")
+        );
+        keep_both_schemes(window.root, "layouts-failure");
+        assert!(window.root.emit("layouts-failure-action", "click"));
+        support::settle();
+        assert_eq!(window.sent(), [PreferencesChange::OpenCustomLayoutsFolder]);
+    }
+
+    /// A failing custom layout script shows its error in the wrapping label without a tag pill,
+    /// while a valid script draws the brand tag pill.
+    fn a_failing_custom_layout_shows_its_error_without_a_tag_pill_and_valid_shows_the_pill() {
+        let error = "SyntaxError: unexpected token near layout export";
+        let window = OpenWindow::builder()
+            .edit(|model| {
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                    .into_iter()
+                    .collect();
+                model.layouts.custom_layouts = vec![
+                    CustomLayoutRow {
+                        id: "broken".to_owned(),
+                        name: "broken.js".to_owned(),
+                        status: CustomLayoutStatus::Fails(error.to_owned()),
+                    },
+                    CustomLayoutRow {
+                        id: "valid".to_owned(),
+                        name: "valid.js".to_owned(),
+                        status: CustomLayoutStatus::Loads,
+                    },
+                ];
+            })
+            .open();
+        window.show(SectionId::Layouts);
+
+        assert_eq!(window.text("layouts-custom-script-broken-text", "visible"), "true");
+        assert_eq!(window.text("layouts-custom-script-broken-text", "text"), error);
+        assert_eq!(
+            window.text("layouts-custom-script-broken-text", "wrapMode"),
+            "WrapAtWordBoundaryOrAnywhere"
+        );
+        assert_eq!(window.text("layouts-custom-script-broken-tag", "visible"), "false");
+
+        let valid = window.state.text("ui-layouts-custom-status-valid");
+        assert_eq!(window.text("layouts-custom-script-valid-text", "visible"), "false");
+        assert_eq!(window.text("layouts-custom-script-valid-tag", "visible"), "true");
+        assert_eq!(window.text("layouts-custom-script-valid-tag", "text"), valid);
+    }
+
     /// The footer of the card draws its Move menu and its remove button apart, the button with
     /// its icon before its text.
     fn the_buttons_of_the_card_footer_do_not_draw_over_each_other() {
@@ -99,21 +346,235 @@ crate::support::qt_tests! {
         assert!(window.text(unit, "text").starts_with("70"), "{}", window.text(unit, "text"));
     }
 
-    /// The ratio presets show their percents, and pressing one moves the ratio of the session.
-    fn the_ratio_presets_set_the_ratio_and_the_reorder_hint_shows() {
-        let window = open_gallery(gallery_model(), 1400, 900, false);
-        assert_eq!(window.text("layout-ratio-preset-33", "text"), "33%");
-        assert_eq!(window.text("layout-ratio-preset-67", "text"), "67%");
-        assert_eq!(window.text("layout-ratio-preset-33", "checked"), "false");
-        assert!(window.root.emit("layout-ratio-preset-33", "clicked"));
+    /// The slider of the size shows a value between its steps as it is, a key goes to the next step
+    /// and a click on a number to that number.
+    fn the_slider_of_the_size_goes_from_step_to_step_and_the_reorder_hint_shows() {
+        let mut model = gallery_model();
+        model.main_pane_ratio_percent = 57;
+        let window = open_gallery(model, 1400, 900, false);
+        // `Qt::Key`.
+        const KEY_HOME: i32 = 0x0100_0010;
+        const KEY_END: i32 = 0x0100_0011;
+        const KEY_LEFT: i32 = 0x0100_0012;
+        const KEY_RIGHT: i32 = 0x0100_0014;
+        let slider = "layout-knob-session.main-pane-ratio-slider";
+        let shown = || window.text("layout-knob-session.main-pane-ratio-unit", "text");
+        assert!(shown().starts_with("57"), "{}", shown());
+        assert_eq!(window.text(slider, "value"), "57");
+
+        assert!(window.root.emit(slider, "forceActiveFocus"));
+        for (key, size) in [
+            (KEY_RIGHT, 60),
+            (KEY_LEFT, 50),
+            (KEY_RIGHT, 60),
+            (KEY_RIGHT, 70),
+            (KEY_RIGHT, 70),
+            (KEY_HOME, 30),
+            (KEY_LEFT, 30),
+            (KEY_END, 70),
+        ] {
+            assert!(window.root.press_key(slider, key, 0, ""), "key {key:#x}, target {size}");
+            support::settle();
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, size);
+            assert!(shown().starts_with(&size.to_string()), "{}", shown());
+        }
+        assert!(window.root.set_text(slider, "value", "56"));
+        assert!(window.root.emit(slider, "moved"));
         support::settle();
-        assert_eq!(window.held.borrow().main_pane_ratio_percent, 33);
-        assert_eq!(window.text("layout-ratio-preset-33", "checked"), "true");
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 60);
         let hint = window
             .root
             .accessible_name("layouts-reorder-hint")
             .expect("the reorder hint has an accessible name");
         assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
+    }
+    fn a_saved_main_pane_size_above_the_slider_range_is_kept_and_spoken() {
+        let mut model = gallery_model();
+        model.main_pane_ratio_percent = 80;
+        let window = open_gallery(model, 1400, 900, false);
+        let slider = "layout-knob-session.main-pane-ratio-slider";
+        let value = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+        assert!(value.starts_with("80"), "{value}");
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 80);
+        assert!(window.sent().is_empty());
+        let spoken = window.root.accessible_description(slider).expect("the slider has a description");
+        assert!(spoken.contains("80"), "{spoken}");
+    }
+    fn main_pane_arrow_keys_follow_the_shared_cases() {
+        for case in tessera_ui_test_support::conformance::main_pane_arrow_cases() {
+            let mut model = gallery_model();
+            model.main_pane_ratio_percent = case.initial;
+            let window = open_gallery(model, 1400, 900, false);
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            assert_eq!(window.text(slider, "value"), case.initial.to_string());
+            assert!(window.root.emit(slider, "forceActiveFocus"));
+            let key = if case.increase { 0x0100_0014 } else { 0x0100_0012 };
+            assert!(window.root.press_key(slider, key, 0, ""));
+            support::settle();
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, case.expected);
+            let shown = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+            assert!(shown.starts_with(&case.expected.to_string()), "{shown}");
+        }
+    }
+
+    /// Each control of the card, used through its item while the page shows monitor A: the
+    /// change goes to the session for that monitor, and the item shows what the session holds.
+    fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
+        let card = tessera_app_test_support::control_walk::layout_card::LayoutCard::open(tessera_ui::Platform::Linux);
+        let session = card.clone();
+        let window = OpenWindow::builder()
+            .model(card.model())
+            .follow(move |model, change| *model = session.apply(change))
+            .open();
+        window.show(SectionId::Layouts);
+
+        for percent in MAIN_PANE_SIZES {
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            assert!(window.root.set_text(slider, "value", &percent.to_string()));
+            assert!(window.root.emit(slider, "moved"));
+            support::settle();
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, percent);
+            let step = format!("layout-main-pane-step-{percent}");
+            let heavy = tessera_ui::toolkit::layout::Weight::Semibold.css().to_string();
+            assert_eq!(window.text(&step, "weight"), heavy);
+        }
+        let slider = "layout-knob-session.main-pane-ratio-slider";
+        assert!(window.root.set_text(slider, "value", "40"));
+        assert!(window.root.emit(slider, "moved"));
+        support::settle();
+        assert_eq!(window.held.borrow().main_pane_ratio_percent, 40);
+        assert!(window.text("layout-knob-session.main-pane-ratio-unit", "text").starts_with("40"));
+
+        let count = "layout-knob-session.main-pane-count";
+        assert!(window.root.set_text(count, "value", "3"));
+        assert!(window.root.emit(count, "valueModified"));
+        support::settle();
+        assert_eq!(window.held.borrow().main_pane_count, 3);
+        assert_eq!(window.text(count, "value"), "3");
+
+        let before = card.saved();
+        let picture = window.text("layout-detail-preview", "source");
+        assert!(window.root.set_text("layout-sample-value", "value", "2"));
+        assert!(window.root.emit("layout-sample-value", "valueModified"));
+        support::settle();
+        assert_eq!(window.text("layout-sample-value", "value"), "2");
+        assert_ne!(window.text("layout-detail-preview", "source"), picture);
+
+        assert_eq!(card.saved(), before);
+        let step = "layout-knob-layouts.resize-interval";
+        assert!(window.root.set_text(step, "value", "12"), "the resize step is drawn as {step}");
+        assert!(window.root.emit(step, "valueModified"));
+        support::settle();
+        assert_eq!(window.held.borrow().layouts.window_resize_step, 12.0);
+        assert_eq!(window.text(step, "value"), "12");
+        let typed = format!("{step}-field-text");
+        assert!(window.root.set_text(&typed, "text", "15"));
+        assert!(window.root.emit(&typed, "editingFinished"));
+        support::settle();
+        assert_eq!(window.held.borrow().layouts.window_resize_step, 15.0, "a typed step");
+
+        assert_eq!(window.text(step, "value"), "15");
+        assert!(window.root.emit_int("layout-move", "activated", 0));
+        support::settle();
+        assert_eq!(window.held.borrow().layouts.active_cycle, [LayoutId::Tall, LayoutId::Wide, LayoutId::Column]);
+        assert!(support::until(|| window.number("layout-card-tall", "y") < window.number("layout-card-wide", "y")));
+        window.click("layout-remove", "take the layout out of the cycle");
+        assert_eq!(window.held.borrow().layouts.active_cycle, [LayoutId::Wide, LayoutId::Column]);
+        assert_eq!(window.text("layout-move", "count"), "2");
+
+        // The next card is not in use: its main pane is not offered until it is.
+        assert_eq!(window.text(slider, "enabled"), "false");
+        window.click("layout-use", "use the layout shown");
+        assert_eq!(window.held.borrow().selected_layout, LayoutId::Wide);
+        assert_eq!(window.text(slider, "enabled"), "true");
+    }
+
+    /// A step button of the number of main windows counts a typed number that is not confirmed:
+    /// the core decides the number it steps from. A number out of range and an empty box are
+    /// refused with their reason, and the box shows the number in use again.
+    fn a_step_button_of_the_count_steps_from_a_typed_number() {
+        let card = tessera_app_test_support::control_walk::layout_card::LayoutCard::open(tessera_ui::Platform::Linux);
+        let session = card.clone();
+        let window = OpenWindow::builder()
+            .model(card.model())
+            .follow(move |model, change| *model = session.apply(change))
+            .open();
+        window.show(SectionId::Layouts);
+        let count = "layout-knob-session.main-pane-count";
+        let field = format!("{count}-field-text");
+        let held = || window.held.borrow().main_pane_count;
+        let press = |part: &str| {
+            assert!(window.root.click_item(&format!("{count}-{part}")), "{part}");
+            support::settle();
+        };
+        let refused = || window.text("layout-knob-session.main-pane-count-error", "visible") == "true";
+        assert!(window.root.set_text(count, "value", "2"));
+        assert!(window.root.emit(count, "valueModified"));
+        support::settle();
+        assert_eq!(held(), 2);
+        assert!(!refused());
+
+        assert!(window.root.set_text(&field, "text", "3"));
+        assert!(window.root.press_key(count, 0x0100_0015, 0, ""), "Down");
+        support::settle();
+        assert_eq!(held(), 2, "the Down key steps from the typed 3");
+
+        assert!(window.root.set_text(&field, "text", "3"));
+        press("minus");
+        assert_eq!(held(), 2, "minus steps from the typed 3");
+        assert_eq!(window.text(count, "value"), "2");
+
+        assert!(window.root.set_text(&field, "text", "1"));
+        press("plus");
+        assert_eq!(held(), 2, "plus steps from the typed 1");
+        assert_eq!(window.text(count, "value"), "2");
+
+        assert!(window.root.set_text(&field, "text", "99"));
+        press("plus");
+        assert_eq!(held(), 2, "a number out of range is refused");
+        assert!(refused(), "the reason of the number out of range");
+        assert_eq!(window.text(&field, "text"), "2", "the box shows the number in use again");
+
+        assert!(window.root.set_text(&field, "text", "1"));
+        press("plus");
+        assert!(!refused(), "a step the core takes clears the reason");
+
+        assert!(window.root.set_text(&field, "text", ""));
+        press("minus");
+        assert_eq!(held(), 2, "an empty box is refused");
+        assert!(refused(), "the reason of the empty box");
+        assert_eq!(window.text(&field, "text"), "2", "the box shows the number in use again");
+    }
+
+    /// The card of the reader's own layouts draws the JS Studio row: its tabs, the command of
+    /// the tab chosen and the button that copies it; pressing a tab shows its command.
+    fn the_custom_layouts_card_draws_the_js_studio_row() {
+        let mut model = gallery_model();
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
+        let window = open_gallery(model, 1400, 900, false);
+        assert_eq!(window.text("layouts-cli", "visible"), "true");
+        assert_eq!(window.text("layouts-cli-tab-new", "checked"), "true");
+        assert_eq!(window.text("layouts-cli-tab-check", "checked"), "false");
+        assert_eq!(window.text("layouts-cli-tab-watch", "checked"), "false");
+        assert_eq!(
+            window.text("layouts-cli-command", "text"),
+            "tessera layout new my-layout"
+        );
+        assert_eq!(window.text("layouts-cli-copy", "visible"), "true");
+        let copy = window.text("layouts-cli-copy", "text");
+        assert!(!copy.is_empty() && !copy.starts_with("ui-"), "{copy:?}");
+        assert!(window.root.emit("layouts-cli-tab-check", "clicked"));
+        support::settle();
+        assert_eq!(window.text("layouts-cli-tab-check", "checked"), "true");
+        assert_eq!(
+            window.text("layouts-cli-command", "text"),
+            "tessera layout check my-layout.js"
+        );
+        // A press on the tab that is shown leaves its mark.
+        assert!(window.root.emit("layouts-cli-tab-check", "toggle"));
+        assert!(window.root.emit("layouts-cli-tab-check", "clicked"));
+        support::settle();
+        assert_eq!(window.text("layouts-cli-tab-check", "checked"), "true");
     }
 
     /// Moving the layout the card shows says the place it took, in words a reader hears.
@@ -180,6 +641,47 @@ crate::support::qt_tests! {
             bottom <= gallery_height,
             "{first} is clipped by the {gallery_height}px cycle viewport (bottom={bottom})"
         );
+    }
+
+    /// Beside each other the hint stands over the card and both cards start on one line; in the
+    /// compact window the hint stands between the list and the card.
+    fn the_reorder_hint_stands_over_the_card() {
+        for (width, compact) in [(1400, false), (430, true)] {
+            let window = open_gallery(gallery_model(), width, 900, compact);
+            let rect = |name: &str| {
+                window
+                    .root
+                    .item_rect(name)
+                    .unwrap_or_else(|| panic!("the page draws no {name}"))
+            };
+            let foot = |[_, y, _, height]: [f64; 4]| y + height;
+            let [title, list, hint, card] = [
+                "layouts-cycle-title",
+                "layouts-gallery",
+                "layouts-reorder-hint",
+                "layouts-detail",
+            ]
+            .map(rect);
+            let places = format!("{width}: {title:?} {list:?} {hint:?} {card:?}");
+            assert!(foot(title) <= list[1] && foot(hint) <= card[1], "{places}");
+            if compact {
+                assert!(foot(list) <= hint[1], "{places}");
+            } else {
+                assert!((hint[0] - card[0]).abs() < 1.0, "{places}");
+                assert!((list[1] - card[1]).abs() < 1.0, "{places}");
+            }
+        }
+    }
+
+    /// The title of "Where to use" is drawn over its rows, whole.
+    fn the_title_of_where_to_use_is_drawn() {
+        let window = OpenWindow::open();
+        window.show(SectionId::Layouts);
+        let title = "layouts-where-heading-title";
+        let whole = || window.number(title, "width") >= window.number(title, "implicitWidth");
+        support::until(whole);
+        support::settle();
+        assert!(whole(), "the title is {} px wide", window.number(title, "width"));
     }
 
     /// A cycle edit the session refuses is said by the line under the cycle, in words, and the
@@ -342,6 +844,15 @@ crate::support::qt_tests! {
             !window.text("wrapper", "focusedName").is_empty(),
             "the row says no name for a screen reader"
         );
+        for increased_contrast in [false, true] {
+            assert!(window.root.set_text(
+                "layouts-panel", "moreContrast", &increased_contrast.to_string()
+            ));
+            assert!(support::until(|| {
+                window.number("wrapper", "cycleRingWidth") == focus_ring::width(increased_contrast)
+            }), "cycle row ring width with increased contrast = {increased_contrast}");
+        }
+        assert_eq!(window.text("wrapper", "cycleRingHasFocusColor"), "true");
         assert!(window.root.invoke("keySpace"));
         let focused_after_space = window.text("wrapper", "focused");
         assert!(
@@ -354,5 +865,27 @@ crate::support::qt_tests! {
             window.text("layout-moved", "visible"),
             window.text("wrapper", "trace"),
         );
+    }
+
+    /// Qt drops the picture that is shown before it has loaded the next one, unless the page
+    /// tells it to keep it: without that, the picture is gone for a moment at every change.
+    fn the_big_picture_stays_while_the_next_one_loads() {
+        let window = OpenWindow::open();
+        // Wide and high enough to have the big picture inside the window.
+        assert!(window.root.set_text("preferences", "minHeight", "780"));
+        assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
+        window.show(SectionId::Layouts);
+        let drawn = window.app().model().drawn.with_accent_in_force();
+        let scheme = if window.text("preferences", "dark") == "true" { drawn.dark } else { drawn.light };
+        let fill = scheme.preview.accent.fill;
+        let painted = || window.root.items_painting("layout-detail-preview", [fill.0, fill.1, fill.2]);
+        assert!(support::until(|| painted() == Some(1)), "the big picture is drawn: {fill:?} at {:?}", window.root.item_rect("layout-detail-preview"));
+
+        assert!(window.root.set_text("layout-sample-value", "value", "2"));
+        assert!(window.root.emit("layout-sample-value", "valueModified"));
+        assert_eq!(window.text("layout-detail-preview", "status"), "Loading", "the next picture is not there yet");
+        assert_eq!(painted(), Some(1), "the old picture is still drawn");
+        assert!(support::until(|| window.text("layout-detail-preview", "status") == "Ready"));
+        assert_eq!(painted(), Some(1), "the next picture is drawn");
     }
 }

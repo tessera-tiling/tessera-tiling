@@ -30,6 +30,7 @@ tempfile = { workspace = true }
 tessera-settings = { workspace = true }
 # Core geometry/layout/identity types (`LayoutId`, `Rect`, `WindowId`, `ApplicationIdentity`) in tests.
 tessera-core = { workspace = true }
+tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 # `preferences_shortcut_capture` opens a second connection to the private X server,
 # and `preferences::chrome::tests` synthesizes XTEST keypresses locally.
@@ -38,7 +39,6 @@ x11rb = { workspace = true, features = ["xtest"] }
 # The shared module also reads the X11 surface, and the reload focus test checks
 # `_NET_WM_USER_TIME` through `X11Display`.
 gdk4-x11.workspace = true
-zbus = { workspace = true }
 tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
 # test target: a `mod` of a group would change the test name the child looks for.
 [[test]]

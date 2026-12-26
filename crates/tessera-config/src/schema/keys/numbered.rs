@@ -191,6 +191,13 @@ pub(super) const NUMBERED: &[ConfigKey] = &[
         doc: "Shortcut that enables tiling management; no shortcut by default.",
     },
     ConfigKey {
+        key: "restore-window-positions",
+        kind: KeyKind::Binding,
+        value: ValueType::Map,
+        default: Some("false"),
+        doc: "Put windows back and turn tiling off.",
+    },
+    ConfigKey {
         key: "disable-tiling",
         kind: KeyKind::Binding,
         value: ValueType::Map,

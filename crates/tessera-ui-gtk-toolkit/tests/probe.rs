@@ -49,9 +49,52 @@ use tessera_ui_test_support::conformance::{
     assert_names_follow_tree, assert_peers_conform, assert_probe_follows, assert_tolerance_ratchet,
     unchanged_by_probe,
 };
+use tessera_ui_test_support::test_support::test_env::{require_profile, unrun};
 use tessera_ui_test_support::test_support::{probe_scope, restructured};
 
 use support::conformance::{Named, Shown, application, read, rect_of};
+
+/// The live-session profiles whose display the swept windows are realized on.
+const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "gnome-wayland", "all"];
+
+/// Exits 3 with an `UNRUN` line unless the display holds a `width` x `height` window: a smaller
+/// screen clips the window, and every place read back from it is false.
+fn require_room(test: &str, width: u32, height: u32) {
+    let display = gtk4::gdk::Display::default().expect("GTK display is open");
+    let screens: Vec<(u32, u32)> = if display.type_().name() == "GdkX11Display" {
+        // Xvfb's RandR output can report a mode larger than its screen, so GDK's monitor
+        // geometry overstates the room on X11; the root window is the bound.
+        use x11rb::connection::Connection;
+        let (connection, screen) =
+            x11rb::connect(None).expect("the X display GTK opened accepts a connection");
+        let root = &connection.setup().roots[screen];
+        vec![(root.width_in_pixels.into(), root.height_in_pixels.into())]
+    } else {
+        display
+            .monitors()
+            .iter::<gtk4::gdk::Monitor>()
+            .filter_map(Result::ok)
+            .map(|monitor| monitor.geometry())
+            .map(|geometry| {
+                (
+                    u32::try_from(geometry.width()).unwrap_or_default(),
+                    u32::try_from(geometry.height()).unwrap_or_default(),
+                )
+            })
+            .collect()
+    };
+    if !screens.iter().any(|&(w, h)| w >= width && h >= height) {
+        let seen: Vec<_> = screens.iter().map(|(w, h)| format!("{w}x{h}")).collect();
+        unrun(
+            test,
+            &format!("a screen of at least {width}x{height} px"),
+            &format!(
+                "the swept viewport does not fit the screen [{}]",
+                seen.join(", ")
+            ),
+        );
+    }
+}
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -114,9 +157,20 @@ fn every_swept_page_keeps_the_layout_invariants() {
     };
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
+        if !require_profile(
+            "every_swept_page_keeps_the_layout_invariants",
+            DISPLAY_PROFILES,
+        ) {
+            return;
+        }
         let app = application();
         let mut violations = Vec::new();
         for page in sweep::<GtkProfile>(tessera_ui::Platform::Linux) {
+            require_room(
+                "every_swept_page_keeps_the_layout_invariants",
+                page.viewport.size.width,
+                page.viewport.size.height,
+            );
             let shown = Shown::at(
                 &app,
                 &page.tree,
@@ -136,6 +190,9 @@ fn every_swept_page_keeps_the_layout_invariants() {
                 layout_violations::<GtkProfile>(&page.tree, &GnomeHig, &inventory)
                     .into_iter()
                     .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                    .chain(tessera_ui_test_support::conformance::drawn_violations(
+                        &page.tree, &GnomeHig, &inventory,
+                    ))
                     .chain(order_violations(&page.tree, &inventory))
                     .map(|violation| format!("{place}: {violation}")),
             );
@@ -159,6 +216,12 @@ fn a_page_patched_through_each_transition_shows_what_a_fresh_one_shows() {
     use tessera_ui_test_support::conformance::{assert_patched_equals_fresh, transitions};
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
+        if !require_profile(
+            "a_page_patched_through_each_transition_shows_what_a_fresh_one_shows",
+            DISPLAY_PROFILES,
+        ) {
+            return;
+        }
         let app = application();
         // shortcut: each realization and its tree are leaked so the inventory can borrow them
         // while its window stays open; fine for one test process.
@@ -171,6 +234,13 @@ fn a_page_patched_through_each_transition_shows_what_a_fresh_one_shows() {
             }
             open.extend(kept);
             let (first, rest) = pages.split_first().expect("at least one page");
+            for page in pages {
+                require_room(
+                    "a_page_patched_through_each_transition_shows_what_a_fresh_one_shows",
+                    page.viewport.size.width,
+                    page.viewport.size.height,
+                );
+            }
             let mut shown = Shown::at(
                 &app,
                 &first.tree,
@@ -233,10 +303,21 @@ fn a_compact_viewport_realizes_the_compact_form() {
     use tessera_ui_test_support::conformance::sweep;
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
+        if !require_profile(
+            "a_compact_viewport_realizes_the_compact_form",
+            DISPLAY_PROFILES,
+        ) {
+            return;
+        }
         let app = application();
         let page = sweep::<GtkProfile>(tessera_ui::Platform::Linux)
             .find(|page| page.viewport.compact)
             .expect("the sweep holds a compact width");
+        require_room(
+            "a_compact_viewport_realizes_the_compact_form",
+            page.viewport.size.width,
+            page.viewport.size.height,
+        );
         let shown = Shown::at(
             &app,
             &page.tree,
@@ -255,7 +336,8 @@ fn a_compact_viewport_realizes_the_compact_form() {
 }
 
 /// The action of a page head ends the head line in the wide form, as the core places a line
-/// whose buttons stand at its end; the description starts it.
+/// whose buttons stand at its end; the description starts it. A notice is a line with padding:
+/// its action ends where the content of the line ends.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_page_head_action_ends_the_head_line() {
@@ -265,6 +347,9 @@ fn the_page_head_action_ends_the_head_line() {
     use tessera_ui_test_support::conformance::sweep;
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
+        if !require_profile("the_page_head_action_ends_the_head_line", DISPLAY_PROFILES) {
+            return;
+        }
         let app = application();
         let mut checked = 0;
         let mut off = Vec::new();
@@ -288,6 +373,11 @@ fn the_page_head_action_ends_the_head_line() {
             if lines.is_empty() {
                 continue;
             }
+            require_room(
+                "the_page_head_action_ends_the_head_line",
+                page.viewport.size.width,
+                page.viewport.size.height,
+            );
             let shown = Shown::at(
                 &app,
                 &page.tree,
@@ -300,11 +390,19 @@ fn the_page_head_action_ends_the_head_line() {
                     let rect = rect_of(&shown.native(id).expect("a realized node has its widget"));
                     rect.x + rect.width
                 };
-                let (line_end, action_end) = (end(&line), end(&action));
+                // The width of a widget is the width of its content, without padding and border.
+                let line_end = {
+                    let line = shown.native(&line).expect("a realized node has its widget");
+                    let root = line.root().expect("a shown line has a window");
+                    let edge = gtk4::graphene::Point::new(line.width() as f32, 0.0);
+                    let edge = line.compute_point(&root, &edge).expect("one window");
+                    edge.x().round() as u32
+                };
+                let action_end = end(&action);
                 checked += 1;
                 if line_end.abs_diff(action_end) > 1 {
                     off.push(format!(
-                        "{:?} at {}: {action} ends at {action_end}, its line at {line_end}",
+                        "{:?} at {}: {action} ends at {action_end}, the content of its line at {line_end}",
                         page.section, page.viewport.size.width
                     ));
                 }

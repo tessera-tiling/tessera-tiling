@@ -1,7 +1,7 @@
 # tessera-backend-bridge
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -12,11 +12,15 @@
 - The paged snapshot, resync, cache and inspection core (`BridgeSessionCore`, `CompositorBridgeClient`).
 - The wire policy both scripts enforce (`ExtensionPolicy`): one value, one renderer per artifact (the GNOME `POLICY` block, the KWin script constants).
 
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
+
 ## Main files
 
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | Module list and the public re-exports (including `gate`) |
+| `Cargo.toml` | Manifest; the conformance kit (`tessera-backend-test-support`) is a dev-dependency only |
+| `src/kernel_edid.rs` | `kernel_edid`: the EDID of a port from `/sys/class/drm`, for both compositors |
 | `src/wire.rs` | Wire types, `OperationReply`, `WireRect` conversions |
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |
 | `src/driver/platform.rs` | `CompositorPlatform`: what a compositor supplies |
@@ -24,14 +28,14 @@
 | `src/session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`, `fault_error` |
 | `src/policy.rs` | `ExtensionPolicy` and its two renderers |
 | `src/window_type.rs` | `WireWindowType` and its mapping to `tessera-core` |
-| `src/transport.rs`, `events.rs`, `hotkeys.rs`, `bridge.rs` | Command transport and judging, event routing, hotkey ids, faults and limits |
+| `src/transport.rs`, `src/events.rs`, `src/hotkeys.rs`, `src/bridge.rs` | Command transport and judging, event routing, hotkey ids, faults and limits |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Wire types, shared driver, session core, policy (see `src/AGENTS.md`) |
-| `tests/` | The `contract` target: the backend conformance kit over `BridgeSessionDriver` and an in-memory `CompositorPlatform`, and the bridge limits (see `tests/AGENTS.md`) |
+| `tests/` | The `contract` target: the backend conformance kit over `BridgeSessionDriver` and an in-memory `CompositorPlatform`, and the bridge limits; the `src_units` target (see `tests/AGENTS.md`) |
 
 ## Owns
 
@@ -41,7 +45,7 @@
 
 ## Must not
 
-- Become an adapter: no I/O, no `BackendFactory`, no code that talks to a compositor.
+- Become an adapter: no I/O except files that the Linux kernel publishes under `/proc` and `/sys`, no `BackendFactory`, no code that talks to a compositor.
 - Name a concrete adapter, depend on `tessera-backend-*`, or expose OS, display-server or toolkit handles.
 - Let `tessera-backend` depend on this crate.
 - Take a third compositor's differences: a platform that differs from GNOME and KWin adds an associated item to `CompositorPlatform`, never a branch on a name.

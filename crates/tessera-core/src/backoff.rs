@@ -2,6 +2,7 @@
 //! Exponential backoff circuit: the pure rule behind "stop retrying a failing
 //! helper for a while". Time enters as a parameter; the core never reads a clock.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Consecutive failures tolerated before the circuit opens.
@@ -130,13 +131,43 @@ impl FailureStreak {
     }
 }
 
+/// How long a failure stays away before it counts as a new one.
+pub const FAILURE_QUIET: Duration = Duration::from_secs(10);
+
+/// Tells a failure that keeps coming, such as a view that fails at each drawing, only once.
+#[derive(Clone, Debug, Default)]
+pub struct RepeatedFailures(HashMap<String, Instant>);
+
+impl RepeatedFailures {
+    /// Whether `failure` at `now` is news: it did not come in the last [`FAILURE_QUIET`].
+    pub fn is_news(&mut self, failure: &str, now: Instant) -> bool {
+        self.0
+            .retain(|_, last| now.saturating_duration_since(*last) < FAILURE_QUIET);
+        self.0.insert(failure.to_owned(), now).is_none()
+    }
+}
+
 /// Maximum distinct observation failures retained before warnings may repeat.
 pub const MAX_WARNED_FAILURES: usize = 256;
 
 #[cfg(test)]
 mod tests {
-    use super::{Backoff, BackoffPolicy};
+    use super::{Backoff, BackoffPolicy, FAILURE_QUIET, RepeatedFailures};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_failure_that_keeps_coming_is_news_once_and_again_after_a_quiet_time() {
+        let start = Instant::now();
+        let mut failures = RepeatedFailures::default();
+        let second = Duration::from_secs(1);
+
+        assert!(failures.is_news("view", start));
+        for at in 1..=30 {
+            assert!(!failures.is_news("view", start + second * at));
+        }
+        assert!(failures.is_news("another view", start + second * 30));
+        assert!(failures.is_news("view", start + second * 30 + FAILURE_QUIET));
+    }
 
     #[test]
     fn fixed_policy_retries_after_first_failure_at_same_delay() {

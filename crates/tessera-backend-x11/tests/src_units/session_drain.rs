@@ -536,7 +536,7 @@ fn another_property_change_of_a_managed_window_stays_a_metadata_change() {
 }
 
 /// Whether the pointer resting on an ordinary client focuses it, with a second client modal or
-/// not. The modal client is never listed (the managed verdict leaves it unmanaged), yet while it
+/// not. The modal client stays listed but unmanaged, yet while it
 /// holds the input the hover focus waits.
 fn hover_focuses_beside(modal: bool) -> bool {
     use tessera_backend::registry::SessionDriver;
@@ -555,7 +555,10 @@ fn hover_focuses_beside(modal: bool) -> bool {
     }
     let snapshot = session.snapshot().expect("the scripted inventory");
     let dialog_id = WindowId::new(u64::from(dialog));
-    assert_eq!(snapshot.window(dialog_id).is_some(), !modal);
+    assert!(
+        snapshot.window(dialog_id).is_some(),
+        "a modal window stays listed but unmanaged"
+    );
     let (id, info) = observed(client);
     session.inner.borrow_mut().observed.insert(id, info);
 
@@ -570,7 +573,7 @@ fn hover_focuses_beside(modal: bool) -> bool {
 }
 
 #[test]
-fn an_unlisted_modal_window_still_holds_the_hover_focus() {
+fn a_listed_but_unmanaged_modal_window_still_holds_the_hover_focus() {
     assert!(!hover_focuses_beside(true));
 }
 
@@ -578,4 +581,32 @@ fn an_unlisted_modal_window_still_holds_the_hover_focus() {
 #[test]
 fn the_hover_focuses_when_no_modal_window_holds_the_input() {
     assert!(hover_focuses_beside(false));
+}
+
+/// A caller that waits for the window manager reads the inventory again without draining the
+/// queue. It must see what the server holds now, also for a window it read before.
+#[test]
+fn a_snapshot_shows_a_frame_that_came_back_since_the_last_one() {
+    const CLIENT: u32 = 0x0060_0001;
+    let extents = (CLIENT, "_NET_FRAME_EXTENTS".to_owned());
+    let mut script = Script::default();
+    script_desktops(&mut script, &[CLIENT]);
+    script.properties.insert(extents.clone(), vec![0, 0, 0, 0]);
+    let (session, server, thread) = session(script);
+    let shown = || {
+        let snapshot = session.snapshot().expect("the scripted session reads");
+        snapshot.windows[0].extents.expect("the frame extents")
+    };
+    assert_eq!(shown().top, 0);
+
+    server
+        .lock()
+        .unwrap()
+        .script
+        .properties
+        .insert(extents, vec![2, 2, 30, 2]);
+
+    assert_eq!(shown().top, 30);
+    drop(session);
+    thread.join().expect("the scripted server");
 }

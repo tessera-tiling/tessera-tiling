@@ -51,6 +51,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             table: self.table,
             drawn: self.drawn,
             measure: self.measure,
+            last_line: self.last_line,
             compact: self.compact,
             turned: Some(std::ptr::from_ref(node)),
             insets: self.insets,
@@ -99,6 +100,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             table: self.table,
             drawn: self.drawn,
             measure: self.measure,
+            last_line: self.last_line,
             compact: true,
             turned: self.turned,
             insets: self.insets,
@@ -218,11 +220,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         if let Some(Some(gap)) = self.drawn.look_box(node.look).map(|look| look.gap) {
             return gap;
         }
-        node.layout.gap.map_or(0, |name| self.table.spacing(name))
+        gap_of(&node.layout, self.compact).map_or(0, |name| self.table.spacing(name))
     }
 
     /// The space before `child`, when it is not first: its own `lead`, else the flow's `gap`.
+    /// A sidebar rule keeps the prototype's gap above the line, not the list gap: the peer
+    /// writes the same margin, so the solved frame lands on the native row.
     pub(in crate::toolkit::layout) fn lead(&self, child: &TreeNode, gap: u32) -> u32 {
+        if child.kind == NodeKind::Separator {
+            return self.drawn.sidebar_separator.gap_above
+                + divider_space(child, self.table, self.drawn);
+        }
         child.layout.lead_frame.map_or_else(
             || {
                 child

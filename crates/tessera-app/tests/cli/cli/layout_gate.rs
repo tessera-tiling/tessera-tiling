@@ -30,10 +30,8 @@ fn the_core_build_refuses_every_custom_layout_command(
 }
 
 #[rstest]
-#[case::locked(tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked))]
-#[case::unknown_platform(tessera_app::uniform_state(
-    tessera_ui::extension::FeatureGate::Unsupported
-))]
+#[case::locked(tessera_app::uniform_state(tessera_app::FeatureGate::Locked))]
+#[case::unknown_platform(tessera_app::uniform_state(tessera_app::FeatureGate::Unsupported))]
 fn without_a_licence_a_feature_is_unavailable(#[case] access: tessera_app::LicenseState) {
     let error = NoLicense
         .require(&access, Feature::CUSTOM_LAYOUTS)

@@ -236,31 +236,3 @@ fn app_state_calculate_identity_across_all_supported_layouts() {
         assert_placements_bit_identical(&p1, &p3);
     }
 }
-
-#[test]
-fn all_supported_layouts_exhaustively_covered() {
-    for layout in LayoutId::ALL {
-        match layout {
-            LayoutId::Tall
-            | LayoutId::TallRight
-            | LayoutId::Wide
-            | LayoutId::TwoPane
-            | LayoutId::TwoPaneRight
-            | LayoutId::ThreeColumnLeft
-            | LayoutId::MiddleWide
-            | LayoutId::ThreeColumnRight
-            | LayoutId::FourColumnLeft
-            | LayoutId::FourColumnRight
-            | LayoutId::Maximized
-            | LayoutId::Column
-            | LayoutId::Row
-            | LayoutId::Floating
-            | LayoutId::WidescreenTall
-            | LayoutId::WidescreenTallRight
-            | LayoutId::Bsp
-            | LayoutId::Grid
-            | LayoutId::Centered
-            | LayoutId::AdaptiveColumns => {}
-        }
-    }
-}

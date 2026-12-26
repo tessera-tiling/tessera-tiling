@@ -9,27 +9,27 @@
   </developer>
   <url type="homepage">https://tesseratiling.app/</url>
   <url type="bugtracker">https://github.com/tessera-tiling/tessera-tiling/issues</url>
-  <summary>Organize Xfce windows with automatic tiling layouts</summary>
-  <summary xml:lang="pt_BR">Organize janelas do Xfce com layouts automáticos</summary>
-  <summary xml:lang="es">Organiza las ventanas de Xfce con disposiciones de mosaico automáticas</summary>
-  <summary xml:lang="fr">Organisez les fenêtres Xfce avec des dispositions en mosaïque automatiques</summary>
-  <summary xml:lang="de">Xfce-Fenster mit automatischen Kachel-Layouts anordnen</summary>
-  <summary xml:lang="it">Organizza le finestre di Xfce con layout a mosaico automatici</summary>
-  <summary xml:lang="ru">Упорядочивайте окна Xfce с помощью автоматических мозаичных раскладок</summary>
-  <summary xml:lang="zh_CN">通过自动平铺布局整理 Xfce 窗口</summary>
-  <summary xml:lang="ja">自動レイアウトで Xfce のウィンドウを整理</summary>
-  <summary xml:lang="ko">자동 레이아웃으로 Xfce 창을 정리합니다</summary>
+  <summary>Organize windows with automatic tiling layouts</summary>
+  <summary xml:lang="pt_BR">Organize janelas com layouts automáticos em mosaico</summary>
+  <summary xml:lang="es">Organiza las ventanas automáticamente en mosaico</summary>
+  <summary xml:lang="fr">Organisez automatiquement les fenêtres en mosaïque</summary>
+  <summary xml:lang="de">Fenster automatisch in Kachel-Layouts anordnen</summary>
+  <summary xml:lang="it">Organizza automaticamente le finestre a mosaico</summary>
+  <summary xml:lang="ru">Автоматически размещайте окна мозаикой</summary>
+  <summary xml:lang="zh_CN">通过自动平铺布局整理窗口</summary>
+  <summary xml:lang="ja">ウィンドウを自動でタイル状に配置</summary>
+  <summary xml:lang="ko">창을 자동으로 타일 형태로 배치</summary>
   <description>
-    <p>Tessera arranges application windows on Xfce X11 desktops using tiling layouts. Xfwm4 remains the window manager: Tessera only asks it to move and resize windows.</p>
-    <p xml:lang="pt_BR">O Tessera organiza as janelas dos aplicativos no Xfce com X11 usando layouts automáticos. O Xfwm4 permanece como gerenciador de janelas: o Tessera apenas pede que ele mova e redimensione as janelas.</p>
-    <p xml:lang="es">Tessera organiza las ventanas de las aplicaciones en escritorios Xfce con X11 mediante disposiciones en mosaico. Xfwm4 sigue siendo el gestor de ventanas: Tessera solo le pide que mueva y redimensione las ventanas.</p>
-    <p xml:lang="fr">Tessera organise les fenêtres des applications sur les bureaux Xfce sous X11 à l'aide de dispositions en mosaïque. Xfwm4 reste le gestionnaire de fenêtres : Tessera lui demande seulement de déplacer et de redimensionner les fenêtres.</p>
-    <p xml:lang="de">Tessera ordnet Anwendungsfenster auf Xfce-Desktops mit X11 in Kachel-Layouts an. Xfwm4 bleibt der Fenstermanager: Tessera bittet ihn nur, Fenster zu verschieben und in der Größe zu ändern.</p>
-    <p xml:lang="it">Tessera dispone le finestre delle applicazioni sui desktop Xfce con X11 usando layout a mosaico. Xfwm4 resta il gestore di finestre: Tessera gli chiede solo di spostare e ridimensionare le finestre.</p>
-    <p xml:lang="ru">Tessera размещает окна приложений на рабочих столах Xfce с X11 по мозаичным раскладкам. Xfwm4 остаётся оконным менеджером: Tessera лишь просит его перемещать окна и менять их размер.</p>
-    <p xml:lang="zh_CN">Tessera 在使用 X11 的 Xfce 桌面上以平铺布局排列应用窗口。Xfwm4 仍是窗口管理器：Tessera 只是请它移动窗口并调整窗口大小。</p>
-    <p xml:lang="ja">Tessera は、X11 上の Xfce デスクトップで自動レイアウトを使ってアプリケーションのウィンドウを配置します。ウィンドウマネージャーは引き続き Xfwm4 で、Tessera はウィンドウの移動とサイズ変更を依頼するだけです。</p>
-    <p xml:lang="ko">Tessera는 X11 기반 Xfce 데스크톱에서 자동 레이아웃으로 애플리케이션 창을 배치합니다. 창 관리자는 계속 Xfwm4이며, Tessera는 창을 이동하고 크기를 바꾸도록 요청만 합니다.</p>
+    <p>Tessera tiles application windows on GNOME, KDE Plasma, and Xfce on X11. Tessera requires its GNOME Shell extension on GNOME and its KWin script on KDE Plasma.</p>
+    <p xml:lang="pt_BR">O Tessera organiza as janelas dos aplicativos em mosaico no GNOME, no KDE Plasma e no Xfce com X11. No GNOME, o Tessera requer sua extensão para o GNOME Shell. No KDE Plasma, requer seu script para o KWin.</p>
+    <p xml:lang="es">Tessera organiza en mosaico las ventanas de las aplicaciones en GNOME, KDE Plasma y Xfce con X11. En GNOME, Tessera requiere su extensión para GNOME Shell. En KDE Plasma, requiere su script para KWin.</p>
+    <p xml:lang="fr">Tessera dispose les fenêtres des applications en mosaïque sur GNOME, KDE Plasma et Xfce sous X11. Sur GNOME, Tessera nécessite son extension pour GNOME Shell. Sur KDE Plasma, il nécessite son script pour KWin.</p>
+    <p xml:lang="de">Tessera ordnet Anwendungsfenster in GNOME, KDE Plasma und Xfce unter X11 als Kacheln an. Unter GNOME benötigt Tessera seine Erweiterung für GNOME Shell, unter KDE Plasma sein Skript für KWin.</p>
+    <p xml:lang="it">Tessera dispone a mosaico le finestre delle applicazioni su GNOME, KDE Plasma e Xfce con X11. Su GNOME, Tessera richiede la sua estensione per GNOME Shell. Su KDE Plasma, richiede il suo script per KWin.</p>
+    <p xml:lang="ru">Tessera размещает окна приложений мозаикой в GNOME, KDE Plasma и Xfce с X11. Для работы Tessera в GNOME нужно расширение для GNOME Shell, а в KDE Plasma — скрипт для KWin.</p>
+    <p xml:lang="zh_CN">Tessera 可在 GNOME、KDE Plasma 和使用 X11 的 Xfce 上平铺应用窗口。在 GNOME 上需要安装 Tessera 的 GNOME Shell 扩展，在 KDE Plasma 上则需要安装 Tessera 的 KWin 脚本。</p>
+    <p xml:lang="ja">Tessera は、GNOME、KDE Plasma、および X11 上の Xfce でアプリケーションのウィンドウをタイル状に配置します。GNOME では Tessera 用の GNOME Shell 拡張機能が、KDE Plasma では Tessera 用の KWin スクリプトが必要です。</p>
+    <p xml:lang="ko">Tessera는 GNOME, KDE Plasma 및 X11 기반 Xfce에서 애플리케이션 창을 타일 형태로 배치합니다. GNOME에서는 Tessera용 GNOME Shell 확장 기능이, KDE Plasma에서는 Tessera용 KWin 스크립트가 필요합니다.</p>
     <p>Features:</p>
     <p xml:lang="pt_BR">Recursos:</p>
     <p xml:lang="es">Funciones:</p>

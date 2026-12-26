@@ -21,8 +21,9 @@ use crate::geometry::Rect;
 use crate::model::{IdentityField, OutputKey, Session};
 use crate::observed::Window;
 
-/// The format version written into every saved session.
-pub const SESSION_FORMAT_VERSION: u32 = 1;
+/// The format version written into every saved session. Version 1 has the fields of version 2, but
+/// it can hold parts of the desktop as windows.
+pub const SESSION_FORMAT_VERSION: u32 = 2;
 
 const NAME_MAX_LEN: usize = 64;
 /// Relative coordinates are in this many parts of the work area.
@@ -118,7 +119,9 @@ pub enum SlotPlacement {
     Floating { frame: Option<RelativeRect> },
 }
 
-/// A frame relative to its output's work area, in 1/10000 of the work area.
+/// A frame relative to its output's work area, in 1/10000 of the work area. Each part is rounded to
+/// the nearest unit, and back to the nearest pixel: in a work area of up to 10000 pixels a frame
+/// comes back exactly, and in a larger one it moves at most once.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RelativeRect {
     pub x: i32,
@@ -130,7 +133,8 @@ pub struct RelativeRect {
 impl RelativeRect {
     /// `frame` relative to `area`.
     pub fn of(frame: Rect, area: Rect) -> Self {
-        let scale = |offset: i64, length: u32| offset * RELATIVE_UNITS / i64::from(length.max(1));
+        let scale =
+            |offset: i64, length: u32| nearest(offset * RELATIVE_UNITS, i64::from(length.max(1)));
         let x = scale(i64::from(frame.x()) - i64::from(area.x()), area.width());
         let y = scale(i64::from(frame.y()) - i64::from(area.y()), area.height());
         let width = scale(i64::from(frame.width()), area.width());
@@ -145,7 +149,7 @@ impl RelativeRect {
 
     /// The absolute frame inside `area`, or `None` when it is empty.
     pub fn within(self, area: Rect) -> Option<Rect> {
-        let scale = |part: i64, length: u32| part * i64::from(length) / RELATIVE_UNITS;
+        let scale = |part: i64, length: u32| nearest(part * i64::from(length), RELATIVE_UNITS);
         Rect::new(
             saturate(i64::from(area.x()) + scale(i64::from(self.x), area.width())),
             saturate(i64::from(area.y()) + scale(i64::from(self.y), area.height())),
@@ -153,6 +157,11 @@ impl RelativeRect {
             u32::try_from(scale(i64::from(self.height), area.height())).unwrap_or(u32::MAX),
         )
     }
+}
+
+/// `value / by` as the nearest whole number, for a positive `by`.
+const fn nearest(value: i64, by: i64) -> i64 {
+    (value + value.signum() * (by / 2)) / by
 }
 
 fn saturate(value: i64) -> i32 {
@@ -189,15 +198,23 @@ pub enum RestoreOutcome {
     Placed,
     AlreadyPlaced,
     LaunchedAndPlaced,
+    /// The application has no window and the restore was asked to launch nothing.
+    NotRunning,
+    /// No installed application matches the entry.
     NotLaunchable,
+    /// The open windows of the application are ones Tessera does not manage (a panel, a dock, the
+    /// desktop): none was touched and nothing was launched.
+    Unmanaged,
     TimedOut,
+    Canceled,
     /// The saved output is gone; the window went to `fallback`, if any output exists.
     OutputMissing {
         fallback: Option<OutputKey>,
     },
-    /// The entry names a workspace and the backend cannot move windows between workspaces.
+    /// The entry names a workspace, and the backend cannot move windows between workspaces or
+    /// the output shows the same windows on every one.
     WorkspaceUnsupported,
-    /// A placement step failed; `error` is the message id.
+    /// The launch or a placement step failed; `error` is the message id, with its data.
     Failed {
         error: String,
     },
@@ -226,6 +243,19 @@ impl RestoreReport {
 }
 
 impl SavedSession {
+    /// Whether the entries of `app` can stand for a panel, a dock or the desktop: a file of
+    /// version 1 holds those as floating windows on every workspace.
+    pub fn may_be_desktop_part(&self, app: &AppKey) -> bool {
+        self.version < 2
+            && self
+                .entries
+                .iter()
+                .filter(|entry| entry.app == *app)
+                .all(|entry| {
+                    entry.state.sticky && matches!(entry.slot, SlotPlacement::Floating { .. })
+                })
+    }
+
     /// Captures the managed windows of `session`: tiled windows in output and layout
     /// order, then floating ones. Windows of Tessera itself, transient windows and
     /// windows without an application identity are left out. Workspaces are recorded
@@ -235,6 +265,25 @@ impl SavedSession {
         name: SessionName,
         saved_at_unix: u64,
         workspace_moves: bool,
+        chosen: Option<&[crate::layout::WindowId]>,
+    ) -> Self {
+        Self::capture_with(
+            session,
+            name,
+            saved_at_unix,
+            workspace_moves,
+            chosen,
+            |_| None,
+        )
+    }
+
+    pub fn capture_with(
+        session: &Session,
+        name: SessionName,
+        saved_at_unix: u64,
+        workspace_moves: bool,
+        chosen: Option<&[crate::layout::WindowId]>,
+        identity: impl Fn(&Window) -> Option<String>,
     ) -> Self {
         let field = match session.class_field {
             IdentityField::Any => IdentityField::WmClass,
@@ -243,7 +292,9 @@ impl SavedSession {
         let mut keyed: Vec<_> = session
             .windows
             .values()
-            .filter(|window| capturable(window))
+            .filter(|window| {
+                capturable(window) && chosen.is_none_or(|ids| ids.contains(&window.id()))
+            })
             .filter_map(|window| {
                 let output_index = session
                     .outputs
@@ -262,23 +313,29 @@ impl SavedSession {
                             .map(|(frame, area)| RelativeRect::of(frame, area)),
                     }
                 };
+                let has_workspace =
+                    !window.is_sticky() && !session.spans_workspaces(window.output());
                 let entry = SessionEntry {
-                    app: AppKey {
-                        field,
-                        value: window.observed.identity.class.to_string(),
-                    },
+                    app: identity(window).map_or_else(
+                        || AppKey {
+                            field,
+                            value: window.observed.identity.class.to_string(),
+                        },
+                        |value| AppKey {
+                            field: IdentityField::AppUserModelId,
+                            value,
+                        },
+                    ),
                     title_pattern: None,
                     output: output.key.clone(),
-                    workspace: (workspace_moves && !window.is_sticky()).then(|| {
-                        WorkspacePlacement {
-                            index: workspace.raw(),
-                            name: session
-                                .workspaces
-                                .iter()
-                                .find(|candidate| candidate.id == workspace)
-                                .map(|candidate| candidate.name.clone())
-                                .unwrap_or_default(),
-                        }
+                    workspace: (workspace_moves && has_workspace).then(|| WorkspacePlacement {
+                        index: workspace.raw(),
+                        name: session
+                            .workspaces
+                            .iter()
+                            .find(|candidate| candidate.id == workspace)
+                            .map(|candidate| candidate.name.clone())
+                            .unwrap_or_default(),
                     }),
                     slot,
                     state: WindowStateFlags {
@@ -304,7 +361,9 @@ impl SavedSession {
     }
 }
 
-fn capturable(window: &Window) -> bool {
+/// Whether a saved session holds `window`, and so whether a restore may take it for an entry: not
+/// one of Tessera itself, not transient, and with an application identity.
+pub fn capturable(window: &Window) -> bool {
     !window.observed.own_process.is_known_true()
         && !window.is_transient()
         && !window.observed.identity.class.is_empty()

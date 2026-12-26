@@ -26,6 +26,7 @@ fn debug_info_without_window_manager_speaks_pt_br() {
         .env("HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
+        .env("XDG_STATE_HOME", home.path().join("state"))
         .env("TESSERA_LANG", "pt-BR")
         .env_remove("RUST_LOG")
         .stdin(Stdio::null())

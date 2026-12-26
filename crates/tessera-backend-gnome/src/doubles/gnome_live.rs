@@ -14,7 +14,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use tessera_backend::facets::WindowInfo;
 use tessera_backend::operation::OperationResult;
 
+pub use super::gnome_pointer::ShellState;
 use super::shell_process::session_xwayland;
 
 pub use tessera_core::timing::LIVE_SESSION_DEADLINE as DEADLINE;
@@ -50,8 +51,8 @@ GLib.MainLoop().run()
     )
 }
 
-const MIN_WIDTH: u32 = 400;
-const MIN_HEIGHT: u32 = 300;
+pub const MIN_WIDTH: u32 = 400;
+pub const MIN_HEIGHT: u32 = 300;
 
 /// A GTK4 main window, a modal dialog transient for it (the documented way to ask for a modal) and,
 /// as a control, a transient window that is not modal.
@@ -71,6 +72,26 @@ plain.set_default_size(300, 200)
 plain.present()
 GLib.MainLoop().run()
 "#;
+
+/// `session` with the X11 display and authority of the Shell's own Xwayland where neither it nor this
+/// process names them: its command line names the display and the authority file it was started with.
+fn with_x11_display<'a>(session: &[(&'a str, String)]) -> Vec<(&'a str, String)> {
+    let mut session = session.to_vec();
+    let named = |session: &[(&str, String)], key: &str| {
+        session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
+    };
+    if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
+        let (display, auth) = session_xwayland()
+            .expect("no Xwayland of this user's session is running, so the X11 display is unknown");
+        if !named(&session, "DISPLAY") {
+            session.push(("DISPLAY", display));
+        }
+        if !named(&session, "XAUTHORITY") {
+            session.push(("XAUTHORITY", auth));
+        }
+    }
+    session
+}
 
 /// A client process, killed and reaped on drop.
 pub struct Client(Child);
@@ -93,31 +114,26 @@ impl Client {
     /// it names no `DISPLAY` or `XAUTHORITY` (a real session, the GNOME VM) they come from the
     /// running Xwayland of this user.
     pub fn spawn_x11(session: &[(&str, String)], dir: &Path, title: &str) -> Self {
-        let mut session = session.to_vec();
-        let named = |session: &[(&str, String)], key: &str| {
-            session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
-        };
-        if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
-            // A real session hands tests neither: ask the Shell's own Xwayland (its command line
-            // names the display and the authority file it was started with).
-            let (display, auth) = session_xwayland().expect(
-                "no Xwayland of this user's session is running, so the X11 display is unknown",
-            );
-            if !named(&session, "DISPLAY") {
-                session.push(("DISPLAY", display));
-            }
-            if !named(&session, "XAUTHORITY") {
-                session.push(("XAUTHORITY", auth));
-            }
-        }
         Self::run(
-            &session,
+            &with_x11_display(session),
             dir,
             "window.py",
             &window_script(),
             "x11",
             &[title],
         )
+    }
+
+    /// An installed program, with the Shell's XWayland server in reach.
+    pub fn spawn_program(program: &str, args: &[&str]) -> Self {
+        let child = Command::new(program)
+            .args(args)
+            .envs(with_x11_display(&[]))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("{program} does not start: {error}"));
+        Self(child)
     }
 
     /// A GTK4 Wayland main window, a modal dialog transient for it, and a non-modal transient window.
@@ -260,20 +276,42 @@ struct PeersGuard {
 }
 
 fn reload_extension() {
-    assert!(
-        extension_call("DisableExtension"),
-        "the Shell refused DisableExtension"
+    converge_extension(
+        "DisableExtension",
+        "the extension to read as inactive",
+        |state| state == Some(2.0),
     );
-    wait_for("the extension to read as inactive", || {
-        (extension_state() == Some(2.0)).then_some(())
-    });
-    assert!(
-        extension_call("EnableExtension"),
-        "the Shell refused EnableExtension"
+    converge_extension(
+        "EnableExtension",
+        "the extension to be active again",
+        |state| state == Some(1.0) && socket().exists(),
     );
-    wait_for("the extension to be active again", || {
-        (extension_state() == Some(1.0) && socket().exists()).then_some(())
-    });
+}
+
+/// Re-issues one Shell extension call about every 2s until `ready` holds or `DEADLINE` expires.
+/// A single `DisableExtension` can be lost on a busy Shell, so one call plus a passive wait burns
+/// the deadline; converging retries the command instead. A timeout names the last observed state.
+fn converge_extension(method: &str, what: &str, ready: impl Fn(Option<f64>) -> bool) {
+    let end = Instant::now() + DEADLINE;
+    let mut last_state: Option<f64>;
+    let mut last_call = Instant::now() - Duration::from_secs(10);
+    let mut calls = 0;
+    loop {
+        last_state = extension_state();
+        if ready(last_state) {
+            return;
+        }
+        if last_call.elapsed() >= Duration::from_secs(2) {
+            assert!(extension_call(method), "the Shell refused {method}");
+            calls += 1;
+            last_call = Instant::now();
+        }
+        assert!(
+            Instant::now() < end,
+            "timed out waiting for {what} after {calls} {method} calls (last extension state: {last_state:?})"
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
 }
 
 impl PeersGuard {
@@ -489,7 +527,7 @@ impl RawPeer {
 }
 
 /// `gdbus call` on the session bus, with the Shell as the destination.
-fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+pub(super) fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<Output> {
     Command::new("gdbus")
         .args([
             "call",

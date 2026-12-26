@@ -47,6 +47,9 @@ impl Timers for QtRuntime {
 }
 
 impl HudHost for QtRuntime {
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -77,8 +80,9 @@ impl TrayHost for QtRuntime {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn NotificationStrategy> {
-        self.tray.create_notifier(drawn)
+        self.tray.create_notifier(drawn, callback)
     }
 }
 

@@ -4,7 +4,7 @@
 //! tests watch what `RulesPageState` does when the session is read again.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, ScriptedPicker};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, ScriptedPicker, change_language};
 use tessera_ui::preferences::pages::rule_editor;
 use tessera_ui::preferences::{
     ClickPickOutcome, OpenWindows, PreferencesChange, PreferencesModel, RuleCondition, RuleEffect,
@@ -84,26 +84,10 @@ fn replace_state(page: &Rules, model: PreferencesModel) {
     support::settle();
 }
 
-/// The runtime rebuilds the window state in `locale` over the session's `model`, as it does
-/// after the language changed, and announces the language before the refresh.
+/// The session holds `model` and the language of the window changes to `locale`.
 fn replace_state_in(page: &Rules, services: &Services, model: PreferencesModel, locale: &str) {
     *page.held.borrow_mut() = model.clone();
-    bridge::open_window(
-        services,
-        &tessera_i18n::Localizer::with_locale(locale),
-        &model,
-    );
-    // The window controller speaks the new language first, as `set_localizer` of the runtime does.
-    if let Some(app) = bridge::app() {
-        app.post(
-            tessera_ui::preferences::window_controller::WindowInput::LanguageChanged(
-                std::rc::Rc::new(tessera_i18n::Localizer::with_locale(locale)),
-            ),
-        );
-    }
-    bridge::announce(bridge::Announcement::Language);
-    bridge::announce(bridge::Announcement::Refresh);
-    support::settle();
+    change_language(services, &model, locale);
 }
 
 /// The applications the rows of both lists name, in the order of the lists.

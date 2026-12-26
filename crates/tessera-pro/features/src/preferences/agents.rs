@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: Elastic-2.0
+//! The listener switch and failures, permissions by subject, connection guide and undo.
+//! The session supplies reported names, recent actions and the current undo target.
+
+use super::agents_pane::AgentsPaneModel;
+use crate::i18n::ids as pro_ids;
+use tessera_i18n::Localizer;
+use tessera_i18n::ids;
+pub(crate) mod connect;
+pub(crate) mod subjects;
+use tessera_ui::extension::page_state;
+use tessera_ui::preferences::edit::ControlId;
+use tessera_ui::preferences::navigation::{
+    ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
+};
+use tessera_ui::preferences::pages::integration;
+use tessera_ui::preferences::pages::rows::{RowsError, card_at, rows_within};
+use tessera_ui::preferences::{
+    GeneralPaneModel, McpListenerState, McpToolRow, McpToolSelection, PreferencesModel,
+};
+use tessera_ui::toolkit::component::{
+    HeadingLevel, Live, Look, NodeKind, NodeState, TextRef, TreeNode,
+};
+use tessera_ui::toolkit::fold::FoldState;
+use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
+use tessera_ui::toolkit::names::{Measure, Spacing, Text};
+use tessera_ui::view_model::{
+    ControlGroup, ControlKind, IntegrationStrip, McpSectionState, PreferencesPage,
+    SectionControlDescriptor, toggle_row,
+};
+
+/// The navigation row of the AI agents section, in the Pro group.
+pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
+    id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
+    slug: "agents",
+    title_id: pro_ids::UI_TAB_AGENTS,
+    heading_id: None,
+    header_description_id: pro_ids::UI_HEADER_DESC_AGENTS,
+    icon_name: "app.tesseratiling.Tessera-agents-symbolic",
+    glyph: None,
+    group: super::GROUP,
+    anchors: SectionAnchors::Controls(ANCHORS),
+    requires: Some(crate::access::ProFeature::Mcp.feature()),
+    offered,
+};
+
+/// The AI agents section.
+pub const SECTION: SectionId = SectionId::Contributed(ContributedSection::of(&DESCRIPTOR));
+
+const MCP: tessera_i18n::Message = pro_ids::UI_SEARCH_SYNONYM_MCP;
+
+/// The rows the search reaches: the switch always, the rest while it is offered.
+const ANCHORS: &[SearchAnchor] = &[
+    SearchAnchor::control(
+        ControlId::McpEnabled.id(),
+        pro_ids::UI_SEARCH_ENTRY_AGENTS,
+        &[MCP],
+    ),
+    SearchAnchor::control("agents.tools", pro_ids::UI_MCP_TOOLS_TITLE, &[MCP]),
+    SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP])
+        .shown_when(|m| m.general.mcp_listener == McpListenerState::Running),
+];
+/// The section descriptor checks the grant. The session must also support the switch.
+fn offered(model: &PreferencesModel) -> bool {
+    model.general.control_offered(ControlId::McpEnabled.id())
+}
+
+/// The neutral page of the section in `localizer`: its header and the controls of
+/// [`controls`]. A control the session cannot back (`GeneralPaneModel::unavailable`) is left
+/// out, never shown disabled with a reason.
+#[must_use]
+pub fn neutral_page(model: &PreferencesModel, localizer: &Localizer) -> PreferencesPage {
+    let unavailable = &model.general.unavailable;
+    let mut controls = controls(model, localizer);
+    controls.retain(|control| !unavailable.contains_key(&control.id));
+    PreferencesPage {
+        section: SECTION,
+        slug: DESCRIPTOR.slug,
+        title: SECTION.title(localizer),
+        header_title: SECTION.heading_id().text(localizer),
+        description: localizer.text(DESCRIPTOR.header_description_id.as_str()),
+        selected: model.active_tab == SECTION,
+        controls,
+    }
+}
+
+fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionControlDescriptor> {
+    let general = &model.general;
+    let group = |id: tessera_i18n::Message| ControlGroup {
+        id,
+        title: id.text(localizer),
+    };
+    let on = general.mcp_switch_on();
+    // A failed start still allows the user to turn off the stored permission.
+    let switch_value = if general.mcp_listener == McpListenerState::Failed {
+        general.mcp_enabled
+    } else {
+        on
+    };
+    let permission = toggle_row(
+        localizer,
+        ControlId::McpEnabled.id(),
+        (
+            ids::UI_PREFERENCES_MCP_ENABLED,
+            if switch_value {
+                pro_ids::UI_PREFERENCES_MCP_ENABLED_HELP
+            } else {
+                tessera_i18n::Message::from_bundle("ui-mcp-enabled-off")
+            },
+        ),
+        switch_value,
+    );
+    let group = group(pro_ids::UI_MCP_PERMISSION_TITLE);
+    let mut controls = Vec::new();
+    if general.mcp_listener == McpListenerState::Failed {
+        let strip = McpSectionState::of(general);
+        let status = SectionControlDescriptor::catalog(
+            localizer,
+            "application.mcp-status",
+            ControlKind::Note,
+            true,
+            (strip.title, strip.detail),
+            on.to_string(),
+        );
+        controls.push(status);
+    }
+    controls.push(permission.in_group(&group));
+    controls
+}
+
+/// The id of the page under `content`; every node of the page hangs from it.
+pub fn page_id(content: &NodeId) -> NodeId {
+    content.keyed("page", SECTION.id())
+}
+
+/// The id of the button that undoes the last agent action, under `content`.
+pub fn undo_id(content: &NodeId) -> NodeId {
+    page_id(content)
+        .keyed("group", "ui-mcp-activity-title")
+        .child("card")
+        .keyed("row", "undo")
+        .child("undo-last-agent-action")
+}
+
+pub(crate) mod activity;
+
+/// The page, a group under `content`: the strip that reports the listener, the permission and
+/// the tools, the command that connects an agent, the Activity & Undo card, and the integration
+/// group where the session has one to offer.
+pub(super) fn page(
+    content: &NodeId,
+    page: &PreferencesPage,
+    model: &PreferencesModel,
+    integration: &IntegrationStrip,
+    folds: &FoldState,
+    refused: bool,
+) -> Result<TreeNode, RowsError> {
+    let id = page_id(content);
+    let mut nodes = rows_within(&id, page, Measure::FEW_OPTIONS)?;
+    if let Some(group) = find_mut(&mut nodes, &id.keyed("group", "ui-mcp-permission-title")) {
+        group.text = None;
+        group.heading = None;
+        if let Some(card) = group
+            .children
+            .iter_mut()
+            .find(|node| node.kind == NodeKind::Card)
+        {
+            card.look = Look::Boxed;
+        }
+    }
+    strip_of_listener(&id, &mut nodes, &McpSectionState::of(&model.general));
+    if model.general.mcp_listener == McpListenerState::Failed
+        && let Some(strip) = find_mut(&mut nodes, &id.keyed("note", "application.mcp-status"))
+    {
+        if let Some(reason) = &model.general.mcp_listener_failure {
+            strip.children = vec![
+                TreeNode::new(strip.id.child("description"), NodeKind::Note)
+                    .with_text(TextRef::verbatim(reason.clone())),
+            ];
+        }
+        strip.children.push(
+            TreeNode::new(strip.id.child("retry"), NodeKind::Button).with_text(TextRef::new(
+                tessera_i18n::Message::from_bundle("ui-mcp-retry"),
+            )),
+        );
+    }
+    if model.general.mcp_listener == McpListenerState::Running {
+        connect::append(&id, &mut nodes, model);
+    }
+    nodes.extend(subjects::rows(&id, model, folds, refused));
+
+    let group = integration::group(&id, integration);
+    let activity = activity::card(content, model);
+    Ok(TreeNode::new(id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            gap: Some(Spacing::Section),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(nodes)
+        .with_children(activity)
+        .with_children(group))
+}
+
+/// The node of `nodes`, at any depth, that has `id`.
+fn find_mut<'a>(nodes: &'a mut [TreeNode], id: &NodeId) -> Option<&'a mut TreeNode> {
+    for node in nodes {
+        if node.id == *id {
+            return Some(node);
+        }
+        if let Some(found) = find_mut(&mut node.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Only a failed start needs a notice above the switch.
+fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionState) {
+    let id = page.keyed("note", "application.mcp-status");
+    let Some(at) = nodes.iter().position(|node| node.id == id) else {
+        return;
+    };
+    // What follows stands the banner gap under the strip (Spacing::Banner).
+    if let Some(next) = nodes.get_mut(at + 1) {
+        next.layout.lead = Some(Spacing::Banner);
+    }
+    let note = &mut nodes[at];
+    let mut strip = TreeNode::new(id, NodeKind::Banner)
+        .with_level(state.level)
+        .with_look(Look::StatusBanner)
+        .with_symbol(state.symbol)
+        .with_layout(LayoutSpec {
+            align: Align::Stretch,
+            gap: Some(Spacing::Tight),
+            pad: Some(Spacing::Related),
+            text: None,
+            // `.banner strong`: the title of the banner is semibold.
+            weight: Weight::Semibold,
+            ..LayoutSpec::of(NodeKind::Banner)
+        })
+        .with_children(std::mem::take(&mut note.children));
+    strip.text = note.text.take();
+    // The caption under the title stands the help gap under it (Spacing::Help).
+    if let Some(caption) = strip.children.first_mut() {
+        caption.layout.lead = Some(Spacing::Help);
+    }
+    *note = strip;
+}
+
+/// The catalog id that describes the grant `name` of the Pro server (a tool, or a resource by
+/// its URI), `None` for a name this build does not know.
+#[must_use]
+pub fn tool_description(name: &str) -> Option<tessera_i18n::Message> {
+    tessera_mcp::policy::grants()
+        .find(|grant| grant.name == name)
+        .map(|grant| tessera_i18n::Message::from_bundle(grant.page_text_id))
+}
+
+/// The names the saved list holds and this build does not know: they grant nothing, and the
+/// reader can only take them out.
+pub(super) fn unknown_names(general: &GeneralPaneModel) -> Vec<McpToolRow> {
+    let McpToolSelection::Selected(names) = &general.mcp_allowed_tools else {
+        return Vec::new();
+    };
+    names
+        .iter()
+        .filter(|name| !tessera_mcp::policy::grants().any(|tool| tool.name == **name))
+        .map(|name| McpToolRow {
+            name: name.clone(),
+            mutates: false,
+        })
+        .collect()
+}
+
+#[test]
+fn agents_connect_search_follows_the_listener() {
+    let mut m = PreferencesModel::new(&Localizer::with_locale("en"));
+    let entry = ANCHORS.iter().find(|a| a.key == "agents.connect").unwrap();
+    for listener in [
+        McpListenerState::Stopped,
+        McpListenerState::Running,
+        McpListenerState::Failed,
+    ] {
+        m.general.mcp_listener = listener;
+        assert_eq!((entry.shown)(&m), listener == McpListenerState::Running);
+    }
+}

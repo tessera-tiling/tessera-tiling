@@ -55,6 +55,11 @@ fn two_bundles_that_share_an_id_are_refused() {
 #[test]
 fn a_registered_bundle_resolves_in_its_locale_and_falls_back_to_english() {
     register_bundles(vec![FAKE]).expect("the fake bundle shares no id");
+    let message = tessera_i18n::Message::new("ui-fake-extension-title").unwrap();
+    assert_eq!(
+        message.text(&Localizer::with_locale("de")),
+        "Falsche Erweiterung"
+    );
     assert_eq!(
         register_bundles(vec![FAKE]),
         Err(CatalogError::AlreadyRegistered)
@@ -72,4 +77,16 @@ fn a_registered_bundle_resolves_in_its_locale_and_falls_back_to_english() {
         Localizer::with_locale("en").text("ui-tray-quit"),
         "Quit Tessera"
     );
+}
+
+#[test]
+fn repeated_lookups_load_a_catalog_only_once() {
+    use tessera_i18n::catalog_loads_on_this_thread;
+    let before = catalog_loads_on_this_thread();
+    let localizer = Localizer::with_locale("en");
+    assert_eq!(catalog_loads_on_this_thread(), before);
+    for _ in 0..2 {
+        assert_eq!(localizer.text("ui-tray-quit"), "Quit Tessera");
+        assert_eq!(catalog_loads_on_this_thread(), before + 1);
+    }
 }

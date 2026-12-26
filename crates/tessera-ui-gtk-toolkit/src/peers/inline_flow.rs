@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout of a wrapping group of the core: children keep their own width and run along a
 //! line, the next one starts a new line when the width is out (CSS `flex-wrap: wrap`).
-//! A child after a wrapping sentence that fills its line runs on in the last line of the
-//! sentence when it has room there, as an inline phrase of the text does.
+//! A child the core declares an inline run ([`INLINE_RUN`]) after a wrapping sentence that fills
+//! its line runs on in the last line of the sentence when it has room there, as an inline phrase
+//! of the text does.
 //!
 //! Native-Check: GtkFlowBox - docs.gtk.org/gtk4/class.FlowBox.html - ABSENT: it sizes every
 //! child to the widest one of its column, so the tags of the About card stack one per line
@@ -18,6 +19,9 @@ use gtk4::subclass::prelude::*;
 pub const FLOWING: &str = "tessera-flowing";
 /// Set on a child that takes a line of its own while its row wraps (`flex: 1 0 100%`).
 pub const FULL: &str = "tessera-flow-full";
+/// Set on a child the core declares an inline run of the text before it
+/// (`LayoutSpec::inline_run`): only such a child runs on in the last line of that text.
+pub const INLINE_RUN: &str = "tessera-inline-run";
 
 mod imp {
     use super::*;
@@ -28,6 +32,9 @@ mod imp {
         /// wears [`FLOWING`]; a child that expands takes what its line leaves (`flex: 1`) and
         /// gives way to the others down to its least width.
         pub row: std::cell::Cell<bool>,
+        /// A box with this layout has no native spacing between columns or lines.
+        pub column_gap: std::cell::Cell<i32>,
+        pub line_gap: std::cell::Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -51,6 +58,8 @@ mod imp {
             for_size: i32,
         ) -> (i32, i32, i32, i32) {
             let (children, column, row) = read(widget);
+            let column = column + self.column_spacing(widget);
+            let row = row + self.line_gap.get();
             if orientation == gtk4::Orientation::Horizontal {
                 let gaps = column * i32::try_from(children.len().saturating_sub(1)).unwrap_or(0);
                 let natural = children.iter().map(|child| child.natural).sum::<i32>() + gaps;
@@ -72,6 +81,8 @@ mod imp {
 
         fn allocate(&self, widget: &gtk4::Widget, width: i32, _height: i32, _baseline: i32) {
             let (children, column, row) = read(widget);
+            let column = column + self.column_spacing(widget);
+            let row = row + self.line_gap.get();
             let mut top = 0;
             for line in self.arrange(widget, &children, width, column) {
                 let mut start = 0;
@@ -84,7 +95,13 @@ mod imp {
                         Some(run) if line.from + at + 1 == line.to => {
                             gtk4::Allocation::new(run.x, top + run.y, *wide, run.height)
                         }
-                        _ => gtk4::Allocation::new(start, top, *wide, line.height),
+                        // A label centres its text in its box, so the sentence keeps its own
+                        // height: a taller phrase would move the words away from it.
+                        Some(_) => {
+                            let own = child.widget.measure(gtk4::Orientation::Vertical, *wide).1;
+                            gtk4::Allocation::new(start, top, *wide, own)
+                        }
+                        None => gtk4::Allocation::new(start, top, *wide, line.height),
                     };
                     child.widget.size_allocate(&place, -1);
                     start += wide + column;
@@ -95,6 +112,14 @@ mod imp {
     }
 
     impl InlineFlow {
+        fn column_spacing(&self, widget: &gtk4::Widget) -> i32 {
+            if widget.has_css_class(FLOWING) {
+                self.column_gap.get()
+            } else {
+                0
+            }
+        }
+
         /// The lines of `children` in `width`, each child with its width and each line with
         /// the height of its tallest child at that width.
         fn arrange(
@@ -118,19 +143,30 @@ mod imp {
                 };
                 let wide = ask.min(width.max(child.min));
                 let apart = row && (child.full || at > 0 && children[at - 1].full);
+                // A key, its join and the next key start together when the chord fits.
+                let chord = chord_width(&children[at..], column).filter(|&w| w <= width);
                 let run = match lines.last() {
-                    Some(line) if !row && line.from + 1 == at && used + column + wide > width => {
+                    Some(line)
+                        if !row
+                            && child.inline
+                            && chord.is_none()
+                            && line.from + 1 == at
+                            && used + column + wide > width =>
+                    {
                         run_on(&children[at - 1], width, column, child, wide)
                     }
                     _ => None,
                 };
                 match lines.last_mut() {
-                    Some(line) if !wrapping || !apart && used + column + wide <= width => {
+                    Some(line)
+                        if !wrapping
+                            || !apart && used + column + chord.unwrap_or(wide) <= width =>
+                    {
                         line.to = at + 1;
                         used += column + wide;
                     }
-                    // A child after a wrapping sentence that fills its line runs on in the last
-                    // line of the sentence when it fits there, as an inline phrase of the text.
+                    // A declared inline run after a wrapping sentence that fills its line runs on
+                    // in the last line of the sentence when it fits there.
                     Some(line) if run.is_some() => {
                         line.to = at + 1;
                         line.run_on = run;
@@ -216,13 +252,32 @@ impl InlineFlow {
         flow.set_layout_manager(Some(glib::Object::new::<Self>()));
     }
 
-    /// [`Self::apply_row`] unless `line` already has this layout.
-    pub fn ensure_row(line: &gtk4::Box) {
+    /// [`Self::apply_row`] unless `line` already has this layout, with `gap` between its lines.
+    pub fn ensure_row(line: &gtk4::Box, gap: i32) {
         if !line
             .layout_manager()
             .is_some_and(|manager| manager.is::<Self>())
         {
             Self::apply_row(line);
+        }
+        if let Some(manager) = line.layout_manager().and_downcast::<Self>() {
+            manager.imp().line_gap.set(gap);
+        }
+    }
+
+    /// Gives `line` its box layout back, running along `orientation`, where this layout has it.
+    pub fn release(line: &gtk4::Box, orientation: gtk4::Orientation) {
+        if line
+            .layout_manager()
+            .is_some_and(|manager| manager.is::<Self>())
+        {
+            line.set_layout_manager(Some(gtk4::BoxLayout::new(orientation)));
+        }
+    }
+
+    pub fn set_column_gap(line: &gtk4::Box, gap: i32) {
+        if let Some(manager) = line.layout_manager().and_downcast::<Self>() {
+            manager.imp().column_gap.set(gap);
         }
     }
 
@@ -241,6 +296,8 @@ struct Child {
     natural: i32,
     grow: bool,
     full: bool,
+    /// The core declares the child an inline run of the text before it ([`INLINE_RUN`]).
+    inline: bool,
 }
 
 struct Line {
@@ -286,12 +343,32 @@ fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -
         return None;
     }
     let height = child.widget.measure(gtk4::Orientation::Vertical, wide).1;
+    // Allow the same wrapper padding around both labels. A taller run must
+    // start below the sentence instead of reaching into the preceding line.
+    let sentence_height = sentence.widget.measure(gtk4::Orientation::Vertical, room).1;
     let top = layout.pixel_size().1 - line.height();
+    if height > sentence_height - top {
+        return None;
+    }
     Some(RunOn {
         x,
-        y: (top + (line.height() - height) / 2).max(0),
+        y: top + (sentence_height - top - height) / 2,
         height,
     })
+}
+
+fn chord_width(children: &[Child], column: i32) -> Option<i32> {
+    let [first, join, last, ..] = children else {
+        return None;
+    };
+    let held = |child: &Child| child.widget.downcast_ref::<gtk4::FlowBoxChild>()?.child();
+    if !held(first)?.has_css_class("keycap")
+        || !held(last)?.has_css_class("keycap")
+        || held(join)?.downcast::<gtk4::Label>().ok()?.text().trim() != "+"
+    {
+        return None;
+    }
+    Some(first.natural + join.natural + last.natural + 2 * column)
 }
 
 /// The children that take part in the layout, with the column and row gaps of the box.
@@ -304,14 +381,16 @@ fn read(widget: &gtk4::Widget) -> (Vec<Child>, i32, i32) {
             let (min, natural, _, _) = widget.measure(gtk4::Orientation::Horizontal, -1);
             // A wrapping group holds each child in a `FlowBoxChild`, which does not take the
             // expand of the child it holds.
-            let grow = widget.hexpands()
-                || widget
-                    .downcast_ref::<gtk4::FlowBoxChild>()
-                    .and_then(gtk4::FlowBoxChild::child)
-                    .is_some_and(|child| child.hexpands());
+            let held = widget
+                .downcast_ref::<gtk4::FlowBoxChild>()
+                .and_then(gtk4::FlowBoxChild::child);
+            let grow = widget.hexpands() || held.as_ref().is_some_and(WidgetExt::hexpands);
+            let inline = widget.has_css_class(INLINE_RUN)
+                || held.is_some_and(|child| child.has_css_class(INLINE_RUN));
             children.push(Child {
                 grow,
                 full: widget.has_css_class(FULL),
+                inline,
                 widget,
                 min,
                 natural: natural.max(min),
@@ -333,4 +412,143 @@ fn read(widget: &gtk4::Widget) -> (Vec<Child>, i32, i32) {
         })
     };
     (children, spacing(true), spacing(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_ui_test_support::assert_eq;
+
+    use super::*;
+    use crate::preferences::display_available;
+
+    const FIRST_LINE: &str = "Reorder the layouts with";
+
+    /// The frames of a wrapping sentence and the short phrase after it in a wrapping group as
+    /// wide as the first line of the sentence, with the phrase declared an inline run or not and
+    /// at least `tall` high.
+    fn frames(inline: bool, tall: i32) -> (gtk4::graphene::Rect, gtk4::graphene::Rect) {
+        gtk4::init().expect("GTK display required");
+        let width = gtk4::Label::new(Some(FIRST_LINE))
+            .measure(gtk4::Orientation::Horizontal, -1)
+            .1
+            + 4;
+        let flow = gtk4::FlowBox::new();
+        InlineFlow::apply(&flow);
+        let sentence = gtk4::Label::new(Some(&format!("{FIRST_LINE} the keys")));
+        sentence.set_wrap(true);
+        let phrase = gtk4::Label::new(Some("Alt"));
+        phrase.set_size_request(-1, tall);
+        if inline {
+            phrase.add_css_class(INLINE_RUN);
+        }
+        flow.append(&sentence);
+        flow.append(&phrase);
+        let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+        flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+        let bounds = |widget: &gtk4::Label| widget.compute_bounds(&flow).expect("allocated");
+        (bounds(&sentence), bounds(&phrase))
+    }
+
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_declared_inline_run_stands_in_the_last_line_of_the_sentence() {
+        if !display_available("a_declared_inline_run_stands_in_the_last_line_of_the_sentence") {
+            return;
+        }
+        let (sentence, phrase) = gtk4::test_synced(|| frames(true, -1));
+        assert_eq!(
+            (
+                phrase.y() < sentence.y() + sentence.height(),
+                phrase.y() + phrase.height() <= sentence.y() + sentence.height(),
+            ),
+            (true, true),
+            "the phrase {phrase:?} is not in the last line of {sentence:?}"
+        );
+    }
+
+    /// GTK centres the text of a label in its box: a box as tall as the key cap would move the
+    /// words away from the cap that stands in them.
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn a_tall_inline_run_leaves_the_sentence_its_own_height() {
+        if !display_available("a_tall_inline_run_leaves_the_sentence_its_own_height") {
+            return;
+        }
+        let (plain, tall) = gtk4::test_synced(|| (frames(true, -1).0, frames(true, 40).0));
+        assert_eq!(tall.height(), plain.height());
+    }
+
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn the_lines_of_a_wrapped_row_stand_the_declared_gap_apart() {
+        if !display_available("the_lines_of_a_wrapped_row_stand_the_declared_gap_apart") {
+            return;
+        }
+        let (one, two) = gtk4::test_synced(|| {
+            gtk4::init().expect("GTK display required");
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            InlineFlow::ensure_row(&row, 10);
+            row.add_css_class(FLOWING);
+            for _ in 0..2 {
+                let part = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                part.set_size_request(40, 20);
+                row.append(&part);
+            }
+            let height = |width| row.measure(gtk4::Orientation::Vertical, width).1;
+            (height(80), height(60))
+        });
+        assert_eq!((one, two), (20, 50));
+    }
+
+    #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
+    fn an_undeclared_phrase_takes_a_line_below_the_sentence() {
+        if !display_available("an_undeclared_phrase_takes_a_line_below_the_sentence") {
+            return;
+        }
+        let (sentence, phrase) = gtk4::test_synced(|| frames(false, -1));
+        assert!(
+            phrase.y() >= sentence.y() + sentence.height(),
+            "the phrase {phrase:?} overlaps {sentence:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod compact_keys {
+    use super::*;
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn compact_chord_moves_as_one_after_wrapped_text() {
+        gtk4::test_synced(|| {
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let text =
+                gtk4::Label::new(Some("A long instruction about moving a row with the keys"));
+            text.set_wrap(true);
+            flow.append(&text);
+            let keys = ["Alt", " + ", "↑"].map(|s| gtk4::Label::new(Some(s)));
+            keys[0].add_css_class(INLINE_RUN);
+            keys[0].add_css_class("keycap");
+            keys[2].add_css_class("keycap");
+            for key in &keys {
+                key.set_size_request(-1, 40);
+                flow.append(key);
+            }
+            for width in [150, 180, 210, 240, 270] {
+                let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+                flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+                // The layout places the slot around a label; the theme may give the label itself
+                // a margin inside its slot.
+                let slot = |label: &gtk4::Label| {
+                    let slot = label.parent().expect("a slot");
+                    slot.compute_bounds(&flow).expect("allocated")
+                };
+                let first = slot(&keys[0]);
+                assert!(first.y() >= slot(&text).y() + slot(&text).height());
+                assert!(keys.iter().all(|key| slot(key).y() == first.y()));
+            }
+        });
+    }
 }

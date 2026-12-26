@@ -13,11 +13,14 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
 use crate::application::{Timers, UiRuntimeError};
-use crate::hud::{Hud, HudCard, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer};
+use crate::hud::{
+    Hud, HudCard, HudColor, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer,
+};
 use crate::hud::{hud_text, spoken_text, texts};
 use crate::toolkit::appearance::EnvironmentAppearance;
-use crate::toolkit::component::Tree;
-use crate::toolkit::names::ColorScheme;
+use crate::toolkit::component::{Level, Symbol, Tree};
+use crate::toolkit::names::{ColorScheme, ColorSpec};
+use crate::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
 /// A provider's live HUD surface.
 pub trait RealizedHud {
@@ -28,6 +31,9 @@ pub trait RealizedHud {
     /// What the platform accessibility tree exposes of the HUD: its name, description or the
     /// announcement it made.
     fn accessible_text(&self) -> String;
+    /// The mark of Tessera and the sign of a level that the realized card draws, each with its side
+    /// in logical pixels, read back from its widgets; the picture of a layout is not one of them.
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)>;
 }
 
 /// The place the HUD notices name.
@@ -55,7 +61,8 @@ fn shows(hud: &mut impl RealizedHud, notice: &HudNotice, localizer: &Localizer) 
 }
 
 /// Shows a layout card with and without the optional window count: the count is drawn and
-/// spoken exactly when the model holds it.
+/// spoken exactly when the model holds it. Each card draws the mark of Tessera, and the sign of its
+/// level when the news is not good.
 pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
     let count = hud_text(HudMessage::WindowCount(WINDOWS), localizer);
     let with = HudNotice::layout_card(LayoutId::Tall, Some(PLACE), Some(WINDOWS), localizer);
@@ -78,6 +85,58 @@ pub fn assert_hud_conforms(hud: &mut impl RealizedHud, localizer: &Localizer) {
         !hud.accessible_text().contains(&count),
         "HUD conformance: the accessible text exposes a window count the model hides"
     );
+    let card = crate::toolkit::drawn::DrawnValues::DEFAULT.hud;
+    let layout = [(Symbol::BrandMark, card.thumbnail_mark)];
+    assert_symbols(hud, &layout, "a layout card");
+    for (message, level) in [
+        (HudMessage::TilingSwitched(false), None),
+        (HudMessage::IgnoredSettings(1), Some(Level::Warning)),
+        (HudMessage::SizesUnsaved, Some(Level::Failure)),
+    ] {
+        shows(hud, &HudNotice::new(message, localizer), localizer);
+        let sign = level.map(|level| (Symbol::Level(level), card.sign));
+        let declared: Vec<_> = std::iter::once((Symbol::BrandMark, card.mark))
+            .chain(sign)
+            .collect();
+        assert_symbols(hud, &declared, "a notice");
+    }
+}
+
+fn assert_symbols(hud: &impl RealizedHud, declared: &[(Symbol, u32)], card: &str) {
+    let drawn = hud.drawn_symbols();
+    assert!(
+        drawn.len() == declared.len() && declared.iter().all(|one| drawn.contains(one)),
+        "HUD conformance: {card} draws {drawn:?}, the core declares {declared:?}"
+    );
+}
+
+/// Checks the provider's resolved HUD colors at full visibility, including alpha over the desktop.
+/// A solid high-contrast card goes through the same check with its own drawn values.
+pub fn assert_hud_notice_contrast(card: HudCard, resolve: impl Fn(ColorSpec) -> HudColor) {
+    fn over(ink: HudColor, ground: [f64; 3]) -> [f64; 3] {
+        let alpha = f64::from(ink.alpha_percent) / 100.0;
+        let rgb = [ink.red, ink.green, ink.blue].map(f64::from);
+        std::array::from_fn(|i| rgb[i] * alpha + ground[i] * (1.0 - alpha))
+    }
+
+    for desktop in [[0.0; 3], [255.0; 3]] {
+        let ground = over(resolve(card.background), desktop);
+        for (part, color) in [("title", card.text), ("detail", card.detail)] {
+            let ratio = contrast_ratio(over(resolve(color), ground), ground);
+            assert!(
+                ratio >= AA_NORMAL_TEXT_RATIO,
+                "HUD {part} over {desktop:?}: {ratio:.2}:1"
+            );
+        }
+        for level in [Level::Warning, Level::Failure] {
+            let sign = card.sign_color(level, &resolve).expect("notice sign");
+            let ratio = contrast_ratio(over(sign, ground), ground);
+            assert!(
+                ratio >= 3.0,
+                "HUD {level:?} sign over {desktop:?}: {ratio:.2}:1"
+            );
+        }
+    }
 }
 
 /// An injected clock: the callbacks the driver schedules run only when the test steps them.

@@ -32,7 +32,8 @@ fn gallery_with(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ anchors.fill: parent }}\n}}\n"
+             LayoutGalleryPanel {{ id: shown; anchors.fill: parent }}\n \
+             PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
@@ -52,6 +53,27 @@ fn number(panel: &impl Probe, object: &str, property: &str) -> f64 {
         .text(object, property)
         .parse()
         .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
+}
+
+/// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
+/// short and the long locale: the slider's label never wraps onto its value beside it or the
+/// slider under it. (`x11::capped_window` draws the 1120 px Preferences window; this pins the
+/// label to one line at every width the offscreen gallery can measure.)
+fn main_size_label(locale: &'static str, width: u32) {
+    let paned = LayoutId::ALL
+        .iter()
+        .copied()
+        .find(|id| id.is_paned())
+        .unwrap();
+    let mut model = gallery_model();
+    model.selected_layout = paned;
+    let (_probe, open) = gallery_with(model, width, false, locale);
+    support::settle();
+    let lines = open.text("layout-knob-session.main-pane-ratio-label", "lineCount");
+    assert_eq!(
+        lines, "1",
+        "the Main pane size label wraps to {lines} lines in {locale} at {width} px"
+    );
 }
 
 crate::support::qt_tests! {
@@ -287,8 +309,8 @@ crate::support::qt_tests! {
 
     /// The Layouts page is one scroll: the cycle list beside the detail card stands in the page
     /// flow and holds every row, so the whole page (cycle and detail, where to use, on start-up,
-    /// behavior) is reached in one scroll with no capped box that cuts rows off and scrolls on
-    /// its own.
+    /// behavior) is reached in one scroll. In the compact window the core caps the list, which
+    /// then scrolls inside, so the card under it stays near.
     fn the_layouts_page_scrolls_as_one() {
         for (width, compact) in [(1120u32, false), (430, true)] {
             let mut model = gallery_model();
@@ -297,21 +319,25 @@ crate::support::qt_tests! {
             let last = format!("layout-card-{}", all.last().unwrap().key());
             let (_probe, open) = gallery_with(model, width, compact, "en");
             support::settle();
-            // The cycle rows stand in the page flow: the list holds them all in the space it is
-            // given, not a capped box that scrolls on its own and cuts the last one off.
             let content = open.number("layouts-cycle-scroll", "contentHeight");
             let visible = open.number("layouts-gallery", "height");
-            assert!(
-                content <= visible + 1.0,
-                "{width}px: the cycle list scrolls on its own ({content} px of rows in {visible} px)"
-            );
-            assert!(
-                open.number(&last, "y") + open.number(&last, "height") <= visible + 1.0,
-                "{width}px: the last cycle row is cut off; the page is not one scroll"
-            );
+            let bottom = open.number(&last, "y") + open.number(&last, "height");
+            if compact {
+                assert!((visible - 320.0).abs() <= 1.0, "{width}px: the list is {visible} px high");
+                assert!(bottom <= content + 1.0, "{width}px: the last cycle row cannot be reached");
+            } else {
+                assert!(
+                    content <= visible + 1.0,
+                    "{width}px: the cycle list scrolls on its own ({content} px of rows in {visible} px)"
+                );
+                assert!(
+                    bottom <= visible + 1.0,
+                    "{width}px: the last cycle row is cut off; the page is not one scroll"
+                );
+            }
             // The groups stand in one scroll, cycle and detail first and behavior last.
             assert!(
-                open.number("layouts-cycle", "y") < open.number("layouts-behavior", "y"),
+                open.corner("layouts-cycle")[1] < open.corner("layouts-behavior")[1],
                 "{width}px: the page does not run its groups in one scroll"
             );
         }
@@ -325,7 +351,7 @@ crate::support::qt_tests! {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let (switch, help) = (
             "layouts-switch-session.arrangement",
-            "layouts-switch-help-session.arrangement",
+            "layouts-switch-session.arrangement-description",
         );
         let mut seen = Vec::new();
         for checked in [true, false] {
@@ -375,26 +401,12 @@ crate::support::qt_tests! {
         assert!(open.text("layout-knob-session.main-pane-ratio-unit", "text").ends_with('%'));
     }
 
-    /// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
-    /// short and the long locale: the slider's label never wraps onto its value beside it or the
-    /// slider under it. (`x11::capped_window` draws the 1120 px Preferences window; this pins the
-    /// label to one line at every width the offscreen gallery can measure.)
-    fn the_main_size_label_is_one_line_at_the_default_960_and_800_px() {
-        let paned = LayoutId::ALL.iter().copied().find(|id| id.is_paned()).unwrap();
-        for locale in ["en", "pt-BR"] {
-            for width in [1120u32, 960, 800] {
-                let mut model = gallery_model();
-                model.selected_layout = paned;
-                let (_probe, open) = gallery_with(model, width, false, locale);
-                support::settle();
-                let lines = open.text("layout-knob-session.main-pane-ratio-label", "lineCount");
-                assert_eq!(
-                    lines, "1",
-                    "the Main pane size label wraps to {lines} lines in {locale} at {width} px"
-                );
-            }
-        }
-    }
+    fn main_size_label_en_1120() { main_size_label("en", 1120); }
+    fn main_size_label_en_960() { main_size_label("en", 960); }
+    fn main_size_label_en_800() { main_size_label("en", 800); }
+    fn main_size_label_pt_br_1120() { main_size_label("pt-BR", 1120); }
+    fn main_size_label_pt_br_960() { main_size_label("pt-BR", 960); }
+    fn main_size_label_pt_br_800() { main_size_label("pt-BR", 800); }
 
     /// The per-monitor switch sends its change, and the table has one column for each monitor
     /// while the session keeps a layout for each one.
@@ -434,14 +446,13 @@ crate::support::qt_tests! {
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
         let area = "tiling.layout";
         let row = format!("layouts-where-row-{area}");
-        // The head and the rows are children of one column, so their x share a space.
-        assert_eq!(n("layouts-where-head", "x"), n(&row, "x"), "head and row start together");
+        assert_eq!(panel.root.corner("layouts-where-head")[0], panel.root.corner(&row)[0], "head and row start together");
         let area_label = format!("layouts-where-area-{area}");
         for out in ["DP-2", "DP-0"] {
             let (head, cell) = (format!("layouts-where-column-{out}"), format!("layouts-where-cell-{area}-{out}"));
             let select = format!("layouts-where-{area}-{out}");
-            let head_x = n("layouts-where-head", "x") + n(&head, "x");
-            let cell_x = n(&row, "x") + n(&cell, "x");
+            let head_x = panel.root.corner(&head)[0];
+            let cell_x = panel.root.corner(&cell)[0];
             assert!((head_x - cell_x).abs() < 0.5, "{out}: header at {head_x}, choice at {cell_x}");
             assert!((n(&head, "width") - n(&cell, "width")).abs() < 0.5, "{out}: header and choice differ in width");
             assert!(n(&select, "x").abs() < 0.5 && (n(&select, "width") - n(&cell, "width")).abs() < 0.5, "{out}: choice does not fill its column");
@@ -535,7 +546,7 @@ crate::support::qt_tests! {
         let (_probe, open) = gallery_at(1000, false, "en");
         let tops: Vec<f64> = [
             "layouts-cycle",
-            "layouts-rows",
+            "settings-block-0",
             "layouts-behavior",
             "layouts-custom-heading",
         ]

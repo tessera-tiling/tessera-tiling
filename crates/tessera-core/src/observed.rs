@@ -12,11 +12,13 @@ use crate::model::{
     ApplicationIdentity, IdentityField, OutputId, OutputKey, WindowRole, WorkspaceId,
 };
 use crate::overflow::{LearnedMaximum, LearnedMinimum};
-use crate::rules::{PlacementVerdict, WindowRuleSet, placement_verdict};
+use crate::rules::{FloatReason, PlacementVerdict, WindowRuleSet, placement_verdict};
 use crate::workspace::WorkspaceRef;
+mod float;
 mod intent;
 mod knowledge;
 mod observe;
+pub use float::{FloatCause, OverflowFloat};
 pub use intent::{Intent, SessionIntent, WindowIntent, WindowIntentKind};
 pub use knowledge::{Observed, ParentRelation, Unobserved};
 pub use observe::{ObservedChange, ObservedDelta, ObservedSnapshot};
@@ -250,6 +252,36 @@ pub struct WindowIdentity {
     pub class_field: IdentityField,
 }
 
+/// Last known evidence for one window number, independent of rule matching.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WindowOwner {
+    class: Arc<str>,
+    executable: Arc<str>,
+}
+
+impl WindowOwner {
+    pub(crate) fn replaced(&self, class: &str, executable: &str) -> bool {
+        !self.class.is_empty()
+            && !class.is_empty()
+            && self.class.as_ref() != class
+            && (self.executable.is_empty()
+                || executable.is_empty()
+                || self.executable.as_ref() != executable)
+    }
+
+    /// Remember nonempty fields through gaps, dropping old evidence on replacement.
+    pub fn observe(&mut self, class: &str, executable: &str) -> bool {
+        let replaced = self.replaced(class, executable);
+        if !class.is_empty() && self.class.as_ref() != class {
+            self.class = Arc::from(class);
+        }
+        if (replaced || !executable.is_empty()) && self.executable.as_ref() != executable {
+            self.executable = Arc::from(executable);
+        }
+        replaced
+    }
+}
+
 impl Default for WindowIdentity {
     fn default() -> Self {
         Self {
@@ -333,8 +365,8 @@ impl fmt::Debug for WindowTitle {
     }
 }
 
-/// Initial frame recorded when a window first appeared, before tiling.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Frame immediately before the first change Tessera made.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InitialFrame {
     pub frame: Rect,
     pub extents: Option<Insets>,
@@ -343,9 +375,9 @@ pub struct InitialFrame {
 /// Model-owned per-window state that survives `Rebuild` observations.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WindowModel {
-    pub floating_by_user: Option<bool>,
-    pub floating_by_rule: bool,
-    pub floating_by_overflow: bool,
+    user_float: Option<bool>,
+    rule_float: FloatReason,
+    overflow_float: Option<OverflowFloat>,
     pub deferred_rules: Option<Arc<WindowRuleSet>>,
     pub initial: Option<InitialFrame>,
     pub learned_minimum: Option<LearnedMinimum>,
@@ -365,6 +397,9 @@ pub struct Window {
     pub intent: WindowIntent,
     pub model: WindowModel,
 }
+
+mod first_frame;
+pub use first_frame::matching_frame;
 
 impl Window {
     /// A window with neutral defaults: no frame, empty identity strings, every
@@ -392,15 +427,6 @@ impl Window {
             },
             intent: WindowIntent::default(),
             model: WindowModel::default(),
-        }
-    }
-
-    /// Whether the window is floating, preferring the user's explicit choice,
-    /// then a rule, then overflow handling.
-    pub const fn is_floating(&self) -> bool {
-        match self.model.floating_by_user {
-            Some(user) => user,
-            None => self.model.floating_by_rule || self.model.floating_by_overflow,
         }
     }
 

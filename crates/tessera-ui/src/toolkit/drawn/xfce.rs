@@ -20,19 +20,20 @@ impl DrawnValues {
             ..base.card
         };
         Self {
+            sheet_backdrop: PreviewColor(0, 0, 0),
+            sheet_backdrop_percent: 40,
+            dark_detail_fill: ColorSpec::role(Color::Field),
             card,
+            notice_fill_percent: 18,
+            notice_outline_percent: 0,
             banner: CardValues {
                 padding_block: base.banner.padding_block,
                 padding_inline: base.banner.padding_inline,
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             rules: RulesValues {
-                row_min_height: 58,
+                row_min_height: crate::toolkit::design_values::DesignValues::RULE_ROW_MIN_HEIGHT,
                 code: TagValues {
                     radius: RADIUS,
                     ..base.rules.code
@@ -111,7 +112,59 @@ impl DrawnValues {
             button_radius: 3,
             // `body[data-platform=xfce] .segc { gap: 0 }`: GtkBox `.linked`, one bordered block.
             segmented_gap: Some(0),
+            // `body[data-platform=xfce] .sidebar { gap: 0 }`: only the line's own margin.
+            sidebar_separator: SidebarSeparatorValues {
+                gap_above: 8,
+                gap_below: 2,
+                ..base.sidebar_separator
+            },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xcc, 0x00, 0x00),
+                    PreviewColor(0xff, 0x6b, 0x6b),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wcag::contrast_ratio;
+
+    #[test]
+    fn the_sheet_dims_the_page_but_leaves_its_text_legible() {
+        let look = DrawnValues::for_design(Design::Xfce);
+        let PreviewColor(r, g, b) = look.sheet_backdrop;
+        let shade = [r, g, b].map(f64::from);
+        let alpha = f64::from(look.sheet_backdrop_percent) / 100.0;
+        let dim = |rgb: [f64; 3]| {
+            std::array::from_fn::<_, 3, _>(|i| rgb[i] * (1.0 - alpha) + shade[i] * alpha)
+        };
+        for (page, ink) in [
+            ([206.0; 3], [34.0; 3]),
+            ([59.0, 62.0, 63.0], [238.0, 238.0, 236.0]),
+        ] {
+            assert!(
+                dim(page)
+                    .iter()
+                    .zip(page)
+                    .all(|(after, before)| *after < before)
+            );
+            // These inactive Greybird samples retain 4.37:1 and 4.73:1.
+            let contrast = contrast_ratio(dim(ink), dim(page));
+            assert!(contrast > 4.0 && contrast < contrast_ratio(ink, page));
+        }
+    }
+
+    #[test]
+    fn dark_detail_stands_off_the_page_like_a_field() {
+        let dark = DrawnValues::for_design(Design::Xfce).dark;
+        let detail = DrawnValues::for_design(Design::Xfce).dark_detail_fill;
+        assert_ne!(Some(detail), dark.page);
+        assert_eq!(detail, dark.field);
+    }
 }

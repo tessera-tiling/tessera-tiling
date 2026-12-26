@@ -20,7 +20,7 @@
 //! KDE style.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::layout_label;
@@ -64,8 +64,7 @@ fn keyboard() -> QmlProbe {
 }
 
 /// The panel inside a window that takes real input: `dragGrip(grip, card)` drags the grip of a
-/// row onto a card with the pointer, `tab()` presses Tab (QtTest sends both to the window, so
-/// the drag handlers and the focus chain see them), and the window records the hand-off of a
+/// row onto a card with the pointer. The window also records the hand-off of a
 /// row that asked for a rule (`created` and `ruleTitle`). The probe's directory lives as long
 /// as the returned value, which the test keeps while the page is open.
 fn pointing() -> QmlProbe {
@@ -110,10 +109,6 @@ QQC2.ApplicationWindow {
         return true;
     }
 
-    // One Tab press: the focus moves as it does for a reader without a pointer.
-    function tab() {
-        tester.keyClick(Qt.Key_Tab);
-    }
 }
 "#,
     )
@@ -159,6 +154,25 @@ fn monitors_model() -> PreferencesModel {
 }
 
 crate::support::qt_tests! {
+    fn integration_band_asks_before_applying_once() {
+        let provider=tessera_ui_test_support::test_support::FakeIntegration::new(tessera_ui::IntegrationState::Absent);
+        let mut session=model();
+        session.debug.backend=Some(Default::default());
+        session.debug.integration=Some(tessera_ui::IntegrationHandle::new(provider.clone()));
+        // The whole window: a question opens in its overlay.
+        let window=OpenWindow::builder().model(session).windows(OpenWindows::Unsupported).open();
+        window.show(tessera_ui::SectionId::Session);
+        let root=window.root;
+        for answer in ["cancel","confirm"] {
+            assert!(root.emit("areas-integration","triggered"));
+            assert!(support::until(||root.text_of("areas-consent","opened").as_deref()==Some("true")));
+            assert_eq!(provider.applied(),0);
+            assert!(root.emit(&format!("areas-consent-{answer}"),"triggered"));
+            assert!(support::until(||root.text_of("areas-consent","opened").as_deref()==Some("false")));
+        }
+        assert!(support::until(|| provider.applied()==1));
+    }
+
     fn each_area_is_a_card_with_its_layout_and_window_count() {
         let (root, _) = open(windows(), &[]);
         let board = find(root, "/board").expect("the board");
@@ -201,18 +215,6 @@ crate::support::qt_tests! {
             "the layout of the area is the one chosen"
         );
         assert_eq!(root.text("areas-card-layout-0", "count"), offered.len().to_string());
-
-        // The cards of one row stand as tall as the tallest, whatever their lines (card 1 has a
-        // floating line card 0 lacks).
-        assert_eq!(
-            root.number("areas-card-0", "y"),
-            root.number("areas-card-1", "y"),
-            "the first two cards share a row"
-        );
-        assert_eq!(
-            root.number("areas-card-0", "height"),
-            root.number("areas-card-1", "height")
-        );
 
         // The list is the chosen card's, under its title: the window without an area is not
         // listed.
@@ -404,6 +406,103 @@ crate::support::qt_tests! {
         );
     }
 
+    /// Three windows under a layout that shows one: the picture of the card counts the other two
+    /// in a badge that lies inside it.
+    fn covered_windows_are_counted_in_a_badge_on_the_card() {
+        fn stacked() -> PreferencesModel {
+            let mut model = model();
+            model.workspace_layout_rows[0].layout = LayoutId::Maximized;
+            model
+        }
+        let three = OpenWindows::Listed(
+            (1..=3).map(|window| placed("Firefox", None, window, 0, false)).collect(),
+        );
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, stacked, three, &[]);
+        let card = find(root, "/board/card:0/thumbnail").expect("the picture of the card");
+        assert_eq!(card["miniature"]["badge"]["label"], "+2");
+        let badge = "areas-card-badge-0";
+        assert_eq!(root.text(badge, "visible"), "true");
+        assert_eq!(root.text(&format!("{badge}-text"), "text"), "+2");
+        let [x, y, width, height] = root.item_rect(badge).expect("the badge is drawn");
+        let [left, top, wide, tall] = root.item_rect("areas-card-preview-0").expect("the picture");
+        assert!(width > 0.0 && height > 0.0, "the badge has an area");
+        assert!(
+            x >= left && y >= top && x + width <= left + wide && y + height <= top + tall,
+            "the badge lies inside the picture"
+        );
+        let fill = root.item_pixel(badge, 2.0, height / 2.0).expect("the badge paints");
+        assert_eq!(fill[0], u8::MAX, "the badge is opaque (ARGB): {fill:?}");
+        keep_both_schemes(root, "areas-badge");
+    }
+
+    /// A layout that shows every window covers none, so the card has no badge.
+    fn a_card_without_covered_windows_has_no_badge() {
+        let (root, _) = open(windows(), &[]);
+        let card = find(root, "/board/card:0/thumbnail").expect("the picture of the card");
+        assert!(card["miniature"]["badge"].is_null());
+        assert_eq!(root.text("areas-card-badge-0", "visible"), "false");
+    }
+
+    /// The card of a portrait monitor has a picture taller than wide in the middle of its picture
+    /// area, at each width of the window, and a long name and the mark move no line of the row.
+    fn a_portrait_monitor_has_a_centred_picture_and_the_lines_of_its_card_stand_level() {
+        const LONG: &str = "A portrait monitor with a name longer than the line of its card";
+        fn monitors() -> PreferencesModel {
+            let mut model = model();
+            model.monitors = vec![(1, "Left".into()), (2, LONG.into())];
+            model.monitor_move_targets = model.monitors.clone();
+            model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+            model.focused_output = Some(1);
+            model.general.unavailable.insert("workspaces.assignments".into(), "monitors".into());
+            model
+        }
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, monitors, OpenWindows::Listed(Vec::new()), &[]);
+        let part = |part: &str, key: u32| format!("areas-card-{part}-{key}");
+        for width in ["900", "620"] {
+            assert!(root.set_text("wrapper", "width", width));
+            support::settle();
+            let area = part("preview", 2);
+            let (wide, tall) = (root.number(&area, "width"), root.number(&area, "height"));
+            let (left, drawn) = (root.number(&area, "pictureLeft"), root.number(&area, "pictureWidth"));
+            assert!(drawn < tall, "at {width}: the picture is {drawn} x {tall}");
+            assert!((left - (wide - drawn) / 2.0).abs() < 0.5, "at {width}: {left} of {wide}");
+            assert_eq!(root.number(&part("preview", 1), "pictureWidth"), root.number(&part("preview", 1), "width"));
+            // The ground of the picture is painted from one side to the other, and the card shows
+            // through at both sides of it.
+            let middle = tall / 2.0;
+            let pixel = |x: f64| root.item_pixel(&area, x, middle).expect("the area paints");
+            let ground = pixel(1.0);
+            assert_eq!(ground, pixel(wide - 2.0), "at {width}: the free sides differ");
+            assert_ne!(ground, pixel(left + 3.0), "at {width}: the picture starts at its left");
+            assert_ne!(ground, pixel(left + drawn - 3.0), "at {width}: the picture ends at its right");
+            for line in ["name", "caption", "layout"] {
+                let top = |key| root.item_rect(&part(line, key)).expect("the line is drawn")[1];
+                assert!((top(1) - top(2)).abs() < 0.5, "at {width}: the {line} lines are at {} and {}", top(1), top(2));
+            }
+            assert_eq!(root.text(&part("name", 2), "lineCount"), "1");
+        }
+        assert_eq!(root.text(&part("name", 2), "truncated"), "true", "the long name is cut");
+        let spoken = root.accessible_name("areas-card-2").expect("the card is accessible");
+        assert!(plain(&spoken).contains(LONG), "the card speaks the whole name: {spoken}");
+        keep_both_schemes(root, "areas-portrait");
+    }
+
+    /// The cards of one row stand as tall as the tallest. Only a page in a window has its board
+    /// laid out.
+    fn the_cards_of_a_row_stand_as_tall_as_the_tallest() {
+        let probe = pointing();
+        let (root, _) = open_at(&probe.url, model, windows(), &[]);
+        assert!(root.set_text("areas-card-1", "topPadding", "60"));
+        support::settle();
+        let card = |key: u32, property: &str| root.number(&format!("areas-card-{key}"), property);
+        assert!(card(1, "x") > card(0, "x"), "the cards stand side by side");
+        assert_eq!(card(0, "y"), card(1, "y"), "the first two cards share a row");
+        assert!(card(1, "implicitHeight") > card(0, "implicitHeight"));
+        assert_eq!(card(0, "height"), card(1, "height"));
+    }
+
     /// The drop a pointer makes: the grip carries the row over the card and the drop of the
     /// drag is what moves it. The page's `dropRow` is the same hand-off, only without the
     /// drag around it.
@@ -505,7 +604,7 @@ crate::support::qt_tests! {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert_eq!(
             plain(&root.text("toast-message", "text")),
-            "1 window moved to Workspace 2. 1 could not be moved and stays selected."
+            "1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
         );
         assert_eq!(root.text("areas-window-2", "checked"), "true");
         assert_eq!(root.text("areas-selection-bar", "visible"), "true");
@@ -520,8 +619,7 @@ crate::support::qt_tests! {
         let (root, changes) = open_at(&probe.url, model, windows(), &[2]);
 
         // The check boxes of the two rows, from the keyboard. The rows redraw when the model
-        // turns over, so the focus after a selection sits on the window list they draw in —
-        // the spot the reader's Tab continues from.
+        // turns over; the box the reader pressed keeps the focus.
         assert!(
             root.invoke_text("tabTo", "areas-window-1", 0),
             "the first check box is not in the tab chain; focus chain was: {}",
@@ -540,8 +638,8 @@ crate::support::qt_tests! {
         );
         assert_eq!(
             root.text("wrapper", "focused"),
-            "areas-list",
-            "the focus after selection is not where the reader's Tab continues"
+            "areas-window-1",
+            "the box lost the focus when the rows were drawn again"
         );
         assert!(
             root.invoke_text("tabTo", "areas-window-2", 0),
@@ -564,7 +662,7 @@ crate::support::qt_tests! {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert_eq!(
             plain(&root.text("toast-message", "text")),
-            "1 window moved to Workspace 2. 1 could not be moved and stays selected."
+            "1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
         );
         assert_eq!(
             root.text("areas-window-2", "checked"),
@@ -595,6 +693,27 @@ crate::support::qt_tests! {
         support::settle();
         assert_eq!(moves(&changes)[2..], [(1, 0)]);
         assert_eq!(listed(root), vec![1, 2]);
+    }
+
+    /// With one other monitor the arrows of the closed box have nowhere to go: the open list
+    /// takes the window to it.
+    fn the_open_list_of_the_move_box_reaches_the_only_destination() {
+        let probe = keyboard();
+        let (root, changes) = open_at(&probe.url, monitors_model, on_monitors(), &[]);
+        select(root, 1);
+        assert_eq!(options(root, "/selection/move").0.len(), 1);
+        assert!(root.invoke_text("tabTo", "areas-bar-move", 0));
+        assert!(root.invoke("keySpace"));
+        support::settle();
+        assert!(root.invoke("keyReturn"));
+        support::settle();
+        assert_eq!(
+            changes.borrow().as_slice(),
+            [PreferencesChange::MoveWindowToMonitor {
+                window: tessera_core::layout::WindowId::new(1),
+                output: 9
+            }]
+        );
     }
 
     fn a_session_that_cannot_list_windows_says_so() {
@@ -646,6 +765,11 @@ crate::support::qt_tests! {
             Localizer::with_locale("en")
                 .text(PreferencesChange::SetFollowSpaceThrownWindows(target).not_saved_toast_id().as_str())
         );
+        assert_eq!(
+            root.text(&follow(ControlId::FollowThrown), "checked"),
+            target.to_string(),
+            "the page keeps the value that waits for its retry"
+        );
     }
 
     fn a_card_layout_is_a_change_of_that_area() {
@@ -663,7 +787,12 @@ crate::support::qt_tests! {
             "{:?}",
             changes.borrow()
         );
-        assert!(!options(root, "/board/card:1/layout").0.is_empty());
+        assert_eq!(options(root, "/board/card:1/layout").1, Some(1));
+        assert_eq!(
+            root.text("areas-card-layout-1", "currentIndex"),
+            "1",
+            "the page keeps the value that waits for its retry"
+        );
         assert_eq!(
             plain(&root.text("toast-message", "text")),
             Localizer::with_locale("en").text(
@@ -909,13 +1038,24 @@ crate::support::qt_tests! {
         assert_eq!(root.text("areas-monitor-band", "visible"), "true");
     }
 
-    /// The state and mark pills take the tone of the prototype: the brand stroke of the scheme
-    /// when the tree's mode is brand (organized, zoomed), the muted ink otherwise (floating,
-    /// sticky), in both schemes. The app icon's ink and the monitor selector's `brand` binding
-    /// are the brand stroke too (`.app-ic { background: var(--brand-soft); color: var(--brand) }`
-    /// in the prototype). The fixture palette sets the three stroke tokens of a scheme apart, so
-    /// they must follow `diagram::stroke_color` (the accent fill) and not the window outline or
-    /// the accent's own outline.
+    fn area_tags_have_semicircular_ends() {
+        let probe = QmlProbe::write_file(
+            "AreasCreateRule.qml",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/AreasCreateRule.qml")),
+        );
+        let (open, _) = open_at(&probe.url, model, windows(), &[]);
+        let tag = "areas-state-1";
+        assert!(
+            support::until(|| open.item_rect(tag).is_some()),
+            "the window state tag is drawn"
+        );
+        let [_, _, width, height] = open.item_rect(tag).expect("the window state tag is drawn");
+        let radius: f64 = open.text(tag, "radius").parse().expect("the radius is numeric");
+        assert!(radius >= height.min(width) / 2.0, "{width}×{height} tag has radius {radius}");
+    }
+
+    /// Brand pills use the core's legible accent ink; muted pills use secondary ink.
+    /// The icon and monitor selector retain the preview scheme's accent fill.
     fn the_pills_take_the_brand_stroke_or_the_muted_ink_as_the_tree_says() {
         fn rgb_of(color: &str) -> String {
             let hex = color.strip_prefix('#').unwrap_or(color).to_ascii_lowercase();
@@ -961,6 +1101,7 @@ crate::support::qt_tests! {
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 800\n height: 480\n \
              visible: true\n property int forceDark: 0\n property bool dark: forceDark > 0\n \
+             readonly property color accent: Ui.accentColor\n readonly property color ground: Translation.colorCard\n \
              AreasPanel { anchors.fill: parent }\n}\n",
         );
         let open = OpenWindow::builder()
@@ -973,22 +1114,25 @@ crate::support::qt_tests! {
             assert!(open.root.set_text("wrapper", "forceDark", force_dark));
             support::settle();
             let brand = &brand[usize::from(dark)];
+            let accent = tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", "accent")).expect("theme accent");
+            let ground = tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", "ground")).expect("theme card");
+            let ink = rgb_of(&tessera_ui::accent::to_hex(tessera_ui::accent::AccentPaint::new(accent, dark, ground).text()));
             // The muted ink is what the window titles of the same row draw in.
             let muted = rgb_of(&open.text("areas-window-title-1", "color"));
             assert_eq!(
                 rgb_of(&open.text("areas-state-1", "tone")),
-                *brand,
-                "{scheme}: the Arranged pill takes the brand stroke of the scheme"
+                ink,
+                "{scheme}: the Arranged pill takes the legible accent ink"
             );
             assert_eq!(
                 rgb_of(&open.text("areas-mark-zoomed-1", "tone")),
-                *brand,
-                "{scheme}: a brand mark takes the brand stroke of the scheme"
+                ink,
+                "{scheme}: a brand mark takes the legible accent ink"
             );
             for pill in ["areas-state-2", "areas-mark-sticky-2"] {
                 let tone = rgb_of(&open.text(pill, "tone"));
                 assert_eq!(tone, muted, "{scheme}: {pill} takes the muted ink");
-                assert_ne!(tone, *brand, "{scheme}: {pill} is not the brand stroke");
+                assert_ne!(tone, ink, "{scheme}: {pill} is not the accent ink");
             }
             // `.app-ic` draws the icon in `var(--brand)` over the soft fill: the ink is the
             // brand stroke of the scheme, never the window outline.

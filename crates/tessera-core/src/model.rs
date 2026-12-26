@@ -33,6 +33,7 @@ use crate::observed::{
 use crate::resync::SessionValidity;
 use crate::rules::WindowPlacementClass;
 
+pub mod arrangement;
 mod focus;
 pub mod identity;
 mod ids;
@@ -42,18 +43,22 @@ mod membership;
 mod placement;
 mod policy;
 mod presets;
+mod renumber;
 mod resize;
 mod scope;
 mod slots;
 pub mod topology;
 pub use focus::{FocusHistory, MAX_MRU_LEN};
 pub use ids::{DisplayId, OutputId, OutputKey, OutputOrderKey, WorkspaceId};
-pub use policy::{ArrangementMode, Policy, TilingScope};
+pub use membership::DragOrigin;
+pub(crate) use policy::resize_step_in_bounds;
+pub use policy::{ArrangementMode, Policy, RESIZE_STEP_PERCENT_BOUNDS, TilingScope};
 pub use presets::{LayoutPreset, PresetStore};
-pub use scope::{ResolvedScope, ScopeReach, TargetOutputPolicy};
+pub use scope::{ResolvedScope, TargetOutputPolicy};
+pub(crate) use slots::LayoutSlot;
 pub use slots::{
-    Area, LayoutChoice, LayoutMemory, LayoutSlot, OutputLayout, PreviousLayouts, RememberedLayout,
-    SlotLayout, WorkspaceLayouts,
+    Area, ChosenOverProfile, LayoutAddress, LayoutChoice, LayoutMemory, OutputLayout,
+    PreviousLayouts, RememberedLayout, SlotLayout, WorkspaceLayouts,
 };
 
 pub use crate::workspace::{WorkspaceRef, WorkspaceScope};
@@ -98,12 +103,17 @@ pub struct Session {
     pub outputs: Vec<Output>,
     /// Workspaces reported by the backend.
     pub workspaces: Vec<Workspace>,
+    /// The outputs that show the same windows on every workspace, also those unplugged since.
+    pub(crate) outputs_on_every_workspace: Vec<OutputId>,
     /// Whether the workspace count is authoritatively known from the backend.
     pub count_known: bool,
     /// Pending session-level intents awaiting snapshot confirmation.
     pub intent: SessionIntent,
     /// Layout selection, custom choice, and options keyed by policy-derived [`LayoutSlot`].
     pub(crate) layouts: BTreeMap<LayoutSlot, SlotLayout>,
+    /// What a profile shows on single outputs while all share one layout, over the entry of the
+    /// user on every workspace. One that the user chose over stays here until the profile switches.
+    pub(crate) profile_covers: BTreeMap<OutputId, SlotLayout>,
     /// Per-`(WorkspaceId, OutputId)` area arena: rank, weights, BSP tree, focus history.
     pub areas: BTreeMap<(WorkspaceId, OutputId), Area>,
     /// Global remembered layout options used while `layout_memory` is `Global`.
@@ -149,6 +159,8 @@ impl Default for Session {
             count_known: false,
             intent: SessionIntent::default(),
             layouts: BTreeMap::new(),
+            profile_covers: BTreeMap::new(),
+            outputs_on_every_workspace: Vec::new(),
             areas: BTreeMap::new(),
             global_remembered_layouts: Vec::new(),
             natural_sizes: crate::natural_size::NaturalSizes::default(),
@@ -282,6 +294,11 @@ impl Session {
             .values()
             .filter(|window| self.is_window_tiled(window))
             .count()
+    }
+
+    /// Whether an open window has an original position that the put-back command can restore.
+    pub fn has_moved_windows(&self) -> bool {
+        self.windows.values().any(|w| w.model.initial.is_some())
     }
 
     pub fn window(&self, window: WindowId) -> Option<&Window> {

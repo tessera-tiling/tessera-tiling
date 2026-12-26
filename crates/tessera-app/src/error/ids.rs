@@ -26,21 +26,18 @@ pub mod message_ids {
     /// No absolute `XDG_CONFIG_HOME` and no `HOME`: the configuration location
     /// cannot be derived.
     pub const CONFIG_PATH: Message = ids::ERROR_APP_CONFIG_PATH;
-    /// Both legacy and Windows configuration files exist; the collision must
-    /// be resolved explicitly.
-    pub const CONFIG_PATH_COLLISION: Message = ids::ERROR_APP_CONFIG_PATH_COLLISION;
-    /// On Windows, `%APPDATA%` is missing and no existing legacy configuration file exists.
-    pub const CONFIG_PATH_APPDATA: Message = ids::ERROR_APP_CONFIG_PATH_APPDATA;
-    /// The configuration could not be moved from its legacy folder to the native one.
+    /// The configuration could not be moved from its former folder.
     pub const CONFIG_MIGRATION: Message = ids::ERROR_APP_CONFIG_MIGRATION;
-    /// The configuration was moved from its legacy folder to the native one.
+    /// The configuration was moved from its former folder.
     pub const CONFIG_MIGRATED: Message = ids::LOG_INFO_APP_CONFIG_MIGRATED;
-    /// A configuration file exists in the legacy and in the native folder; the native one is kept.
+    /// A configuration file exists in the former and in the current folder; the current one is used.
     pub const CONFIG_DUPLICATE: Message = ids::LOG_WARNING_APP_CONFIG_DUPLICATE;
     /// The configuration file exists but could not be loaded.
     pub const CONFIG_LOAD: Message = ids::ERROR_APP_CONFIG_LOAD;
     /// The configuration file could not be saved.
     pub const CONFIG_SAVE: Message = ids::ERROR_APP_CONFIG_SAVE;
+    /// The same, while the change applies and its save is tried again.
+    pub const CONFIG_SAVE_OPEN: Message = ids::ERROR_APP_CONFIG_SAVE_OPEN;
     /// The short sentence a preferences window shows when a valid change
     /// could not be written; the system error stays out of it.
     pub const CHANGE_NOT_SAVED: Message = ids::UI_FEEDBACK_NOT_SAVED;
@@ -51,8 +48,6 @@ pub mod message_ids {
     pub const CONFIG_SHORTCUT: Message = ids::ERROR_CONFIG_INVALID_SHORTCUT;
     /// `TESSERA_LANG` named a language that is not shipped.
     pub const LANGUAGE_OVERRIDE: Message = ids::LOG_WARNING_APP_LANGUAGE_OVERRIDE;
-    /// The configuration location could not be checked for a legacy file.
-    pub const CONFIG_PATH_CHECK_FAILED: Message = ids::LOG_WARNING_APP_CONFIG_PATH_CHECK_FAILED;
     /// The backend's readiness descriptor cannot be duplicated: the loop polls.
     pub const DESCRIPTOR_DUPLICATE: Message = ids::LOG_WARNING_APP_DESCRIPTOR_DUPLICATE;
     /// The backend's readiness descriptor cannot be watched: the loop polls.
@@ -81,6 +76,8 @@ pub mod message_ids {
     /// The running backend has no facet for the requested effect; the detail
     /// names the effect.
     pub const BACKEND_UNSUPPORTED: Message = ids::ERROR_APP_BACKEND_UNSUPPORTED;
+    /// The focus was sent to an output with no window to take it.
+    pub const OUTPUT_WITHOUT_WINDOW: Message = ids::ERROR_APP_OUTPUT_WITHOUT_WINDOW;
     /// The backend has no window picker facet.
     pub const BACKEND_UNSUPPORTED_PICKER: Message = ids::ERROR_APP_BACKEND_UNSUPPORTED_PICKER;
     /// The backend reports no window metadata, so window rules and workspace assignments cannot match.
@@ -149,6 +146,8 @@ pub mod message_ids {
     /// A window's decorations could not be given back when the controller
     /// stopped.
     pub const DECORATIONS_RESTORE: Message = ids::ERROR_APP_DECORATIONS_RESTORE;
+    /// Windows that a put-back moved do not show their first place.
+    pub const WINDOWS_NOT_BACK: Message = ids::ERROR_APP_WINDOWS_NOT_BACK;
     /// The log subscriber could not be installed; the command still runs.
     pub const LOGGING_INIT: Message = ids::ERROR_APP_LOGGING_INIT;
     /// A command was rejected by the tiling core.
@@ -166,6 +165,12 @@ pub mod message_ids {
     pub const ALREADY_RUNNING: Message = ids::ERROR_APP_ALREADY_RUNNING;
     /// `tessera service reload` found no running controller to signal.
     pub const SERVICE_NOT_RUNNING: Message = ids::ERROR_APP_SERVICE_NOT_RUNNING;
+    /// The command line found no running controller to answer it.
+    pub const NOT_RUNNING: Message = ids::ERROR_APP_NOT_RUNNING;
+    /// The running controller is still starting, so it answers no command yet.
+    pub const STARTING: Message = ids::ERROR_APP_STARTING;
+    /// The controller runs, but the compositor's side of the connection is not there yet.
+    pub const AWAITING_DESKTOP: Message = ids::ERROR_APP_AWAITING_DESKTOP;
     /// A second launch handed Preferences to the instance already running.
     pub const REOPEN_FORWARDED: Message = ids::UI_APP_REOPEN_FORWARDED;
     /// Command-line arguments were not understood.
@@ -242,10 +247,6 @@ pub mod message_ids {
     /// `tessera mcp`: the socket or its directory is not this user's, or the
     /// process behind it is not; nothing was relayed.
     pub const MCP_DAEMON_UNTRUSTED: Message = ids::CLI_MCP_DAEMON_UNTRUSTED;
-    /// `tessera mcp`: no backend serves this session.
-    pub const MCP_UNSUPPORTED_PROFILE: Message = ids::CLI_MCP_UNSUPPORTED_PROFILE;
-    /// `tessera mcp`: the MCP bridge is not built for this operating system.
-    pub const MCP_UNSUPPORTED_PLATFORM: Message = ids::CLI_MCP_UNSUPPORTED_PLATFORM;
     /// The MCP listener could not start; the detail is the cause.
     pub const MCP_LISTEN_FAILED: Message = ids::ERROR_MCP_LISTEN_FAILED;
     /// The MCP socket directory is open to other users, so the listener did
@@ -332,6 +333,9 @@ pub mod message_ids {
 
     /// Degradation: the installed KWin script differs from the shipped one.
     pub const DEGRADED_KWIN_SCRIPT_DRIFTED: Message = ids::ERROR_APP_DEGRADED_KWIN_SCRIPT_DRIFTED;
+    /// Degradation: the installed GNOME Shell extension differs from the shipped one.
+    pub const DEGRADED_GNOME_EXTENSION_DRIFTED: Message =
+        ids::ERROR_APP_DEGRADED_GNOME_EXTENSION_DRIFTED;
 
     /// Unsupported operation: the adapter does not implement it; `$operation`.
     pub const UNSUPPORTED_NOT_IMPLEMENTED: Message = ids::ERROR_APP_UNSUPPORTED_NOT_IMPLEMENTED;

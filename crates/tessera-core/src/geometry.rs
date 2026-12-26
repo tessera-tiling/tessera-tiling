@@ -50,7 +50,7 @@ impl From<CardinalDirection> for Direction {
 }
 
 /// Distances from each edge of a rectangle.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Insets {
     pub top: u32,
     pub right: u32,
@@ -233,14 +233,18 @@ pub fn translate_frame(frame: Rect, source_areas: &[Rect], target: Rect) -> Rect
         .max_by_key(|(overlap, _)| *overlap)
         .map(|(_, area)| area);
 
+    clamp_offset(frame, target, source.unwrap_or(frame))
+}
+
+pub(crate) fn fit_inside(frame: Rect, target: Rect) -> Rect {
+    clamp_offset(frame, target, target)
+}
+
+fn clamp_offset(frame: Rect, target: Rect, source: Rect) -> Rect {
     let width = frame.width().min(target.width());
     let height = frame.height().min(target.height());
-    let (offset_x, offset_y) = source.map_or((0, 0), |area| {
-        (
-            i64::from(frame.x()) - i64::from(area.x()),
-            i64::from(frame.y()) - i64::from(area.y()),
-        )
-    });
+    let offset_x = i64::from(frame.x()) - i64::from(source.x());
+    let offset_y = i64::from(frame.y()) - i64::from(source.y());
     let clamp = |origin: i32, size: u32, extent: u32, offset: i64| -> i32 {
         let max = i64::from(origin) + i64::from(extent) - i64::from(size);
         let wanted = i64::from(origin) + offset;

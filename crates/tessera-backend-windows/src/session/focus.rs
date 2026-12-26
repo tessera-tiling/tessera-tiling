@@ -9,7 +9,7 @@ use tessera_core::layout::WindowId;
 
 use crate::client::Win32Client;
 use crate::session::WindowsUser32Session;
-use crate::types::Hwnd;
+use crate::types::{Hwnd, ShowState};
 
 impl<C: Win32Client + 'static> WindowFocusRead for WindowsUser32Session<C> {
     fn focused(&self) -> Result<Option<WindowId>, BackendError> {
@@ -38,12 +38,33 @@ impl<C: Win32Client + 'static> WindowFocusRequest for WindowsUser32Session<C> {
             RereadMutation::new(|| {
                 let hwnd = Hwnd::from_window_id(window);
 
-                // Check if already focused
+                let minimized = match self.client.get_window_show_state(hwnd) {
+                    Ok(state) => state == ShowState::Minimized,
+                    Err(e) => return self.map_call_error(e),
+                };
+                let placement = if minimized {
+                    // SW_RESTORE can activate the window and restore a maximized placement.
+                    let restored = self
+                        .unless_hung(hwnd, || self.client.show_window_restore(hwnd))
+                        .and_then(|()| self.client.get_window_show_state(hwnd));
+                    match restored {
+                        Ok(ShowState::Minimized) => return Ok(OperationResult::refused()),
+                        Ok(state) => Some(state),
+                        Err(e) => return self.map_call_error(e),
+                    }
+                } else {
+                    None
+                };
+
                 if let Ok(Some(current)) = self.client.get_foreground_window()
                     && current == hwnd
                 {
                     return Ok(OperationResult::applied(
-                        FocusOutcome::NoOp { window },
+                        if minimized {
+                            FocusOutcome::Executed { window }
+                        } else {
+                            FocusOutcome::NoOp { window }
+                        },
                         self.clock.as_ref(),
                     ));
                 }
@@ -57,20 +78,21 @@ impl<C: Win32Client + 'static> WindowFocusRequest for WindowsUser32Session<C> {
                     Err(e) => return self.map_call_error(e),
                 }
 
-                // Reread to confirm foreground window
-                let confirmed = match self.client.get_foreground_window() {
-                    Ok(Some(active)) => active == hwnd,
-                    _ => false,
-                };
-
-                if confirmed {
-                    Ok(OperationResult::applied(
-                        FocusOutcome::Executed { window },
-                        self.clock.as_ref(),
-                    ))
-                } else {
-                    Ok(OperationResult::unconfirmed())
+                if !matches!(self.client.get_foreground_window(), Ok(Some(active)) if active == hwnd)
+                {
+                    return Ok(OperationResult::unconfirmed());
                 }
+                if let Some(expected) = placement {
+                    match self.client.get_window_show_state(hwnd) {
+                        Ok(state) if state == expected => {}
+                        Ok(_) => return Ok(OperationResult::refused()),
+                        Err(e) => return self.map_call_error(e),
+                    }
+                }
+                Ok(OperationResult::applied(
+                    FocusOutcome::Executed { window },
+                    self.clock.as_ref(),
+                ))
             }),
             OperationContext::immediate(self.clock.as_ref()),
             |result, _| tessera_backend::Judgment::from(result),

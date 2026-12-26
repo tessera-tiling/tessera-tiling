@@ -58,7 +58,14 @@ fn the_chrome_uses_toolbar_view_and_header_bar_without_navigation_split_view() {
 /// geometry of the preferences window at `width` px.
 fn check_width(width: i32) {
     crate::support::synced(move || {
-        let opened = open_at(&format!("AdwWidths.width-{width}"), "en", width, HEIGHT);
+        let opened = fixture::open_with_sections(
+            &format!("AdwWidths.width-{width}"),
+            "en",
+            tessera_ui::SectionId::Application,
+            width,
+            HEIGHT,
+            true,
+        );
         let window = opened.window.clone();
         let root = window.clone().upcast::<gtk4::Widget>();
         // The core's compact breakpoint (`WindowSpec::compact_width`) is the compact form.
@@ -152,6 +159,15 @@ fn check_width(width: i32) {
                 .expect("a section is visible")
                 .to_string(),
         );
+        let model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        let sections: Vec<_> = tessera_ui::SectionId::all()
+            .iter()
+            .filter(|id| id.offered(&model))
+            .collect();
+        assert_eq!(sections.len(), rows.len());
         for index in (0..rows.len()).rev() {
             let previous = stack.visible_child_name();
             if compact {
@@ -166,53 +182,18 @@ fn check_width(width: i32) {
                     "{width} px: section {index} opens"
                 );
             }
+            let start: &gtk4::Widget = if compact {
+                selector.upcast_ref()
+            } else {
+                rows[index].upcast_ref()
+            };
+            walk(&window, &stack, start, sections[index].id());
             seen.insert(stack.visible_child_name().unwrap().to_string());
         }
         assert_eq!(
             seen.len(),
             rows.len(),
             "{width} px: each entry opens its own section"
-        );
-
-        // Keyboard traversal: Tab walks distinct widgets of this window, and
-        // reaches the navigation control of the current form.
-        // Tab moves the keyboard focus, which only the active window holds: a compositor that
-        // maps a window without activating it leaves Tab nothing to move.
-        window.present();
-        assert!(
-            wait_until(|| window.is_mapped() && window.is_active()),
-            "{width} px: the window is active"
-        );
-        let mut visited: Vec<gtk4::Widget> = Vec::new();
-        for _ in 0..80 {
-            if !window.child_focus(gtk4::DirectionType::TabForward) {
-                break;
-            }
-            let Some(focus) = gtk4::prelude::RootExt::focus(&window) else {
-                continue;
-            };
-            assert!(focus.is_ancestor(&root), "focus stays inside the window");
-            if !visited.contains(&focus) {
-                visited.push(focus);
-            }
-        }
-        assert!(
-            visited.len() >= 3,
-            "{width} px: Tab visits several widgets: visited {:?}, window active {}, focus {:?}",
-            visited.iter().map(|w| w.type_().name()).collect::<Vec<_>>(),
-            window.is_active(),
-            gtk4::prelude::RootExt::focus(&window).map(|w| w.type_().name()),
-        );
-        let reaches_navigation = visited.iter().any(|focus| {
-            if compact {
-                focus == selector.upcast_ref::<gtk4::Widget>() || focus.is_ancestor(&selector)
-            } else {
-                focus.is_ancestor(&sidebar)
-            }
-        });
-        assert!(
-            reaches_navigation,
-            "{width} px: Tab reaches the section navigation"
         );
 
         window.destroy();
@@ -539,4 +520,35 @@ fn no_dropdown_row_cuts_its_value_in_a_wide_window() {
         assert!(cut.is_empty(), "dropdown values cut at 1400 px: {cut:?}");
         window.destroy();
     })
+}
+
+fn walk(window: &gtk4::ApplicationWindow, stack: &gtk4::Stack, start: &gtk4::Widget, slug: &str) {
+    assert_eq!(stack.visible_child_name().as_deref(), Some(slug));
+    let page = stack.visible_child().expect("open page");
+    assert!(wait_until(|| window.is_active()
+        && page.is_mapped()
+        && page.width() > 0
+        && !stack.is_transition_running()));
+    assert!(start.grab_focus(), "{slug}: focus navigation");
+    let keyboard = tessera_ui_linux_test_support::gtk::KeyboardInput::new(window);
+    for key in ["Tab", "shift+Tab"] {
+        let mut seen = Vec::new();
+        let mut entered = false;
+        loop {
+            keyboard.press(key);
+            let focus = gtk4::prelude::RootExt::focus(window).expect("lost keyboard focus");
+            assert!(
+                window.is_active() && focus.is_ancestor(window),
+                "{slug}: {key} left window"
+            );
+            if focus == *start || focus.is_ancestor(start) {
+                assert!(entered, "{slug}: {key} skipped page");
+                eprintln!("{slug}: {key} presses={}", seen.len() + 1);
+                break;
+            }
+            entered |= focus.is_ancestor(&page);
+            assert!(!seen.contains(&focus), "{slug}: {key} repeated {focus:?}");
+            seen.push(focus);
+        }
+    }
 }

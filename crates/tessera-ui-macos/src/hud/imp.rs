@@ -11,7 +11,7 @@ use crate::preferences::widgets::window_level;
 use crate::preferences::widgets::{decorative, pin_all, weighted_font};
 use crate::thumbnail;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
     NSBackingStoreType, NSBox, NSBoxType, NSColor, NSImage, NSImageResizingMode, NSImageView,
@@ -20,7 +20,7 @@ use objc2_app_kit::{
     NSVisualEffectState, NSVisualEffectView, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
     NSWindowStyleMask,
 };
-use objc2_foundation::{NSEdgeInsets, NSNumber, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSEdgeInsets, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString};
 use objc2_quartz_core::{
     CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransform3D,
     NSValueCATransform3DAdditions,
@@ -28,7 +28,7 @@ use objc2_quartz_core::{
 use tessera_i18n::Localizer;
 use tessera_ui::UnsupportedOpener;
 use tessera_ui::hud::{Hud, HudCard, HudDriver, HudNotice, HudPlacement, HudSurface, fit_card};
-use tessera_ui::toolkit::component::{Miniature, Tree};
+use tessera_ui::toolkit::component::{Level, Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::hud::HudParts;
@@ -57,6 +57,17 @@ impl tessera_ui::Timers for RunLoopTimers {
     fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
         crate::platform::runloop::once_after(delay, callback);
     }
+}
+
+/// `spec` as the card draws it: from the dark table in both schemes.
+fn dark_color(spec: tessera_ui::toolkit::names::ColorSpec) -> Retained<NSColor> {
+    let color = spec.resolve(true);
+    NSColor::colorWithSRGBRed_green_blue_alpha(
+        f64::from(color.red) / 255.0,
+        f64::from(color.green) / 255.0,
+        f64::from(color.blue) / 255.0,
+        f64::from(color.alpha_percent) / 100.0,
+    )
 }
 
 /// The panel and what it keeps between two notices.
@@ -96,9 +107,12 @@ impl NativeHud {
             NSBackingStoreType::Buffered,
             false,
         );
+        // SAFETY: the driver owns the retained panel until destroy.
+        unsafe { panel.setReleasedWhenClosed(false) };
         // The core declares where the HUD stacks; the library only maps that value.
         panel.setLevel(window_level(Surface::Hud));
         panel.setIgnoresMouseEvents(true);
+        panel.setBecomesKeyOnlyIfNeeded(true);
         panel.setOpaque(false);
         panel.setBackgroundColor(Some(&NSColor::clearColor()));
         // The window's shadow follows the card's rounded mask.
@@ -133,15 +147,6 @@ impl NativeHud {
         root.setAppearance(NSAppearance::appearanceNamed(vibrant_dark).as_deref());
         let background = NSBox::new(mtm);
         background.setBoxType(NSBoxType::Custom);
-        // The hairline the design draws inside the card's rounded edge (`.5px #ffffff2e`);
-        // its dark outer ring is the window shadow's own edge.
-        background.setBorderWidth(0.5);
-        background.setBorderColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
-            1.0,
-            1.0,
-            1.0,
-            0x2e as f64 / 255.0,
-        ));
         pin_all(&card, &root);
         pin_all(&background, &root);
         pin_all(&content, &root);
@@ -165,14 +170,28 @@ impl NativeHud {
         let look = self.look.get();
         // The core's material fill (the card's `#1c1c1f` at 72%), over the material, so the card is
         // as dark in the light scheme as in the dark one whatever is behind it.
-        let fill = tessera_ui::hud::HUD_CARD_MATERIAL_FILL.resolve(true);
-        self.background
-            .setFillColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
-                f64::from(fill.red) / 255.0,
-                f64::from(fill.green) / 255.0,
-                f64::from(fill.blue) / 255.0,
-                f64::from(fill.alpha_percent) / 100.0,
-            ));
+        // A solid card (more contrast) covers the material, and its outline is the core's.
+        let fill = if look.background.alpha == 100 {
+            look.background
+        } else {
+            tessera_ui::hud::HUD_CARD_MATERIAL_FILL
+        };
+        self.background.setFillColor(&dark_color(fill));
+        if look.border_width > 0 {
+            self.background.setBorderWidth(f64::from(look.border_width));
+            self.background.setBorderColor(&dark_color(look.text));
+        } else {
+            // The hairline the design draws inside the card's rounded edge (`.5px #ffffff2e`);
+            // its dark outer ring is the window shadow's own edge.
+            self.background.setBorderWidth(0.5);
+            self.background
+                .setBorderColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
+                    1.0,
+                    1.0,
+                    1.0,
+                    0x2e as f64 / 255.0,
+                ));
+        }
         self.background.setCornerRadius(f64::from(look.radius));
         self.content.setSpacing(f64::from(look.spacing));
         self.content.setEdgeInsets(NSEdgeInsets {
@@ -216,6 +235,8 @@ impl NativeHud {
         // The core says how much room a line of text has; AppKit wraps it there.
         let room = fit_card(&look, work, thumbnail, None).text_room;
         wrap_text_at(&self.content, f64::from(room));
+        let indent = f64::from(look.sign + look.sign_gap);
+        size_signed_title(&self.content, indent, f64::from(room));
         // AppKit lays the lines out once, so they can be measured; the core then sizes
         // and places the card around what it measured.
         self.content.setAlignment(NSLayoutAttribute::CenterY);
@@ -226,6 +247,9 @@ impl NativeHud {
         self.root.layoutSubtreeIfNeeded();
         let (text_width, text_height) = text_block(&self.content);
         let measured = (text_width.ceil() as u32, text_height.ceil() as u32);
+        if !thumbnail && look.mark_at_top(measured.1) {
+            self.content.setAlignment(NSLayoutAttribute::Top);
+        }
         let card = fit_card(&look, work, thumbnail, Some(measured)).card;
         (summary, card)
     }
@@ -304,7 +328,9 @@ fn show_with_driver(driver: &HudDriver<NativeHud>, tree: &Tree) {
     } else {
         driver.hide();
     }
-    driver.with_layer(|native| crate::announce::announce(&native.panel, &summary));
+    if tree.root().live.is_some() {
+        driver.with_layer(|native| crate::announce::announce(&native.panel, &summary));
+    }
 }
 
 /// The peer of the HUD node: the panel around the stack the node's children go in. It is
@@ -377,13 +403,22 @@ impl HudSurface for HudWindow {
     }
 }
 
-/// The HUD tree realized by the factory of this crate, and the panel it filled.
+/// The HUD tree realized by the factory of this crate, and the panel it filled. Dropping it
+/// hides the panel: the run-loop timers of a fade still hold the driver and would order the
+/// panel front again.
 pub struct Realized {
+    press: Rc<RefCell<tessera_ui::toolkit::event::EventSink>>,
     realizer: RefCell<Realizer<AppKitFactory>>,
     driver: HudDriver<NativeHud>,
     localizer: Rc<Localizer>,
     drawn: DrawnValues,
     mtm: MainThreadMarker,
+}
+
+impl Drop for Realized {
+    fn drop(&mut self) {
+        self.driver.hide();
+    }
 }
 
 impl Realized {
@@ -393,17 +428,26 @@ impl Realized {
     pub fn new(timeout: Duration, localizer: &Localizer, drawn: DrawnValues) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         let localizer = Rc::new(Localizer::with_locale(localizer.locale()));
-        // The HUD has no control: no peer reports an event, so nothing reaches the sink.
-        let factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}))
-            .with_localizer(Rc::clone(&localizer));
+        let press: Rc<RefCell<tessera_ui::toolkit::event::EventSink>> =
+            Rc::new(RefCell::new(Rc::new(|_| {})));
+        let current = Rc::clone(&press);
+        let factory = AppKitFactory::new(
+            mtm,
+            Arc::new(UnsupportedOpener),
+            Rc::new(move |event| {
+                current.borrow()(event);
+            }),
+        )
+        .with_localizer(Rc::clone(&localizer));
         let mut realizer = Realizer::new(factory);
-        let empty = Hud::tree(&HudNotice::from(String::new()));
+        let empty = Hud::tree(&HudNotice::told(Level::Info, String::new()));
         realize(&mut realizer, &empty, &drawn, &localizer, mtm);
         let driver = MADE
             .with(|made| made.borrow_mut().take())
             .expect("the tree of a notice holds the HUD node");
         driver.set_hold_duration(timeout);
         Some(Self {
+            press,
             realizer: RefCell::new(realizer),
             driver,
             localizer,
@@ -425,14 +469,68 @@ impl Realized {
     }
 
     /// Realizes `tree` in the card, then shows the panel.
-    pub fn present(&self, tree: &Tree) {
+    pub fn present(&self, tree: &Tree, press: tessera_ui::hud::HudPress) {
+        self.driver.with_layer(|native| {
+            native.panel.setIgnoresMouseEvents(!press.enabled());
+            native.panel.setCollectionBehavior(
+                NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::Stationary
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary
+                    | if press.enabled() {
+                        NSWindowCollectionBehavior::ParticipatesInCycle
+                    } else {
+                        NSWindowCollectionBehavior::IgnoresCycle
+                    },
+            );
+        });
+        self.press.replace(self.driver.controls(press));
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
-            &self.drawn,
+            &self.drawn.for_notice(&AppKitEnvironmentAppearance),
             &self.localizer,
             self.mtm,
         );
+        self.driver
+            .with_layer(|native| draw_buttons(&native.content, &self.drawn));
         show_with_driver(&self.driver, tree);
     }
+}
+
+/// The title label of the card `tree` draws, laid out as the panel is shown, the panel left off
+/// screen. `None` off the main thread or where the card draws no sign.
+#[doc(hidden)]
+pub fn notice_title_for_test(
+    tree: &Tree,
+    localizer: &Localizer,
+    drawn: DrawnValues,
+    screen: u32,
+) -> Option<Retained<NSTextField>> {
+    fn signed(view: &NSView) -> Option<Retained<NSTextField>> {
+        view.subviews().iter().find_map(|child| {
+            child
+                .downcast_ref::<NSTextField>()
+                .filter(|label| {
+                    label
+                        .subviews()
+                        .iter()
+                        .any(|sign| sign.downcast_ref::<NSImageView>().is_some())
+                })
+                .map(|label| label.retain())
+                .or_else(|| signed(&child))
+        })
+    }
+    let card = Realized::new(Duration::ZERO, localizer, drawn)?;
+    card.place_at(Area::new(0, 0, screen, 900)?);
+    realize(
+        &mut card.realizer.borrow_mut(),
+        tree,
+        &card.drawn,
+        &card.localizer,
+        card.mtm,
+    );
+    card.driver.with_layer(|native| {
+        native.prepare_card(tree);
+        signed(&native.content)
+    })
 }

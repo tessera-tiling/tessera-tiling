@@ -99,7 +99,7 @@ crate::support::qt_tests! {
             return;
         }
         let work = net_workarea(&conn, root_window);
-        let root = load_window(&DrawnValues::DEFAULT).expect("the HUD window loads");
+        let root = support::track(load_window(&DrawnValues::DEFAULT)).expect("the HUD window loads");
         assert!(root.invoke_text("present", &card_json(), 5000));
         support::settle();
         let size = |property: &str| {
@@ -136,7 +136,7 @@ crate::support::qt_tests! {
     }
 
     fn the_hud_window_centre_is_the_area_centre() {
-        let root = load_window(&DrawnValues::DEFAULT).expect("the HUD window loads");
+        let root = support::track(load_window(&DrawnValues::DEFAULT)).expect("the HUD window loads");
         assert!(root.invoke_text("present", &card_json(), 5000));
         let reported: u32 = root
             .text_of("hud", "pixelWidth")

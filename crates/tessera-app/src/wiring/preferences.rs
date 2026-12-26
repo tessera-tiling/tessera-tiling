@@ -2,8 +2,9 @@
 //! Preferences changes: the dispatch table and the session rollback.
 //!
 //! The session stays the source of truth: every change is applied through the
-//! same reducer the keyboard path uses, and a change that cannot be persisted
-//! is refused instead of being dropped silently.
+//! same reducer the keyboard path uses. A change that cannot be persisted is
+//! reported. The session keeps it and tries the save again; only an edit of a list
+//! of rules goes back.
 
 use super::*;
 
@@ -14,6 +15,7 @@ mod floating;
 mod layout;
 mod margins;
 pub(super) mod model;
+mod overrides;
 mod shortcuts;
 mod support;
 pub(super) use layout::set_workspace_output_layout;
@@ -23,7 +25,29 @@ pub(super) use layout::set_workspace_output_layout;
 /// Commands go through [`tessera_core::apply_command`]. Preferences that the
 /// configuration can represent are persisted; preferences it cannot represent
 /// yet are refused with a localized error instead of being dropped silently.
+///
+/// The one place that answers with a save that failed while the change stays in force.
 pub(super) fn apply_change(
+    session: &mut App,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    session.store.unsaved = None;
+    let answer = apply_or_roll_back(session, change);
+    match (answer, session.store.unsaved.take()) {
+        (Ok(_), Some(unsaved)) => Err(unsaved),
+        (Err(error), Some(unsaved)) => {
+            // The answer is another failure, so the notice tells this one.
+            if !error.is_config_save() {
+                session.report_write_failure(&unsaved);
+            }
+            Err(error)
+        }
+        (answer, None) => answer,
+    }
+}
+
+/// Applies the change, and puts the session back when it is refused.
+fn apply_or_roll_back(
     session: &mut App,
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
@@ -31,6 +55,11 @@ pub(super) fn apply_change(
     if area_of(&change) == Area::Shortcuts {
         return shortcuts::apply(session, change);
     }
+    let permissions = if let PreferencesChange::SetMcpPermissions { mode, tools } = &change {
+        Some((*mode, tools.clone()))
+    } else {
+        None
+    };
     let confirmed_config = session.store.config.clone();
     let confirmed_state = session.state.clone();
     let confirmed_effects = session.effects.clone();
@@ -39,9 +68,13 @@ pub(super) fn apply_change(
     match apply_change_inner(session, change) {
         Ok(announcement) => Ok(announcement),
         Err(error) => {
+            let kept = session.store.unsaved.is_some();
+            if kept && error.is_config_save() {
+                return Err(error);
+            }
             let saved = session.store.successful_saves() != saves_before;
             let effects_attempted = session.attempted_effects.get() != effects_before;
-            if saved {
+            if saved || kept {
                 return Err(AppError::with_cause(
                     message_ids::PREFERENCES_PARTIAL,
                     error,
@@ -55,6 +88,9 @@ pub(super) fn apply_change(
                 ));
             }
             session.store.config = confirmed_config;
+            if let Some((mode, tools)) = permissions {
+                behavior::retain_revocations(session, mode, &tools);
+            }
             session.state = confirmed_state;
             session.effects = confirmed_effects;
             Err(error)
@@ -82,6 +118,7 @@ fn area_of(change: &PreferencesChange) -> Area {
     use PreferencesChange as C;
     match change {
         C::SelectLayout(_)
+        | C::OnOutput { .. }
         | C::CycleLayout { .. }
         | C::SelectScope(_)
         | C::SetArrangement(_)
@@ -122,13 +159,15 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::RemoveWorkspaceAssignment { .. }
         | C::MoveWorkspaceAssignment { .. }
         | C::RestoreWorkspaceAssignment { .. } => Area::Rules,
-        C::SetShortcut { .. } | C::SetCommandShortcut { .. } | C::SetModifierGroup { .. } => {
-            Area::Shortcuts
-        }
+        C::SetBindings(_)
+        | C::SetShortcut { .. }
+        | C::SetCommandShortcut { .. }
+        | C::SetModifierGroup { .. } => Area::Shortcuts,
         C::OpenPreferences
         | C::FocusMain
         | C::SwapFocused
         | C::SetTilingEnabled(_)
+        | C::ShowShortcuts
         | C::Relaunch
         | C::Quit
         | C::UndoLastAgentAction
@@ -139,14 +178,15 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetWindowMaxCount(_)
         | C::SetNewWindowsToMain(_)
         | C::SetFollowSpaceThrownWindows(_)
+        | C::SetReturnMonitor(_)
         | C::SetWorkspaceAutoBackAndForth(_)
         | C::MoveWindowToArea { .. }
         | C::MoveWindowToMonitor { .. }
         | C::SetOverflowPolicy(_)
         | C::SetOverflowHudWarning(_)
+        | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
-        | C::SetMcpMode(_)
-        | C::SetMcpAllowedTools(_) => Area::Behavior,
+        | C::SetMcpPermissions { .. } => Area::Behavior,
         C::SetLanguage(_)
         | C::SetWindowDecorations(_)
         | C::SetSmartGaps(_)
@@ -161,12 +201,27 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetEnablesWindowCountHud(_)
         | C::SetDebugLayoutInfo(_)
         | C::SetHudDuration(_)
+        | C::SetNotifyNewVersion(_)
+        | C::CheckNewVersion
         | C::TestNotification
         | C::OpenNotificationSettings => Area::Appearance,
-        C::SetAutostart(_) | C::OpenAutostartSettings => Area::Autostart,
-        C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat | C::OpenConfigFolder => {
-            Area::Support
-        }
+        C::WelcomeShown
+        | C::SetWelcomeStartAtLogin(_)
+        | C::PressWelcome(_)
+        | C::SetAutostart(_)
+        | C::OpenAutostartSettings => Area::Autostart,
+        C::ActivateLicense(_)
+        | C::ConfirmInstallation(_)
+        | C::RemoveLicense
+        | C::DeactivateSeat
+        | C::OpenConfigFolder
+        | C::OpenConfigFile
+        | C::RetryConfiguration
+        | C::OpenLogFolder
+        | C::SaveNow
+        | C::ReevaluateWindows
+        | C::ReloadConfiguration
+        | C::RegisterShortcuts => Area::Support,
         C::Contributed { .. } => Area::Contributed,
     }
 }
@@ -208,14 +263,18 @@ const LOG_PREFERENCES_OPEN_FOLDER_FAILED: &str = "log-warning-preferences-open-f
 ///
 /// The directory is created first: a reader who has not written a custom
 /// layout yet still lands in the folder where the first one belongs.
-fn open_directory(directory: &std::path::Path, localizer: &Localizer) -> Result<(), AppError> {
+fn open_directory(session: &App, directory: &std::path::Path) -> Result<(), AppError> {
+    let localizer = &session.localizer;
     let detail = directory.display().to_string();
     let logged = crate::paths::path_for_log(directory);
     std::fs::create_dir_all(directory).map_err(|error| {
         tracing::warn!(error = %error, path = %logged, "{}", localizer.text(LOG_PREFERENCES_CREATE_DIR_FAILED));
         AppError::with_detail(message_ids::COMMAND, detail.clone())
     })?;
-    crate::platform::opener()
+    session
+        .host
+        .services
+        .opener
         .open(tessera_ui::OpenRequest {
             target: tessera_ui::OpenTarget::Folder(directory.to_path_buf()),
         })

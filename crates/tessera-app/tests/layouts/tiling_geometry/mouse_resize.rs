@@ -40,7 +40,7 @@ fn mouse_resize_becomes_a_ratio_and_keeps_the_layout() {
     )))
     .expect("column is selectable");
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Column,
         "startup already selected column; selecting it again must not toggle"
     );
@@ -90,7 +90,7 @@ fn mouse_resize_without_the_preference_is_ignored() {
     )))
     .expect("column is selectable");
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Column,
         "startup already selected column; selecting it again must not toggle"
     );
@@ -240,6 +240,37 @@ fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
     );
 }
 
+/// No window is in front and each monitor has a layout of its own: the primary monitor keeps its
+/// ratio.
+#[test]
+fn a_mouse_resize_without_a_window_in_front_sizes_the_monitor_of_the_window() {
+    let mut inventory = common::snapshot();
+    inventory.active_window = None;
+    inventory.windows[2].frame = rect(1000, 0, 500, 800);
+    inventory
+        .windows
+        .push(window(4, common::SCREEN_B, rect(1500, 0, 500, 800)));
+    let mut fx = common::fixture_with(
+        "layouts:\n  - tall\nindependent-layouts-per-output: true\nmouse-resizes-windows: true\n",
+        Some(inventory),
+    );
+    let [a, b] = ["A", "B"].map(|name| common::output_id(&fx.session, name));
+    let ratio = |fx: &Fixture, output| {
+        let effective = fx.session.state().effective(Some(output));
+        effective.options.main_pane_ratio
+    };
+    let before = ratio(&fx, a);
+
+    fx.push_event(BackendEvent::WindowResizedByMouse {
+        window: WindowId::new(3),
+        frame: rect(1000, 0, 700, 800),
+    });
+    fx.handle(Input::Tick).expect("events reconcile");
+
+    assert_eq!((ratio(&fx, a), ratio(&fx, b)), (before, 0.7));
+}
+
+/// No ratio gives the frame, so the window goes back and the log says so, once for the whole drag.
 #[test]
 fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
     use tessera_core::model::ArrangementMode;
@@ -262,16 +293,9 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
         .handle(Input::Tick)
         .result
         .expect("confirm active window cleared");
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.tick();
     fx.shared.take();
-
-    fx.shared
-        .events
-        .lock()
-        .unwrap()
-        .push(BackendEvent::WindowResizedByMouse {
-            window: WindowId::new(2),
-            frame: rect(700, 0, 1300, 800),
-        });
 
     let buffer = LogCapture::default();
     let writer = buffer.clone();
@@ -281,7 +305,17 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::with_default(subscriber, || {
-        let _ = fx.session.handle(Input::Tick);
+        for frame in [rect(690, 0, 1310, 800), rect(700, 0, 1300, 800)] {
+            fx.shared
+                .events
+                .lock()
+                .unwrap()
+                .push(BackendEvent::WindowResizedByMouse {
+                    window: WindowId::new(2),
+                    frame,
+                });
+            let _ = fx.session.handle(Input::Tick);
+        }
     });
 
     let printed = buffer.text();
@@ -295,6 +329,7 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
         printed.contains(&expected),
         "the failed mouse resize must reach the log: {printed:?}"
     );
+    assert_eq!(printed.matches(&expected).count(), 1, "{printed:?}");
 }
 
 /// The `bsp-splits` of workspace 0 as the saved file holds them: a user's unreadable entries
@@ -451,4 +486,26 @@ fn a_drag_into_a_fixed_width_window_clamps_and_raises_one_notice() {
         1,
         "one notice per gesture: {notices:?}"
     );
+}
+
+/// A drag the layout follows is not a loss, and neither is the release that repeats its last step.
+#[test]
+fn a_mouse_resize_the_layout_follows_reports_nothing() {
+    let mut fx = fixture();
+    let (_, printed) = tessera_app_test_support::harness::capture_logs("warn", || {
+        for _ in 0..2 {
+            fx.shared
+                .events
+                .lock()
+                .unwrap()
+                .push(BackendEvent::WindowResizedByMouse {
+                    window: WindowId::new(2),
+                    frame: rect(700, 0, 1300, 800),
+                });
+            fx.session.handle(Input::Tick).result.unwrap();
+        }
+    });
+    let failed =
+        tessera_i18n::Localizer::with_locale("en").text("log-warning-events-mouse-resize-failed");
+    assert!(!printed.contains(&failed), "{printed}");
 }

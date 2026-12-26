@@ -16,15 +16,15 @@ language-direction = ltr
 ui-tray-state-on = Organization active
 ui-tray-state-off = Organization disabled
 ui-tray-organize = Arrange windows
+ui-tray-give-permission = Give permission…
 ui-tray-layout = Layout: { $layout }
 ui-tray-layout-in = Layout in { $where }
 ui-tray-profile = Profile
 ui-tray-profile-automatic = Automatic
 ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organizing paused: Accessibility permission missing
-ui-feedback-open-permissions = Open Accessibility permission…
+ui-feedback-open-permissions = Give permission…
 ui-tray-preferences = Preferences…
-ui-tray-pro-required = Requires Pro
 ui-tray-quit = Quit Tessera
 ui-verbatim = { $value }
 ui-tray-help = Help
@@ -48,6 +48,7 @@ error-layout-invalid-main-pane-count = main pane count must be at least 1
 error-layout-invalid-main-pane-ratio = main pane ratio must be a finite value between 0 and 1
 error-layout-degenerate-geometry = area is too small for the requested layout
 error-layout-floors-exceed-area = the windows do not fit the area at their minimum size
+error-control-stored-no-room = the value is stored, but no window moved: the windows of the monitor do not fit
 
 
 ui-workspace-name = Workspace { $number }
@@ -59,7 +60,7 @@ ui-workspace-name = Workspace { $number }
 
 error-config-parse = the configuration file is not valid YAML
 error-config-unknown-layout = the configuration lists a layout this build does not provide
-error-config-unsupported-key = the configuration uses a key this build does not handle yet
+error-config-unsupported-key = Tessera does not know this setting
 error-config-missing-file = no configuration file was found at the expected location
 error-config-read-failed = the configuration file could not be read
 error-config-save-failed = the configuration file could not be saved
@@ -79,9 +80,11 @@ error-config-layout-shape = a stored workspace layout entry must be a layout nam
 error-config-layout-outputs-shape = the per-output layouts of a workspace must map output names to layouts, found { $got }
 error-config-layout-splits-shape = the split positions of a workspace must map output names to lists, found { $got }
 error-config-layout-splits-range = split positions must be whole numbers from { $low } to { $high }, found { $got }
+error-config-layout-flips-shape = the flipped splits of a workspace must map output names to lists of true and false, found { $got }
 error-config-legacy-glob-window-title = window title patterns require regular expressions. Update legacy glob patterns manually
 error-config-unknown-language = the configuration names a language this build does not ship. Using the system language
 error-config-unknown-preference-value = the configuration gives a setting an unknown value. Using its default
+error-config-unknown-layout-shortcut = The shortcut { $field } requires a built-in layout.
 error-config-invalid-shortcut = the shortcut configuration is invalid
 error-config-invalid-chord-empty = the shortcut for { $field } has an empty modifier, key, or modifier group
 error-config-invalid-chord-unknown-group = the shortcut for { $field } uses the undefined modifier group { $group }
@@ -111,19 +114,18 @@ error-config-invalid-layouts-refused = the setting { $field } does not accept la
 # --- Application startup and runtime diagnostics ---
 
 error-app-config-path = the configuration file path could not be determined
-error-app-config-path-collision = both legacy and Windows configuration files exist. Set XDG_CONFIG_HOME to choose one explicitly
 error-app-config-migration = The configuration could not be moved to its new folder
-error-app-config-path-appdata = APPDATA is unavailable and no existing legacy configuration file was found
 error-app-config-load = the configuration file could not be loaded
 error-app-config-save = the configuration file could not be saved
+error-app-config-save-open = Could not save. The change applies now, and Tessera tries again. Reloading the configuration before then drops the change.
 log-info-app-config-defaults = no configuration file was found. Using built-in defaults
 log-info-app-config-migrated = configuration moved from { $from } to { $to }
-log-warning-app-config-duplicate = configuration found in { $legacy } and in { $native }: keeping the one in { $native }
+log-warning-app-config-duplicate = configuration found in { $former } and in { $current }: keeping the one in { $current }
 log-warning-app-language-override = the requested language is not supported. Using English
-log-warning-app-config-path-check-failed = the configuration file location could not be checked
 error-app-backend = the window-management backend could not be initialized
 error-app-backend-runtime = the window-management backend could not complete the operation
 error-app-backend-unsupported = the window-management backend does not support this operation
+error-app-output-without-window = that monitor has no window to focus
 error-app-backend-unsupported-picker = window picker
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -138,14 +140,14 @@ error-app-unavailable-ewmh-atoms = the EWMH atoms could not be read
 error-app-unavailable-wm-check-absent = no EWMH window manager is running
 error-app-unavailable-wrong-wm = the window manager is { $found }, not { $expected }
 error-app-unavailable-wm-query-failed = the window manager name could not be read: { $detail }
-error-app-unavailable-gnome-extension = the GNOME Shell Wayland integration extension is absent or not connected. Install it with `tessera gnome-extension install`, log out and back in, then start Tessera again
+error-app-unavailable-gnome-extension = The GNOME integration is missing. Install it with `tessera gnome-extension install`, then log out and in again
 error-app-unavailable-gnome-extension-incompatible = the GNOME Shell Wayland integration extension is incompatible: { $detail }
 error-app-unavailable-gnome-extension-unverified = the GNOME Shell Wayland integration extension is not verified: { $detail }
 error-app-gnome-extension-drifted = the installed GNOME Shell extension differs from the copy shipped with Tessera: { $detail }
 error-app-gnome-extension-missing = the installed GNOME Shell extension was not found, so it cannot be compared with the shipped copy: { $detail }
 error-app-gnome-extension-unreadable = the installed GNOME Shell extension cannot be read: { $detail }
 error-app-unavailable-gnome-extension-refused-peer = the GNOME Shell Wayland integration extension refused this process as its controller: { $detail }
-error-app-unavailable-kwin-script = the KWin Wayland integration script is absent or not connected. Install it with `tessera kwin-script install`, log out and back in, then start Tessera again
+error-app-unavailable-kwin-script = The KDE Plasma integration is missing. Install it with `tessera kwin-script install`
 error-app-unavailable-kwin-script-incompatible = the KWin Wayland integration script is incompatible: { $detail }
 error-app-unavailable-kwin-peer-unverified = the caller of the KWin integration is not proven to be KWin: { $detail }
 error-app-unavailable-missing-operation = the session lacks the { $operation } operation that window organization needs
@@ -155,7 +157,8 @@ error-app-degraded-physical-outputs = Only physical display outputs are availabl
 error-app-degraded-shortcut-inventory = xfconf-query is absent: occupied Xfce shortcuts cannot be read
 error-app-degraded-accessibility-permission = macOS Accessibility permission not granted: windows cannot be moved or resized
 error-app-degraded-drag-drop-polled = window drag tracking is less efficient on this display
-error-app-degraded-kwin-script-drifted = the installed KWin script differs from the shipped one
+error-app-degraded-kwin-script-drifted = the installed KWin script is from another version of Tessera: tiling works, and updating the script adds the missing functions, such as windows that return to their monitor on another port
+error-app-degraded-gnome-extension-drifted = the installed GNOME Shell extension is from another version of Tessera: tiling works, and updating the extension and logging in again adds the missing functions, such as windows that return to their monitor on another port
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } is not implemented by this adapter
 error-app-unsupported-inspection-read-only = a read-only inspection session does not take snapshots
@@ -185,12 +188,16 @@ error-app-operation-window-not-found = the window no longer exists
 error-app-operation-workspace-not-found = the workspace does not exist
 error-app-lifecycle = the application lifecycle could not be completed
 error-app-decorations-restore = a window's title bar and border could not be restored
+error-app-windows-not-back = not all windows are back in their place yet. A window of a slow application can still arrive
 error-app-logging-init = the log output could not be started
 error-app-command = the requested organization command could not be completed
 error-command-unavailable = this build of Tessera does not include this command
 error-app-application-id = the application has an unexpected application ID
 error-app-already-running = Tessera is already running in this session
 error-app-service-not-running = Tessera is not running in this session, so there is nothing to reload
+error-app-not-running = Tessera is not running in this session. Start it and try again
+error-app-starting = Tessera is still starting and could not run the command yet. Try again in a few seconds
+error-app-awaiting-desktop = Tessera is not connected to the desktop yet, so it cannot arrange windows. It connects by itself; after a crash this can take half a minute. If it does not, run `tessera --debug-info` to see why
 ui-app-reopen-forwarded = Tessera is already running. Opening Preferences in the running instance
 error-app-usage = the command-line arguments are invalid
 error-app-platform-unsupported = this platform does not support the requested feature
@@ -202,6 +209,7 @@ error-app-command-unknown-output = the requested organization command names an u
 error-app-command-no-window = there is no active window to act on
 error-app-command-no-tiled-window = there is no organized window on the active output
 error-app-command-no-output = no connected output matches the request
+error-app-command-monitor-without-workspaces = this monitor shows the same windows on every workspace, so the window stays here
 error-app-command-unsupported = this command is not supported on this platform
 error-app-command-invalid-value = the command was given a value Tessera cannot use
 error-app-command-geometry-refused = the layout cannot fit the windows in the available area
@@ -261,8 +269,6 @@ cli-mcp-disabled = the MCP server is off. Set mcp-enabled: true in the configura
 cli-mcp-daemon-not-running = the Tessera daemon is not running or its MCP listener did not start, so there is nothing to connect to
 cli-mcp-daemon-closed = the Tessera daemon closed the connection without answering. It may already serve its maximum number of MCP agents
 cli-mcp-daemon-untrusted = the Tessera MCP socket is not trusted: its folder or the socket is not private to your user (owner or permissions), or another user's process answered. Nothing was relayed
-cli-mcp-unsupported-profile = the MCP server needs a window-manager backend that serves this session
-cli-mcp-unsupported-platform = the MCP bridge is not available on this operating system yet
 error-service-exit-status = the service command exited with an error status
 error-service-terminated = the service command was terminated before it finished
 cli-service-status = Tessera LaunchAgent: { $plist ->
@@ -304,7 +310,7 @@ ui-label-output = Output
 ui-label-independent-per-output = One layout per monitor
 ui-label-padding = Distance from screen edges
 ui-label-padding-slider = Distance from the screen edges (slider)
-ui-tooltip-padding = The same value on all four sides.
+ui-tooltip-padding = Same value on all four sides.
 ui-disabled-padding-uneven = The four sides have different values. Change them one by one with “{ ui-label-padding-sides }”.
 ui-label-padding-sides = Adjust each side
 ui-tooltip-padding-sides = To leave room for a bar or panel on one side only.
@@ -322,6 +328,8 @@ ui-section-main-pane = Main pane
 ui-label-small-window-threshold = Width and height smaller than
 ui-tooltip-small-window-threshold = Both width and height must be below the value.
 ui-disabled-small-window-threshold = Enable “{ ui-label-float-small-windows }” to set this limit.
+ui-limit-minimum = The minimum is { $value }.
+ui-limit-maximum = The maximum is { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = windows
@@ -340,10 +348,11 @@ ui-action-arrangement-independent = Independent layout per output
 error-ui-margin-invalid = Margins accept whole numbers from 0 to 4294967295.
 error-ui-padding-invalid = The screen edges distance accepts whole numbers from 0 to 4294967295.
 error-ui-main-pane-count-invalid = The main pane accepts 1 to 32 windows.
-error-ui-main-pane-ratio-invalid = The main pane size accepts whole numbers from 1 to 99.
+error-ui-main-pane-ratio-invalid = The main pane size accepts whole numbers from { $min } to { $max }.
 error-ui-small-window-threshold-invalid = The small window threshold accepts whole numbers from { $min } to { $max }.
 error-ui-shortcut-accelerator-invalid = Shortcuts need a modifier and a key, like <Alt>space.
 error-ui-window-rule-invalid = Window rules are comma-separated non-empty patterns.
+error-ui-accent-color-invalid = Colors are a # and six hexadecimal digits, like #336699.
 
 ui-layout-tall = Main on left
 ui-layout-tall-right = Main on right
@@ -392,7 +401,6 @@ ui-header-desc-application = How Tessera presents itself: language, startup, ico
 ui-tab-session = Areas and windows
 ui-header-desc-session = What Tessera is organizing right now. Switch a workspace layout or move windows right here.
 ui-header-desc-session-monitors = What Tessera is organizing on each monitor. Switch a layout or move windows right here.
-ui-search-synonym-session = session monitors main pane
 ui-tab-layouts = Layouts
 ui-tab-shortcuts = Shortcuts
 ui-tab-mouse = Mouse
@@ -414,10 +422,13 @@ ui-label-window-max-count = Maximum windows
 ui-tooltip-window-max-count = Maximum number of arranged windows at once.
 ui-label-new-windows-to-main = Open new windows in main pane
 ui-tooltip-new-windows-to-main = New windows enter the main region of the layout.
+ui-section-return-monitors = Monitors
+ui-label-return-monitor = Bring windows back when a monitor returns
+ui-return-monitor-workspace = Each open window goes back to the monitor, workspace and place it had.
+ui-return-monitor-place = Each open window goes back to the monitor and place it had.
 ui-label-follow-space-thrown-windows = Follow to destination workspace
 ui-tooltip-follow-space-thrown-windows = When off, you stay where you are and the window moves on its own.
-ui-tooltip-follow-space-thrown-windows-on = On: you go along with the window to the destination area.
-ui-tooltip-independent-per-output = Off, every monitor uses the same layout.
+ui-tooltip-independent-per-output = When off, all monitors share the same layout.
 ui-tooltip-independent-per-output-on = On, each monitor has its own layout.
 ui-label-disable-padding-on-builtin-display = Remove padding on built-in display
 ui-tooltip-disable-padding-on-builtin-display = Keeps the spacing on external monitors.
@@ -435,10 +446,9 @@ ui-label-ignore-menu-bar-plasma = Use area reserved by KDE panels
 ui-label-ignore-menu-bar-xfce = Use area reserved by XFCE panels
 ui-label-ignore-menu-bar-windows = Use area reserved by Windows panels
 ui-tooltip-ignore-menu-bar = Windows may appear under system panels and bars.
-ui-tooltip-ignore-taskbar = Windows may sit under the taskbar.
 ui-tooltip-ignore-menu-bar-macos = Can place windows under the menu bar and the Dock.
 ui-label-enables-layout-hud = When switching layouts
-ui-tooltip-enables-layout-hud = Shows the name and drawing of the chosen layout.
+ui-tooltip-enables-layout-hud = Shows the name and diagram of the chosen layout.
 ui-label-enables-layout-hud-on-space-change = When switching workspaces
 ui-tooltip-enables-layout-hud-on-space-change = Shows the name of the active workspace.
 ui-label-enables-window-count-hud = Include window count
@@ -467,9 +477,9 @@ ui-label-accent-color = Accent color
 ui-description-accent-color-locked = Turn off “Follow the system color” to pick a color.
 ui-description-accent-color = The color accents and previews use.
 ui-label-window-decorations = Titlebars and borders
-ui-window-decorations-keep = Keep on every window
-ui-window-decorations-hide-tiled = Hide on organized windows
-ui-window-decorations-hide-tiled-help = The organized window gets the whole area. Floating windows keep theirs.
+ui-window-decorations-keep = Keep on all windows
+ui-window-decorations-hide-tiled = Hide on arranged windows
+ui-window-decorations-hide-tiled-help = Arranged windows get the full space. Floating windows keep theirs.
 ui-unavailable-workspace-move = This system offers no way to move a window to another workspace, so this is not available.
 ui-workspace-assignments-unsupported = The window system gives Tessera no way to send a window to a workspace, so workspace assignments are not offered.
 ui-decorations-refused-client-side = { $count ->
@@ -514,7 +524,7 @@ error-ui-window-resize-interval = Enter a percentage between 1 and 100.
 # Floating preferences pane
 ui-label-floating-is-blacklist = Unmatched windows
 ui-label-float-small-windows = Float small windows
-ui-tooltip-float-small-windows = Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in { ui-tab-layouts } → { ui-label-window-minimum-width }.
+ui-tooltip-float-small-windows = Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in { ui-tab-layouts } → Minimum width and height.
 
 # Mouse preferences pane
 ui-label-mouse-follows-focus = Move pointer to focused window
@@ -556,7 +566,7 @@ ui-feedback-retry-failed = Still not saved.
 ui-feedback-not-saved = Could not save
 ui-feedback-not-saved-detail-hint = Your change is still on screen but has not been saved yet. The reason is in About & Diagnostics.
 ui-feedback-not-saved-toast = Could not save. The change applies now but has not been written yet.
-ui-feedback-rule-not-saved-toast = Could not save. The rule keeps its previous state.
+ui-feedback-rule-not-saved-toast = Could not save. The rules stay as they were.
 ui-preference-draft-not-saved = Not saved or confirmed. This control's displayed value is an uncommitted draft.
 ui-preference-pending = { $control }: { ui-preference-draft-not-saved } { $reason }
 ui-shortcuts-hint = Use GTK key combinations such as <Control><Alt>Return. Clear a field to disable the command.
@@ -612,6 +622,7 @@ ui-shortcuts-bases-note = the modifiers shortcuts share
 ui-shortcut-change-for = Change the shortcut for { $action }
 ui-shortcut-disable-for = Disable the shortcut for { $action }
 ui-shortcut-restore-default-for = Restore the default shortcut for { $action }
+ui-shortcut-default-again = Back to the default shortcut, because another action uses the keys: { $names }
 ui-shortcut-announce-set = Shortcut for { $action }: { $combination }
 ui-shortcut-announce-disabled = Shortcut for { $action } disabled
 ui-shortcut-collision-occupied = Already used by { $owner }.
@@ -694,9 +705,9 @@ ui-footer-autosave-notice = Valid changes are saved automatically
 
 
 # Context headers (descriptions)
-ui-header-desc-layouts = Your layout cycle and where each one is used.
-ui-header-desc-shortcuts = Every Tessera command can have a shortcut. Search by action or key, and record right in the row.
-ui-header-desc-mouse = Each option says what happens. Every gesture has a keyboard equivalent.
+ui-header-desc-layouts = Your layout cycle and where each layout is used.
+ui-header-desc-shortcuts = Every Tessera command can have a shortcut. Search by action or key; recording happens inline.
+ui-header-desc-mouse = Each option explains what happens. Gestures have keyboard equivalents.
 
 # Where an adjustment ends up
 ui-destination-saved = Saved
@@ -715,6 +726,9 @@ ui-permission-state-granted = Granted
 ui-permission-state-denied = Not granted
 ui-permission-state-revoked = Revoked
 ui-permission-state-unknown = Unknown
+ui-permission-granted = Permission granted
+ui-permission-granted-tiling-on = Tessera is arranging your windows.
+ui-permission-granted-tiling-off = Window organization is off. To turn it on, use the switch in the title bar.
 ui-permission-revoked-hint = Access was withdrawn in System Settings. Window management is paused until it is granted again.
 ui-permission-denied-hint = If you already allowed Tessera and access still shows as not granted, remove Tessera under Privacy & Security > Accessibility and add it again.
 ui-permission-denied-hint-override = If you already allowed Tessera and access still shows as not granted, remove Tessera under Privacy & Security > System & App Protection Override and add it again.
@@ -727,7 +741,6 @@ ui-permission-benefit-local = Window information stays on your Mac
 # Section groups and states
 ui-section-mouse-focus = Focus & pointer
 ui-section-mouse-movement = Dragging
-ui-section-layouts-session-hint = The main pane count and size apply to this session only. They are not written to the configuration file.
 ui-section-destination-group = { $title } ({ $destination })
 ui-section-general-monitors = Monitors
 ui-section-application-notifications = Notices
@@ -764,8 +777,7 @@ ui-layout-in-cycle = Already in the layout cycle
 ui-layout-mark-default = Default
 ui-layout-preview-description = A schematic of the layout. It is not the applied window geometry.
 ui-section-layouts-preview = Preview
-ui-layouts-preview-of = Preview of { $name }
-ui-layouts-in-use-in = In use in { $areas }
+ui-layouts-in-use-in = Active in { $areas }
 ui-layout-tall-description = The main window stays on the left; remaining windows stack on the right.
 ui-layout-tall-right-description = Main window on the right, the others stacked on the left.
 ui-layout-wide-description = Main window on top, the others in a row below.
@@ -774,11 +786,11 @@ ui-layout-two-pane-right-description = Main window on the right, all the others 
 ui-layout-three-column-left-description = Main window in the left column, the others split between two columns.
 ui-layout-middle-wide-description = The main window in the middle and the others in columns on both sides.
 ui-layout-three-column-right-description = Main window in the right column, the others split between two columns.
-ui-layout-four-column-left-description = Four columns, with the main window on the left.
-ui-layout-four-column-right-description = Four columns, with the main window on the right.
+ui-layout-four-column-left-description = Four columns, with the main window in the second one.
+ui-layout-four-column-right-description = Four columns, with the main window in the third one.
 ui-layout-maximized-description = One window at a time covers the whole screen.
-ui-layout-column-description = Windows side by side, in equal columns.
-ui-layout-row-description = Windows stacked, in equal rows.
+ui-layout-column-description = Windows side by side; the main pane sets the width of the first ones.
+ui-layout-row-description = Windows stacked; the main pane sets the height of the first ones.
 ui-layout-floating-description = Tessera does not position windows in this layout.
 ui-layout-widescreen-tall-description = Main windows as full-height columns on the left, the others stacked on the right.
 ui-layout-widescreen-tall-right-description = Main windows as full-height columns on the right, the others stacked on the left.
@@ -809,7 +821,7 @@ ui-reset-layouts-done = Layouts restored. Rules and other preferences were kept.
 ui-debug-session-windows = Windows in this session: { $count }
 ui-debug-session-row-layout = Layout
 ui-debug-session-row-windows = Arranged windows
-ui-button-debug-open-shortcuts = See in Shortcuts
+ui-button-debug-open-shortcuts = View in Shortcuts
 ui-debug-conflicts-count = { $count ->
     [one] { $count } shortcut conflict
    *[other] { $count } shortcut conflicts
@@ -874,6 +886,7 @@ ui-debug-config-preferences-undecodable = Stored preferences could not be read, 
 ui-debug-config-bindings-undecodable = Stored shortcuts could not be read, so none are shown. The stored values are kept.
 ui-debug-workspace-index-out-of-range = A saved layout names workspace index { $index }, which this desktop does not have. It is ignored.
 ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have. It stays where it opened.
+ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace. It stays where it opened.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spacing
@@ -924,7 +937,17 @@ ui-overflow-policy-help = What to do with extra windows.
 ui-overflow-hud-warning-help = Shows a notice when this behavior is applied.
 hud-overflow-applied = Window limit reached: { $policy } applied to { $window }
 hud-size-limit-floated = Window { $window } cannot fit its size limits and now floats
+hud-windows-do-not-fit = The windows of monitor { $output } do not fit
+hud-minimum-size-does-not-fit = The minimum window size in the preferences does not fit monitor { $output }
 hud-resize-clamped = Window { $window } reached its size limit
+hud-reorganized = { $count ->
+    [one] { $count } window in place
+   *[other] { $count } windows in place
+}
+hud-reorganized-nothing = The windows are already in place
+hud-reorganized-returned = Back in the layout: { $windows }
+hud-reorganized-waiting = No room in the layout: { $windows }
+hud-reorganized-blocked = Monitor { $output } not arranged: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1043,7 +1066,6 @@ log-warning-decorations-restore-failed = could not restore the decorations of a 
 log-warning-decorations-restore-no-frame = no frame appeared on a window in time. The saved hints stay for a later restore
 log-warning-preferences-create-dir-failed = could not create the layouts folder
 log-warning-preferences-open-folder-failed = could not open the folder in the file manager
-log-warning-config-store-persist-layouts-failed = could not persist the remembered layouts
 log-warning-diagnostics-observation-failed = observation failed
 log-warning-effects-transient-tiling-failed = transient organization effect failed
 log-warning-events-shortcut-names-no-command = shortcut names no command
@@ -1065,7 +1087,7 @@ log-debug-overflow-learned-window-minimum-size = learned the minimum size of win
 log-warning-overflow-ignored-move = ignored overflow move
 log-warning-pick-cancel-failed = the pick by click could not be cancelled
 log-warning-kwin-origin-uid-unreadable = the KWin origin gate cannot read this process's uid, so the KWin integration stays unavailable
-log-warning-shortcuts-action-unsupported = configured shortcut action is unsupported by this backend
+log-warning-shortcuts-action-unsupported = unknown shortcut action
 log-warning-startup-no-wake-channel = no wake channel. Tray and signals wait for the next tick
 log-warning-hud-placement-unsupported = the on-screen notice cannot be positioned in this session. It appears where the compositor puts it
 log-warning-hud-above-unsupported = this session cannot keep the on-screen notice above other windows. It stacks like any other window
@@ -1142,7 +1164,7 @@ ui-header-desc-about = Version, what this system supports, and what to do if som
 ui-search-synonym-about = about version license info
 ui-search-synonym-environment = environment desktop wayland x11 compositor
 ui-tab-spacing = Spacing
-ui-header-desc-spacing = Spacing between windows, screen edges and title bars.
+ui-header-desc-spacing = Spacing between windows, screen edges and titlebars.
 ui-header-desc-spacing-no-title-bars = Spacing between windows and screen edges.
 ui-search-synonym-appearance = appearance look style theme interface toolkit
 ui-label-ui-style = Preferences style
@@ -1189,14 +1211,12 @@ ui-report-capability-tray = Tray icon
 ui-report-capability-agents = Bridge for AI agents
 ui-report-privacy = No window titles or paths.
 error-mcp-listen-failed = the MCP listener could not start
-ui-preferences-mcp-enabled = Allow AI agents to connect
+ui-preferences-mcp-enabled = Allow agents to connect
 ui-preferences-mcp-off-hint = Tessera does not open any connection for agents.
 ui-preferences-mcp-mode = What agents can do
 ui-preferences-mcp-mode-read-only = Read only
 ui-preferences-mcp-mode-control = Control
 ui-preferences-mcp-tools-title = Allowed tools
-ui-preferences-mcp-tools-all = Every tool the mode allows
-ui-preferences-mcp-tools-chosen = Only the ones I choose
 ui-preferences-mcp-tools-read = Read
 ui-preferences-mcp-tools-control = Control
 ui-preferences-mcp-tools-count = { $chosen ->
@@ -1211,16 +1231,15 @@ ui-preferences-mcp-status-read-only = Read-only mode: the agent only sees the wi
 ui-preferences-mcp-status-control = Control mode: the agent can move, focus and float windows.
 ui-preferences-mcp-status-running = The MCP server is running
 ui-preferences-mcp-status-failed = The MCP server could not start
-ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux and macOS
+ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux, macOS and Windows
 ui-preferences-mcp-status-not-in-build = The MCP server is not part of this build; it comes with Tessera Pro
-ui-preferences-mcp-status-locked = The MCP server requires Tessera Pro
 error-config-invalid-output-layout = the output layouts are malformed and were not applied
 error-app-layout-malformed = the layout was not saved because the configuration holds a malformed value
 error-config-rule-selector-unsupported = the rule selector { $field } is never filled by the { $backend } backend, so the rule never matches a window
 
 # Rules page
 ui-tab-rules = Rules
-ui-header-desc-rules = What to do with windows that open. Nothing moves now unless you ask.
+ui-header-desc-rules = What to do with windows as they open. Nothing moves right now unless you ask.
 ui-search-synonym-rules = rule rules assignment
 ui-label-rules-list = Window rules
 ui-rules-mode-tile-unlisted = Organize
@@ -1248,6 +1267,7 @@ ui-rules-badge-float = Float
 ui-rules-dialog-new = New rule
 ui-rules-dialog-pick = Choose an open window…
 ui-rules-edit = Edit rule
+ui-rules-verdict-edit = Edit
 ui-rules-edit-title = Title text
 ui-rules-edit-for = Edit rule for { $app }
 ui-rules-remove-for = Remove rule for { $app }
@@ -1282,12 +1302,12 @@ ui-rule-editor-cancel = Cancel
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = Install the Tessera extension for GNOME Shell into { $path }? It lets Tessera list, focus, move and resize your windows on GNOME Wayland, and Tessera asks GNOME to enable it. Nothing else is changed. Continue? [y/N]
+cli-gnome-ext-consent-install = Install the Tessera extension for GNOME Shell into { $path }? It lets Tessera list, focus, move and resize your windows on GNOME Wayland. Tessera turns it on in the list of GNOME extensions (enabled-extensions). With tiling on, your windows are arranged as soon as it runs. Nothing else is changed. Continue? [y/N]
 cli-gnome-ext-consent-remove = Disable the Tessera extension and delete { $path }? Tessera will stop managing windows on GNOME Wayland. Continue? [y/N]
 cli-gnome-ext-declined = Nothing was changed.
 cli-gnome-ext-installed = Installed the Tessera extension in { $path }.
-cli-gnome-ext-enabled = GNOME enabled the extension. Start Tessera again to connect.
-cli-gnome-ext-enable-pending = GNOME has not loaded the extension yet ({ $detail }). Log out and back in, then run: gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = Installed and on.
+cli-gnome-ext-enable-pending = GNOME did not turn it on ({ $detail }). Turn it on in the extension settings of GNOME, or run: gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = Removed the Tessera extension from { $path }. Log out and back in to unload it from the running GNOME Shell.
 cli-gnome-ext-not-installed = The Tessera extension is not installed ({ $path }).
 cli-gnome-ext-status-current = The Tessera extension is installed and matches this Tessera build ({ $path }).
@@ -1298,7 +1318,7 @@ error-app-gnome-extension-needs-consent = changing the GNOME Shell extension nee
 error-app-gnome-extension-failed = the GNOME Shell extension could not be changed
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = Install the Tessera KWin script into { $path }? It lets Tessera list, focus, move and resize your windows on KDE Plasma Wayland, and Plasma loads it on your next login. Nothing else is changed. Continue? [y/N]
+cli-kwin-script-consent-install = Install the Tessera script for KWin into { $path }? It lets Tessera list, focus, move and resize your windows on KDE Plasma Wayland. Tessera turns it on in the settings of KWin (kwinrc). With tiling on, your windows are arranged right after that. Nothing else is changed. Continue? [y/N]
 cli-kwin-script-consent-remove = Remove the Tessera KWin script at { $path }? Tessera will stop managing windows on KDE Plasma Wayland. Continue? [y/N]
 cli-kwin-script-declined = Nothing was changed.
 cli-kwin-script-installed = Installed the Tessera KWin script in { $path }.
@@ -1315,7 +1335,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] no suggestion, one is offered only when the monitor connects or changes shape
     }
 cli-layout-suggest-applied = Applied { $layout } to { $output }
-cli-kwin-script-restart-note = Log out and back in (or restart Plasma) so KWin loads the script, then start Tessera again.
+cli-kwin-script-enabled = Installed and on.
 cli-kwin-script-removed = Removed the Tessera KWin script from { $path }.
 cli-kwin-script-not-installed = The Tessera KWin script is not installed ({ $path }).
 cli-kwin-script-status-current = The Tessera KWin script is installed and matches this Tessera build ({ $path }).
@@ -1329,37 +1349,43 @@ ui-section-integration = Window manager integration
 ui-integration-gnome-title = GNOME Shell extension
 ui-integration-gnome-description = Lets Tessera list, focus, move and resize windows on GNOME Wayland. It is installed only when you ask.
 ui-integration-state-absent = Not installed.
-ui-integration-state-installed = Installed. Log out and back in so GNOME Shell loads the extension.
-ui-integration-state-outdated = Installed, but it differs from this version of Tessera. Update it to match.
-ui-integration-state-unreadable = The installed extension could not be read ({ $detail }).
+ui-integration-state-installed = Integration off.
+ui-integration-state-outdated = Installed, but from another version of Tessera. Update it to get every function, such as windows that return to their monitor on another port.
+ui-integration-state-unreadable = The installed integration could not be read ({ $detail }).
 ui-integration-state-connected = Installed and connected.
-ui-integration-action-install = Install extension…
-ui-integration-action-update = Update extension…
-ui-integration-action-remove = Remove extension…
-ui-integration-consent-install = Install the Tessera extension for GNOME Shell into { $path }? It lets Tessera list, focus, move and resize your windows on GNOME Wayland, and Tessera asks GNOME to enable it. Nothing else is changed.
-ui-integration-consent-remove = Disable the Tessera extension and delete { $path }? Tessera will stop managing windows on GNOME Wayland.
+ui-integration-action-install = Install…
+ui-integration-action-update = Update…
+ui-integration-action-remove = Remove…
+ui-integration-consent-install = Install the Tessera extension for GNOME Shell into { $path }? It lets Tessera list, focus, move and resize your windows on GNOME Wayland. Tessera turns it on in the list of GNOME extensions (enabled-extensions). With tiling on, your windows are arranged as soon as it runs. Nothing else is changed.
+ui-integration-consent-remove = Turn off the Tessera extension and delete { $path }? Tessera will stop arranging windows on GNOME Wayland.
 ui-integration-confirm-install = Install
 ui-integration-confirm-remove = Remove
 ui-integration-cancel = Cancel
 ui-integration-working = Applying the change…
-ui-control-unavailable-unreachable = Tessera cannot reach the window manager yet. Install the extension on the Diagnostics page, then log out and back in.
+ui-control-unavailable-mouse-resize = This system does not support resizing splits by dragging an edge.
+ui-control-unavailable-unreachable = Tessera cannot reach the window manager in this session.
 ui-mouse-native-tiling-title = macOS native window arrangement
 ui-mouse-native-tiling-warning = Disable macOS's own window tiling (System Settings → Desktop & Dock → Windows: edge tiling, Option-drag tiling, and Stage Manager). Otherwise the system resizes a window you drop, and Tessera moves it back to its slot.
-ui-integration-result-installed = Extension installed. Log out and back in so GNOME Shell loads it.
-ui-integration-result-installed-unenabled = Extension installed, but GNOME could not enable it yet ({ $detail }). Log out and back in, then enable it in GNOME's extension settings.
-ui-integration-result-removed = Extension removed. Log out and back in to unload it from the running GNOME Shell.
-ui-integration-result-removed-warning = Extension removed, but a cleanup step did not complete ({ $detail }). Check GNOME's extension settings, then log out and back in.
-ui-integration-error-data-directory = The extension could not be changed: your data directory was not found ({ $detail }).
-ui-integration-error-files = The extension files could not be changed ({ $detail }).
-ui-integration-error-interrupted = The change was interrupted before it finished. Check the extension state shown here.
+ui-integration-result-installed = Installed. Log out and in again to turn it on.
+ui-integration-result-installed-unenabled = Installed, but GNOME did not turn it on ({ $detail }). Turn it on in the extension settings of GNOME.
+ui-integration-script-result-unenabled = Installed, but KWin did not turn it on ({ $detail }). Turn it on in System Settings, on the page KWin Scripts.
+ui-integration-result-removed = Removed. Log out and in again to unload it from the running GNOME Shell.
+ui-integration-script-result-removed = Removed. KWin no longer runs the script.
+ui-integration-result-removed-warning = Removed, but a cleanup step did not finish ({ $detail }). Check the extension settings of GNOME.
+ui-integration-script-result-removed-warning = Removed, but a cleanup step did not finish ({ $detail }). Check the page KWin Scripts in System Settings.
+ui-integration-error-data-directory = The integration could not be changed: your data directory was not found ({ $detail }).
+ui-integration-error-files = The files of the integration could not be changed ({ $detail }).
+ui-integration-error-interrupted = The change was interrupted before it finished. Check the state shown here.
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Organization active
 ui-header-tiling-off = Organization disabled
+ui-header-tiling-paused = Organization paused
 ui-header-window-lists-unreadable = Windows unreadable
 ui-header-window-lists-unreadable-hint = Tessera has Accessibility access, but it could not read the windows of any other app. Nothing is organized. Remove Tessera under System Settings > Privacy & Security > Accessibility, reopen Tessera, and grant access again.
 ui-header-window-lists-unreadable-hint-override = Tessera has Accessibility access, but it could not read the windows of any other app. Nothing is organized. Remove Tessera under System Settings > Privacy & Security > System & App Protection Override, reopen Tessera, and grant access again.
 ui-header-tiling-switch = Organize windows
+ui-header-tiling-switch-permission = Arrange windows: missing Accessibility permission
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Workspace
@@ -1410,6 +1436,7 @@ ui-areas-move-failed = { $failed ->
         [one] The window could not be moved to { $area } and stays selected.
        *[other] { $failed } windows could not be moved to { $area } and stay selected.
     }
+ui-areas-move-reason = { $result } Reason: { $reason }
 ui-areas-undo = Undo
 ui-areas-move-undone = Move undone.
 ui-areas-count = { $count ->
@@ -1465,7 +1492,6 @@ ui-button-open-notification-settings = Open System Settings
 ui-label-open-autostart-settings = Login Items
 ui-button-open-autostart-settings = Allow in Login Items…
 ui-notification-access-title = Notification access
-ui-notification-access-granted = Allowed
 ui-notification-access-not-determined = Not asked yet
 ui-notification-access-denied = Denied in System Settings
 ui-notification-access-alerts-off = Allowed, but alerts are off
@@ -1474,6 +1500,21 @@ hud-shortcut-needs-accessibility = Tessera needs Accessibility: { $path }
 hud-permission-granted = Tiling resumed: Accessibility permission granted
 hud-focus-follows-mouse-on = Window focus follows the pointer: on
 hud-focus-follows-mouse-off = Window focus follows the pointer: off
+hud-tiling-off = Tiling paused
+hud-tiling-on = Tiling resumed
+hud-new-windows-to-main-on = New windows open in the main pane: on
+hud-new-windows-to-main-off = New windows open in the main pane: off
+hud-presentation-mode-on = Presentation mode: on
+hud-presentation-mode-off = Presentation mode: off
+hud-rule-saved = Rule saved for { $app }
+hud-rule-not-saved = No rule saved: this window has no application name
+hud-monitor-outside-scope = Nothing changed: the monitor is outside the organization scope
+hud-scratchpad-empty = No window in the scratchpad
+hud-window-maximum = { $count ->
+    [0] Maximum windows: no limit
+   *[other] Maximum windows: { $count }
+}
+hud-scratchpad-assigned = Scratchpad window: { $app }
 error-ui-freedesktop-tray-stopped = the StatusNotifierItem service stopped
 ui-macos-translocated-title = Move Tessera to the Applications folder
 ui-macos-translocated-message = Tessera is running from a disk image or a quarantined location, where it is read-only and temporary. Quit Tessera, drag Tessera.app to the Applications folder, and open it from there. Then allow it under Privacy & Security > Accessibility.
@@ -1482,18 +1523,18 @@ ui-layouts-folder-label = Layouts folder
 ui-layouts-folder-hint = Layout scripts live in this folder and appear under “Add layout”.
 ui-label-about-license-named = License { $license }
 ui-about-hidden-title = What this system does not support
-ui-about-hidden-hint = What this system does not allow is omitted from the other pages. The reason is here and in { $command }.
+ui-about-hidden-hint = Unsupported features are omitted from other screens. The reason stays here and in { $command }.
 ui-about-hidden-none = Everything Tessera offers works on this system.
 ui-about-hidden-reason-generic = This system has no way to do it.
 ui-about-hidden-area-rules = { $count ->
     [one] { $count } inactive workspace rule
    *[other] { $count } inactive workspace rules
-}. They stay saved in the config file, but this system cannot open windows in a chosen workspace.
+}. They remain saved in the configuration file, but this system does not let apps open windows in a chosen workspace.
 ui-about-area-rules-title = { $count ->
     [one] { $count } inactive workspace rule
    *[other] { $count } inactive workspace rules
 }
-ui-about-area-rules-body = They stay saved in the config file, but this system cannot open windows in a chosen workspace.
+ui-about-area-rules-body = They remain saved in the configuration file, but this system does not let apps open windows in a chosen workspace.
 ui-about-warning-save-failed-title = Saving failed
 ui-about-warning-line = { $title } — { $note }
 ui-about-cap-areas = Workspaces (list and move)
@@ -1513,14 +1554,13 @@ ui-debug-no-warnings = No warnings
 ui-debug-recovery-hint = Restore layouts returns the cycle and the area layouts to what the configuration file defines. Rules and other preferences stay as they are.
 ui-button-reset-layouts = Restore layouts…
 ui-unavailable-workspaces = This system does not let an application list its workspaces.
-ui-unavailable-workspaces-windows = Windows does not let an application list virtual desktops or move windows of other applications to them.
+ui-unavailable-workspaces-windows = Windows does not let an app list virtual desktops or move other apps’ windows to them.
 ui-unavailable-workspaces-macos = macOS has no public API to list or control Spaces.
 ui-unavailable-follow-space-thrown-windows-macos = This macOS settings window does not offer automatic following to the destination area.
 ui-unavailable-usable-area = The system keeps windows below the menu bar.
 ui-unavailable-builtin-display = This computer has no built-in display.
 ui-unavailable-workspace-switches = This session does not report workspace changes.
 ui-unavailable-window-pick = This window manager cannot pick a window with a click.
-ui-unavailable-mcp-windows = The AI agent bridge (`tessera mcp`) does not exist on Windows.
 ui-unavailable-autostart-flatpak = Start at login cannot be set from inside the Flatpak sandbox.
 
 ui-rules-test-label = Test with an open window
@@ -1545,12 +1585,15 @@ ui-rules-row-name = Application { $app }; match: { $condition }; action: { $effe
 ui-rules-regex-tag = regular expression
 ui-rules-row-condition = · { $condition }
 ui-rules-area-title = Open in workspace
-ui-rules-area-hint = The first rule that matches decides the workspace.
+ui-rules-area-hint = The first matching rule chooses the workspace.
 ui-rules-order-moved = { $rule } is now workspace rule { $position }.
 ui-rules-move-earlier = Move the rule { $rule } earlier
 ui-rules-move-later = Move the rule { $rule } later
-ui-rules-order-keys = To change the order, drag, use the buttons or, with the focus on the rule, press { $modifier } and the up or down arrow.
-ui-rules-order-hint = To change the order, drag, use the buttons or, with the focus on the rule, press { $alt }+{ $up } or { $down }
+ui-rules-already-first = Already the first rule.
+ui-rules-already-last = Already the last rule.
+ui-rules-only-rule = This is the only rule.
+ui-rules-order-keys = To reorder, drag, use the buttons, or press { $modifier } and the up or down arrow while focused.
+ui-rules-order-hint = To reorder, drag, use the buttons, or press { $alt }+{ $up } or { $down } while focused.
 ui-rules-order-key-up = Alt+↑
 ui-rules-order-key-down = Alt+↓
 ui-preferences-window-title = { $page } — Tessera
@@ -1560,8 +1603,8 @@ ui-rules-exceptions-today = Currently, the exception is “{ $effect }”.
 ui-rules-exceptions-description = Windows that behave opposite to the default below. Currently, the exception is “{ $effect }”.
 ui-rules-others-title = For all other windows
 ui-rules-default-flips = { $count ->
-        [one] With this choice, { $count } exception now says “{ $effect }”.
-       *[other] With this choice, { $count } exceptions now say “{ $effect }”.
+        [one] With this choice, { $count } exception now reads “{ $effect }”.
+       *[other] With this choice, { $count } exceptions now read “{ $effect }”.
     }
 ui-rule-editor-when = When
 ui-rule-editor-then = Then
@@ -1584,17 +1627,28 @@ ui-rule-editor-condition = Condition
 
 ui-layouts-used-in = In use on { $places }
 ui-layouts-where-title = Where to use
-ui-layouts-all-areas = Every workspace
-ui-layouts-all-areas-inline = every workspace
+ui-layouts-all-areas = All workspaces
+ui-layouts-all-areas-inline = all workspaces
 ui-layouts-all-monitors = Every monitor
 ui-layouts-use-in = Use on { $place }
 ui-layouts-used-notice = { $layout } in use on { $place }. The order of the cycle did not change.
 ui-layouts-sample-windows = Sample windows
 ui-layouts-no-main-pane = This layout has no main pane: its count and size change nothing here.
+ui-layouts-main-pane-not-in-use = Use this layout to change its main pane.
+ui-layouts-main-pane-size-value = { $value } %
 ui-layouts-position-changed = { $layout } moved to position { $position } of { $count }.
 ui-layouts-change-refused = The change was not applied. { $reason }
+ui-layouts-count-no-room-on = { $count ->
+        [one] { $count } does not fit: the windows on { $output } need more room.
+       *[other] { $count } do not fit: the windows on { $output } need more room.
+    }
+ui-layouts-count-no-room = { $count ->
+        [one] { $count } does not fit: the windows need more room.
+       *[other] { $count } do not fit: the windows need more room.
+    }
 ui-layouts-add-title = Add to the cycle
-ui-layouts-gallery-count = { $available } of { $total } layouts available to add, plus custom layouts.
+ui-layouts-gallery-count = { $available } of { $total } layouts available to add.
+ui-layouts-gallery-count-custom = { $available } of { $total } layouts available to add, plus custom layouts.
 ui-layouts-add-layout = Add layout…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Drag a layout to change its position, or press { $alt } + ↑ or ↓ while it has focus.
@@ -1625,7 +1679,7 @@ ui-areas-move-selected-to = Move selected windows to
 ui-shortcuts-conflict-system-uses = The system already uses this combination.
 ui-shortcuts-group-label = Show
 ui-shortcut-more-for = More options for { $action }
-ui-shortcut-needs-modifier = Include Ctrl, Alt or Super in the combination.
+ui-shortcut-needs-modifier = Include { $ctrl }, { $alt } or { $super } in the combination.
 ui-shortcuts-bases-saved = Saved. { $count ->
        [one] 1 shortcut changed.
        *[other] { $count } shortcuts changed.
@@ -1735,9 +1789,8 @@ ui-layouts-cli-title = JS Studio
 ui-layouts-cli-description = Create, validate, and watch layout scripts from the terminal.
 ui-layouts-cli-copied = Command copied to clipboard.
 ui-shortcuts-cheat-sheet = Shortcut guide
-ui-shortcuts-cheat-sheet-title = Keyboard shortcuts
 ui-shortcuts-cheat-sheet-copy = Copy Markdown
-ui-shortcuts-cheat-sheet-copied = Cheat sheet copied to clipboard.
+ui-shortcuts-cheat-sheet-copied = Shortcuts copied to the clipboard.
 
 
 
@@ -1750,13 +1803,20 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = This feature requires Tessera Pro. Activate a license key to use it.
 error-access-platform-unavailable = Tessera Pro is not available on this platform.
-ui-feature-gate-custom-layout-suspended = Custom layout suspended: it requires Tessera Pro
+ui-pro-ended = Tessera Pro is no longer active.
+ui-custom-layout-not-restored = Custom layout not restored, its script is missing or cannot be read: { $names }
+ui-custom-layout-not-restored-without-pro = Custom layout not restored, it requires Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Suggested layout for { $output }: { $layout }
-ui-layouts-suggestion-apply = Apply
+ui-layouts-suggestion = Try { $layout } on { $output }
+ui-layouts-suggestion-apply = Use
+ui-layouts-reason-portrait = The monitor is in portrait.
+ui-layouts-reason-ultrawide = The monitor is ultrawide.
+ui-layouts-reason-super-ultrawide = The monitor is super ultrawide.
+ui-layouts-reason-large = The monitor is large ({ $width } mm).
+ui-layouts-reason-estimated = The monitor is large (about { $width } mm).
 ui-layouts-suggestion-dismiss = Dismiss
 ui-layouts-suggestions-switch = Suggest a layout for each monitor
 ui-layouts-suggestions-switch-help = When a monitor connects or changes shape, offer a layout that suits it. Nothing changes until you apply it.
@@ -1776,14 +1836,11 @@ error-layout-suggestion-none = No layout suggestion is waiting for this monitor.
 
 ui-preferences-license-key-label = License key
 ui-preferences-license-remove = Remove license
-ui-feature-gate-requires-pro = Requires Pro
-ui-feature-gate-open-pro = Open Tessera Pro
 error-profile-not-found = no profile named { $name } is defined in the configuration
 error-profile-invalid = a profile is not valid and was not used
 error-profile-overlay-key = Profile { $name } sets { $key }, which a profile cannot change, so the profile was not used.
 
 ui-preferences-open-config-folder = Edit in configuration file
-ui-feature-gate-profiles-requires-pro = Requires Tessera Pro
 
 
 error-sync-off = sync is off: choose a sync folder first
@@ -1791,6 +1848,12 @@ error-sync-folder-invalid = the sync folder must be an existing folder given by 
 error-sync-folder-inside-tessera = the sync folder cannot be inside Tessera's own configuration or state folder
 error-sync-folder-unwritable = the sync folder cannot be read or written
 error-sync-symlink = the sync folder holds a symbolic link where a snapshot file belongs; it is never followed
+error-sync-file-too-large = a file in the sync folder is too large to read, so that computer is not synced
+error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
+error-sync-snapshot-invalid = a computer in the sync folder has settings that cannot be read, so it is not synced
+error-sync-file-unread = this file or folder cannot be read, is too large or is not text, so it is not synced and the other computers keep their version
+error-sync-file-name-taken = another file here has this name with other upper or lower case, so this one is only on the other computers
+error-sync-file-name-refused = Windows does not allow this file name, so the file is only on the other computers until it gets another name there
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…
@@ -1799,6 +1862,7 @@ ui-folder-chooser-failed = Could not choose a sync folder.
 
 ui-window-sessions-save = Save
 ui-window-sessions-restore = Restore
+ui-window-sessions-launch-missing = Launch missing applications
 ui-window-sessions-rename = Rename
 ui-window-sessions-delete = Delete
 ui-window-sessions-restored = Session restored: { $name }
@@ -1808,9 +1872,263 @@ error-session-corrupt = the session file { $path } cannot be read, so it was lef
 error-session-version = the session file { $path } was saved by a newer version of Tessera
 error-session-too-large = the session file { $path } is too large to read
 error-session-busy = another session is being restored; wait for it to finish
+error-session-selection = Choose at least one window.
 error-session-name = a session name uses lowercase letters, digits and hyphens, up to 64 characters
 error-session-write = the session file { $path } could not be saved; the previous file was kept
 error-session-partial = the session { $name } was restored only in part
 
 error-access-store-unavailable = The seat credential cannot be read or saved on this computer.
 ui-preferences-license-deactivate = Deactivate this computer
+
+ui-setting-on = on
+ui-setting-off = off
+ui-setting-changed = { $label }: { $old } → { $value }.
+ui-setting-undone = Undone{ $page }: { $label } is back to { $value }.
+ui-setting-empty = Nothing to undo. Preferences are as they were when this window opened.
+ui-restore-page = Restore this page…
+ui-restore-confirm = Restore ({ $count })
+ui-restore-standard = Everything on this page is already at the default.
+ui-restore-count = Settings different from the default: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Only these settings change:
+ui-restore-rules = Your rules have no default and are not part of the restore.
+ui-restore-done = { $page } — Default values restored ({ $count }).
+ui-setting-undo-in-area = Return to { $area } to undo this change.
+ui-setting-stale = A later change was kept.
+ui-restore-unreadable = Check unreadable shortcuts in the settings file.
+ui-setting-unbound = No shortcut
+ui-setting-cycle = Your cycle
+ui-restore-safe = No rule, custom layout, session or profile will be deleted.
+ui-setting-cycle-removed = “{ $name }” was removed from the cycle.
+ui-setting-cycle-added = “{ $name }” was added to the cycle.
+ui-setting-cycle-moved = “{ $name }” moved to position { $position } in the cycle.
+
+
+ui-command-restore-window-positions = Stop arranging and put windows back
+hud-windows-restored =
+    Windows are back in place
+    Tessera stopped arranging windows.
+hud-windows-already =
+    Your windows are already in place
+    Tessera stopped arranging windows.
+hud-windows-empty =
+    There is no window to put back
+    Tessera stopped arranging windows.
+hud-windows-unavailable =
+    Windows are not back in place yet
+    Tessera stopped arranging windows but cannot read them now. Try again in a moment.
+ui-arrange-again = Arrange again
+hud-arrange-tray = In the tray, choose “{ $entry }”.
+
+ui-working-progress = { $name } — { $placed } of { $total } in place
+ui-working-moving = Moving { $app }
+ui-working-opening = Opening { $app }
+ui-working-checking = Checking what is missing
+ui-working-cancel = Cancel
+ui-working-done = Everything is in place.
+ui-working-stopped = Canceled. Windows already moved stay where they are.
+ui-working-monitor = Monitor disconnected. Using the primary monitor.
+ui-working-closed = Closed and launching missing applications is off.
+ui-working-missing = The application is not installed.
+ui-working-timeout = No window appeared in time.
+ui-working-workspace = Workspace unavailable.
+ui-working-failed = Could not open or place the window.
+ui-working-canceled = Canceled before this window.
+ui-working-retry = Try again
+ui-working-license = Opening a session requires Tessera Pro. No window changed. Your session is still saved.
+ui-working-close = Close
+
+
+
+ui-section-application-updates = Updates
+ui-label-notify-new-version = Tell me about new versions
+ui-help-notify-new-version = Once a day, Tessera reads the public list of versions. It sends no identifier; the server sees your internet address, as with any website.
+ui-label-running-version = Version { $version }
+ui-button-check-new-version = Check now
+ui-new-version-never = Not checked yet.
+ui-new-version-reading = Checking…
+ui-new-version-none = You have the latest version.
+ui-new-version-failed = Could not read the list of versions. Check your internet connection and try again.
+ui-new-version-available = Tessera { $version } is available
+ui-new-version-card = You use { $version }. The page with the changes opens in your browser.
+ui-button-new-version-notes = See what is new
+hud-new-version = You use { $version }. Tessera does not download or install anything. See About & Diagnostics.
+ui-unavailable-new-version-flatpak = The Tessera Flatpak has no network access, so it does not look for new versions.
+
+error-config-paused = Fix the file to change settings
+error-window-stopped = Tessera stopped arranging: it lost contact with the window system
+ui-config-back = Configuration read: tiling is back. Tessera read the corrected file, with no restart.
+ui-config-off = Configuration read. Tiling stays off: the file has “tiling-enabled: false”.
+ui-config-paused = Organization paused
+ui-config-line = The configuration file has an error on line { $line }
+ui-config-setting = The configuration file has a value that is not valid in { $setting }
+ui-config-read = Tessera cannot read the configuration file
+ui-config-paused-detail = Tiling is paused.
+ui-config-unchanged = Tessera has not changed the file.
+ui-config-open = Open the file
+ui-config-preferences = Open Preferences
+ui-config-unmoved = No window was moved. Tessera has not changed the file.
+ui-config-tray = Tiling paused: error on line { $line }
+ui-config-resumed = Tessera is arranging again
+ui-config-restarted = Tessera restarted
+ui-config-still = The windows stay where they are.
+ui-config-retry = The file was read again and still has an error.
+ui-config-retry-line = The file was read again. The error on line { $line } is still there.
+ui-config-detail = Tessera does not understand this line: { $detail }
+ui-config-lost = No contact with the window system: Tiling is stopped. Restart Tessera.
+ui-config-no-contact = No contact
+ui-config-state-paused = Paused
+ui-config-stopped = Organization stopped
+ui-config-tray-stopped = Tiling stopped: no contact with the window system
+ui-config-login-read = Tiling paused: Tessera cannot read the configuration
+ui-config-login-setting = Tiling paused: a value that is not valid in { $setting }
+ui-config-login-line = Tiling paused: error on line { $line } of the configuration
+
+
+hud-problem-sizes = Could not save the window sizes.
+hud-problem-disk = The disk is full or the folder does not accept writes.
+hud-problem-keys = { $count ->
+    [one] The system refused one shortcut.
+   *[other] The system refused { $count } shortcuts.
+    }
+hud-problem-held = Another program may already use the same keys.
+hud-spoken = Tessera: { $text }
+hud-spoken-warning = Tessera, warning: { $text }
+hud-spoken-error = Tessera, error: { $text }
+hud-notified-error = Error: { $text }
+hud-problem-settings = { $count ->
+    [one] One setting in the file was not used
+   *[other] { $count } settings in the file were not used
+    }
+hud-problem-first = The first window arrangement failed.
+hud-problem-start = { $count } notices at start
+hud-problem-held-count = { $count } notices during the presentation
+hud-problem-count = { $count } notices
+hud-problem-see = See About & Diagnostics.
+ui-problem-view = View issues
+ui-problem-unknown = Tessera does not know “{ $setting }”.
+ui-problem-unknown-title = Unknown setting in the settings file
+ui-problem-value = Tessera cannot use the value of “{ $setting }”.
+ui-problem-value-title = Value that is not valid in the settings file
+ui-problem-rest = { $text } The other settings are in use.
+ui-problem-retry = Try again
+ui-problem-file = View in the file
+ui-problem-arrange = Arrange again
+ui-problem-log = Tessera log
+ui-problem-open = Open the log folder
+ui-problem-register = Register again
+ui-problem-reread = I fixed it, read again
+ui-problem-saved = Sizes and layouts saved.
+ui-problem-failed = Still could not save.
+ui-problem-registered = Shortcuts registered.
+ui-problem-read = File read again, no errors.
+ui-problem-arranged = Windows arranged.
+ui-problem-no-answer = A window did not respond in time. The windows stayed where they were.
+
+ui-integration-action-enable = Turn on…
+ui-integration-retry = Try again…
+ui-integration-result-on = Installed and on.
+ui-integration-script-title = KWin script (KDE Plasma)
+ui-integration-script-description = Lets Tessera list, focus, move and resize windows on KDE Plasma Wayland. It is installed only when you ask.
+ui-integration-script-missing = The KDE Plasma integration is missing
+ui-integration-script-question-enable = Turn on the KDE Plasma integration?
+ui-integration-script-question-install = Install the KDE Plasma integration?
+ui-integration-script-question-remove = Remove the KDE Plasma integration?
+ui-integration-script-question-update = Update the KDE Plasma integration?
+ui-integration-script-old = The KDE Plasma integration does not match this version of Tessera
+ui-integration-script-off = The KDE Plasma integration is off
+ui-integration-script-waiting = Waiting for KWin to answer.
+ui-integration-script-consent-install = Install the Tessera script for KWin into { $path }? It lets Tessera list, focus, move and resize your windows on KDE Plasma Wayland. Tessera turns it on in the settings of KWin (kwinrc). With tiling on, your windows are arranged right after that. Nothing else is changed.
+ui-integration-shell-missing = The GNOME integration is missing
+ui-integration-shell-question-enable = Turn on the GNOME integration?
+ui-integration-shell-question-install = Install the GNOME integration?
+ui-integration-shell-question-remove = Remove the GNOME integration?
+ui-integration-shell-question-update = Update the GNOME integration?
+ui-integration-shell-old = The GNOME integration does not match this version of Tessera
+ui-integration-shell-off = The GNOME integration is off
+ui-integration-shell-waiting = Waiting for GNOME Shell to answer.
+ui-integration-script-consent-remove = Turn off the Tessera script for KWin and delete { $path }? Tessera will stop arranging windows on KDE Plasma Wayland.
+cli-kwin-script-enable-failed = KWin did not turn it on ({ $detail }). Turn it on in System Settings, on the page KWin Scripts.
+cli-kwin-script-cleanup-warning = A cleanup step could not be completed ({ $detail }). Check the page KWin Scripts in System Settings.
+cli-gnome-ext-next-login = Log out and in again to turn it on.
+ui-control-unavailable-integration = Tessera cannot reach the window manager yet. See what is missing on the page "Areas and windows".
+ui-integration-paused = Organization paused
+cli-kwin-script-next-login = Log out and in again to turn it on.
+ui-integration-missing-detail = Without it, Tessera cannot move windows in this session.
+ui-integration-old-detail = With the installed version, Tessera cannot move windows in this session.
+ui-integration-off-detail = While it is off, Tessera cannot move windows in this session.
+ui-integration-installing = Installing the integration…
+ui-integration-updating = Updating the integration…
+ui-integration-enabling = Turning on the integration…
+ui-integration-install-failed = Could not install the integration
+ui-integration-update-failed = Could not update the integration
+ui-integration-enable-failed = Could not turn on the integration
+ui-integration-tray-install = Install the integration…
+ui-integration-tray-update = Update the integration…
+ui-integration-tray-enable = Turn on the integration…
+ui-integration-confirm-update = Update
+ui-integration-confirm-enable = Turn on
+
+ui-command-show-shortcuts = Show the shortcuts on screen
+ui-tray-shortcuts = Shortcuts on screen
+ui-panel-hold = Hold, then press
+ui-panel-toggle = opens and closes
+ui-panel-close = closes
+ui-panel-change = Change shortcuts…
+ui-panel-active = in use
+ui-panel-title = Shortcuts
+ui-panel-layouts = Layouts
+ui-panel-windows = Windows
+ui-panel-monitors = Monitors
+ui-panel-areas = Monitors and workspaces
+ui-panel-line-size = Main area: smaller · larger
+ui-panel-line-count = Main windows: more · fewer
+ui-panel-line-focus = Focus: previous · next
+ui-panel-line-swap = Swap: previous · next
+ui-panel-line-focus-main = Focus the main one
+ui-panel-line-swap-main = Swap with the main one
+ui-panel-line-float = Float or tile
+ui-panel-line-tiling = Turn tiling on or off
+ui-panel-line-focus-side = Focus: previous · next
+ui-panel-line-focus-number = { $count ->
+        [2] Focus monitor { $first } or { $last }
+       *[other] Focus monitor { $first } to { $last }
+    }
+ui-panel-line-move-side = Move: previous · next
+ui-panel-line-move-number = { $count ->
+        [2] Move to monitor { $first } or { $last }
+       *[other] Move to monitor { $first } to { $last }
+    }
+ui-panel-line-area-side = Move to adjacent workspace
+ui-panel-line-area-number = { $count ->
+        [2] Move to workspace { $first } or { $last }
+       *[other] Move to workspace { $first } to { $last }
+    }
+
+
+
+ui-welcome-title = Welcome to Tessera
+ui-welcome-intro = Tessera arranges your open windows so that none covers another.
+ui-welcome-before = Before
+ui-welcome-after = After: { $layout }
+ui-welcome-five = Five shortcuts to start
+ui-welcome-all = All shortcuts
+ui-welcome-login = Open Tessera when I log in
+ui-welcome-arrange = Arrange my windows
+ui-welcome-later = Not now
+ui-welcome-permission = Give permission…
+ui-welcome-missing = The Accessibility permission is missing
+ui-welcome-missing-detail = Without it, Tessera cannot move windows.
+ui-welcome-missing-asked = In System Settings, turn on Tessera under Privacy & Security → Accessibility.
+ui-welcome-missing-asked-override = In System Settings, turn on Tessera under Privacy & Security → System & App Protection Override.
+ui-welcome-connecting = Waiting for the window manager to respond.
+ui-welcome-wait = Waiting for your answer
+ui-welcome-granted = No window has moved yet. Tessera waits for your answer.
+hud-tiling-left-off = Tessera is open, with tiling off
+hud-first-arrangement = Your windows are arranged
+ui-welcome-tray = Tessera menu in the tray
+ui-welcome-menu = Tessera menu in the menu bar
+ui-welcome-tooltip = Tessera: waiting for your answer to arrange the windows
+ui-welcome-unavailable = Start at login is unavailable.
+ui-welcome-installed = Integration installed
+ui-welcome-relogin = Log out and in again to turn it on. Then open Tessera to arrange your windows.
+ui-welcome-open = Open the welcome

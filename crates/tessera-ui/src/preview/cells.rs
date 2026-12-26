@@ -160,8 +160,7 @@ fn cell(
     let (thumbnail, small) = (&drawn.thumbnail, drawn.picture.small);
     let (fill, ink) = match thumbnail_cell.kind {
         CellKind::Main => (PaletteRole::AccentFill, PaletteRole::AccentDots),
-        CellKind::Tiled => (PaletteRole::WindowFill, PaletteRole::WindowStroke),
-        CellKind::Floating => (PaletteRole::WindowFill, PaletteRole::WindowStroke),
+        CellKind::Tiled | CellKind::Floating => (PaletteRole::WindowFill, PaletteRole::Ink),
     };
     let floating = thumbnail_cell.kind == CellKind::Floating;
     let (radius, border) = (small.radius * unit, small.border * unit);

@@ -4,6 +4,8 @@
 
 #[path = "base.rs"]
 mod base;
+#[path = "rerun.rs"]
+pub mod rerun;
 #[path = "wait.rs"]
 mod wait;
 

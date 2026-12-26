@@ -35,6 +35,223 @@ fn children(parent: &gtk4::Widget) -> Vec<gtk4::Widget> {
     found
 }
 
+fn first_line(strip: &gtk4::Widget, cards: &[gtk4::Widget]) -> usize {
+    let top = |card: &gtk4::Widget| card.compute_bounds(strip).expect("bounds").y();
+    let first = top(&cards[0]);
+    cards
+        .iter()
+        .take_while(|c| (top(c) - first).abs() < 1.0)
+        .count()
+}
+
+fn core_track(open: &support::OpenPreferences, cards: &[gtk4::Widget]) -> u32 {
+    use tessera_ui::preferences::{AboutState, pages::about};
+    use tessera_ui::toolkit::component::Tree;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::{Size, grid_track};
+
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let state = AboutState::new(open.model.clone(), Rc::clone(&localizer));
+    let page = about::page(
+        &NodeId::root(Surface::Preferences).child("content"),
+        &state,
+        &open.model,
+    );
+    let health = page
+        .children
+        .into_iter()
+        .find(|node| node.id.name() == Some("health"))
+        .expect("core health strip");
+    let tree = Tree::new(health).expect("valid health tree");
+    let health = tree.root();
+    grid_track(
+        &tree,
+        health,
+        &XfceGreybird,
+        false,
+        &open.model.drawn,
+        |node, width| {
+            let index = health
+                .children
+                .iter()
+                .position(|card| node.id.is_child_of(&card.id))
+                .expect("health text belongs to a card");
+            let text = node.text.as_ref().expect("health text").resolve(&localizer);
+            let label = support::widgets_under(&cards[index])
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .find(|label| label.text() == text)
+                .expect("health text widget");
+            let across = label.margin_start() + label.margin_end();
+            let available = i32::try_from(width).unwrap_or(i32::MAX);
+            let wide = (label.measure(gtk4::Orientation::Horizontal, -1).1.max(0) - across)
+                .clamp(0, available);
+            let high = label
+                .measure(gtk4::Orientation::Vertical, wide + across)
+                .1
+                .max(0);
+            Size {
+                width: wide as u32,
+                height: high as u32,
+            }
+        },
+        u32::MAX,
+    )
+    .expect("health grid track")
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_health_strip_wraps_during_allocation_before_the_next_frame() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let _exclusive = support::exclusive();
+        let open = owner_at(SectionId::About.id(), "xfceStripAllocation", 1120);
+        let strip = support::widgets_under(&open.page(SectionId::About))
+            .into_iter()
+            .find(|w| w.is::<gtk4::FlowBox>() && w.has_css_class("tessera-board"))
+            .expect("the health strip");
+        let flow = strip.downcast_ref::<gtk4::FlowBox>().expect("a flow");
+        let cards = children(&strip);
+        assert_eq!(cards.len(), STRIP_MAX as usize);
+
+        // Reproduce a late natural width without relying on a particular font or theme.
+        // Keep the real flow items and the four-column cap present before the first layout.
+        let label = gtk4::Label::new(Some(&"wide ".repeat(20)));
+        label.set_wrap(true);
+        cards[0]
+            .downcast_ref::<gtk4::FlowBoxChild>()
+            .expect("flow item")
+            .set_child(Some(&label));
+        flow.set_max_children_per_line(STRIP_MAX);
+        let (minimum, track, ..) = label.measure(gtk4::Orientation::Horizontal, -1);
+        assert!(
+            track > minimum && track > XfceGreybird.metric(Measure::GalleryCardMinWidth) as i32
+        );
+        let gap = flow.column_spacing();
+        let boundary = STRIP_MAX * (track as u32 + gap) - gap;
+        // No main-loop iteration between allocations. The second is one pixel too narrow.
+        for (width, columns) in [(boundary, 4), (boundary - 1, 3)] {
+            let height = strip.measure(gtk4::Orientation::Vertical, width as i32).1;
+            strip.allocate(
+                width as i32 + strip.margin_start() + strip.margin_end(),
+                height,
+                -1,
+                None,
+            );
+            let want = grid_columns(
+                strip.width() as u32,
+                gap,
+                track as u32,
+                STRIP_MAX,
+                cards.len(),
+            );
+            assert_eq!(want, columns, "the allocation must cross the boundary");
+            assert_eq!(
+                first_line(&strip, &cards),
+                want as usize,
+                "width={width} track={track} gap={gap}"
+            );
+        }
+        open.window.destroy();
+    });
+}
+
+/// The plain GTK look: it sets no font size on the window, and its text roles are percentages of
+/// the font GTK takes from `gtk-font-name` and `gtk-xft-dpi`
+/// (`tessera-ui-tables/src/gtk.rs:350-359,380`). The Xfce look pins the window at `13.33px`
+/// (`preferences/style/rules.rs:425`, class added in `preferences/chrome.rs:325-327`), so only
+/// the plain look and libadwaita let a person change the width of a card at a fixed window width.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn plain_grids_follow_the_desktop_text_size_at_a_fixed_window_width() {
+    struct RestoreDpi(gtk4::Settings, i32);
+    impl Drop for RestoreDpi {
+        fn drop(&mut self) {
+            self.0.set_gtk_xft_dpi(self.1);
+        }
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let _exclusive = support::exclusive();
+        let settings = gtk4::Settings::default().expect("settings");
+        let _restore = RestoreDpi(settings.clone(), settings.gtk_xft_dpi());
+        settings.set_gtk_xft_dpi(96 * 1024);
+        let open = support::new_pages(Rc::new(PlainLook))
+            .id("plainGridTextScale")
+            .locale("en")
+            .size(1120, 780)
+            .open();
+        let stack = support::section_stack(open.window.upcast_ref());
+        let width = || open.window.width();
+        let health_line = || {
+            let page = open.page(SectionId::About);
+            let strip = support::widgets_under(&page)
+                .into_iter()
+                .find(|w| w.is::<gtk4::FlowBox>() && w.has_css_class("tessera-board"))
+                .expect("the health strip");
+            first_line(&strip, &children(&strip))
+        };
+        let areas_line = || {
+            let board = support::named::<gtk4::FlowBox>(open.window.upcast_ref(), "session.board");
+            let board: gtk4::Widget = board.upcast();
+            first_line(&board, &children(&board))
+        };
+        // Each page is read three times without switching sections, so only the desktop
+        // notification can change the rows between two reads.
+        stack.set_visible_child_name(SectionId::About.id());
+        support::settle_layout();
+        let health_normal = (health_line(), width());
+        settings.set_gtk_xft_dpi(192 * 1024);
+        support::settle_layout();
+        let health_large = (health_line(), width());
+        settings.set_gtk_xft_dpi(96 * 1024);
+        support::settle_layout();
+        let health_restored = (health_line(), width());
+
+        stack.set_visible_child_name(SectionId::Session.id());
+        support::settle_layout();
+        let areas_normal = (areas_line(), width());
+        settings.set_gtk_xft_dpi(192 * 1024);
+        support::settle_layout();
+        let areas_large = (areas_line(), width());
+        settings.set_gtk_xft_dpi(96 * 1024);
+        support::settle_layout();
+        let areas_restored = (areas_line(), width());
+
+        assert_eq!(
+            health_normal.1, health_large.1,
+            "the window keeps its width"
+        );
+        assert_eq!(
+            health_normal.1, health_restored.1,
+            "the window keeps its width"
+        );
+        assert_eq!(areas_normal.1, areas_large.1, "the window keeps its width");
+        assert_eq!(
+            areas_normal.1, areas_restored.1,
+            "the window keeps its width"
+        );
+        assert!(
+            health_large.0 < health_normal.0,
+            "health strip: {health_normal:?} -> {health_large:?}"
+        );
+        assert_eq!(
+            health_restored.0, health_normal.0,
+            "health strip: {health_normal:?} -> {health_restored:?}"
+        );
+        assert!(
+            areas_large.0 < areas_normal.0,
+            "areas board: {areas_normal:?} -> {areas_large:?}"
+        );
+        assert_eq!(
+            areas_restored.0, areas_normal.0,
+            "areas board: {areas_normal:?} -> {areas_restored:?}"
+        );
+        open.window.destroy();
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_health_strip_wraps_into_the_columns_the_core_declares() {
@@ -62,7 +279,10 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
             let cards = children(&strip);
             let least = cards
                 .iter()
-                .map(|card| card.measure(gtk4::Orientation::Horizontal, -1).0)
+                // The core's track: the widest card with its texts on one line, its natural width.
+                // Measure the card independently of the width its flow item reports.
+                .filter_map(gtk4::Widget::first_child)
+                .map(|card| card.measure(gtk4::Orientation::Horizontal, -1).1)
                 .max()
                 .unwrap_or(0)
                 .max(XfceGreybird.metric(Measure::GalleryCardMinWidth) as i32);
@@ -73,15 +293,15 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
                 STRIP_MAX,
                 cards.len(),
             ) as usize;
-            let top = |card: &gtk4::Widget| card.compute_bounds(&strip).expect("bounds").y();
-            let first = top(&cards[0]);
-            let line = cards
-                .iter()
-                .take_while(|c| (top(c) - first).abs() < 1.0)
-                .count();
+            let line = first_line(&strip, &cards);
             assert_eq!(
-                line, want,
-                "{width}px dark={dark}: the first line holds the core's columns"
+                line,
+                want,
+                "{width}px dark={dark}: the first line holds the core's columns; strip={} natural_track={least} core_track_now={} spacing={} max_columns={}",
+                strip.width(),
+                core_track(&open, &cards),
+                flow.column_spacing(),
+                flow.max_children_per_line(),
             );
             for card in &cards {
                 let right = card.compute_bounds(&strip).expect("bounds").x() + card.width() as f32;
@@ -89,6 +309,27 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
                     right <= strip.width() as f32 + 1.0,
                     "{width}px dark={dark}: a card overflows"
                 );
+            }
+            // A sibling can take space without changing the viewport. Move
+            // the grid across a column boundary without resizing the window.
+            if want > 1 {
+                let old = strip.width();
+                let margin = strip.margin_end();
+                strip.set_margin_end(margin + least + flow.column_spacing() as i32);
+                support::settle_until("the strip to receive less room", || strip.width() < old);
+                support::settle();
+                let narrow = grid_columns(
+                    strip.width() as u32,
+                    flow.column_spacing(),
+                    least as u32,
+                    STRIP_MAX,
+                    cards.len(),
+                );
+                assert_eq!(flow.max_children_per_line(), narrow);
+                strip.set_margin_end(margin);
+                support::settle_until("the original strip allocation", || strip.width() == old);
+                support::settle();
+                assert_eq!(flow.max_children_per_line() as usize, want);
             }
             open.window.destroy();
             support::settle();

@@ -54,7 +54,8 @@ mod native_window_removal {
         let mut state = state_with_windows(&[1, 2, 3]);
 
         let effects = apply_command(&mut state, Command::RemoveWindow(WindowId::new(1)))
-            .expect("master removal succeeds");
+            .expect("master removal succeeds")
+            .effects;
 
         assert_eq!(
             state.tiled_window_ids(OUTPUT),
@@ -71,7 +72,8 @@ mod native_window_removal {
         let mut state = state_with_windows(&[1, 2]);
 
         let effects = apply_command(&mut state, Command::RemoveWindow(WindowId::new(2)))
-            .expect("secondary removal succeeds");
+            .expect("secondary removal succeeds")
+            .effects;
 
         assert_eq!(state.tiled_window_ids(OUTPUT), [WindowId::new(1)]);
         assert_placements(&effects, &[(1, AREA)]);
@@ -82,7 +84,8 @@ mod native_window_removal {
         let mut state = state_with_windows(&[1, 2, 3, 4]);
 
         let effects = apply_command(&mut state, Command::RemoveWindow(WindowId::new(3)))
-            .expect("middle stack removal succeeds");
+            .expect("middle stack removal succeeds")
+            .effects;
 
         assert_eq!(
             state.tiled_window_ids(OUTPUT),

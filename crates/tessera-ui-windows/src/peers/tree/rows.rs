@@ -4,104 +4,6 @@
 use super::*;
 
 impl Painter<'_, '_> {
-    /// D6: a window of the Areas list. Wide, what the row says and what it offers share one
-    /// line; narrow, the offers stand on a second line, indented under the names. A bare check
-    /// box keeps no least width, so the icon stays beside it, and the controls are the bare
-    /// pop-up and button, not rows that repeat their title.
-    pub(super) fn window_row(&self, node: &TreeNode) -> View {
-        /// The indent of the second line: check box, gap and icon of the first (D6).
-        const SECOND_LINE_INDENT: f64 = 44.0;
-        let part = |suffix: &str| {
-            node.children
-                .iter()
-                .find(|c| c.id.to_string().ends_with(suffix))
-        };
-        let (Some(says), Some(controls)) = (part("/says"), part("/controls")) else {
-            return StackPanel::new().keyed_children(self.children(node)).into();
-        };
-        let columns = says
-            .children
-            .iter()
-            .map(|child| match self.child_hint(child).size {
-                SizeRule::Fill => GridLength::Star(1.0),
-                _ => GridLength::Auto,
-            });
-        let cells: Vec<KeyedView> = says
-            .children
-            .iter()
-            .enumerate()
-            .map(|(column, child)| {
-                let view = match child.kind {
-                    NodeKind::Switch => self.named(
-                        child,
-                        CheckBox::new()
-                            .min_width(0.0)
-                            .is_checked(matches!(child.state, NodeState::Checked(true)))
-                            .is_enabled(child.enabled)
-                            .automation_name(self.spoken(child))
-                            .on_is_checked_changed({
-                                let id = child.id.clone();
-                                self.context.callback(move |on: Option<bool>| {
-                                    Message::Control(
-                                        id.clone(),
-                                        Edit::Toggle(on.unwrap_or_default()),
-                                    )
-                                })
-                            })
-                            .into(),
-                    ),
-                    _ => self.member(child, &says.children),
-                };
-                KeyedView::new(
-                    child.id.to_string(),
-                    Border::new()
-                        .grid_column(column as i32)
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .content(view),
-                )
-            })
-            .collect();
-        let gap = self.gap(says);
-        let said = Grid::new()
-            .columns(columns)
-            .column_spacing(gap)
-            .keyed_children(cells);
-        let offers = StackPanel::new()
-            .orientation(Orientation::Horizontal)
-            .spacing(self.gap(controls))
-            .keyed_children(controls.children.iter().map(|child| {
-                KeyedView::new(child.id.to_string(), self.named(child, self.part(child)))
-            }));
-        if self.compact {
-            return StackPanel::new()
-                .spacing(self.gap(node))
-                .keyed_children([
-                    KeyedView::new("says", said),
-                    KeyedView::new(
-                        "controls",
-                        Border::new()
-                            .margin(Thickness::new(SECOND_LINE_INDENT, 0.0, 0.0, 0.0))
-                            .content(offers),
-                    ),
-                ])
-                .into();
-        }
-        Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .column_spacing(self.gap(node))
-            .keyed_children([
-                KeyedView::new("says", Border::new().grid_column(0).content(said)),
-                KeyedView::new(
-                    "controls",
-                    Border::new()
-                        .grid_column(1)
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .content(offers),
-                ),
-            ])
-            .into()
-    }
-
     pub(super) fn checkbox(&self, node: &TreeNode) -> View {
         let id = node.id.clone();
         let name = self.spoken(node);
@@ -111,7 +13,12 @@ impl Painter<'_, '_> {
             .on_is_checked_changed(self.context.callback(move |on: Option<bool>| {
                 Message::Control(id.clone(), Edit::Toggle(on.unwrap_or_default()))
             }))
-            .automation_name(name);
+            .automation_name(name)
+            .automation_help_text(self.help(node));
+        let boxed = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => boxed.element_ref(*reference),
+            _ => boxed,
+        };
         if matches!(node.look, Look::CaptionedCheckbox) {
             boxed.content(TextBlock::new().text(self.text(node))).into()
         } else {
@@ -121,20 +28,35 @@ impl Painter<'_, '_> {
 
     /// One option of a column of radios. The core emits a node per option, so each is a
     /// `RadioButton`: the options of a row share its `GroupName` (the row key of the id) and
-    /// checking one asks for `Toggle(true)`, which the core turns into the option's index. The
+    /// checking one sends `Toggle(true)` for a card or `Press` for a level. The
     /// lines under the option stand below it, in line with its label.
-    pub(super) fn radio(&self, node: &TreeNode) -> View {
+    pub(super) fn radio(&self, node: &TreeNode, checked: bool) -> View {
         let id = node.id.clone();
-        let button =
-            RadioButton::new()
-                .group_name(node.id.key("row").unwrap_or_default())
-                .is_checked(matches!(node.state, NodeState::Checked(true)))
-                .is_enabled(node.enabled)
-                .automation_name(self.spoken(node))
-                .content(TextBlock::new().text(self.text(node)))
-                .on_checked(self.context.callback(move |_: Option<bool>| {
-                    Message::Control(id.clone(), Edit::Toggle(true))
-                }));
+        let edit = if node.kind == NodeKind::Chip {
+            Edit::Press
+        } else {
+            Edit::Toggle(true)
+        };
+        let label: View = if node.kind == NodeKind::Chip {
+            level_segment(self.text(node), checked).into()
+        } else {
+            TextBlock::new().text(self.text(node)).into()
+        };
+        let button = RadioButton::new()
+            .group_name(node.id.key("row").unwrap_or_default())
+            .is_checked(checked)
+            .is_enabled(node.enabled)
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
+            .content(label)
+            .on_checked(
+                self.context
+                    .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),
+            );
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
         if node.children.is_empty() {
             return button.into();
         }
@@ -172,6 +94,7 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .min_width(self.min_width(node).max(at_least))
             .automation_name(name)
+            .automation_help_text(self.help(node))
             .on_text_changed(self.context.callback(move |text: Rc<str>| {
                 Message::Control(id.clone(), Edit::Text(text.to_string()))
             }));
@@ -179,12 +102,13 @@ impl Painter<'_, '_> {
         if let Some((target, reference)) = &self.focus_button
             && *target == node.id
         {
-            return field.element_ref(*reference).into();
+            return self.editor(field.element_ref(*reference).into()).into();
         }
-        match &self.focus {
+        let field = match &self.focus {
             Some((target, reference)) if *target == node.id => field.element_ref(*reference).into(),
             _ => field.into(),
-        }
+        };
+        self.editor(field).into()
     }
 
     /// A row of a settings page: the label at the start and the control at the end.
@@ -193,7 +117,6 @@ impl Painter<'_, '_> {
             return self.note(node);
         }
         let control = self.control(node);
-        let _ = self.send(&node.id, Edit::Press);
         // `.knob-line`: the title with the value and unit at the end of its line, and the
         // knob alone on the line below, across the row.
         if let (Look::KnobLine, NodeState::Number(number)) = (&node.look, &node.state) {
@@ -228,6 +151,7 @@ impl Painter<'_, '_> {
                 KeyedView::new(
                     "label",
                     Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
                         .grid_column(0)
                         .content(self.label_column(node)),
                 ),
@@ -317,24 +241,43 @@ impl Painter<'_, '_> {
                         "control",
                         Border::new()
                             .horizontal_alignment(cross_horizontal(Align::Start, span))
-                            .content(self.row_end(node, &parts)),
+                            .content(self.row_end(&parts)),
                     ),
                 ])
                 .into();
         }
+        // `LayoutSpec::before_title`: the picture of the row leads it.
+        let (before, after): (Vec<&TreeNode>, Vec<&TreeNode>) = parts
+            .into_iter()
+            .partition(|part| self.child_hint(part).before_title);
+        let side = |parts: &[&TreeNode]| {
+            Border::new()
+                .horizontal_alignment(HorizontalAlignment::Right)
+                // Without this a number box or a tag grows to the height of the row.
+                .vertical_alignment(cross_vertical(hints.align, Span::Content))
+                .content(self.row_end(parts))
+        };
+        let mut columns = Vec::new();
+        let mut cells = Vec::new();
+        if !before.is_empty() {
+            columns.push(GridLength::Auto);
+            cells.push(KeyedView::new("lead", side(&before)));
+        }
+        // Stretched to the height of the control, a text of one line would stand at the top.
+        let label = Border::new()
+            .vertical_alignment(cross_vertical(hints.align, Span::Content))
+            .grid_column(columns.len() as i32);
+        columns.push(GridLength::Star(1.0));
+        cells.push(KeyedView::new("label", label.content(texts)));
+        if !after.is_empty() {
+            let control = side(&after).grid_column(columns.len() as i32);
+            columns.push(GridLength::Auto);
+            cells.push(KeyedView::new("control", control));
+        }
         Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .columns(columns)
             .column_spacing(self.gap(node))
-            .keyed_children([
-                KeyedView::new("label", Border::new().grid_column(0).content(texts)),
-                KeyedView::new(
-                    "control",
-                    Border::new()
-                        .horizontal_alignment(HorizontalAlignment::Right)
-                        .grid_column(1)
-                        .content(self.row_end(node, &parts)),
-                ),
-            ])
+            .keyed_children(cells)
             .into()
     }
 
@@ -356,19 +299,24 @@ impl Painter<'_, '_> {
         row_description_column(children, row_description_gap(&self.table)).into()
     }
 
-    pub(super) fn row_end(&self, node: &TreeNode, parts: &[&TreeNode]) -> View {
+    pub(super) fn row_end(&self, parts: &[&TreeNode]) -> View {
         if let [only] = parts {
             return self.part(only);
         }
-        StackPanel::new()
-            .orientation(Orientation::Horizontal)
-            .spacing(self.gap(node))
-            .keyed_children(
-                parts
-                    .iter()
-                    .map(|child| KeyedView::new(child.id.to_string(), self.part(child))),
-            )
-            .into()
+        control_cluster(
+            &self.table,
+            parts
+                .iter()
+                .map(|child| {
+                    // A number box beside a switch keeps its own height (`.ctl { align-items: center }`).
+                    let part = Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .content(self.part(child));
+                    KeyedView::new(child.id.to_string(), part)
+                })
+                .collect(),
+        )
+        .into()
     }
 
     /// A control at the end of a titled row: the row already shows the title, so the control
@@ -391,12 +339,14 @@ impl Painter<'_, '_> {
     /// A check box and a filter field stand alone: the row around them would repeat their
     /// own text as a title, and a row that ends in one draws it the same way.
     pub(super) fn standalone(&self, node: &TreeNode) -> Option<View> {
+        if let Some(checked) = exclusive_choice(node, self.levels.get()) {
+            return Some(self.radio(node, checked));
+        }
         match (node.kind, &node.look) {
             (NodeKind::Switch, Look::Checkbox | Look::CaptionedCheckbox) => {
                 Some(self.checkbox(node))
             }
             (NodeKind::TextField, _) => Some(self.filter(node)),
-            (NodeKind::Radio, _) => Some(self.radio(node)),
             // `.area-card select { width: 100% }`: the layout pop-up of an area card stands
             // alone under the caption, its name spoken but never drawn beside it.
             (NodeKind::Choice, _) if self.in_area_card.get() => Some(self.control(node)),
@@ -418,8 +368,14 @@ impl Painter<'_, '_> {
         node.accessible_name
             .as_ref()
             .or(node.text.as_ref())
-            .map(|text| text.resolve(self.localizer))
+            .map(|text| self.resolve(text))
             .unwrap_or_default()
+    }
+
+    /// What a reader hears after the name of a control: its unit, the notes that explain it and
+    /// why it is off. Empty takes away what an earlier paint said.
+    pub(super) fn help(&self, node: &TreeNode) -> String {
+        described_in(self.root, node, self.localizer).unwrap_or_default()
     }
 
     /// A row of the cycle: number, picture and name on one line over a divider, the layout
@@ -428,15 +384,10 @@ impl Painter<'_, '_> {
         let values = DrawnValues::for_design(Design::Windows).layouts;
         let inline = f64::from(values.row_padding_inline);
         let block = f64::from(values.row_padding_block);
-        let id = node.id.clone();
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
             .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
             .border_brush(ThemeBrush::CardStroke)
-            .on_pointer_released(
-                self.context
-                    .callback(move |_: PointerEventInfo| Message::Control(id.clone(), Edit::Press)),
-            )
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
@@ -480,6 +431,7 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
             .resource_overrides(ResourceOverrides::new().set(
                 "ButtonPadding",
                 Thickness::new(
@@ -506,5 +458,27 @@ impl Painter<'_, '_> {
             .border_brush(ThemeBrush::CardStroke)
             .content(button)
             .into()
+    }
+}
+
+impl crate::preferences::WinUiThemePalette {
+    /// Resolve a role using the same contrast settings as the rest of the window.
+    #[doc(hidden)]
+    pub fn brush(color: Role) -> Color {
+        role(color)
+    }
+
+    /// The native radio retains the focus, selection and automation behaviour.
+    #[doc(hidden)]
+    pub fn level_label(text: String, checked: bool) -> Border {
+        let (fill, ink) = if checked {
+            primary_pair(true)
+        } else {
+            let (track, _, _) = DrawnValues::for_design(Design::Windows).levels();
+            (Self::brush(track), Self::brush(Role::Text))
+        };
+        Border::new()
+            .background(fill)
+            .content(TextBlock::new().text(text).foreground(ink))
     }
 }

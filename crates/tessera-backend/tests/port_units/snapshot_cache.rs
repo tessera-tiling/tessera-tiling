@@ -13,7 +13,10 @@ use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
-fn dummy_snapshot(workspace_names: Option<Vec<String>>, disconnected_output: bool) -> Snapshot {
+pub(super) fn dummy_snapshot(
+    workspace_names: Option<Vec<String>>,
+    disconnected_output: bool,
+) -> Snapshot {
     let frame = if disconnected_output {
         None
     } else {
@@ -26,8 +29,11 @@ fn dummy_snapshot(workspace_names: Option<Vec<String>>, disconnected_output: boo
         windows: Vec::new(),
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: workspace_names.unwrap_or_default(),
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -97,7 +103,7 @@ fn shortcut_batch() -> Vec<BackendEvent> {
 }
 
 /// Counts how many reads a following transient-only tick performs (0 = served from cache).
-fn reads_on_transient_tick(cache: &SnapshotCache) -> usize {
+pub(super) fn reads_on_transient_tick(cache: &SnapshotCache) -> usize {
     let reads = AtomicUsize::new(0);
     cache
         .tick_with(

@@ -22,7 +22,12 @@ pub(crate) fn draw_diagram(
     dark: bool,
     geometry: &DiagramGeometry,
 ) {
-    let stroke = diagram_plan(geometry, drawn, width, height, dark).stroke;
+    // A dark theme's selection fill can disappear against the row behind the drawing.
+    let stroke = if dark {
+        drawn.dark.preview.ink
+    } else {
+        diagram_plan(geometry, drawn, width, height, dark).stroke
+    };
     let mut painter = CairoVectorPainter::new(cr);
     paint_mouse_diagram(&mut painter, geometry, width, height, stroke);
 }

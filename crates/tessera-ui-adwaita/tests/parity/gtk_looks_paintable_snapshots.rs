@@ -9,7 +9,7 @@ use crate::support;
 
 use crate::support::{find_named, looks};
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gtk4::gdk::prelude::*;
@@ -177,7 +177,6 @@ fn paintable_snapshots_preserved_across_language_switch() {
         for (style, look) in looks() {
             let app = application(&format!("lang_switch_{style}"));
             let stored: Rc<Cell<Option<&'static str>>> = Rc::new(Cell::new(Some("en")));
-            let reported = Rc::new(RefCell::new(Vec::new()));
 
             let snapshot = {
                 let stored = Rc::clone(&stored);
@@ -199,13 +198,11 @@ fn paintable_snapshots_preserved_across_language_switch() {
                 snapshot,
                 {
                     let stored = Rc::clone(&stored);
-                    let reported = Rc::clone(&reported);
                     move |change| {
                         let PreferencesChange::SetLanguage(choice) = change else {
                             return Ok(());
                         };
                         stored.set(choice);
-                        reported.borrow_mut().push(choice);
                         Ok(())
                     }
                 },

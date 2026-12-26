@@ -27,8 +27,9 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface as TreeSurface};
 use tessera_ui::toolkit::layout::{
-    Align, Anchor, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, Size, TranslationTable,
-    Weight, WindowSpec, child_form, container_form, dialog_size_within, sidebar_width,
+    Align, Anchor, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SharedExtent, Size,
+    TranslationTable, Weight, WindowSpec, child_form, container_form, dialog_size_within,
+    shared_peers, sidebar_width,
 };
 use tessera_ui::toolkit::names::{
     APPLICATION_ICON_PIXEL, AREA_SEGMENT_STYLE, Color, ColorSpec, Measure, Spacing, Text,
@@ -57,6 +58,7 @@ pub(crate) use build::*;
 use glyph::*;
 pub use layout::*;
 pub(in crate::peers) use style::*;
+pub(crate) use style::{nav_badge_class, nav_badge_classes};
 
 mod adopt;
 mod control;
@@ -71,6 +73,18 @@ struct BoardRead {
 
 /// A board and what it reads from the tree ([`GtkFactory::show_miniatures`] fills it).
 type Boarded = (WeakRef<gtk4::FlowBox>, Rc<RefCell<Option<BoardRead>>>);
+
+/// A grid and what the core measures its columns by ([`GtkFactory::show_miniatures`] measures
+/// its cards).
+struct Gridded {
+    wrap: WeakRef<gtk4::FlowBox>,
+    /// The least width of one column; its host lays the grid out by it.
+    track: Rc<Cell<u32>>,
+    least: Measure,
+    columns: u32,
+    drawn: Rc<DrawnValues>,
+    compact: bool,
+}
 
 /// Paints the miniature of a preview in the area of its widget, `width` by `height`.
 type Painter = Box<dyn Fn(&gtk4::DrawingArea, &gtk4::cairo::Context, f64, f64, &Miniature)>;
@@ -92,12 +106,12 @@ mod controls;
 mod number;
 mod surfaces;
 use tessera_ui_tables::gtk::chrome::{
-    FOOTER_REASON_MIN_HEIGHT, FRAME_ROW_PADDING, ICON_BUTTON_SIDE, NO_BORDER, NO_MARGIN,
-    NO_MIN_SIZE, NO_PADDING, SQUARE_RADIUS, WEIGHT_MEDIUM,
+    FOOTER_REASON_MIN_HEIGHT, ICON_BUTTON_SIDE, NO_BORDER, NO_MARGIN, NO_MIN_SIZE, NO_PADDING,
+    SQUARE_RADIUS, WEIGHT_MEDIUM, frame_row_padding,
 };
 use tessera_ui_tables::gtk::{
-    CARD_CLASS, CHIP_CLASS, FAILURE_CLASS, GnomeHig, SECONDARY_CLASS, TOAST_CLASS,
-    UNMEASURED_HEIGHT,
+    CARD_CLASS, CARD_TITLE_CLASS, CHIP_CLASS, FAILURE_CLASS, GnomeHig, SECONDARY_CLASS,
+    TOAST_CLASS, UNMEASURED_HEIGHT,
 };
 
 /// The peer a factory made for a node: which node, of which kind, and the GTK type of its
@@ -165,6 +179,14 @@ pub struct GtkFactory {
     /// The boards made, by node: the core's rule for how many cards a line holds reads their
     /// node, which the resolved node does not carry ([`Self::show_miniatures`]).
     boards: RefCell<HashMap<NodeId, Boarded>>,
+    /// The grids by node, whose columns follow the core's measure of their cards.
+    grids: RefCell<HashMap<NodeId, Gridded>>,
+    /// The last tree realized while a grid had no window yet, measured once mounted.
+    pending_grids: RefCell<Option<Tree>>,
+    /// The groups of widgets that share an extent, as the last tree declared them
+    /// ([`Self::share_extents`]): each with its mode, and whether the compact form stacks its
+    /// widgets, which then share nothing.
+    shared: RefCell<Vec<(gtk4::SizeGroup, gtk4::SizeGroupMode, bool)>>,
     /// The "Move to..." pop-ups of the window rows, as the last tree declared them: a window
     /// dropped on an area card is the choice of that area in its pop-up.
     moves: Rc<RefCell<Vec<TreeNode>>>,
@@ -213,6 +235,9 @@ impl GtkFactory {
             placed: HashMap::new(),
             miniatures: RefCell::new(HashMap::new()),
             boards: RefCell::new(HashMap::new()),
+            grids: RefCell::new(HashMap::new()),
+            pending_grids: RefCell::new(None),
+            shared: RefCell::new(Vec::new()),
             moves: Rc::default(),
             compact: Cell::new(false),
             pictures: RefCell::new(Vec::new()),
@@ -281,6 +306,10 @@ impl ToolkitFactory for GtkFactory {
 
     fn window(&mut self, node: &ResolvedNode) -> GtkWindow {
         Self::realize_window(self, node)
+    }
+    fn realized(&self, tree: &tessera_ui::toolkit::component::Tree) {
+        self.show_grids(tree);
+        self.share_extents(tree);
     }
 
     fn header(&mut self, node: &ResolvedNode) -> GtkControl {

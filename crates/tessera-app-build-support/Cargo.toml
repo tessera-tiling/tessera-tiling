@@ -11,5 +11,9 @@ publish = false
 workspace = true
 
 [dependencies]
+# The shell completions and the man page of the command line.
+clap = "4.6.7"
+clap_complete.workspace = true
+clap_mangen.workspace = true
 # Embeds the icon, data/tessera.manifest (per-monitor-v2 DPI) and VERSIONINFO in the Windows binary.
 winresource = "0.1.34"

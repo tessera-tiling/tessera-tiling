@@ -111,7 +111,8 @@ pub struct LayoutSpec {
     /// The card, or the list or group that stands in a card of its own ([`Look::Carded`]),
     /// stands flush in its column, with no margin outside its frame (the `.list`
     /// has none), though a card of the tree keeps the margin of [`CardValues::margin`]
-    /// otherwise. Under the title of a group it stands [`Spacing::Heading`] away.
+    /// otherwise. Under the title of a group it stands [`Spacing::Heading`] away. A button of
+    /// [`Look::Borderless`] keeps no native padding, so its text lines up with its siblings.
     pub flush: bool,
     /// The node scrolls as a whole when its content exceeds its room: vertically for a page or
     /// list, and horizontally for a table whose columns are wider than its room. The core says
@@ -136,6 +137,10 @@ pub struct LayoutSpec {
     /// before it goes (the unit of a number, which stays with the knob and the box). Several
     /// in a row form a chain that shares one line, each giving up the room of those after it.
     pub keeps_with_previous: bool,
+    /// In a group that wraps, the node runs on in the last line of the wrapping text before
+    /// it when it fits there, as an inline phrase of that text (a keycap in a sentence); else
+    /// it flows as any other child. The library reports the last line ([`solve_with_last_lines`]).
+    pub inline_run: bool,
     /// The parts of this node stand at the end of its line, after its own title, which keeps
     /// the lead and takes the room they leave (a row). A node with no title has none to keep,
     /// and the layout reads this only with a title.
@@ -201,6 +206,7 @@ impl LayoutSpec {
         centered: false,
         before_title: false,
         keeps_with_previous: false,
+        inline_run: false,
         page_head: false,
         trail: false,
         give_way: GiveWay::Late,
@@ -302,13 +308,12 @@ impl LayoutSpec {
             NodeKind::ListRow => Self {
                 axis: Axis::Horizontal,
                 align: Align::Center,
-                gap: Some(Spacing::Related),
+                gap: Some(Spacing::Row),
                 size: SizeRule::AtLeast(Measure::MinRowHeight),
                 min_width: Some(Measure::MinTextWidth),
                 compact: Compact::Stack,
                 text: Some(Text::Body),
                 weight: Weight::Medium,
-                lines: Some(NonZeroU8::MIN),
                 trail: true,
                 ..base
             },

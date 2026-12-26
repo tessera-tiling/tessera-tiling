@@ -203,6 +203,37 @@ fn a_removal_is_said_with_an_undo_that_restores_the_rule() {
     });
 }
 
+/// The focus never lands on "Remove" of the rule that takes the place: a second Enter would remove
+/// that rule too.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let apps = ["Alpha", "Beta", "Gamma"];
+            let floating = apps.map(|app| bundle(app, &[])).into();
+            let (live, page) = live("removedFocus", style, &look, floating, vec![]);
+            // The first rule, the last one, then the only one that is left.
+            for (app, left) in [("Alpha", 2), ("Gamma", 1), ("Beta", 0)] {
+                let name = support::en_with("ui-rules-remove-for", &[("app", app)]);
+                let button = button_of(&page, &name);
+                assert!(button.grab_focus(), "{style}: {name:?} takes the focus");
+                button.emit_clicked();
+                settle();
+                assert_listed(&page, left, style);
+                settle();
+                let holder = gtk4::prelude::GtkWindowExt::focus(&live.open.window)
+                    .unwrap_or_else(|| panic!("{style}: nothing has the focus after {name:?}"));
+                let holder = name_of(&holder).unwrap_or_default();
+                assert!(
+                    !holder.starts_with(&en("ui-rules-remove")),
+                    "{style}: after {name:?} the focus is on {holder:?}"
+                );
+            }
+        }
+    });
+}
+
 /// A removal the session refuses keeps the rule listed, offers no Undo and says why in the
 /// feedback band.
 #[test]

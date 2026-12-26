@@ -10,16 +10,39 @@ use tessera_ui_gtk_toolkit::preferences::PlainLook;
 
 use std::sync::MutexGuard;
 
-use tessera_ui_tables::gtk::DARK_CLASS;
+use tessera_ui_tables::gtk::{CHIP_CLASS, DARK_CLASS};
 
 use crate::support::{
     OpenPreferences, descendants, exclusive, light_theme_named, pump_frames, section_stack,
-    settle_until,
+    settle_until, theme_color,
 };
 
 /// The sRGB bytes of `widget` as the window paints it.
 fn paint(window: &gtk4::ApplicationWindow, widget: &gtk4::Widget) -> (Vec<u8>, usize, usize) {
-    let (w, h) = (widget.width().max(1), widget.height().max(1));
+    paint_sized(
+        window,
+        widget,
+        (widget.width().max(1), widget.height().max(1)),
+    )
+}
+
+/// [`paint`] at the size of the border box, so a corner is drawn at its own radius.
+fn paint_box(window: &gtk4::ApplicationWindow, widget: &gtk4::Widget) -> (Vec<u8>, usize, usize) {
+    let bounds = widget
+        .compute_bounds(widget)
+        .expect("the widget is laid out");
+    paint_sized(
+        window,
+        widget,
+        (bounds.width() as i32, bounds.height() as i32),
+    )
+}
+
+fn paint_sized(
+    window: &gtk4::ApplicationWindow,
+    widget: &gtk4::Widget,
+    (w, h): (i32, i32),
+) -> (Vec<u8>, usize, usize) {
     let snapshot = gtk4::Snapshot::new();
     gtk4::gdk::prelude::PaintableExt::snapshot(
         &gtk4::WidgetPaintable::new(Some(widget)),
@@ -78,6 +101,43 @@ fn open_xfce(
     // Mapped is not laid out: the strip takes its height and border on the next frames.
     pump_frames(&open.window, 3);
     (exclusive, open)
+}
+
+/// The search results paint only their own card: the room for its shadow shows the window behind.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_search_results_stand_in_no_box() {
+    if !crate::test_env::require_profile(
+        "the_xfce_search_results_stand_in_no_box",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.results", SectionId::Application, 1120);
+        let search = descendants(open.window.upcast_ref())
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk4::SearchEntry>().ok())
+            .expect("the window has a search field");
+        search.set_text("spacing");
+        let popover =
+            || mapped_with_class(open.window.upcast_ref(), "tessera-search-results").pop();
+        settle_until("the results open", || popover().is_some());
+        pump_frames(&open.window, 3);
+        let (bytes, w, h) = paint(&open.window, &popover().expect("the results are open"));
+        let alpha = |x: usize, y: usize| bytes[(y * w + x) * 4 + 3];
+        assert_eq!(alpha(w / 2, h / 2), 255, "the card is painted");
+        let corners = [
+            alpha(1, 1),
+            alpha(w - 2, 1),
+            alpha(1, h - 2),
+            alpha(w - 2, h - 2),
+        ];
+        assert!(
+            corners.iter().all(|alpha| *alpha < 32),
+            "the corners around the card are painted: {corners:?}"
+        );
+    });
 }
 
 /// A chooser is grey like a button, 24 px high, with its arrow at the end.
@@ -173,8 +233,8 @@ fn assert_strip(open: &OpenPreferences) {
         "the strip is shown"
     );
     let (bytes, w, h) = paint(&open.window, &strip);
-    // The sidebar colour of the Xfce look (`rules.rs`).
-    let sidebar = [0xda, 0xe0, 0xe6];
+    // The sidebar colour of the Xfce look (`rules.rs`) follows the theme.
+    let sidebar = theme_color(&open.window, "shade(@theme_bg_color, 1.07)");
     let tint = rgb(&bytes, w, w - 4, 2);
     assert!(
         near(tint, sidebar, 3),
@@ -195,6 +255,22 @@ fn assert_strip(open: &OpenPreferences) {
         centre[0].abs_diff(centre[1]) <= 4 && centre[1].abs_diff(centre[2]) <= 4,
         "the chooser is not grey: {centre:?}"
     );
+}
+
+#[test]
+#[ignore = "live session: needs the private X11 display"]
+fn spacing_preview_at_both_widths_on_xfce() {
+    if !crate::test_env::require_profile(
+        "spacing_preview_at_both_widths_on_xfce",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.spacing", SectionId::Spacing, 1120);
+        crate::support::assert_spacing_after_resize(&open);
+        open.window.destroy();
+    });
 }
 
 /// The Spacing preview of the Xfce window: one frame of 1 px and a radius of 12 px (nothing around
@@ -267,5 +343,213 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
             );
             open.window.destroy();
         }
+    });
+}
+
+fn drawn_near_the_corner(open: &OpenPreferences, widget: &gtk4::Widget, radius: usize) -> bool {
+    let (bytes, width, _) = paint_box(&open.window, widget);
+    let x = radius + 2;
+    bytes[x * 4 + 3] > bytes[3] && bytes[(width - 1 - x) * 4 + 3] > bytes[(width - 1) * 4 + 3]
+}
+
+fn mapped_with_class(root: &gtk4::Widget, class: &str) -> Vec<gtk4::Widget> {
+    descendants(root)
+        .into_iter()
+        .filter(|widget| widget.has_css_class(class) && widget.is_mapped())
+        .collect()
+}
+
+/// The shortcut filter and monitor chips keep the core's control radius.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
+    if !crate::test_env::require_profile(
+        "the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.chips", SectionId::Shortcuts, 1120);
+        let radius = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce)
+            .control_radius as usize;
+        let page = open.page(SectionId::Shortcuts);
+        let segment = mapped_with_class(
+            &page,
+            tessera_ui::toolkit::names::AREA_SEGMENT_STYLE.trim_start_matches('.'),
+        )
+        .into_iter()
+        .next()
+        .expect("the shortcut filter is shown");
+        pump_frames(&open.window, 3);
+        assert!(mapped_with_class(&segment, CHIP_CLASS).len() >= 2);
+        assert!(
+            drawn_near_the_corner(&open, &segment, radius),
+            "the filter ends are rounded too far"
+        );
+
+        // A tag is a pill: on its top row both ends start where the arc of its core radius does.
+        let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce);
+        let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted")
+            .into_iter()
+            .next()
+            .expect("the About page shows a tag");
+        pump_frames(&open.window, 3);
+        let (bytes, tag_width, tag_height) = paint_box(&open.window, &tag);
+        let reach = (drawn.areas.tag.radius as usize).min(tag_height / 2);
+        // Where a corner of that radius crosses the middle of the top row of pixels.
+        let arc = (reach as f64 - (reach as f64 - 0.25).sqrt()) as usize;
+        let half = bytes[tag_width / 2 * 4 + 3] / 2;
+        let covered = |x: &usize| bytes[x * 4 + 3] > half;
+        let start = (0..tag_width).find(covered).expect("the tag is drawn");
+        let end = tag_width - 1 - (0..tag_width).rfind(covered).expect("the tag is drawn");
+        assert!(
+            start >= arc && end >= arc,
+            "a tag is not a pill: radius {reach}, ends at {start} and {end} px, arc at {arc}"
+        );
+
+        {
+            let mut model = open.session.borrow_mut();
+            model.monitor_move_targets = vec![(1, "Display 1".into()), (2, "Display 2".into())];
+        }
+        let page = open.page(SectionId::Session);
+        let map = mapped_with_class(&page, "tessera-mon-nodes")
+            .into_iter()
+            .next()
+            .expect("the monitor map is shown");
+        pump_frames(&open.window, 3);
+        let monitors = mapped_with_class(&map, CHIP_CLASS);
+        assert!(!monitors.is_empty(), "the monitor map shows chips");
+        for monitor in &monitors {
+            assert!(
+                drawn_near_the_corner(&open, monitor, radius),
+                "a monitor is rounded too far"
+            );
+        }
+    });
+}
+
+/// The ink of the search key and of a muted tag, as the window resolves it in each scheme.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
+    if !crate::test_env::require_profile(
+        "the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.muted", SectionId::About, 1120);
+        let key = mapped_with_class(open.window.upcast_ref(), "tessera-kbd").remove(0);
+        let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted").remove(0);
+        let share = |widget: &gtk4::Widget| (widget.color().alpha() * 100.0).round() as i32;
+        assert_eq!((share(&key), share(&tag)), (80, 80), "the light scheme");
+        let (bytes, w, h) = paint_box(&open.window, &key);
+        assert!(bytes[(h / 2 * w + 2) * 4 + 3] > 0, "the key is filled");
+        open.window.add_css_class(DARK_CLASS);
+        pump_frames(&open.window, 3);
+        assert_eq!((share(&key), share(&tag)), (60, 66), "the dark scheme");
+        // The class of a tag whose node asks for the text ink.
+        tag.add_css_class("tessera-pill-ink");
+        pump_frames(&open.window, 3);
+        assert_eq!(share(&tag), 100, "the text ink in the dark scheme");
+        open.window.remove_css_class(DARK_CLASS);
+        pump_frames(&open.window, 3);
+        assert_eq!(share(&tag), 100, "the text ink in the light scheme");
+    });
+}
+
+/// The primary button paints the accent fill the core takes from the GTK accent, and the faded
+/// fill of the theme while it is disabled. The enabled colours are pinned: the core's fill holds
+/// the contrast of its label, which the gradient of the prototype does not.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_primary_button_paints_the_core_accent_fill_unless_disabled() {
+    if !crate::test_env::require_profile(
+        "the_xfce_primary_button_paints_the_core_accent_fill_unless_disabled",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.primary", SectionId::Rules, 1120);
+        let button = mapped_with_class(&open.page(SectionId::Rules), "suggested-action").remove(0);
+        let fill = || {
+            let (bytes, w, h) = paint_box(&open.window, &button);
+            rgb(&bytes, w, 4, h / 2)
+        };
+        for (theme, enabled, disabled_fill) in [
+            ("light", [29, 108, 210], [62, 146, 234]),
+            ("dark", [120, 174, 237], [18, 82, 149]),
+        ] {
+            let settings = gtk4::Settings::default().expect("GTK settings");
+            settings.set_gtk_application_prefer_dark_theme(theme == "dark");
+            // The theme name reloads the theme in the variant of the scheme.
+            settings.set_gtk_theme_name(Some("Default"));
+            settings.set_gtk_theme_name(Some("Greybird"));
+            button.set_sensitive(true);
+            pump_frames(&open.window, 30);
+            assert!(near(fill(), enabled, 6), "{theme}: {:?}", fill());
+            button.set_sensitive(false);
+            pump_frames(&open.window, 30);
+            assert!(
+                near(fill(), disabled_fill, 6),
+                "{theme} disabled: {:?}",
+                fill()
+            );
+        }
+    });
+}
+
+/// Read the displayed frame. A new snapshot would repaint the stale strip away.
+#[test]
+#[ignore = "live session: needs the private X11 display"]
+fn the_xfce_spacing_gap_is_clean_after_narrowing() {
+    if !crate::test_env::require_profile(
+        "the_xfce_spacing_gap_is_clean_after_narrowing",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use crate::support::{capture, origin, spin, test_display};
+        assert_eq!(std::env::var("DISPLAY").unwrap(), test_display());
+        let (_exclusive, open) = open_xfce("xfce.gap", SectionId::Spacing, 1120);
+        let window = &open.window;
+        assert_eq!(window.width(), 1120);
+        assert_eq!(window.scale_factor(), 1);
+        tessera_ui_gtk_toolkit::preferences::hold_width(window, 430);
+        settle_until("the window narrowed", || window.width() == 430);
+        // Let allocation and paint finish without queuing another draw.
+        spin(std::time::Duration::from_millis(500));
+        let page = open.page(SectionId::Spacing);
+        let picture = crate::support::find_widget(&page, &|w| {
+            w.has_css_class("spacing-preview") && w.is_mapped()
+        })
+        .expect("the preview is shown");
+        let surface = window
+            .surface()
+            .and_downcast::<gdk4_x11::X11Surface>()
+            .unwrap();
+        let (x, y) = origin(surface.xid());
+        let (dx, dy) = window.surface_transform();
+        let bounds = picture.compute_bounds(window).unwrap();
+        let left = x + (dx + f64::from(bounds.x())).round() as u32;
+        let bottom = y + (dy + f64::from(bounds.y() + bounds.height())).round() as u32;
+        // Leave the outer corners and scrollbar out. Greybird painted #cecece
+        // throughout the gap on Xfce. Sample the trailing background for other versions.
+        let width = picture.width() as u32 - 16;
+        let gap = capture(left + 8, bottom + 1, width, 8);
+        let background = &gap[gap.len() - 3..];
+        assert!(background.iter().all(|&channel| channel > 153));
+        for (index, pixel) in gap.as_chunks::<3>().0.iter().enumerate() {
+            assert_eq!(pixel, background, "ink in the gap at pixel {index}");
+        }
+
+        // A constant request would place the heading using the previous width
+        // even when the renderer happens to repaint the entire window.
+        let height = |width| picture.measure(gtk4::Orientation::Vertical, width).1;
+        assert!(height(picture.width() / 2) < height(picture.width()));
     });
 }

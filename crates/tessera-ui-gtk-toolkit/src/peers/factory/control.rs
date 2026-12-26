@@ -26,6 +26,10 @@ impl GtkFactory {
         let built = button(link, disclosure);
         if node.kind == NodeKind::Button {
             built.root.add_css_class("tessera-plain-button");
+            if node.id.surface() == TreeSurface::Hud {
+                let least = px(self.table.metric(Measure::MinTarget));
+                built.root.set_size_request(least, least);
+            }
         }
         if node.look == Look::AddRow {
             built.root.add_css_class("tessera-add-row");
@@ -36,6 +40,9 @@ impl GtkFactory {
         // No bezel, with a text as with a glyph alone (`.btn.ghost`).
         if node.look == Look::Borderless {
             built.root.add_css_class("flat");
+            if container(node).flush {
+                built.root.add_css_class("tessera-flush-button");
+            }
         }
         // A button with no text draws the glyph of its symbol alone, with no bezel
         // (`.btn.icon.flat`).
@@ -112,6 +119,8 @@ impl GtkFactory {
             guard: self.guard(node),
             placeholder: built.placeholder,
             table: self.table.clone(),
+            described: Cell::new(false),
+            control: built.control,
         }
     }
 
@@ -183,7 +192,10 @@ impl GtkFactory {
         {
             name_control(&built.control, name);
         }
-        if !node.described_by.is_empty() {
+        // GTK reads a `DescribedBy` relation in place of the `Description` property: a control
+        // with a description of its own (a box's unit, then its notes) is described by the
+        // property alone, which `Core::update` sets.
+        if !node.described_by.is_empty() && !node.own_description {
             // The notes may stand after the control in the tree: the relation is made as soon as
             // their widgets exist ([`Self::relate`]), never from what a widget shows.
             self.described
@@ -298,6 +310,10 @@ impl GtkFactory {
             });
         }
         let mut built = Built::new(&area, text);
+        if node.kind == NodeKind::Preview && node.symbol == Some(Symbol::BrandMark) {
+            built.root = hud::marked(&area, &node.drawn).upcast();
+            built.native = Some(area.clone().upcast());
+        }
         // The parent aligns what it holds across its axis; a picture that the core caps keeps
         // its width and its place in a holder of its own, which takes that alignment.
         if picture.is_some() && node.kind == NodeKind::Preview {

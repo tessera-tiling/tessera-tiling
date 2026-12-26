@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The logging contract: target per backend, mandatory span fields, level policy.
+//! The logging contract: target per backend, level policy.
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use tessera_backend::operation::{OperationId, TraceStage};
 use tessera_backend::registry::BackendSlug;
-use tessera_backend::trace::{self, backend_span, log_event_detail, log_lost_integration};
+use tessera_backend::trace::{self, log_event_detail, log_lost_integration};
 
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -32,18 +31,6 @@ fn captured(emit: impl FnOnce()) -> String {
         .finish();
     tracing::subscriber::with_default(subscriber, emit);
     String::from_utf8(sink.0.lock().expect("sink").clone()).expect("utf8")
-}
-
-#[test]
-fn an_operation_span_carries_operation_id_epoch_and_stage() {
-    let slug = BackendSlug::new("kwin_wayland");
-    let out = captured(|| {
-        let _entered = backend_span(slug, OperationId(7), 3, TraceStage::Reread).entered();
-    });
-    for field in ["operation_id=7", "epoch=3", "stage=reread"] {
-        assert!(out.contains(field), "missing `{field}` in {out}");
-    }
-    assert!(out.contains("tessera::backend::kwin_wayland"), "{out}");
 }
 
 #[test]

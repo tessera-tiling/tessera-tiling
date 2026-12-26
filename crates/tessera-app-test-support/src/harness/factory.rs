@@ -50,6 +50,18 @@ pub const FULL_X11_OPERATIONS: OperationSet = OperationSet::all()
 
 pub struct Factory(pub Arc<Shared>);
 
+impl Factory {
+    /// A desktop with the monitors of [`snapshot`](super::snapshot) and no open window.
+    pub fn without_windows() -> &'static Self {
+        let mut inventory = super::snapshot();
+        inventory.windows.clear();
+        inventory.active_window = None;
+        let shared = Shared::default();
+        *shared.inventory.lock().unwrap() = Some(inventory);
+        Box::leak(Box::new(Self(Arc::new(shared))))
+    }
+}
+
 impl BackendFactory for Factory {
     fn id(&self) -> tessera_backend::BackendSlug {
         tessera_backend::BackendSlug::new("xfwm4")

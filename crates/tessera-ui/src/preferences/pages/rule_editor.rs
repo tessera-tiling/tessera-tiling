@@ -16,6 +16,7 @@
 //! The dialog node declares its size, a form sheet: [`Measure::FormDialogWidth`] wide and never
 //! lower than [`Measure::FormDialogMinHeight`], which no form state can change.
 
+use super::rules::{Commands, Field, Message, command};
 use crate::preferences::pages::notices::banner;
 use crate::preferences::rule_form::{RuleForm, RuleMatch, RuleSaveReason};
 use crate::preferences::{OpenWindowRow, OpenWindows, RulesState};
@@ -118,7 +119,7 @@ fn with_help(id: NodeId, mut control: TreeNode, help: TextRef) -> TreeNode {
 }
 
 /// The footer: why Save is off, Cancel and Save.
-fn footer(dialog: &NodeId, form: &RuleForm) -> TreeNode {
+fn footer(bindings: &mut Commands, dialog: &NodeId, form: &RuleForm) -> TreeNode {
     let id = dialog.child(dialogs::FOOTER_KEY);
     let reason = form.save_reason().map(|reason| match reason {
         RuleSaveReason::Application => tessera_i18n::ids::UI_RULE_EDITOR_NEEDS_APP,
@@ -146,13 +147,17 @@ fn footer(dialog: &NodeId, form: &RuleForm) -> TreeNode {
                 ..LayoutSpec::of(NodeKind::Note)
             }),
         )
-        .with_child(node(
+        .with_child(command(
+            bindings,
+            Message::Close,
             id.child(dialogs::CANCEL_KEY),
             NodeKind::Button,
             tessera_i18n::ids::UI_RULE_EDITOR_CANCEL,
         ))
         .with_child(
-            node(
+            command(
+                bindings,
+                Message::Save,
                 id.child(dialogs::SAVE_KEY),
                 NodeKind::Button,
                 tessera_i18n::ids::UI_RULE_EDITOR_SAVE,
@@ -165,6 +170,15 @@ fn footer(dialog: &NodeId, form: &RuleForm) -> TreeNode {
 /// The editor of `form` under `window`; `view` says what else it shows. `state` answers what
 /// the session offers and what the exception does.
 pub fn dialog(window: &NodeId, form: &RuleForm, state: &RulesState, view: &EditorView) -> TreeNode {
+    build(&mut Commands::default(), window, form, state, view)
+}
+pub(super) fn build(
+    bindings: &mut Commands,
+    window: &NodeId,
+    form: &RuleForm,
+    state: &RulesState,
+    view: &EditorView,
+) -> TreeNode {
     let id = dialog_id(window);
     let windows = state.open_windows();
     let title = if view.editing {
@@ -188,16 +202,23 @@ pub fn dialog(window: &NodeId, form: &RuleForm, state: &RulesState, view: &Edito
         ..LayoutSpec::of(NodeKind::Dialog)
     };
     let children = [
-        TreeNode::new(id.child(dialogs::CLOSE_KEY), NodeKind::Button)
+        bindings
+            .control(
+                id.child(dialogs::CLOSE_KEY),
+                NodeKind::Button,
+                Message::Close,
+            )
             .with_symbol(Symbol::Clear)
             .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_BUTTON_CLOSE)),
-        when(&id, form, state, view, &windows),
-        then(&id, form, state),
+        when(bindings, &id, form, state, view, &windows),
+        then(bindings, &id, form, state),
         reach(&id, form, state, &reached, view.bullet),
         // Nothing to apply while no open window is reached or the rule has no effect.
         with_help(
             apply.clone(),
-            node(
+            command(
+                bindings,
+                Message::Field(Field::Apply),
                 apply.child("switch"),
                 NodeKind::Switch,
                 tessera_i18n::ids::UI_RULE_EDITOR_APPLY_EXISTING,
@@ -220,7 +241,7 @@ pub fn dialog(window: &NodeId, form: &RuleForm, state: &RulesState, view: &Edito
                     .clone()
                     .map(|reason| banner(&id, "error", Level::Failure, [reason], None)),
             )
-            .chain([footer(&id, form)]),
+            .chain([footer(bindings, &id, form)]),
     )
 }
 

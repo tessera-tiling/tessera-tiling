@@ -172,10 +172,12 @@ impl LayoutConciliator {
     /// Drops the window's order of `order`'s kind, if it is `order`: Tessera
     /// no longer wants it, for example because its request could not be
     /// sent. Nothing is reported for it afterwards.
-    pub fn withdraw(&mut self, window: WindowId, order: Order) {
-        if self.current(window, &order).is_some() {
+    pub fn withdraw(&mut self, window: WindowId, order: Order) -> bool {
+        let pending = self.current(window, &order).is_some();
+        if pending {
             self.orders.remove(&(window, Slot::of(order)));
         }
+        pending
     }
 
     /// Records the answer to a frame request and returns what it teaches

@@ -249,8 +249,14 @@ pub(super) fn build(
     // A failed save shows as a band under the description of the page shown and as a floating
     // notice; the window has no footer.
     let toast = Toast::new(mtm, &root, ctx);
-    let (strip, header_kept) =
-        organization_header(ctx, localizer, model, compact, &mut anchors, mtm);
+    let (strip, header_kept) = organization_header(
+        ctx,
+        localizer,
+        model,
+        (compact, permission.borrow().listed()),
+        &mut anchors,
+        mtm,
+    );
     let section_picker = compact_picker(mtm, compact);
     let margin = if compact {
         f64::from(AppKitTable.metric(tessera_ui::toolkit::names::Measure::CompactInset))
@@ -258,7 +264,7 @@ pub(super) fn build(
         f64::from(AppKitTable.spacing(tessera_ui::toolkit::names::Spacing::Page))
     };
     let (search, results, focus_search, search_index, search_state) =
-        search_bar(ctx, localizer, model, positions.clone(), mtm, &root);
+        search_bar(ctx, localizer, model, mtm, &root);
     let (head_title, top, picker_label) = place_head(
         &content,
         localizer,
@@ -282,7 +288,7 @@ pub(super) fn build(
     let mut heads: Vec<String> = sections.iter().map(|s| s.heading.clone()).collect();
     let mut titles: Vec<String> = sections.iter().map(|s| s.title.clone()).collect();
     let mut picker_titles: Vec<String> = sections.iter().map(|s| s.picker.clone()).collect();
-    let permission_index = sections.len();
+
     let permission_title = localizer.text("ui-permissions-title");
     heads.push(permission_title.clone());
     titles.push(permission_title.clone());
@@ -319,8 +325,7 @@ pub(super) fn build(
         titles: RefCell::new(titles),
         picker_titles: RefCell::new(picker_titles),
         head_title,
-        permission_index,
-        sections: positions,
+        sections: RefCell::new(positions),
         permission_page: permission_panel,
         permission_scroller,
         parts: Parts {

@@ -13,6 +13,28 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PreferencesServices};
 use super::test_env;
 use super::{DISPLAY_PROFILES, libadwaita_or_unrun, wait_until};
 
+pub struct WindowFrame {
+    /// The painted border box in window coordinates.
+    pub bounds: gtk4::graphene::Rect,
+    /// The allocation in the same units as GTK's default size and the work area.
+    pub size: (i32, i32),
+}
+
+pub fn window_frame(window: &impl IsA<gtk4::Window>) -> WindowFrame {
+    let window = window.upcast_ref::<gtk4::Window>();
+    let bounds = window
+        .compute_bounds(window)
+        .expect("the window has bounds");
+    // A compositor keeps the shadow outside the default size. Without one,
+    // GTK includes its resize border in both the default size and the picture.
+    let size = if WidgetExt::display(window).is_composited() {
+        (window.width(), window.height())
+    } else {
+        (bounds.width() as i32, bounds.height() as i32)
+    };
+    WindowFrame { bounds, size }
+}
+
 /// Both guards of a libadwaita window test: the display profile, then the libadwaita look.
 /// `false` means the test printed its UNRUN line and must return.
 pub fn require_adwaita_display(test: &str) -> bool {

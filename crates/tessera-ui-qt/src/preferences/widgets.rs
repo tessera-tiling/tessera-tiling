@@ -133,20 +133,18 @@ pub fn rows_of_tree(tree: &Tree, localizer: &Localizer) -> Vec<PageRow> {
     let layouts = tree.root().id.key("page") == Some(tessera_ui::SectionId::Layouts.id());
     // The Layouts panel draws its cycle and the card beside it, "Where to use" and the
     // custom-layouts subtrees itself (`LayoutGalleryPanel.qml`, `WhereToUse.qml`): the list
-    // leaves those subtrees out, all but the card of the resize step, which it draws as a row.
+    // leaves those subtrees out.
     let apart: Vec<&NodeId> = tree
         .nodes()
         .filter(|node| layouts && matches!(node.id.name(), Some("split" | "where" | "custom")))
         .map(|node| &node.id)
         .collect();
-    let step = tessera_ui::preferences::pages::layouts::main_pane_card(&tree.root().id);
     let about = tree.root().id.key("page") == Some(tessera_ui::SectionId::About.id());
     let mut rows = Vec::new();
     for node in tree.nodes() {
-        if !(node.id == step || node.id.is_under(&step))
-            && apart
-                .iter()
-                .any(|root| node.id == **root || node.id.is_under(root))
+        if apart
+            .iter()
+            .any(|root| node.id == **root || node.id.is_under(root))
         {
             continue;
         }

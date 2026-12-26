@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The contrast of a sidebar badge, read back from what the window paints.
+
+use gtk4::prelude::*;
+
+use super::behavior::painted_pixels;
+
+/// The contrast the text of `badge`, a pill of the sidebar or another text, holds on the fill painted behind it:
+/// the pixel `window` paints most inside the pill.
+pub fn painted_badge_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> f64 {
+    painted_pill_colors(window, badge).ratio()
+}
+
+/// The computed label ink and the most frequent pixel behind it, in sRGB.
+#[derive(Debug)]
+pub struct PillColors {
+    ink: [u8; 3],
+    fill: [u8; 3],
+}
+
+impl PillColors {
+    pub fn ratio(&self) -> f64 {
+        tessera_ui::wcag::contrast_ratio(self.ink.map(f64::from), self.fill.map(f64::from))
+    }
+}
+
+/// Keep the measured pair for diagnostics without sampling a second frame.
+pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> PillColors {
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let mut counts = std::collections::HashMap::new();
+    for y in bounds.y() as usize..(bounds.y() + bounds.height()) as usize {
+        for x in bounds.x() as usize..(bounds.x() + bounds.width()) as usize {
+            *counts
+                .entry(bytes.as_chunks::<4>().0[y * stride + x])
+                .or_insert(0_usize) += 1;
+        }
+    }
+    let ([blue, green, red, _], _) = counts
+        .into_iter()
+        .max_by_key(|&(_, count)| count)
+        .expect("the badge has pixels");
+    PillColors {
+        ink: tessera_ui_gtk_toolkit::platform::rgba_bytes(&badge.color()),
+        fill: [red, green, blue],
+    }
+}
+
+/// The contrast of the outline of `badge` on a selected row: the pixel just outside the middle of
+/// its start edge against the row two pixels further out.
+pub fn painted_outline_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> f64 {
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let y = (bounds.y() + bounds.height() / 2.0) as usize;
+    let at = |x: usize| {
+        let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
+        [red, green, blue].map(f64::from)
+    };
+    let x = bounds.x() as usize;
+    tessera_ui::wcag::contrast_ratio(at(x - 1), at(x - 3))
+}
+
+/// What the sidebar draws for the badge of `row`, which must be selected, for the shared check.
+pub fn drawn_badge(
+    window: &gtk4::Widget,
+    row: &gtk4::ListBoxRow,
+    badge: &gtk4::Label,
+    values: &tessera_ui::toolkit::drawn::DrawnValues,
+) -> tessera_ui_test_support::conformance::BadgeDrawn {
+    let colors = painted_pill_colors(window, badge);
+    let bounds = badge
+        .compute_bounds(window)
+        .expect("the badge is inside the window");
+    let bytes = painted_pixels(window);
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let y = (bounds.y() + bounds.height() / 2.0) as usize;
+    let at = |x: usize| {
+        let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
+        [red, green, blue]
+    };
+    let x = bounds.x() as usize;
+    let text = tessera_ui_gtk_toolkit::platform::rgba_bytes(&row.color());
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
+    let outline = (!near(at(x - 1), at(x - 3))).then(|| {
+        // The theme may give the text an alpha, so the pixel is a blend: nearer the text than the row.
+        let apart = |a: [u8; 3], b: [u8; 3]| -> u32 {
+            a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b))).sum()
+        };
+        let role = if apart(at(x - 1), text) < apart(at(x - 1), at(x - 3)) {
+            values.badge_outline_ink(false)
+        } else {
+            tessera_ui::toolkit::names::Color::Danger
+        };
+        (1, role)
+    });
+    tessera_ui_test_support::conformance::BadgeDrawn {
+        fill: colors.fill,
+        ink: colors.ink,
+        outline,
+        spoken: super::accessible::accessible_property_text(
+            row,
+            gtk4::AccessibleProperty::Description,
+        )
+        .unwrap_or_default(),
+        emphasized: false,
+    }
+}

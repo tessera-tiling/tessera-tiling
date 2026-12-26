@@ -10,7 +10,7 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         kind: KeyKind::Layout,
         value: ValueType::Map,
         default: None,
-        doc: "Map of output connector names to layout keys for persistent assignments.",
+        doc: "Map monitor names to layout keys. Use the name Tessera writes for the monitor, or a port such as DP-1.",
     },
     ConfigKey {
         key: "tessera-workspace-layouts",
@@ -20,11 +20,32 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         doc: "Map of global workspace indices to their selected layout keys.",
     },
     ConfigKey {
+        key: "tessera-desktops",
+        kind: KeyKind::Layout,
+        value: ValueType::Map,
+        default: None,
+        doc: "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+    },
+    ConfigKey {
+        key: "tessera-outputs-on-every-workspace",
+        kind: KeyKind::Layout,
+        value: ValueType::List,
+        default: None,
+        doc: "Outputs that show the same windows on every workspace, written by Tessera. It belongs to this computer and is never synced.",
+    },
+    ConfigKey {
+        key: "topology-profiles",
+        kind: KeyKind::Layout,
+        value: ValueType::Map,
+        default: None,
+        doc: "Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced.",
+    },
+    ConfigKey {
         key: "tessera-layout-suggestions",
         kind: KeyKind::Layout,
         value: ValueType::Map,
         default: None,
-        doc: "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
+        doc: "Layout suggestions you dismissed, for each monitor. Tessera writes this setting itself.",
     },
     ConfigKey {
         key: "workspace-assignments",
@@ -39,6 +60,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         value: ValueType::Map,
         default: None,
         doc: "Named workspace layout presets storing layout, ratio, main pane count, splits, and weights.",
+    },
+    ConfigKey {
+        key: "session-shortcuts",
+        kind: KeyKind::Layout,
+        value: ValueType::Map,
+        default: None,
+        doc: "Local shortcuts keyed by saved window session name.",
     },
     ConfigKey {
         key: "sync-local-keys",
@@ -265,6 +293,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         value: ValueType::Map,
         default: Some("{\"mod\": \"mod1\", \"key\": \"z\"}"),
         doc: "Re-query windows and re-evaluate layout geometry.",
+    },
+    ConfigKey {
+        key: "show-shortcuts",
+        kind: KeyKind::Binding,
+        value: ValueType::Map,
+        default: Some("{\"mod\": \"mod1\", \"key\": \"/\"}"),
+        doc: "Show the shortcuts on screen.",
     },
     ConfigKey {
         key: "toggle-focus-follows-mouse",

@@ -40,6 +40,7 @@ mod recorder;
 mod roles;
 mod search;
 mod segmented;
+pub use segmented::segment_colors;
 mod sidebar;
 mod switch;
 mod target;
@@ -52,8 +53,10 @@ mod window;
 /// closes.
 pub type EscapeHook = Rc<dyn Fn() -> Escape>;
 
-pub(crate) use controls::user_accent_color;
+pub(crate) use chip::key_fill;
+pub(crate) use chip::nav_badge;
 pub use controls::{accent_color, system_accent_rgb};
+pub(crate) use controls::{accent_rgb, user_accent_color};
 pub use factory::AppKitFactory;
 /// The colour a [`tessera_ui::toolkit::names::ColorSpec`] draws.
 pub use helpers::spec_color;
@@ -61,9 +64,23 @@ pub(crate) use helpers::{dynamic_spec_color, give_way, system_color};
 pub use native::PeerRecord;
 pub use peer::AppKitPeer;
 /// The icon the factory draws for the application's own mark.
+pub(crate) use picture::tessera_icon;
 pub use picture::tessera_icon_for_native_test;
 /// The focus primitive on the answer path, for tests.
 pub use query::focus_in_for_test;
 pub(crate) use query::{editable_field, focus_in, owner_area, visible_area};
 /// Starts the capture of the recorder inside a view, as the sheet does.
 pub use recorder::{begin_capture, is_capturing};
+pub(crate) use text::tag_ink;
+
+/// Whether `view` is a row a list holds edge to edge: one the reader picks, or the row that adds one.
+pub(crate) fn is_list_row(view: &objc2_app_kit::NSView) -> bool {
+    view.downcast_ref::<board::TurningStack>().is_some()
+        || view.downcast_ref::<add_row::AddRowButton>().is_some()
+}
+
+/// Whether `view` is a button filled with the accent.
+pub(crate) fn is_main_action(view: &objc2_app_kit::NSView) -> bool {
+    view.downcast_ref::<face::FaceButton>()
+        .is_some_and(face::FaceButton::is_main_action)
+}

@@ -17,7 +17,7 @@ use std::ops::Range;
 
 use tessera_core::geometry::{Point, Rect as ScreenRect};
 
-use super::component::{Look, NodeKind, NodeState, Tree, TreeNode};
+use super::component::{Look, NodeKind, NodeState, Symbol, Tree, TreeNode};
 use super::design_values::DesignValues;
 use super::drawn::{CardValues, DrawnValues};
 use super::id::{NodeId, Surface};
@@ -43,8 +43,6 @@ pub use spec::*;
 pub use types::*;
 /// Minimum characters reserved for chosen values that must wrap without collapsing.
 pub const VALUE_TEXT_MIN_CHARS: i32 = 12;
-/// Maximum width of the search entry, in characters.
-pub const SEARCH_ENTRY_MAX_CHARS: i32 = 12;
 /// Maximum minimum height of the preferences sidebar, in logical pixels.
 pub const SIDEBAR_MAX_MINIMUM_HEIGHT: i32 = 200;
 

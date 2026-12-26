@@ -223,9 +223,46 @@ fn the_cycle_draws_one_line_between_its_rows_and_none_around_them() {
     // `.cycle-row { border-top }`, `.cycle-row:first-child { border-top: 0 }`: the line the core
     // declares between two rows is the only one, one hairline thick.
     each_page(|page| {
-        let lines = support::lines_across(&page.cards());
+        let cards = page.cards();
+        let lines = support::lines_across(&cards);
         let mut expected = vec![vec![0]; lines.len()];
         expected[0].clear();
-        assert_eq!(lines, expected, "{}: the lines of each row", page.style);
+        assert_eq!(
+            lines,
+            expected,
+            "{}: the lines of each row; list={:?}; rows={:?}",
+            page.style,
+            cards[0]
+                .parent()
+                .and_then(|list| list.compute_bounds(&list)),
+            cards
+                .iter()
+                .map(|row| (row.height(), row.css_classes()))
+                .collect::<Vec<_>>()
+        );
+    });
+}
+
+#[test]
+#[ignore = "live session: needs GTK and libadwaita"]
+#[allow(deprecated)] // GTK exposes computed border and padding through StyleContext.
+fn the_cycle_has_one_border_and_keeps_its_inset() {
+    let edges = |b: gtk4::Border| [b.top(), b.right(), b.bottom(), b.left()];
+    each_page(move |page| {
+        let list = page.cards()[0].parent().expect("cycle list");
+        let scroller = list
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .expect("cycle scroller");
+        assert!(scroller.has_css_class("tessera-boxed"));
+        let outer = scroller.style_context();
+        if page.style == "adwaita" {
+            assert!(list.has_css_class("tessera-cycle-list"));
+            let inner = edges(list.style_context().border());
+            assert!(inner.iter().all(|width| *width > 0));
+            assert_eq!(edges(outer.border()), [0; 4]);
+            assert_eq!(edges(outer.padding()), inner);
+        } else {
+            assert!(edges(outer.border()).iter().all(|width| *width > 0));
+        }
     });
 }

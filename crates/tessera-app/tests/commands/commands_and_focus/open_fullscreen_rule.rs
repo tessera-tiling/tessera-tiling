@@ -148,6 +148,7 @@ fn open_fullscreen_rule_refuses_without_the_capability_and_keeps_tiling() {
 /// facet: entering places the OS mode, a retile while fullscreen sends no
 /// frame, and unzooming restores the decorated tile.
 struct RecordingFullscreen {
+    delayed_exit: std::sync::Mutex<Option<WindowId>>,
     calls: std::sync::Mutex<Vec<(WindowId, bool)>>,
     entered: std::sync::Mutex<std::collections::HashSet<WindowId>>,
 }
@@ -195,9 +196,10 @@ impl BackendFactory for RealFullscreenFactory {
                 .with_window_fullscreen(Arc::clone(&self.fullscreen) as Arc<dyn WindowFullscreen>)
                 .on_snapshot(move |inner| {
                     let mut snapshot = inner.snapshot()?;
+                    let late = entered.delayed_exit.lock().unwrap().take();
                     let entered = entered.entered.lock().unwrap();
                     for info in &mut snapshot.windows {
-                        if entered.contains(&info.window) {
+                        if entered.contains(&info.window) || late == Some(info.window) {
                             info.state.fullscreen = tessera_core::observed::Observed::Known(true);
                             info.state.maximized = tessera_core::observed::Observed::Known(false);
                         }
@@ -212,6 +214,7 @@ impl BackendFactory for RealFullscreenFactory {
 fn rule_zoom_places_and_leaves_real_fullscreen_through_the_facet() {
     let shared = Arc::new(Shared::default());
     let fullscreen = Arc::new(RecordingFullscreen {
+        delayed_exit: Default::default(),
         calls: std::sync::Mutex::new(Vec::new()),
         entered: std::sync::Mutex::new(std::collections::HashSet::new()),
     });
@@ -306,6 +309,7 @@ fn report_os_fullscreen(fx: &Fixture, fullscreen: &RecordingFullscreen, id: u64,
 fn a_fullscreen_the_user_entered_is_left_alone_and_tiles_again_when_it_ends() {
     let shared = Arc::new(Shared::default());
     let fullscreen = Arc::new(RecordingFullscreen {
+        delayed_exit: Default::default(),
         calls: std::sync::Mutex::new(Vec::new()),
         entered: std::sync::Mutex::new(std::collections::HashSet::new()),
     });
@@ -357,6 +361,7 @@ fn a_fullscreen_the_user_entered_is_left_alone_and_tiles_again_when_it_ends() {
 fn rule_placed_fullscreen() -> (Fixture, Arc<RecordingFullscreen>) {
     let shared = Arc::new(Shared::default());
     let fullscreen = Arc::new(RecordingFullscreen {
+        delayed_exit: Default::default(),
         calls: std::sync::Mutex::new(Vec::new()),
         entered: std::sync::Mutex::new(std::collections::HashSet::new()),
     });
@@ -468,6 +473,7 @@ fn a_new_window_reusing_the_id_of_a_placed_fullscreen_is_never_exited() {
 fn a_foreign_fullscreen_window_is_never_taken_out_of_the_mode_by_a_retile() {
     let shared = Arc::new(Shared::default());
     let fullscreen = Arc::new(RecordingFullscreen {
+        delayed_exit: Default::default(),
         calls: std::sync::Mutex::new(Vec::new()),
         entered: std::sync::Mutex::new(std::collections::HashSet::new()),
     });
@@ -506,5 +512,38 @@ fn a_foreign_fullscreen_window_is_never_taken_out_of_the_mode_by_a_retile() {
         *fullscreen.calls.lock().unwrap(),
         vec![],
         "the daemon sent no fullscreen request for a window it did not place"
+    );
+}
+
+#[test]
+fn put_windows_back_waits_at_quit_for_the_last_fullscreen_snapshot() {
+    let (mut fx, fullscreen) = rule_placed_fullscreen();
+    let id = WindowId::new(100);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fullscreen.delayed_exit.lock().unwrap() = Some(id);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .iter_mut()
+        .find(|w| w.window == id)
+        .unwrap()
+        .frame = rect(1, 1, 600, 450);
+    fx.handle(Input::Shutdown).unwrap();
+    assert_eq!(fullscreen.calls.lock().unwrap().last(), Some(&(id, false)));
+    assert_eq!(
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .window(id)
+            .unwrap()
+            .frame,
+        rect(250, 0, 750, 800)
     );
 }

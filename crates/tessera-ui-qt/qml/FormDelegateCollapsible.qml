@@ -12,10 +12,10 @@ import app.tesseratiling.tessera
 FormCard.AbstractFormDelegate {
     id: control
 
-    leftPadding: Translation.spacingControlPadH
-    rightPadding: Translation.spacingControlPadH
-    topPadding: Translation.spacingControlPadV
-    bottomPadding: Translation.spacingControlPadV
+    leftPadding: Translation.values.spacingControlPadH
+    rightPadding: Translation.values.spacingControlPadH
+    topPadding: Translation.values.spacingControlPadV
+    bottomPadding: Translation.values.spacingControlPadV
     implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureFoldMinHeight)
 
     property string label: ""
@@ -89,15 +89,18 @@ FormCard.AbstractFormDelegate {
     }
 
     contentItem: ColumnLayout {
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: control.objectName + "-title"
                 text: control.label
+                // Let the summary wrap first, leaving room for a long title to wrap as well.
+                Layout.minimumWidth: Math.min(implicitWidth, control.availableWidth / 2)
                 Layout.fillWidth: true
                 font.pointSize: Translation.fontPointSizeBody
                 font.weight: Font.Medium
@@ -106,6 +109,7 @@ FormCard.AbstractFormDelegate {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: control.objectName + "-summary"
                 visible: control.summary !== ""
                 Layout.fillWidth: true
@@ -132,6 +136,7 @@ FormCard.AbstractFormDelegate {
 
         // A long warning wraps under the header instead of running off the card.
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: control.statusMessage
             font.pointSize: Translation.fontPointSizeBody

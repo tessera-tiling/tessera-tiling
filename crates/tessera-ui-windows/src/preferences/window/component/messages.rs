@@ -2,12 +2,112 @@
 //! How the window handles a reactor message, an external ask and a key of the shortcut recorder: each becomes a neutral input of the core.
 
 use super::*;
+use crate::preferences::window::SearchSuggestion;
+use tessera_ui::preferences::navigation::result_to_open;
 use tessera_ui::preferences::pages::areas::drop_edit;
+use tessera_ui::toolkit::component::NodeState;
 
 impl PreferencesWindow {
+    fn edit(&mut self, node: NodeId, edit: Edit) {
+        // Entering or leaving the recorder is not a new attempt at a chord.
+        if node.name() != Some("recorder") || matches!(edit, Edit::Text(_)) {
+            self.speech.get_mut().edited = Some(node.clone());
+        }
+        self.app.post(WindowInput::Edit(node, edit));
+    }
+
+    /// What the capture of the recorder `id` reported goes to the core.
+    fn recorder_input(&mut self, id: NodeId, report: Report) {
+        let page = self.app.page_tree();
+        let recording = page.as_ref().and_then(super::recording_recorder);
+        match input_of(id, report, recording.as_ref()) {
+            Some(WindowInput::Edit(node, edit)) => self.edit(node, edit),
+            Some(input) => self.app.post(input),
+            None => {}
+        }
+    }
+
+    /// The text in the box of a stepper stays in the window until it counts or a step starts
+    /// from it; the core reads it then.
+    fn typing(&mut self, id: NodeId, typing: Typing) {
+        let page = self.app.page_tree();
+        let Some(NodeState::Number(number)) = page
+            .as_ref()
+            .and_then(|page| page.nodes().find(|node| node.id == id))
+            .map(|node| &node.state)
+        else {
+            self.typed = None;
+            return;
+        };
+        let shown = number.shown_text();
+        let typed = self
+            .typed
+            .take()
+            .filter(|(target, _)| *target == id)
+            .map(|(_, text)| text);
+        let edit = match typing {
+            Typing::Text(text) => {
+                self.typed = (text != shown).then_some((id, text));
+                return;
+            }
+            Typing::Drop => return,
+            Typing::Keep => Edit::Text(typed.unwrap_or(shown)),
+            Typing::Step(by) => Edit::Step {
+                by,
+                typed: typed.unwrap_or(shown),
+            },
+        };
+        self.handle_message(Message::Control(id, edit));
+    }
+
     pub(super) fn handle_message(&mut self, message: Message) {
         match message {
+            #[cfg(test)]
+            Message::ReadFocusProbe(reply) => {
+                let _ = reply.send(self.page_item.request_focus());
+            }
+            #[cfg(test)]
+            Message::ReadPage(reply) => {
+                let _ = reply.send(self.app.page_tree());
+            }
+            Message::Hold(id, pointer, active) => {
+                let (mut over, mut focused) = self
+                    .held_notice
+                    .take()
+                    .filter(|(old, _, _)| old == &id)
+                    .map_or((false, false), |(_, a, b)| (a, b));
+                if pointer {
+                    over = active;
+                } else {
+                    focused = active;
+                }
+                self.app.hold_notice(id.clone(), over || focused);
+                self.held_notice = Some((id, over, focused));
+            }
+            Message::Undo => {
+                // A notice that goes away with the focus may report no blur.
+                let shown = self.app.notices().toast().map(|toast| toast.id);
+                let button_focused = self
+                    .held_notice
+                    .as_ref()
+                    .is_some_and(|(id, _, focused)| *focused && shown.as_ref() == Some(id));
+                self.app.post(WindowInput::UndoKey { button_focused });
+            }
+            Message::FieldFocus(on) => {
+                self.field_focus = on;
+                if !on
+                    && let Some((id, _)) = self.typed.clone()
+                    && let Some(act) = tessera_ui::toolkit::input::box_act(
+                        tessera_ui::toolkit::input::BoxKey::FocusLeft,
+                        true,
+                    )
+                {
+                    self.typing(id, act.into());
+                }
+            }
+            Message::Typing(id, typing) => self.typing(id, typing),
             Message::WindowWidth(width) => {
+                self.width = width;
                 self.app.post(WindowInput::Width(width));
             }
             Message::Section(Some(slug)) => {
@@ -29,16 +129,27 @@ impl PreferencesWindow {
                 self.handle_message(Message::Section(slug));
             }
             Message::Search(text) => {
-                if text == self.app.search_query() {
+                // An arrow in the list writes the result into the field: the query stays.
+                let marks = |hit: &SearchSuggestion| hit.label == text;
+                if self.app.search_suggestions().iter().any(marks) {
+                    self.marked = Some(text);
                     return;
                 }
-                let chosen = self
-                    .app
-                    .search_suggestions()
-                    .into_iter()
-                    .find(|hit| hit.label == text);
-                self.app.post(WindowInput::Search(text));
-                if let Some(hit) = chosen {
+                self.marked = None;
+                if text != self.app.search_query() {
+                    self.app.post(WindowInput::Search(text));
+                }
+            }
+            Message::FocusSearch => self.pending.focus_search.set(true),
+            Message::SearchSubmitted(text) => {
+                let mut hits = self.app.search_suggestions();
+                let marked = hits.iter().position(|hit| hit.label == text);
+                // Return can come before the report of the last typed letters.
+                if marked.is_none() && text != self.app.search_query() {
+                    self.app.post(WindowInput::Search(text));
+                    hits = self.app.search_suggestions();
+                }
+                if let Some(hit) = result_to_open(&hits, marked).cloned() {
                     self.app.post(WindowInput::SearchHit {
                         section: hit.section,
                         anchor: hit.anchor,
@@ -46,25 +157,39 @@ impl PreferencesWindow {
                 }
             }
             Message::Control(node, edit) => {
-                self.app.post(WindowInput::Edit(node, edit));
+                if self.welcome {
+                    use tessera_ui::preferences::welcome;
+                    if let Some(state) = self.app.model().welcome
+                        && let Some(welcome::Action::Change(c)) = welcome::event(state, &node, edit)
+                    {
+                        self.app.submit(c);
+                    }
+                } else {
+                    self.edit(node, edit);
+                }
             }
             Message::Drop(card, dragged) => {
                 if let Some((node, edit)) = self.app.page_tree().and_then(|root| {
                     let tree = Tree::new(root).ok()?;
                     drop_edit(&dragged, &card, tree.nodes())
                 }) {
-                    self.app.post(WindowInput::Edit(node, edit));
+                    self.edit(node, edit);
                 }
             }
-            Message::Reorder(from, to) => {
-                self.app.post(WindowInput::MoveItem { from, to });
+            Message::Reorder(node, onto) => {
+                self.app.post(WindowInput::Drop { node, onto });
             }
             Message::Order(node, arrow) => {
                 self.app.post(WindowInput::Reorder { node, arrow });
             }
-            Message::RecorderStep(id, edit) => {
-                if let Some(edit) = edit {
-                    self.app.post(WindowInput::Edit(id, edit));
+            Message::RecorderStep(id, report) => {
+                if let Some(report) = report {
+                    self.recorder_input(id, report);
+                }
+            }
+            Message::FocusPage(seq) => {
+                if self.app.host().focus_seq() == seq {
+                    let _ = self.page_item.request_focus();
                 }
             }
             Message::FocusNav => {
@@ -114,10 +239,8 @@ impl PreferencesWindow {
                     return;
                 };
                 let transition = self.recording.borrow_mut().step(&id, &event);
-                if let Some(edit) =
-                    crate::preferences::window::recorder::edit_of(transition, &event)
-                {
-                    self.app.post(WindowInput::Edit(id, edit));
+                if let Some(report) = report_of(transition, &event) {
+                    self.recorder_input(id, report);
                 }
             }
             Message::Timer(id) => {
@@ -183,10 +306,16 @@ impl PreferencesWindow {
                 open_windows,
                 channel,
             }) => {
-                if let Some(window) = preferences_window() {
+                if !self.secondary
+                    && let Some(window) = preferences_window()
+                {
                     apply_preferences_size(window, false);
                 }
+                self.welcome = model.welcome.is_some();
                 self.app.open_page(page, *model, open_windows, channel);
+                if self.welcome {
+                    self.app.submit(PreferencesChange::WelcomeShown);
+                }
             }
             Message::Remote(RemoteEvent::Reload {
                 model,
@@ -206,6 +335,16 @@ impl PreferencesWindow {
                 self.handle_external_ask(question, reply);
             }
             Message::Remote(RemoteEvent::Closed) => {
+                if self.secondary && !self.welcome {
+                    return;
+                }
+                if self.welcome {
+                    self.welcome = false;
+                    self.app.submit(PreferencesChange::PressWelcome(
+                        tessera_ui::preferences::WelcomePress::Closed,
+                    ));
+                    self.pending.close.set(true);
+                }
                 self.timers.clear();
                 if let Some(ask) = self.external_ask.take() {
                     let _ = ask.reply.send(ask.question.cancel.0);

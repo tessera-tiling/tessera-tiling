@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::ConfigStore;
-use tessera_config::ConfigOverrides;
+use std::collections::BTreeMap;
+
+use super::{ConfigStore, ProfileName};
+use tessera_config::{AppConfig, ConfigOverrides, MonitorNames, WorkspaceLayoutEntry};
+use tessera_core::layout::LayoutId;
 
 #[test]
 fn failed_save_preserves_parent_file_bytes_and_leaves_no_temporary_file() {
@@ -63,17 +66,9 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
     let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
     let mut mismatches = 0;
     let mut absent = 0;
-    let mut reads = 0;
-    while reads - absent < 2000 && reads < 1_000_000 {
-        reads += 1;
+    for _ in 0..2000 {
         // A full tick slot means the editor is still on its last tick; skip it.
         let _ = ticks.try_send(());
-        // A replace in flight can make the file briefly absent on Windows
-        // (MoveFileExW unlinks the target before it links the new one); an
-        // absent file reads as the defaults, still one read for both halves.
-        // Writer versions are never the defaults, so absence is counted and
-        // counted: a silent fallback to defaults would never yield a present read.
-        absent += usize::from(store.file_text.is_none());
         let consistent = match &store.file_text {
             Some(text) => {
                 tessera_config::persistence::decode_config(text, &path)
@@ -81,7 +76,11 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
                     .0
                     == store.file_config
             }
-            None => store.file_config == tessera_config::AppConfig::default(),
+            // The file is never deleted: reading it as absent puts the defaults in force.
+            None => {
+                absent += 1;
+                true
+            }
         };
         mismatches += usize::from(!consistent);
         store.reload().unwrap();
@@ -91,13 +90,7 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
     store.reload().unwrap();
 
     assert_eq!(mismatches, 0);
-    eprintln!("absent reads: {absent}");
-    // Absence comes in bursts on Windows (up to ~half the reads), so the proof
-    // is that 2000 present reads arrived within the cap, not a small share.
-    assert!(
-        reads - absent >= 2000,
-        "file read as absent {absent} of {reads} times"
-    );
+    assert_eq!(absent, 0, "a replaced file was read as absent");
     assert!(store.file_text.is_some());
     assert_eq!(store.file_config.window_max_count, last);
 }
@@ -251,4 +244,440 @@ fn a_failed_flush_after_the_rename_keeps_the_written_configuration() {
         store.file_text.as_deref(),
         Some(std::fs::read_to_string(&path).unwrap().as_str())
     );
+}
+
+/// An import changes what is saved; the active profile stays on top of it. An edit that the
+/// session did not read is never overwritten.
+#[test]
+fn an_import_writes_under_the_active_profile_and_never_over_an_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    let text = "window-margin-size: 13\nprofiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n";
+    std::fs::write(&path, text).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    store.set_profile(Some(ProfileName::parse("evening").unwrap()));
+    let gap = |value| {
+        BTreeMap::from([(
+            "window-margin-size".to_owned(),
+            Some(serde_json::from_value(serde_json::json!(value)).unwrap()),
+        )])
+    };
+
+    store.import_shared(&gap(20)).unwrap();
+
+    assert_eq!(store.config.window_margin_size, 15);
+    assert_eq!(store.saved().window_margin_size, 20);
+    store.set_profile(None);
+    assert_eq!(store.config.window_margin_size, 20);
+
+    assert!(!store.edited_outside().unwrap());
+    std::fs::write(&path, "window-margin-size: 9\n").unwrap();
+    assert!(store.import_shared(&gap(30)).is_err());
+    assert!(store.edited_outside().unwrap());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "window-margin-size: 9\n"
+    );
+    assert_eq!(store.saved().window_margin_size, 20);
+}
+
+const OF_THE_USER: &str =
+    "# mine\nwindow-max-count: 7\nwindow-margin-size: 9\nlayouts:\n  - wide\nfuture: kept\n";
+
+/// `act` on a session whose file another program takes away, and puts back in the third pause.
+fn while_the_file_is_away(act: impl FnOnce(&mut ConfigStore)) -> (ConfigStore, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, OF_THE_USER).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let (pauses, back) = (std::cell::Cell::new(0), path.clone());
+    store.pause = Box::new(move |_| {
+        pauses.set(pauses.get() + 1);
+        if pauses.get() == 3 {
+            std::fs::write(&back, OF_THE_USER).unwrap();
+        }
+    });
+    act(&mut store);
+    (store, std::fs::read_to_string(&path).unwrap())
+}
+
+#[test]
+fn a_reload_while_the_file_is_away_keeps_the_settings() {
+    let (store, _) = while_the_file_is_away(|store| {
+        store.reload().unwrap();
+    });
+    assert_eq!(store.config.window_max_count, 7);
+    assert!(!store.file_is_missing());
+}
+
+#[test]
+fn a_save_while_the_file_is_away_keeps_the_settings_of_the_user() {
+    let (_, text) = while_the_file_is_away(|store| {
+        store.config.window_max_count = 3;
+        store.save().unwrap();
+    });
+    assert_eq!(text, OF_THE_USER.replace("count: 7", "count: 3"));
+}
+
+#[test]
+fn a_look_for_edits_while_the_file_is_away_still_knows_the_file() {
+    let (store, _) = while_the_file_is_away(|store| {
+        assert!(!store.edited_outside().unwrap());
+    });
+    assert!(!store.file_is_missing());
+}
+
+#[test]
+fn a_file_that_stays_away_was_removed_by_the_user() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, OF_THE_USER).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    store.pause = Box::new(|_| {});
+    store.reload().unwrap();
+    assert_eq!(store.config, AppConfig::default());
+}
+
+/// A file that is gone, or that a full disk left blank, is no edit of the user.
+#[rstest::rstest]
+#[case::gone(None)]
+#[case::empty(Some(""))]
+#[case::blank(Some("\n \n"))]
+fn a_save_over_a_lost_file_writes_every_setting_back(#[case] left: Option<&str>) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "layouts:\n  - tall\nwindow-max-count: 3\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    match left {
+        Some(text) => std::fs::write(&path, text).unwrap(),
+        None => std::fs::remove_file(&path).unwrap(),
+    }
+    assert!(!store.edited_outside().unwrap());
+
+    store
+        .edit_prefs(|prefs| prefs.focus_follows_mouse = true)
+        .unwrap();
+    store.save().unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("window-max-count: 3"), "{text}");
+    assert!(text.contains("focus-follows-mouse: true"), "{text}");
+}
+
+#[test]
+fn first_question_shared_import_keeps_the_unsaved_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: true\n").unwrap();
+    super::super::startup::first_start::remember(&path, false).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    store
+        .import_shared(&BTreeMap::from([(
+            "window-margin-size".to_owned(),
+            Some(serde_json::from_value(serde_json::json!(20)).unwrap()),
+        )]))
+        .unwrap();
+    assert!(store.saved().tiling_enabled);
+    assert!(!store.config.tiling_enabled);
+    assert!(dir.path().join("welcome-pending").exists());
+    store.reload().unwrap();
+    assert!(!store.config.tiling_enabled);
+    store.save().unwrap();
+    assert!(!store.saved().tiling_enabled);
+    assert!(!dir.path().join("welcome-pending").exists());
+}
+
+#[test]
+fn broken_configuration_pauses_even_with_override_and_never_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    let overrides = ConfigOverrides {
+        tiling_enabled: Some(true),
+        ..Default::default()
+    };
+    assert!(
+        ConfigStore::load(path.clone(), &overrides)
+            .unwrap()
+            .0
+            .config
+            .tiling_enabled
+    );
+    for bytes in [
+        b"window-max-count: [".as_slice(),
+        b"window-max-count: 8px",
+        b"\xff",
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &overrides).unwrap();
+        assert!(!store.config.tiling_enabled);
+        store.schedule_save(std::time::Instant::now());
+        assert!(store.save_due().is_none());
+        assert!(store.save().is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    let (store, _) = ConfigStore::load(dir.path().into(), &overrides).unwrap();
+    assert!(!store.config.tiling_enabled);
+}
+
+#[test]
+fn broken_configuration_requires_two_equal_reads_and_keeps_last_good_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    std::fs::write(&path, "window-max-count: ]").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &Default::default()).unwrap();
+    let mut now = std::time::Instant::now();
+    let mut poll = |store: &mut ConfigStore| {
+        now += std::time::Duration::from_secs(1);
+        store.stable_correction(now)
+    };
+    std::fs::remove_file(&path).unwrap();
+    assert!(!poll(&mut store) && !poll(&mut store));
+    std::fs::write(&path, "window-max-count: 2").unwrap();
+    assert!(!poll(&mut store));
+    std::fs::write(&path, "# second\nwindow-max-count: ]").unwrap();
+    assert!(!poll(&mut store) && poll(&mut store));
+    assert!(store.reload().is_err());
+    assert_eq!(store.fault.as_ref().unwrap().line, Some(2));
+    std::fs::write(&path, "window-max-count: 3").unwrap();
+    assert!(!poll(&mut store) && poll(&mut store));
+    store.reload().unwrap();
+    assert!(store.fault.is_none());
+    std::fs::write(&path, "window-max-count: ]").unwrap();
+    assert!(store.reload().is_err());
+    assert!(store.fault.is_none() && store.config.tiling_enabled);
+    assert_eq!(store.config.window_max_count, 3);
+}
+
+#[cfg(unix)]
+#[test]
+fn broken_configuration_permission_denied_on_a_regular_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    let bytes = b"tiling-enabled: true\n";
+    std::fs::write(&path, bytes).unwrap();
+    let original = std::fs::metadata(&path).unwrap().permissions();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if rustix::process::geteuid().is_root() && std::fs::read(&path).is_ok() {
+        return; // the RPM build runs this as root, and root reads any file
+    }
+    assert_eq!(
+        std::fs::read(&path).unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    let (mut store, _) = ConfigStore::load(
+        path.clone(),
+        &ConfigOverrides {
+            tiling_enabled: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(store.fault.is_some());
+    assert!(!store.config.tiling_enabled);
+    std::fs::set_permissions(&path, original).unwrap();
+    assert!(store.save().is_err());
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
+
+/// An import takes the settings of the file, so it waits until an open change is in there.
+#[test]
+fn an_import_waits_for_a_save_that_is_still_open() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "window-margin-size: 5\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    let now = std::time::Instant::now();
+    store.config.window_max_count = 3;
+    store.schedule_save(now);
+    let gap = BTreeMap::from([(
+        "window-margin-size".to_owned(),
+        Some(tessera_config::RawValue::Integer(20)),
+    )]);
+
+    assert!(store.import_shared(&gap).is_err());
+    assert_eq!(store.config.window_max_count, 3);
+
+    store.flush_scheduled_save(now, true).unwrap();
+    store.import_shared(&gap).unwrap();
+    assert_eq!(store.config.window_max_count, 3);
+    assert_eq!(store.config.window_margin_size, 20);
+}
+
+/// The key of a monitor changes while a profile is active and the file cannot be written: the
+/// layout that waits for its save stays, and reaches the file with the next save that works.
+#[test]
+fn an_unsaved_layout_follows_its_monitor_to_the_new_key_under_a_profile() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    let text = "window-margin-size: 13\nprofiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n";
+    std::fs::write(&path, text).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    let now = std::time::Instant::now();
+    let monitor = |names: &[&str]| {
+        vec![MonitorNames {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            with_handle: None,
+        }]
+    };
+    let layout = |config: &AppConfig, key: &str| config.output_layouts().get(key).copied();
+    store
+        .set_monitors(monitor(&["port-dp-1", "DP-1"]), now)
+        .unwrap();
+    store.set_profile(Some(ProfileName::parse("evening").unwrap()));
+    let wide = WorkspaceLayoutEntry::plain(LayoutId::Wide);
+    store
+        .config
+        .set_output_layout_entry("port-dp-1", wide)
+        .unwrap();
+    store.schedule_save(now);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+
+    let key = "del-a0b1-0012ab34";
+    let names = monitor(&[key, "port-dp-1", "DP-1"]);
+    assert!(store.set_monitors(names, now).is_err());
+
+    assert_eq!(layout(&store.config, key), Some(LayoutId::Wide));
+    assert_eq!(store.config.window_margin_size, 15);
+    assert!(store.save_due().is_some(), "the save is tried again");
+
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, text).unwrap();
+    store.flush_scheduled_save(now, true).unwrap();
+    assert_eq!(layout(store.saved(), key), Some(LayoutId::Wide));
+    assert_eq!(store.saved().window_margin_size, 13);
+    store.retry_save(now);
+    assert!(store.save_due().is_none(), "nothing is open");
+}
+
+#[test]
+fn a_broken_file_is_not_a_missing_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "floating: [a\n").unwrap();
+    let (store, _) = ConfigStore::load(path, &ConfigOverrides::default()).unwrap();
+    assert!(store.fault.is_some());
+    assert!(!store.file_is_missing());
+}
+
+fn older_refusal(path: &std::path::Path) {
+    super::super::startup::first_start::remember(path, false).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(path.with_file_name("welcome-pending"))
+        .unwrap()
+        .set_modified(
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
+        )
+        .unwrap();
+}
+
+#[test]
+fn first_question_fault_keeps_the_answer_until_recovery() {
+    for bytes in [b"tiling-enabled: [".as_slice(), b"\xff"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        older_refusal(&path);
+        std::fs::write(&path, bytes).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+        assert!(store.fault.is_some());
+        assert!(!store.file_is_missing());
+        assert!(!store.config.tiling_enabled);
+        assert_eq!(
+            std::fs::read(dir.path().join("welcome-pending")).unwrap(),
+            b"off"
+        );
+        std::fs::write(&path, "window-max-count: 2\n").unwrap();
+        store.reload().unwrap();
+        assert!(store.fault.is_none());
+        assert!(!store.config.tiling_enabled);
+    }
+}
+
+#[test]
+fn first_question_only_a_newer_explicit_switch_retires_the_answer() {
+    for (text, explicit) in [
+        ("", false),
+        ("# tiling-enabled: true\nwindow-max-count: 2\n", false),
+        ("{\"tiling-enabled\": true}", true),
+    ] {
+        for reload in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("tessera.yml");
+            older_refusal(&path);
+            let load = || {
+                ConfigStore::load(path.clone(), &ConfigOverrides::default())
+                    .unwrap()
+                    .0
+            };
+            let previous = reload.then(load);
+            std::fs::write(&path, text).unwrap();
+            let store = if let Some(mut store) = previous {
+                store.reload().unwrap();
+                store
+            } else {
+                load()
+            };
+            assert_eq!(
+                store.config.tiling_enabled, explicit,
+                "{text:?}, reload={reload}"
+            );
+            assert_eq!(dir.path().join("welcome-pending").exists(), !explicit);
+        }
+    }
+}
+
+#[test]
+fn first_question_retry_preserves_a_newer_explicit_switch() {
+    for force in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        let initial = "tiling-enabled: true\n";
+        std::fs::write(&path, initial).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+        store.config.tiling_enabled = false;
+        store.config.window_margin_size = 13;
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let now = std::time::Instant::now();
+        assert!(store.save_or_retry(now).is_err());
+        older_refusal(&path);
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, initial).unwrap();
+
+        let due = store.save_due().unwrap();
+        store
+            .flush_scheduled_save(if force { now } else { due }, force)
+            .unwrap();
+        assert!(store.saved().tiling_enabled);
+        assert_eq!(store.saved().window_margin_size, 13);
+        assert!(!path.with_file_name("welcome-pending").exists());
+    }
+}
+
+/// An edit of the file, or of the target of a link (stow, chezmoi), is what the running
+/// program reads on a reload, and a save leaves the link in place.
+#[cfg(unix)]
+#[rstest::rstest]
+fn an_edit_behind_the_configuration_path_reaches_the_store(#[values(false, true)] linked: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    let target = directory.path().join("dotfiles.yml");
+    let edited = if linked { &target } else { &path };
+    std::fs::write(edited, "window-max-count: 1\n").unwrap();
+    if linked {
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+    }
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+
+    std::fs::write(edited, "window-max-count: 2\n").unwrap();
+    assert!(store.disk_changed().unwrap());
+    store.reload().unwrap();
+    assert_eq!(store.config.window_max_count, 2);
+
+    store.save().unwrap();
+    assert_eq!(path.is_symlink(), linked);
 }

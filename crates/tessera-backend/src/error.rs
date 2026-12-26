@@ -128,7 +128,7 @@ pub enum IntegrationKind {
 
 impl UnavailableReason {
     /// Whether the cause is a missing, outdated or unverified compositor component the
-    /// user can install or repair. The registry opens the read-only preferences session
+    /// user can install or repair. The registry opens the waiting session
     /// for these so the reader can fix it; every other cause stays an error. Exhaustive on
     /// purpose: a new variant must pick a side.
     #[must_use]
@@ -137,7 +137,10 @@ impl UnavailableReason {
             Self::IntegrationAbsent { kind }
             | Self::IntegrationIncompatible { kind, .. }
             | Self::PeerUnverified { kind, .. }
-            | Self::PeerRefused { kind, .. } => matches!(kind, IntegrationKind::ShellExtension),
+            | Self::PeerRefused { kind, .. } => matches!(
+                kind,
+                IntegrationKind::ShellExtension | IntegrationKind::CompositorScript
+            ),
             Self::ExtensionIntegrity(_) => true,
             Self::DisplayConnectionFailed
             | Self::DisplayScreenMissing
@@ -149,19 +152,6 @@ impl UnavailableReason {
             | Self::InspectionSessionFailed { .. }
             | Self::ClientStartFailed { .. } => false,
         }
-    }
-
-    /// Whether the cause is a compositor script that has not connected (yet, or any more): the
-    /// daemon stays up without it and selects the backend again when the script returns,
-    /// instead of exiting. An incompatible or unverified script stays an error.
-    #[must_use]
-    pub const fn awaits_connection(&self) -> bool {
-        matches!(
-            self,
-            Self::IntegrationAbsent {
-                kind: IntegrationKind::CompositorScript
-            }
-        )
     }
 }
 

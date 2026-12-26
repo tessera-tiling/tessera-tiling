@@ -88,6 +88,7 @@ fn session<'a>(
         file_config,
         file_text: Some(file_text),
         overrides,
+        monitors: &[],
         floating_source: None,
         flush_directory: &|_| Ok(()),
     }
@@ -173,4 +174,40 @@ fn a_failed_directory_flush_is_a_complete_save_with_a_warning() {
     ));
     assert_eq!(saved.text, fs::read_to_string(&path).unwrap());
     assert!(saved.text.contains("window-max-count: 9"));
+}
+
+#[test]
+fn profile_save_refuses_another_computers_write_in_the_same_minute() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let snapshot = "profiles: []\n";
+    let other = "profiles: [{name: remote, when: {outputs: {count-at-least: 1}}}]\n";
+    fs::write(&path, snapshot).unwrap();
+    let decode = |text| {
+        tessera_config::persistence::decode_config(text, &path)
+            .unwrap()
+            .0
+    };
+    let file = decode(snapshot);
+    let edited = decode("profiles: [{name: desk, when: {outputs: {count-at-least: 1}}}]\n");
+    let result = session(&path, &edited, &file, snapshot, &ConfigOverrides::default())
+        .save_observing(|| fs::write(&path, other).unwrap());
+    assert_eq!(fs::read_to_string(&path).unwrap(), other);
+    assert!(matches!(result, Err(ConfigError::ChangedDuringSave { .. })));
+}
+
+#[test]
+fn profiles_sequence_comments_survive_a_priority_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let text = "profiles:\n  - name: desk\n    priority: 10 # only here\n    when: {outputs: {count-at-least: 1}}\n";
+    fs::write(&path, text).unwrap();
+    let edited = tessera_config::persistence::decode_config(&text.replace("10", "20"), &path)
+        .unwrap()
+        .0;
+    assert!(
+        tessera_config::save_config(&path, &edited)
+            .unwrap()
+            .contains("# only here")
+    );
 }

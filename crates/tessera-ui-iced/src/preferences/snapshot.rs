@@ -9,8 +9,24 @@ use iced::{Pixels, Rectangle, Size};
 use super::*;
 use crate::surface_draw::{element, theme};
 
+mod agents;
+
 /// The RGBA pixels of `items` in a window `size` big.
 pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
+    render_focus(items, size, dark, None)
+}
+
+fn render_focus(items: &[Item], size: (u32, u32), dark: bool, focus: Option<&NodeId>) -> Vec<u8> {
+    render_scaled(items, size, dark, focus, 1)
+}
+
+fn render_scaled(
+    items: &[Item],
+    size: (u32, u32),
+    dark: bool,
+    focus: Option<&NodeId>,
+    scale: u32,
+) -> Vec<u8> {
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         Pixels(16.0),
@@ -20,7 +36,7 @@ pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
     let theme = theme(dark);
     let bounds = Size::new(size.0 as f32, size.1 as f32);
     let mut drawn: iced::Element<'_, _> =
-        iced::widget::themer(Some(theme.clone()), element(items, dark, None)).into();
+        iced::widget::themer(Some(theme.clone()), element(items, dark, None, focus)).into();
     let mut tree = Tree::new(&drawn);
     let node = drawn.as_widget_mut().layout(
         &mut tree,
@@ -54,7 +70,26 @@ pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
         mouse::Cursor::Unavailable,
         &Rectangle::with_size(bounds),
     );
-    renderer.screenshot(iced::Size::new(size.0, size.1), 1.0, palette.background)
+    renderer.screenshot(
+        iced::Size::new(size.0 * scale, size.1 * scale),
+        scale as f32,
+        palette.background,
+    )
+}
+
+/// Writes `pixels` as the PAM file `name` in `$TESSERA_ICED_SNAPSHOT_DIR`, when it is set.
+fn save(name: &str, pixels: &[u8], size: (u32, u32)) {
+    let Some(out) = std::env::var_os("TESSERA_ICED_SNAPSHOT_DIR") else {
+        return;
+    };
+    let mut file = format!(
+        "P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n",
+        size.0, size.1
+    )
+    .into_bytes();
+    file.extend_from_slice(pixels);
+    std::fs::write(std::path::Path::new(&out).join(format!("{name}.pam")), file)
+        .expect("the snapshot is written");
 }
 
 /// Every section in light and dark, written as PAM files to `$TESSERA_ICED_SNAPSHOT_DIR`
@@ -63,7 +98,6 @@ pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
 fn every_section_draws_off_screen() {
     let sink = Rc::new(RefCell::new(Vec::new()));
     let mut host = host(Rc::clone(&sink));
-    let out = std::env::var_os("TESSERA_ICED_SNAPSHOT_DIR").map(std::path::PathBuf::from);
     for dark in [false, true] {
         host.set_dark(dark);
         for section in host.sections() {
@@ -71,19 +105,334 @@ fn every_section_draws_off_screen() {
             let size = host.size;
             let pixels = render(&sink.borrow(), size, dark);
             assert_eq!(pixels.len(), (size.0 * size.1 * 4) as usize);
-            if let Some(out) = &out {
-                let scheme = if dark { "dark" } else { "light" };
-                let mut file = format!(
-                    "P7\nWIDTH {}\nHEIGHT {}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n",
-                    size.0, size.1
-                )
-                .into_bytes();
-                file.extend_from_slice(&pixels);
-                std::fs::write(out.join(format!("{section:?}-{scheme}.pam")), file)
-                    .expect("the snapshot is written");
-            }
+            let scheme = if dark { "dark" } else { "light" };
+            save(&format!("{section:?}-{scheme}"), &pixels, size);
         }
     }
+}
+
+/// The picture of a portrait monitor stands in the centre of the picture area of its card.
+#[test]
+fn the_picture_of_a_portrait_monitor_is_drawn_in_the_centre_of_its_card() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host_of(monitors(), Rc::clone(&sink));
+    for dark in [false, true] {
+        host.set_dark(dark);
+        host.open(SectionId::Session);
+        let size = host.size;
+        let items = sink.borrow();
+        let pixels = render(&items, size, dark);
+        save(
+            &format!("monitors-{}", if dark { "dark" } else { "light" }),
+            &pixels,
+            size,
+        );
+        let (left, top, width, height) = items
+            .iter()
+            .find(|item| item.id.to_string().ends_with("/board/card:2/thumbnail"))
+            .expect("the picture of the portrait monitor")
+            .frame;
+        let pixel = |x: u32, y: u32| {
+            let at = ((y * size.0 + x) * 4) as usize;
+            &pixels[at..at + 4]
+        };
+        let row = top + height / 2;
+        let card = pixel(left, row);
+        let drawn: Vec<u32> = (0..width)
+            .filter(|x| pixel(left + x, row) != card)
+            .collect();
+        let (first, last) = (drawn[0], drawn[drawn.len() - 1]);
+        assert!(first > 1, "the picture is narrower than its area");
+        assert!(
+            first.abs_diff(width - 1 - last) <= 1,
+            "{first} px free at the left and {} at the right",
+            width - 1 - last
+        );
+        assert!(last - first < height, "the picture is taller than wide");
+    }
+}
+
+/// The editor of a new rule over a window `height` tall, in light and in dark.
+fn rule_editor(height: u32) -> [crate::dialogs::Painted; 2] {
+    let page = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&page));
+    let dialog = Rc::new(RefCell::new(None));
+    host.services.paint_dialog = Rc::new({
+        let dialog = Rc::clone(&dialog);
+        move |items, _| *dialog.borrow_mut() = items
+    });
+    host.resized(1000, height);
+    host.open(SectionId::Rules);
+    let add = page
+        .borrow()
+        .iter()
+        .find(|item| item.id.to_string().ends_with("/page-head/line/new"))
+        .expect("the button of a new rule")
+        .id
+        .clone();
+    [false, true].map(|dark| {
+        host.set_dark(dark);
+        host.event(crate::input::to_neutral(
+            &add,
+            crate::input::IcedInput::Press,
+        ));
+        let painted = dialog.borrow_mut().take().expect("the editor opens");
+        host.dialog_closed();
+        painted
+    })
+}
+
+/// The items of `items` under the footer of their dialog, and the rest.
+fn by_footer(items: &[Item]) -> (Vec<Item>, Vec<Item>) {
+    let footer = items
+        .iter()
+        .find(|item| item.id.name() == Some("footer"))
+        .expect("the editor has a footer");
+    items
+        .iter()
+        .cloned()
+        .partition(|item| item.id == footer.id || item.id.is_under(&footer.id))
+}
+
+/// Each option of the rule editor is a check box with its caption beside it, not a bare control,
+/// and in a window tall enough the footer stands under all of them.
+#[test]
+fn the_rule_editor_draws_each_option_with_its_caption_above_the_footer() {
+    for (dark, (items, size)) in [false, true].into_iter().zip(rule_editor(2000)) {
+        let pixels = render(&items, size, dark);
+        let scheme = if dark { "dark" } else { "light" };
+        save(&format!("rule-editor-{scheme}"), &pixels, size);
+        let options: Vec<_> = items
+            .iter()
+            .filter(|item| matches!(item.widget, Widget::Check { .. }))
+            .collect();
+        assert!(!options.is_empty(), "the editor offers its options");
+        for option in options {
+            assert!(
+                matches!(&option.widget, Widget::Check { caption: Some(caption), .. } if !caption.is_empty()),
+                "{option:?}"
+            );
+        }
+        let (footer, form) = by_footer(&items);
+        let top = footer.iter().map(|item| item.frame.1).min().unwrap();
+        for item in form
+            .iter()
+            .filter(|item| !matches!(item.widget, Widget::Container))
+        {
+            assert!(
+                item.frame.1 + item.frame.3 <= top,
+                "{item:?} runs under {top}"
+            );
+        }
+        assert!(crate::surface_draw::content_height(&items) <= size.1);
+        let at = |x: u32, y: u32| &pixels[((y * size.0 + x) * 4) as usize..][..4];
+        assert!(
+            at(size.0 - 4, 4) == at(4, 4),
+            "a form that fits has no scrollbar"
+        );
+        // A label that wraps in its own width loses its second line: its last letter tells.
+        for item in form
+            .iter()
+            .filter(|item| matches!(item.widget, Widget::Radio { .. }))
+        {
+            let (x, y, width, height) = item.frame;
+            let ink = (y..y + height)
+                .flat_map(|y| (x + width - 9..x + width).map(move |x| (x, y)))
+                .any(|(x, y)| at(x, y) != at(4, 4));
+            assert!(ink, "{item:?} is cut");
+        }
+    }
+}
+
+/// `tree` painted as the dialog over a tall window.
+fn dialog(tree: TreeNode) -> crate::dialogs::Painted {
+    dialog_at(tree, None)
+}
+
+fn dialog_at(tree: TreeNode, width: Option<u32>) -> crate::dialogs::Painted {
+    let store = MirrorStore::new();
+    crate::dialogs::paint_tree(
+        &mut tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(store.clone())),
+        &store,
+        &super::Tree::new(tree).expect("the dialog builds"),
+        &DrawnValues::DEFAULT,
+        &tessera_i18n::Localizer::with_locale("de"),
+        width,
+        2000,
+    )
+}
+
+/// The title leads each dialog, whole, and a close button ends the title's line.
+#[test]
+fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() {
+    use tessera_ui::preferences::pages::dialogs::{
+        QuestionContent, add_to_cycle, question, reset_layouts, sheet,
+    };
+    let long = "Einstellungen für schwebende Fenster auf allen angeschlossenen Bildschirmen \
+                unwiderruflich zurücksetzen?";
+    let window = window_id();
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    let asked = question(
+        &window,
+        "long",
+        QuestionContent {
+            title: text(long),
+            body: text("Tessera"),
+            cancel: text("Abbrechen"),
+            confirm: text("Zurücksetzen"),
+            destructive: true,
+        },
+    );
+    let sheet = sheet(&window, "long", text(long), []);
+    let [editor, _] = rule_editor(2000);
+    let dialogs = [
+        ("editor", "New rule", editor),
+        ("question", long, dialog(asked)),
+        ("sheet", long, dialog(sheet)),
+        (
+            "reset",
+            "Anordnungen wiederherstellen?",
+            dialog(reset_layouts(&window)),
+        ),
+        (
+            "gallery",
+            "Zum Zyklus hinzufügen",
+            dialog(add_to_cycle(
+                &window,
+                &tessera_core::layout::LayoutId::ALL,
+                &DrawnValues::DEFAULT,
+            )),
+        ),
+    ];
+    for (name, _, (items, size)) in &dialogs {
+        for (dark, scheme) in [(false, "light"), (true, "dark")] {
+            save(
+                &format!("dialog-{name}-{scheme}"),
+                &render(items, *size, dark),
+                *size,
+            );
+        }
+    }
+    for (name, title, (items, size)) in dialogs {
+        let head = items
+            .iter()
+            .find(|item| matches!(&item.widget, Widget::Label(label) if label == title))
+            .unwrap_or_else(|| panic!("{name} shows its title"));
+        let (x, y, width, height) = head.frame;
+        assert!(head.style.bold, "{name}: {head:?}");
+        let lines =
+            super::measure::shaped(title, width as f32, crate::surface_draw::HEADING_TWO, true);
+        assert!(lines.height <= height as f32, "{name}: {head:?} is cut");
+        let close = items.iter().find(|item| item.id.name() == Some("close"));
+        assert_eq!(
+            close.is_some(),
+            matches!(name, "editor" | "sheet" | "gallery"),
+            "{name}"
+        );
+        if let Some(close) = close {
+            let (left, top, wide, tall) = close.frame;
+            assert!(left >= x + width, "{name}: {close:?} starts after {head:?}");
+            assert!(top < y + height && y < top + tall, "{name}: {close:?}");
+            assert_eq!(left + wide + x, size.0, "{name}: the line ends at the pad");
+            let Widget::Button(cross) = &close.widget else {
+                panic!("{close:?} is a button")
+            };
+            let ink =
+                super::measure::shaped(cross, f32::INFINITY, crate::surface_draw::BODY, false);
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            assert!(
+                wide as f32 >= ink.width + padding.left + padding.right,
+                "{name}: the cross is cut in {close:?}"
+            );
+        }
+        let below = items
+            .iter()
+            .filter(|item| !matches!(item.widget, Widget::Container))
+            .filter(|item| !matches!(item.id.name(), Some("head" | "title" | "close")));
+        for item in below {
+            assert!(
+                item.frame.1 >= y + height,
+                "{name}: {item:?} covers the title"
+            );
+        }
+    }
+}
+
+/// The close button at the end of the title's line closes the dialog.
+#[test]
+fn the_close_button_of_the_head_closes_the_editor() {
+    let page = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&page));
+    let dialog = Rc::new(RefCell::new(None));
+    host.services.paint_dialog = Rc::new({
+        let dialog = Rc::clone(&dialog);
+        move |items, _| *dialog.borrow_mut() = items
+    });
+    host.open(SectionId::Rules);
+    let press = |host: &mut Host, id: NodeId| {
+        host.event(crate::input::to_neutral(
+            &id,
+            crate::input::IcedInput::Press,
+        ));
+    };
+    let named = |items: &[Item], end: &str| {
+        items
+            .iter()
+            .find(|item| item.id.to_string().ends_with(end))
+            .expect(end)
+            .id
+            .clone()
+    };
+    let add = named(&page.borrow(), "/page-head/line/new");
+    press(&mut host, add);
+    let close = named(
+        &dialog.borrow().as_ref().expect("the editor opens").0,
+        "/close",
+    );
+    press(&mut host, close);
+    assert!(dialog.borrow().is_none(), "the editor closes");
+}
+
+/// A text is drawn on one line in the width it is measured with, kerned pairs included.
+#[test]
+fn a_label_fits_the_width_it_is_measured_with() {
+    let text = "To Title Type AV Tab Work";
+    let bare = super::measure::shaped(text, f32::INFINITY, crate::surface_draw::BODY, false);
+    let (width, height) = (bare.width.ceil() as u32, bare.height.ceil() as u32);
+    let item = Item {
+        id: window_id().child("label"),
+        frame: (0, 0, width, height),
+        widget: Widget::Label(text.into()),
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    };
+    let pixels = render(&[item], (width, height), false);
+    let last_word = (0..height)
+        .flat_map(|y| (width - 12..width).map(move |x| ((y * width + x) * 4) as usize))
+        .any(|at| pixels[at..][..3].iter().any(|channel| *channel < 128));
+    assert!(last_word, "the last word wraps");
+}
+
+/// Over a short window the editor is no taller than it: the footer stays at the bottom, and the
+/// form that scrolls paints nothing in its place.
+#[test]
+fn the_footer_of_the_rule_editor_stays_clear_of_a_form_that_scrolls() {
+    let [(items, size), _] = rule_editor(560);
+    assert_eq!(size.1, 560);
+    let (footer, form) = by_footer(&items);
+    let top = footer.iter().map(|item| item.frame.1).min().unwrap();
+    assert!(
+        crate::surface_draw::content_height(&form) > top,
+        "the form scrolls"
+    );
+    assert!(crate::surface_draw::content_height(&footer) <= size.1);
+    let strip = |items: &[Item]| render(items, size, false).split_off((top * size.0 * 4) as usize);
+    save("rule-editor-short", &render(&items, size, false), size);
+    assert!(
+        strip(&items) == strip(&footer),
+        "the form paints over the footer"
+    );
 }
 
 /// An enabled control draws as iced draws it live, in its full ink, not in the faded ink of a
@@ -119,4 +468,252 @@ fn an_enabled_row_draws_in_full_ink() {
     assert!(darkest < 3 * 64, "the darkest pixel sums {darkest}");
 }
 
-use super::tests::host;
+use super::tests::{host, host_of, monitors};
+
+#[test]
+fn a_tab_paints_the_svg_in_both_schemes() {
+    use crate::surface_draw::TabIcon;
+    use tessera_ui_test_support::test_support::extension::FAKE_ICONS;
+
+    let mut items = [Item {
+        id: window_id().child("tab"),
+        frame: (0, 0, 200, 34),
+        widget: Widget::Tab {
+            label: String::new(),
+            icon: None,
+            open: false,
+            row: DrawnValues::DEFAULT.sidebar_item,
+        },
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    }];
+    for dark in [false, true] {
+        for selected in [false, true] {
+            let mut draw = |image| {
+                if let Widget::Tab { icon, open, .. } = &mut items[0].widget {
+                    *icon = image;
+                    *open = selected;
+                }
+                render(&items, (200, 34), dark)
+            };
+            let blank = draw(None);
+            let painted = draw(Some(TabIcon::Svg(FAKE_ICONS.icons[0].svg)));
+            assert!(painted != blank, "dark={dark}, selected={selected}");
+        }
+    }
+}
+
+#[test]
+fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
+    use tessera_ui::preferences::{Welcome, welcome};
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    model.welcome = Some(Welcome {
+        can_arrange: true,
+        needs_permission: false,
+        start_at_login: Some(true),
+    });
+    let mut host = host_of(model, sink.clone());
+    host.present(None);
+    let items = sink.borrow();
+    let login = welcome::login();
+    let row = items.iter().find(|item| item.id == login).unwrap();
+    assert_eq!(
+        crate::surface_draw::focus_offset(&items, &login),
+        Some(row.frame.1)
+    );
+    for dark in [false, true] {
+        let plain = render(&items, host.size, dark);
+        for button in [welcome::later_button(), welcome::main_button()] {
+            assert_eq!(crate::surface_draw::focus_offset(&items, &button), None);
+            let focused = render_focus(&items, host.size, dark, Some(&button));
+            assert!(plain != focused, "missing focus on {button}, dark={dark}");
+        }
+    }
+}
+
+/// Both answers of a question stand whole on one line that ends at the pad, and the one that
+/// confirms is filled: in the accent, or in the colour of a failure when it removes something.
+#[test]
+fn the_buttons_of_a_question_share_one_line_at_its_end() {
+    use tessera_ui::preferences::pages::dialogs::{
+        CANCEL_KEY, CONFIRM_KEY, QuestionContent, question,
+    };
+    use tessera_ui::toolkit::names::Color;
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    let (cancel, confirm) = ("Beibehalten", "Entfernen");
+    for (destructive, fill) in [(false, Color::Accent), (true, Color::Danger)] {
+        let asked = question(
+            &window_id(),
+            "long",
+            QuestionContent {
+                title: text("Integration entfernen?"),
+                body: text("Tessera"),
+                cancel: text(cancel),
+                confirm: text(confirm),
+                destructive,
+            },
+        );
+        let declared = [CANCEL_KEY, CONFIRM_KEY].map(|key| asked.id.child(key));
+        let (items, size) = dialog(asked);
+        for (dark, scheme) in [(false, "light"), (true, "dark")] {
+            save(
+                &format!("dialog-buttons-{fill:?}-{scheme}"),
+                &render(&items, size, dark),
+                size,
+            );
+        }
+        let button = |words: &str| {
+            let item = items
+                .iter()
+                .find(|item| item.widget == Widget::Button(words.to_owned()))
+                .unwrap_or_else(|| panic!("the question shows {words}"));
+            let ink =
+                super::measure::shaped(words, f32::INFINITY, crate::surface_draw::BODY, false);
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            assert!(
+                item.frame.2 as f32 >= ink.width + padding.left + padding.right,
+                "{item:?} is cut"
+            );
+            item
+        };
+        let (first, last) = (button(cancel), button(confirm));
+        assert_eq!(first.frame.1, last.frame.1, "one line: {first:?} {last:?}");
+        assert!(
+            first.frame.0 + first.frame.2 < last.frame.0,
+            "{first:?} {last:?}"
+        );
+        let pad = items
+            .iter()
+            .find(|item| item.widget == Widget::Label("Tessera".to_owned()))
+            .expect("the body")
+            .frame
+            .0;
+        assert_eq!(last.frame.0 + last.frame.2 + pad, size.0, "{last:?}");
+        assert_eq!((first.style.fill, last.style.fill), (None, Some(fill)));
+        let mut contrast = iced::Theme::Dark.palette();
+        contrast.background = iced::Color::BLACK;
+        contrast.text = iced::Color::WHITE;
+        contrast.primary = iced::Color::from_rgb8(255, 255, 0);
+        for (native, dark) in [
+            (theme(false), false),
+            (theme(true), true),
+            (iced::Theme::custom("High contrast", contrast), true),
+        ] {
+            use iced::widget::button;
+            let status = button::Status::Active;
+            let expected = if destructive {
+                button::danger(&native, status)
+            } else {
+                crate::surface_draw::accent_button(&native, status)
+            };
+            assert_eq!(
+                crate::surface_draw::button_style(&last.style, &native, status, dark),
+                expected
+            );
+        }
+        assert_eq!([first.id.clone(), last.id.clone()], declared);
+    }
+}
+
+#[test]
+fn narrow_dialog_wraps_answers_in_focus_order_and_keeps_cancel_as_default() {
+    use tessera_ui::preferences::pages::dialogs::{
+        CANCEL_KEY, CONFIRM_KEY, QuestionContent, default_button, question,
+    };
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    for (cancel, confirm) in [
+        (
+            "Integration beibehalten",
+            "Integration vollständig entfernen",
+        ),
+        (
+            "Сохранить настройки",
+            "Удалить все сохранённые настройки интеграции",
+        ),
+    ] {
+        let asked = question(
+            &window_id(),
+            "narrow",
+            QuestionContent {
+                title: text("Tessera"),
+                body: text("Tessera"),
+                cancel: text(cancel),
+                confirm: text(confirm),
+                destructive: true,
+            },
+        );
+        let order = [CANCEL_KEY, CONFIRM_KEY].map(|key| asked.id.child(key));
+        let default = default_button(&asked);
+        for width in [None, Some(220)] {
+            let (items, size) = dialog_at(asked.clone(), width);
+            let buttons: Vec<_> = items
+                .iter()
+                .filter(|item| matches!(item.widget, Widget::Button(_)))
+                .collect();
+            assert_eq!(
+                buttons.iter().map(|item| &item.id).collect::<Vec<_>>(),
+                order.each_ref()
+            );
+            assert_eq!(default.as_ref(), Some(&buttons[0].id));
+            if let Some(width) = width {
+                assert_eq!(size.0, width);
+                assert!(buttons[0].frame.1 + buttons[0].frame.3 <= buttons[1].frame.1);
+            }
+            for (item, label) in buttons.iter().zip([cancel, confirm]) {
+                assert_eq!(item.widget, Widget::Button(label.to_owned()));
+                let (x, y, w, h) = item.frame;
+                assert!(x + w <= size.0 && y + h <= size.1);
+                let pad = iced::widget::button::DEFAULT_PADDING;
+                let room = w as f32 - pad.left - pad.right;
+                let ink = super::measure::shaped(label, room, crate::surface_draw::BODY, false);
+                assert!(
+                    ink.width <= room && ink.height + pad.top + pad.bottom <= h as f32,
+                    "{item:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let sheet = super::active_sheet(None, Some(page))?.root();
+        let (items, _) = dialog(sheet.clone());
+        assert!(items.iter().any(|item| item.id == sheet.id.child("close")));
+        Some(sheet.clone())
+    });
+}
+
+#[test]
+fn contributed_page_sheet_paints_save_and_returns_focus() {
+    use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
+    use tessera_ui_test_support::test_support::extension::{
+        CARDS, FakePage, fake_connect_id, fake_entry_id, fake_page_id,
+    };
+    let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
+    let id = fake_page_id(&content);
+    let opener = fake_connect_id(&id);
+    let mut page = FakePage::new(
+        content,
+        std::rc::Rc::new(|| {
+            tessera_ui::preferences::PreferencesModel::new(&tessera_i18n::Localizer::with_locale(
+                "en",
+            ))
+        }),
+    );
+    page.handle_event(&opener, Edit::Press).unwrap();
+    let sheet = super::active_sheet(None, Some(&page)).unwrap().root();
+    let save = sheet.id.child("done");
+    let (mut items, _) = dialog(sheet.clone());
+    let image = render(&items, (900, 2000), false);
+    items.retain(|i| i.id != save);
+    assert!(image != render(&items, (900, 2000), false));
+    page.handle_event(&save, Edit::Press).unwrap();
+    assert!(super::active_sheet(None, Some(&page)).is_none());
+    assert_eq!(page.focus_return(), Some(opener));
+    assert!(page.tree().nodes().any(|n| n.id == fake_entry_id(&id)
+        && n.state == tessera_ui::toolkit::component::NodeState::Text(CARDS[0].into())));
+}

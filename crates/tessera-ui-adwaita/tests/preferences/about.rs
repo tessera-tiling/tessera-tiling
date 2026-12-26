@@ -535,9 +535,10 @@ fn refreshing_diagnostics_updates_the_session_and_report_without_editing_prefere
                     && technical.contains("write_failure: write%20failure%207"),
                 "{style}: fresh technical report: {technical}"
             );
-            assert!(
-                changes.borrow().is_empty(),
-                "{style}: refresh writes no preference"
+            assert_eq!(
+                *changes.borrow(),
+                [PreferencesChange::ReloadConfiguration],
+                "{style}: refresh reads the file again and writes no preference"
             );
             window.destroy();
         }

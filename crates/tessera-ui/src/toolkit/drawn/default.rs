@@ -7,6 +7,9 @@ impl DrawnValues {
     /// The values every system shares; [`Self::for_design`] changes some of them for a system.
     pub const DEFAULT: Self = Self {
         sheet_anchor: super::super::layout::Anchor::Center,
+        sheet_backdrop: PreviewColor(0, 0, 0),
+        sheet_backdrop_percent: 0,
+        dark_detail_fill: ColorSpec::role(Color::Card),
         hud: HUD_CARD,
         diagram: DiagramValues {
             width: DIAGRAM_WIDTH,
@@ -119,7 +122,7 @@ impl DrawnValues {
         },
         banner_icon_size: 18,
         banner_icon_gap: 12,
-        banner_bar_width: 3,
+        notice_fill_percent: 0,
         page_padding: 16,
         page_padding_compact: 16,
         page_padding_block: 16,
@@ -127,15 +130,16 @@ impl DrawnValues {
         page_gap: 12,
         group_heading_gap: 8,
         chip_padding: 32,
-        banner_status_border_alpha_percent: 55,
+        notice_outline_percent: 0,
         pill: SmallValues {
             radius: 99,
             padding_block: 4,
             padding_inline: 12,
             border_width: 0,
         },
+        // `.chip-btn`: a pill in every design.
         chip: SmallValues {
-            radius: CONTROL_RADIUS,
+            radius: 99,
             padding_block: 3,
             padding_inline: 9,
             border_width: 1,
@@ -162,6 +166,24 @@ impl DrawnValues {
             border_bottom_width: 0,
             caption_width: 44,
             caption_height: 30,
+        },
+        // `.nav-badge`: `padding: 1px 6px`, `border-radius: 99px`, `font-size: .74em`,
+        // `font-weight: 600`, no border; `.warn`, `.error`, `.ok` at 18%, the brand at 16%.
+        nav_badge: NavBadgeValues {
+            pill: TagValues {
+                radius: 99,
+                padding_block: 1,
+                padding_inline: 6,
+                border_width: 0,
+                text_percent: 74,
+                text_weight: Weight::Semibold,
+            },
+            fill_alpha_percent: 18,
+            info_fill_alpha_percent: 16,
+            failure_fill: [
+                PreviewColor(0xc3, 0x42, 0x3f),
+                PreviewColor(0xe5, 0x80, 0x7d),
+            ],
         },
         // `.sidebar kbd`: the hint that focuses the search box.
         sidebar_keycap: KeycapValues {
@@ -217,6 +239,14 @@ impl DrawnValues {
             gap: 10,
             radius: CONTROL_RADIUS,
         },
+        // `.nav-sep` in `.sidebar`: the line's margin (8 above, 2 below) plus the column's
+        // 2px gap. A design whose sidebar column has no gap overrides it.
+        sidebar_separator: SidebarSeparatorValues {
+            thickness: 1,
+            gap_above: 10,
+            gap_below: 4,
+            inset: 10,
+        },
         areas: DEFAULT_AREAS,
         layouts: DEFAULT_LAYOUTS,
         // `.sc-row { gap: 12px; padding: 9px 14px; min-height: 52px }`
@@ -225,6 +255,14 @@ impl DrawnValues {
             padding_block: 9,
             gap: Some(12),
             min_height: Some(52),
+        },
+        // `.welcome-body .list .row { padding-block: 6px }` holds a line of text, and a key cap
+        // (`kbd`) reaches 2 px into the padding on both sides: 4 px stay around the cap.
+        read_row: LookBox {
+            padding_inline: 14,
+            padding_block: 4,
+            gap: Some(12),
+            min_height: Some(31),
         },
         segmented_gap: None,
         // `.about { padding: 18px }`
@@ -261,10 +299,14 @@ impl DrawnValues {
             badge_text_size: 8.0,
             badge_text_weight: Weight::Semibold,
             thumbnail_radius: 3.0,
-            thumbnail_width: 30.0,
+            thumbnail_width: tessera_core::shell::INDICATOR_IMAGE_WIDTH as f64,
             tile_border_width: 1.0,
         },
-        notice: NoticeValues { timeout_ms: 2500 },
+        notice: NoticeValues {
+            timeout_ms: 2500,
+            // `HUD_MS` of the prototype.
+            action_timeout_ms: 8000,
+        },
         // A rule that is off is drawn faded.
         dimmed_opacity: 0.6,
         disabled_opacity: 0.5,
@@ -273,6 +315,7 @@ impl DrawnValues {
         choice_row_min_height: 32,
         // `.btn { min-height: 32px }`, the shared block.
         button_min_height: 32,
+        primary_button_fill_alpha: 0,
         // `.btn { padding: 5px 13px }`, the shared block. KDE does not override it.
         button_padding_inline: 13,
         // `.btn { gap: 7px }`, the shared block.

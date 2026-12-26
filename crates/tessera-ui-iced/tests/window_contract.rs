@@ -70,7 +70,7 @@ impl WindowHarness for IcedHarness {
         // The window lists the sections its model offers, as `sections` does in the window; the
         // session offers every gated feature.
         let mut preferences = PreferencesModel::new(&Localizer::with_locale("en"));
-        preferences.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+        preferences.features = Default::default();
         let mut order: Vec<SectionId> = WindowState::sidebar_order()
             .iter()
             .copied()

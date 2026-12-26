@@ -323,13 +323,13 @@ fn reload_replaces_deferred_floating_rules_and_polarity() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_user = Some(false);
+        .set_user_float(false);
     session
         .state
         .window_mut(WindowId::new(3))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     assert!(
         !session
             .state

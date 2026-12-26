@@ -10,6 +10,7 @@ pub mod diff;
 pub mod drawn;
 pub mod event;
 pub mod factory;
+pub mod focus_ring;
 pub mod fold;
 pub mod hud;
 pub mod id;

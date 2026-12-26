@@ -78,6 +78,10 @@ pub fn run_binary(binary: &str, tests: &[(&str, fn())]) -> ExitCode {
     if let Some(reason) = unrun_reason() {
         return reason.report(binary);
     }
+    // Qt of some systems writes to the journal when stderr is no terminal; `logged_on_stderr`
+    // would then hear nothing and its test would pass.
+    // SAFETY: Qt has not started and no other thread runs yet.
+    unsafe { std::env::set_var("QT_FORCE_STDERR_LOGGING", "1") };
     tessera_ui_qt::init();
     let args = vec![format!("tessera-ui-qt-{binary}-test")];
     if !shim::app_new(&args, tessera_ui::APPLICATION_ID) {

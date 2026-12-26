@@ -14,43 +14,6 @@ fn all_is_in_discriminant_order() {
 }
 
 #[test]
-fn the_tiling_minimum_is_the_operation_set_of_the_plan() {
-    for operation in BackendOperation::TILING_REQUIRED {
-        assert!(operation.is_required_for_tiling());
-    }
-    assert!(!BackendOperation::WorkspaceActivate.is_required_for_tiling());
-    assert!(!BackendOperation::DecorationSet.is_required_for_tiling());
-}
-
-#[test]
-fn exactly_the_state_changing_operations_are_mutations() {
-    const MUTATIONS: [BackendOperation; 15] = [
-        BackendOperation::WindowMove,
-        BackendOperation::WindowResize,
-        BackendOperation::WindowUnmaximize,
-        BackendOperation::WindowMinimize,
-        BackendOperation::WindowMaximize,
-        BackendOperation::WindowFocusRequest,
-        BackendOperation::WorkspaceActivate,
-        BackendOperation::WindowWorkspaceMove,
-        BackendOperation::WindowSticky,
-        BackendOperation::GlobalHotkeyRegister,
-        BackendOperation::GlobalHotkeyUnregister,
-        BackendOperation::DecorationSet,
-        BackendOperation::WindowAbove,
-        BackendOperation::WindowBackground,
-        BackendOperation::WindowFullscreen,
-    ];
-    for operation in BackendOperation::ALL {
-        assert_eq!(
-            operation.is_mutation(),
-            MUTATIONS.contains(&operation),
-            "{operation}"
-        );
-    }
-}
-
-#[test]
 fn a_set_without_a_minimal_operation_misses_exactly_that_requirement() {
     let set = OperationSet::all().without(BackendOperation::WindowMove);
     assert_eq!(

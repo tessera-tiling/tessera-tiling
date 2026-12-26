@@ -65,7 +65,8 @@ impl ShortcutsPageState {
     }
 
     pub(super) fn reload(&mut self) {
-        self.model = (self.snapshot)();
+        let saved = (self.snapshot)();
+        self.model = self.unsaved.refresh(&mut self.saved, saved);
         self.rows = describe_command_shortcuts(&self.localizer, &self.model);
     }
 

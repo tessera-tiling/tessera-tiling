@@ -2,15 +2,17 @@
 //! The looks the core dresses the HUD and the toast with: the measures of
 //! the HUD card and the scheme of a notice.
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QStringList};
 
 use std::rc::Rc;
 
+use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::toolkit::design_values::DesignValues;
+
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::names::Measure;
+use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::realize::Realizer;
+use tessera_ui_tables::qt::QtTable;
 
 use super::{app, qobject};
 use crate::peers::factory::{QtFactory, realize_tree};
@@ -23,20 +25,111 @@ fn active_drawn() -> DrawnValues {
     app().map_or(DrawnValues::DEFAULT, |app| app.drawn())
 }
 
+/// A row of the cycle in its box: it fills the box from side to side.
+const fn row_in(radius: f64, to_end: f64) -> InBox {
+    InBox {
+        radius,
+        beside: 0.0,
+        to_end,
+    }
+}
+
 /// The looks of the HUD and of the notices, as the QML reads them.
 #[derive(Default)]
 pub struct StyleCatalogRust {}
 
+/// The ink of a brand tag read on `ground`: [`tessera_ui::accent::AccentPaint::text`], the rule
+/// GTK's outline pills take too (`legible_accent.rs`). A filled tag takes the pair
+/// [`tessera_ui::accent::AccentPaint::tag`] instead; Qt's tags are read on their ground.
+pub(crate) fn tag_text_ink(accent: [u8; 3], dark: bool, ground: [u8; 3]) -> [u8; 3] {
+    tessera_ui::accent::AccentPaint::new(accent, dark, ground).text()
+}
+
 impl qobject::StyleCatalog {
-    /// The core width of a number box.
-    pub fn number_box_width(&self) -> u32 {
-        DesignValues::metric(Measure::NumberBoxWidth).expect("number box width is core-owned")
+    pub fn body_points(&self) -> f64 {
+        QtTable::BODY_POINTS
     }
 
-    /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
-    /// dressed with.
-    pub fn hud_card_style(&self) -> QString {
-        QString::from(crate::hud::card_style_json(&active_drawn()).as_str())
+    pub fn style_values(&self, units: &QString) -> QString {
+        let units = serde_json::from_str(&units.to_string()).expect("Kirigami measurements");
+        let table = QtTable::from_units(&units);
+        let mut values = serde_json::json!(table.values());
+        for (name, value) in table.chrome(&active_drawn()) {
+            values[name] = value.into();
+        }
+        QString::from(values.to_string().as_str())
+    }
+
+    /// The ink of the key hint in the search field, as `#rrggbb`.
+    pub fn key_hint_ink(&self, dark: bool) -> QString {
+        QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
+    }
+
+    /// The ink of a brand tag read on `ground`, as `#rrggbb`: the small coloured text rule of
+    /// [`tessera_ui::accent::AccentPaint`], kept at 4.5:1 there in every mode.
+    pub fn tag_ink(&self, accent: &QString, dark: bool, ground: &QString) -> QString {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(accent).zip(rgb(ground)).map_or_else(
+            || accent.clone(),
+            |(accent, ground)| {
+                QString::from(
+                    tessera_ui::accent::to_hex(tag_text_ink(accent, dark, ground)).as_str(),
+                )
+            },
+        )
+    }
+
+    /// The least share of `ink` that an outline on `ground` keeps
+    /// ([`tessera_ui::wcag::outline_floor`], fed with [`QtTable::outline_floor`]), on every
+    /// ground it paints on: the card, the inset and the selection tint.
+    pub fn outline_floor(
+        &self,
+        ink: &QString,
+        ground: &QString,
+        grounds: &QStringList,
+        frame: f64,
+        asked: bool,
+    ) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        let parsed: Option<Vec<[u8; 3]>> = grounds.iter().map(rgb).collect();
+        let Some(grounds) = parsed else {
+            return 0.0;
+        };
+        rgb(ink).zip(rgb(ground)).map_or(0.0, |(ink, ground)| {
+            let frame = QtTable::outline_floor(ink, ground, frame);
+            tessera_ui::wcag::outline_floor(ink, ground, &grounds, asked, frame)
+        })
+    }
+
+    pub fn secondary_text_floor(
+        &self,
+        ink: &QString,
+        window: &QString,
+        tinted: &QString,
+        asked: bool,
+    ) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(ink)
+            .zip(rgb(window))
+            .zip(rgb(tinted))
+            .map_or(0.0, |((ink, window), tinted)| {
+                tessera_ui::wcag::secondary_text_floor(ink, window, &[tinted], asked)
+            })
+    }
+
+    /// The corner of the fill of a row at `to_end` from an end of its box ([`InBox::corner`]).
+    pub fn row_corner(&self, box_radius: f64, to_end: f64) -> f64 {
+        row_in(box_radius, to_end).corner().unwrap_or_default()
+    }
+
+    /// The corner of the focus ring of that row ([`Ringed::corner`]).
+    pub fn row_ring_corner(&self, height: f64, box_radius: f64, to_end: f64) -> f64 {
+        Ringed::ListRow.corner(0.0, height, Some(row_in(box_radius, to_end)))
+    }
+
+    /// The core's focus ring width for the desktop's contrast preference.
+    pub fn ring_width(&self, increased_contrast: bool) -> f64 {
+        focus_ring::width(increased_contrast)
     }
 
     /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
@@ -67,5 +160,30 @@ impl qobject::StyleCatalog {
             _ => serde_json::Value::Null,
         };
         QString::from(style.to_string().as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tag_text_ink;
+
+    /// Tags are enabled text: the ink reads 4.5:1 on the card it is painted on, in every mode,
+    /// for a pale free colour as for any other.
+    #[test]
+    fn the_brand_tag_ink_reads_on_its_ground_in_every_mode() {
+        for dark in [false, true] {
+            let ground = tessera_ui::toolkit::names::Color::Card.srgb(dark);
+            for accent in [
+                [255, 255, 200],
+                [255, 255, 255],
+                [53, 132, 228],
+                [30, 30, 30],
+            ] {
+                let ink = tag_text_ink(accent, dark, ground);
+                let ratio =
+                    tessera_ui::wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+                assert!(ratio >= 4.5, "{ratio:.2}:1 for {accent:?} on {ground:?}");
+            }
+        }
     }
 }

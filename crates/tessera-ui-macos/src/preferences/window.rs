@@ -65,7 +65,10 @@ use plan::{header_switch, organization_line};
 #[cfg(target_os = "macos")]
 pub use imp::harness::MacHarness;
 #[cfg(target_os = "macos")]
-pub(crate) use imp::{App, fixed_width, work_area_width};
+pub(crate) use imp::{
+    App, arrange_first, can_undo, fixed_width, follow_undo, history_input, undo_key,
+    work_area_width,
+};
 #[cfg(target_os = "macos")]
 pub use imp::{ShellFacts, mark_stale_for_test, shell_for_test};
 #[cfg(target_os = "macos")]

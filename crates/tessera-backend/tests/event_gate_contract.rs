@@ -35,7 +35,13 @@ fn rect(x: i32) -> Rect {
 }
 
 fn drained(gate: &mut EventGate<Event>) -> Vec<u64> {
-    gate.drain().iter().map(|event| event.seq).collect()
+    gate.drain()
+        .into_iter()
+        .filter_map(|slot| match slot {
+            tessera_backend::Slot::Event(event) => Some(event.seq),
+            tessera_backend::Slot::Lost { .. } => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -63,7 +69,15 @@ fn a_gap_is_an_error_that_drops_the_event_and_demands_a_resnapshot() {
     assert!(gate.resnapshot_required());
     // The expectation moved past the gap.
     assert_eq!(gate.ingest(event(4)), Ok(Intake::Queued));
-    assert_eq!(drained(&mut gate), [1, 4]);
+    use tessera_backend::Slot;
+    assert_eq!(
+        gate.drain(),
+        [
+            Slot::Event(event(1)),
+            Slot::Lost { dropped: 1 },
+            Slot::Event(event(4))
+        ]
+    );
 }
 
 #[test]
@@ -154,11 +168,11 @@ fn a_restart_keeps_nothing_of_the_previous_stream() {
 }
 
 #[test]
-fn clearing_the_backlog_keeps_the_expectation_and_the_frames() {
+fn draining_the_backlog_keeps_the_expectation_and_the_frames() {
     let mut gate = EventGate::new();
     gate.ingest(event(1)).expect("in order");
     gate.set_frame(9, rect(9));
-    gate.clear_backlog();
+    assert_eq!(drained(&mut gate), [1]);
     assert!(gate.drain().is_empty());
     assert_eq!(gate.frame(9), Some(rect(9)));
     assert_eq!(gate.ingest(event(2)), Ok(Intake::Queued));

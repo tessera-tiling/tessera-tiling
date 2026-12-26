@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The lines a list draws across its rows.
 
 use gtk4::prelude::*;

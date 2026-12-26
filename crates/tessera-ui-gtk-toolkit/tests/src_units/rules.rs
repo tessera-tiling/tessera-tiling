@@ -13,10 +13,10 @@ use tessera_ui::toolkit::names::ControlSize;
 use tessera_ui::wcag;
 use tessera_ui_tables::gtk::GnomeHig;
 use tessera_ui_tables::gtk::chrome::{
-    BLOCK_PADDING, FRAME_ROW_PADDING, GROUP_TITLE_PADDING, NO_PADDING,
+    BLOCK_PADDING, GROUP_TITLE_PADDING, NO_PADDING, frame_row_padding,
 };
 
-/// A description is the theme's text role at 0.6 alpha (`alpha(@theme_fg_color, 0.6)`).
+/// A description uses the theme foreground with enough contrast on each surface.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
@@ -48,7 +48,7 @@ fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
                 "dark={dark}: the secondary ink is the theme text role"
             );
             assert!(
-                (c.alpha() - 0.6).abs() < 0.02,
+                (c.alpha() - 0.85).abs() < 0.02,
                 "dark={dark}: alpha {}",
                 c.alpha()
             );
@@ -301,7 +301,8 @@ fn group_frame_row_keeps_inner_padding_in_compact_mode() {
             let css = tessera_ui_gtk_toolkit::preferences::style::stylesheet(&DrawnValues::DEFAULT);
             assert!(
                 css.contains(&format!(
-                    "row.tessera-row {{ padding: {FRAME_ROW_PADDING}; }}"
+                    "row.tessera-row {{ padding: {}; }}",
+                    frame_row_padding()
                 )) && css.contains(&format!(
                     "row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}"
                 )),

@@ -6,7 +6,9 @@
 
 use crate::support;
 use crate::support::colour::{MUTED_TEXT_RATIO, read_contrast};
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, Shortcut};
+use crate::support::fixtures::{
+    ALT, CONTROL, KEY_K, KEY_SPACE, OpenWindow, PinnedScheme, Probe, Shortcut, keep_both_schemes,
+};
 use tessera_ui::preferences::sections::{
     ShortcutFilter, describe_command_shortcuts, shortcut_change,
 };
@@ -57,6 +59,7 @@ crate::support::qt_tests! {
         }
         assert!(keys.contains(&"conflicts".to_owned()), "{keys:?}");
         let y = |key: &str| open.text(&format!("shortcuts-group-{key}"), "y");
+        support::until(|| keys.iter().all(|key| y(key) == y(&keys[0])));
         for key in &keys {
             assert_eq!(y(key), y(&keys[0]), "tab {key} is on another line");
         }
@@ -64,16 +67,16 @@ crate::support::qt_tests! {
         assert_eq!(label, expected_label);
     }
 
-    /// The panel says what the page heard through the reader, and the recorder it names takes the
-    /// focus: the controller's `heard` is read, not only handed over.
-    fn the_panel_says_what_it_heard_and_moves_the_focus_to_the_recorder() {
+    /// The panel says what the page heard through the reader, and Change of the row it names takes
+    /// the focus: Space there records again, and the Space that ends a recording does not.
+    fn the_panel_says_what_it_heard_and_moves_the_focus_to_change() {
         let row = Shortcut::new(None);
         assert_eq!(
             row.open.root.text_of("shortcuts-announcement", "visible").as_deref(),
             Some("false"),
             "nothing is said before an input"
         );
-        row.record("Ctrl+Alt+K");
+        row.record(KEY_K, CONTROL | ALT);
         let data: serde_json::Value =
             serde_json::from_str(&row.open.text("shortcuts-controller", "data")).unwrap();
         let said = data["heard"]["text"].as_str().unwrap_or_default().to_owned();
@@ -90,9 +93,19 @@ crate::support::qt_tests! {
             "the line is a status bar for a reader"
         );
         assert!(
-            support::until(|| row.text("recorder", "activeFocus") == "true"),
-            "the focus never went to the recorder of the row"
+            support::until(|| row.text("shortcuts-alter", "activeFocus") == "true"),
+            "the focus never went to Change of the row"
         );
+        let space = |modifiers| {
+            row.open.root.press_key("", KEY_SPACE, modifiers, " ");
+            row.open.root.release_key(KEY_SPACE, modifiers);
+            support::settle();
+        };
+        space(0);
+        assert_eq!(row.text("recorder", "recording"), "true", "Space does not record again");
+        space(CONTROL | ALT);
+        assert_eq!(row.text("recorder", "recording"), "false", "the release records again");
+        assert_eq!(row.text("shortcuts-alter", "activeFocus"), "true");
     }
 
     /// The search field's title stands beside the field while it holds letters: the tree's
@@ -138,7 +151,12 @@ crate::support::qt_tests! {
 
         // The reader types: the title stays, and it is not the placeholder.
         assert!(shortcut.open.root.set_text("shortcuts-filter", "text", "mo"));
-        support::settle();
+        assert!(support::until(|| {
+            shortcut.open.text("shortcuts-filter", "text") == "mo"
+                && shortcut.open.text(label, "visible") == "true"
+                && shortcut.open.text(label, "text") == title
+                && shortcut.open.text("shortcuts-filter", "placeholderText").is_empty()
+        }));
         assert_eq!(shortcut.open.text(label, "visible"), "true");
         assert_eq!(shortcut.open.text(label, "text"), title);
         assert_eq!(
@@ -183,12 +201,24 @@ crate::support::qt_tests! {
 
     /// A four-key combination in the compact window: More does not overlap the recorder.
     fn the_more_button_goes_under_a_four_key_shortcut_in_the_compact_window() {
-        let shortcut = Shortcut::new(None);
-        assert!(shortcut.open.root.set_text(
-            &shortcut.part("recorder"),
-            "keySequence",
-            "Ctrl+Alt+Shift+K"
-        ));
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model
+                    .shortcuts
+                    .command_accelerators
+                    .insert("focus-main".into(), "<Control><Alt><Shift>k".into());
+            })
+            .open();
+        open.show(tessera_ui::SectionId::Shortcuts);
+        open.choose_filter(ShortcutFilter::All);
+        let shortcut = Shortcut {
+            open,
+            key: "focus-main".into(),
+        };
+        assert!(
+            support::until(|| shortcut.open.root.type_of("shortcuts-keycap-focus-main-3").is_some()),
+            "the row never drew its four keys"
+        );
         assert!(shortcut.open.root.set_text("preferences", "compactWidth", "2000"));
         support::settle();
         let number = |part: &str, property: &str| -> f64 {
@@ -270,9 +300,78 @@ crate::support::qt_tests! {
         }
     }
 
+    /// Two commands with one combination: each row says so under its name, beside what another
+    /// program holds, and the button of the row clears the other command.
+    fn an_internal_collision_is_drawn_with_the_button_that_clears_the_other_command() {
+        const COMBINATION: &str = "<Super>space";
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let model = OpenWindow::open().state.areas_snapshot().0;
+        let commands: Vec<String> = describe_command_shortcuts(&localizer, &model)
+            .iter()
+            .map(|row| row.command.to_string())
+            .take(3)
+            .collect();
+        let (kept, other, alone) = (&commands[0], &commands[1], &commands[2]);
+        let (first, second) = (kept.clone(), other.clone());
+        let cleared = other.clone();
+        let open = OpenWindow::builder()
+            .edit(move |model| {
+                let accelerators = &mut model.shortcuts.command_accelerators;
+                accelerators.insert(first.clone(), COMBINATION.to_owned());
+                accelerators.insert(second, COMBINATION.to_owned());
+                model.shortcuts.collisions.push(tessera_ui::ShortcutCollisionRow {
+                    command: first,
+                    accelerator: COMBINATION.to_owned(),
+                    owner: "org.example.Owner".to_owned(),
+                });
+            })
+            .follow(move |model, _| {
+                model
+                    .shortcuts
+                    .command_accelerators
+                    .insert(cleared.clone(), String::new());
+            })
+            .open();
+        open.show(tessera_ui::SectionId::Shortcuts);
+        open.choose_filter(ShortcutFilter::All);
+        for command in [kept, other] {
+            let line = format!("shortcuts-duplicate-{command}");
+            assert_eq!(open.text(&line, "visible"), "true", "{line}");
+            assert_eq!(
+                open.text(&line, "text"),
+                localizer.text("ui-shortcut-collision-duplicate")
+            );
+            let button = format!("shortcuts-swap-{command}");
+            assert_eq!(open.text(&button, "visible"), "true", "{button}");
+            assert_eq!(open.text(&button, "text"), localizer.text("ui-shortcut-swap"));
+        }
+        assert_eq!(
+            open.text(&format!("shortcuts-duplicate-{alone}"), "visible"),
+            "false",
+            "a combination of one command is no duplicate"
+        );
+        assert_eq!(
+            open.text(&format!("shortcuts-conflict-{kept}"), "visible"),
+            "true",
+            "the line of the other program stays"
+        );
+        keep_both_schemes(open.root, "shortcuts-duplicate");
+
+        open.click(&format!("shortcuts-swap-{kept}"), "clear the other command");
+        assert_eq!(open.sent(), [shortcut_change(other, String::new())]);
+        for command in [kept, other] {
+            assert!(
+                support::until(
+                    || open.text(&format!("shortcuts-duplicate-{command}"), "visible") == "false"
+                ),
+                "{command}: the line stays after the answer"
+            );
+        }
+    }
+
     fn recording_another_command_sends_set_command_shortcut() {
         let shortcut = Shortcut::on(None, Some("swap-screen-cw"));
-        shortcut.record("Ctrl+Alt+K");
+        shortcut.record(KEY_K, CONTROL | ALT);
         assert_eq!(
             shortcut.open.sent(),
             [shortcut_change("swap-screen-cw", "<Control><Alt>k".to_owned())],
@@ -284,7 +383,7 @@ crate::support::qt_tests! {
     /// session's reason; it is not a toast.
     fn a_refusal_is_said_in_the_failure_band_of_the_window() {
         let shortcut = Shortcut::on(Some("that one is taken"), Some("swap-screen-cw"));
-        shortcut.record("Ctrl+Alt+K");
+        shortcut.record(KEY_K, CONTROL | ALT);
         assert!(
             support::until(|| shortcut
                 .open

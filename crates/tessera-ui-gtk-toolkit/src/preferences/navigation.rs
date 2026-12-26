@@ -13,8 +13,10 @@ use super::widgets::announce_on_window;
 use super::widgets::common::set_description;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
+use tessera_ui::Design;
 use tessera_ui::preferences::navigation::{
     NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SectionId, navigation_rows,
+    result_to_open,
 };
 use tessera_ui::preferences::pages::shell::NavBadge;
 use tessera_ui::preferences::pages::state::Escape;
@@ -60,6 +62,9 @@ pub struct NavigationShell {
     hint: gtk4::Label,
     /// The section the window shows: what the list highlights again when a search ends.
     active: Rc<Cell<SectionId>>,
+    index: Rc<RefCell<SearchIndex>>,
+    /// The design of the look the shell was built for.
+    pub(super) design: Design,
 }
 
 impl NavigationShell {
@@ -73,6 +78,26 @@ impl NavigationShell {
         initial: SectionId,
         on_section: impl Fn(SectionId) + 'static,
         on_result: impl Fn(&SearchEntry) + 'static,
+    ) -> Self {
+        Self::build_for(
+            localizer,
+            index,
+            initial,
+            on_section,
+            on_result,
+            Design::Gnome,
+        )
+    }
+
+    /// [`build`] for a look. XFCE draws the narrower rule (8 above, 2 below); every other look
+    /// draws the GNOME rule (10 above, 4 below).
+    pub fn build_for(
+        localizer: Rc<Localizer>,
+        index: SearchIndex,
+        initial: SectionId,
+        on_section: impl Fn(SectionId) + 'static,
+        on_result: impl Fn(&SearchEntry) + 'static,
+        design: Design,
     ) -> Self {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, gap(Spacing::Related));
         // The window names the product in its own header, so the list starts at the first
@@ -114,7 +139,7 @@ impl NavigationShell {
             .show_separators(false)
             .build();
         list.add_css_class("navigation-sidebar");
-        install_group_headers(&list, &localizer);
+        install_group_headers(&list, &localizer, design);
         // The entry controls the results it fills and leaves the sections alone
         // (WCAG 1.3.1).
         search.update_relation(&[gtk4::accessible::Relation::Controls(
@@ -161,6 +186,8 @@ impl NavigationShell {
             state,
             hint,
             active: Rc::new(Cell::new(initial)),
+            index: Rc::new(RefCell::new(index)),
+            design,
         };
 
         // The handlers live in shared cells, so the redraws triggered by the
@@ -193,8 +220,22 @@ impl NavigationShell {
             move |list, row| {
                 let name = row.widget_name();
                 if let Some(section) = SectionId::all().iter().find(|s| s.id() == name) {
-                    list.select_row(Some(row));
+                    select_section(list, *section);
                     on_section(*section);
+                }
+            }
+        });
+
+        // Return opens the first result. The query is already the typed text, also when the list
+        // still waits for `search-changed`.
+        search.connect_activate({
+            let index = Rc::clone(&shell.index);
+            let state = Rc::clone(&shell.state);
+            let on_result = Rc::clone(&on_result);
+            move |_| {
+                let hits = state.borrow().results(&index.borrow());
+                if let Some(hit) = result_to_open(&hits, None) {
+                    on_result(&hit.entry);
                 }
             }
         });
@@ -204,7 +245,7 @@ impl NavigationShell {
         // Updated on debounced search-changed.
         search.connect_search_changed({
             let localizer = Rc::clone(&localizer);
-            let index = Rc::new(index);
+            let index = Rc::clone(&shell.index);
             let results = shell.results.clone();
             let state = Rc::clone(&shell.state);
             let status = status.clone();
@@ -221,7 +262,7 @@ impl NavigationShell {
                     return;
                 }
 
-                let hits = state.results(&index);
+                let hits = state.results(&index.borrow());
                 let count = tessera_ui::preferences::navigation::navigation_result_count(
                     &localizer,
                     hits.len(),
@@ -239,8 +280,7 @@ impl NavigationShell {
 
     /// Sets the query in the core and redraws the hint from it.
     pub fn set_query(&self, query: &str) {
-        self.state.borrow_mut().set_query(query);
-        self.hint.set_visible(self.state.borrow().hint_visible());
+        update_query(&self.state, &self.hint, query);
     }
 
     /// Marks `section` as the current one in the section list.
@@ -251,6 +291,20 @@ impl NavigationShell {
     pub fn mark_active(&self, section: SectionId) {
         self.active.set(section);
         select_section(&self.list, section);
+    }
+
+    /// Refresh both selectors and the current query when the offered entries change.
+    pub(super) fn follow_model(&self, words: &Localizer, model: &tessera_ui::PreferencesModel) {
+        let next = tessera_ui::preferences::navigation::build_search_index(words).offered(model);
+        if *self.index.borrow() == next {
+            return;
+        }
+        self.index.replace(next);
+        render_sections(&self.list, words, self.active.get());
+        self.offer_only(|section| section.offered(model));
+        if !self.state.borrow().is_blank() {
+            self.search.emit_by_name::<()>("search-changed", &[]);
+        }
     }
 
     /// Removes the row of each section `offered` refuses: the window lists only the sections its
@@ -287,8 +341,14 @@ impl NavigationShell {
                 Some(badge) => {
                     let text = badge.text.resolve(localizer);
                     pill.set_label(&text);
-                    // The count is read with the name of the row.
-                    row.update_property(&[gtk4::accessible::Property::Description(&text)]);
+                    for class in crate::peers::factory::nav_badge_classes() {
+                        pill.remove_css_class(class);
+                    }
+                    pill.add_css_class(crate::peers::factory::nav_badge_class(badge.level));
+                    // The core's words are read with the name of the row, not the pill.
+                    pill.update_state(&[gtk4::accessible::State::Hidden(true)]);
+                    let spoken = badge.spoken.resolve(localizer);
+                    row.update_property(&[gtk4::accessible::Property::Description(&spoken)]);
                     pill.set_visible(true);
                 }
                 None => {

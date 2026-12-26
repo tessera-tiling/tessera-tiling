@@ -27,16 +27,16 @@ function fakeWindow(id, normalWindow = true) {
 // Boots main.js against a fake workspace holding `initial`. Hello is answered with the next
 // epoch (7, 8, ...) unless `epochs` lists them; a Poll stays parked until the test answers it;
 // `refusePush()` decides whether the daemon refuses a Push.
-function boot(initial, refusePush = () => false, absent = () => false, epochs = null) {
+function boot(initial, refusePush = () => false, absent = () => false, epochs = null, refuseHello = undefined) {
     let clock = 100000;
     let nextEpoch = 7;
-    const bus = fakeBus({ epoch: () => (epochs ? epochs.shift() : nextEpoch++), refusePush, absent });
+    const bus = fakeBus({ epoch: () => (epochs ? epochs.shift() : nextEpoch++), refusePush, absent, refuseHello });
     const timers = fakeTimers();
     const { calls } = bus;
     const ws = {
         windowList: () => initial, desktops: [], currentDesktop: null, activeWindow: null,
         screens: [], windowAdded: signal(), windowRemoved: signal(), windowActivated: signal(),
-        currentDesktopChanged: signal(), screensChanged: signal(),
+        currentDesktopChanged: signal(), desktopsChanged: signal(), screensChanged: signal(),
         cursorPosChanged: signal(), cursorPos: { x: 0, y: 0 }, under: null,
         windowAt() { return ws.under ? [ws.under] : []; },
     };
@@ -51,6 +51,8 @@ function boot(initial, refusePush = () => false, absent = () => false, epochs = 
         ws, calls, context: ctx,
         advance: (ms) => { clock += ms; },
         fire: timers.fire,
+        // The interval of the one running retry or watch timer.
+        delay: () => { const r = timers.timers.filter((t) => t.running); assert.equal(r.length, 1); return r[0].interval; },
         hellos: () => of('Hello').length,
         polls: () => of('Poll'),
         // Hands the script a command as the answer to the Poll it is parked in.
@@ -66,7 +68,11 @@ function boot(initial, refusePush = () => false, absent = () => false, epochs = 
 }
 
 const failed = [];
+const only = process.env.TESSERA_SCENARIO;
+let ran = 0;
 function scenario(name, run) {
+    if (only && name !== only) { return; }
+    ran += 1;
     try { run(); } catch (error) { failed.push(`${name}: ${error.message.split('\n')[0]}`); }
 }
 
@@ -86,6 +92,26 @@ scenario('existing windows are hooked', () => {
     const late = fakeWindow('w3');
     s.ws.windowAdded.emit(late);
     assert.equal(late.frameGeometryChanged.count(), 1);
+});
+
+// 1b. A removed desktop has the inventory read again, and the page names the desktops that stay.
+scenario('a removed desktop is reported', () => {
+    const k = boot([]);
+    k.ws.desktops = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    k.ws.currentDesktop = k.ws.desktops[2];
+    const before = k.events('outputs_changed').length;
+    k.ws.desktops = [k.ws.desktops[0], k.ws.desktops[2]];
+    k.ws.desktopsChanged.emit();
+    k.fire();
+    assert.equal(k.events('outputs_changed').length, before + 1);
+    k.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    k.fire();
+    assert.ok(!('workspace_keys' in k.responses().at(-1).payload), 'an older daemon does not ask');
+    k.command('request_snapshot_page', { epoch: 7, page_index: 0, include_workspace_keys: true });
+    k.fire();
+    const page = k.responses().at(-1).payload;
+    assert.equal(page.active_workspace, 2);
+    assert.equal(page.workspace_keys.join(), 'a,c');
 });
 
 // 2. A closed window is forgotten: reported once, not addressable or brought back.
@@ -254,6 +280,26 @@ scenario('Hello is retried without a window event until connected', () => {
     assert.equal(s.hellos(), 3, 'no retry once connected');
 });
 
+// A refused Hello arms the next delay of the schedule, and an accepted one starts it over.
+scenario('a refused Hello waits longer and an accepted one starts over', () => {
+    let refusals = 2;
+    let absent = false;
+    const s = boot([fakeWindow('w1')], () => false, () => absent, null, () => refusals-- > 0);
+    assert.deepEqual([s.hellos(), s.delay()], [1, 10000], 'the delay after the first refusal');
+    s.advance(10000);
+    s.fire();
+    assert.deepEqual([s.hellos(), s.delay()], [2, 20000], 'the delay after the second refusal');
+    s.advance(20000);
+    s.fire();
+    assert.equal(s.hellos(), 3);
+    assert.equal(s.polls().length, 1, 'accepted: parked in Poll');
+    // The session ends and the next Hello goes unanswered: the schedule is back at its start.
+    absent = true;
+    s.advance(LIVENESS_MS);
+    s.fire();
+    assert.deepEqual([s.hellos(), s.delay()], [4, BACKOFF_MIN_MS], 'the first delay again');
+});
+
 // 8. The script says Hello as it loads, with no window open and no window event after.
 scenario('Hello is sent at load with no window open', () => {
     const s = boot([]);
@@ -326,5 +372,27 @@ scenario('a late answer from a restarted daemon leaves the same-numbered new ses
     assert.equal(s.responses().length, 1, 'the new session still serves commands');
 });
 
+scenario('resize stays a resize even after the grab flags clear', () => {
+    const w = fakeWindow('w');
+    w.interactiveMoveResizeStarted = signal();
+    w.interactiveMoveResizeFinished = signal();
+    const s = boot([w]);
+    s.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    const before = w.frameGeometry;
+    w.resize = true;
+    w.interactiveMoveResizeStarted.emit();
+    w.setFrame(target);
+    w.frameGeometryChanged.emit();
+    w.resize = false;
+    w.interactiveMoveResizeFinished.emit();
+    assert.deepEqual(s.events('window_resize_started').map(e => e.frame), [before]);
+    assert.deepEqual(s.events('window_frame_changed').map(e => e.frame), [target]);
+    assert.deepEqual(s.events('window_resize_finished').map(e => e.frame), [target]);
+    assert.deepEqual(s.events('window_drag_started'), []);
+    assert.deepEqual(s.events('window_drag_finished'), []);
+    assert.ok(s.calls.find(c => c.method === 'Hello').frame.supported_operations.includes('window_resize_started'));
+});
+
+assert.ok(ran, `no scenario is named ${only}`);
 assert.deepEqual(failed, []);
 console.log('lifecycle: ok');

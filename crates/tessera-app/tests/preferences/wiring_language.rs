@@ -6,15 +6,18 @@ use std::time::Duration;
 use tessera_app::AppError;
 use tessera_app::configured_locale;
 use tessera_app::wiring::{
-    App, Input, apply_hud_timeout, apply_language_switch, configured_hud_timeout,
-    preferences_model, reload_configuration, relocalize_tray,
+    App, Input, apply_language_switch, configured_hud_timeout, preferences_model,
+    preferences_on_change, reload_configuration, relocalize_tray,
 };
 use tessera_app_test_support::SpyHudSurface;
+use tessera_app_test_support::harness::Silent;
 use tessera_app_test_support::harness::session::isolated_session;
 use tessera_config::AppConfig;
 use tessera_i18n::Localizer;
-use tessera_settings::{HUD_DURATION_MS_MAX, HUD_DURATION_MS_MIN};
-use tessera_ui::{Hud, PreferencesChange};
+use tessera_settings::{
+    HUD_DURATION_MS_MAX, HUD_DURATION_MS_MIN, NotificationStyle, ThemePreference,
+};
+use tessera_ui::{Hud, Notifier, PreferencesChange};
 
 /// Applies one preferences change through the session's entry point.
 fn apply_change(session: &mut App, change: PreferencesChange) -> Result<(), AppError> {
@@ -88,7 +91,7 @@ fn a_runtime_language_switch_is_saved_and_survives_a_reload() {
 
     let (on_disk, _) = tessera_config::load_config(&path).expect("the switch wrote the file");
     assert_eq!(on_disk.language().locale(), Some("pt-BR"));
-    reload_configuration(&session, None, &tessera_i18n::LocaleEnv::default())
+    reload_configuration(&session, &tessera_i18n::LocaleEnv::default())
         .result
         .expect("reload");
     assert_eq!(session.borrow().localizer().locale(), "pt-BR");
@@ -139,81 +142,64 @@ fn language_switch_recreates_the_session_localizer_and_the_next_snapshot() {
     );
 }
 
-/// The duration both HUD creation sites read comes from the running
-/// configuration, and a reload applies it to the live HUD.
+/// A setting saved in a preferences window, the one of the controller or the one in its own
+/// process, reaches the running parts before the callback answers. A refused one changes nothing.
 #[test]
-fn the_hud_duration_follows_the_configuration_across_a_reload() {
-    let dir = tempfile::tempdir().expect("temporary config tree");
-    let path = dir.path().join("tessera/tessera.yml");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, "hud-duration-ms: 900\n").unwrap();
-
-    let session = Rc::new(RefCell::new(isolated_session(path.clone())));
-    assert_eq!(
-        configured_hud_timeout(&session),
-        std::time::Duration::from_millis(900)
-    );
-
-    let applied = Rc::new(Cell::new(configured_hud_timeout(&session)));
-    let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(
-        SpyHudSurface(Rc::clone(&applied)),
-    )))));
-
-    // Change the file before the reload to prove it re-reads and updates the live HUD.
-    std::fs::write(&path, "hud-duration-ms: 1800\n").unwrap();
-
-    reload_configuration(&session, Some(&hud), &tessera_i18n::LocaleEnv::default())
-        .result
-        .expect("reload");
-
-    assert_eq!(
-        configured_hud_timeout(&session),
-        std::time::Duration::from_millis(1800)
-    );
-    assert_eq!(applied.get(), std::time::Duration::from_millis(1800));
-}
-
-/// The notice time edited in the preferences window is saved, refused outside the
-/// settings bounds, and reaches the live HUD through the same path as a reload.
-#[test]
-fn a_hud_duration_edit_is_saved_bounded_and_applied_to_the_live_hud() {
+fn a_saved_setting_reaches_the_running_parts_at_once() {
     let dir = tempfile::tempdir().expect("temporary config tree");
     let session = Rc::new(RefCell::new(isolated_session(
         dir.path().join("tessera/tessera.yml"),
     )));
-    let applied = Rc::new(Cell::new(Duration::ZERO));
-    let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(
-        SpyHudSurface(Rc::clone(&applied)),
-    )))));
+    let shown_for = Rc::new(Cell::new(Duration::ZERO));
+    let hud = Hud::from_surface(Box::new(SpyHudSurface(Rc::clone(&shown_for))));
+    let notifier = Rc::new(RefCell::new(Notifier::with_strategies(
+        NotificationStyle::System,
+        Rc::new(Silent),
+        Rc::new(Silent),
+    )));
+    let published = Rc::new(RefCell::new(Vec::new()));
+    tessera_ui::plugin::connect_scheme_changed({
+        let published = Rc::clone(&published);
+        move |scheme| published.borrow_mut().push(format!("{scheme:?}"))
+    });
+    tessera_ui::plugin::connect_accent_changed({
+        let published = Rc::clone(&published);
+        move |accent| published.borrow_mut().push(format!("{accent:?}"))
+    });
+    let on_change = preferences_on_change(
+        Rc::clone(&session),
+        Rc::new(RefCell::new(Some(hud))),
+        Rc::clone(&notifier),
+        Rc::new(Cell::new("en")),
+        tessera_i18n::LocaleEnv::default(),
+    );
 
-    let refused = apply_change(
-        &mut session.borrow_mut(),
-        PreferencesChange::SetHudDuration(HUD_DURATION_MS_MIN - 1),
-    );
-    assert!(
-        refused.is_err(),
-        "a value below the configured floor is refused"
-    );
+    on_change(PreferencesChange::SetHudDuration(HUD_DURATION_MS_MIN - 1))
+        .expect_err("a value below the configured floor is refused");
+    assert_eq!(shown_for.get(), Duration::ZERO);
     assert_eq!(
         configured_hud_timeout(&session),
         Duration::from_millis(1200),
         "a refused edit keeps the saved time"
     );
 
-    apply_change(
-        &mut session.borrow_mut(),
-        PreferencesChange::SetHudDuration(HUD_DURATION_MS_MAX),
-    )
-    .expect("the configured maximum is accepted");
-    apply_hud_timeout(&session, &hud);
-    assert_eq!(
-        configured_hud_timeout(&session),
-        Duration::from_millis(u64::from(HUD_DURATION_MS_MAX))
-    );
-    assert_eq!(
-        applied.get(),
-        Duration::from_millis(u64::from(HUD_DURATION_MS_MAX))
-    );
+    on_change(PreferencesChange::SetHudDuration(HUD_DURATION_MS_MAX)).unwrap();
+    let longest = Duration::from_millis(HUD_DURATION_MS_MAX.into());
+    assert_eq!(configured_hud_timeout(&session), longest);
+    assert_eq!(shown_for.get(), longest);
+
+    on_change(PreferencesChange::SetNotificationStyle(
+        NotificationStyle::Hud,
+    ))
+    .unwrap();
+    assert_eq!(notifier.borrow().style(), NotificationStyle::Hud);
+
+    on_change(PreferencesChange::SetTheme(ThemePreference::Dark)).unwrap();
+    on_change(PreferencesChange::SetAccentFollow(false)).unwrap();
+    on_change(PreferencesChange::SetAccentColor("#336699".to_owned())).unwrap();
+    let published = published.borrow();
+    assert_eq!(published.first().unwrap(), "Dark");
+    assert_eq!(published.last().unwrap(), "Some([51, 102, 153])");
 }
 
 /// Each screen edge is written to its own key.

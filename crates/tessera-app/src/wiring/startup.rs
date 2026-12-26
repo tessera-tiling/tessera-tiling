@@ -5,6 +5,7 @@ use super::language::install_language_listener;
 use super::tray::{start_tray_loop, tray_mirror, tray_visibility};
 use super::*;
 use crate::runtime::hud_controller::{announce, report, report_language_override, show_feedback};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::{HudNotificationStrategy, UiChoice, UiFallback, UiProviderId};
 
 const RELAUNCH_CURRENT_EXE: tessera_i18n::Message =
@@ -15,6 +16,29 @@ const LOG_STARTUP_FIRST_LAYOUT_PASS_FAILED: &str = "log-warning-startup-first-la
 /// it re-runs backend selection (a session that started degraded may now
 /// serve tiling) instead of the duplicate exiting without tiling.
 pub const REOPEN_BACKEND_ACTION: &str = "reopen-backend";
+
+fn recovery_feedback(
+    session: &App,
+    open_preferences: bool,
+    restarted: bool,
+) -> Vec<tessera_ui::hud::HudNotice> {
+    let mut startup_feedback = Vec::new();
+    let localizer = session.localizer();
+    if restarted {
+        startup_feedback.push(HudNotice::told(
+            Level::Info,
+            localizer.text(if session.state().policy.tiling_enabled {
+                "ui-config-resumed"
+            } else {
+                "ui-config-restarted"
+            }),
+        ));
+    }
+    if !open_preferences && let Some(fault) = &session.store.fault {
+        startup_feedback.push(fault.notice(localizer));
+    }
+    startup_feedback
+}
 
 pub(crate) fn terminal_backend_result(error: Option<AppError>) -> Result<(), AppError> {
     error.map_or(Ok(()), Err)
@@ -41,7 +65,7 @@ pub fn run_mode(
     overrides: &ConfigOverrides,
     selection: UiSelection,
 ) -> Result<(), AppError> {
-    let startup = StartupConfig::load(crate::platform::dirs()?.config_file()?, overrides)?;
+    let startup = StartupConfig::load(crate::platform::dirs()?.config_file(), overrides)?;
     run_mode_with_config(mode, selection, startup, crate::Extensions::none())
 }
 
@@ -69,18 +93,10 @@ pub(crate) fn run_mode_with_config(
     run_mode_with_ui_config(mode, choice, selection.application, startup, extensions)
 }
 
-/// Runs the controller on an already opened UI application.
-///
-/// Tiling and the session do not depend on the toolkit: [`run_mode`] passes
-/// the application of the selected provider, and a test may pass a fake.
-pub fn run_mode_with_ui(
-    mode: crate::StartupMode,
-    overrides: &ConfigOverrides,
-    ui: UiChoice,
-    application: ApplicationHandle,
-) -> Result<(), AppError> {
-    let startup = StartupConfig::load(crate::platform::dirs()?.config_file()?, overrides)?;
-    run_mode_with_ui_config(mode, ui, application, startup, crate::Extensions::none())
+fn wait_without_window(mode: crate::StartupMode, wait: impl FnOnce()) {
+    if !mode.presents_preferences_on_start() {
+        wait();
+    }
 }
 
 pub(crate) fn run_mode_with_ui_config(
@@ -95,13 +111,13 @@ pub(crate) fn run_mode_with_ui_config(
     report_language_override(&localizer, &choice);
 
     let open_preferences = mode.presents_preferences_on_start();
-    if !mode.claims_single_instance() {
+    if let crate::StartupMode::PreferencesWindow(page) = mode {
         // The preferences-only process is a client of the running controller: it takes no
         // claim (so no second launch redirects it) and opens no backend session of its own.
         let runtime_dir = crate::platform::dirs()?
             .runtime_dir()
             .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
-        return preferences_window::run(&application, runtime_dir, &extensions);
+        return preferences_window::run(&application, runtime_dir, &extensions, page);
     }
     if !crate::platform::claim_single_instance(open_preferences)? {
         // The running instance was told; a duplicate that opens nothing exits quietly.
@@ -110,8 +126,7 @@ pub(crate) fn run_mode_with_ui_config(
         }
         return Ok(());
     }
-    let first_activation = mode.on_start(crate::platform::session_permission_missing());
-    if claim_application(&application, first_activation)? {
+    if claim_application(&application, mode)? {
         return Ok(());
     }
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend
@@ -121,6 +136,17 @@ pub(crate) fn run_mode_with_ui_config(
     let language = crate::ProcessLanguage::default();
     language.follow_switches();
     crate::platform::serve_integrations(&language)?;
+    // Open before the start waits for the window manager, so a command is answered meanwhile. After
+    // the endpoints: a second Tessera that is refused there must not take the port of the first.
+    let channel = crate::platform::wake_channel();
+    let control = crate::platform::ControlPort::start(match &channel {
+        Ok((waker, _)) => Ok(waker.clone()),
+        Err(error) => Err(error.clone()),
+    });
+    if let Some(chord) = App::harmless_shortcut(startup_config.config()) {
+        crate::platform::wake_integrations(chord);
+    }
+    wait_without_window(mode, crate::platform::wait_for_integrations);
 
     // Capture the launch path while this executable still exists. After a
     // package update or rebuild, /proc/self/exe may name a deleted inode. A relaunch
@@ -130,11 +156,20 @@ pub(crate) fn run_mode_with_ui_config(
         // io::Error has no Tessera variant to map; its text is the technical detail.
         .map_err(|error| AppError::with_detail(RELAUNCH_CURRENT_EXE, error.to_string()))?;
 
-    let loaded = load_session(&choice, &localizer, mode, ui, startup_config, extensions)?;
+    let loaded = load_session(&choice, &localizer, ui, startup_config, extensions)?;
     let localizer = loaded.localizer;
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;
-    let session = loaded.session;
+    let mut session = loaded.session;
+    if !open_preferences {
+        session.wait_for_welcome_at_login();
+    }
+    startup_feedback.extend(recovery_feedback(
+        &session,
+        open_preferences,
+        crate::platform::restarted_after_loss(),
+    ));
+    startup_feedback.extend(crate::platform::duplicate_config_notice());
     let initial_style = session
         .config()
         .preferences()
@@ -145,11 +180,23 @@ pub(crate) fn run_mode_with_ui_config(
     // as the startup choice; `app.set-language` replaces it at runtime.
     let active_locale = Rc::new(std::cell::Cell::new(locale));
     let hud: Rc<RefCell<Option<Hud>>> = Rc::new(RefCell::new(None));
+    // The tray the root alone can reach is offered before the provider creates its own.
+    if let Some(backend) = crate::platform::tray_backend() {
+        application.tray().set_tray_backend(backend);
+    }
+
+    // Tray menu activations and daemon signals arrive on their own threads,
+    // so they are queued and executed on the GTK thread by the poll loop
+    // below; queuing one wakes the loop. Without a wake channel they wait for
+    // the loop's next scheduled tick.
+    let tray_loop = start_tray_loop(&application, &session, locale, channel);
+
     let app_notifier = Rc::new(RefCell::new(Notifier::with_strategies(
         initial_style,
-        application.tray().create_notifier(session.borrow().drawn()),
+        system_notifier(&application, session.borrow().drawn(), &tray_loop),
         Rc::new(
             HudNotificationStrategy::new(Rc::clone(&hud), App::hud_area_source(&session))
+                .with_callback(tray_loop.on_tray_action.clone())
                 .with_placer({
                     let session = Rc::clone(&session);
                     // A HUD shown while the session is borrowed stays where the toolkit put it.
@@ -175,23 +222,11 @@ pub(crate) fn run_mode_with_ui_config(
     )));
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::clone(&hud),
         Rc::clone(&app_notifier),
         Rc::clone(&active_locale),
         crate::platform::locale_env(),
     );
-    // The notice time reaches the live HUD as soon as the edit is saved.
-    let on_change = {
-        let session = Rc::clone(&session);
-        let hud = Rc::clone(&hud);
-        move |change: PreferencesChange| {
-            let hud_duration = matches!(change, PreferencesChange::SetHudDuration(_));
-            let result = on_change(change);
-            if hud_duration && result.is_ok() {
-                super::language::apply_hud_timeout(&session, &hud);
-            }
-            result
-        }
-    };
 
     configure_preferences(
         &application,
@@ -214,17 +249,6 @@ pub(crate) fn run_mode_with_ui_config(
 
     // Keeps the controller alive without a window; released before any relaunch.
     let hold = application.lifecycle().hold();
-
-    // The tray the root alone can reach is offered before the provider creates its own.
-    if let Some(backend) = crate::platform::tray_backend() {
-        application.tray().set_tray_backend(backend);
-    }
-
-    // Tray menu activations and daemon signals arrive on their own threads,
-    // so they are queued and executed on the GTK thread by the poll loop
-    // below; queuing one wakes the loop. Without a wake channel they wait for
-    // the loop's next scheduled tick.
-    let tray_loop = start_tray_loop(&application, &session, locale);
 
     // The MCP listener needs the wake channel; its absence is fixed for the
     // session, so it is decided once here and reported when `mcp-enabled`
@@ -262,20 +286,23 @@ pub(crate) fn run_mode_with_ui_config(
     poller::install(poller::PollContext {
         session: Rc::clone(&session),
         app_notifier: Rc::clone(&app_notifier),
-        hud: Some(Rc::clone(&hud)),
+        hud: Rc::clone(&hud),
         application: application.clone(),
         relaunch_flag: Rc::clone(&relaunch_flag),
         terminal_backend_error: Rc::clone(&terminal_backend_error),
         active_locale: Rc::clone(&active_locale),
+        locale_env: crate::platform::locale_env,
         signals,
         notifier,
         readiness: Rc::clone(&readiness),
         tray_requests: tray_loop.requests,
         mcp_waker,
+        control,
         wakes: tray_loop.wakes,
         mirror_tray: Box::new(mirror_tray),
         reconcile_tray: Box::new(reconcile_tray),
         startup_feedback,
+        supervised: crate::platform::supervised(),
     });
 
     // The app-specific `--preferences` and `--autostart` arguments were already
@@ -291,6 +318,9 @@ pub(crate) fn run_mode_with_ui_config(
         super::tray::report_tray_failure(&error, &Localizer::with_locale(active_locale.get()));
     }
 
+    // Before a relaunch too: the replaced process answers no call.
+    crate::platform::leave_integrations();
+
     if exit_code != 0 {
         return Err(AppError::with_detail(
             message_ids::GTK,
@@ -304,7 +334,7 @@ pub(crate) fn run_mode_with_ui_config(
         // exec() skips destructors, so the hold, application and tray are released explicitly.
         drop(hold);
         drop(application);
-        return crate::platform::relaunch(&executable);
+        return crate::platform::relaunch_marked(&executable, session.borrow().stopped());
     }
 
     Ok(())
@@ -316,7 +346,7 @@ struct LoadedSession {
     startup_feedback: Vec<HudNotice>,
 }
 
-mod first_run_autostart;
+pub(super) mod first_start;
 mod preferences_window;
 mod ui_bridge;
 use ui_bridge::ui_provider_messages;
@@ -326,3 +356,13 @@ mod steps;
 mod tests;
 pub use steps::{claim_application, configure_preferences, install_reopen_action};
 use steps::{first_pass, load_session};
+
+fn system_notifier(
+    application: &ApplicationHandle,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    tray: &super::tray::TrayLoop,
+) -> Rc<dyn tessera_ui::NotificationStrategy> {
+    application
+        .tray()
+        .create_notifier(drawn, tray.on_tray_action.clone())
+}

@@ -64,7 +64,9 @@ pub(crate) mod imp {
     use tessera_ui::view_model::UiStyleChoice;
     use tessera_ui::{ChangeFailure, Design, PreferencesChange, PreferencesModel};
     use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook, PreferencesServices};
-    use tessera_ui_gtk_toolkit::present_preferences_with_services;
+    use tessera_ui_gtk_toolkit::{
+        configure_application_with_look, present_preferences_with_services,
+    };
     use tessera_ui_test_support::test_support::extension::PreviewExtension;
 
     /// The design the GTK provider draws on the desktop `xdg` (`XDG_CURRENT_DESKTOP`) names.
@@ -90,16 +92,36 @@ pub(crate) mod imp {
         }
     }
 
-    pub(super) fn sample_windows() -> Vec<OpenWindowRow> {
+    /// The reference captures are English: the fixture's own names follow `TESSERA_LANG`.
+    fn tr(lang: &str, pt: &str) -> String {
+        let en = lang.starts_with("en");
+        match (en, pt) {
+            (true, "Documentação do projeto") => "Project documentation",
+            (true, "tessera — desenvolvimento") => "tessera — development",
+            (true, "Preferências — desenho") => "Preferences — design",
+            (true, "Calculadora") => "Calculator",
+            (true, "Arquivos") => "Files",
+            (true, "Caixa de entrada") => "Inbox",
+            _ => pt,
+        }
+        .to_owned()
+    }
+
+    pub(super) fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
+        let toolbox_title = if lang.starts_with("en") {
+            "Toolbox"
+        } else {
+            "Caixa de ferramentas"
+        };
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
                 // The rules match a window by this identity, as the session reports it.
                 identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
-                app_name: Some(name.to_owned()),
+                app_name: Some(tr(lang, name).to_owned()),
                 size: None,
                 app: app.to_owned(),
                 instance: app.to_lowercase(),
-                title: Some(title.to_owned()),
+                title: Some(tr(lang, title).to_owned()),
                 placement: Some(WindowPlacement {
                     output: Some(1),
                     state: if floating {
@@ -107,6 +129,9 @@ pub(crate) mod imp {
                     } else {
                         tessera_ui::preferences::PlacementState::Tiled
                     },
+                    scratchpad: title == "Calculadora",
+                    sticky: title == "Downloads",
+                    zoomed: title == "Caixa de entrada",
                     ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), area)
                 }),
                 workspace: Some(area),
@@ -169,7 +194,7 @@ pub(crate) mod imp {
                 size: None,
                 app: "org.gimp.GIMP".to_owned(),
                 instance: "gimp".to_owned(),
-                title: Some("Caixa de ferramentas".to_owned()),
+                title: Some(toolbox_title.to_owned()),
                 placement: None,
                 workspace: None,
             },
@@ -203,9 +228,17 @@ pub(crate) mod imp {
             sections: extension,
             reference,
         } = extension;
-        let state = driver::state_of_env();
-        let mode = state.map_or(Mode::Reject, |state| state.mode);
         let cfg = PreviewConfig::from_env();
+        let hud = cfg
+            .state()
+            .as_deref()
+            .and_then(super::preferences_measure::hud_count);
+        let state = if hud.is_some() {
+            None
+        } else {
+            driver::state_of_env()
+        };
+        let mode = state.map_or(Mode::Reject, |state| state.mode);
         let page = state.map_or_else(
             || page(&cfg.page().unwrap_or_else(|| "areas".into())),
             |state| state.page,
@@ -275,10 +308,11 @@ pub(crate) mod imp {
         ];
         model.mouse.mouse_swaps_windows = true;
         model.mouse.mouse_resizes_windows = true;
+        let english = lang.starts_with("en");
         model.workspace_assignment_rows = vec![
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
-                window_titles: vec!["Caixa de entrada".to_owned()],
+                window_titles: vec![tr(&lang, "Caixa de entrada")],
                 workspace: 2,
                 enabled: true,
             },
@@ -297,9 +331,17 @@ pub(crate) mod imp {
         ];
         model.floating.add_application("org.xfce.Calculator");
         model.floating.add_application("org.gimp.GIMP");
-        let _ = model
-            .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+        let _ = model.floating.set_rule_titles(
+            1,
+            vec![
+                if english {
+                    "^Toolbox"
+                } else {
+                    "^Caixa de ferramentas"
+                }
+                .to_owned(),
+            ],
+        );
         model.workspace_layout_rows = vec![
             WorkspaceLayoutRow {
                 workspace: 0,
@@ -363,6 +405,7 @@ pub(crate) mod imp {
             },
             language: tessera_i18n::language_name(&lang),
         };
+        model.fill_desktop_copy(tessera_ui::Desktop::named_by(&xdg));
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),
             window_count: 9,
@@ -373,14 +416,15 @@ pub(crate) mod imp {
             (state.prepare)(&mut model);
         }
         // The look the real application draws with on the session's desktop.
-        let look: Box<dyn GtkLook> = if design == Design::Xfce {
-            Box::new(PlainLook::xfce())
+        let look: Rc<dyn GtkLook> = if design == Design::Xfce {
+            Rc::new(PlainLook::xfce())
         } else {
-            Box::new(PlainLook)
+            Rc::new(PlainLook)
         };
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
         let kept = Rc::clone(&snapshot);
+        let preview_lang = lang.clone();
         let on_change = move |change: PreferencesChange| match mode {
             Mode::Accept => {
                 capture::keep(&mut kept.borrow_mut(), &change);
@@ -405,21 +449,33 @@ pub(crate) mod imp {
         let services =
             PreferencesServices::new(Rc::new(move || taken.borrow().clone()), Rc::new(on_change))
                 .with_sections(extension)
-                .with_open_windows(Rc::new(|| {
+                .with_open_windows(Rc::new(move || {
                     match std::env::var("TESSERA_PREVIEW_WINDOWS").as_deref() {
                         Ok("none") => OpenWindows::Listed(Vec::new()),
                         Ok("unlisted") => OpenWindows::Unsupported,
-                        _ => OpenWindows::Listed(sample_windows()),
+                        _ => OpenWindows::Listed(sample_windows(&preview_lang)),
                     }
                 }))
                 // The sheet offers "Clicar numa janela" only when a picker is wired; the
                 // pick itself is not part of any capture, so a scripted one stands in.
                 .with_click_picker(Rc::new(super::fakes::ScriptedPicker::default()));
-        let window = present_preferences_with_services(&app, &*look, &services);
-        window.set_default_size(width, height);
-        if let Some(width) = hold {
-            tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
-        }
+        let first_start = state.filter(|state| matches!(state.shot, Shot::FirstStart));
+        let window = if let Some(state) = first_start {
+            let model = snapshot.borrow().clone();
+            configure_application_with_look(&app, look, model, services);
+            app.activate_action(&state.action(), None);
+            app.windows()
+                .into_iter()
+                .find_map(|window| window.downcast::<gtk4::ApplicationWindow>().ok())
+                .expect("the window of the first start opens")
+        } else {
+            let window = present_preferences_with_services(&app, &*look, &services);
+            window.set_default_size(width, height);
+            if let Some(width) = hold {
+                tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
+            }
+            window
+        };
         window.present();
         driver::settle_rounds(20, Duration::from_millis(25));
         if let Some(target) = cfg.switch_to() {
@@ -434,13 +490,25 @@ pub(crate) mod imp {
         }
         // The window, or the sheet the state shows over it.
         let shown = match state.map(|state| state.shot) {
-            Some(Shot::Sheet(_)) => driver::open_sheet(window.upcast_ref()).unwrap_or_else(|| {
-                eprintln!("the state shows no sheet");
-                std::process::exit(1);
-            }),
+            Some(Shot::Sheet(_)) if !driver::has_mapped_sheet_layer(window.upcast_ref()) => {
+                driver::open_sheet(window.upcast_ref()).unwrap_or_else(|| {
+                    eprintln!("the state shows no sheet");
+                    std::process::exit(1);
+                })
+            }
             _ => window.clone().upcast(),
         };
+        if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            driver::prepare_interaction(
+                shown.upcast_ref(),
+                &Localizer::with_locale(&lang),
+                interaction,
+            );
+        }
         if let Some(path) = cfg.measure() {
+            if let Some(count) = hud {
+                super::preferences_measure::dump_hud(&shown, &path, count, design, &lang);
+            }
             measure::dump(shown.upcast_ref(), std::path::Path::new(&path));
         }
         if let Some(path) = cfg.wid() {
@@ -498,9 +566,20 @@ mod tests {
     #[test]
     fn the_rules_reach_the_sample_windows() {
         use tessera_ui::preferences::app_display_name;
-        let windows = super::imp::sample_windows();
+        let windows = super::imp::sample_windows("pt-BR");
         assert_eq!(app_display_name(&windows, "org.mozilla.firefox"), "Firefox");
         assert_eq!(app_display_name(&windows, "org.xfce.Terminal"), "Terminal");
+        let windows = super::imp::sample_windows("en");
+        let toolbox = windows
+            .iter()
+            .find(|window| window.app == "org.gimp.GIMP")
+            .expect("the Rules preview includes the Gimp toolbox window");
+        let rule = tessera_core::rules::WindowRule::with_titles("org.gimp.GIMP", ["^Toolbox"]);
+        assert!(rule.matches(
+            &toolbox.identity,
+            tessera_core::model::WindowRole::Normal,
+            toolbox.title.as_deref(),
+        ));
     }
 
     #[test]

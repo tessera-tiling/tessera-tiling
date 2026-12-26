@@ -7,7 +7,7 @@ use super::*;
 /// combination.
 pub(super) fn recorder_keys(node: &TreeNode, localizer: &Localizer) -> Vec<String> {
     match &node.state {
-        NodeState::Text(accelerator) if !node.recording => {
+        NodeState::Text(accelerator) if !node.recording && !node.shortcut_action => {
             keycap_titles_on(ModifierNames::Win, accelerator, localizer)
         }
         _ => Vec::new(),
@@ -16,15 +16,96 @@ pub(super) fn recorder_keys(node: &TreeNode, localizer: &Localizer) -> Vec<Strin
 
 /// What a recorder shows when it has no keys: the prompt while it listens, else the off text.
 pub(super) fn recorder_caption(node: &TreeNode, localizer: &Localizer) -> String {
-    let prompt = || {
-        node.text
-            .as_ref()
-            .map(|text| text.resolve(localizer))
-            .unwrap_or_default()
-    };
     match &node.state {
-        NodeState::Text(_) if !node.recording => localizer.text("ui-shortcut-disabled"),
-        _ => prompt(),
+        NodeState::Text(_) if !node.recording => node.shortcut_empty_text(localizer),
+        _ => node.shortcut_prompt(localizer),
+    }
+}
+
+impl Painter<'_, '_> {
+    /// Change form only for this row and its descendants. The sidebar stays in place.
+    pub(super) fn responsive_row(&self, node: &TreeNode) -> View {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let inset = drawn
+            .look_box(node.look)
+            .map_or(drawn.card.padding_inline, |b| b.padding_inline);
+        let room = self
+            .room
+            .get()
+            .saturating_sub(2 * (inset + drawn.card.border_width));
+        let mut row = self.clone();
+        row.room.set(room);
+        if !self.compact
+            && (node.look == Look::WindowRow
+                || matches!(
+                    self.child_hint(node).compact,
+                    Compact::Stack | Compact::Wrap
+                ))
+        {
+            // The first column of a window row also hosts a checkbox, icon and tags.
+            let mut fixed = self.fixed_width(node);
+            if node.look == Look::WindowRow
+                && let Some(says) = node.children.first()
+            {
+                fixed += self.fixed_width(says) + self.gap(says) as u32;
+            }
+            row.compact = paint::needs_stack(room, fixed, self.gap(node) as u32);
+        }
+        row.inner(node)
+    }
+
+    pub(super) fn fixed_width(&self, node: &TreeNode) -> u32 {
+        let parts = node.children.iter().filter(|part| {
+            shown(part, self.compact)
+                && !takes_the_room(part)
+                && !describes_row(&node.id, &part.id, part.kind)
+        });
+        parts
+            .map(|child| self.part_width(child))
+            .reduce(|a, b| a + self.gap(node) as u32 + b)
+            .unwrap_or_default()
+    }
+
+    /// Measure the visible contents of a cluster, including the keys of a resting recorder.
+    pub(super) fn part_width(&self, node: &TreeNode) -> u32 {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        match node.kind {
+            NodeKind::Group if self.container_hint(node).axis == Axis::Horizontal => {
+                self.fixed_width(node)
+            }
+            NodeKind::ShortcutRecorder => {
+                let keys = recorder_keys(node, self.localizer);
+                if keys.is_empty() {
+                    return chip_width(&recorder_caption(node, self.localizer));
+                }
+                let cap = DrawnValues::DEFAULT.keycap;
+                let width = |s: &str| {
+                    text::text_width(
+                        s,
+                        Win32Translation::FONT_PIXELS,
+                        Weight::Regular.css().into(),
+                    )
+                };
+                let join = width(tessera_ui::preferences::KEY_JOIN) + 2 * cap.gap;
+                drawn.chip_padding
+                    + keys
+                        .iter()
+                        .map(|key| {
+                            width(key) + 2 * (cap.shape.padding_inline + cap.shape.border_width)
+                        })
+                        .reduce(|a, b| a + join + b)
+                        .unwrap_or_default()
+            }
+            NodeKind::Choice => {
+                chip_width(&self.text(node)).max(self.table.metric(Measure::MinTextWidth))
+            }
+            NodeKind::Switch | NodeKind::Diagram => self.table.metric(Measure::ControlHeight),
+            NodeKind::TextField => self.table.metric(Measure::EntryMinWidth),
+            NodeKind::MenuButton => {
+                chip_width(&self.text(node)) + self.table.metric(Measure::ControlHeight)
+            }
+            _ => asked_width(node, &self.text(node), &self.table),
+        }
     }
 }
 
@@ -37,6 +118,24 @@ pub(super) fn chip_width(text: &str) -> u32 {
         Win32Translation::FONT_PIXELS,
         Weight::Regular.css().into(),
     ) + drawn.chip_padding
+}
+
+/// The width `node` asks for on one line of a flow, `text` being what it shows: a sentence and a
+/// heading take their text, a key cap its frame too, and any other part stands as a chip.
+pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation) -> u32 {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let measured =
+        |weight: Weight| text::text_width(text, Win32Translation::FONT_PIXELS, weight.css().into());
+    match (node.kind, node.look) {
+        (NodeKind::Info, Look::Keycap) => {
+            let shape = drawn.keycap.shape;
+            measured(Weight::Regular) + 2 * (shape.padding_inline + shape.border_width)
+        }
+        (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
+        (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
+        (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),
+        _ => chip_width(text),
+    }
 }
 
 /// Whether `node` is a titled group whose rows are cards: the core frames it, it runs down
@@ -56,25 +155,26 @@ pub(super) fn is_row_list(node: &TreeNode) -> bool {
     node.kind == NodeKind::Card
         && container_hints(node, false, &DrawnValues::for_design(Design::Windows)).flush
         && !node.children.is_empty()
-        && node.children.iter().all(|child| is_row_card(child.kind))
+        && node.children.iter().all(is_row_card)
 }
 
-/// The rows a framed group draws as a card each; lists, notices, notes and nested groups
-/// bring their own frame or none.
-pub(super) fn is_row_card(kind: NodeKind) -> bool {
-    matches!(
-        kind,
-        NodeKind::Switch
-            | NodeKind::Choice
-            | NodeKind::Radio
-            | NodeKind::Entry
-            | NodeKind::TextField
-            | NodeKind::Number
-            | NodeKind::Color
-            | NodeKind::ListRow
-            | NodeKind::Fold
-            | NodeKind::ShortcutRecorder
-    )
+/// The rows a list draws as a card each: what the core marks as a row of settings, and the
+/// kinds that are rows; lists, notices, notes and nested groups bring their own frame or none.
+pub(super) fn is_row_card(node: &TreeNode) -> bool {
+    node.look == Look::FormRow
+        || matches!(
+            node.kind,
+            NodeKind::Switch
+                | NodeKind::Choice
+                | NodeKind::Radio
+                | NodeKind::Entry
+                | NodeKind::TextField
+                | NodeKind::Number
+                | NodeKind::Color
+                | NodeKind::ListRow
+                | NodeKind::Fold
+                | NodeKind::ShortcutRecorder
+        )
 }
 
 pub(super) fn spacing(table: &WinUiTranslation, name: Option<Spacing>) -> f64 {
@@ -83,6 +183,14 @@ pub(super) fn spacing(table: &WinUiTranslation, name: Option<Spacing>) -> f64 {
 
 pub(super) fn row_description_gap(table: &WinUiTranslation) -> f64 {
     f64::from(table.spacing(Spacing::RowDescription))
+}
+
+/// The controls at the end of a row (`.ctl`), the related gap apart.
+pub(super) fn control_cluster(table: &WinUiTranslation, controls: Vec<KeyedView>) -> StackPanel {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(spacing(table, Some(Spacing::Related)))
+        .keyed_children(controls)
 }
 
 /// The title and the lines under it, the core's row-description gap apart.
@@ -133,9 +241,9 @@ pub(super) const fn cross_horizontal(align: Align, span: Span) -> HorizontalAlig
 
 /// The call to action of a surface takes the accent fill (Fluent `AccentButtonStyle`); a
 /// button that only draws its symbol is the prototype's flat icon button (`.btn.icon`), the
-/// Fluent `SubtleButtonStyle`; any other button keeps the default one.
-pub(super) const fn button_style(prominent: bool, icon_only: bool) -> ButtonStyle {
-    if icon_only {
+/// Fluent `SubtleButtonStyle`, also used for borderless text buttons.
+pub(super) const fn button_style(prominent: bool, icon_only: bool, look: Look) -> ButtonStyle {
+    if icon_only || matches!(look, Look::Borderless) {
         ButtonStyle::Subtle
     } else if prominent {
         ButtonStyle::Accent
@@ -150,4 +258,27 @@ pub(super) const fn action_alignment(buttons: Option<Align>) -> HorizontalAlignm
         Some(align) => cross_horizontal(align, Span::Content),
         None => HorizontalAlignment::Left,
     }
+}
+
+/// Reserve the intrinsic band even across separate card frames. An automatic
+/// grid row can grow beyond this minimum when WinUI wraps its text.
+pub(super) fn shared_minima(
+    root: &TreeNode,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, u32> {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let table = WinUiTranslation::default();
+    paint::shared_heights(root, compact, |part| {
+        let minimum = child_hints(part, compact, &table, &drawn)
+            .min_height
+            .unwrap_or_default();
+        let natural = if let Some(frame) = &part.preview {
+            preview_width(part, frame) * frame.aspect
+        } else if part.heading.is_some() {
+            drawn.group_heading_line_height
+        } else {
+            0.0
+        };
+        minimum.max(natural.ceil() as u32)
+    })
 }

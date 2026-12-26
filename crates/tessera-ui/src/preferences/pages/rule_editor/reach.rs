@@ -4,7 +4,12 @@
 use super::*;
 
 /// The "Then" group: what the rule does.
-pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> TreeNode {
+pub(super) fn then(
+    bindings: &mut Commands,
+    dialog: &NodeId,
+    form: &RuleForm,
+    state: &RulesState,
+) -> TreeNode {
     let id = dialog.child("then");
     let float = id.child("float");
     let mut then = group(
@@ -15,7 +20,12 @@ pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> Tree
     .with_heading(HeadingLevel::Three)
     .with_child(with_help(
         float.clone(),
-        TreeNode::new(float.child("switch"), NodeKind::Switch)
+        bindings
+            .control(
+                float.child("switch"),
+                NodeKind::Switch,
+                Message::Field(Field::Float),
+            )
             .with_text(state.exception_text())
             .with_look(Look::CaptionedCheckbox)
             .with_state(NodeState::Checked(form.floats)),
@@ -37,7 +47,9 @@ pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> Tree
                     .arg("area", TextArg::Data(name.clone())),
                 accessible_name: None,
             });
-        let choice = node(
+        let choice = command(
+            bindings,
+            Message::Field(Field::Destination),
             area.child("choice"),
             NodeKind::Choice,
             tessera_i18n::ids::UI_RULE_EDITOR_AREA_LABEL,
@@ -48,7 +60,9 @@ pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> Tree
         then = then.with_child(
             line(area.clone())
                 .with_child(
-                    node(
+                    command(
+                        bindings,
+                        Message::Field(Field::Area),
                         area.child("switch"),
                         NodeKind::Switch,
                         tessera_i18n::ids::UI_RULE_EDITOR_EFFECT_AREA,
@@ -60,7 +74,9 @@ pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> Tree
         );
     }
     then.with_child(
-        node(
+        command(
+            bindings,
+            Message::Field(Field::Main),
             id.child("open-in-main"),
             NodeKind::Switch,
             tessera_i18n::ids::UI_RULE_EDITOR_EFFECT_OPEN_IN_MAIN,
@@ -69,7 +85,9 @@ pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> Tree
         .with_state(NodeState::Checked(form.open_in_main)),
     )
     .with_child(
-        node(
+        command(
+            bindings,
+            Message::Field(Field::Sticky),
             id.child("sticky"),
             NodeKind::Switch,
             tessera_i18n::ids::UI_RULE_EDITOR_EFFECT_STICKY,
@@ -78,7 +96,9 @@ pub(super) fn then(dialog: &NodeId, form: &RuleForm, state: &RulesState) -> Tree
         .with_state(NodeState::Checked(form.sticky)),
     )
     .with_child(
-        node(
+        command(
+            bindings,
+            Message::Field(Field::Fullscreen),
             id.child("open-fullscreen"),
             NodeKind::Switch,
             tessera_i18n::ids::UI_RULE_EDITOR_EFFECT_OPEN_FULLSCREEN,

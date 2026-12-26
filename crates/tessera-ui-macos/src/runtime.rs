@@ -59,7 +59,7 @@ pub struct MacSystemAppearance;
 #[cfg(target_os = "macos")]
 impl tessera_ui::system_appearance::SystemAppearanceSource for MacSystemAppearance {
     fn accent(&self) -> Option<[u8; 3]> {
-        Some(crate::peers::system_accent_rgb())
+        crate::peers::system_accent_rgb()
     }
 
     fn watch(&self, changed: Rc<dyn Fn()>) -> tessera_ui::system_appearance::AppearanceWatch {
@@ -326,7 +326,13 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         ));
         self.add_action(tessera_ui::PREFERENCES_ACTION, {
             let controller = Rc::clone(&controller);
-            Rc::new(move || controller.open(None, Presentation::user_requested()))
+            Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                if controller.welcome(true) {
+                    return;
+                }
+                controller.open(None, Presentation::user_requested());
+            })
         });
         for section in SectionId::all().iter().copied() {
             let controller = Rc::clone(&controller);
@@ -345,6 +351,11 @@ impl PreferencesHost for AppKitRuntimeAdapter {
                     Presentation::user_requested(),
                 )
             })
+        });
+        #[cfg(target_os = "macos")]
+        self.add_action(tessera_ui::ASK_PERMISSION_ACTION, {
+            let controller = Rc::clone(&controller);
+            Rc::new(move || controller.ask_permission())
         });
         // The tray's "Restore layouts…": the About page asks, as its own button does.
         self.add_action(tessera_ui::RESET_LAYOUTS_ACTION, {
@@ -368,6 +379,8 @@ impl PreferencesHost for AppKitRuntimeAdapter {
             let controller = Rc::clone(&controller);
             let relocalize_menu = Rc::clone(&relocalize_menu);
             Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                controller.welcome(false);
                 controller.reloaded();
                 relocalize_menu();
             })
@@ -386,6 +399,8 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         self.add_action(tessera_ui::SESSION_CHANGED_ACTION, {
             let controller = Rc::clone(&controller);
             Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                controller.welcome(false);
                 controller.act(
                     tessera_ui::preferences::window_chrome::WindowAction::FollowSession,
                     None,
@@ -431,6 +446,10 @@ impl Timers for AppKitRuntimeAdapter {
 }
 
 impl HudHost for AppKitRuntimeAdapter {
+    #[cfg(target_os = "macos")]
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::hud::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -460,13 +479,17 @@ impl TrayHost for AppKitRuntimeAdapter {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         // Delivery never opens System Settings, so the backend needs no opener.
-        Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-            std::sync::Arc::new(UserNotificationCenterBackend::new(std::sync::Arc::new(
-                tessera_ui::UnsupportedOpener,
-            ))),
-        ))
+        Rc::new(
+            tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
+                UserNotificationCenterBackend::new(std::sync::Arc::new(
+                    tessera_ui::UnsupportedOpener,
+                )),
+            ))
+            .with_callback(callback),
+        )
     }
 }
 
@@ -499,7 +522,12 @@ mod tests {
     fn the_ui_model_drawn_values_take_the_system_accent() {
         let model = preferences_ui_model(PreferencesModel::new(&Localizer::with_locale("en")));
         let accent = system_accent();
-        assert_eq!(model.preferences.drawn.light.preview.accent.fill, accent);
-        assert_eq!(model.preferences.drawn.light.preview.window.stroke, accent);
+        assert_eq!(
+            model.preferences.drawn.light.preview,
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                .light
+                .preview
+                .with_accent(accent)
+        );
     }
 }

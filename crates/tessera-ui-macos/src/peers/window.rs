@@ -153,7 +153,23 @@ impl AppKitFactory {
                 DialogHeight::Content => None,
             };
         }
-        let window = Window::new(self.mtm, "", (fit.width, fit.height), None, &content, || {});
+        let close = if kind == NodeKind::SecondarySurface {
+            self.escape.clone()
+        } else {
+            None
+        };
+        let window = Window::new(
+            self.mtm,
+            "",
+            (fit.width, fit.height),
+            None,
+            &content,
+            move || {
+                if let Some(handler) = &close {
+                    handler();
+                }
+            },
+        );
         if behavior.is_some_and(|behavior| behavior.background() == DialogBackground::Page) {
             window
                 .native()

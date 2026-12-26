@@ -10,25 +10,33 @@ Rectangle {
     id: root
 
     property alias text: label.text
+    property var values: null
+    property real maximumRadius: values?.radius ?? Translation.measureControlRadius
+    property color ink: tone
+    readonly property real inlinePadding: values ? values.paddingInline : Translation.values.spacingRelated / 2
     // The outline and the text take this colour; an outline is dimmer than its text.
     property color tone: Ui.accentColor
 
     Layout.alignment: Qt.AlignVCenter
-    radius: Translation.measureControlRadius
+    radius: Math.min(maximumRadius, height / 2, width / 2)
     color: "transparent"
-    border.width: Translation.measureCardBorder
+    border.width: values ? values.borderWidth : Translation.values.measureCardBorder
     border.color: Qt.alpha(tone, Translation.opacityDescription)
-    implicitWidth: label.implicitWidth + Translation.spacingRelated
-    implicitHeight: label.implicitHeight
+    implicitWidth: label.implicitWidth + 2 * inlinePadding
+    implicitHeight: label.implicitHeight + (values ? 2 * values.paddingBlock : 0)
     Accessible.ignored: true
 
     QQC2.Label {
+        textFormat: Text.PlainText
         id: label
 
         anchors.centerIn: parent
-        font.pointSize: Translation.fontPointSizeTag
-        font.weight: Font.DemiBold
-        color: root.tone
+        width: Math.max(0, root.width - 2 * root.inlinePadding)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        font.pointSize: root.values ? Translation.fontPointSizeBody * root.values.textPercent / 100 : Translation.fontPointSizeTag
+        font.weight: root.values ? root.values.weight : Font.DemiBold
+        color: root.ink
         Accessible.ignored: true
     }
 }

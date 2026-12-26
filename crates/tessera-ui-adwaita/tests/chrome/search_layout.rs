@@ -105,3 +105,59 @@ fn the_sidebar_search_matches_reference_height() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn search_clear_owns_the_shortcut_slot() {
+    if !support::require_adwaita_display("search_clear_owns_the_shortcut_slot") {
+        return;
+    }
+    support::synced(|| {
+        gtk4::init().expect("private GTK display");
+        let app = support::application("app.tesseratiling.SearchSlot");
+        let model =
+            PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
+        let window = support::open_preferences(&app, support::adwaita_look())
+            .model(model)
+            .open();
+        let search = support::find_widget(window.upcast_ref(), &|w| {
+            w.widget_name() == "navigation-search"
+        })
+        .and_downcast::<gtk4::SearchEntry>()
+        .expect("navigation search");
+        let overlay = search.parent().expect("search overlay");
+        let cap = support::find_widget(&overlay, &|w| w.has_css_class("tessera-kbd"))
+            .expect("shortcut cap");
+        assert!(support::wait_until(|| cap.is_mapped() && cap.width() > 0));
+        let clear_icon = || {
+            support::find_widget(search.upcast_ref(), &|w| {
+                w.is_mapped()
+                    && w.width() > 0
+                    && w.downcast_ref::<gtk4::Image>()
+                        .and_then(gtk4::Image::icon_name)
+                        .is_some_and(|name| name.contains("clear"))
+            })
+        };
+        for query in ["layout", " "] {
+            search.set_text(query);
+            assert!(support::wait_until(|| clear_icon().is_some()));
+            let clear = clear_icon()
+                .expect("mapped clear icon")
+                .compute_bounds(&overlay)
+                .expect("clear bounds");
+            if cap.is_mapped() {
+                let bounds = cap.compute_bounds(&overlay).expect("shortcut bounds");
+                assert!(
+                    bounds.intersection(&clear).is_none(),
+                    "shortcut {bounds:?} overlaps clear {clear:?}"
+                );
+            }
+            assert!(!cap.is_mapped());
+            search.set_text("");
+            assert!(support::wait_until(
+                || cap.is_mapped() && clear_icon().is_none()
+            ));
+        }
+        window.destroy();
+    });
+}

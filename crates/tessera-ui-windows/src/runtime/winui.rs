@@ -125,6 +125,10 @@ impl PreferencesHost for WinUiRuntimeAdapter {
 }
 
 impl HudHost for WinUiRuntimeAdapter {
+    #[cfg(windows)]
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -151,7 +155,8 @@ impl TrayHost for WinUiRuntimeAdapter {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
-        self.inner.create_notifier(drawn)
+        self.inner.create_notifier(drawn, callback)
     }
 }

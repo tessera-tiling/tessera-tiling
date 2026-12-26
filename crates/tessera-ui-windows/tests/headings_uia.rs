@@ -42,7 +42,7 @@ fn one_shortcut_conflict_sits_inside_the_warnings_group() {
             .find(|node| {
                 node.text
                     .as_ref()
-                    .is_some_and(|text| text.id == "ui-debug-conflicts-count")
+                    .is_some_and(|text| text.id == "hud-problem-keys")
             })
             .unwrap_or_else(|| panic!("{locale}: conflict count"));
         let id = count.id.to_string();

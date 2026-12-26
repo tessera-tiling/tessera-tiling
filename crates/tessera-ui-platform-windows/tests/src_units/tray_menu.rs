@@ -267,7 +267,7 @@ fn the_layout_submenu_checks_the_layout_in_use_and_only_it() {
     let plan = plan_menu(&items, &mut actions, &Localizer::with_locale("en"), &|_| {
         None
     });
-    let MenuEntry::Popup { plan: group, .. } = &plan.entries[2] else {
+    let MenuEntry::Popup { plan: group, .. } = &plan.entries[3] else {
         panic!("the layout submenu: {:?}", plan.entries);
     };
     let checked: Vec<bool> = group
@@ -292,7 +292,8 @@ fn the_popup_follows_the_decided_order_and_help_restores_layouts_by_one_name() {
     let plan = plan_menu(&items, &mut actions, &Localizer::with_locale("en"), &|_| {
         None
     });
-    // Status line, Organize, Layout >, Reorganize, ─, Preferences, Help >, ─, Quit.
+    // Status line, Organize, Layout >, Reorganize, Windows back, ─, Shortcuts, Preferences, Help >,
+    // ─, Quit.
     let shape: Vec<&str> = plan
         .entries
         .iter()
@@ -305,7 +306,7 @@ fn the_popup_follows_the_decided_order_and_help_restores_layouts_by_one_name() {
     assert_eq!(
         shape,
         [
-            "item", "item", "sub", "item", "-", "item", "sub", "-", "item"
+            "item", "item", "item", "sub", "item", "-", "item", "item", "sub", "-", "item"
         ]
     );
     let label = |index: usize| match &plan.entries[index] {
@@ -313,14 +314,16 @@ fn the_popup_follows_the_decided_order_and_help_restores_layouts_by_one_name() {
         MenuEntry::Separator => "",
     };
     for (index, id) in [
-        (3, "ui-command-reevaluate-windows"),
-        (5, "ui-tray-preferences"),
-        (6, "ui-tray-help"),
-        (8, "ui-tray-quit"),
+        (2, "ui-command-restore-window-positions"),
+        (4, "ui-command-reevaluate-windows"),
+        (6, "ui-tray-shortcuts"),
+        (7, "ui-tray-preferences"),
+        (8, "ui-tray-help"),
+        (10, "ui-tray-quit"),
     ] {
         assert_eq!(label(index), localizer.text(id), "{id}");
     }
-    let MenuEntry::Popup { plan: help, .. } = &plan.entries[6] else {
+    let MenuEntry::Popup { plan: help, .. } = &plan.entries[8] else {
         panic!("the help submenu: {:?}", plan.entries);
     };
     let reset = help

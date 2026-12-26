@@ -37,6 +37,7 @@ pub mod headless;
 pub mod hud;
 pub mod integration;
 pub mod notification;
+pub mod panel;
 pub mod plugin;
 pub mod preferences;
 pub mod preview;
@@ -72,13 +73,12 @@ pub use autostart::{
 pub use headless::HeadlessRuntime;
 pub use hud::{
     HUD_IDS, Hud, HudDriver, HudMessage, HudPhase, HudStep, HudSurface, HudTimeline,
-    HudWindowLayer, hud_text,
+    HudWindowLayer, card_may_take_focus, hud_text,
 };
 pub use integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
-    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome,
-    IntegrationPresentation, IntegrationProvider, IntegrationResult, IntegrationState,
-    IntegrationStatus,
+    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome, IntegrationProvider,
+    IntegrationResult, IntegrationState, IntegrationStatus,
 };
 #[cfg(test)]
 pub use notification::InMemoryNotificationBackend;
@@ -149,9 +149,16 @@ pub const PREFERENCES_ACTION: &str = "preferences";
 /// the page [`PERMISSIONS_PAGE`] names.
 pub const PERMISSIONS_ACTION: &str = "preferences-permissions";
 
+/// Named action that asks the system for the permission it withholds: one press, and no
+/// window of Tessera opens. A provider registers it where the system has such a permission.
+pub const ASK_PERMISSION_ACTION: &str = "ask-permission";
+
 /// Named action that presents the preferences window on the About page with the
-/// restore prompt open (`preferences::reset_layouts_prompt`): the tray asks before it acts.
+/// restore prompt open. The tray asks before it acts.
 pub const RESET_LAYOUTS_ACTION: &str = "preferences-reset-layouts";
+
+/// Present Preferences and ask for consent to install its missing integration.
+pub const ASK_INTEGRATION_INSTALL_ACTION: &str = "preferences-integration-install";
 
 /// Named action a UI provider registers to rebuild its open preferences window after
 /// the configuration was reloaded from disk (`SIGHUP`) or the connected monitors changed
@@ -173,3 +180,5 @@ pub const ICON_SVG: &str = include_str!("../assets/icons/app.tesseratiling.Tesse
 
 /// Icon name used by the preferences window.
 pub const WINDOW_ICON_NAME: &str = "tessera-window";
+
+pub mod working_set;

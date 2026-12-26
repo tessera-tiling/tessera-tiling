@@ -2,16 +2,22 @@
 //! What the window reads from its coordinator: the host, the model, the shown section, the search and the trees to draw.
 
 use super::*;
+use tessera_ui::preferences::pages::driver::active_sheet;
 
 impl WinUiApp {
+    pub(super) fn hold_notice(&self, id: NodeId, held: bool) {
+        let page = self.controller.borrow().page_toast_id();
+        if id.key("page").is_some() {
+            if let Some(toast) = page {
+                self.post(WindowInput::PageToastHeld { toast, held });
+            }
+        } else {
+            self.post(WindowInput::ToastHeld { toast: id, held });
+        }
+    }
     /// The controller's current host mirror.
     pub fn host(&self) -> Ref<'_, WinUiHost> {
         self.host.borrow()
-    }
-
-    /// The controller's current renderer.
-    pub fn renderer(&self) -> Ref<'_, WinUiRenderer> {
-        self.renderer.borrow()
     }
 
     /// The window's shared notices state.
@@ -88,8 +94,10 @@ impl WinUiApp {
         query.set_query(&self.search_query());
         let index = self.search_index.borrow();
         let options = ShellOptions {
+            pause_reason: model.pause_reason(),
+            waiting_for_answer: model.welcome.is_some(),
             badges: section_badges(&model),
-            search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
+            search: search_shortcut(Design::Windows).map(|shortcut| ShellSearch {
                 query: &query,
                 index: &index,
                 shortcut,
@@ -145,7 +153,7 @@ impl WinUiApp {
     pub fn page_tree(&self) -> Option<TreeNode> {
         let renderer = self.renderer.borrow();
         let tree = renderer.tree()?;
-        Some(with_band(tree, &self.notices.borrow()).root().clone())
+        Some(tree.root().clone())
     }
 
     /// The controller's open question or sheet tree, if any.
@@ -157,11 +165,7 @@ impl WinUiApp {
     /// The active page's own modal dialog tree (e.g. the Rules editor), if any.
     #[must_use]
     pub fn page_dialog(&self) -> Option<Tree> {
-        self.controller
-            .borrow()
-            .page()
-            .and_then(|page| page.dialog())
-            .cloned()
+        active_sheet(None, self.controller.borrow().page()).cloned()
     }
 
     /// Whether any modal surface (controller question or page dialog) is open.
@@ -169,10 +173,18 @@ impl WinUiApp {
     pub fn has_modal(&self) -> bool {
         self.host.borrow().question_open() || self.page_dialog().is_some()
     }
+}
 
-    /// The non-blocking [`ChangePort`] backing this window.
-    #[must_use]
-    pub const fn change_port(&self) -> &WinUiChangePort {
-        &self.port
-    }
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let tree = active_sheet(None, Some(page))?.clone();
+        #[cfg(windows)]
+        assert!(
+            tree.root()
+                .focus_target(&tree.root().id.child("close"))
+                .is_some()
+        );
+        Some(tree.root().clone())
+    });
 }

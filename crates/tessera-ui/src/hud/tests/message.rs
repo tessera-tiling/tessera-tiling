@@ -92,6 +92,7 @@ fn a_count_selects_the_plural_form_of_its_catalog() {
 // shortcut: the samples are listed by hand, std cannot enumerate variants; upgrade to a derive if a second enum needs it.
 fn one_of_each() -> Vec<HudMessage<'static>> {
     let all = vec![
+        HudMessage::TilingLeftOff,
         HudMessage::LayoutChanged(LayoutId::Tall),
         HudMessage::LayoutChangedIn {
             layout: LayoutId::Tall,
@@ -101,6 +102,16 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             place: "Work",
             windows: "2 windows",
         },
+        HudMessage::SizesUnsaved,
+        HudMessage::WriteRefused,
+        HudMessage::ShortcutKeysHeld,
+        HudMessage::FirstArrangementFailed,
+        HudMessage::SeeDiagnostics,
+        HudMessage::RefusedShortcuts(3),
+        HudMessage::IgnoredSettings(3),
+        HudMessage::StartupProblems(3),
+        HudMessage::PresentationProblems(3),
+        HudMessage::Problems(3),
         HudMessage::CardLayout,
         HudMessage::ScopeChanged("Global"),
         HudMessage::ArrangementChanged("Shared"),
@@ -122,13 +133,45 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             path: "System Settings",
         },
         HudMessage::SizeLimitFloated { window: "Settings" },
+        HudMessage::WindowsDoNotFit { output: "DP-1" },
+        HudMessage::MinimumSizeDoesNotFit { output: "DP-1" },
         HudMessage::ResizeClamped { window: "Settings" },
+        HudMessage::Reorganized(3),
+        HudMessage::ReorganizedNothing,
+        HudMessage::ArrangeTray,
+        HudMessage::WindowsUnavailable,
+        HudMessage::WindowsEmpty,
+        HudMessage::WindowsAlready,
+        HudMessage::WindowsRestored,
+        HudMessage::ReorganizedReturned { windows: "Editor" },
+        HudMessage::ReorganizedWaiting { windows: "Editor" },
+        HudMessage::ReorganizedBlocked {
+            output: "DP-1",
+            reason: "too small",
+        },
         HudMessage::PermissionRevoked,
         HudMessage::PermissionGranted,
+        HudMessage::FirstArrangement { key: "Alt+Shift+/" },
         HudMessage::FocusFollowsMouseChanged(true),
         HudMessage::FocusFollowsMouseChanged(false),
+        HudMessage::TilingSwitched(true),
+        HudMessage::TilingSwitched(false),
+        HudMessage::NewWindowsToMainChanged(true),
+        HudMessage::NewWindowsToMainChanged(false),
+        HudMessage::PresentationModeChanged(true),
+        HudMessage::PresentationModeChanged(false),
+        HudMessage::RuleSaved { app: "Editor" },
+        HudMessage::RuleNotSaved,
+        HudMessage::MonitorOutsideScope,
+        HudMessage::ScratchpadEmpty,
+        HudMessage::WindowMaximumChanged(3),
+        HudMessage::ScratchpadAssigned { app: "Editor" },
         HudMessage::ZoomToggled(true),
         HudMessage::ZoomToggled(false),
+        HudMessage::NewVersion {
+            version: "2.0.0",
+            running: "1.0.0",
+        },
         HudMessage::LayoutSuggestion {
             output: "DP-1",
             layout: LayoutId::Centered,
@@ -138,9 +181,21 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     ];
     for message in &all {
         match message {
-            HudMessage::LayoutChanged(_)
+            HudMessage::TilingLeftOff
+            | HudMessage::FirstArrangement { .. }
+            | HudMessage::LayoutChanged(_)
             | HudMessage::LayoutChangedIn { .. }
             | HudMessage::CardDetail { .. }
+            | HudMessage::SizesUnsaved
+            | HudMessage::WriteRefused
+            | HudMessage::ShortcutKeysHeld
+            | HudMessage::FirstArrangementFailed
+            | HudMessage::SeeDiagnostics
+            | HudMessage::RefusedShortcuts(_)
+            | HudMessage::IgnoredSettings(_)
+            | HudMessage::StartupProblems(_)
+            | HudMessage::PresentationProblems(_)
+            | HudMessage::Problems(_)
             | HudMessage::CardLayout
             | HudMessage::ScopeChanged(_)
             | HudMessage::ArrangementChanged(_)
@@ -151,12 +206,34 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::McpAgentsChanged(_)
             | HudMessage::OverflowApplied { .. }
             | HudMessage::SizeLimitFloated { .. }
+            | HudMessage::WindowsDoNotFit { .. }
+            | HudMessage::MinimumSizeDoesNotFit { .. }
             | HudMessage::ResizeClamped { .. }
+            | HudMessage::Reorganized(_)
+            | HudMessage::ReorganizedNothing
+            | HudMessage::ArrangeTray
+            | HudMessage::WindowsUnavailable
+            | HudMessage::WindowsEmpty
+            | HudMessage::WindowsAlready
+            | HudMessage::WindowsRestored
+            | HudMessage::ReorganizedReturned { .. }
+            | HudMessage::ReorganizedWaiting { .. }
+            | HudMessage::ReorganizedBlocked { .. }
             | HudMessage::PermissionRevoked
             | HudMessage::PermissionGranted
             | HudMessage::ShortcutNeedsAccessibility { .. }
             | HudMessage::FocusFollowsMouseChanged(_)
+            | HudMessage::TilingSwitched(_)
+            | HudMessage::NewWindowsToMainChanged(_)
+            | HudMessage::PresentationModeChanged(_)
+            | HudMessage::RuleSaved { .. }
+            | HudMessage::RuleNotSaved
+            | HudMessage::MonitorOutsideScope
+            | HudMessage::ScratchpadEmpty
+            | HudMessage::WindowMaximumChanged(_)
+            | HudMessage::ScratchpadAssigned { .. }
             | HudMessage::ZoomToggled(_)
+            | HudMessage::NewVersion { .. }
             | HudMessage::LayoutSuggestion { .. }
             | HudMessage::ProfileSwitched(_) => {}
         }
@@ -165,7 +242,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     all
 }
 
-/// [`HUD_IDS`] is what the variants render plus the window title, and the catalog
+/// [`HUD_IDS`] is what the variants render plus the window title and the frames that say who
+/// speaks and how bad it is, and the catalog
 /// holds no other `hud-*` id: a message that bypasses [`HudMessage`], as
 /// `hud-overflow-applied` did, fails here.
 #[test]
@@ -173,7 +251,13 @@ fn hud_ids_are_what_the_variants_render_and_the_catalog_holds() {
     let rendered: BTreeSet<&str> = one_of_each()
         .iter()
         .map(|message| message.message().as_str())
-        .chain(["hud-window-title"])
+        .chain([
+            "hud-window-title",
+            "hud-spoken",
+            "hud-spoken-warning",
+            "hud-spoken-error",
+            "hud-notified-error",
+        ])
         .collect();
     let listed: BTreeSet<&str> = HUD_IDS.iter().copied().collect();
     let catalog: BTreeSet<&str> = tessera_i18n::manifest::catalog_ids_with_prefix("hud-")
@@ -189,7 +273,28 @@ fn hud_ids_are_what_the_variants_render_and_the_catalog_holds() {
 /// locale: an argument bound to the wrong or an empty value is missing here.
 #[test]
 fn every_message_formats_its_arguments_in_both_locales() {
-    let cases: [(HudMessage<'_>, &[&str]); 12] = [
+    let cases: [(HudMessage<'_>, &[&str]); 20] = [
+        (HudMessage::Reorganized(7), &["7"]),
+        (
+            HudMessage::ReorganizedReturned { windows: "Editor" },
+            &["Editor"],
+        ),
+        (
+            HudMessage::ReorganizedWaiting { windows: "Editor" },
+            &["Editor"],
+        ),
+        (HudMessage::WindowsDoNotFit { output: "DP-1" }, &["DP-1"]),
+        (
+            HudMessage::MinimumSizeDoesNotFit { output: "DP-1" },
+            &["DP-1"],
+        ),
+        (
+            HudMessage::ReorganizedBlocked {
+                output: "DP-1",
+                reason: "too small",
+            },
+            &["DP-1", "too small"],
+        ),
         (
             HudMessage::LayoutChangedIn {
                 layout: LayoutId::Tall,
@@ -219,6 +324,11 @@ fn every_message_formats_its_arguments_in_both_locales() {
         (HudMessage::WindowCount(7), &["7"]),
         (HudMessage::WindowNotPlaced { app: "xterm" }, &["xterm"]),
         (HudMessage::McpAgentsChanged(3), &["3"]),
+        (HudMessage::WindowMaximumChanged(3), &["3"]),
+        (
+            HudMessage::ScratchpadAssigned { app: "Editor" },
+            &["Editor"],
+        ),
         (
             HudMessage::OverflowApplied {
                 policy: OverflowPolicy::Float,

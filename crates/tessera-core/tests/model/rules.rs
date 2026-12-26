@@ -184,8 +184,10 @@ mod native_workspace_rules {
         // No rule matches; the snapshot stays on the observed workspace (0, not the active 3).
         let unmatched = with_identity(30, "unmatched-tool", "UnmatchedTool");
         assert_eq!(workspace_for(&unmatched, &rules, None), None);
-        let effects = apply_command(&mut state, Command::AddWindow(Box::new(unmatched))).unwrap();
-        assert_eq!(effects, vec![Effect::Noop]);
+        let effects = apply_command(&mut state, Command::AddWindow(Box::new(unmatched)))
+            .unwrap()
+            .effects;
+        assert_eq!(effects, Vec::<Effect>::new());
         let stored = state.window(WindowId::new(30)).expect("window registered");
         assert_eq!(
             stored.observed.membership,
@@ -198,8 +200,10 @@ mod native_workspace_rules {
             workspace_for(&matched, &rules, None),
             Some(WorkspaceId::new(1))
         );
-        let effects = apply_command(&mut state, Command::AddWindow(Box::new(matched))).unwrap();
-        assert_eq!(effects, vec![Effect::Noop]);
+        let effects = apply_command(&mut state, Command::AddWindow(Box::new(matched)))
+            .unwrap()
+            .effects;
+        assert_eq!(effects, Vec::<Effect>::new());
         let stored = state.window(WindowId::new(31)).expect("window registered");
         assert_eq!(
             stored.observed.membership,

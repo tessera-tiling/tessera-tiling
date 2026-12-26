@@ -4,6 +4,15 @@
 use super::*;
 
 impl Painter<'_, '_> {
+    // Rows may draw controls directly, bypassing node(). Wrap each editor
+    // here so a slider beside a NumberBox still delegates Ctrl+Z to the window.
+    pub(super) fn editor(&self, field: View) -> Border {
+        Border::new()
+            .content(field)
+            .on_got_focus(self.context.callback(|_| Message::FieldFocus(true)))
+            .on_lost_focus(self.context.callback(|_| Message::FieldFocus(false)))
+    }
+
     pub(super) fn control(&self, node: &TreeNode) -> View {
         let id = node.id.clone();
         match node.kind {
@@ -12,6 +21,9 @@ impl Painter<'_, '_> {
                     ToggleSwitch::new()
                         .is_on(matches!(node.state, NodeState::Checked(true)))
                         .is_enabled(node.enabled)
+                        // WinUI keeps 154 px for the "On"/"Off" text, which leaves the switch
+                        // away from the end of its row.
+                        .min_width(0.0)
                         // The row names the switch: no "On"/"Off" beside it.
                         .on_content(TextBlock::new().text(""))
                         .off_content(TextBlock::new().text(""))
@@ -27,6 +39,7 @@ impl Painter<'_, '_> {
                 };
                 // The name the core gives the switch, so assistive technology finds it by
                 // its own label rather than by the row that holds it.
+                let toggle = toggle.automation_help_text(self.help(node));
                 let name = self.spoken(node);
                 if name.is_empty() {
                     toggle.into()
@@ -55,23 +68,24 @@ impl Painter<'_, '_> {
                     .items_source(self.options(node))
                     .placeholder_text(self.text(node))
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .selected_index(node.selected)
                     .is_enabled(node.enabled)
                     .on_selection_changed(self.context.callback(move |index: Option<usize>| {
                         Message::Control(id.clone(), Edit::Choice(index.unwrap_or_default()))
                     }));
-                combo.into()
+                match &self.focus_button {
+                    Some((target, reference)) if *target == node.id => {
+                        combo.element_ref(*reference).into()
+                    }
+                    _ => combo.into(),
+                }
             }
             // The toolkit's colour picker: the colour the core states, and a pick goes back as the
             // text `#rrggbb`. The row shows a swatch of the core's width at its end; pressing it
             // opens the picker in a flyout, so the inline picker never squeezes the row's title.
             NodeKind::Color => {
-                let [red, green, blue] = match &node.state {
-                    NodeState::Text(text) => {
-                        tessera_ui::accent::parse_hex_rgb(text).unwrap_or_default()
-                    }
-                    _ => [0; 3],
-                };
+                let [red, green, blue] = swatch_rgb(&node.state, accent);
                 // The swatch is one text line high, the height of the button's own label.
                 let mut swatch = Border::new()
                     .background(Color::rgb(red, green, blue))
@@ -84,30 +98,50 @@ impl Painter<'_, '_> {
                     .is_alpha_enabled(false)
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .on_color_changed(self.context.callback(move |color: Color| {
                         Message::Control(
                             id.clone(),
                             Edit::Text(tessera_ui::accent::to_hex([color.r, color.g, color.b])),
                         )
                     }));
-                Button::new()
+                let button = Button::new()
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
-                    .content(swatch)
-                    .flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
+                    .automation_help_text(self.help(node))
+                    .content(swatch);
+                // The flyout makes a view of the button, which takes no reference any more.
+                let button = match &self.focus_button {
+                    Some((target, reference)) if *target == node.id => {
+                        button.element_ref(*reference)
+                    }
+                    _ => button,
+                };
+                button.flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
             }
             NodeKind::Number => {
                 let NodeState::Number(number) = &node.state else {
                     return self.note(node);
                 };
+                if node.stepper {
+                    return self.stepper(node, number);
+                }
                 let slider = |id: NodeId| {
+                    // `windows-reactor` gives a slider no text for its value: the help carries it.
+                    let value = node.value_text.as_ref().map(|text| self.resolve(text));
+                    let help: Vec<_> = value
+                        .into_iter()
+                        .chain([self.help(node)])
+                        .filter(|text| !text.is_empty())
+                        .collect();
                     Slider::new()
                         .minimum(f64::from(number.low))
                         .maximum(f64::from(number.high))
                         .step_frequency(f64::from(number.step))
-                        .value(f64::from(number.value))
+                        .value(f64::from(number.knob_value()))
                         .is_enabled(node.enabled)
                         .automation_name(self.spoken(node))
+                        .automation_help_text(help.join(". "))
                         .on_value_changed(self.context.callback(move |value: f64| {
                             Message::Control(id.clone(), Edit::Number(value.round() as u32))
                         }))
@@ -118,6 +152,7 @@ impl Painter<'_, '_> {
                     .value(f64::from(number.value))
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .on_value_changed({
                         let id = id.clone();
                         self.context.callback(move |value: Option<f64>| {
@@ -127,11 +162,19 @@ impl Painter<'_, '_> {
                             )
                         })
                     });
-                // The description the core gives the box (a box alone keeps its unit this way) is
-                // its UIA help text, read after the name.
-                let number_box = match &node.description {
-                    Some(text) => number_box.automation_help_text(text.resolve(self.localizer)),
-                    None => number_box,
+                let target_is_self = matches!(
+                    &self.focus_button,
+                    Some((target, _)) if *target == node.id
+                );
+                let number_box = if node.box_only
+                    && let Some((_, reference)) = self
+                        .focus_button
+                        .as_ref()
+                        .filter(|(target, _)| *target == node.id)
+                {
+                    self.editor(number_box.element_ref(*reference).into())
+                } else {
+                    self.editor(number_box.into())
                 };
                 let unit = || {
                     node.unit.as_ref().map(|unit| {
@@ -143,32 +186,39 @@ impl Painter<'_, '_> {
                         )
                     })
                 };
-                // A box alone and a stepper have no knob; every other number is a knob and
-                // its box side by side (the prototype's `.knob` and GTK's pair).
-                if node.box_only || node.stepper {
+                // A box alone has no knob; every other number is a knob and its box side by side
+                // (the prototype's `.knob` and GTK's pair).
+                if node.box_only {
                     return number_box.into();
                 }
                 // `.knob-line`: the value stands as text above the row's slider, which fills the
                 // row; the number box and the unit are not drawn beside it.
                 if matches!(node.look, Look::KnobLine) {
-                    return slider(id)
-                        .horizontal_alignment(HorizontalAlignment::Stretch)
-                        .into();
+                    let s = slider(id).horizontal_alignment(HorizontalAlignment::Stretch);
+                    return match &self.focus_button {
+                        Some((target, reference)) if *target == node.id => {
+                            s.element_ref(*reference).into()
+                        }
+                        _ => s.into(),
+                    };
                 }
                 let width = if self.compact {
                     Measure::SliderNarrowWidth
                 } else {
                     Measure::SliderPreferredWidth
                 };
+                let s = slider(id).width(f64::from(self.table.metric(width)));
+                let s: View = if target_is_self && let Some((_, reference)) = &self.focus_button {
+                    s.element_ref(*reference).into()
+                } else {
+                    s.into()
+                };
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(self.gap(node))
                     .keyed_children(
                         [
-                            KeyedView::new(
-                                "slider",
-                                slider(id).width(f64::from(self.table.metric(width))),
-                            ),
+                            KeyedView::new("slider", s),
                             KeyedView::new(
                                 "box",
                                 number_box.vertical_alignment(VerticalAlignment::Center),
@@ -188,6 +238,7 @@ impl Painter<'_, '_> {
                     .resource_overrides(focus_underline())
                     .text(text)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .is_enabled(node.enabled)
                     .on_text_changed(self.context.callback(move |text: Rc<str>| {
                         Message::Control(id.clone(), Edit::Text(text.to_string()))
@@ -202,12 +253,13 @@ impl Painter<'_, '_> {
                         .horizontal_alignment(HorizontalAlignment::Left);
                 }
                 // The field the core returns the focus to (a refused key) takes it.
-                match &self.focus_button {
+                let field = match &self.focus_button {
                     Some((target, reference)) if *target == node.id => {
                         field.element_ref(*reference).into()
                     }
                     _ => field.into(),
-                }
+                };
+                self.editor(field).into()
             }
         }
     }
@@ -219,20 +271,87 @@ impl Painter<'_, '_> {
             .collect()
     }
 
+    pub(super) fn toggle_button(
+        &self,
+        node: &TreeNode,
+        checked: bool,
+        automation_id: NodeId,
+    ) -> windows_reactor::ToggleButton {
+        let id = node.id.clone();
+        let button = windows_reactor::ToggleButton::new()
+            .is_checked(checked)
+            .is_enabled(node.enabled)
+            .automation_id(automation_id.to_string())
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
+            .on_is_checked_changed(
+                self.context
+                    .callback(move |_: Option<bool>| Message::Control(id.clone(), Edit::Press)),
+            );
+        match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        }
+    }
+
     /// A button with no text of its own draws its symbol's glyph and carries its name; with
     /// neither the button is an empty box.
     pub(super) fn button(&self, node: &TreeNode) -> View {
         let icon = node.text.is_none().then(|| glyph(node.symbol)).flatten();
+        if let Some(active) =
+            super::super::toggle_state(node.kind, self.segmented.get(), &node.state)
+        {
+            let button = self.toggle_button(
+                node,
+                active,
+                if self.expose_ids {
+                    node.id.child("toggle")
+                } else {
+                    node.id.clone()
+                },
+            );
+            return match icon {
+                Some(glyph) => button
+                    .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
+                    .into(),
+                None => button
+                    .content(TextBlock::new().text(self.text(node)))
+                    .into(),
+            };
+        }
         let button = Button::new()
-            .style(button_style(node.prominent, icon.is_some()))
+            .style(button_style(node.prominent, icon.is_some(), node.look))
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
-            .automation_name(self.spoken(node));
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let button = if node.prominent && icon.is_none() {
-            button
-                .background(brand_color(tessera_ui_platform_windows::system_accent()))
-                .resource_overrides(accent_fill())
+        let primary = (node.prominent && icon.is_none()).then(|| primary_pair(node.enabled));
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let radius = paint::chip_radius(
+            node,
+            self.segmented.get(),
+            &drawn,
+            self.table.control_size(ControlSize::Regular),
+        );
+        let flush =
+            node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
+        let button = if primary.is_some() || radius.is_some() || flush {
+            let (button, resources) = if let Some((fill, _)) = primary {
+                (button.background(fill), primary_resources())
+            } else {
+                (button, ResourceOverrides::new())
+            };
+            let resources = if flush {
+                resources.set("ButtonPadding", Thickness::uniform(0.0))
+            } else {
+                resources
+            };
+            let resources = match radius {
+                Some(value) => resources.set("ControlCornerRadius", CornerRadius::from(value)),
+                None => resources,
+            };
+            button.resource_overrides(resources)
         } else {
             button
         };
@@ -243,20 +362,14 @@ impl Painter<'_, '_> {
         match icon {
             // The prototype's flat icon button (`.btn.icon`): its symbol reads in the accent.
             Some(glyph) => button
-                .content(
-                    FontIcon::new()
-                        .glyph(glyph)
-                        .foreground(brand_color(tessera_ui_platform_windows::system_accent())),
-                )
+                .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
                 .into(),
             // The ink of the accent fill is chosen against the fill itself, so a call to
             // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
             None => {
-                let text = TextBlock::new().text(self.text(node));
-                let text = if node.prominent {
-                    text.foreground(brand_color(on_accent_ink(
-                        tessera_ui_platform_windows::system_accent(),
-                    )))
+                let text = labels::row_text(self.text(node));
+                let text = if let Some((_, ink)) = primary {
+                    text.foreground(ink)
                 } else {
                     text
                 };
@@ -307,15 +420,21 @@ impl Painter<'_, '_> {
                 .unwrap_or(keys.len());
             Message::Control(id.clone(), Edit::Choice(index))
         });
-        DropDownButton::new()
+        let button = DropDownButton::new()
             .horizontal_alignment(cross_horizontal(
                 Align::Start,
                 self.child_hint(node).form_span,
             ))
             .is_enabled(node.enabled)
             .automation_name(self.spoken(node))
-            .content(TextBlock::new().text(text))
-            .menu(Menu::new(items, picked))
+            .automation_help_text(self.help(node))
+            .content(TextBlock::new().text(text));
+        // The menu makes a view of the button, which takes no reference any more.
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
+        button.menu(Menu::new(items, picked))
     }
 
     /// The recorder is a button that shows the combination it holds, a key cap per key joined by
@@ -326,7 +445,8 @@ impl Painter<'_, '_> {
             // The core starts recording from `Toggle(true)` on the recorder (the focus gesture of
             // other toolkits) or from its Change button; a press carries neither.
             .on_click(self.unit(&node.id, Edit::Toggle(true)))
-            .automation_name(self.spoken(node));
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node));
         let button = match &self.focus_button {
             Some((target, reference)) if *target == node.id => button.element_ref(*reference),
             _ => button,
@@ -358,7 +478,7 @@ impl Painter<'_, '_> {
                     .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
                     .border_brush(ThemeBrush::CardStroke)
                     .background(ThemeBrush::CardBackground)
-                    .content(TextBlock::new().text(key)),
+                    .content(super::labels::key_label(key)),
             )])
         });
         button

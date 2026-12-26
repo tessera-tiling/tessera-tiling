@@ -305,20 +305,6 @@ pub fn assert_section_tree(
             anchor.label_id
         };
         let label = localizer.text(label_id);
-        let label = match anchor.key {
-            "layouts.min-width" | "layouts.min-height" => localizer.text_with_pairs(
-                "ui-caption-with-unit",
-                &[("label", label), ("unit", localizer.text("ui-unit-pixels"))],
-            ),
-            "layouts.max-count" => localizer.text_with_pairs(
-                "ui-caption-with-unit",
-                &[
-                    ("label", label),
-                    ("unit", localizer.text("ui-unit-windows")),
-                ],
-            ),
-            _ => label,
-        };
         let alternative = anchor
             .control_label_id
             .map(|own| localizer.text(own))
@@ -379,8 +365,8 @@ pub fn assert_section_tree(
                     && n.role == "label"
                     && n.name == label
                     && steppers_showing >= 2;
-                // A number with a unit is named "<label> (<unit>)": the unit is part of what a
-                // reader says.
+                // A number beside a slider is named "<label> (<unit>)"; a box-only number keeps
+                // its title as its name and its unit as its description.
                 let with_unit = (n.role == "spin button" || adwaita_row)
                     && n.name
                         .strip_prefix(label.as_str())
@@ -428,6 +414,32 @@ pub fn assert_section_tree(
                 .any(|tag| tag.name == want && tag.has(STATE_SHOWING));
             if !states_its_value {
                 problems.push(format!("no tag {want:?} shows the fact ({})", anchor.key));
+            }
+        }
+        // A limit drawn as a box alone keeps its unit for a reader: the unit is in the
+        // description of the stop its title names.
+        let unit = match anchor.key {
+            "layouts.min-width" | "layouts.min-height" => Some(localizer.text(
+                tessera_ui::preferences::length_unit_message_on(model.general.terms),
+            )),
+            "layouts.max-count" => Some(localizer.text(tessera_i18n::ids::UI_UNIT_WINDOWS)),
+            _ => None,
+        };
+        if let Some(unit) = unit {
+            let shown: Vec<&Node> = named
+                .iter()
+                .copied()
+                .filter(|n| n.has(STATE_SHOWING))
+                .collect();
+            if !shown.is_empty() && !shown.iter().any(|n| n.description.contains(&unit)) {
+                let read: Vec<String> = shown
+                    .iter()
+                    .map(|n| format!("{}:{:?} described {:?}", n.role, n.name, n.description))
+                    .collect();
+                problems.push(format!(
+                    "the unit {unit:?} describes no stop named {label:?} ({}): {read:?}",
+                    anchor.key
+                ));
             }
         }
     }

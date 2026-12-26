@@ -50,6 +50,7 @@ static FACTORY: LazyLock<MacOsAxFactory<MockAxClient>> = LazyLock::new(|| {
         scale: Ok(RationalScale::ONE),
         builtin: false,
         rotation: Ok(Rotation::Normal),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: Some("one".to_owned()),
     }]);
     client.add_window(window(1, 0));

@@ -47,26 +47,26 @@ fn test_circular_focus_and_swap_zero_windows() {
 
     // Focus on 0 windows returns Noop without panic or empty effects.
     let effects = apply_command(&mut state, Command::Focus(Direction::Clockwise)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.active_window(), None);
 
     let effects = apply_command(&mut state, Command::Focus(Direction::CounterClockwise)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.active_window(), None);
 
     // Swap on 0 windows returns Noop without panic or empty effects.
     let effects = apply_command(&mut state, Command::Swap(Direction::Clockwise)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
 
     let effects = apply_command(&mut state, Command::Swap(Direction::CounterClockwise)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
 
     // Test with completely uninitialized work area / outputs.
     let mut empty_state = Session::default();
     let effects = apply_command(&mut empty_state, Command::Focus(Direction::Clockwise)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
     let effects = apply_command(&mut empty_state, Command::Swap(Direction::Clockwise)).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    assert_eq!(effects, Vec::<Effect>::new());
 }
 
 #[test]

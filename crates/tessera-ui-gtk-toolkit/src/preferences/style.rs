@@ -4,6 +4,7 @@
 //! saved. The neutral ones are the theme's named colours and tints of its text; the teal,
 //! the seal tint, the toast and the failure border are the core's, per scheme.
 
+mod contrast;
 pub mod legible_accent;
 pub mod palette;
 pub mod rules;
@@ -20,20 +21,17 @@ use gtk4::prelude::*;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::names::Color;
 
+pub use contrast::set_provider_high_contrast;
 pub use legible_accent::install as install_legible_accent;
 pub use palette::GtkThemePalette;
 pub(crate) use palette::live_accent;
 use rules::{rules, text_safe_ring, xfce_rules};
 pub use scheme::{GtkEnvironmentAppearance, set_provider_dark};
-pub(crate) use scheme::{fallback_theme_colors, install, is_dark};
+pub(crate) use scheme::{install, install_fallback, is_dark};
 use segmented_search::xfce_segmented_rules;
 use tessera_ui_tables::gtk::chrome::{FOCUS_DARK, OUTLINE_WIDTH, RING_OUTLINE, TINT_DISABLED_INK};
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
 pub use user_accent::install as install_user_accent;
-
-/// The share of the accent a soft tint keeps, in percent: the core's selection wash
-/// ([`tessera_ui::toolkit::names::Color::accent_wash_percent`]).
-const WASH: f64 = 0.15;
 
 /// The class every preferences window carries, so the rules that reach controls of the page
 /// (the focus ring, the switches) stay out of the other windows of the process.
@@ -113,6 +111,7 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &disabled_ink_rules()
         + &xfce_button_rules()
         + &xfce_segmented_rules()
+        + &level_rules(drawn)
         + &[".navigation-sidebar row", ".navigation-results button"]
             .map(|target| {
                 format!("window.{WINDOW_CLASS} .tessera-sidebar {target} {{ transition: none; }}\n")
@@ -121,12 +120,29 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &system_accent_rings()
 }
 
+/// The subject button overrides the flat button padding, including the XFCE rule.
+/// The repeated level class gives the chosen fill precedence over the segmented container.
+/// An unchosen level keeps the fill of its parent so its text reads on the same ground.
+pub fn level_rules(drawn: &DrawnValues) -> String {
+    let (_, chosen, ink) = drawn.levels();
+    let level = format!("button{}", ".permission-level".repeat(8));
+    format!(
+        "button.tessera-flush-button, window.{WINDOW_CLASS}.{XFCE_CLASS} button.tessera-plain-button.flat.tessera-flush-button {{ padding: 0; border-width: 0; min-width: 0; }}\n\
+         {level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
+        GnomeHig.color(chosen),
+        GnomeHig.color(ink)
+    )
+}
+
 /// A disabled row keeps the ink of its text, a little softened, not the theme's faded
 /// insensitive colour: the Appearance padding row reads the same while its sides differ.
 pub fn disabled_ink_rules() -> String {
     let window = format!("window.{WINDOW_CLASS}");
     format!(
         "\
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled label,
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled image {{ opacity: 1; color: alpha(@theme_fg_color, 0.6); }}
 {window} row:disabled label, {window} label:disabled {{ opacity: 1; color: alpha(@theme_fg_color, {TINT_DISABLED_INK}); }}
 "
     )

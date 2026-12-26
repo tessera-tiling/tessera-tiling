@@ -12,10 +12,12 @@ impl RulesPageState {
         let page = page_id(&self.content());
         let same =
             |row: &RuleRow| std::mem::discriminant(&row.source) == std::mem::discriminant(&source);
-        let kept = (place..rows.len())
-            .find(|&at| same(&rows[at]))
-            .or_else(|| (0..rows.len()).rev().find(|&at| same(&rows[at])));
-        kept.map_or_else(|| self.new_button(), |at| row_node(&page, &rows, at))
+        crate::preferences::pages::driver::focus_after_removal(
+            place,
+            (0..rows.len()).filter(|&at| same(&rows[at])),
+            |at| row_node(&page, &rows, at),
+            || self.new_button(),
+        )
     }
 
     /// The undo brought the removed rule back: its pencil takes the focus, in the place it
@@ -49,6 +51,17 @@ impl RulesPageState {
                 ),
         );
         self.focus_return = Some(row_node(&page_id(&self.content()), &rows, place));
+    }
+
+    /// The move a drop of the row `node` onto the row `onto` asks for, as places of rules: a rule
+    /// with several titles has a row for each one, so the place of a row is not that of its rule.
+    pub fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        let (rows, page) = (self.state.rows(), page_id(&self.content()));
+        let rule_of = |node: &NodeId| {
+            let at = (0..rows.len()).find(|&at| row_node(&page, &rows, at) == *node)?;
+            self.state.area_index(&rows[at])
+        };
+        Some((rule_of(node)?, rule_of(onto)?))
     }
 
     /// The reader dropped an area rule at `from` onto the place `to`: it moves one place at

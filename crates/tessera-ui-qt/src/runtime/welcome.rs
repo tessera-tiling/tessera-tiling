@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use crate::peers::json::{measure_name, symbol_word};
+use serde_json::{Value, json};
+use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
+use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::layout::container_form;
+use tessera_ui::toolkit::names::Spacing;
+
+#[test]
+fn welcome_window_draws_the_shared_commands_and_both_previews() {
+    let mut model = PreferencesModel::from_config(
+        tessera_settings::Settings::default(),
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    });
+    let value = payload(&model, &welcome::Install::default()).unwrap();
+    assert_eq!(value["rows"].as_array().unwrap().len(), 5);
+    assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
+    assert_eq!(value["enabled"], true);
+    assert_eq!(value["defaultAction"], "main");
+    assert_eq!(
+        (&value["margin"], &value["gap"]),
+        (&json!("page"), &json!("related"))
+    );
+    assert_eq!(value["notice"], Value::Null);
+    assert_eq!(value["head"]["symbol"], "ownapplication");
+    assert_eq!(value["arrow"], "→");
+    for (figure, caption) in value["pictures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(["Before", "After"])
+    {
+        assert!(figure["caption"].as_str().unwrap().starts_with(caption));
+        for scheme in ["light", "dark"] {
+            let ops = figure["picture"][scheme].as_array().unwrap();
+            let named = |name| ops.iter().any(|op| op["o"] == "text" && op["text"] == name);
+            assert!(
+                ["Firefox", "Terminal", "Editor"].into_iter().all(named),
+                "{scheme}: {ops:?}"
+            );
+        }
+    }
+    for line in value["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain([&value["all"]])
+    {
+        assert!(
+            line["label"].is_string() && line["keys"].as_array().unwrap().len() > 1,
+            "{line}"
+        );
+    }
+    model.welcome.as_mut().unwrap().can_arrange = false;
+    let waiting = payload(&model, &welcome::Install::default()).unwrap();
+    assert_eq!(waiting["defaultAction"], "later");
+    assert!(waiting["waiting"].as_str().is_some_and(|s| !s.is_empty()));
+    let state = model.welcome.as_mut().unwrap();
+    state.needs_permission = true;
+    let lacking = payload(&model, &welcome::Install::default()).unwrap();
+    assert_eq!(lacking["notice"]["symbol"], "level(warning)");
+    assert!(
+        lacking["notice"]["detail"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
+    model.welcome = None;
+    assert!(payload(&model, &welcome::Install::default()).is_none());
+}
+
+/// The nodes under `node` that hold no other node.
+fn leaves<'a>(node: &'a TreeNode, found: &mut Vec<&'a TreeNode>) {
+    if node.children.is_empty() {
+        found.push(node);
+    }
+    for child in &node.children {
+        leaves(child, found);
+    }
+}
+
+fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value> {
+    let root = install.tree(model)?;
+    let l = model.localizer();
+    let label = |n: &TreeNode| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default();
+    let (content, answers, margin) = welcome::split(root.clone())?;
+    let space = |name: Option<Spacing>| name.map(|name| format!("{name:?}").to_lowercase());
+    let gap = |node: &TreeNode| {
+        space(container_form(&node.layout, node.look, false, &DrawnValues::DEFAULT).gap)
+    };
+    let part = |key| {
+        content
+            .children
+            .iter()
+            .find(|n| n.id == welcome::id().child(key))
+    };
+    // A line of shortcuts: its words and its keys, each one a key cap.
+    let line = |node: &TreeNode| {
+        let mut texts = Vec::new();
+        leaves(node, &mut texts);
+        let of = |cap| {
+            texts
+                .iter()
+                .filter(move |n| (n.look == Look::Keycap) == cap)
+        };
+        json!({"label":of(false).next().map(|n| label(n)),"keys":of(true).map(|n| label(n)).collect::<Vec<_>>(),
+        "spoken":node.accessible_name.as_ref().map(|t| t.resolve(&l))})
+    };
+    let shortcuts = part("keys");
+    let rows: Vec<_> = shortcuts
+        .iter()
+        .flat_map(|n| &n.children[0].children)
+        .map(line)
+        .collect();
+    let drawn = model.drawn.with_accent_in_force();
+    // A figure: the picture and the words under it.
+    let pictures: Vec<_> = part("picture")?
+        .children
+        .iter()
+        .filter_map(|figure| {
+            let [picture, caption] = figure.children.as_slice() else {
+                return None;
+            };
+            Some(json!({
+                "picture": crate::preferences::pictures::diagram::miniature_ops(picture.miniature.as_ref()?, &drawn),
+                "caption": label(caption),
+            }))
+        })
+        .collect();
+    let [mark, texts] = part("head")?.children.as_slice() else {
+        return None;
+    };
+    let head = json!({
+        "symbol": mark.symbol.map(symbol_word),
+        "size": measure_name(welcome::MARK_SIZE),
+        "title": label(&texts.children[0]),
+        "intro": label(&texts.children[1]),
+    });
+    // What is missing, or how the installation goes: the sign, the title and the line under it.
+    let notice = content
+        .children
+        .iter()
+        .find(|n| n.kind == NodeKind::Banner)
+        .map(|card| {
+            let mut lines = card.children[0].children.iter().map(label);
+            json!({
+                "symbol": card.symbol.map(symbol_word),
+                "boxed": card.look == Look::StatusBanner,
+                "title": lines.next(),
+                "detail": lines.next().unwrap_or_default(),
+            })
+        });
+    let [login, footer] = answers.children.as_slice() else {
+        return None;
+    };
+    let [later, main] = footer.children.as_slice() else {
+        return None;
+    };
+    let values = crate::peers::json::drawn_json(&model.drawn);
+    let row = model.drawn.look_box(Look::ReadRow);
+    Some(json!({
+        "width": welcome::WIDTH,
+        "margin": space(margin),
+        "gap": gap(&content),
+        "buttonGap": gap(footer),
+        "defaultAction": welcome::initial_focus(&answers).name()?,
+        "title": label(&root),
+        "head": head,
+        "pictures": pictures,
+        "arrow": part("picture").map(|n| label(&n.children[1])),
+        "five": shortcuts.map(label),
+        "rows": rows,
+        "row": row.map(|pad| json!({
+            "inline": pad.padding_inline,
+            "block": pad.padding_block,
+            "least": pad.min_height,
+        })),
+        "all": part("all").map(line),
+        "cap": values["keycap"],
+        "card": values["card"],
+        "notice": notice,
+        "login": label(login),
+        "checked": model.welcome?.start_at_login.unwrap_or(false),
+        "available": login.enabled,
+        "reason": login.disabled_reason.as_ref().map(|t| t.resolve(&l)),
+        "later": label(later),
+        "main": label(main),
+        "enabled": main.enabled,
+        "waiting": main.disabled_reason.as_ref().map(|t| t.resolve(&l)),
+    }))
+}
+
+#[derive(Default)]
+pub(super) struct Welcome {
+    root: Cell<Option<shim::Root>>,
+    install: RefCell<welcome::Install>,
+}
+
+/// Opens the window of the first start alone, for a capture: nothing answers its buttons.
+pub fn open_first_start(services: Services) -> Option<shim::Root> {
+    let welcome = Rc::new(Welcome::default());
+    welcome.show(services, true);
+    welcome.root.get()
+}
+
+impl Welcome {
+    pub(super) fn show(self: &Rc<Self>, services: Services, raise: bool) -> bool {
+        let model = (services.snapshot)();
+        let Some(data) = payload(&model, &self.install.borrow()) else {
+            if let Some(root) = self.root.take() {
+                root.invoke("dismiss");
+            }
+            return false;
+        };
+        let root = if let Some(root) = self.root.get() {
+            root
+        } else {
+            if !raise {
+                return false;
+            }
+            let Some(root) =
+                shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
+            else {
+                return false;
+            };
+            self.root.set(Some(root));
+            let _ = (services.on_change)(PreferencesChange::WelcomeShown);
+            let weak = Rc::downgrade(self);
+            shim::every(
+                Duration::from_millis(80),
+                Box::new(move || {
+                    let Some(this) = weak.upgrade() else {
+                        return false;
+                    };
+                    if this.root.get().is_none() {
+                        return false;
+                    }
+                    this.tick(&services, root);
+                    this.root.get().is_some()
+                }),
+            );
+            root
+        };
+        root.set_text("welcome", "payload", &data.to_string());
+        if raise {
+            root.invoke("present");
+        }
+        true
+    }
+
+    fn tick(self: &Rc<Self>, services: &Services, root: shim::Root) {
+        let done = self.install.borrow_mut().poll();
+        let answer = root.text_of("welcome", "answer").unwrap_or_default();
+        // Read the checkbox separately so a second click in this timer period cannot erase it.
+        let login = root.text_of("welcome", "loginEdit").unwrap_or_default();
+        if !done && answer.is_empty() && login.is_empty() {
+            return;
+        }
+        root.set_text("welcome", "answer", "");
+        if !login.is_empty() {
+            root.set_text("welcome", "loginEdit", "");
+            let _ = (services.on_change)(PreferencesChange::SetWelcomeStartAtLogin(login == "on"));
+        }
+        let model = (services.snapshot)();
+        let Some(w) = model.welcome else {
+            self.root.take();
+            root.invoke("dismiss");
+            return;
+        };
+        let change = match answer.as_str() {
+            "closed" => Some(PreferencesChange::PressWelcome(WelcomePress::Closed)),
+            "later" => Some(PreferencesChange::PressWelcome(WelcomePress::NotNow)),
+            "yes" | "no" => {
+                self.install.borrow_mut().answer(&model, answer == "yes");
+                None
+            }
+            "main" => {
+                if let Some(tree) = self.install.borrow_mut().ask(&model) {
+                    let l = model.localizer();
+                    let words: Vec<_> = std::iter::once(tree.root())
+                        .chain(&tree.root().children)
+                        .map(|n| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default())
+                        .collect();
+                    root.set_text("welcome", "prompt", &json!(words).to_string());
+                    root.invoke("ask");
+                    return;
+                }
+                if let Some(welcome::Action::Change(c)) =
+                    welcome::event(w, &welcome::main_button(), Edit::Press)
+                {
+                    Some(c)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        if let Some(c) = change {
+            let _ = (services.on_change)(c);
+        }
+        self.show(services.clone(), false);
+    }
+}

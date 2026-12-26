@@ -6,7 +6,7 @@
 //! also switches the language rebuilds once.
 
 use crate::support;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_core::layout::LayoutId;
 use tessera_ui::color_scheme::SchemeChoice;
@@ -52,6 +52,19 @@ pub fn with_runtime<T>(f: impl FnOnce(&QtRuntime) -> T) -> T {
             .as_ref()
             .expect("Qt started on the offscreen platform"))
     })
+}
+
+pub fn with_missing_integration() -> PreferencesModel {
+    HELD.with(|model| {
+        let mut model = model.borrow_mut();
+        let previous = model.clone();
+        tessera_ui::preferences::capture::missing_integration(&mut model);
+        previous
+    })
+}
+
+pub fn restore_integration(previous: PreferencesModel) {
+    HELD.with(|model| *model.borrow_mut() = previous);
 }
 
 /// How many times the runtime opened or rebuilt the window over a fresh snapshot
@@ -316,10 +329,157 @@ crate::support::qt_tests! {
         assert_eq!(rebuilds(), taken, "a session change rebuilt the window");
     }
 
+    /// The licence ends on its own, and the reader looks at a page that lists no window.
+    fn the_sidebar_follows_a_session_change_on_a_page_that_lists_no_window() {
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        let name = concat!(module_path!(), "::the_sidebar_follows_a_session_change_on_a_page_that_lists_no_window");
+        // The sections are registered for the whole process.
+        if !support::rerun::is_rerun() {
+            let status = support::rerun::rerun_with_env(&["--exact", name], &[], &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        let held = HELD.with(Rc::clone);
+        let paid = update(&mut held.borrow_mut(), false).iter().filter(|(_, offered)| !offered).count();
+        assert!(paid > 0, "the fixture has no page that needs Pro");
+        with_runtime(|runtime| {
+            runtime.set_sections(register());
+            let (model, snapshot) = (held.borrow().clone(), Rc::clone(&held));
+            runtime.configure_preferences(
+                model,
+                Rc::new(move || snapshot.borrow().clone()),
+                Rc::new(|| OpenWindows::Listed(Vec::new())),
+                None,
+                Rc::new(|_| Ok(())),
+            );
+        });
+        let pages = [SectionId::About, SectionId::Layouts];
+        let rows = pages.map(|page| {
+            let window = open_on(page);
+            let count = || window.text_of("sections", "count").expect("the sidebar").parse::<usize>().expect("a count");
+            let free = count();
+            update(&mut held.borrow_mut(), true);
+            reload();
+            assert_eq!(count(), free + paid, "{page:?}: the pages of Pro are not there to leave");
+            let follow = |active| {
+                update(&mut held.borrow_mut(), active);
+                with_runtime(|runtime| runtime.activate_action(tessera_ui::SESSION_CHANGED_ACTION));
+                support::settle();
+                count() - free
+            };
+            let rows = (page, follow(false), follow(true));
+            update(&mut held.borrow_mut(), false);
+            reload();
+            rows
+        });
+        assert_eq!(rows, pages.map(|page| (page, 0, paid)), "the rows of Pro after it ended and after it came back");
+    }
+
+    /// A desktop that has colours for one appearance only.
+    fn a_chosen_scheme_is_drawn_on_a_desktop_of_the_other_one() {
+        use tessera_ui::color_scheme::SchemeChoice::{Dark, Light, System};
+        use tessera_ui::toolkit::names::Color;
+        const LIGHT: (i32, i32) = (0xef_f0_f1, 0x23_26_29);
+        const DARK: (i32, i32) = (0x20_23_26, 0xfc_fc_fc);
+        assert!(with_runtime(|_| true));
+        let rgb = |color: i32| {
+            [16, 8, 0].map(|shift| f64::from((color >> shift) & 0xff))
+        };
+        for (choice, desktop) in [(Dark, LIGHT), (Light, DARK)] {
+            let [face, ink, link] = shim::scheme_on_desktop(choice, desktop, false);
+            assert_eq!(rgb(ink)[1] > rgb(face)[1], choice == Dark, "{choice:?}");
+            // A scheme file of the desktop brings the link colour of that scheme with it.
+            let core_face = Color::WindowBackground.srgb(choice == Dark).map(f64::from);
+            let texts = if rgb(face) == core_face { vec![ink, link] } else { vec![ink] };
+            for text in texts {
+                let ratio = tessera_ui::wcag::contrast_ratio(rgb(text), rgb(face));
+                assert!(ratio >= tessera_ui::wcag::AA_NORMAL_TEXT_RATIO, "{choice:?}: {text:06x} on {face:06x} has {ratio:.2}:1");
+            }
+        }
+        let kept = |choice, desktop, high_contrast| {
+            let [face, ink, _] = shim::scheme_on_desktop(choice, desktop, high_contrast);
+            (face, ink)
+        };
+        for desktop in [LIGHT, DARK] {
+            assert_eq!(kept(System, desktop, false), desktop);
+            for choice in [System, Light, Dark] {
+                assert_eq!(
+                    kept(choice, desktop, true),
+                    desktop,
+                    "{choice:?} took the colours of high contrast away"
+                );
+            }
+        }
+    }
+
+    /// Each KDE desktop has a scheme file for the appearance it does not show.
+    fn a_link_of_a_chosen_scheme_has_the_colour_of_the_scheme_file() {
+        let name = concat!(module_path!(), "::a_link_of_a_chosen_scheme_has_the_colour_of_the_scheme_file");
+        if !support::rerun::is_rerun() {
+            let data = tempfile::tempdir().expect("a data folder");
+            let schemes = data.path().join("color-schemes");
+            std::fs::create_dir(&schemes).expect("a folder for the schemes");
+            for (file, roles) in [
+                ("BreezeDark", ["32,35,38", "252,252,252", "29,153,243"]),
+                ("BreezeLight", ["239,240,241", "35,38,41", "41,128,185"]),
+            ] {
+                let [face, ink, link] = roles;
+                std::fs::write(
+                    schemes.join(format!("{file}.colors")),
+                    format!("[Colors:Window]\nBackgroundNormal={face}\nForegroundNormal={ink}\nForegroundLink={link}\n"),
+                )
+                .expect("a scheme");
+            }
+            let system = std::env::var_os("XDG_DATA_DIRS").unwrap_or("/usr/local/share:/usr/share".into());
+            let dirs = std::env::join_paths(
+                std::iter::once(data.path().to_owned()).chain(std::env::split_paths(&system)),
+            )
+            .expect("the data folders");
+            let envs = [("XDG_DATA_DIRS", dirs.as_os_str())];
+            let status = support::rerun::rerun_with_env(&["--exact", name], &envs, &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        let window = open_on_mouse();
+        let dark = [0x20_23_26, 0xfc_fc_fc, 0x1d_99_f3];
+        let light = [0xef_f0_f1, 0x23_26_29, 0x29_80_b9];
+        for (choice, [face, ink, _], chosen) in [
+            (SchemeChoice::Dark, light, dark),
+            (SchemeChoice::Light, dark, light),
+        ] {
+            assert_eq!(shim::scheme_on_desktop(choice, (face, ink), false), chosen, "{choice:?}");
+        }
+        // Kirigami reads its colours from the file that Tessera publishes. A choice that the desktop
+        // already shows publishes none: the scheme of the desktop stays.
+        let (choice, choose_dark, face, link) = match window.text_of("preferences", "dark").as_deref() {
+            Some("true") => (SchemeChoice::Light, false, "eff0f1", "41,128,185"),
+            _ => (SchemeChoice::Dark, true, "202326", "29,153,243"),
+        };
+        println!("the test chooses {choice:?}");
+        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
+        tessera_ui::plugin::notify_scheme(choice);
+        support::settle();
+        let [red, green, blue] = tessera_ui::accent::accent_in_force(choose_dark).expect("the accent is in force");
+        let published = published_scheme(face, &format!("{red:02x}{green:02x}{blue:02x}"));
+        assert_eq!(
+            published.matches(&format!("\nForegroundLink={link}\n")).count(),
+            3,
+            "the window, the view or the button set has another link colour: {published}"
+        );
+    }
+
     fn a_scheme_change_forces_the_appearance_the_choice_names() {
         use tessera_ui::color_scheme::SchemeChoice;
         let window = open_on_mouse();
         let initial_dark = window.text_of("preferences", "dark");
+        println!("the desktop is dark: {initial_dark:?}");
+        let colors = || (shim::window_background(), shim::window_text());
+        let desktop = colors();
+        let brightness = |(red, green, blue): (u8, u8, u8)| {
+            u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114
+        };
+        let ink_over_face =
+            || brightness(shim::window_text()).cmp(&brightness(shim::window_background()));
 
         tessera_ui::plugin::notify_scheme(SchemeChoice::Light);
         support::settle();
@@ -330,12 +490,22 @@ crate::support::qt_tests! {
             Some("true"),
             "forced dark did not draw dark"
         );
+        assert_eq!(
+            ink_over_face(),
+            std::cmp::Ordering::Greater,
+            "the text of forced dark is not lighter than its window"
+        );
         tessera_ui::plugin::notify_scheme(SchemeChoice::Light);
         support::settle();
         assert_eq!(
             window.text_of("preferences", "dark").as_deref(),
             Some("false"),
             "forced light did not draw light"
+        );
+        assert_eq!(
+            ink_over_face(),
+            std::cmp::Ordering::Less,
+            "the text of forced light is not darker than its window"
         );
         tessera_ui::plugin::notify_scheme(SchemeChoice::System);
         support::settle();
@@ -344,11 +514,10 @@ crate::support::qt_tests! {
             initial_dark,
             "System did not put the live theme back"
         );
+        assert_eq!(colors(), desktop, "System did not put the colours back");
         // The scheme file Kirigami reads must name every set an accent-painted widget draws
         // from: a set it leaves out falls back to the Breeze defaults (teal highlight, light
         // cards under forced dark).
-        // A file an earlier run left in the shared temp folder proves nothing about this one.
-        let since = std::time::SystemTime::now();
         // The accent in force is the request made legible in the scheme the live theme shows
         // (moved toward white under a dark one), so the file keys on that shade, not the request.
         let (red, green, blue) = shim::window_text();
@@ -361,7 +530,7 @@ crate::support::qt_tests! {
         support::settle();
         shim::set_window_background((0x10, 0x20, 0x30));
         support::settle();
-        let published = published_scheme("102030", &format!("{ar:02x}{ag:02x}{ab:02x}"), since);
+        let published = published_scheme("102030", &format!("{ar:02x}{ag:02x}{ab:02x}"));
         assert!(
             published.contains("[Colors:Window]\nBackgroundNormal=16,32,48\n"),
             "the window set went missing from {published}"
@@ -381,7 +550,7 @@ crate::support::qt_tests! {
         tessera_ui::plugin::notify_accent(Some([0x1d, 0x9e, 0x04]));
         support::settle();
         let (hr, hg, hb) = shim::highlight();
-        let published = published_scheme("102030", &format!("{hr:02x}{hg:02x}{hb:02x}"), since);
+        let published = published_scheme("102030", &format!("{hr:02x}{hg:02x}{hb:02x}"));
         assert!(
             published.contains(&format!("[Colors:Selection]\nBackgroundNormal={hr},{hg},{hb}\n")),
             "an accent refresh left the scheme file behind: {published}"
@@ -391,38 +560,49 @@ crate::support::qt_tests! {
         support::settle();
         close(window);
     }
-}
 
-/// The scheme file the runtime published for window face `face` and accent `highlight`
-/// (hex digits without `#`): the file named in `KDE_COLOR_SCHEME_PATH` for those roles, written
-/// at or after `since`.
-fn published_scheme(face: &str, highlight: &str, since: std::time::SystemTime) -> String {
-    let prefix = format!("tessera-scheme-{face}-");
-    let keys = format!("-{highlight}-");
-    let mut newest: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
-    for entry in std::fs::read_dir(std::env::temp_dir()).expect("temp dir") {
-        let entry = entry.expect("temp entry");
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&prefix) && name.contains(&keys) {
-            let modified = entry
-                .metadata()
-                .expect("scheme metadata")
-                .modified()
-                .expect("scheme mtime");
-            if modified >= since && newest.as_ref().map_or(true, |(mtime, _)| modified > *mtime) {
-                newest = Some((modified, entry.path()));
+    fn keep_the_colour_scheme_file_in_the_folder_of_the_user() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let window = open_on_mouse();
+        let original = shim::window_background();
+        let face = (original.0 ^ 0xff, original.1, original.2);
+        shim::set_window_background(face);
+        let first = shim::scheme_path();
+        let folder = first.parent().expect("scheme folder");
+        let parent = folder.parent().expect("runtime folder");
+        match std::env::var_os("XDG_RUNTIME_DIR") {
+            Some(runtime) => assert_eq!(parent, std::path::Path::new(&runtime)),
+            // Without a login session, as in a container, Qt makes a folder for the user.
+            None => {
+                let name = parent.file_name().expect("folder name").to_string_lossy();
+                assert!(name.starts_with("runtime-"), "{parent:?}");
+                assert_eq!(parent.metadata().expect("runtime folder").uid(), folder.metadata().expect("folder").uid());
             }
         }
+        let metadata = folder.symlink_metadata().expect("private folder");
+        assert!(metadata.is_dir());
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+        assert_eq!(metadata.uid(), first.metadata().expect("scheme file").uid());
+        assert!(first.symlink_metadata().expect("scheme").is_file());
+        let contents = std::fs::read(&first).expect("published file");
+        shim::set_window_background(face);
+        // The same roles keep their file: a new name would make the desktop theme read it again.
+        assert_eq!(shim::scheme_path(), first);
+        assert_eq!(std::fs::read(&first).expect("published file"), contents);
+        tessera_ui::plugin::notify_scheme(SchemeChoice::System);
+        support::settle();
+        close(window);
     }
-    let path = newest
-        .unwrap_or_else(|| {
-            let names: Vec<String> = std::fs::read_dir(std::env::temp_dir())
-                .expect("temp dir")
-                .map(|e| e.expect("temp entry").file_name().to_string_lossy().into_owned())
-                .filter(|n| n.starts_with("tessera-scheme-"))
-                .collect();
-            panic!("no scheme file was published for face {face} and accent {highlight}; temp has {names:?}")
-        })
-        .1;
+}
+
+/// Read exactly the file the application named for these roles.
+fn published_scheme(face: &str, highlight: &str) -> String {
+    let path = shim::scheme_path();
+    let name = path.file_name().expect("scheme name").to_string_lossy();
+    assert!(
+        name.starts_with(&format!("tessera-scheme-{face}-")),
+        "{name}"
+    );
+    assert!(name.contains(&format!("-{highlight}-")), "{name}");
     std::fs::read_to_string(path).expect("published scheme")
 }

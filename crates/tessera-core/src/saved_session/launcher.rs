@@ -37,6 +37,15 @@ pub enum LaunchError {
 /// A launcher never resolves an identity that names only a process, and a launch is
 /// only a request: the window counts as restored once it is observed.
 pub trait Launcher {
+    /// A snapshot for the missing applications of one restore, if enumeration is costly.
+    fn batch(&self) -> Option<Box<dyn Launcher + '_>> {
+        None
+    }
+
+    /// Installed application identity where a window class does not identify a program.
+    fn application_id(&self, _pid: Option<u32>, _executable: &str) -> Option<String> {
+        None
+    }
     fn resolve(&self, app: &AppKey) -> Resolution;
 
     /// # Errors

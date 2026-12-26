@@ -6,11 +6,12 @@
 
 use std::cell::RefCell;
 
-use tessera_ui::accent::{legible_user_accent, on_accent, to_hex};
+use tessera_ui::accent::{legible_user_accent, to_hex};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
-use super::{WASH, WINDOW_CLASS};
+use super::WINDOW_CLASS;
+use super::legible_accent::{card, label_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
@@ -18,23 +19,22 @@ thread_local! {
 }
 
 /// The rules of one scheme: `scope` is empty for light, the dark class for dark.
-fn scheme_rules(scope: &str, accent: [u8; 3]) -> String {
-    let (a, on) = (to_hex(accent), to_hex(on_accent(accent)));
+fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
+    let a = to_hex(accent);
+    let paint = tessera_ui::accent::AccentPaint::new(accent, dark, card(dark));
+    let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
+    let labels = label_rules(&w, accent, paint);
     format!(
         "\
-{w} {{ --accent-color: {a}; --accent-bg-color: {a}; --accent-fg-color: {on}; }}
+{labels}
 {w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {w} .tessera-sidebar .navigation-results button:focus-visible \
 {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
-{w} switch:checked {{ background-color: {a}; }}
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}
-{w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image \
-{{ color: {a}; }}
-{w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: alpha({a}, {WASH}); }}
-{w} .tessera-pill-effect, {w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-tag-brand \
-{{ color: {a}; border-color: {a}; }}
+{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}
+{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}
+{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}
 "
     )
 }
@@ -45,11 +45,11 @@ pub(crate) fn rules() -> String {
         return String::new();
     };
     // The dark scope comes last, so its extra class wins where both apply.
-    scheme_rules("", light) + &scheme_rules(&format!(".{DARK_CLASS}"), dark)
+    scheme_rules("", light, false) + &scheme_rules(&format!(".{DARK_CLASS}"), dark, true)
 }
 
 /// Loads the rules of the accent in force into the display's provider, made on first use.
-fn sync() {
+pub(super) fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
@@ -96,6 +96,10 @@ mod tests {
             css.matches("--accent-bg-color: #336699").count(),
             1,
             "light keeps the pick"
+        );
+        assert!(
+            css.contains("switch:checked { background-color: #336699; background-image: none;"),
+            "the checked switch track is a solid light accent, covering a theme image"
         );
         assert!(
             css.contains(&format!(".{DARK_CLASS} {{ --accent-color")),

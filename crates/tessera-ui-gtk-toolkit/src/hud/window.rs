@@ -7,6 +7,7 @@ use super::*;
 /// announcement and the timer that hides it. The factory builds it with the HUD node; the card
 /// inside is what the realization fills.
 pub(crate) struct HudWindow {
+    pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
     pub(super) card: gtk4::Box,
     /// The card's size in application pixels, as of the last announcement.
@@ -86,6 +87,7 @@ impl HudWindow {
             card,
             style: Cell::new(style),
             work: Cell::new(None),
+            press: Default::default(),
             card_size: Cell::new((1, 1)),
             generation: Rc::new(Cell::new(0)),
             timeout: Cell::new(HUD_TIMEOUT),
@@ -175,6 +177,14 @@ impl HudWindow {
             gtk4::Orientation::Vertical,
             i32::try_from(text_width).unwrap_or(i32::MAX),
         );
+        if let Some(mark) = self.card.first_child().filter(|_| !thumbnail) {
+            let top = self.style.get().mark_at_top(text_height.unsigned_abs());
+            mark.set_valign(if top {
+                gtk4::Align::Start
+            } else {
+                gtk4::Align::Center
+            });
+        }
         let card = fit_card(
             &self.style.get(),
             work,
@@ -222,10 +232,18 @@ impl HudWindow {
         self.stacking.replace(slot);
     }
 
-    pub(super) fn announce_spoken(&self, spoken: &str) {
+    fn speak_card(&self, spoken: &str) {
         self.card
             .update_property(&[gtk4::accessible::Property::Label(spoken)]);
-        crate::platform::announce(&self.card, spoken);
+        let text = spoken.to_owned();
+        crate::platform::when_mapped(&self.card, move |card| {
+            crate::platform::hear_anew();
+            crate::platform::announce(card, &text);
+        });
+    }
+
+    pub(super) fn announce_spoken(&self, spoken: &str) {
+        self.speak_card(spoken);
         let expected = self.generation.get().wrapping_add(1);
         self.generation.set(expected);
         let parity = (expected % 2) as usize;
@@ -260,13 +278,15 @@ impl HudWindow {
     /// under the focused one (`src/focus.c:237-239`). `present` also requests
     /// activation, so avoid it on X11.
     ///
-    /// Wayland keeps `present`: the HUD is an ordinary toplevel there. An
+    /// Wayland maps the toplevel without requesting activation. Its
+    /// application id tells the GNOME extension to keep focus elsewhere. An
     /// announcement over a HUD that is still up has a new size, and a mapped
     /// toplevel that resizes keeps its top-left corner, so the card would sit
     /// off-centre and visibly resize. It is withdrawn first, like on X11, and
     /// the compositor places the new map centred at the size it already has.
     pub(super) fn show_window(&self) {
         let window = &self.window;
+        window.set_can_focus(false);
         // A window that is already on screen is withdrawn first, on both platforms (see above):
         // on X11 the manager then raises it and maps it on the workspace in use again, which
         // it does not for a window it already shows.
@@ -286,20 +306,25 @@ impl HudWindow {
                 0
             };
             let (width, height) = self.card_size.get();
-            surface.set_input_region(Some(&gtk4::cairo::Region::create_rectangle(
-                &gtk4::cairo::RectangleInt::new(
+            let input = if self.press.borrow().enabled() {
+                gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
                     margin,
                     margin,
                     (width - 2 * margin).max(1),
                     (height - 2 * margin).max(1),
-                ),
-            )));
+                ))
+            } else {
+                gtk4::cairo::Region::create()
+            };
+            surface.set_input_region(Some(&input));
         }
         if let Some(x11) = surface
             .as_ref()
             .and_then(|surface| surface.downcast_ref::<gdk4_x11::X11Surface>())
         {
             x11.set_user_time(0);
+            keep_unlisted(x11);
+            let mut first_paint = None;
             // GDK creates the X window without a background, so a manager that frames it
             // shows black until the first paint. Without a compositor the card is opaque:
             // its colour fills the window from the map on. The backend does it, as this
@@ -315,31 +340,42 @@ impl HudWindow {
                         [card.red, card.green, card.blue],
                     );
                     tracing::debug!(?outcome, "{}", self.background_log);
+                    first_paint = Some(self.prepare_first_paint(x11, background));
                 }
+            }
+            // The manager reads focus hints at map time. Publish the X window to
+            // the backend's connection before asking it to set just those hints.
+            let stacking = self.stacking.borrow().borrow().clone();
+            let id = tessera_core::layout::WindowId::new(x11.xid());
+            if let Some(stacking) = &stacking {
+                WidgetExt::display(window).sync();
+                stacking.prepare_no_focus(id);
             }
             // The manager raises a window it maps, and maps it on the
             // workspace in use; a window that is already on screen is left
             // where it is, hence the withdraw above, which is the path every
             // announcement already takes after the HUD hides itself.
             window.set_visible(true);
-            // Wait until the server has the map: the placer moves the HUD on
-            // its own connection right after this returns, and a move that
-            // reaches the manager before the map is lost when the manager
-            // places the window again on mapping it.
-            WidgetExt::display(window).sync();
+            if let Some(id) = first_paint {
+                x11.disconnect(id);
+            }
+            // Sync orders requests on the server, but xfwm4 can still be placing the window.
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
-            let stacking = self.stacking.borrow().borrow().clone();
             if let Some(stacking) = stacking {
-                stacking.apply(
-                    Surface::Hud,
-                    Some(tessera_core::layout::WindowId::new(x11.xid())),
-                );
+                WidgetExt::display(window).sync();
+                stacking.apply(Surface::Hud, Some(id));
             }
             return;
         }
-        window.present();
+        window.set_visible(true);
+        // A new window gets the focus from GNOME, and Wayland gives a client no way to refuse it.
+        // The Shell extension keeps it from a window with this id, which is set before the first
+        // frame and so before GNOME shows the window.
+        if let Some(toplevel) = surface.and_downcast::<gdk4_wayland::WaylandToplevel>() {
+            toplevel.set_application_id(tessera_core::shell::CARD_APPLICATION_ID);
+        }
     }
 
     /// Shows the card as realized, `spoken` being what a screen reader hears, and schedules
@@ -348,15 +384,7 @@ impl HudWindow {
     /// Each call bumps a generation counter, so a later announcement cannot be
     /// hidden early by the timer of an earlier one.
     pub(super) fn present(&self, spoken: &str, work: Rect) {
-        // The HUD is the only place the feedback appears, so the text is also
-        // its accessible name: the accessibility tree carries what the reader
-        // sees, even without a live region (WCAG 4.1.3).
-        self.card
-            .update_property(&[gtk4::accessible::Property::Label(spoken)]);
-        // The status role alone does not make every reader speak a text that
-        // changes in place; GTK 4.14 announces it explicitly. Medium queues it
-        // after the speech in progress instead of cutting it off.
-        crate::platform::announce(&self.card, spoken);
+        self.speak_card(spoken);
 
         let generation = Rc::clone(&self.generation);
         let expected = generation.get().wrapping_add(1);
@@ -381,23 +409,61 @@ impl HudWindow {
         });
     }
 
-    /// The X11 window the backend moves; off X11 nothing can place a GTK toplevel.
+    pub(crate) fn after_map(&self, place: Box<dyn FnOnce()>) {
+        after_map(&self.window, place);
+    }
+
     /// The size is the one the HUD is about to have, not the surface's, which lags one
     /// announcement behind (see `card_size`): a card centred with the stale size lands
     /// off-centre.
     pub(crate) fn placement(&self) -> HudPlacement {
-        let Some(surface) = self.window.surface() else {
-            return HudPlacement::Unsupported;
-        };
-        let Some(x11) = surface.downcast_ref::<gdk4_x11::X11Surface>() else {
-            return HudPlacement::Unsupported;
-        };
-        HudPlacement::WindowManager(NativeWindow {
-            id: x11.xid() as _,
-            width: super::paint::device_px(self.card_size.get().0, surface.scale_factor()),
-            height: super::paint::device_px(self.card_size.get().1, surface.scale_factor()),
-        })
+        placement(&self.window, self.card_size.get())
     }
+}
+
+/// X11 freezes the surface clock until MapNotify. A server round trip alone
+/// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
+pub(crate) fn after_map(window: &gtk4::Window, place: Box<dyn FnOnce()>) {
+    let Some(clock) = window.frame_clock() else {
+        return;
+    };
+    let shown = window.downgrade();
+    let pending = Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
+    let ready = Rc::clone(&pending);
+    let id = clock.connect_after_paint(move |clock| {
+        let Some((id, place)) = ready.take() else {
+            return;
+        };
+        clock.disconnect(id);
+        if shown.upgrade().is_some_and(|window| window.is_mapped()) {
+            place();
+        }
+    });
+    pending.replace(Some((id, place)));
+    window.queue_draw();
+}
+
+/// Takes a window that comes and goes by itself out of the taskbar, the pager and the window
+/// switcher.
+pub(crate) fn keep_unlisted(surface: &gdk4_x11::X11Surface) {
+    surface.set_skip_taskbar_hint(true);
+    surface.set_skip_pager_hint(true);
+}
+
+/// The X11 window the backend moves, at `size` in application pixels; off X11 nothing can place
+/// a GTK toplevel.
+pub(crate) fn placement(window: &gtk4::Window, size: (i32, i32)) -> HudPlacement {
+    let Some(surface) = window.surface() else {
+        return HudPlacement::Unsupported;
+    };
+    let Some(x11) = surface.downcast_ref::<gdk4_x11::X11Surface>() else {
+        return HudPlacement::Unsupported;
+    };
+    HudPlacement::WindowManager(NativeWindow {
+        id: x11.xid() as _,
+        width: super::paint::device_px(size.0, surface.scale_factor()),
+        height: super::paint::device_px(size.1, surface.scale_factor()),
+    })
 }
 
 impl HudWindow {
@@ -410,25 +476,6 @@ impl HudWindow {
             1.0
         };
         self.window.set_opacity(opacity);
-    }
-}
-
-impl HudWindowLayer for HudWindow {
-    fn show_at(&mut self, bounds: Rect) {
-        self.sync_window_size(bounds);
-        self.show_window();
-    }
-
-    fn set_presentation(&mut self, opacity: f64, scale: f64) {
-        HudWindow::set_presentation(self, opacity, scale);
-    }
-
-    fn hide(&mut self) {
-        self.window.set_visible(false);
-    }
-
-    fn destroy(&mut self) {
-        HudWindow::destroy(self);
     }
 }
 

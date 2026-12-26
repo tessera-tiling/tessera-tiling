@@ -11,14 +11,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tessera_backend::IpcFault;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::normalize::physical_size_from_report;
 use tessera_backend::facets::{OutputId, OutputInfo, Snapshot, WindowInfo, WindowMetadata};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock, TraceInstant};
 use tessera_backend::timing::IPC_COMMAND_DEADLINE;
-use tessera_backend::{EVENT_QUEUE_LIMIT, EventGate, Intake};
+use tessera_backend::{EVENT_QUEUE_LIMIT, EdidIdentity, EventGate, Intake};
 use tessera_backend_bridge::WireRect;
-use tessera_backend_bridge::{IpcFault, Page, read_pages};
+use tessera_backend_bridge::{Page, read_pages};
 use tessera_core::SessionEpoch;
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{RationalScale, Rect};
@@ -117,9 +118,13 @@ impl Default for GnomeWakePipe {
 
 /// Client state managing connection, epoch binding, sequence numbers, and mutation gating.
 pub struct GnomeIpcClient {
+    /// The peer is an extension of another release, connected in its own protocol version.
+    pub(crate) older_protocol: bool,
     link: Option<ClientLink>,
     epoch: u64,
     supported_operations: Vec<String>,
+    /// Set by the first handshake that announced the indicator, and kept.
+    indicator_once: bool,
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     gate: EventGate<GnomeEvent>,
@@ -141,6 +146,8 @@ pub struct GnomeIpcClient {
     indicator_sink: Option<crate::indicator::ActivationSink>,
     /// The id of the latest indicator command; each one takes a fresh id.
     indicator_operation: u64,
+    /// Where the kernel lists the ports: Mutter gives no EDID number.
+    pub(crate) kernel_ports: std::path::PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -148,11 +155,25 @@ pub(crate) struct OutputGeometryRecord {
     pub info: OutputInfo,
     pub work_area: Rect,
     pub scale: RationalScale,
+    pub spans_workspaces: bool,
+}
+
+/// The name the kernel gives to the port that Mutter calls `connector`: `HDMI-A-1` for `HDMI-1`.
+fn kernel_port(connector: &str) -> std::borrow::Cow<'_, str> {
+    match connector.strip_prefix("HDMI-") {
+        Some(number) if number.bytes().all(|digit| digit.is_ascii_digit()) => {
+            format!("HDMI-A-{number}").into()
+        }
+        _ => connector.into(),
+    }
 }
 
 /// The identity and frame of one wire output; `None` (logged) when its geometry is invalid.
 /// Inspection lists an output with a bad work area or scale, since showing it is the point.
-pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
+pub(crate) fn output_info(
+    o: &GnomeOutputDto,
+    kernel_ports: &std::path::Path,
+) -> Option<OutputInfo> {
     let Some(frame) = o.geometry.to_rect() else {
         tessera_backend::trace::log_lost_integration(
             crate::adapter::GNOME_WAYLAND_SLUG,
@@ -163,11 +184,13 @@ pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
         );
         return None;
     };
+    let identity = tessera_backend_bridge::kernel_edid(kernel_ports, &kernel_port(&o.connector));
     Some(OutputInfo {
         output: OutputId::from_stable_key(&o.connector),
         // The connector Mutter reports for the output.
         connector: Some(o.connector.clone()),
-        name: o.connector.clone(),
+        name: EdidIdentity::name_on_screen(identity.as_ref(), &o.connector),
+        identity,
         frame: Some(frame),
         physical_size: match (o.size_mm, o.scale.to_scale()) {
             (Some([width_mm, height_mm]), Some(scale)) => {
@@ -181,8 +204,11 @@ pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
 }
 
 /// Converts one wire output; `None` (logged) when its geometry, work area or scale is invalid.
-pub(crate) fn output_record(o: GnomeOutputDto) -> Option<OutputGeometryRecord> {
-    let info = output_info(&o)?;
+pub(crate) fn output_record(
+    o: GnomeOutputDto,
+    kernel_ports: &std::path::Path,
+) -> Option<OutputGeometryRecord> {
+    let info = output_info(&o, kernel_ports)?;
     let Some(work_area) = o.work_area.to_rect() else {
         tessera_backend::trace::log_lost_integration(
             crate::adapter::GNOME_WAYLAND_SLUG,
@@ -207,6 +233,7 @@ pub(crate) fn output_record(o: GnomeOutputDto) -> Option<OutputGeometryRecord> {
         info,
         work_area,
         scale,
+        spans_workspaces: o.spans_workspaces,
     })
 }
 
@@ -246,9 +273,11 @@ impl GnomeIpcClient {
             link: None,
             epoch: 1,
             supported_operations: Vec::new(),
+            indicator_once: false,
             gate: EventGate::new(),
             metadata: HashMap::new(),
             wake_pipe: Arc::new(wake_pipe),
+            older_protocol: false,
             last_connect_failure: None,
             last_refused_hello: None,
             session_token: None,
@@ -256,6 +285,17 @@ impl GnomeIpcClient {
             outputs: HashMap::new(),
             indicator_sink: None,
             indicator_operation: 0,
+            kernel_ports: tessera_backend_bridge::KERNEL_PORTS.into(),
+        }
+    }
+
+    /// The client with another folder in place of the one of the kernel, for a compositor whose
+    /// ports are not the ones of this computer.
+    #[must_use]
+    pub fn with_kernel_ports(self, folder: std::path::PathBuf) -> Self {
+        Self {
+            kernel_ports: folder,
+            ..self
         }
     }
 
@@ -308,6 +348,14 @@ impl GnomeIpcClient {
         Ok(())
     }
 
+    pub(crate) fn reports_mouse_resize(&self) -> bool {
+        self.is_connected()
+            && self
+                .supported_operations
+                .iter()
+                .any(|name| name == tessera_backend_bridge::POINTER_RESIZE_EVENT)
+    }
+
     /// What the peer announced at the handshake, within what this adapter implements.
     pub fn announced_operations(&self) -> OperationSet {
         OperationSet::announced(
@@ -318,6 +366,16 @@ impl GnomeIpcClient {
 
     /// Takes the events the extension pushed since the last call, in order, draining the wake pipe.
     pub fn drain_events(&mut self) -> Vec<GnomeEvent> {
+        self.drain_slots()
+            .into_iter()
+            .filter_map(|slot| match slot {
+                tessera_backend::Slot::Event(event) => Some(event),
+                tessera_backend::Slot::Lost { .. } => None,
+            })
+            .collect()
+    }
+
+    fn drain_slots(&mut self) -> Vec<tessera_backend::Slot<GnomeEvent>> {
         self.drain_wake();
         self.pump_link();
         self.gate.drain()
@@ -372,9 +430,9 @@ fn adapter_operations() -> OperationSet {
 /// True when an exchange ended without the peer's answer (the deadline passed, or too many events
 /// came first): the peer may still act on the command, so the outcome is unknown.
 fn is_unanswered(error: &GnomeIpcError) -> bool {
-    matches!(
-        error,
-        GnomeIpcError::Timeout | GnomeIpcError::InterleavedEventLimit { .. }
+    tessera_backend::facets::command_outcome_unknown(
+        matches!(error, GnomeIpcError::Timeout),
+        matches!(error, GnomeIpcError::InterleavedEventLimit { .. }),
     )
 }
 

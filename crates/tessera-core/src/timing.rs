@@ -3,6 +3,8 @@
 //! these are the durations the core declares.
 
 use std::time::Duration;
+/// Group startup diagnostics and asynchronous shortcut refusals.
+pub const START_NOTICE_WAIT: Duration = Duration::from_secs(2);
 
 /// The longest the wake loop sleeps with nothing due: anything that neither a
 /// descriptor nor a deadline announces (the watchdog) runs at least this often.

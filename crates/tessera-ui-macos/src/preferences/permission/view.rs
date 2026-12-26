@@ -46,7 +46,7 @@ fn tree_of(page: &PermissionPageState) -> Tree {
     node.children.push(page.tree());
     let mut root = TreeNode::new(window_id(), NodeKind::Group);
     root.children.push(node);
-    Tree::new(root).expect("the nodes of the page are unique and nested under it")
+    Tree::of(root)
 }
 
 /// The permissions page and the peers [`PermissionPanel::render`] brings to a state.
@@ -112,7 +112,9 @@ pub fn permission_page(
             input: Edit::Press,
         } = event
         {
-            if node == request_id {
+            if node == permission_page_id(&content_id()).child("arrange") {
+                crate::preferences::window::arrange_first();
+            } else if node == request_id {
                 request();
             } else if node == settings_id {
                 open_settings();
@@ -131,7 +133,9 @@ pub fn permission_page(
     // The first draw is the state the page starts in.
     panel.render(&PermissionPageState::new(&content_id()));
     let page = page_view(mtm);
-    let group = panel.view(&id).expect("the page node has its peer");
+    let Some(group) = panel.view(&id) else {
+        return (page, panel);
+    };
     let mut below = page.topAnchor();
     let margin = tessera_ui_tables::macos::AppKitTable.page_margin();
     place_inset(&page, &group, &mut below, margin, (margin, margin));

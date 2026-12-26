@@ -4,26 +4,40 @@
 mod areas_board;
 mod areas_common;
 mod areas_layout;
+mod areas_window;
 mod contributed_panel;
+mod declared_nodes;
 mod fake_section;
+mod keyboard_place;
 mod layouts;
 mod prototype_lists;
+mod recorded_row;
+mod row_texts;
 mod sample_rows;
 mod save_toast;
+mod session_value;
 mod shortcuts;
+mod small_rows;
 
 /// The tests of this group.
 pub fn tests() -> Vec<(&'static str, fn())> {
     [
         areas_board::TESTS,
         areas_layout::TESTS,
+        areas_window::TESTS,
         contributed_panel::TESTS,
+        declared_nodes::TESTS,
         fake_section::TESTS,
+        keyboard_place::TESTS,
         layouts::TESTS,
         save_toast::TESTS,
+        session_value::TESTS,
         shortcuts::TESTS,
         prototype_lists::TESTS,
+        recorded_row::TESTS,
+        row_texts::TESTS,
         sample_rows::TESTS,
+        small_rows::TESTS,
     ]
     .concat()
 }

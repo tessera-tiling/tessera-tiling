@@ -9,7 +9,7 @@
 //! flyout command runs the action sink once, on the shell thread.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use tessera_core::layout::LayoutId;
@@ -74,12 +74,19 @@ const TRAY_PNGS: [[&[u8]; tessera_ui::tray::ICON_SIZES.len()]; 2] = [
     ],
 ];
 
-/// The `.ico` files of the two icon states, written once under the temp directory: the reactor
+/// The folder of the images the reactor takes by path; it goes as the process ends. `None` when it
+/// cannot be made.
+fn image_dir() -> Option<&'static Path> {
+    static DIR: LazyLock<Option<PathBuf>> =
+        LazyLock::new(|| tessera_core::process_folders::create("tessera-tray-").ok());
+    DIR.as_deref()
+}
+
+/// The `.ico` files of the two icon states, written once in [`image_dir`]: the reactor
 /// takes an icon by path. `None` when the files cannot be written.
 fn icon_file(icon: TrayIcon) -> Option<&'static PathBuf> {
     static FILES: LazyLock<Option<[PathBuf; 2]>> = LazyLock::new(|| {
-        let dir = std::env::temp_dir().join(format!("tessera-tray-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).ok()?;
+        let dir = image_dir()?;
         let write = |name: &str, pngs: &[&[u8]; tessera_ui::tray::ICON_SIZES.len()]| {
             let images: Vec<(u8, &[u8])> = tessera_ui::tray::ICON_SIZES
                 .iter()
@@ -258,8 +265,7 @@ fn thumbnail_uri(layout: LayoutId) -> Option<String> {
         return Some(uri.clone());
     }
     let png = menu_png(&plan, scale)?;
-    let dir = std::env::temp_dir().join(format!("tessera-tray-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).ok()?;
+    let dir = image_dir()?;
     let name = format!("layout-{}.png", lock(&WRITTEN).len());
     let path = dir.join(name);
     std::fs::write(&path, png).ok()?;

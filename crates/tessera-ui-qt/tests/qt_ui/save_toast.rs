@@ -41,7 +41,133 @@ pub mod saves {
             .map(|text| text.resolve(&words))
     }
 
+    fn changed_mouse_setting() -> OpenWindow {
+        let open = OpenWindow::builder()
+            .edit(|model| model.mouse.focus_follows_mouse = false)
+            .follow(|model, change| {
+                if let PreferencesChange::SetFocusFollowsMouse(enabled) = change {
+                    model.mouse.focus_follows_mouse = *enabled;
+                }
+            })
+            .open();
+        flip(&open);
+        assert!(support::until(
+            || open.text("toast-undo", "visible") == "true"
+        ));
+        assert_eq!(open.sent(), [PreferencesChange::SetFocusFollowsMouse(true)]);
+        open
+    }
+
+    fn check_icons() {
+        use crate::support::fixtures::{PinnedScheme, QmlProbe};
+        let probe = QmlProbe::write_file(
+            "NoticeInk.qml",
+            r#"import QtQuick
+ import QtQuick.Controls as Controls
+ import org.kde.kirigami as K
+ Controls.ApplicationWindow {
+ width: 500; height: 480; visible: true
+ Column {
+ width: parent.width
+ K.InlineMessage { objectName: "layout-suggestion"; width: parent.width; visible: true; type: K.MessageType.Information; text: "Use wide layout" }
+ K.InlineMessage { objectName: "warning"; width: parent.width; visible: true; type: K.MessageType.Warning; text: "Warning" }
+ K.InlineMessage { objectName: "information"; width: parent.width; visible: true; type: K.MessageType.Information; text: "Information" }
+ K.InlineMessage { objectName: "save-failed"; width: parent.width; visible: true; type: K.MessageType.Error; text: "Disk full" }
+ }
+ }"#,
+        );
+        for dark in [false, true] {
+            let _scheme = PinnedScheme::new(dark);
+            let open = OpenWindow::builder().open_at(&probe.url);
+            support::settle();
+            for name in ["layout-suggestion", "warning", "information", "save-failed"] {
+                let ratio = open.root.notice_contrast(name);
+                assert!(ratio >= 3.0, "{name} dark={dark}: {ratio}");
+            }
+        }
+    }
+    fn check_announcements() {
+        use tessera_ui_qt::platform::shim::{self, Politeness};
+        struct Recording;
+        impl Drop for Recording {
+            fn drop(&mut self) {
+                shim::record_announcements(false);
+            }
+        }
+        let open = OpenWindow::builder()
+            .edit(|model| model.stopped = true)
+            .judge(|_, before| {
+                Err(ChangeFailure::NotSaved {
+                    message: if before < 2 {
+                        "Disk full"
+                    } else {
+                        "Volume read only"
+                    }
+                    .to_owned(),
+                    detail: String::new(),
+                })
+            })
+            .open();
+        shim::record_announcements(true);
+        let _recording = Recording;
+        for reason in ["Disk full", "Disk full", "Volume read only"] {
+            flip(&open);
+            let failure = open.text("feedback-1", "text");
+            assert_eq!(failure.matches(reason).count(), 1);
+            assert_eq!(open.text("feedback-1-retry", "visible"), "true");
+            assert_eq!(open.text("feedback-1-second", "visible"), "false");
+            let heard = shim::take_announcements();
+            assert_eq!(heard.len(), 1, "{heard:?}");
+            assert_eq!(heard[0].0, Politeness::Assertive);
+            assert_eq!(heard[0].1, failure.replace('\n', " "));
+            open.app()
+                .post(tessera_ui::preferences::window_controller::WindowInput::ModelChanged);
+            assert!(open.root.grab_stats().is_some());
+            support::settle();
+            assert!(shim::take_announcements().is_empty());
+        }
+    }
+
     support::qt_tests! {
+        fn painted_notice_icons_in_both_schemes() {
+            check_icons();
+        }
+
+        fn changed_failure_announces_once_per_reason() {
+            check_announcements();
+        }
+
+        fn a_window_notice_press_restores_the_confirmed_switch() {
+            let open = changed_mouse_setting();
+            assert!(open.root.emit("toast-undo", "forceActiveFocus"));
+            assert!(support::until(|| open.text("toast", "held") == "true"));
+            assert!(open.root.emit("toast-undo", "clicked"));
+            assert!(support::until(|| open.sent().len() == 2));
+            assert_eq!(open.sent()[1], PreferencesChange::SetFocusFollowsMouse(false));
+        }
+
+        fn undo_stays_in_empty_and_filled_search_then_reaches_the_sidebar() {
+            const CONTROL: i32 = 0x0400_0000;
+            let open = changed_mouse_setting();
+            for value in ["", "mouse"] {
+                assert!(open.root.set_text("search", "text", value));
+                assert!(open.root.emit("search", "forceActiveFocus"));
+                support::settle();
+                assert_eq!(open.text("search", "activeFocus"), "true");
+                assert_eq!(open.text("undo-shortcut", "enabled"), "false");
+                assert!(open.root.press_key("", 0x5a, CONTROL, "z"));
+                support::settle();
+                assert_eq!(open.sent().len(), 1, "search {value:?}");
+            }
+            assert!(open.root.set_text("search", "text", ""));
+            assert!(open.root.emit("sections", "forceActiveFocus"));
+            support::settle();
+            assert_eq!(open.text("undo-shortcut", "enabled"), "true");
+            assert!(open.root.press_key("", 0x5a, CONTROL, "z"));
+            assert!(support::until(|| open.sent().len() == 2));
+            assert_eq!(open.sent()[1], PreferencesChange::SetFocusFollowsMouse(false));
+        }
+
         fn a_save_floats_the_toast_the_tree_gives() {
             let mut shown = Vec::new();
             for locale in LOCALES {
@@ -165,14 +291,14 @@ pub mod saves {
                 assert_eq!(band.kind, NodeKind::Banner);
                 assert_eq!(band.level, Level::Failure);
                 assert_eq!(open.text("feedback", "visible"), "true", "{locale}");
-                assert_eq!(open.text("feedback", "text"), app.feedback().text, "{locale}");
+                assert_eq!(open.text("feedback", "text"), app.feedback().bands[0].text, "{locale}");
                 assert!(
                     open.text("feedback", "text").contains(&localizer.text("ui-feedback-not-saved")),
                     "{locale}: the band says what the session said"
                 );
                 assert_eq!(
                     open.text("feedback-retry", "text"),
-                    app.feedback().action,
+                    app.feedback().bands[0].buttons[0].label,
                     "{locale}"
                 );
                 assert_eq!(
@@ -192,7 +318,7 @@ pub mod saves {
                 );
 
                 let before = open.sent.borrow().len();
-                assert!(open.root.emit("feedback-retry", "triggered"));
+                assert!(open.root.emit("feedback-retry", "clicked"));
                 support::settle();
                 assert_eq!(open.sent.borrow().len(), before + 1, "{locale}: Retry reaches the state once");
             }
@@ -223,7 +349,7 @@ pub mod saves {
             let toast = open.text("toast-message", "text");
             let sent = open.sent.borrow().len();
 
-            assert!(open.root.emit("feedback-retry", "triggered"));
+            assert!(open.root.emit("feedback-retry", "clicked"));
             support::settle();
             assert_eq!(
                 open.sent.borrow().len(),
@@ -242,7 +368,7 @@ pub mod saves {
                 "the same message floats no new toast"
             );
 
-            assert!(open.root.emit("feedback-retry", "triggered"));
+            assert!(open.root.emit("feedback-retry", "clicked"));
             support::settle();
             assert_eq!(
                 said(&open).as_deref(),

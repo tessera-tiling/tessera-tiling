@@ -7,13 +7,18 @@ use tessera_ui_tables::adwaita::Libadwaita;
 
 #[test]
 fn secondary_text_follows_window_fg() {
-    for role in [Color::SecondaryText, Color::Separator] {
+    let css = Libadwaita.stylesheet();
+    for role in [Color::SecondaryText, Color::Separator, Color::Outline] {
         let percent = role
             .emphasis_percent()
             .expect("the core gives the role an emphasis");
-        assert_eq!(
-            Libadwaita.color(role),
-            format!("alpha(@window_fg_color, 0.{percent:02})")
+        let name = Libadwaita.color(role);
+        let name = name.strip_prefix('@').expect("a named colour");
+        assert!(
+            css.contains(&format!(
+                "@define-color {name} alpha(@window_fg_color, 0.{percent:02});"
+            )),
+            "{role:?}"
         );
     }
 }

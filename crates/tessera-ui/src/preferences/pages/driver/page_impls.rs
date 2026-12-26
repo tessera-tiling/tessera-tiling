@@ -8,6 +8,10 @@ impl<P: Profile> PreferencesPage for SettingsState<P> {
         self.section()
     }
 
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer)).is_ok()
+    }
+
     fn follows(&self) -> Follow {
         Self::follows(self)
     }
@@ -24,11 +28,13 @@ impl<P: Profile> PreferencesPage for SettingsState<P> {
         }
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        match self.on_event(node, input) {
-            Ok(effects) => effects,
-            Err(err) => vec![PageEffect::Realize, PageEffect::ShowError(err.to_string())],
-        }
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.bound_event(node, input).unwrap_or_else(|err| {
+            Some(vec![
+                PageEffect::Realize,
+                PageEffect::ShowError(err.to_string()),
+            ])
+        })
     }
 
     fn change_answered(
@@ -40,12 +46,14 @@ impl<P: Profile> PreferencesPage for SettingsState<P> {
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        match self.on_escape() {
+        let mut effects = match self.on_escape() {
             Ok(Escape::Refresh(id)) => vec![PageEffect::Realize, PageEffect::RefreshControl(id)],
             Ok(Escape::Closed) => vec![PageEffect::Realize, PageEffect::CloseDialog],
             Ok(Escape::Pass) => vec![PageEffect::PassEscape],
             Err(err) => vec![PageEffect::Realize, PageEffect::ShowError(err.to_string())],
-        }
+        };
+        effects.extend(self.taken_back());
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -82,15 +90,17 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        let mut effects = self.on_event(node, input);
-        if let Some(request) = self.dialog_request() {
-            effects.push(PageEffect::Ask(request.clone()));
-        }
-        if let Some(copy) = self.copy_request() {
-            effects.push(PageEffect::Copy(copy.clone()));
-        }
-        effects
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node).then(|| {
+            let mut effects = self.on_event(node, input);
+            if let Some(request) = self.dialog_request() {
+                effects.push(PageEffect::Ask(request.clone()));
+            }
+            if let Some(copy) = self.copy_request() {
+                effects.push(PageEffect::Copy(copy.clone()));
+            }
+            effects
+        })
     }
 
     fn question_answered(&mut self, result: &DialogResult) -> Vec<PageEffect> {
@@ -109,11 +119,13 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        match self.on_escape() {
+        let mut effects = match self.on_escape() {
             Escape::Refresh(id) => vec![PageEffect::Realize, PageEffect::RefreshControl(id)],
             Escape::Closed => vec![PageEffect::Realize, PageEffect::CloseDialog],
             Escape::Pass => vec![PageEffect::PassEscape],
-        }
+        };
+        effects.extend(self.taken_back());
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -131,16 +143,33 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
 }
 
 impl PreferencesPage for AreasPageState {
+    fn integration_started(&mut self) -> Vec<PageEffect> {
+        self.change.start_install(&self.model);
+        PreferencesPage::session_changed(self)
+    }
+    fn integration_finished(
+        &mut self,
+        action: crate::IntegrationAction,
+        result: &crate::IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.change.finish(action, result);
+        PreferencesPage::session_changed(self)
+    }
     fn section(&self) -> SectionId {
         SectionId::Session
+    }
+
+    /// The tree names its texts; the provider says them in the language of the window.
+    fn retext(&mut self, _localizer: &Rc<Localizer>) -> bool {
+        true
     }
 
     fn tree(&self) -> &Tree {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        self.on_event(node, input)
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node).then(|| self.on_event(node, input))
     }
 
     fn change_answered(
@@ -187,6 +216,11 @@ impl PreferencesPage for RulesPageState {
         SectionId::Rules
     }
 
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer));
+        true
+    }
+
     fn announcement(&self) -> Option<TextRef> {
         Self::announcement(self).cloned()
     }
@@ -203,8 +237,8 @@ impl PreferencesPage for RulesPageState {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        self.on_event(node, input)
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node).then(|| self.on_event(node, input))
     }
 
     fn change_answered(
@@ -230,6 +264,10 @@ impl PreferencesPage for RulesPageState {
 
     fn move_item(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
         self.move_rule_to(from, to)
+    }
+
+    fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        Self::drop_onto(self, node, onto)
     }
 
     fn order_hint(&self) -> Vec<Segment> {
@@ -270,6 +308,11 @@ impl PreferencesPage for ShortcutsPageState {
         SectionId::Shortcuts
     }
 
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer));
+        true
+    }
+
     fn announcement(&self) -> Option<TextRef> {
         Self::announcement(self).cloned()
     }
@@ -290,8 +333,8 @@ impl PreferencesPage for ShortcutsPageState {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        self.on_event(node, input)
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.has_message(node).then(|| self.on_event(node, input))
     }
 
     fn change_answered(

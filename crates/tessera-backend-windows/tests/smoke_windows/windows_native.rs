@@ -5,6 +5,8 @@
 #![cfg(windows)]
 #![allow(unsafe_code)]
 
+use tessera_backend_test_support::windows_live;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -222,6 +224,7 @@ fn a_pick_click_on_a_window_of_this_process_cancels_instead_of_picking_it() {
         println!("note: pick test skipped: CI denies the first hook startup");
         return;
     }
+    windows_live::wait_for_clear_desktop();
     let session = session();
     let fixture = Fixture::open("tessera-own-fixture");
     session
@@ -299,9 +302,11 @@ fn restarting_the_shell_starts_a_new_session_epoch() {
         );
         // Windows normally restarts the shell itself; start it after a grace when it did not.
         if !respawned && start.elapsed() > Duration::from_secs(15) && !taskbar_exists() {
-            // `start` returns at once; explorer itself stays up as the shell.
+            // `start` returns at once; explorer itself stays up as the shell. It starts in the
+            // Windows directory, or it keeps the folder of the run locked.
             std::process::Command::new("cmd")
                 .args(["/C", "start", "", "explorer.exe"])
+                .current_dir(std::env::var_os("SystemRoot").expect("SystemRoot is set"))
                 .status()
                 .expect("explorer starts");
             respawned = true;
@@ -646,6 +651,7 @@ fn a_registered_shortcut_fires_from_a_real_key_press_and_again_after_a_reload() 
             )
         })
     };
+    windows_live::wait_for_clear_desktop();
     let session = session();
     GlobalHotkeyRegister::register(&session, std::slice::from_ref(&binding))
         .expect("the chord registers");

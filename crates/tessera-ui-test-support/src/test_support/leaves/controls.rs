@@ -6,13 +6,16 @@ use crate::preview::WindowColors;
 use crate::toolkit::drawn::{
     AreasValues, ColorPair, ControlFace, DrawnValues, LayoutsValues, LookBox, MenuValues,
     NoticeValues, Padding, PictureColors, RulesValues, SchemeValues, SidebarItemValues,
-    SidebarSelectionValues, TagValues, ToastColors,
+    SidebarSelectionValues, SidebarSeparatorValues, TagValues, ToastColors,
 };
 
 /// The leaves of the controls, the sidebar, the areas, the menus and the two schemes.
 pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
     let DrawnValues {
         sheet_anchor: _,
+        sheet_backdrop: _,
+        sheet_backdrop_percent: _,
+        dark_detail_fill: _,
         hud: _,
         diagram: _,
         preview: _,
@@ -24,7 +27,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         banner: _,
         banner_icon_size: _,
         banner_icon_gap: _,
-        banner_bar_width: _,
+        notice_fill_percent: _,
         page_padding: _,
         page_padding_compact: _,
         page_padding_block: _,
@@ -32,7 +35,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         page_gap: _,
         group_heading_gap: _,
         chip_padding: _,
-        banner_status_border_alpha_percent: _,
+        notice_outline_percent: _,
         pill: _,
         chip: _,
         window_bar: _,
@@ -40,10 +43,12 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         field: _,
         well: _,
         sidebar_item,
+        sidebar_separator,
         areas,
         layouts,
         rules,
         shortcut_row,
+        read_row,
         segmented_gap: _,
         identity,
         sidebar_selection,
@@ -73,8 +78,10 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         sidebar_caption_weight,
         sidebar_caption_percent,
         sidebar_keycap: _,
+        nav_badge: _,
         control_radius,
         checkbox_radius,
+        primary_button_fill_alpha,
         dark,
         light,
     } = *values;
@@ -83,6 +90,16 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         out,
         "sidebar_item.padding",
         Padding { block, inline } = sidebar_item.padding
+    );
+    leaves!(
+        out,
+        "sidebar_separator",
+        SidebarSeparatorValues {
+            thickness,
+            gap_above,
+            gap_below,
+            inset
+        } = sidebar_separator
     );
     leaves!(
         out,
@@ -191,6 +208,16 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
             gap,
             min_height
         } = shortcut_row
+    );
+    leaves!(
+        out,
+        "read_row",
+        LookBox {
+            padding_inline,
+            padding_block,
+            gap,
+            min_height
+        } = read_row
     );
     leaves!(
         out,
@@ -328,7 +355,18 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
     ));
     out.push(("control_radius", format!("{control_radius:?}")));
     out.push(("checkbox_radius", format!("{checkbox_radius:?}")));
-    leaves!(out, "notice", NoticeValues { timeout_ms } = notice);
+    out.push((
+        "primary_button_fill_alpha",
+        format!("{primary_button_fill_alpha:?}"),
+    ));
+    leaves!(
+        out,
+        "notice",
+        NoticeValues {
+            timeout_ms,
+            action_timeout_ms
+        } = notice
+    );
     leaves!(
         out,
         "menu",

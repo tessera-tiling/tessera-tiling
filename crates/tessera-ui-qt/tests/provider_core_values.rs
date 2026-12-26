@@ -22,7 +22,7 @@ mod values {
     use tessera_i18n::Localizer;
     use tessera_ui::HudSurface;
     use tessera_ui::color_scheme::SchemeChoice;
-    use tessera_ui::hud::{HUD_CARD, HUD_TIMEOUT, Hud, HudNotice};
+    use tessera_ui::hud::{HUD_TIMEOUT, Hud, HudNotice};
     use tessera_ui::preferences::OpenWindows;
     use tessera_ui::preferences::PreferencesChange;
     use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
@@ -30,7 +30,7 @@ mod values {
     use tessera_ui::preferences::pages::dialogs::DialogRequest;
     use tessera_ui::preferences::pages::shell::nav_item_id;
     use tessera_ui::preferences::window_controller::WindowInput;
-    use tessera_ui::toolkit::component::Tree;
+    use tessera_ui::toolkit::component::{Level, Symbol, Tree};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::NodeId;
     use tessera_ui::toolkit::names::Color;
@@ -47,19 +47,106 @@ mod values {
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
     use tessera_ui_test_support::conformance::{
         AccessibleFacts, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
-        RealizedCycleRow, RealizedHud, RecorderOutcome, assert_accent_refresh_conforms,
-        assert_cycle_rows_conform, assert_hud_conforms, assert_hud_plays_timeline,
-        assert_keyboard_conforms, assert_provider_repeats_no_core_value,
-        assert_recorder_follows_core, contributed_page_tree, control_and_rule_form_tree,
-        layout_suggestion_page_tree,
+        RealizedCycleRow, RealizedHud, ReasonRow, ReasonStep, RecorderOutcome, ShownReason,
+        assert_accent_refresh_conforms, assert_cycle_rows_conform, assert_disabled_reason_conforms,
+        assert_hud_conforms, assert_hud_plays_timeline, assert_keyboard_conforms,
+        assert_provider_repeats_no_core_value, assert_recorder_follows_core, contributed_page_tree,
+        control_and_rule_form_tree, layout_suggestion_page_tree,
     };
 
     support::qt_tests! {
+        fn undo_notice_keyboard_and_long_question() {
+            tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
+        }
+
+    fn page_notice_looks_and_values() {
+        let probe = QmlProbe::write_file("Notice.qml",r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    id: probe
+    width: 430
+    height: 200
+    visible: true
+    objectName: "probe"
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
+    readonly property string spoken: band.Accessible.name
+    readonly property color accent: Translation.colorAccent
+    readonly property color warning: Translation.colorWarning
+    readonly property color danger: Translation.colorDanger
+    readonly property color success: Translation.colorSuccess
+    property int created: 0
+    StatusBand {
+        id: band
+        objectName: "notice"
+        width: parent.width
+        text: probe.node ? Ui.text(Ui.parts(Ui.part(probe.node, "text"), "line")[0]) : ""
+        symbol: probe.node?.symbol ?? ""
+        Component.onCompleted: probe.created++
+    }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Kde);
+        let localizer = Localizer::with_locale("en");
+        tessera_ui_test_support::conformance::assert_page_notices(&drawn,12,70,|tree,level| {
+            realizer.realize(tree,&drawn,&localizer,Placement::Containers).expect("notice");
+            let node = node_json(realizer.factory(),tree.root()).expect("notice JSON");
+            assert!(open.root.set_text("probe","dataJson",&node.to_string()));
+            support::settle();
+            let (icon,role) = match level {
+                Level::Info => ("dialog-information-symbolic","accent"),
+                Level::Warning => ("dialog-warning-symbolic","warning"),
+                Level::Failure => ("dialog-error-symbolic","danger"),
+                Level::Success => ("emblem-ok-symbolic","success"),
+            };
+            assert_eq!(open.text("notice-icon","source"),icon);
+            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            let created = open.text("probe","created");
+            assert_eq!(created,"1");
+            (created,open.text("probe","spoken"))
+        });
+    }
+
+    fn icon_tile_draws_a_square() {
+        use tessera_ui::toolkit::component::{Look, NodeKind, Symbol, TreeNode};
+        use tessera_ui::toolkit::id::Surface;
+        let id = NodeId::root(Surface::Preferences).child("tile");
+        let tree = Tree::new(TreeNode::new(id.clone(), NodeKind::Diagram).with_symbol(Symbol::Edit).with_look(Look::IconTile).with_decorative(true)).expect("tree");
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        realizer.realize(&tree,&DrawnValues::DEFAULT,&Localizer::with_locale("en"), Placement::Containers).expect("realize");
+        let node = node_json(realizer.factory(),tree.nodes().next().expect("node")).expect("json");
+        let probe = QmlProbe::write_file("Tile.qml",r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    id: probe
+    width: 430
+    height: 200
+    visible: true
+    objectName: "probe"
+    property string dataJson: "null"
+    TreeNodeView { node: JSON.parse(probe.dataJson) }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        assert!(open.root.set_text("probe","dataJson",&node.to_string()));
+        support::settle();
+        for dimension in ["implicitWidth","implicitHeight"] {
+            assert_eq!(open.text(&id.to_string(),dimension),"32");
+        }
+        assert_eq!(open.text(&id.to_string(), "radius"), DrawnValues::DEFAULT.control_radius.to_string());
+    }
+
     fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
+        trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
+        trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
+        trees.extend(tessera_ui_test_support::conformance::problem_trees());
+        trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<QtProfile>());
         let mut given = Vec::new();
         for tree in &trees {
@@ -90,6 +177,12 @@ mod values {
             "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
         );
         assert!(count > 0, "the probe draws the nodes it was handed");
+        let (track, fill, ink) = DrawnValues::DEFAULT.levels();
+        for (property, role) in [("levelTrack", track), ("levelFill", fill), ("levelInk", ink)] {
+            let actual = open.text("provider-values", property);
+            assert!(!actual.is_empty(), "{property}");
+            assert_eq!(actual, open.text("provider-values", &format!("color{role:?}")), "{property}");
+        }
         support::wait_for("every probe dialog sampled while open", || {
             (0..count)
                 .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")
@@ -113,7 +206,7 @@ mod values {
                 }
             })
             .collect();
-        assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+        assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|_| false);
         }
 
     /// Every cycle row draws its picture in the box the core declares and shows no number.
@@ -182,28 +275,91 @@ mod values {
         });
     }
 
+    fn a_visible_notice_repaints_without_a_layout_change() {
+        use tessera_ui::hud::{Hud, HudNotice};
+        use tessera_ui::plugin::notify_accent;
+        let mut hud = LiveHud::new();
+        let en = Localizer::with_locale("en");
+        notify_accent(Some([53, 132, 228]));
+        hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
+        // The mark of Tessera stands on the corner of the picture and is named after it too.
+        let painted = |color: tessera_ui::preview::PreviewColor| {
+            LiveHud::window()
+                .items_painting("thumbnail", [color.0, color.1, color.2])
+                .is_some_and(|pictures| pictures > 0)
+        };
+        let gallery = || DrawnValues::DEFAULT.with_accent_in_force().dark.preview.accent.fill;
+        let before = gallery();
+        assert!(support::until(|| painted(before)));
+        notify_accent(Some([255, 128, 0]));
+        let after = gallery();
+        assert_ne!(before, after);
+        assert!(support::until(|| painted(after) && !painted(before)));
+        notify_accent(None);
+    }
+
     /// The live HUD draws and speaks the core's card, with the window count only when the model
     /// holds it.
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-        hud.hud.destroy();
+        let card = DrawnValues::DEFAULT.hud;
+        for card in [card, card.with_more_contrast()] {
+            tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(
+                card,
+                |spec| tessera_ui_qt::palette::resolve(spec, true),
+            );
+        }
+        tessera_ui_test_support::conformance::assert_notice_press_with_title(
+            &hud.hud,
+            support::settle,
+            |label, button| {
+                let window = LiveHud::window();
+                for (property, expected) in [("pointerMode", "button"), ("rejectsKeyboard", "true")] {
+                    assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
+                }
+                assert_eq!(window.accepts_pointer(), Some(true));
+                use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+                if !button {
+                    assert_eq!(window.text_of("message", "text").as_deref(), Some(label));
+                    assert!(window.click_item("message"));
+                    return;
+                }
+                let name = ["hudButton0", "hudButton1"].into_iter()
+                    .find(|name| window.text_of(name, "text").as_deref() == Some(label))
+                    .expect("named button");
+                let [left, top, width, height] = window.item_rect("card").expect("card");
+                let [x, y, w, h] = window.item_rect(name).expect("button");
+                let least = f64::from(tessera_ui_tables::qt::QtTable::REFERENCE.metric(Measure::MinTarget));
+                assert!(w >= least && h >= least, "{label}: {w} x {h}");
+                assert!(x >= left && y >= top && x + w <= left + width && y + h <= top + height,
+                    "{label}: {:?} in {:?}", window.item_rect(name), window.item_rect("card"));
+                assert!(window.invoke_text("clickButton", label, 0));
+            },
+            || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
+        );
+        let mut progress = tessera_ui::working_set::Card {
+            title: "Work".into(), placed: 0, total: 2, lines: vec![],
+            action: Some("Cancel".into()), close: None, speak: true,
+        };
+        hud.show(&progress.tree());
+        let window = LiveHud::window();
+        assert!(window.set_text("hudButton0", "objectName", "sameButton"));
+        progress.placed = 1;
+        progress.title = "One of two".into();
+        progress.action = Some("Stop".into());
+        hud.show(&progress.tree());
+        assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
     }
 
     /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
     fn the_hud_window_plays_the_core_timeline() {
-        // The card holds as long as the core's timeline does.
-        let hud = QtHud::detached(
-            HUD_TIMEOUT,
-            std::sync::Arc::new(Localizer::with_locale("en")),
-            DrawnValues::DEFAULT,
-        );
-        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-        // The layer shows a card an announcement filled: announce one first.
-        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
-        support::settle();
-        assert_hud_plays_timeline(hud.driver(), HUD_CARD, HUD_TIMEOUT, QtHudLayer::shown_opacity);
-        hud.destroy();
+        plays_the_timeline_of(DrawnValues::DEFAULT);
+    }
+
+    /// The fade is the one the core declares: another time, size and curve play as well.
+    fn the_hud_window_plays_the_timeline_of_other_drawn_values() {
+        plays_the_timeline_of(tessera_ui_test_support::test_support::DRAWN_PROBE);
     }
 
     /// KDE's recorder of a shortcut row means by a native key press what the core's chord
@@ -260,12 +416,131 @@ mod values {
         assert!(index > 1, "the drag modifier has more than one key");
     }
 
+    /// A control that is off says why, in the line of its row and to a screen reader, and both
+    /// go away when it is on again in the same window.
+    fn a_control_that_is_off_says_why() {
+        // The page opens with equal screen edges: one that opens with different edges shows the
+        // four distances in place of the one.
+        let open = OpenWindow::builder().locale("en").open();
+        assert_disabled_reason_conforms::<QtProfile>(tessera_ui::Platform::Linux, |step| {
+            open.show(step.section);
+            *open.held.borrow_mut() = step.model.clone();
+            bridge::announce(bridge::Announcement::Refresh);
+            support::settle();
+            step.rows
+                .iter()
+                .map(|row| {
+                    let (line, control) = reason_names(step, row);
+                    let shown = open.root.text_of(&line, "visible").as_deref() == Some("true");
+                    ShownReason {
+                        line: shown.then(|| open.text(&line, "text")),
+                        description: open
+                            .root
+                            .accessible_description(&control)
+                            .unwrap_or_else(|| panic!("{control} has an accessible interface")),
+                    }
+                })
+                .collect()
+        });
+        let shortcuts = &open;
+        shortcuts.show(tessera_ui::SectionId::Shortcuts);
+        support::settle();
+        let mut first = true;
+        tessera_ui_test_support::conformance::assert_shortcut_states::<QtProfile>(
+            tessera_ui::Platform::Linux, |tree| {
+                if !first {
+                    shortcuts.click("shortcuts-bases", "toggle base combinations");
+                }
+                first = false;
+                tree.realized_nodes(false).filter_map(|node| {
+                    use tessera_ui::toolkit::component::NodeKind;
+                    let on = match node.kind {
+                        NodeKind::Fold => shortcuts.root.accessible_expanded("shortcuts-bases")?,
+                        NodeKind::Chip => shortcuts.root.accessible_selected(
+                            &format!("shortcuts-group-{}", node.id.key("chip")?)
+                        )?,
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                }).collect()
+            },
+        );
+    }
+
     /// Native keys reach the production Preferences window through Qt's own event path, and
     /// what it does with them is read back from the live items and their accessible interfaces.
     fn the_window_answers_the_keyboard_as_the_core_says() {
         let mut window = LiveKeyboard::new();
         assert_keyboard_conforms::<QtProfile, _>(&mut window, &Localizer::with_locale("en"));
     }
+    }
+
+    /// The object names of the line and of the control of `row`.
+    fn reason_names(step: &ReasonStep, row: &ReasonRow) -> (String, String) {
+        match step.section {
+            SectionId::Spacing => {
+                let id = row.control.to_string();
+                let key = id
+                    .rsplit("/row:")
+                    .next()
+                    .and_then(|row| row.strip_suffix("/control"))
+                    .expect("the control of a row");
+                let name = format!("settings-row-{key}");
+                (format!("{name}-description"), name)
+            }
+            SectionId::Rules if row.control.name() == Some("move-later") => {
+                let id = row.control.to_string();
+                let list = id
+                    .split_once("/list/")
+                    .and_then(|(list, _)| list.rsplit('/').next())
+                    .expect("a rule is in a list");
+                let at = step
+                    .tree
+                    .nodes()
+                    .filter(|node| node.id.name() == Some("move-later"))
+                    .position(|node| node.id == row.control)
+                    .expect("the rule stays");
+                (
+                    format!("rules-{list}-last-{at}"),
+                    format!("rules-{list}-move-later-{at}"),
+                )
+            }
+            SectionId::Rules => (
+                "rules-small-windows-reason".to_owned(),
+                "rules-small-windows-threshold".to_owned(),
+            ),
+            _ => {
+                let name = "layout-knob-session.main-pane-count";
+                (format!("{name}-limit"), name.to_owned())
+            }
+        }
+    }
+
+    /// The live card of `drawn` starts at the size the core gives its first frame, then plays the
+    /// timeline of the core.
+    fn plays_the_timeline_of(drawn: DrawnValues) {
+        // The card holds as long as the core's timeline does.
+        let hud = QtHud::detached(
+            HUD_TIMEOUT,
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            drawn,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        // The layer shows a card an announcement filled: announce one first.
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
+        let window = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        assert_eq!(
+            window.number("card", "scale"),
+            f64::from(drawn.hud.fade_in_scale_percent) / 100.0
+        );
+        support::settle();
+        assert_hud_plays_timeline(
+            hud.driver(),
+            drawn.hud,
+            HUD_TIMEOUT,
+            QtHudLayer::shown_opacity,
+        );
+        hud.destroy();
     }
 
     /// The production runtime, its Preferences window opened as the tray opens it.
@@ -474,7 +749,9 @@ mod values {
                 support::settle();
                 return RecorderOutcome::StillRecording;
             }
-            if open.text(&recorder, "activeFocus") == "true" {
+            // Escape and Tab both end on Change: the recorder keeps its place in the row only
+            // when the focus did not move on.
+            if open.text(&recorder, "focus") == "true" {
                 RecorderOutcome::Cancelled
             } else {
                 assert!(open.root.emit(&recorder, "forceActiveFocus"));
@@ -486,6 +763,7 @@ mod values {
     /// The production HUD surface; its card is read back from the live HUD window.
     struct LiveHud {
         hud: QtHud,
+        tracked: bool,
     }
 
     impl LiveHud {
@@ -496,17 +774,29 @@ mod values {
                 DrawnValues::DEFAULT,
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-            Self { hud }
+            Self {
+                hud,
+                tracked: false,
+            }
         }
 
         fn window() -> shim::Root {
             shim::top_window("hud").expect("the HUD window is loaded")
         }
     }
+    impl Drop for LiveHud {
+        fn drop(&mut self) {
+            self.hud.destroy();
+        }
+    }
 
     impl RealizedHud for LiveHud {
         fn show(&mut self, tree: &Tree) {
             self.hud.show(tree);
+            if !self.tracked {
+                support::track(Some(Self::window()));
+                self.tracked = true;
+            }
             support::settle();
         }
         fn drawn_texts(&self) -> Vec<String> {
@@ -522,6 +812,31 @@ mod values {
             Self::window()
                 .accessible_name("message")
                 .unwrap_or_default()
+        }
+        fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+            let window = Self::window();
+            let shown = |name: &str| window.text_of(name, "visible").as_deref() == Some("true");
+            // An icon that did not load has no size of its own.
+            let marks = ["mark", "thumbnailMark"]
+                .into_iter()
+                .filter(|name| shown(name))
+                .map(|name| {
+                    (
+                        Symbol::BrandMark,
+                        window.number(name, "implicitWidth") as u32,
+                    )
+                });
+            // Of the two signs only the triangle of a warning is a polygon.
+            let sign = shown("sign").then(|| {
+                let ops = window.text_of("sign", "ops").unwrap_or_default();
+                let level = if ops.contains("poly") {
+                    Level::Warning
+                } else {
+                    Level::Failure
+                };
+                (Symbol::Level(level), window.number("sign", "width") as u32)
+            });
+            marks.chain(sign).collect()
         }
     }
 

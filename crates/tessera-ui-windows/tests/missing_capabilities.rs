@@ -112,7 +112,9 @@ fn windows_lists_no_window_sessions_page() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let slugs: Vec<_> = navigation_entries(&localizer, &model)
         .into_iter()
         .map(|entry| entry.slug)

@@ -32,6 +32,10 @@ impl SessionDriver for Driver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn pointer_position(&self) -> Option<&dyn PointerPosition> {
         self.pointer.then_some(self as &dyn PointerPosition)
     }
@@ -57,6 +61,10 @@ impl SessionDriver for DefaultDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
@@ -146,9 +154,8 @@ fn a_backend_with_the_facet_answers_the_pointer_position() {
 }
 
 #[test]
-fn the_pointer_read_is_optional_and_changes_nothing() {
+fn the_pointer_read_is_optional() {
     assert_eq!(BackendOperation::PointerRead.as_str(), "pointer_read");
-    assert!(!BackendOperation::PointerRead.is_required_for_tiling());
-    assert!(!BackendOperation::PointerRead.is_mutation());
+    assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::PointerRead));
     assert!(OperationSet::all().contains(BackendOperation::PointerRead));
 }

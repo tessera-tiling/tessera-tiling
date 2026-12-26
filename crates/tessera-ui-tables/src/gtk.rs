@@ -10,6 +10,7 @@
 //! [`DrawnValues`]; this table only turns it into CSS.
 
 use tessera_ui::toolkit::component::Look;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, ControlSize, Measure, Spacing, Text};
@@ -26,6 +27,9 @@ pub const PREVIEW_ACCENT_CLASS: &str = "tessera-preview-accent";
 pub const TOAST_CLASS: &str = "tessera-drawn-toast";
 /// The class of a line of secondary text.
 pub const SECONDARY_CLASS: &str = "tessera-secondary";
+/// The class of the title of a detail card (`.detail h3`): it reads at 1.15 em of the body
+/// text, not at the body size of every other heading.
+pub const CARD_TITLE_CLASS: &str = "tessera-card-title";
 /// The GTK value that clears a default window size, so the window takes its natural one.
 pub const UNSET_SIZE: i32 = -1;
 /// The height of a viewport that only its width matters for.
@@ -40,8 +44,22 @@ pub const DARK_CLASS: &str = "tessera-dark";
 /// How much of the text colour a secondary text keeps (`.dim-label` of the Adwaita theme).
 const SECONDARY_OPACITY: &str = "0.66";
 
+/// The same share while the system asks for more contrast (`--dim-opacity` of libadwaita).
+const SECONDARY_OPACITY_HIGH: &str = "0.9";
+
+/// The ink of a small muted text of the light scheme: a tag and the key cap of the Xfce search
+/// (`--muted`). At [`SECONDARY_OPACITY`] a text this small reads too faint on a light card.
+pub const SMALL_MUTED_LIGHT: &str = "@tessera_small_muted";
+
+/// How much of the text colour a small muted text of the light scheme keeps.
+const SMALL_MUTED_OPACITY: &str = "0.8";
+
 /// How much of the text colour a divider keeps.
 const SEPARATOR_OPACITY: &str = "0.15";
+
+/// How much of the text colour a line keeps while the system asks for more contrast
+/// (`--border-opacity` of libadwaita).
+const LINE_OPACITY_HIGH: &str = "0.5";
 
 /// The GNOME HIG translation of the semantic names.
 #[derive(Clone, Copy, Debug, Default)]
@@ -50,169 +68,47 @@ pub struct GnomeHig;
 impl TranslationTable for GnomeHig {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
-            Spacing::Page => 28,
-            Spacing::Section => 24,
-            Spacing::Related => 12,
-            Spacing::Tight => 6,
-            // The head of a page and the groups of a page stand apart like sections.
-            Spacing::Head | Spacing::Group => 24,
-            // What follows a banner (`.banner { margin-bottom: 16px }`).
+            Spacing::Section | Spacing::Head | Spacing::Group => 24,
             Spacing::Banner => 16,
-            // A heading, a row and the side padding of a row read as one group.
-            Spacing::Heading | Spacing::Row | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
-            // The padding above and below a row's parts (`padding: 10px 12px`), which the core
-            // adds to every list row.
-            Spacing::RowPadV => 10,
-            // The help line under a title, the inset of a heading and the second line of a row
-            // in the compact form take the tightest space.
-            Spacing::Help | Spacing::HeadingIndent | Spacing::CompactIndent => 6,
-            Spacing::ControlPadV => 10,
-            Spacing::ControlPadH => 12,
-            Spacing::Symbol => 6,
-            Spacing::PanelInset => 10,
-            Spacing::TextInset => 9,
-            Spacing::Float => 14,
-            Spacing::BelowPagePicture => 14,
-            Spacing::NavBand => 4,
-            // The gap between the rows of a boxed list: the same as the `List` node's own gap
-            // rule (`layout.rs`, `NodeKind::List` → `Spacing::Tight`), which the table reads
-            // here (`GnomeHig.spacing`, `peer_factory.rs` `rows_list`).
+            Spacing::Heading => 12,
+            Spacing::RowPadV => DesignValues::LIST_ROW_PAD_BLOCK,
             Spacing::ListRowGap => 6,
-            Spacing::Stacked => 12,
-            Spacing::InlineOption => 18,
-            Spacing::InlineOptionLine => 6,
-            // The filter line of Atalhos over the list: `.sc-filter { margin-bottom: 14px }`.
-            Spacing::FilterRow => 14,
-            // A caption follows its label flush and the options of a column stand 8 px apart
-            // (`.check small`, `.radios { gap: 8px }`), on every design.
-            Spacing::Caption => 0,
-            Spacing::OptionColumn => 8,
-            Spacing::RowDescription => 2,
-            // The keys of a combination stand the drawn key cap gap apart (`.keys`).
-            Spacing::Keycap => tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.keycap.gap,
-            // A sheet is padded and heads its body as a dialog does until this library measures it.
-            Spacing::Sheet | Spacing::SheetHead => 12,
+            _ => DesignValues::spacing(name),
         }
     }
 
     fn control_size(&self, name: ControlSize) -> u32 {
         match name {
             ControlSize::Regular => 34,
-            ControlSize::Compact => 24,
+            _ => DesignValues::control_size(name),
         }
     }
 
     fn text(&self, name: Text) -> u32 {
         match name {
-            Text::Title | Text::Brand => 28,
-            Text::Heading => 20,
-            Text::CardTitle => 23,
-            Text::SheetTitle => 24,
-            Text::Body | Text::Mono => 20,
-            // The new roles of the scale sit with the caption they replaced.
-            Text::Caption | Text::Hint | Text::Note | Text::Status | Text::Subhead => 16,
+            Text::Heading | Text::Body | Text::Mono => 20,
+            _ => DesignValues::text(name),
         }
     }
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
             Measure::HeaderGap => 0,
-            Measure::MinRowHeight => 50,
-            Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
-            // A rule row is as tall as a row.
-            Measure::RuleRowMinHeight => 50,
-            // The text of a row keeps the width of a column of values.
-            Measure::MinTextWidth => 180,
-            // How hard a label resists being squeezed: the room it keeps.
-            Measure::RowTextCompressionResistance => 180,
-            Measure::ButtonCompressionResistance => 180,
-            Measure::SidebarWidth => Measure::SIDEBAR_WIDTH,
-            Measure::FooterHeight => 36,
-            Measure::ValueWidth => 180,
-            Measure::SwatchWidth => 50,
-            // The least a GtkSpinButton draws: its text and its two buttons. The title keeps its line.
+            Measure::MinRowHeight | Measure::DescribedRowHeight | Measure::RuleRowMinHeight => 50,
+            Measure::FooterHeight | Measure::NavRowHeight => 36,
             Measure::NumberBoxWidth => 112,
             Measure::EntryMinWidth => 160,
-            Measure::FilterFieldMinWidth => 180,
-            // The core owns this width; this library does not pick another.
-            Measure::SelectorWidth => 158,
-            Measure::AgentCommandMinWidth => 160,
-            Measure::IntroChars => 62,
-            Measure::SliderWidth => 200,
-            // The slider already has this width, so its look does not change.
-            Measure::SliderPreferredWidth => 200,
-            // The slider of a narrow column.
+            Measure::SliderWidth | Measure::SliderPreferredWidth => 200,
             Measure::SliderNarrowWidth => 96,
-            Measure::PopupMaxWidth => 400,
             Measure::CompactInset => 12,
-            Measure::CardRadius => 12,
-            Measure::CardBorder => 1,
-            // The `.heading` GtkLabel over the framed list of a group plus the box spacing
-            // between them, measured at the default text scale (27 px).
             Measure::GroupTitleBand => 27,
-            // A card is as wide as a column of values.
-            Measure::CardMinWidth => 180,
-            Measure::GalleryCardMinWidth => 130,
-            // A card of the areas board and the monitor name before a cell of the layouts table.
-            Measure::AreaCardMinWidth => 170,
-            // The rows of `.navigation-sidebar`, the search entry of the header, the header bar.
-            Measure::NavRowHeight => 36,
             Measure::NavIconSize => 16,
-            Measure::SearchHeight => 34,
-            Measure::SearchPopupExtra => 140,
+            Measure::SearchHeight | Measure::RowHeight => 34,
             Measure::TitlebarHeight => 47,
-            // The search list shows eight rows; the wrap caps are counts of characters, as GTK
-            // measures a label; the page fade is the stack's crossfade.
             Measure::SearchResultRows => 8,
-            Measure::NavLabelChars => 30,
-            Measure::SearchLabelChars => 22,
-            Measure::SearchPlaceChars => 16,
-            Measure::DescriptionChars => 72,
-            Measure::RowDescriptionChars => 72,
-            Measure::StateTextChars => 24,
-            // The form dialog and the wide one, as the core's dialog nodes declare them.
-            Measure::FormDialogWidth => 520,
-            Measure::FormDialogMinHeight => 648,
-            Measure::WideDialogWidth => 640,
-            // The square mark of the application in the identity card.
-            Measure::BrandMarkSize => 56,
-            Measure::IdentityCardMinHeight => 130,
-            Measure::LicenseSummaryMinHeight => 113,
-            Measure::PageFadeMillis => 160,
-            Measure::HudFadeStepMillis => 16,
-            // The row of a control: the height of the Adwaita control.
-            Measure::RowHeight => 34,
-            // An average character of the body font: 3/5 of its 11 pt em, rounded down.
-            Measure::CharPx => 8,
-            Measure::MonitorNameMinWidth => 64,
-            // The GNOME HIG gives no pointer target size, so the floor is WCAG 2.2 SC 2.5.8 Target
-            // Size (Minimum), 24 x 24 px: https://www.w3.org/TR/WCAG22/#target-size-minimum
-            Measure::MinTarget => 24,
             Measure::PageColumnMaxWidth => 980,
-            Measure::Hairline => 1,
-            // No cap: a paragraph of a card wraps at the width of its card; the GNOME HIG gives
-            // no figure for it.
-            Measure::ParagraphMaxWidth => u32::MAX,
-            // Fixed pixels; the tab title holds 60 characters.
-            Measure::BannerBar => 4,
-            Measure::DropLine => 2,
-            Measure::IconSide => 16,
-            // The side of the tray icon: the smallest StatusNotifierItem pixmap
-            // (`tessera_ui::tray::ICON_SIZES`, published by `tessera-ui-platform-freedesktop`), what a
-            // panel draws at its standard icon size.
-            Measure::StatusItemSide => 16,
-            Measure::ToastMaxWidth => 560,
             Measure::ControlHeight => 30,
-            Measure::SidebarMaxPercent => 140,
-            Measure::FormLabelPercent => 40,
-            Measure::HeadingTitleMaxPercent => 50,
-            Measure::MarkRadiusPercent => 25,
-            Measure::RadioTitleInset => 20,
-            Measure::SidebarRowInset => 16,
-            Measure::SidebarInset => 12,
-            Measure::SidebarIconGap => 10,
-            Measure::SearchEntryChars => 12,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 
@@ -283,43 +179,37 @@ impl TranslationTable for XfceGreybird {
     fn control_size(&self, name: ControlSize) -> u32 {
         match name {
             ControlSize::Regular => 24,
-            ControlSize::Compact => 24,
+            _ => DesignValues::control_size(name),
         }
     }
 
     fn text(&self, name: Text) -> u32 {
         match name {
             Text::Body | Text::Mono => 13,
-            Text::Title | Text::Brand => 28,
             Text::Heading => 19,
-            _ => GnomeHig.text(name),
+            _ => DesignValues::text(name),
         }
     }
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
-            Measure::SidebarWidth => 200,
             Measure::SidebarMaxPercent => 100,
-            // The sidebar pads only its foot; its rows and search keep their own margins.
             Measure::SidebarInset => 0,
-            Measure::NavRowHeight => 36,
-            Measure::MinRowHeight => 55,
-            // A row is `min-height: 50px`; only a row with a description reaches 55.
-            Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
-            Measure::RuleRowMinHeight => 58,
+            Measure::HeaderGap
+            | Measure::SliderNarrowWidth
+            | Measure::NavRowHeight
+            | Measure::NavIconSize
+            | Measure::SearchHeight
+            | Measure::TitlebarHeight
+            | Measure::SearchResultRows => GnomeHig.metric(name),
+            Measure::MinRowHeight | Measure::DescribedRowHeight => 55,
             Measure::RowHeight => 24,
             Measure::ControlHeight => 28,
             Measure::GroupTitleBand => 19,
-            Measure::SliderWidth | Measure::SliderPreferredWidth => 150,
             Measure::EntryMinWidth => 96,
-            Measure::FilterFieldMinWidth => 180,
             Measure::CardRadius => 3,
-            // The page (760 px) less its 28 px side padding on each side.
-            Measure::PageColumnMaxWidth => 704,
-            // The narrow page pads 14 px at the sides (GNOME: 12).
-            Measure::CompactInset => 14,
-            _ => GnomeHig.metric(name),
+            Measure::RadioTitleInset => 27,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 
@@ -351,24 +241,14 @@ impl TranslationTable for XfceGreybird {
 }
 
 impl GnomeHig {
-    /// The width in pixels of the accent bar a banner or strip carries at its start.
-    pub fn accent_bar_px() -> f64 {
-        chrome::ACCENT_BAR
-            .trim_end_matches("px")
-            .parse()
-            .expect("the accent bar is a pixel length")
-    }
-
     /// The CSS value of a colour role: a named colour of the theme.
     pub fn color(self, name: Color) -> String {
         match name {
             Color::WindowBackground => "@window_bg_color".to_owned(),
             Color::Text => "@window_fg_color".to_owned(),
-            Color::SecondaryText => format!("alpha(@window_fg_color, {SECONDARY_OPACITY})"),
+            Color::SecondaryText => "@tessera_secondary_text".to_owned(),
             Color::Outline => "@unfocused_borders".to_owned(),
-            Color::Separator => {
-                format!("alpha(@window_fg_color, {SEPARATOR_OPACITY})")
-            }
+            Color::Separator => "@tessera_separator".to_owned(),
             Color::Accent => "@accent_bg_color".to_owned(),
             Color::Danger => "@error_color".to_owned(),
             Color::OnAccent => "@accent_fg_color".to_owned(),
@@ -485,11 +365,10 @@ impl GnomeHig {
     pub fn stylesheet(self, drawn: &DrawnValues) -> String {
         let border = self.color(Color::Separator);
         let card_fill = self.color(Color::Field);
-        let banner_fill = self.color(Color::WindowBackground);
-        let mut css = framed(CARD_CLASS, &drawn.card, &card_fill, &border);
+        let banner_fill = self.color(Color::Card);
+        let mut css = emphasis_colors();
+        css += &framed(CARD_CLASS, &drawn.card, &card_fill, &border);
         css += &framed(FAILURE_CLASS, &drawn.banner, &banner_fill, &border);
-        css += &failure_colours("", drawn);
-        css += &failure_colours(&format!(".{DARK_CLASS} "), drawn);
         css += &chip(&drawn.chip, &border);
         css += &toast(drawn);
         css += &format!(
@@ -509,6 +388,7 @@ impl GnomeHig {
     pub fn chrome_stylesheet(self) -> String {
         [
             overlay_colors(),
+            emphasis_colors(),
             layout_card(),
             shortcut_controls(),
             about_mark(),
@@ -572,6 +452,54 @@ mod tests {
             GnomeHig::spec_css(ColorSpec::role(Color::WindowBackground), true),
         );
     }
+    #[test]
+    fn failure_frame_has_only_the_neutral_separator() {
+        let css = GnomeHig.stylesheet(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT);
+        let rules: Vec<_> = css
+            .lines()
+            .filter(|line| line.contains(super::FAILURE_CLASS))
+            .collect();
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].contains(&format!("solid {}", GnomeHig.color(Color::Separator))));
+        assert!(!rules[0].contains("@error_color"));
+    }
+
+    /// The shares of libadwaita: secondary text goes from its share to 90%, a line to 50%. The
+    /// request names every colour the normal state names, so none stays weak.
+    #[test]
+    fn more_contrast_strengthens_each_emphasis_colour() {
+        let shares = |css: &str| -> Vec<(String, String)> {
+            css.lines()
+                .filter_map(|line| line.strip_prefix("@define-color ")?.split_once(' '))
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        };
+        let share = |name: &str, opacity: &str| {
+            (
+                name.to_owned(),
+                format!("alpha(@window_fg_color, {opacity});"),
+            )
+        };
+        assert_eq!(
+            shares(&emphasis_colors()),
+            [
+                share("tessera_secondary_text", "0.66"),
+                share("tessera_small_muted", "0.8"),
+                share("tessera_separator", "0.15"),
+                share("tessera_outline", "0.12"),
+            ]
+        );
+        assert_eq!(
+            shares(&high_contrast_rules()),
+            [
+                share("tessera_secondary_text", "0.9"),
+                share("tessera_small_muted", "0.9"),
+                share("tessera_separator", "0.5"),
+                share("tessera_outline", "0.5"),
+            ]
+        );
+    }
+
     /// A failure note reads in the error ink, never the dim secondary one.
     #[test]
     fn failure_notes_take_the_error_ink() {
@@ -584,8 +512,9 @@ mod tests {
 }
 
 mod css;
+pub use css::{emphasis_colors, high_contrast_rules};
 pub mod xfce;
 use css::{
-    about_mark, chip, failure_colours, framed, layout_card, overlay_colors, reach_box,
-    shortcut_controls, status_strip, toast,
+    about_mark, chip, framed, layout_card, overlay_colors, reach_box, shortcut_controls,
+    status_strip, toast,
 };

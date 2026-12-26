@@ -69,10 +69,14 @@ mod native {
             sizes.contains(&f64::from(DRAWN.hud.detail_font_size)),
             "{sizes:?}"
         );
-        let thumbnail = visible::<NSImageView>(&card);
-        assert_eq!(thumbnail.len(), 1, "the layout thumbnail shows");
+        let pictures = visible::<NSImageView>(&card);
         assert_eq!(
-            thumbnail[0].frame().size.width,
+            pictures.len(),
+            2,
+            "the layout thumbnail and the mark of Tessera"
+        );
+        assert_eq!(
+            pictures[0].frame().size.width,
             f64::from(DRAWN.hud.thumbnail_width)
         );
 
@@ -99,7 +103,11 @@ mod native {
             &HudNotice::new(HudMessage::PermissionGranted, &en),
         );
         assert_eq!(visible::<NSTextField>(&card).len(), 1, "only the title");
-        assert!(visible::<NSImageView>(&card).is_empty(), "no thumbnail");
+        assert_eq!(
+            visible::<NSImageView>(&card).len(),
+            1,
+            "the mark of Tessera and no thumbnail"
+        );
         hud.destroy();
     }
 
@@ -165,6 +173,46 @@ mod native {
             hud.destroy();
         }
         app.setAppearance(None);
+    }
+
+    /// The stronger card covers the material and draws the outline of the core. The setting is the
+    /// person's, so the values are handed over as the card takes them with it on.
+    fn the_stronger_card_is_solid_with_an_outline(app: &NSApplication) {
+        let en = Localizer::with_locale("en");
+        let notice = HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en);
+        let mut drawn = DRAWN;
+        drawn.hud = drawn.hud.with_more_contrast();
+        let look = |drawn: DrawnValues| {
+            let hud = AppKitHudSurface::new(
+                HUD_TIMEOUT,
+                std::sync::Arc::new(Localizer::with_locale("en")),
+                drawn,
+            );
+            let (_, card) = shown(app, &hud, &notice);
+            let background = card
+                .subviews()
+                .iter()
+                .nth(1)
+                .expect("the card's background")
+                .downcast::<NSBox>()
+                .expect("the background is a box");
+            let seen = (
+                background.fillColor().alphaComponent(),
+                background.borderWidth(),
+                background.borderColor().alphaComponent(),
+                card.frame().size.width,
+            );
+            hud.destroy();
+            seen
+        };
+        let strong = look(drawn);
+        assert_eq!((strong.0, strong.1, strong.2), (1.0, 1.0, 1.0));
+        if !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast() {
+            let normal = look(DRAWN);
+            assert!(normal.0 < 1.0 && normal.2 < 1.0, "{normal:?}");
+            assert_eq!(normal.1, 0.5, "the hairline of the design");
+            assert_eq!(normal.3, strong.3, "the size does not change");
+        }
     }
 
     fn the_next_notice_updates_the_card_it_has(app: &NSApplication) {
@@ -245,11 +293,17 @@ mod native {
         for notice in [
             HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en),
             HudNotice::new(HudMessage::PermissionGranted, &en),
+            HudNotice::new(HudMessage::IgnoredSettings(2), &en),
+            HudNotice::new(HudMessage::SizesUnsaved, &en),
             HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en),
         ] {
             let tree = Hud::tree(&notice);
             let parts = HudParts::of(&tree).expect("the notice builds a HUD tree");
             let (panel, card) = shown(app, &hud, &notice);
+            assert!(
+                panel.ignoresMouseEvents(),
+                "a card without an action takes the pointer"
+            );
             let panels = app
                 .windows()
                 .into_iter()
@@ -285,8 +339,8 @@ mod native {
             assert_eq!(shown_lines, model_lines, "the lines are the model's");
             assert_eq!(
                 visible::<NSImageView>(&card).len(),
-                usize::from(parts.thumbnail.is_some()),
-                "the thumbnail is the model's"
+                1 + usize::from(parts.thumbnail.is_some()) + usize::from(parts.sign().is_some()),
+                "the mark of Tessera, and the thumbnail and the sign the model has"
             );
             hud.destroy();
         }
@@ -407,7 +461,10 @@ mod native {
         let en = Localizer::with_locale("en");
         let long = "wide ".repeat(600);
         for (notice, thumbnail) in [
-            (HudNotice::from(long.clone()), false),
+            (
+                HudNotice::told(tessera_ui::toolkit::component::Level::Info, long.clone()),
+                false,
+            ),
             (
                 HudNotice::layout_card(LayoutId::Tall, Some(&long), Some(6), &en),
                 true,
@@ -561,6 +618,8 @@ mod native {
         println!("test the_card_is_a_hud_card ... ok");
         the_card_is_dark_in_both_schemes(&app);
         println!("test the_card_is_dark_in_both_schemes ... ok");
+        the_stronger_card_is_solid_with_an_outline(&app);
+        println!("test the_stronger_card_is_solid_with_an_outline ... ok");
         the_next_notice_updates_the_card_it_has(&app);
         println!("test the_next_notice_updates_the_card_it_has ... ok");
         the_card_appears_without_animation_under_reduce_motion(&app);

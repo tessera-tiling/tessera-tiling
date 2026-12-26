@@ -1,7 +1,7 @@
 # crates/tessera-config/src/schema/keys
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The key definitions that make up `CONFIG_KEYS`, split by kind.
@@ -21,7 +21,7 @@ The key definitions that make up `CONFIG_KEYS`, split by kind.
 - Default YAML text here and the typed defaults must agree (`tests/schema/key_defaults.rs`).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test schema --test preferences --test bindings`
+`cargo nextest run --locked -p tessera-config --test config_behavior schema:: preferences:: bindings::`
 
 ## Dependencies
 

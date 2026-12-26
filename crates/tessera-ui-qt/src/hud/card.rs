@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The HUD card: the frames, colours, style and motion JSON the QML reads, the card content and the rectangle Qt measures for it.
+//! The HUD card: the frames, colours and style the QML reads, the card content and the rectangle Qt measures for it.
 
 use super::*;
 
@@ -111,12 +111,15 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
         ("thumbnailWidth", f64::from(card.thumbnail_width)),
         ("thumbnailHeight", f64::from(card.thumbnail_height())),
         ("thumbnailRadius", f64::from(card.thumbnail_radius)),
+        ("markSize", f64::from(card.mark)),
+        ("thumbnailMarkSize", f64::from(card.thumbnail_mark)),
+        ("thumbnailMarkOffset", f64::from(card.thumbnail_mark_offset)),
+        ("signSize", f64::from(card.sign)),
+        ("signGap", f64::from(card.sign_gap)),
         ("tileBorderWidth", f64::from(card.tile_border_width)),
         ("tileRadius", f64::from(card.tile_radius)),
         ("tileDash", f64::from(card.floating_tile_dash.0)),
         ("tileDashGap", f64::from(card.floating_tile_dash.1)),
-        ("fadeInMs", f64::from(card.fade_in_ms)),
-        ("fadeInScale", f64::from(card.fade_in_scale_percent) / 100.0),
     ];
     for style in DrawnText::ALL {
         let [size, weight, _] = text_properties(*style);
@@ -127,6 +130,15 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
     numbers
 }
 
+pub(super) fn tile_colors(card: tessera_ui::hud::HudCard) -> [(&'static str, HudColor); 3] {
+    let resolve = |spec| crate::palette::resolve(spec, true);
+    [
+        ("tileBorder", resolve(card.tile_border)),
+        ("tileFill", resolve(card.tile_fill)),
+        ("mainTile", resolve(card.main_tile)),
+    ]
+}
+
 /// The colours of the card the core declares, by the name of the QML property that holds each:
 /// the card's own, then the colour of each of its text styles.
 pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> {
@@ -134,12 +146,11 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
     let resolve = |spec: ColorSpec| crate::palette::resolve(spec, true);
     let mut colors = vec![
         ("background", resolve(card.background)),
+        ("borderColor", resolve(card.text)),
         ("shadowColor", card.shadow),
         ("thumbnailBackground", resolve(card.thumbnail_background)),
-        ("tileBorder", resolve(card.tile_border)),
-        ("tileFill", resolve(card.tile_fill)),
-        ("mainTile", resolve(card.main_tile)),
     ];
+    colors.extend(tile_colors(card));
     for style in DrawnText::ALL {
         let [_, _, color] = text_properties(*style);
         colors.push((color, resolve(drawn.text(*style).color)));
@@ -153,29 +164,12 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
 pub fn card_style_json(drawn: &DrawnValues) -> String {
     let mut style = serde_json::Map::new();
     for (property, value) in card_numbers(drawn) {
-        // The card of the preview does not fade in.
-        if !WINDOW_PROPERTIES.contains(&property) {
-            style.insert(property.to_owned(), value.into());
-        }
+        style.insert(property.to_owned(), value.into());
     }
     for (property, color) in card_colors(drawn) {
         style.insert(property.to_owned(), qml_color(color).into());
     }
     serde_json::Value::Object(style).to_string()
-}
-
-/// The motion of the card the window holds, as the JSON object `HudWindow.motion` reads.
-pub(super) fn motion_json(drawn: &DrawnValues) -> String {
-    let motion: serde_json::Map<String, serde_json::Value> = card_numbers(drawn)
-        .into_iter()
-        .filter(|(property, _)| WINDOW_PROPERTIES.contains(property))
-        .map(|(property, value)| (property.to_owned(), value.into()))
-        .collect();
-    let mut motion = motion;
-    // The fade-in's easing as the unit fractions of its control points, which `HudWindow.qml`
-    // hands to a Bezier-spline easing.
-    motion.insert("fadeInCurve".to_owned(), drawn.hud.fade_in_points().into());
-    serde_json::Value::Object(motion).to_string()
 }
 
 /// What the card shows for the tree of a notice, as the strings its QML properties hold.
@@ -189,6 +183,11 @@ pub struct CardContent {
     pub summary: String,
     /// The frames the thumbnail draws ([`miniature_frames_json`]); empty draws none.
     pub frames: String,
+    /// Whether the card draws the mark of Tessera: on the corner of its thumbnail, or beside the
+    /// lines when it has none.
+    pub mark: bool,
+    /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
+    pub sign: String,
 }
 
 impl CardContent {
@@ -199,6 +198,8 @@ impl CardContent {
             "detail": self.detail,
             "summary": self.summary,
             "frames": self.frames,
+            "mark": self.mark,
+            "sign": self.sign,
         })
         .to_string()
     }
@@ -218,8 +219,8 @@ pub fn card_content(tree: &Tree, localizer: &Localizer, drawn: &DrawnValues) -> 
 }
 
 /// The content of the card, as the peers the factory made hold it: the text of the three parts
-/// the core names ([`HudParts`]), the root's text (what a screen reader hears) and the frames
-/// of the miniature the core declared.
+/// the core names ([`HudParts`]), the root's text (what a screen reader hears), the frames
+/// of the miniature the core declared, the mark and the sign.
 pub(super) fn card_content_of(
     factory: &QtFactory,
     tree: &Tree,
@@ -242,6 +243,14 @@ pub(super) fn card_content_of(
             .and_then(|peer| peer.miniature)
             .map(|miniature| miniature_frames_json(drawn, &miniature))
             .unwrap_or_default(),
+        mark: parts
+            .mark
+            .or(parts.thumbnail)
+            .is_some_and(|node| node.symbol == Some(Symbol::BrandMark)),
+        sign: parts
+            .sign()
+            .map(|level| sign_json(&drawn.hud, level))
+            .unwrap_or_default(),
     }
 }
 
@@ -258,18 +267,23 @@ pub(super) fn set_fitted(root: Root, fitted: bool) {
 /// The size of the text block the card holds, as the core takes it: the widest line, the
 /// lines stacked. Qt lays the lines out and this only reads what it made.
 pub(super) fn measured_text(root: Root, has_detail: bool) -> (u32, u32) {
-    let read = |object: &str, property: &str| {
-        root.text_of(object, property)
-            .and_then(|text| text.parse::<f64>().ok())
-            .unwrap_or_default()
-    };
-    let mut widest = read("message", "contentWidth");
+    let read = |object: &str, property: &str| read_number(root, object, property);
+    // The content width leaves out the room of the sign before the first line.
+    let mut widest = read("message", "contentWidth").max(read("message", "firstLineEnd"));
     let mut stacked = read("message", "contentHeight");
     if has_detail {
         widest = widest.max(read("detail", "contentWidth"));
         stacked += read("detail", "contentHeight");
     }
+    widest = widest.max(read("actions", "implicitWidth"));
+    stacked += read("actions", "implicitHeight");
     (widest.ceil() as u32, stacked.ceil() as u32)
+}
+
+fn read_number(root: Root, object: &str, property: &str) -> f64 {
+    root.text_of(object, property)
+        .and_then(|text| text.parse().ok())
+        .unwrap_or_default()
 }
 
 /// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
@@ -297,6 +311,10 @@ pub fn show_card(
     );
     root.invoke_text("present", &content.json(), milliseconds);
     let text = measured_text(root, !content.detail.is_empty());
+    let top = drawn.hud.mark_at_top(text.1);
+    root.set_text(CARD_OBJECT_NAME, "markAtTop", &top.to_string());
+    let line = read_number(root, "message", "firstLineHeight");
+    set_card_number(root, "signTop", drawn.hud.sign_top(line));
     // A card the work area cannot hold stays at the size of its wrapped text.
     let Some(card) = fit_card(&drawn.hud, work, thumbnail, Some(text)).card else {
         set_fitted(root, false);

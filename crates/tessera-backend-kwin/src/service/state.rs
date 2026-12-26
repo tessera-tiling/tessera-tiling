@@ -90,6 +90,7 @@ pub(crate) struct State {
     /// Monotonic counter; bumped by every accepted `Hello`.
     pub(crate) epoch: u64,
     pub(crate) session: Option<Arc<Session>>,
+    pub(crate) reports_mouse_resize: bool,
     /// What the script announced in its `Hello`, as canonical operations.
     pub(crate) announced: OperationSet,
     /// Classification of the windows of the latest complete snapshot, replaced whole with it.
@@ -103,8 +104,6 @@ pub(crate) struct State {
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     pub(crate) gate: EventGate<KWinEvent>,
-    /// Bounded event queue preserving `Slot::Lost { dropped }` on overflow.
-    pub(crate) events: EventQueue<KWinEvent>,
     /// A command was delivered to the script and its response is still outstanding.
     pub(crate) awaiting: bool,
     pub(crate) last_seen: Option<Instant>,
@@ -115,6 +114,18 @@ pub(crate) struct State {
     /// `(peer, owner, epoch)` the origin last admitted: the owner pid is resolved over the bus
     /// only when this key changes. Refusals are never stored.
     pub(super) admitted: Option<(String, String, u64)>,
+    /// The shortcut that woke the script, while its event can still arrive.
+    pub(crate) woken: crate::client::wake::WokenShortcut,
+    /// The session bus, once the layout is followed.
+    pub(crate) bus: Option<zbus::Connection>,
+    /// What the keys type in the layout in use; `None` until KWin has given its keymap.
+    pub(crate) layout: Option<Arc<[tessera_backend::facets::LayoutKey]>>,
+    /// The layout changed since the app last read the events.
+    pub(crate) layout_changed: bool,
+    /// The daemon quits: no `Hello` opens a session any more.
+    pub(crate) leaving: bool,
+    /// A session call was refused since the daemon began to quit.
+    pub(crate) dismissed: bool,
 }
 
 impl State {
@@ -122,18 +133,25 @@ impl State {
         Self {
             epoch: 0,
             session: None,
+            reports_mouse_resize: false,
             announced: OperationSet::empty(),
             metadata: HashMap::new(),
             pids: HashMap::new(),
             output_geometries: HashMap::new(),
             latest_pages: Vec::new(),
             gate: EventGate::new(),
-            events: EventQueue::new(|_, _| Eviction::First),
+
             awaiting: false,
             last_seen: None,
             watch: None,
             last_refused_hello: None,
             admitted: None,
+            woken: Default::default(),
+            bus: None,
+            layout: None,
+            layout_changed: false,
+            leaving: false,
+            dismissed: false,
         }
     }
 
@@ -309,8 +327,7 @@ impl Shared {
     pub(crate) fn accept_event(&self, state: &mut State, event: KWinEvent) {
         self.wake();
         match state.gate.ingest(event.clone()) {
-            Ok(_) => {
-                state.gate.clear_backlog();
+            Ok(intake) => {
                 if state
                     .watch
                     .as_mut()
@@ -318,11 +335,7 @@ impl Shared {
                 {
                     self.heard.notify_all();
                 }
-                if matches!(event, KWinEvent::OperationObserved { .. }) {
-                    return;
-                }
-                if state.events.push(event) {
-                    state.gate.require_resnapshot();
+                if intake == tessera_backend::Intake::Overflowed {
                     tessera_backend::trace::log_lost_integration(
                         crate::adapter::KWIN_WAYLAND_SLUG,
                         &format_args!(
@@ -383,10 +396,10 @@ pub(crate) fn close_session(state: &mut State) {
         old.command_tx.close();
         old.response_tx.close();
     }
-    state.gate.clear_backlog();
-    state.events.clear();
+    state.gate.restart(true);
     state.awaiting = false;
     state.watch = None;
+    state.reports_mouse_resize = false;
     state.announced = OperationSet::empty();
     state.metadata.clear();
     state.pids.clear();

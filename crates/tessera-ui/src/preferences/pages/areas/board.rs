@@ -70,13 +70,13 @@ pub fn board_layout_of_scaled(
 }
 
 pub(super) fn board(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &AreasState,
     model: &PreferencesModel,
     cards: &[AreaCard],
     shown: Option<u32>,
-    tab: Option<u32>,
-    tabbed: bool,
+    tabs: &MonitorTabs,
 ) -> TreeNode {
     let board = page.child("board");
     TreeNode::new(board.clone(), NodeKind::AreaBoard)
@@ -92,7 +92,7 @@ pub(super) fn board(
             // The compact window breaks its lines as the wide one: two cards a line at the narrowest width the window holds.
             compact: Compact::Keep,
             // Under the monitor tabs the board sits a related gap away, as one block.
-            lead: Some(if tabbed {
+            lead: Some(if tabs.shown() {
                 Spacing::Related
             } else {
                 Spacing::Section
@@ -102,6 +102,6 @@ pub(super) fn board(
         .with_children(
             cards
                 .iter()
-                .map(|card| area_card(&board, state, model, card, shown, tab)),
+                .map(|card| area_card(bindings, &board, state, model, card, shown, tabs.tab())),
         )
 }

@@ -198,7 +198,7 @@ fn supported_tray(
 }
 
 fn notifier(runtime: &IcedRuntime, localizer: &Localizer) -> Check {
-    let strategy = runtime.create_notifier(DrawnValues::DEFAULT);
+    let strategy = runtime.create_notifier(DrawnValues::DEFAULT, std::sync::Arc::new(|_| {}));
     let notice = HudNotice::new(HudMessage::WindowCount(3), localizer);
     let Some(expected) = session::notifier_expected() else {
         return check(
@@ -264,6 +264,7 @@ fn report(checks: &[Check]) -> i32 {
 fn main() -> ExitCode {
     use std::rc::Rc;
 
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_tray_live");
     let runtime = Rc::new(runtime());
     let held = Rc::clone(&runtime);
     // The status item is AppKit's: it is created and read on the main thread, inside the daemon.

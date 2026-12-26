@@ -3,6 +3,31 @@
 
 use super::*;
 
+pub(super) fn icon_tile(symbol: Option<Symbol>) -> View {
+    let values = DrawnValues::for_design(Design::Windows).icon_tile();
+    let dark = is_dark();
+    let side = f64::from(values.side);
+    let foreground = ink(values.ink, dark);
+    let mut tile = Border::new()
+        .width(side)
+        .height(side)
+        .corner_radius(f64::from(values.radius))
+        .background(fill(values.fill, dark));
+    if crate::platform::theme::contrast().is_some() {
+        tile = tile
+            .border_brush(foreground)
+            .border_thickness(Thickness::uniform(f64::from(values.edge)));
+    }
+    tile.content(
+        FontIcon::new()
+            .glyph(glyph(symbol).unwrap_or_default())
+            .foreground(foreground)
+            .horizontal_alignment(HorizontalAlignment::Center)
+            .vertical_alignment(VerticalAlignment::Center),
+    )
+    .into()
+}
+
 impl Painter<'_, '_> {
     /// The map of monitors: one node per monitor at its drawn size, in centred lines that wrap
     /// at the page column (`.mon-topology`). No tab row.
@@ -41,11 +66,12 @@ impl Painter<'_, '_> {
     /// One monitor node: its name over its connector, the chosen one outlined and tinted in the
     /// brand colour (`.mon-node`, `.is-sel`).
     pub(super) fn monitor_node(&self, selector: &TreeNode, placed: &PlacedMonitor) -> View {
+        use crate::platform::theme;
         use tessera_ui_tables::windows::Win32Translation as Win32;
         let chip = selector.children.iter().find(|child| child.id == placed.id);
         let chosen = chip.is_some_and(|child| matches!(child.state, NodeState::Checked(true)));
         let dark = is_dark();
-        let brand = tessera_ui_platform_windows::system_accent();
+        let brand = accent();
         let (outline, fill) = if chosen {
             (
                 brand_color(brand),
@@ -65,6 +91,7 @@ impl Painter<'_, '_> {
                 )),
             )
         };
+        let fill = theme::contrast().map_or(fill, |contrast| rgb(contrast.window));
         let name = TextBlock::new()
             .text(chip.map(|child| self.text(child)).unwrap_or_default())
             .font_size(14.0 * 0.88)
@@ -81,6 +108,26 @@ impl Painter<'_, '_> {
                     .text_alignment(TextAlignment::Center),
             ));
         }
+        let button = Button::new()
+            .style(ButtonStyle::Subtle)
+            .is_enabled(chip.is_none_or(|child| child.enabled))
+            .on_click(self.unit(&placed.id, Edit::Press))
+            .automation_id(placed.id.to_string())
+            .automation_name(chip.map(|child| self.text(child)).unwrap_or_default())
+            .horizontal_alignment(HorizontalAlignment::Stretch)
+            .vertical_alignment(VerticalAlignment::Stretch)
+            .horizontal_content_alignment(HorizontalAlignment::Center)
+            .vertical_content_alignment(VerticalAlignment::Center)
+            .content(
+                StackPanel::new()
+                    .horizontal_alignment(HorizontalAlignment::Center)
+                    .spacing(2.0)
+                    .keyed_children(lines),
+            );
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == placed.id => button.element_ref(*reference),
+            _ => button,
+        };
         Border::new()
             .width(placed.width)
             .height(placed.height)
@@ -88,24 +135,7 @@ impl Painter<'_, '_> {
             .border_thickness(Thickness::uniform(paint::MONITOR_BORDER_DIP))
             .border_brush(outline)
             .background(fill)
-            .content(
-                Button::new()
-                    .style(ButtonStyle::Subtle)
-                    .is_enabled(chip.is_none_or(|child| child.enabled))
-                    .on_click(self.unit(&placed.id, Edit::Press))
-                    .automation_id(placed.id.to_string())
-                    .automation_name(chip.map(|child| self.text(child)).unwrap_or_default())
-                    .horizontal_alignment(HorizontalAlignment::Stretch)
-                    .vertical_alignment(VerticalAlignment::Stretch)
-                    .horizontal_content_alignment(HorizontalAlignment::Center)
-                    .vertical_content_alignment(VerticalAlignment::Center)
-                    .content(
-                        StackPanel::new()
-                            .horizontal_alignment(HorizontalAlignment::Center)
-                            .spacing(2.0)
-                            .keyed_children(lines),
-                    ),
-            )
+            .content(button)
             .into()
     }
 

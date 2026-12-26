@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::HudMessage;
 use crate::preferences::layout_message;
-use crate::toolkit::component::{TextArg, TextRef};
+use crate::toolkit::component::{Level, TextArg, TextRef};
 use crate::toolkit::tray::message_text;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -51,12 +51,34 @@ pub(crate) struct NoticeRefs {
     pub detail: Option<TextRef>,
 }
 
+/// What "Reorganize windows now" did; [`HudNotice::reorganized`] words it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Reorganized {
+    /// How many windows hold a tile now.
+    pub tiled: usize,
+    /// Whether a window had to move or return.
+    pub moved: bool,
+    /// The names of the windows that returned from a float for lack of space.
+    pub returned: Vec<String>,
+    /// The names of the windows that still float for lack of space.
+    pub waiting: Vec<String>,
+    /// The monitors whose layout cannot run: each name with the localized reason.
+    pub blocked: Vec<(String, String)>,
+}
+
 /// One rendered announcement, owned until the HUD shows it. [`HudNotice::new`]
 /// takes the layout from the message itself, so no caller has to pass it. The
 /// strings are the texts of `refs` rendered once, in the language of the
 /// localizer the notice was built with; the tree is built from `refs`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HudNotice {
+    /// Use the card if posting would ask for permission.
+    pub unasked: bool,
+    /// The answer to a command that the user must see: the card shows it whatever the channel is,
+    /// also in the presentation mode.
+    pub always: bool,
+    /// Primary button (also the card target) and optional second system button.
+    pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// The whole announcement on one line.
     pub text: String,
     /// A layout card's title, when it differs from `text`: the bare layout name.
@@ -64,23 +86,119 @@ pub struct HudNotice {
     /// A layout card's second line.
     pub detail: Option<String>,
     pub layout: Option<LayoutId>,
+    /// How bad the news is; the card shows a sign for a warning and for a failure.
+    pub level: Level,
     pub(crate) refs: NoticeRefs,
 }
 
+/// A label and the session command it activates.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NoticeAction {
+    pub label: TextRef,
+    pub action: crate::tray::TrayAction,
+}
+
+impl From<&HudNotice> for HudNotice {
+    fn from(notice: &HudNotice) -> Self {
+        notice.clone()
+    }
+}
+
 impl HudNotice {
+    /// A notice that says `text`, the words of `summary`. Of several lines the first is the
+    /// title of the card and the others are its text.
+    fn worded(text: String, summary: TextRef) -> Self {
+        let (title, detail) = text
+            .split_once('\n')
+            .map(|(title, detail)| (title.to_owned(), detail.to_owned()))
+            .unzip();
+        Self {
+            refs: NoticeRefs {
+                summary,
+                title: title.clone().map(TextRef::verbatim),
+                detail: detail.clone().map(TextRef::verbatim),
+            },
+            text,
+            title,
+            detail,
+            layout: None,
+            level: Level::Info,
+            actions: None,
+            unasked: false,
+            always: false,
+        }
+    }
+
+    /// A finished `text` that names no layout, carried verbatim: news of `level`.
+    pub fn told(level: Level, text: impl Into<String>) -> Self {
+        let text = text.into();
+        let summary = TextRef::verbatim(text.clone());
+        Self::worded(text, summary).with_level(level)
+    }
+
+    /// This notice as news of `level`.
+    #[must_use]
+    pub const fn with_level(mut self, level: Level) -> Self {
+        self.level = level;
+        self
+    }
+
+    /// Word both labels in the same language as this announcement.
+    pub fn with_actions(
+        mut self,
+        first: NoticeAction,
+        second: Option<NoticeAction>,
+        localizer: &Localizer,
+    ) -> Self {
+        let word = |mut button: NoticeAction| {
+            button.label = TextRef::verbatim(button.label.resolve(localizer));
+            button
+        };
+        self.actions = Some((word(first), second.map(word)));
+        self
+    }
+
     /// Renders `message` and keeps the layout it names.
     pub fn new(message: HudMessage<'_>, localizer: &Localizer) -> Self {
         let summary = message_text(message);
+        if let HudMessage::NewVersion { version, running } = message {
+            use crate::preferences::updates::version_text;
+            let title = version_text(tessera_i18n::ids::UI_NEW_VERSION_AVAILABLE, version);
+            let detail = version_text(tessera_i18n::ids::HUD_NEW_VERSION, running);
+            return Self {
+                text: summary.resolve(localizer),
+                title: Some(title.resolve(localizer)),
+                detail: Some(detail.resolve(localizer)),
+                actions: None,
+                unasked: false,
+                always: false,
+                layout: None,
+                level: message.level(),
+                refs: NoticeRefs {
+                    summary,
+                    title: Some(title),
+                    detail: Some(detail),
+                },
+            }
+            .with_actions(
+                NoticeAction {
+                    label: TextRef::new(tessera_i18n::ids::UI_BUTTON_NEW_VERSION_NOTES),
+                    action: crate::tray::TrayAction::NewVersionNotes(version.into()),
+                },
+                None,
+                localizer,
+            );
+        }
+        let notice = Self::worded(summary.resolve(localizer), summary);
         Self {
-            text: summary.resolve(localizer),
-            title: None,
-            detail: None,
             layout: message.layout(),
-            refs: NoticeRefs {
-                summary,
-                title: None,
-                detail: None,
-            },
+            level: message.level(),
+            always: false,
+            unasked: matches!(
+                message,
+                HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
+            ),
+            ..notice
         }
     }
 
@@ -119,6 +237,10 @@ impl HudNotice {
             title: Some(title.resolve(localizer)),
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
+            level: Level::Info,
+            actions: None,
+            unasked: false,
+            always: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -127,16 +249,55 @@ impl HudNotice {
         }
     }
 
-    /// This notice with `refusal`, the reason the system channel failed, under
+    /// The one card that answers "Reorganize windows now": what it arranged, then a line for
+    /// the windows that returned, the ones without room and each monitor it could not arrange.
+    pub fn reorganized(outcome: &Reorganized, localizer: &Localizer) -> Self {
+        let first = if outcome.moved || !outcome.blocked.is_empty() {
+            HudMessage::Reorganized(outcome.tiled)
+        } else {
+            HudMessage::ReorganizedNothing
+        };
+        let returned = outcome.returned.join(", ");
+        let waiting = outcome.waiting.join(", ");
+        let named = [
+            HudMessage::ReorganizedReturned { windows: &returned },
+            HudMessage::ReorganizedWaiting { windows: &waiting },
+        ];
+        let named = named
+            .into_iter()
+            .zip([&returned, &waiting])
+            .filter(|(_, windows)| !windows.is_empty())
+            .map(|(message, _)| message);
+        let blocked = outcome
+            .blocked
+            .iter()
+            .map(|(output, reason)| HudMessage::ReorganizedBlocked { output, reason });
+        named
+            .chain(blocked)
+            .map(|message| message_text(message).resolve(localizer))
+            .fold(Self::new(first, localizer), |notice, line| {
+                notice.with_line(&line)
+            })
+            .with_level(if waiting.is_empty() && outcome.blocked.is_empty() {
+                Level::Info
+            } else {
+                Level::Warning
+            })
+    }
+
+    /// This notice with `line` (the reason the system channel failed, say) under
     /// the card's second line and the whole line alike. It is a finished string
     /// in the language it was worded in, so it is carried verbatim.
-    pub fn refused(&self, refusal: &str) -> Self {
-        let text = format!("{}\n{refusal}", self.text);
+    pub fn with_line(&self, line: &str) -> Self {
+        let text = format!("{}\n{line}", self.text);
         let detail = match &self.detail {
-            Some(detail) => format!("{detail}\n{refusal}"),
-            None => refusal.to_owned(),
+            Some(detail) => format!("{detail}\n{line}"),
+            None => line.to_owned(),
         };
         Self {
+            unasked: self.unasked,
+            always: self.always,
+            actions: self.actions.clone(),
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
                 title: self
@@ -151,23 +312,37 @@ impl HudNotice {
             text,
             detail: Some(detail),
             layout: self.layout,
+            level: self.level,
         }
     }
 }
 
-/// A text that names no layout (an error, a warning): a finished string, carried verbatim.
-impl From<String> for HudNotice {
-    fn from(text: String) -> Self {
-        Self {
-            refs: NoticeRefs {
-                summary: TextRef::verbatim(text.clone()),
-                title: None,
-                detail: None,
-            },
-            text,
-            title: None,
-            detail: None,
-            layout: None,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoreOutcome {
+    Moved,
+    Already,
+    Empty,
+}
+
+impl HudNotice {
+    pub fn restored(outcome: Option<RestoreOutcome>, localizer: &Localizer) -> Self {
+        let key = match outcome {
+            Some(RestoreOutcome::Moved) => HudMessage::WindowsRestored,
+            Some(RestoreOutcome::Already) => HudMessage::WindowsAlready,
+            Some(RestoreOutcome::Empty) => HudMessage::WindowsEmpty,
+            None => HudMessage::WindowsUnavailable,
+        };
+        let notice = Self::new(key, localizer);
+        if outcome.is_none() {
+            return notice;
         }
+        notice.with_actions(
+            NoticeAction {
+                label: TextRef::new(tessera_i18n::ids::UI_ARRANGE_AGAIN),
+                action: crate::tray::TrayAction::ArrangeAgain,
+            },
+            None,
+            localizer,
+        )
     }
 }

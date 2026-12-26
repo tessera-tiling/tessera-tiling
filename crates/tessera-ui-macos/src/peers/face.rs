@@ -6,15 +6,21 @@ use std::rc::Rc;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSAppearanceCustomization, NSButton, NSPopUpButton, NSView};
+use objc2_app_kit::{
+    NSAppearanceCustomization, NSButton, NSButtonCell, NSColor, NSPopUpButton, NSTextAlignment,
+    NSView,
+};
 use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSEdgeInsets, NSString};
 use tessera_ui::toolkit::drawn::{ControlFace, DrawnValues, SchemeValues};
 
+use super::controls::{accent_paint, card_rgb};
 use super::helpers::spec_color;
 
 pub(super) struct FaceIvars {
     drawn: Rc<DrawnValues>,
+    /// Whether the face is filled with the accent in force, as the core paints a main action.
+    prominent: bool,
 }
 
 define_class!(
@@ -30,22 +36,94 @@ define_class!(
         fn appearance_changed(&self) {
             // SAFETY: `viewDidChangeEffectiveAppearance` is NSView's own method and takes no arguments.
             let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
-            paint_face(self, self.ivars());
+            self.paint();
+        }
+
+        #[unsafe(method(setEnabled:))]
+        fn set_enabled(&self, enabled: bool) {
+            // SAFETY: `setEnabled:` is NSControl's own method and takes one flag.
+            let _: () = unsafe { msg_send![super(self), setEnabled: enabled] };
+            self.paint();
+        }
+
+        #[unsafe(method(setKeyEquivalent:))]
+        fn set_key_equivalent(&self, key: &NSString) {
+            // SAFETY: `setKeyEquivalent:` is NSButton's own method and takes one string.
+            let _: () = unsafe { msg_send![super(self), setKeyEquivalent: key] };
+            self.take_return();
+        }
+
+        #[unsafe(method(viewDidMoveToWindow))]
+        fn moved_to_window(&self) {
+            // SAFETY: `viewDidMoveToWindow` is NSView's own method and takes no arguments.
+            let _: () = unsafe { msg_send![super(self), viewDidMoveToWindow] };
+            self.take_return();
+        }
+
+        // Without a bezel the system leaves no room beside the title.
+        #[unsafe(method(intrinsicContentSize))]
+        fn intrinsic_content_size(&self) -> CGSize {
+            // SAFETY: `intrinsicContentSize` is NSView's own method and takes no arguments.
+            let own: CGSize = unsafe { msg_send![super(self), intrinsicContentSize] };
+            let room = 2.0 * f64::from(self.ivars().drawn.button_padding_inline);
+            CGSize::new(own.width + room, own.height)
         }
     }
 );
 
 impl FaceButton {
-    pub(super) fn new(mtm: MainThreadMarker, drawn: Rc<DrawnValues>) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(FaceIvars { drawn });
+    pub(super) fn new(
+        mtm: MainThreadMarker,
+        drawn: Rc<DrawnValues>,
+        prominent: bool,
+    ) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(FaceIvars { drawn, prominent });
         // SAFETY: `this` is a freshly allocated `NSButton` subclass.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         this.setTitle(&NSString::new());
-        // The system bezel shows only under the pointer: the face is what rests.
-        this.setShowsBorderOnlyWhileMouseInside(true);
+        // The system bezel would cover the face, and a bezel that shows only under the pointer
+        // draws the title as if the button were off.
+        this.setBordered(false);
+        this.setAlignment(NSTextAlignment::Center);
         this.setWantsLayer(true);
-        paint_face(&this, this.ivars());
+        this.paint();
         this
+    }
+
+    pub(super) fn is_main_action(&self) -> bool {
+        self.ivars().prominent
+    }
+
+    /// Makes the button that has the Return key the default one of its window, so Return in a text
+    /// field presses it too. The system does this only for a button with a bezel.
+    fn take_return(&self) {
+        let cell = self
+            .cell()
+            .and_then(|cell| cell.downcast::<NSButtonCell>().ok());
+        if let (Some(window), Some(cell)) = (self.window(), cell)
+            && self.keyEquivalent().to_string() == "\r"
+        {
+            window.setDefaultButtonCell(Some(&cell));
+        }
+    }
+
+    /// Draws the face and hands the title its ink. The system dims that ink when the button is
+    /// off, so a main action that is off takes only its fill from the core.
+    fn paint(&self) {
+        paint_face(self, self.ivars());
+        if !self.ivars().prominent {
+            self.setContentTintColor(Some(&NSColor::labelColor()));
+            return;
+        }
+        let dark = crate::thumbnail::is_dark(&self.effectiveAppearance());
+        let paint = accent_paint(dark, card_rgb(dark));
+        let ink = crate::thumbnail::srgb(paint.action(true).1, 1.0);
+        self.setContentTintColor(Some(&ink));
+        if let Some(layer) = self.layer() {
+            let fill = crate::thumbnail::srgb(paint.action(self.isEnabled()).0, 1.0);
+            layer.setBackgroundColor(Some(&fill.CGColor()));
+            layer.setBorderWidth(0.0);
+        }
     }
 }
 
@@ -65,7 +143,7 @@ fn paint_face(view: &NSView, ivars: &FaceIvars) {
         .performAsCurrentDrawingAppearance(&block2::RcBlock::new(|| {
             layer.setBackgroundColor(Some(&spec_color(face.fill).CGColor()));
             layer.setBorderColor(Some(&spec_color(face.border).CGColor()));
-            layer.setShadowColor(Some(&objc2_app_kit::NSColor::shadowColor().CGColor()));
+            layer.setShadowColor(Some(&NSColor::shadowColor().CGColor()));
         }));
     layer.setCornerRadius(f64::from(radius));
     layer.setBorderWidth(face.border_width);
@@ -103,7 +181,10 @@ define_class!(
 impl FacePopUp {
     /// A pull-down pop-up with the face of a push button.
     pub(super) fn new(mtm: MainThreadMarker, drawn: Rc<DrawnValues>) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(FaceIvars { drawn });
+        let this = Self::alloc(mtm).set_ivars(FaceIvars {
+            drawn,
+            prominent: false,
+        });
         // SAFETY: `this` is a freshly allocated `NSPopUpButton` subclass.
         let this: Retained<Self> = unsafe {
             msg_send![super(this), initWithFrame: objc2_foundation::NSRect::ZERO, pullsDown: true]

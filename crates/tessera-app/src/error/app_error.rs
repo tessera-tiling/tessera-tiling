@@ -29,6 +29,7 @@ pub struct AppError {
     pub(super) message_id: Message,
     pub(super) detail: Option<String>,
     pub(super) is_config_save: bool,
+    pub(super) write_refused: bool,
     /// The exit status an extension gave this failure; `None` derives it ([`AppError::exit_code`]).
     pub(super) exit_status: Option<u8>,
     /// The typed cause [`AppError::render`] words from the catalog instead of
@@ -77,6 +78,10 @@ impl ErrorArg {
 pub(super) enum ErrorContext {
     /// Only the id and detail.
     None,
+    Room {
+        output: String,
+        minimum: bool,
+    },
     /// Typed probe refusals of a backend that could not start (never empty).
     BackendReasons(
         Vec<(
@@ -106,6 +111,7 @@ impl AppError {
             message_id,
             detail: None,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: ErrorContext::None,
         }
@@ -117,6 +123,7 @@ impl AppError {
             message_id,
             detail: Some(detail.into()),
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: ErrorContext::None,
         }
@@ -128,6 +135,7 @@ impl AppError {
             message_id,
             detail: None,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: ErrorContext::Cause(Box::new(cause)),
         }
@@ -139,6 +147,7 @@ impl AppError {
             message_id,
             detail: None,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: if args.is_empty() {
                 ErrorContext::None
@@ -235,8 +244,12 @@ impl AppError {
         self.detail.as_deref()
     }
 
-    /// Whether the failure is the configuration file that could not be
-    /// written, as opposed to a value the session refused.
+    /// Whether writing the configuration file failed on disk.
+    pub fn is_write_refused(&self) -> bool {
+        self.write_refused
+    }
+
+    /// Whether saving the configuration failed, including a value the session refused.
     pub fn is_config_save(&self) -> bool {
         self.is_config_save
     }
@@ -258,6 +271,42 @@ impl AppError {
         }
     }
 
+    pub(crate) fn with_room(mut self, output: String, minimum: bool) -> Self {
+        self.context = ErrorContext::Room { output, minimum };
+        self
+    }
+
+    /// The announcement of this error: a failure, in the words of [`Self::render`].
+    pub(crate) fn notice(&self, localizer: &Localizer) -> tessera_ui::hud::HudNotice {
+        tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Failure,
+            self.render(localizer),
+        )
+    }
+    /// The monitor whose windows do not fit, when what they need is room and not a smaller
+    /// minimum size.
+    pub(crate) fn output_without_room(&self) -> Option<&str> {
+        match &self.context {
+            ErrorContext::Room {
+                output,
+                minimum: false,
+            } => Some(output),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn room_notice(&self, localizer: &Localizer) -> Option<tessera_ui::hud::HudNotice> {
+        let ErrorContext::Room { output, minimum } = &self.context else {
+            return None;
+        };
+        let message = if *minimum {
+            tessera_ui::HudMessage::MinimumSizeDoesNotFit { output }
+        } else {
+            tessera_ui::HudMessage::WindowsDoNotFit { output }
+        };
+        Some(tessera_ui::hud::HudNotice::new(message, localizer))
+    }
+
     /// Renders only the underlying cause or diagnostic detail when present,
     /// without the outer message prefix.
     pub fn render_cause(&self, localizer: &Localizer) -> Option<String> {
@@ -277,6 +326,7 @@ impl AppError {
             ErrorContext::Unsupported(operation, reason) => {
                 Some(unsupported_reason_text(localizer, *operation, reason))
             }
+            ErrorContext::Room { .. } => self.room_notice(localizer).map(|notice| notice.text),
             ErrorContext::None | ErrorContext::Args(_) => self.detail.clone(),
         }
     }
@@ -319,6 +369,7 @@ impl AppError {
                     message_id: message_ids::TRAY,
                     detail: None,
                     is_config_save: false,
+                    write_refused: false,
                     exit_status: None,
                     context: ErrorContext::Tray(failure.clone()),
                 };
@@ -338,6 +389,7 @@ impl AppError {
                 message_id: message_ids::UI_NO_PROVIDER_AVAILABLE,
                 detail: None,
                 is_config_save: false,
+                write_refused: false,
                 exit_status: None,
                 context: if reasons.is_empty() {
                     ErrorContext::None

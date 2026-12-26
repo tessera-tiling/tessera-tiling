@@ -244,12 +244,12 @@ mod native_stack_reorder {
             .window_mut(WindowId::new(2))
             .unwrap()
             .model
-            .floating_by_user = Some(true);
+            .set_user_float(true);
         state
             .window_mut(WindowId::new(4))
             .unwrap()
             .model
-            .floating_by_user = Some(true);
+            .set_user_float(true);
         let initial: Vec<_> = state
             .windows
             .values()

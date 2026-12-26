@@ -7,17 +7,95 @@ use std::process::Command;
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
-    if !common::test_env::require_profile("windows_drag_retile_live", &["windows"]) {
+    run("windows_drag_retile_live", "drag");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn put_windows_back_live() {
+    run("put_windows_back_live", "restore");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_right() {
+    run("mouse_resize_right", "resize-right");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_left() {
+    run("mouse_resize_left", "resize-left");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_title_bar_snap_keeps_split() {
+    run("mouse_resize_title_bar_snap_keeps_split", "resize-snap");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_off() {
+    run("mouse_resize_off", "resize-off");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_open() {
+    run("mouse_resize_open", "resize-open");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_failure_includes_log_tail() {
+    if !common::test_env::require_profile("mouse_resize_failure_includes_log_tail", &["windows"]) {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("failure.ps1");
+    std::fs::write(
+        &script,
+        concat!(
+            "$Dir = $PSScriptRoot\n$cellA = @(0,0,100,100)\n$cellB = @(20,0,120,100)\n",
+            include_str!("resize.ps1")
+        ),
+    )
+    .unwrap();
+    let log = format!("old entry\n{}last entry\n", "detail\n".repeat(79));
+    std::fs::write(dir.path().join("app.err"), log).unwrap();
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script)
+        .output()
+        .expect("PowerShell");
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(error.contains("expected side-by-side tiles"), "{error}");
+    assert!(error.contains("last entry"), "{error}");
+    assert!(!error.contains("old entry"), "{error}");
+}
+
+pub(super) fn run(test: &'static str, mode: &str) {
+    if !common::test_env::require_profile(test, &["windows"]) {
+        return;
+    }
+    crate::windows_live::wait_for_clear_desktop();
+    let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("drag.ps1");
-    std::fs::write(&script, SCRIPT).unwrap();
+    std::fs::write(
+        &script,
+        SCRIPT
+            .replace("# FIRST_START_SCENARIO", include_str!("first_start.ps1"))
+            .replace("# RESIZE_SCENARIO", include_str!("resize.ps1")),
+    )
+    .unwrap();
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
         .arg(env!("CARGO_BIN_EXE_tessera"))
         .arg(dir.path())
+        .arg(mode)
         .output()
         .expect("PowerShell");
     println!("{}", String::from_utf8_lossy(&output.stdout));
@@ -27,16 +105,38 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         "Windows drag test failed: {}",
         output.status
     );
+    let hit = match mode {
+        "resize-left" => 10,
+        "resize-right" | "resize-off" | "resize-open" => 11,
+        _ => return,
+    };
+    let expected = format!("resize press owner=True hit={hit} loop=True");
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == expected),
+        "missing {expected}"
+    );
 }
 
 const SCRIPT: &str = r#"
 param($App, $Dir, $Fixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-if ($Fixture) {
+if ($Fixture -notlike "resize-*" -and $Fixture -notin @("drag","restore","welcome")) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
+    if ($env:TESSERA_SNAP_DIR) {
+        # The shell can snap and Tessera can retile between two parent observations.
+        $form.Add_ResizeBegin({ $script:dragHeight = $form.Height })
+        $form.Add_SizeChanged({
+            if ($script:dragHeight -and $form.Height -lt 0.75 * $script:dragHeight -and
+                [System.Windows.Forms.Control]::MouseButtons -eq [System.Windows.Forms.MouseButtons]::None) {
+                Set-Content (Join-Path $env:TESSERA_SNAP_DIR "$Fixture.snap") $form.Height
+            }
+        })
+    }
     [System.Windows.Forms.Application]::Run($form)
     exit
 }
@@ -46,11 +146,47 @@ using System;
 using System.Runtime.InteropServices;
 public static class MouseTest {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
+        public uint cbSize, flags;
+        public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+        public RECT caretRect;
+    }
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr processId);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+
+    public static int? HitTest(IntPtr h, POINT point) {
+        const uint WM_NCHITTEST = 0x84, SMTO_ABORTIFHUNG = 2;
+        IntPtr coords = new IntPtr((point.x & 0xffff) | (point.y << 16));
+        UIntPtr hit;
+        if (h == IntPtr.Zero || SendMessageTimeoutW(h, WM_NCHITTEST, UIntPtr.Zero, coords, SMTO_ABORTIFHUNG, 200, out hit) == IntPtr.Zero)
+            return null;
+        return unchecked((int)hit.ToUInt64());
+    }
+
+    public static IntPtr? MoveSizeWindow(IntPtr h) {
+        const uint GUI_INMOVESIZE = 2;
+        uint thread = GetWindowThreadProcessId(h, IntPtr.Zero);
+        GUITHREADINFO info = new GUITHREADINFO();
+        info.cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO));
+        if (thread == 0 || !GetGUIThreadInfo(thread, ref info)) return null;
+        return (info.flags & GUI_INMOVESIZE) != 0 ? info.moveSize : IntPtr.Zero;
+    }
     [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public UIntPtr extra; }
     [StructLayout(LayoutKind.Explicit)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public MOUSEINPUT mouse; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int width, int height, uint flags);
+    public static bool Raise(IntPtr h) {
+        const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 16;
+        const uint flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE;
+        IntPtr topmost = new IntPtr(-1), notTopmost = new IntPtr(-2);
+        return SetWindowPos(h, topmost, 0, 0, 0, 0, flags) && SetWindowPos(h, notTopmost, 0, 0, 0, 0, flags);
+    }
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern uint SendInput(uint count, INPUT[] input, int size);
     public static void Button(uint flags) { var i = new INPUT { type=0, mouse=new MOUSEINPUT { flags=flags } }; if (SendInput(1, new[]{i}, Marshal.SizeOf(typeof(INPUT))) != 1) throw new Exception("SendInput failed"); }
@@ -87,7 +223,9 @@ function Drag($handle, $from, $to, $cell) {
 }
 $children = @(); $daemon = $null
 try {
-    foreach ($title in @('tessera-retile-a','tessera-retile-b')) {
+    $titles = @("putback-$PID-a","putback-$PID-b")
+    if ($Fixture -eq 'resize-snap') { $env:TESSERA_SNAP_DIR = $Dir }
+    foreach ($title in $titles) {
         $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',$title) -RedirectStandardOutput (Join-Path $Dir "$title.out") -RedirectStandardError (Join-Path $Dir "$title.err")
     }
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
@@ -100,7 +238,48 @@ try {
     } while ($true)
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
+    if ($Fixture -eq 'welcome') {
+        # FIRST_START_SCENARIO
+        return
+    }
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
+    if ($Fixture -like 'resize-*') {
+        $env:XDG_CONFIG_HOME = $env:APPDATA
+        $enabled = if ($Fixture -eq 'resize-off') { 'false' } else { 'true' }
+        $yaml = "tiling-enabled: true`nmouse-resizes-windows: $enabled`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[abc]$'"
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
+    }
+    if ($Fixture -eq 'restore') {
+        $env:XDG_CONFIG_HOME = $env:APPDATA
+        $yaml = "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[ab]$'"
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
+        $firstA = Frame $a
+        $firstB = Frame $b
+        function Wait-Position($back) {
+            $limit = [DateTime]::UtcNow.AddSeconds(25)
+            while ((((Frame $a) -join ',') -eq ($firstA -join ',')) -ne $back -or (((Frame $b) -join ',') -eq ($firstB -join ',')) -ne $back) {
+                if ([DateTime]::UtcNow -gt $limit) { throw "Window position timeout: $back" }
+                Start-Sleep -Milliseconds 100
+            }
+        }
+        foreach ($round in 1,2) {
+            $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled' -PassThru
+            Wait-Position $false
+            Start-Sleep -Seconds 2
+            if ($daemon.HasExited) { throw 'controller exited' }
+            & $App do restore-window-positions
+            Wait-Position $true
+            if ($round -eq 1) {
+                & $App do enable-tiling
+                Wait-Position $false
+                Start-Sleep -Seconds 2
+                $daemon.Kill()
+                $daemon.WaitForExit()
+                $daemon = $null
+            }
+        }
+        exit
+    }
     $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled','--log' -PassThru -RedirectStandardOutput (Join-Path $Dir 'app.out') -RedirectStandardError (Join-Path $Dir 'app.err')
     $deadline = [DateTime]::UtcNow.AddSeconds(30); $stable = 0; $previousA = $null; $previousB = $null
     do {
@@ -111,7 +290,11 @@ try {
         if ([DateTime]::UtcNow -gt $deadline) { throw "tiling did not settle: $cellA / $cellB; $(Get-Content (Join-Path $Dir 'app.err') -Raw)" }
         Start-Sleep -Milliseconds 100
     } while ($true)
-    $from = @([int](($cellA[0]+$cellA[2])/2),$cellA[1]+15)
+    if ($Fixture -like 'resize-*') {
+        # RESIZE_SCENARIO
+        return
+    }
+    $from = @([int](($cellA[0]+$cellA[2])/2),($cellA[1]+15))
     $empty = @([int](($cellA[0]*3+$cellA[2])/4),[int](($cellA[1]+$cellA[3])/2))
     $clock = Drag $a $from $empty $cellA
     $deadline = [DateTime]::UtcNow.AddSeconds(5)

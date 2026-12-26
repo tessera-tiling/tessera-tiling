@@ -35,6 +35,14 @@ impl CompositorPlatform for GnomePlatform {
         Arc::new(crate::client::GnomeTraceClock)
     }
 
+    fn reports_mouse_resize(&self) -> bool {
+        lock_client(&self.client).reports_mouse_resize()
+    }
+
+    fn carries_surface_presses(&self) -> bool {
+        lock_client(&self.client).indicator_was_announced()
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held().windows()
     }
@@ -80,14 +88,11 @@ impl CompositorPlatform for GnomePlatform {
                     return Ok(BackendTick {
                         events,
                         snapshot: None,
+                        no_inventory: false,
                         failures: vec![failure],
                     });
                 }
-                Link::Reconnected => {
-                    // The new connection holds none of the old one's grabs.
-                    self.restore_hotkeys(core);
-                }
-                Link::Live => {}
+                Link::Reconnected | Link::Live => {}
             }
             let mut pending = Some(events);
             let tick = core.snapshot_cache().tick_with(
@@ -145,6 +150,15 @@ impl CompositorPlatform for GnomePlatform {
             .ok_or_else(|| unknown_output(output))
     }
 
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.fresh_outputs().is_ok_and(|client| {
+            client
+                .cached_outputs()
+                .get(&output)
+                .is_some_and(|record| record.spans_workspaces)
+        })
+    }
+
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError> {
         let client = self.fresh_outputs()?;
         if !client.cached_outputs().contains_key(&output) {
@@ -196,11 +210,5 @@ impl CompositorPlatform for GnomePlatform {
         core: &BridgeSessionCore<GnomeBridgeClient>,
     ) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError> {
         self.release(core)
-    }
-
-    fn poll_reregister_keymap(
-        &self,
-    ) -> Result<Option<OperationResult<HotkeyRegisterOutcome>>, BackendError> {
-        self.hotkeys.take_restored().transpose()
     }
 }

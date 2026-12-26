@@ -354,9 +354,16 @@ mod tests {
         let field = NumericField::SmallWindowThreshold;
         assert_eq!(
             field.bounds(),
-            (0, tessera_core::window_limit::SMALL_WINDOW_SIZE_MAX)
+            (
+                tessera_core::window_limit::SMALL_WINDOW_SIZE_MIN,
+                tessera_core::window_limit::SMALL_WINDOW_SIZE_MAX
+            )
         );
         assert_eq!(parse_numeric(field, "4096"), Ok(4096));
+        assert!(
+            parse_numeric(field, "0").is_err(),
+            "0 would be read as the default"
+        );
         assert!(parse_numeric(field, "4097").is_err());
     }
 

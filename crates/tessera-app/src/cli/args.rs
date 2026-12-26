@@ -19,6 +19,9 @@ pub struct CliArgs {
     pub autostart: bool,
     #[arg(long, overrides_with_all = ["preferences", "autostart"])]
     pub preferences_window: bool,
+    // The page the window opens on, by its slug. Only the process that spawns the window names it.
+    #[arg(long, hide = true, requires = "preferences_window")]
+    pub page: Option<String>,
     #[arg(long)]
     pub debug_info: bool,
     #[arg(long)]

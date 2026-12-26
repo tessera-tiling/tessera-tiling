@@ -5,7 +5,7 @@
 //! the facet exists only when the extension announces it, a registration is applied only when the
 //! extension accounted for every accelerator, refusals come back as named collisions (never as
 //! success), a pressed accelerator reaches the app as the action it was grabbed for, release lets
-//! go, and a restarted Shell is given the grabs again.
+//! go, and a restarted Shell waits for the session.
 
 use crate::support;
 
@@ -78,9 +78,7 @@ fn events_until(
     support::tick::events_until(driver, what, SETTLE, POLL, done)
 }
 
-/// Ticks `driver` until it dialed the restarted Shell. The tick that reconnects grabs what is
-/// wanted again, answer included, before it reads the snapshot: once this returns, the Shell
-/// has seen the restoration.
+/// Waits for the first snapshot of the restarted Shell.
 fn resumed(driver: &dyn SessionDriver, what: &str) {
     tick_until(driver, what, SETTLE, POLL, |tick| tick.snapshot.is_some());
 }
@@ -245,7 +243,7 @@ fn releasing_lets_go_of_the_grabs_and_a_second_release_changes_nothing() {
 }
 
 #[test]
-fn a_restarted_shell_is_given_the_grabs_again() {
+fn a_restarted_shell_waits_for_the_session_to_register() {
     let dir = Dir::new("hotkeys-restart");
     let first = HotkeyShell::start(&dir, true);
     let (adapter, driver) = session(&dir, true);
@@ -260,7 +258,15 @@ fn a_restarted_shell_is_given_the_grabs_again() {
     first.crash();
 
     let second = HotkeyShell::start(&dir, true);
-    resumed(&*driver, "the grabs to be asked again");
+    resumed(&*driver, "a snapshot on the new connection");
+    assert!(second.script.lock().unwrap().registrations.is_empty());
+    applied(
+        driver
+            .hotkey_register()
+            .unwrap()
+            .register(&bindings)
+            .unwrap(),
+    );
     {
         let script = second.script.lock().unwrap();
         assert_eq!(script.registrations[0][0].accelerator, "<Alt><Shift>space");
@@ -314,76 +320,6 @@ fn a_press_queued_before_a_new_registration_keeps_the_action_it_was_grabbed_for(
     shell.crash();
 }
 
-#[test]
-fn a_registration_lost_with_the_connection_is_grabbed_again_when_the_shell_is_back() {
-    let dir = Dir::new("hotkeys-lost");
-    let first = HotkeyShell::start(&dir, true);
-    let (adapter, driver) = session(&dir, true);
-    let facet = driver.hotkey_register().unwrap();
-    first.crash();
-    let bindings = [binding("space", true, ShortcutAction::CycleLayoutForward)];
-    assert!(facet.register(&bindings).is_err(), "nobody answered it");
-
-    let second = HotkeyShell::start(&dir, true);
-    resumed(&*driver, "the wanted grabs to be asked");
-    second.press(id_at(&second, 0, 0));
-    let seen = events_until(&*driver, "the press on the new connection", |events| {
-        !triggered(events).is_empty()
-    });
-    assert_eq!(triggered(&seen), vec![ShortcutAction::CycleLayoutForward]);
-    drop(driver);
-    drop(adapter);
-    second.crash();
-}
-
-#[test]
-fn what_the_returned_shell_refused_is_reported_through_the_poll_of_the_app() {
-    let dir = Dir::new("hotkeys-recollide");
-    let first = HotkeyShell::start(&dir, true);
-    let (adapter, driver) = session(&dir, true);
-    let facet = driver.hotkey_register().unwrap();
-    applied(
-        facet
-            .register(&[binding("space", true, ShortcutAction::CycleLayoutForward)])
-            .unwrap(),
-    );
-    assert!(
-        facet.poll_reregister_keymap().unwrap().is_none(),
-        "nothing was restored yet"
-    );
-    first.crash();
-
-    let second = HotkeyShell::start(&dir, true);
-    second.script.lock().unwrap().occupied.insert(
-        "<Alt><Shift>space".to_owned(),
-        "org.gnome.shell.keybindings toggle-overview".to_owned(),
-    );
-    resumed(&*driver, "the restored registration to be reported");
-    let polled = facet
-        .poll_reregister_keymap()
-        .unwrap()
-        .expect("the restored registration was never reported");
-    let HotkeyRegisterOutcome::Executed { collisions } = applied(polled) else {
-        panic!("not executed");
-    };
-    assert_eq!(collisions.len(), 1);
-    assert_eq!(
-        collisions[0].binding.action,
-        ShortcutAction::CycleLayoutForward
-    );
-    assert_eq!(
-        collisions[0].owner,
-        BindingOwner::occupied_command("org.gnome.shell.keybindings toggle-overview")
-    );
-    assert!(
-        facet.poll_reregister_keymap().unwrap().is_none(),
-        "it is reported once"
-    );
-    drop(driver);
-    drop(adapter);
-    second.crash();
-}
-
 fn released_shell_session(
     name: &str,
 ) -> (
@@ -399,7 +335,7 @@ fn released_shell_session(
 }
 
 #[test]
-fn without_a_connection_a_register_and_a_release_are_unsupported_not_applied() {
+fn a_lost_connection_withdraws_both_hotkey_facets() {
     let (_dir, shell, adapter, driver) = released_shell_session("hotkeys-offline");
     let bindings = [binding("space", true, ShortcutAction::CycleLayoutForward)];
     shell.crash();
@@ -411,36 +347,14 @@ fn without_a_connection_a_register_and_a_release_are_unsupported_not_applied() {
             .register(&bindings)
             .is_err()
     );
-    let registered = driver
-        .hotkey_register()
-        .unwrap()
-        .register(&bindings)
-        .unwrap();
-    assert!(
-        matches!(
-            registered,
-            OperationResult::Unsupported {
-                reason: DiagnosticCode::CapabilityUnavailable
-            }
-        ),
-        "{registered:?}"
-    );
-    let released = driver.hotkey_unregister().unwrap().unregister().unwrap();
-    assert!(
-        matches!(
-            released,
-            OperationResult::Unsupported {
-                reason: DiagnosticCode::CapabilityUnavailable
-            }
-        ),
-        "{released:?}"
-    );
+    assert!(driver.hotkey_register().is_none());
+    assert!(driver.hotkey_unregister().is_none());
     drop(driver);
     drop(adapter);
 }
 
 #[test]
-fn a_refused_release_keeps_the_grabs_routed_and_asked_for_again() {
+fn a_refused_release_keeps_the_grabs_routed() {
     let dir = Dir::new("hotkeys-denied");
     let first = HotkeyShell::start(&dir, true);
     let (adapter, driver) = session(&dir, true);
@@ -479,47 +393,8 @@ fn a_refused_release_keeps_the_grabs_routed_and_asked_for_again() {
     assert_eq!(triggered(&seen), vec![ShortcutAction::CycleLayoutForward]);
     first.crash();
 
-    // The release never happened, so the grabs come back on the next connection.
-    let second = HotkeyShell::start(&dir, true);
-    resumed(&*driver, "the grabs to be asked again");
-    assert_eq!(
-        second.script.lock().unwrap().registrations[0][0].accelerator,
-        "<Alt><Shift>space"
-    );
     drop(driver);
     drop(adapter);
-    second.crash();
-}
-
-#[test]
-fn a_refused_registration_leaves_the_earlier_one_to_come_back() {
-    let dir = Dir::new("hotkeys-denied-keeps");
-    let first = HotkeyShell::start(&dir, true);
-    let (adapter, driver) = session(&dir, true);
-    let facet = driver.hotkey_register().unwrap();
-    applied(
-        facet
-            .register(&[binding("space", true, ShortcutAction::CycleLayoutForward)])
-            .unwrap(),
-    );
-    first.script.lock().unwrap().refuse = Some("no such thing".to_owned());
-    assert!(matches!(
-        facet
-            .register(&[binding("j", false, ShortcutAction::FocusMain)])
-            .unwrap(),
-        OperationResult::Denied { .. }
-    ));
-    first.crash();
-
-    let second = HotkeyShell::start(&dir, true);
-    resumed(&*driver, "the grabs to be asked again");
-    assert_eq!(
-        second.script.lock().unwrap().registrations[0][0].accelerator,
-        "<Alt><Shift>space"
-    );
-    drop(driver);
-    drop(adapter);
-    second.crash();
 }
 
 #[test]
@@ -567,51 +442,6 @@ fn a_release_nobody_answers_is_a_confirmation_timeout() {
 }
 
 #[test]
-fn an_unanswered_release_keeps_the_grabs_wanted_until_a_release_is_confirmed() {
-    let dir = Dir::new("hotkeys-silent-keeps");
-    let first = HotkeyShell::start(&dir, true);
-    let (adapter, driver) = session(&dir, true);
-    let facet = driver.hotkey_register().unwrap();
-    applied(
-        facet
-            .register(&[binding("space", true, ShortcutAction::CycleLayoutForward)])
-            .unwrap(),
-    );
-    first.script.lock().unwrap().silent = true;
-    let unanswered = driver.hotkey_unregister().unwrap().unregister().unwrap();
-    assert!(
-        matches!(
-            unanswered,
-            OperationResult::Partial {
-                observed: None,
-                detail: DiagnosticCode::ConfirmationTimeout
-            }
-        ),
-        "{unanswered:?}"
-    );
-    first.crash();
-
-    // No confirmed release: the grabs the extension may have held are asked for again.
-    let second = HotkeyShell::start(&dir, true);
-    resumed(
-        &*driver,
-        "the grabs to be asked again after an unanswered release",
-    );
-    assert_eq!(
-        second.script.lock().unwrap().registrations[0][0].accelerator,
-        "<Alt><Shift>space"
-    );
-    // Only a confirmed release lets go of them.
-    assert_eq!(
-        applied(driver.hotkey_unregister().unwrap().unregister().unwrap()),
-        HotkeyUnregisterOutcome::Executed
-    );
-    drop(driver);
-    drop(adapter);
-    second.crash();
-}
-
-#[test]
 fn a_released_registration_is_not_grabbed_again_when_the_shell_comes_back() {
     let dir = Dir::new("hotkeys-released-restart");
     let first = HotkeyShell::start(&dir, true);
@@ -626,44 +456,10 @@ fn a_released_registration_is_not_grabbed_again_when_the_shell_comes_back() {
     first.crash();
 
     let second = HotkeyShell::start(&dir, true);
-    // The tick that redials grabs what is wanted before it reads the snapshot, so once it
-    // returns the Shell has seen every command it will ever get from this connection.
     resumed(&*driver, "the driver to redial the returned Shell");
     assert!(second.script.lock().unwrap().registrations.is_empty());
     assert!(facet.poll_reregister_keymap().unwrap().is_none());
     drop(driver);
     drop(adapter);
     second.crash();
-}
-
-#[test]
-fn an_unread_restoration_does_not_outlive_the_next_register_or_release() {
-    for release in [false, true] {
-        let dir = Dir::new(if release {
-            "hotkeys-stale-rel"
-        } else {
-            "hotkeys-stale-reg"
-        });
-        let first = HotkeyShell::start(&dir, true);
-        let (adapter, driver) = session(&dir, true);
-        let facet = driver.hotkey_register().unwrap();
-        let bindings = [binding("space", true, ShortcutAction::CycleLayoutForward)];
-        applied(facet.register(&bindings).unwrap());
-        first.crash();
-        let second = HotkeyShell::start(&dir, true);
-        resumed(&*driver, "the grabs to be asked again");
-        // The restoration is never polled; the app registers or releases on its own instead.
-        if release {
-            applied(driver.hotkey_unregister().unwrap().unregister().unwrap());
-        } else {
-            applied(facet.register(&bindings).unwrap());
-        }
-        assert!(
-            facet.poll_reregister_keymap().unwrap().is_none(),
-            "the answer of the old restoration is stale (release: {release})"
-        );
-        drop(driver);
-        drop(adapter);
-        second.crash();
-    }
 }

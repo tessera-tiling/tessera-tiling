@@ -98,7 +98,7 @@ impl Color {
             (Color::Inset | Color::Hover, true) => [0x3a, 0x3a, 0x3a],
             (Color::Success, false) => [0x26, 0xa2, 0x69],
             (Color::Success, true) => [0x8f, 0xf0, 0xa4],
-            (Color::Warning, false) => [0xcd, 0x93, 0x09],
+            (Color::Warning, false) => [0xac, 0x7b, 0x08],
             (Color::Warning, true) => [0xf8, 0xe4, 0x5c],
             (Color::Overlay, _) => [0x1c, 0x1c, 0x1f],
             (Color::ToastFill, _) => [0x26, 0x26, 0x2b],
@@ -228,6 +228,24 @@ impl ThemePalette for DefaultThemePalette {
     }
 }
 
+struct LivePalette<'a>(crate::accent::AccentPalette<'a>);
+
+impl ThemePalette for LivePalette<'_> {
+    fn color(&self, role: Color, scheme: ColorScheme) -> crate::hud::HudColor {
+        let [red, green, blue] = match role {
+            Color::Selection => self.0.labelled(scheme).0,
+            Color::OnSelection => self.0.labelled(scheme).1,
+            _ => return self.0.color(role, scheme),
+        };
+        crate::hud::HudColor {
+            red,
+            green,
+            blue,
+            alpha_percent: 100,
+        }
+    }
+}
+
 impl ColorSpec {
     /// The spec as sRGB and an opacity in percent: the mix and the alpha applied.
     pub fn resolve(self, dark: bool) -> crate::hud::HudColor {
@@ -236,7 +254,11 @@ impl ColorSpec {
         } else {
             ColorScheme::Light
         };
-        self.resolve_with(&DefaultThemePalette, scheme)
+        let Some(accent) = crate::accent::accent_in_force(dark) else {
+            return self.resolve_with(&DefaultThemePalette, scheme);
+        };
+        let palette = crate::accent::AccentPalette::new(&DefaultThemePalette, accent);
+        self.resolve_with(&LivePalette(palette), scheme)
     }
 
     /// Resolves this spec using an explicit [`ThemePalette`] and [`ColorScheme`].

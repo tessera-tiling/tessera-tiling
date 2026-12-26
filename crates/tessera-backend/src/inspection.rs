@@ -52,6 +52,11 @@ pub struct WindowDebugInfo {
     /// Tessera tiled it, which an inspection has no memory of: a window Tessera
     /// tiled below `small-window-size` reads as floating here and is still tiled.
     pub placement: tessera_core::rules::WindowPlacementClass,
+    /// Whether the platform reports this window as fullscreen. The badge
+    /// projecting the window reads this first: a fullscreen window lives on
+    /// its own Space and is never floating, whatever its placement class
+    /// says. `Unknown` keeps the previous behavior.
+    pub fullscreen: tessera_core::observed::Observed<bool>,
     /// The process that owns the window, as its client published it
     /// (a process id property); `None` when it published none.
     pub pid: Option<u32>,
@@ -201,6 +206,7 @@ pub fn evaluate_inspected_window(
         is_managed,
         unmanaged_reason: verdict.unmanaged_reason(),
         placement,
+        fullscreen: raw.snapshot.observed.fullscreen,
         pid: raw.pid,
     };
     info.apply_redaction(request.titles.is_redacted());
@@ -253,6 +259,9 @@ mod tests {
             is_managed: false,
             unmanaged_reason: Some(UnmanagedReason::Modal),
             placement: tessera_core::rules::WindowPlacementClass::Tiled,
+            fullscreen: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             pid: Some(1),
         };
         let text = format!("{info:#?}").to_lowercase();

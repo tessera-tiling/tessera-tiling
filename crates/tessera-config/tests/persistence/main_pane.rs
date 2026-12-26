@@ -17,13 +17,14 @@ fn a_main_pane_stored_with_the_area_is_read_back_by_the_next_session() {
             layout: LayoutId::Tall,
             main_pane_ratio: Some(0.7),
             main_pane_count: Some(2),
+            custom: None,
         };
         assert!(config.set_workspace_layout_entry(0, entry).unwrap());
     });
 
     let (reloaded, diagnostics) = saved.reloaded();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    let entry = reloaded.workspace_layout_entries()[&0];
+    let entry = &reloaded.workspace_layout_entries()[&0];
     assert_eq!(entry.main_pane_ratio, Some(0.7));
     assert_eq!(entry.main_pane_count, Some(2));
 }

@@ -8,55 +8,8 @@ use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
 
 use crate::common;
-/// The VM's installed KWin script predates this build; installs the shipped one and reloads it.
-pub(crate) fn reload_kwin_script() {
-    use tessera_backend::package::CompositorPackage;
-    let home = std::env::var("HOME").unwrap();
-    let data = std::path::PathBuf::from(
-        std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share")),
-    );
-    tessera_backend_kwin::contracts::KwinCompositorPackage
-        .install(&data)
-        .unwrap();
-    let gdbus = |path: &str, method: &str, args: &[&str]| {
-        let out = Command::new("gdbus")
-            .args([
-                "call",
-                "--session",
-                "--dest",
-                "org.kde.KWin",
-                "--object-path",
-                path,
-                "--method",
-                method,
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.unloadScript",
-        &["tessera-kwin-wayland"],
-    );
-    let main = data.join("kwin/scripts/tessera-kwin-wayland/contents/code/main.js");
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.loadScript",
-        &[main.to_str().unwrap(), "tessera-kwin-wayland"],
-    );
-    // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
-    // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
-    gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
-}
-
-fn topology_since(log: &std::path::Path, mark: u64) -> usize {
-    let text = std::fs::read_to_string(log).unwrap();
-    text[usize::try_from(mark).unwrap()..]
-        .matches("relayout=\"window-topology\"")
-        .count()
-}
+use crate::live_harness::relayouts_while_held;
+pub(crate) use common::kwin_live::{load_kwin_script, reload_kwin_script};
 
 struct Daemon(Child);
 impl Drop for Daemon {
@@ -111,14 +64,34 @@ pub(crate) fn xwayland_display() -> String {
     unsafe { std::env::set_var("XAUTHORITY", cookie) };
     ":0".into()
 }
+use pointer::Pointer;
+#[path = "../common/mouse_resize.rs"]
+mod mouse_resize;
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
+    exercise(None);
+}
+
+fn exercise(resize: Option<mouse_resize::Case>) {
     if !common::test_env::require_profile("kwin_drag_retile_live", &["kwin-wayland"]) {
         return;
     }
+    if resize.is_some() {
+        mouse_resize::Case::prepare(
+            &["python3", "gdbus"],
+            "import ctypes; from gi.repository import Gio; ctypes.CDLL('libei.so.1')",
+        );
+    }
     let display = xwayland_display();
-    let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
+    let (conn, screen) = x11rb::connect(Some(&display)).unwrap_or_else(|err| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "kwin_drag_retile_live",
+            "XWayland",
+            &err.to_string(),
+        )
+    });
     let root = conn.setup().roots[screen].root;
     let windows: Vec<_> = ["retile-a", "retile-b"]
         .iter()
@@ -143,7 +116,13 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join("tessera.yml"),
-        "tiling-enabled: true\nmouse-swaps-windows: true\nfloat-small-windows: false\n",
+        resize.map_or_else(
+            || {
+                "tiling-enabled: true\nmouse-swaps-windows: true\nfloat-small-windows: false\n"
+                    .to_owned()
+            },
+            mouse_resize::Case::config,
+        ),
     )
     .unwrap();
     // The VM's system Qt plugin does not load (an installed provider that cannot open is an
@@ -164,6 +143,7 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
             .env("XDG_SESSION_TYPE", "wayland")
             .env("RUST_LOG", "debug")
             .env("XDG_CONFIG_HOME", dir.path().join("config"))
+            .env("XDG_STATE_HOME", dir.path().join("state"))
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))
             .spawn()
@@ -190,6 +170,20 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         )
     };
     let mut pointer = pointer::Pointer::start();
+    if let Some(case) = resize {
+        let mut third = None;
+        case.check(&mut pointer, &cells, |open| {
+            if open {
+                third = Some(common::x11_session::map_titled_window(&display, "retile-c").unwrap());
+            }
+            let mut frames = read();
+            if let Some(w) = &third {
+                frames.push(common::x11_session::read_visible_frame(&conn, root, w.id()).unwrap());
+            }
+            frames
+        });
+        return;
+    }
     let a = cells[0];
     let log_path = dir.path().join("tessera.log");
     let started = std::fs::read_to_string(&log_path).unwrap();
@@ -204,9 +198,13 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         (a.x() + i32::try_from(a.width() / 4).unwrap(), centre(a).1),
         || !near(read()[0], a),
     );
-    let topology = topology_since(&log_path, mark);
-    eprintln!("return drag: {topology} topology relayouts");
-    assert_eq!(topology, 0, "a held drag relaid out on window topology");
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(
+        relayouts,
+        0,
+        "relayouts while the window was held; log {}",
+        std::fs::read_to_string(&log_path).unwrap()
+    );
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();
@@ -229,9 +227,13 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
     drag(&mut pointer, title(cells[0]), centre(cells[1]), || {
         !near(read()[0], cells[0])
     });
-    let topology = topology_since(&log_path, mark);
-    eprintln!("swap drag: {topology} topology relayouts");
-    assert_eq!(topology, 0, "a held drag relaid out on window topology");
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(
+        relayouts,
+        0,
+        "relayouts while the window was held; log {}",
+        std::fs::read_to_string(&log_path).unwrap()
+    );
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();

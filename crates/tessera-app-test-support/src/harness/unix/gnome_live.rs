@@ -44,17 +44,46 @@ impl Drop for Controller {
 }
 
 /// `binary` (the `tessera` executable under test) with the UI plugin built under
-/// `target_tmpdir`, a private config home and English.
+/// `target_tmpdir`, private config and state homes and English.
 pub fn tessera(binary: &str, target_tmpdir: &str, config: &Path) -> Command {
     let mut command = Command::new(binary);
     ui_plugin::provide(&mut command, target_tmpdir);
     command
         .env("XDG_CONFIG_HOME", config)
+        .env("XDG_STATE_HOME", config.join("state"))
         .env("XDG_CURRENT_DESKTOP", "GNOME")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("TESSERA_LANG", "en")
         .env_remove("RUST_LOG");
     command
+}
+
+/// The relayouts for a changed window that the log of Tessera names between the first and the last
+/// step of the drag written after `mark`. A relayout for the monitors does not count: the desktop
+/// can open a popup of its own during the drag. A log that shows no relayout or no steps is
+/// refused: a count in it would always be zero.
+pub fn relayouts_while_held(log: &Path, mark: u64) -> usize {
+    let log = std::fs::read_to_string(log).expect("the log of Tessera");
+    assert!(
+        log.contains("relayout="),
+        "the log names no relayout, so none can be counted: {log}"
+    );
+    let lines: Vec<_> = log[usize::try_from(mark).unwrap()..].lines().collect();
+    let relayouts = |lines: &[&str]| {
+        lines
+            .iter()
+            .filter(|l| l.contains("relayout=\"window-topology\""))
+            .count()
+    };
+    let step = |line: &&str| line.contains("event=\"WindowDragged\"");
+    let first = lines.iter().position(step);
+    let last = lines.iter().rposition(step);
+    assert!(
+        first < last,
+        "the log shows no steps of a held window, and {} relayouts in the whole drag",
+        relayouts(&lines)
+    );
+    relayouts(&lines[first.unwrap()..last.unwrap()])
 }
 
 /// Whether any two of the frames share area.

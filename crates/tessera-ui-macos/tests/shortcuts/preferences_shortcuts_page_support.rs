@@ -24,8 +24,7 @@ use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSString};
 use tessera_i18n::Localizer;
 use tessera_settings::Settings;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
-use tessera_ui::preferences::pages::shortcuts::{page};
-use tessera_ui::view_model::{ShortcutsState};
+use tessera_ui::preferences::pages::shortcuts::page;
 use tessera_ui::preferences::sections::describe_command_shortcuts;
 use tessera_ui::preferences::{
     OpenWindows, PreferencesChange, PreferencesModel, ShortcutCollisionRow,
@@ -38,6 +37,7 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::TranslationTable;
 #[allow(unused_imports)]
 use tessera_ui::toolkit::names::Measure;
+use tessera_ui::view_model::ShortcutsState;
 #[allow(unused_imports)]
 use tessera_ui::{ActionBus, AppLifecycle, Design, PreferencesHost};
 use tessera_ui_macos::AppKitRuntimeAdapter;

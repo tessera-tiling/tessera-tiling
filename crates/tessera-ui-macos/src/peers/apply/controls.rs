@@ -119,7 +119,12 @@ impl AppKitPeer {
             let fill = (node.state == NodeState::Checked(true))
                 .then_some(child(node).selected_fill)
                 .flatten();
-            chip.style(&node.drawn.chip, fill);
+            let mut values = node.drawn.chip;
+            // A monitor of the map is a box and not a pill (`.mon-node`).
+            if node.id.key("monitor").is_some() {
+                values.radius = node.drawn.control_radius;
+            }
+            chip.style(&values, fill);
             if let Some(summary) = &node.summary {
                 chip.show_summary(node.text.as_deref().unwrap_or_default(), summary);
             }

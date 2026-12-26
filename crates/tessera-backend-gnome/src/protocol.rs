@@ -2,6 +2,9 @@
 //! Protocol data transfer objects for the versioned GNOME Shell IPC.
 //!
 //! Every command belongs to a closed enum. No arbitrary string or JS evaluation is permitted.
+//!
+//! The handshake is strict. In every other frame of the extension a field that this build does not
+//! know is ignored, so an extension of a later release is served without it.
 
 use crate::hotkeys::{GnomeHotkeyDto, GnomeHotkeysRegistered, GnomeHotkeysReleased};
 use crate::indicator::{IndicatorPublished, IndicatorRemoved};
@@ -20,6 +23,8 @@ pub use policy::*;
 
 /// Wire protocol version of the GNOME Shell extension IPC.
 ///
+/// Version 9: an output may carry `identity`, the texts of its monitor. This build ignores it.
+///
 /// Version 8: `fixed_size` is `null` when the Shell did not read it, like every other state fact.
 ///
 /// Version 7: every output carries `size_mm`, Mutter's millimetres or `null`.
@@ -35,7 +40,12 @@ pub use policy::*;
 /// window titles travel only when the request asks for them (`include_titles`). Reads added later
 /// (workspaces, inspection, pointer) change no existing frame, so they do not move the version: an
 /// extension without one never announces its operation and the adapter never offers it.
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
+
+/// The versions an extension may speak. An update of Tessera does not update the extension the
+/// user installed, so every released version stays here until its messages can no longer be served
+/// safely. A version leaves this list only with a change that is not optional on the wire.
+pub const ACCEPTED_PROTOCOL_VERSIONS: [u32; 2] = [8, PROTOCOL_VERSION];
 
 /// The handshake refusal reason of an extension that already has a controller.
 pub const REASON_CONTROLLER_BUSY: &str = "Controller already attached";
@@ -95,14 +105,6 @@ pub const OBSERVER_OPERATIONS: [BackendOperation; 10] = [
     BackendOperation::OutputObserve,
 ];
 
-/// Concurrent peers the extension tracks; beyond it the oldest peer that has not handshaken makes room.
-pub const MAX_CONNECTIONS: usize = 8;
-/// Seconds from accept to a completed handshake before the extension drops the peer.
-pub const HANDSHAKE_DEADLINE_S: u32 = 8;
-/// Seconds a handshaken peer may stay silent: the protocol has no keepalive, so a daemon that only
-/// listens is dropped too and the connector redials under a new epoch.
-pub const IDLE_DEADLINE_S: u32 = 600;
-
 /// The extension metadata identifier.
 pub const EXTENSION_UUID: &str = "tessera-integration@tesseratiling.app";
 
@@ -146,12 +148,18 @@ pub enum HandshakeRole {
 pub enum GnomeCommand {
     Handshake(HandshakePayload),
     /// Reads one page of the managed windows. `include_titles` is the daemon asking for window
-    /// titles; without it the extension sends `null` titles.
+    /// titles; without it the extension sends `null` titles. `include_workspace_spans` asks for
+    /// `spans_workspaces` of each output, and `include_workspace_keys` for `workspace_keys`; an
+    /// older extension ignores both.
     RequestSnapshotPage {
         epoch: u64,
         page_index: usize,
         #[serde(default)]
         include_titles: bool,
+        #[serde(default)]
+        include_workspace_spans: bool,
+        #[serde(default)]
+        include_workspace_keys: bool,
     },
     MoveResizeWindow {
         epoch: u64,
@@ -280,7 +288,6 @@ impl GnomeCommand {
 
 /// A paginated slice of windows reported by the GNOME Shell extension.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeSnapshotPage {
     pub epoch: u64,
     pub page_index: usize,
@@ -289,13 +296,16 @@ pub struct GnomeSnapshotPage {
     pub outputs: Vec<GnomeOutputDto>,
     pub active_workspace: u32,
     pub workspaces_count: u32,
+    /// What tells each workspace from the others while they exist, in order. Absent from an older
+    /// extension: a moved workspace then goes unnoticed.
+    #[serde(default)]
+    pub workspace_keys: Vec<String>,
     pub focused_window: Option<u64>,
 }
 
 /// Where the pointer is, in the Shell's global coordinates: the space the monitors' geometry uses,
 /// so no translation stands between this point and an output's frame.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomePointerPage {
     pub epoch: u64,
     pub x: i32,
@@ -304,7 +314,6 @@ pub struct GnomePointerPage {
 
 /// One workspace as the extension lists it.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeWorkspaceDto {
     pub index: u32,
     /// The name the Shell shows; `None` when it reports none.
@@ -314,7 +323,6 @@ pub struct GnomeWorkspaceDto {
 
 /// The current workspaces and active workspace.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeWorkspacesPage {
     pub epoch: u64,
     pub active: u32,
@@ -323,7 +331,6 @@ pub struct GnomeWorkspacesPage {
 
 /// One client window of an inspection: unlike the snapshot's, it is listed whatever its type.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeInspectedWindowDto {
     pub id: u64,
     pub frame: WireRect,
@@ -342,7 +349,6 @@ pub struct GnomeInspectedWindowDto {
 
 /// One page of an inspection. Page 0 also carries the monitors, the workspaces and the shell.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeInspectionPage {
     pub epoch: u64,
     pub page_index: usize,
@@ -360,7 +366,6 @@ pub struct GnomeInspectionPage {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeWindowDto {
     pub id: u64,
     pub frame: WireRect,
@@ -376,16 +381,15 @@ pub struct GnomeWindowDto {
     /// The process that owns the window; `None` when the Shell reports none.
     #[serde(default)]
     pub pid: Option<u32>,
-    /// The smallest size the Shell reports (`Meta.Window.get_min_size`), `[width, height]`.
+    /// The smallest frame of the window, from `Meta.Window.get_min_size`, `[width, height]`.
     #[serde(default)]
     pub min_size: Option<[u32; 2]>,
-    /// The largest size the Shell reports; a zero axis is unlimited.
+    /// The largest frame of the window; a zero axis is unlimited.
     #[serde(default)]
     pub max_size: Option<[u32; 2]>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeOutputDto {
     pub connector: String,
     pub geometry: WireRect,
@@ -393,6 +397,10 @@ pub struct GnomeOutputDto {
     /// `Meta.Display.get_monitor_scale`, as Mutter reports it.
     pub scale: WireScale,
     pub primary: bool,
+    /// Whether this output shows the same windows on every workspace; an older extension does not
+    /// say, and then no output does.
+    #[serde(default)]
+    pub spans_workspaces: bool,
     /// `width-mm`, `height-mm` of Mutter's `DisplayConfig.GetCurrentState`, `[width, height]`;
     /// `None` when Mutter reported none.
     #[serde(default)]
@@ -401,12 +409,7 @@ pub struct GnomeOutputDto {
 
 /// Generic response from the extension.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "type",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum GnomeResponse {
     HandshakeAck(HandshakePayload),
     Workspaces(GnomeWorkspacesPage),

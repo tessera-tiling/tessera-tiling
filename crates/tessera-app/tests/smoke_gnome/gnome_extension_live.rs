@@ -100,6 +100,7 @@ fn tessera(session: &Session, config: &Path, data: &Path) -> Command {
         .envs(session.iter().map(|(key, value)| (key, value)))
         .env("XDG_CONFIG_HOME", config)
         .env("XDG_DATA_HOME", data)
+        .env("XDG_STATE_HOME", data.join("state"))
         .env("TESSERA_LANG", "en")
         .env_remove("RUST_LOG");
     command
@@ -279,6 +280,7 @@ fn spawn_shell(data: &Path, log: &Path) -> (Controller, Session) {
                 "LOGNAME",
                 "XDG_RUNTIME_DIR",
                 "DBUS_SESSION_BUS_ADDRESS",
+                "DBUS_SYSTEM_BUS_ADDRESS",
             ]
             .iter()
             .filter_map(|k| std::env::var_os(k).map(|v| (*k, v))),
@@ -306,16 +308,16 @@ fn xwayland_answers(session: &Session) -> bool {
 }
 
 fn finish_start(shell: Controller, session: &Session) -> Controller {
-    // `org.gnome.Shell.Extensions` is a separate gjs service the bus activates through the user
-    // manager, with the manager's environment: that of the Shell this one replaces. Hand it the
+    // `org.gnome.Shell.Extensions` is a separate gjs service that the bus activates, itself or
+    // through the user manager, with the environment of the Shell this one replaces. Hand both the
     // new session.
     let assignments: Vec<String> = session.iter().map(|(k, v)| format!("{k}={v}")).collect();
     let (ok, text) = capture(
-        Command::new("systemctl")
-            .args(["--user", "set-environment"])
+        Command::new("dbus-update-activation-environment")
+            .arg("--systemd")
             .args(&assignments),
     );
-    assert!(ok, "systemctl --user set-environment: {text}");
+    assert!(ok, "dbus-update-activation-environment: {text}");
     // The Shell scans extensions and answers Extensions calls shortly after it owns its name.
     // Every attempt is bounded: a call the service never answers must fail the wait, not hang it.
     let end = Instant::now() + Duration::from_secs(60);
@@ -423,6 +425,11 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
     ));
     assert!(ok, "install --yes must succeed: {install}");
     assert!(
+        install
+            .contains(&tessera_i18n::Localizer::with_locale("en").text("cli-gnome-ext-next-login")),
+        "{install}"
+    );
+    assert!(
         extension_dir.join("extension.js").is_file()
             && extension_dir.join("metadata.json").is_file(),
         "install left no files in {extension_dir:?}"
@@ -432,11 +439,19 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
         !info_ok,
         "control: a running Shell cannot know the new directory"
     );
-    assert!(
-        install.contains("gnome-extensions enable"),
-        "install must tell how to finish once the Shell has been restarted: {install}"
-    );
-
+    assert!(setting("enabled-extensions").contains(EXTENSION_UUID));
+    assert!(!setting("disabled-extensions").contains(EXTENSION_UUID));
+    let (ok, removed) =
+        capture(tessera(&session, &config, &data).args(["gnome-extension", "remove", "--yes"]));
+    assert!(ok, "{removed}");
+    assert!(setting("disabled-extensions").contains(SIBLING));
+    assert!(!extension_dir.exists());
+    for key in ["enabled-extensions", "disabled-extensions"] {
+        assert!(!setting(key).contains(EXTENSION_UUID));
+    }
+    let (ok, installed) =
+        capture(tessera(&session, &config, &data).args(["gnome-extension", "install", "--yes"]));
+    assert!(ok, "{installed}");
     // The only way GNOME discovers it: a new Shell.
     drop(first_shell);
     drop(session);
@@ -449,15 +464,6 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
         listed.contains(EXTENSION_UUID),
         "the new Shell must list the installed extension: {listed}"
     );
-    let (ok, info) = gnome_extensions(&session, &["info", EXTENSION_UUID]);
-    assert!(
-        ok && info.contains("Enabled: No") && info.contains("State: INITIALIZED"),
-        "discovered but not enabled: {info}"
-    );
-    setting("enabled-extensions");
-
-    let (ok, text) = gnome_extensions(&session, &["enable", EXTENSION_UUID]);
-    assert!(ok, "gnome-extensions enable must work now: {text}");
     wait_for("the extension ACTIVE in the Shell", || {
         (extension_state() == Some(1.0)).then_some(())
     });
@@ -512,8 +518,10 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
     drop(observer);
     std::fs::create_dir_all(config.join("tessera")).unwrap();
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
+    let mut daemon = tessera(&session, &config, &data);
+    common::ui_plugin::provide(&mut daemon, env!("CARGO_TARGET_TMPDIR"));
     let controller = Controller(
-        tessera(&session, &config, &data)
+        daemon
             .args(["--autostart", "--tiling-enabled", "--log"])
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))

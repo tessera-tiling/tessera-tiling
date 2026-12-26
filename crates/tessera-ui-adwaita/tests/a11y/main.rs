@@ -27,3 +27,4 @@ mod search_results_tab_order;
 mod selected_row_focus_ring;
 mod shortcut_announcements;
 mod validation_preserves_edit;
+mod welcome_focus;

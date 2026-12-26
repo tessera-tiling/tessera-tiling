@@ -9,7 +9,7 @@ Turns an edit of one native control into the `PreferencesChange` the window disp
 ## Key Files
 | File | Description |
 |---|---|
-| `../edit.rs` | `Edit` enum and constants (`ASSIGNMENTS`, `RULES_LIST`, `TITLES`) |
+| `../edit.rs` | `Edit` enum and constants (`ASSIGNMENTS`, `TITLES`) |
 | `control_id.rs` | The table of native control ids (`RowBody`, `row_body`) |
 | `bounds.rs` | `number_bounds`, `slider_bounds`, `slider_error_message` |
 | `assignments_text.rs` | Text codec of the assignment and title tables (`titles_text`, `assignments_text`) |
@@ -22,7 +22,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - A new numeric control needs its range in `bounds.rs` and a `ControlId` entry.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --lib preferences::edit`; `cargo nextest run --locked -p tessera-ui --test control_plan --test config_key_bounds`.
+`cargo nextest run --locked -p tessera-ui --lib preferences::edit`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^control_plan::/)) or (binary(=ui_c) and test(/^config_key_bounds::/))'`.
 
 ## Dependencies
 

@@ -6,6 +6,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QEvent>
 #include <QtCore/QStandardPaths>
+#include "scheme_folder.h"
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QSocketNotifier>
@@ -30,6 +31,9 @@
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+#include <QtGui/QAccessibilityHints>
+#endif
 #include <algorithm>
 
 #include <clocale>
@@ -98,8 +102,8 @@ void register_icons() {
     }
     registered = true;
     // The icons are in `:/icons/hicolor` (`icons.qrc`), where Qt's and KDE's icon loaders both look
-    // for the hicolor theme; KDE's never reads the fallback paths. A host with no hicolor index
-    // still finds them through the fallback path.
+    // for the hicolor theme; KDE's reads the fallback paths last, after shorter names. A host with
+    // no hicolor index still finds them through the fallback path.
     auto fallback = QIcon::fallbackSearchPaths();
     fallback.append(QStringLiteral(":/icons/hicolor/scalable/apps"));
     QIcon::setFallbackSearchPaths(fallback);
@@ -204,18 +208,20 @@ void apply_language() {
     retranslate_if(true);
 }
 
-// Hands a key press to the nearest QML ancestor of the focused item that declares
-// `captureKey(key, modifiers)`, before any filter of the window sees it: KDE's
+// Hands a key press or release to the nearest QML ancestor of the focused item that declares
+// `captureKey(key, modifiers, pressed)`, before any filter of the window sees it: KDE's
 // `KeySequenceItem` reads keys in a filter on its window, and the meaning of a press while a
 // shortcut records is the core's grammar, not KDE's. The press goes on when the function
-// answers false.
+// answers false. The repeats and the release of a press that was taken go nowhere either: the
+// control that has the focus after a recording must not answer the key that ended it.
 class CaptureKeys final : public QObject {
 public:
     using QObject::QObject;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
-        if (event->type() != QEvent::KeyPress) {
+        const bool pressed = event->type() == QEvent::KeyPress;
+        if (!pressed && event->type() != QEvent::KeyRelease) {
             return false;
         }
         auto *window = qobject_cast<QQuickWindow *>(watched);
@@ -223,18 +229,30 @@ protected:
             return false;
         }
         const auto *key = static_cast<QKeyEvent *>(event);
+        const bool same = key->key() == m_taken;
+        const bool rest = same && (!pressed || key->isAutoRepeat());
+        if (same && !key->isAutoRepeat()) {
+            m_taken = 0;
+        }
         for (QObject *object = window->activeFocusItem(); object; object = object->parent()) {
-            if (object->metaObject()->indexOfMethod("captureKey(QVariant,QVariant)") < 0) {
+            if (object->metaObject()->indexOfMethod("captureKey(QVariant,QVariant,QVariant)") < 0) {
                 continue;
             }
             QVariant taken;
             QMetaObject::invokeMethod(object, "captureKey", Q_RETURN_ARG(QVariant, taken),
                                       Q_ARG(QVariant, key->key()),
-                                      Q_ARG(QVariant, int(key->modifiers())));
-            return taken.toBool();
+                                      Q_ARG(QVariant, int(key->modifiers())),
+                                      Q_ARG(QVariant, pressed));
+            if (pressed && taken.toBool()) {
+                m_taken = key->key();
+            }
+            return rest || taken.toBool();
         }
-        return false;
+        return rest;
     }
+
+private:
+    int m_taken = 0;
 };
 
 // The shared engine. KDE's QML components (kirigamiaddons) call the KI18n globals (`i18n`,
@@ -553,7 +571,7 @@ void tessera_qt_flush_deferred_deletes(void) {
 }
 
 // Puts the platform palette back. The accent in force stays, so a published accent still applies.
-void tessera_qt_restore_native_palette(void) {
+static void restore_native_palette() {
     Painting painting;
     QPalette palette = *g_native_palette;
     palette.setColor(QPalette::Highlight, QGuiApplication::palette().color(QPalette::Highlight));
@@ -575,10 +593,11 @@ static void publish_window_roles(const QPalette &palette) {
     } else {
         // One file per set of roles: KSharedConfig keeps a file it opened by its name, so a
         // refreshed accent gets a fresh file instead of the cached one.
-        const QString path = QDir::temp().filePath(
-            QStringLiteral("tessera-scheme-%1-%2-%3-%4.colors")
+        // The folder is open to this user only and goes at the end of the program.
+        const QString path = scheme_folder().filePath(
+            QStringLiteral("tessera-scheme-%1-%2-%3-%4-%5.colors")
                 .arg(face.name().mid(1), ink.name().mid(1), highlight.name().mid(1),
-                     highlightedText.name().mid(1)));
+                     highlightedText.name().mid(1), palette.color(QPalette::Link).name().mid(1)));
         const auto triple = [](const QColor &color) {
             return QStringLiteral("%1,%2,%3").arg(color.red()).arg(color.green()).arg(color.blue());
         };
@@ -593,9 +612,14 @@ static void publish_window_roles(const QPalette &palette) {
                                .arg(QString::fromLatin1(name), triple(background), triple(foreground))
                                .toUtf8());
             };
+            const QString link =
+                QStringLiteral("ForegroundLink=%1\n").arg(triple(palette.color(QPalette::Link)));
             group("Colors:Window", face, ink);
+            file.write(link.toUtf8());
             group("Colors:View", palette.color(QPalette::Base), palette.color(QPalette::Text));
+            file.write(link.toUtf8());
             group("Colors:Button", palette.color(QPalette::Button), palette.color(QPalette::ButtonText));
+            file.write(link.toUtf8());
             group("Colors:Selection", highlight, highlightedText);
             file.close();
             qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
@@ -657,7 +681,7 @@ static QString color_scheme_path(int code) {
     return QString();
 }
 
-// The palette a `.colors` scheme names: the window, view and button roles the scheme writes,
+// The palette a `.colors` scheme names: the window, view, button and link roles the scheme writes,
 // over the palette the platform has now. A scheme names colours; this copies them, never
 // invents any.
 static QPalette palette_from_color_scheme(const QString &path) {
@@ -704,6 +728,9 @@ static QPalette palette_from_color_scheme(const QString &path) {
         palette.setColor(QPalette::WindowText, ink);
         palette.setColor(QPalette::Text, ink);
     }
+    if (const QColor link = role("Colors:Window", "ForegroundLink"); link.isValid()) {
+        palette.setColor(QPalette::Link, link);
+    }
     if (const QColor face = role("Colors:View", "BackgroundNormal"); face.isValid()) {
         palette.setColor(QPalette::Base, face);
     }
@@ -719,11 +746,43 @@ static QPalette palette_from_color_scheme(const QString &path) {
     return palette;
 }
 
+// The palette of an appearance the desktop has no colours for. Qt derives the roles `colors`
+// does not name from the two faces; the accent stays the one of `theme`.
+static QPalette palette_from_appearance(const tessera_qt_appearance &colors, const QPalette &theme) {
+    QPalette palette(rgb(colors.control), rgb(colors.window));
+    palette.setColor(QPalette::Base, rgb(colors.field));
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
+        palette.setColor(role, rgb(colors.ink));
+        palette.setColor(QPalette::Disabled, role, rgb(colors.weak_ink));
+    }
+    palette.setColor(QPalette::PlaceholderText, rgb(colors.weak_ink));
+    palette.setColor(QPalette::Link, rgb(colors.link));
+    for (const auto role : {QPalette::Highlight, QPalette::HighlightedText, QPalette::Accent}) {
+        palette.setColor(role, theme.color(role));
+    }
+    return palette;
+}
+
+// `theme` when it shows the appearance already, and when the reader asked the system for high
+// contrast: neither a scheme file nor `fallback` has the contrast of that palette. Else the named
+// scheme file, and `fallback` on a desktop that ships none.
+extern "C++" QPalette tessera_qt::palette_of_scheme(int code, const QPalette &theme,
+                                                    bool high_contrast,
+                                                    const tessera_qt_appearance &fallback) {
+    const QColor face = theme.color(QPalette::Window);
+    const bool dark = 0.299 * face.redF() + 0.587 * face.greenF() + 0.114 * face.blueF() <= 0.5;
+    if (code == 0 || high_contrast || (code == 2) == dark) {
+        return theme;
+    }
+    const QString path = color_scheme_path(code);
+    return path.isEmpty() ? palette_from_appearance(fallback, theme) : palette_from_color_scheme(path);
+}
+
 // Puts the appearance `code` names (0 System, 1 Light, 2 Dark) in force. The platform theme is
-// asked for its palette in that appearance, never a palette of our own; when the hint is
-// ignored the named scheme file of that appearance is read instead. Kirigami then draws from
-// the window roles of the palette the same way a theme switch publishes them.
-void tessera_qt_apply_scheme(int code) {
+// asked for its palette in that appearance; `palette_of_scheme` answers when the hint is ignored.
+// Kirigami then draws from the window roles of the palette the same way a theme switch publishes
+// them.
+void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     QGuiApplication::styleHints()->setColorScheme(code == 1   ? Qt::ColorScheme::Light
                                                   : code == 2 ? Qt::ColorScheme::Dark
@@ -737,22 +796,19 @@ void tessera_qt_apply_scheme(int code) {
         theme = QGuiApplication::palette();
         QGuiApplication::setPalette(kept);
     }
-    if (code != 0) {
-        const QColor face = theme.color(QPalette::Window);
-        const bool dark =
-            0.299 * face.redF() + 0.587 * face.greenF() + 0.114 * face.blueF() <= 0.5;
-        if ((code == 2) != dark) {
-            const QString path = color_scheme_path(code);
-            if (!path.isEmpty()) {
-                theme = palette_from_color_scheme(path);
-            }
-        }
-    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference()
+        == Qt::ContrastPreference::HighContrast;
+#else
+    // Older Qt (Debian 13 has 6.8) does not tell the contrast that the reader asked for.
+    const bool high_contrast = false;
+#endif
+    theme = palette_of_scheme(code, theme, high_contrast, fallback);
     {
         Painting painting;
         *g_native_palette = theme;
     }
-    tessera_qt_restore_native_palette();
+    restore_native_palette();
     publish_window_roles(*g_native_palette);
 }
 
@@ -910,7 +966,14 @@ void tessera_qt_set_language(const char *tag) {
     apply_language();
 }
 
-void tessera_qt_quit(void) { QCoreApplication::quit(); }
+// Not `quit()`: it asks each window to close, and one that refuses keeps the program running. The
+// windows still go while the loop runs, as `quit()` takes them away, so no frame is drawn after it.
+void tessera_qt_quit(void) {
+    for (QWindow *window : QGuiApplication::topLevelWindows()) {
+        window->destroy();
+    }
+    QCoreApplication::exit(0);
+}
 
 void tessera_qt_every(int milliseconds, tessera_qt_tick tick, tessera_qt_release release, void *context) {
     auto callback = std::make_shared<Callback>(tick, release, context);

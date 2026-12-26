@@ -18,6 +18,11 @@ QQC2.ApplicationWindow {
         id: panel
         anchors.fill: parent
     }
+    property alias shown: panel
+    PanelLayout {
+        panel: shown
+        compact: false
+    }
 
     // What the window held when the drag pressed Escape: whether it was active, its focus item and
     // whether the drag was on (diagnostics).

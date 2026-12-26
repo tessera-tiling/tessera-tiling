@@ -102,7 +102,12 @@ impl NativeNotificationBackend for InMemoryNotificationBackend {
         self.availability.clone()
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         if let NotificationAvailability::Unavailable { reason } = self.availability() {
             return Err(reason);
         }

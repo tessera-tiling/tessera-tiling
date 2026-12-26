@@ -9,11 +9,10 @@
 
 use tessera_i18n::BASE_KEYS;
 
-use super::rows::{RowsError, rows, set_apart};
+use super::rows::{KEY_CAPS, RowsError, key_caps, rows, set_apart};
 use super::shortcuts::base_key_text;
 use crate::preferences::PreferencesModel;
 use crate::preferences::navigation::SectionId;
-use crate::preferences::shortcuts::KEY_JOIN;
 use crate::toolkit::component::{Level, Look, NodeKind, Symbol, TextRef, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
@@ -41,7 +40,6 @@ pub fn page<P: Profile>(
         note.look = Look::Help;
         note.layout.text = Some(Text::Body);
     }
-    groups.iter_mut().for_each(space_pictures);
     Ok(TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: Some(Spacing::Section),
@@ -95,13 +93,10 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
     let header_id = movement_id.child("card").child("drag-modifier");
     let keys_id = header_id.child("keys");
     let mut keycaps = TreeNode::new(keys_id.clone(), NodeKind::Group).with_layout(LayoutSpec {
-        axis: Axis::Horizontal,
-        align: Align::Center,
-        // The keys of the combination stand the key cap gap apart (`.keys`).
-        gap: Some(Spacing::Keycap),
+        line_gap: Some(Spacing::Stacked),
         wrap: true,
         size: SizeRule::Fill,
-        ..LayoutSpec::of(NodeKind::Group)
+        ..KEY_CAPS
     });
     keycaps.children.push(
         TreeNode::new(keys_id.child("label"), NodeKind::Info)
@@ -112,23 +107,16 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
                 ..LayoutSpec::of(NodeKind::Info)
             }),
     );
-    for (idx, key) in keys.iter().enumerate() {
-        // The keys are joined by the sign of a combination, as the shortcuts write them.
-        if idx > 0 {
-            keycaps.children.push(
-                TreeNode::new(keys_id.keyed("join", idx.to_string()), NodeKind::Info)
-                    .with_text(TextRef::verbatim(KEY_JOIN)),
-            );
-        }
-        let mut keycap = TreeNode::new(keys_id.keyed("key", idx.to_string()), NodeKind::Info)
-            .with_text(modifier_text(key, model.general.terms))
-            .with_look(Look::Keycap);
-        // The label stands its own gap from the first key, not the gap between keys.
-        if idx == 0 {
-            keycap.layout.lead = Some(Spacing::Tight);
-        }
-        keycaps.children.push(keycap);
+    let mut caps = key_caps(
+        &keys_id,
+        keys.iter()
+            .map(|key| modifier_text(key, model.general.terms)),
+    );
+    // The label stands its own gap from the first key, not the gap between keys.
+    if let Some(first) = caps.first_mut() {
+        first.layout.lead = Some(Spacing::Tight);
     }
+    keycaps.children.extend(caps);
     let link = TreeNode::new(header_id.child("shortcuts"), NodeKind::Link)
         .with_text(TextRef::new(tessera_i18n::ids::UI_MOUSE_SHORTCUTS_LINK))
         .with_opens(SectionId::Shortcuts)
@@ -137,7 +125,6 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
             // The prototype keeps the link on the line of the keycaps at any width.
             compact: Compact::Keep,
             ..LayoutSpec::of(NodeKind::ListRow)
@@ -161,19 +148,6 @@ fn modifier_text(key: &str, terms: crate::preferences::SessionTerms) -> TextRef 
         Some((_, id)) => base_key_text(*id, terms.modifier_names),
         None => TextRef::verbatim(key),
     }
-}
-
-/// The picture of an option stands one row gap ([`Spacing::Row`]) from its title.
-fn space_pictures(node: &mut TreeNode) {
-    if node.kind == NodeKind::ListRow
-        && node
-            .children
-            .iter()
-            .any(|child| child.kind == NodeKind::Diagram)
-    {
-        node.layout.gap = Some(Spacing::Row);
-    }
-    node.children.iter_mut().for_each(space_pictures);
 }
 
 #[cfg(test)]
@@ -303,5 +277,7 @@ mod tests {
         let keys = drag_keys();
         assert_eq!(keys.layout.gap, Some(Spacing::Keycap));
         assert_eq!(keys.children[1].layout.lead, Some(Spacing::Tight));
+        // `.mouse-drag-head .copy { gap: 10px }`: the lines of a wrapped combination stand apart.
+        assert_eq!(keys.layout.line_gap, Some(Spacing::Stacked));
     }
 }

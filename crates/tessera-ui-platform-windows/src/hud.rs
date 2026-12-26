@@ -3,9 +3,17 @@
 //! on the monitor the root picked, and hands it to the WinUI shell, which shows it in a
 //! borderless window that never takes the focus.
 
+#[cfg(windows)]
+mod colors;
+#[cfg(windows)]
+pub mod focus_guard;
+#[cfg(windows)]
+mod overlay;
 pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
+#[cfg(windows)]
+pub use window::window_within;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -46,6 +54,7 @@ struct Layer {
 /// shell, made on the first card and closed by [`HudSurface::destroy`].
 #[derive(Clone)]
 pub struct Win32HudSurface {
+    input: Rc<tessera_ui::hud::HudInput>,
     layer: Rc<Layer>,
 }
 
@@ -57,6 +66,7 @@ impl Win32HudSurface {
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
     ) -> Self {
         Self {
+            input: Default::default(),
             layer: Rc::new(Layer {
                 timeout: Cell::new(timeout),
                 errors,
@@ -73,7 +83,11 @@ impl Win32HudSurface {
 
 impl HudSurface for Win32HudSurface {
     /// Hands the card of `tree` to the shell, which shows it for the timeout.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(parts) = HudParts::of(tree) else {
             return;
         };
@@ -87,17 +101,26 @@ impl HudSurface for Win32HudSurface {
             use crate::shell;
             let Some(card) = plan_show(
                 &parts,
-                name,
+                (
+                    name,
+                    press.labels(&self.layer.localizer),
+                    tree.root().live.is_some(),
+                ),
                 &self.layer.localizer,
-                &self.layer.drawn,
+                &self
+                    .layer
+                    .drawn
+                    .for_notice(&crate::appearance::WindowsEnvironmentAppearance::default()),
+                crate::appearance::contrast_theme(),
                 self.layer.area.get(),
                 self.layer.timeout.get(),
-                seq,
             ) else {
                 shell::hide_hud();
                 return;
             };
             let mut card = card;
+            card.seq = seq;
+            card.press = press;
             card.alpha = Arc::clone(&self.layer.alpha);
             if !shell::show_hud(card) {
                 self.layer.errors.record(Win32UiError::HudOpen(
@@ -106,10 +129,11 @@ impl HudSurface for Win32HudSurface {
             }
         }
         #[cfg(not(windows))]
-        let _ = (parts, name, &self.layer.errors);
+        let _ = (parts, name, &self.layer.errors, press);
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         #[cfg(windows)]
         crate::shell::hide_hud();
     }
@@ -141,7 +165,7 @@ impl HudWindowLayer for Win32HudSurface {
             Ordering::SeqCst,
         );
         #[cfg(windows)]
-        window::set_opacity(&self.layer.title.borrow(), opacity);
+        overlay::set_opacity(&self.layer.title.borrow(), opacity);
     }
 
     fn hide(&mut self) {
@@ -149,7 +173,7 @@ impl HudWindowLayer for Win32HudSurface {
         #[cfg(windows)]
         {
             // The window closes on the shell thread: it is clear from now on.
-            window::set_opacity(&self.layer.title.borrow(), 0.0);
+            overlay::set_opacity(&self.layer.title.borrow(), 0.0);
             crate::shell::hide_hud();
         }
     }

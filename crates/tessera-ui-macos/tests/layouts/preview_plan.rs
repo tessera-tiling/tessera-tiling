@@ -40,6 +40,7 @@ mod native {
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     };
 
     /// The frame of a thumbnail beside a name: it stands still, every window in place.

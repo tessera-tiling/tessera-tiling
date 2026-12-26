@@ -1,0 +1,9 @@
+---
+source: crates/tessera-ui/tests/ui_c/pages_notices.rs
+expression: outlined(&nodes)
+---
+preferences/window/toast:tiling Toast Status Info ui-toast-tiling-on anchor=BottomCenter(Toast)
+preferences/window/toast:undo Toast Status Info ui-toast-tiling-off anchor=BottomCenter(Toast)
+  preferences/window/toast:undo/action Button Button Info ui-toast-undo
+preferences/window/toast:not-saved Toast Status Failure ui-feedback-not-saved-toast anchor=BottomCenter(Toast)
+  preferences/window/toast:not-saved/action Button Button Info ui-feedback-retry

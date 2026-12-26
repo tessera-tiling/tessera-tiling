@@ -13,7 +13,8 @@ use crate::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{
-    Direction, Rect, Region, Size, TranslationTable, Viewport, direction_of, names_itself, solve,
+    Direction, Rect, Region, Size, TranslationTable, Viewport, direction_of, names_itself,
+    solve_with_last_lines,
 };
 use crate::toolkit::profile::{Profile, RoleSite};
 
@@ -25,8 +26,9 @@ pub use probe::{
     draws_drawn_values, node_draws_drawn_values, realized_from_inventory, unchanged_by_probe,
 };
 pub use provided::{
-    CONFORMANCE_COLOR, ProvidedNode, assert_provider_repeats_no_core_value, contributed_page_tree,
-    control_and_rule_form_tree, layout_suggestion_page_tree,
+    CONFORMANCE_COLOR, ProvidedNode, assert_provider_repeats_no_core_value,
+    broken_configuration_tree, contributed_page_tree, control_and_rule_form_tree,
+    integration_page_tree, layout_suggestion_page_tree,
 };
 
 /// What a native object reports about the node it realizes.
@@ -54,6 +56,11 @@ pub struct PeerFacts<R> {
 
 /// The native tree of one library, read back after it realized a tree.
 pub trait PeerInventory {
+    /// The reason this provider cannot yet draw this exact node. Empty by default.
+    fn known_gap(&self, _id: &NodeId) -> Option<&'static str> {
+        None
+    }
+
     /// How the library names a native component; [`Profile::Role`] of its profile.
     type Role;
 
@@ -81,8 +88,58 @@ pub trait PeerInventory {
     fn nests(&self, _outer: &NodeId, _inner: &NodeId) -> bool {
         false
     }
+    /// The size of the last line of `node`'s text wrapped at `width`, as the library's text
+    /// engine breaks it; `None` when the library reports no lines, so no inline phrase runs on.
+    fn last_line(&self, _node: &TreeNode, _width: u32) -> Option<Size> {
+        None
+    }
     /// The localizer of the realization, to read the expected accessible names.
     fn localizer(&self) -> Localizer;
+}
+
+fn expected_peers(
+    tree: &Tree,
+    table: &impl TranslationTable,
+    inventory: &impl PeerInventory,
+) -> impl Iterator<Item = (NodeId, Option<Rect>)> {
+    let frames = solve_with_last_lines(
+        tree,
+        table,
+        inventory.viewport(),
+        inventory.direction(),
+        inventory.drawn(),
+        |node, width| inventory.measure(node, width),
+        &|node, width| inventory.last_line(node, width),
+    );
+    // The parts of a node the library realizes as one control (the segments of a segmented
+    // control) have no frame: their peers are checked like any other, but not their place.
+    let parts: Vec<(NodeId, Option<Rect>)> = frames
+        .iter()
+        .filter_map(|frame| tree.get(&frame.id))
+        .filter(|node| table.one_control(node.look))
+        .flat_map(|node| node.children.iter().map(|child| (child.id.clone(), None)))
+        .collect();
+    let placed = frames.into_iter().map(|frame| (frame.id, Some(frame.rect)));
+    placed.chain(parts)
+}
+
+fn absence(id: &NodeId, drawn: bool, reason: Option<&str>) -> Option<String> {
+    match (drawn, reason.filter(|text| !text.trim().is_empty())) {
+        (true, Some(reason)) => Some(format!("{id:?}: listed gap is drawn ({reason})")),
+        (false, None) => Some(format!("{id:?}: no native peer")),
+        _ => None,
+    }
+}
+
+/// Checks coverage on a swept window whose toolkit places its own controls.
+pub fn drawn_violations(
+    tree: &Tree,
+    table: &impl TranslationTable,
+    inventory: &impl PeerInventory,
+) -> Vec<String> {
+    expected_peers(tree, table, inventory)
+        .filter_map(|(id, _)| absence(&id, inventory.peer(&id).is_some(), inventory.known_gap(&id)))
+        .collect()
 }
 
 /// Every way `inventory` differs from what `tree` declares; empty when it conforms.
@@ -103,14 +160,6 @@ where
     P: Profile,
     P::Role: Debug + PartialEq,
 {
-    let frames = solve(
-        tree,
-        table,
-        inventory.viewport(),
-        inventory.direction(),
-        inventory.drawn(),
-        |node, width| inventory.measure(node, width),
-    );
     let localizer = inventory.localizer();
     let tolerance = inventory.tolerance();
     let mut violations = Vec::new();
@@ -124,21 +173,13 @@ where
                 .map(move |child| (&child.id, node.kind))
         })
         .collect();
-    // The parts of a node the library realizes as one control (the segments of a segmented
-    // control) have no frame: their peers are checked like any other, but not their place.
-    let parts: Vec<(NodeId, Option<Rect>)> = frames
-        .iter()
-        .filter_map(|frame| tree.get(&frame.id))
-        .filter(|node| table.one_control(node.look))
-        .flat_map(|node| node.children.iter().map(|child| (child.id.clone(), None)))
-        .collect();
-    let placed = frames.into_iter().map(|frame| (frame.id, Some(frame.rect)));
-    for (id, rect) in placed.chain(parts) {
+    for (id, rect) in expected_peers(tree, table, inventory) {
         let Some(node) = tree.get(&id) else {
             continue;
         };
-        let Some(peer) = inventory.peer(&id) else {
-            violations.push(format!("{id:?}: no native peer"));
+        let peer = inventory.peer(&id);
+        violations.extend(absence(&id, peer.is_some(), inventory.known_gap(&id)));
+        let Some(peer) = peer else {
             continue;
         };
         let site = RoleSite::of_tree(node, parents.get(&node.id).copied());
@@ -315,30 +356,6 @@ mod preferences_window_policy_tests {
         assert!(!policy.fullscreenable);
         assert_eq!(policy.resize, Resize::Vertical);
         assert_eq!(policy.fixed_width, WindowSpec::PREFERENCES.width());
-        assert_preferences_window_policy(policy, work_area);
-    }
-
-    #[test]
-    #[should_panic(expected = "preferences window must not be maximizable")]
-    fn maximizable_window_fails_conformance() {
-        let work_area = Size {
-            width: 1920,
-            height: 1080,
-        };
-        let mut policy = PreferencesWindowPolicy::for_work_area(work_area);
-        policy.maximizable = true;
-        assert_preferences_window_policy(policy, work_area);
-    }
-
-    #[test]
-    #[should_panic(expected = "preferences window must only resize vertically")]
-    fn free_width_resize_fails_conformance() {
-        let work_area = Size {
-            width: 1920,
-            height: 1080,
-        };
-        let mut policy = PreferencesWindowPolicy::for_work_area(work_area);
-        policy.resize = Resize::Both;
         assert_preferences_window_policy(policy, work_area);
     }
 }

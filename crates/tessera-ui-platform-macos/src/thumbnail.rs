@@ -9,8 +9,8 @@
 
 #[cfg(target_os = "macos")]
 pub use imp::{
-    AppKitTrayBitmapEncoder, badge_rect, drawn, is_dark, menu, ns_rect, path, show_in_menu, srgb,
-    srgb_unit, weighted_font, write,
+    badge_rect, drawn, is_dark, menu, ns_rect, path, show_in_menu, srgb, srgb_unit, weighted_font,
+    write,
 };
 
 #[cfg(target_os = "macos")]
@@ -200,109 +200,11 @@ mod imp {
         }
     }
 
-    /// Encodes a neutral [`tessera_ui::RgbaIcon`] (including buffers rasterized by
-    /// [`tessera_ui::thumbnail::RgbaCanvasPainter`]) into an AppKit [`NSImage`].
-    #[derive(Clone, Copy, Debug, Default)]
-    pub struct AppKitTrayBitmapEncoder;
-
-    impl tessera_ui::thumbnail::TrayBitmapEncoder for AppKitTrayBitmapEncoder {
-        type Encoded = Retained<NSImage>;
-
-        fn encode(&self, icon: &tessera_ui::RgbaIcon) -> Option<Self::Encoded> {
-            use objc2::AnyThread;
-            use objc2_app_kit::{NSBitmapImageRep, NSDeviceRGBColorSpace};
-
-            let width = isize::try_from(icon.width).ok()?;
-            let height = isize::try_from(icon.height).ok()?;
-            if width <= 0 || height <= 0 {
-                return None;
-            }
-            let expected_len = (icon.width as usize)
-                .checked_mul(icon.height as usize)?
-                .checked_mul(4)?;
-            if icon.pixels.len() != expected_len {
-                return None;
-            }
-            // SAFETY: null planes ask AppKit to allocate an 8-bit RGBA buffer of the given size;
-            // `NSDeviceRGBColorSpace` is an AppKit constant, never mutated.
-            let bitmap = unsafe {
-                NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
-                    NSBitmapImageRep::alloc(),
-                    std::ptr::null_mut(),
-                    width,
-                    height,
-                    8,
-                    4,
-                    true,
-                    false,
-                    NSDeviceRGBColorSpace,
-                    width * 4,
-                    32,
-                )
-            }?;
-            let dst = bitmap.bitmapData();
-            if dst.is_null() {
-                return None;
-            }
-            // SAFETY: `bitmapData` is `width * height * 4` bytes allocated by AppKit above,
-            // and `icon.pixels` has `expected_len` bytes.
-            // AppKit `NSBitmapImageRep` expects premultiplied alpha when `AlphaNonpremultiplied` is not set.
-            let dst_slice = unsafe { std::slice::from_raw_parts_mut(dst, expected_len) };
-            for (src_px, dst_px) in icon
-                .pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(dst_slice.as_chunks_mut::<4>().0.iter_mut())
-            {
-                let a = u16::from(src_px[3]);
-                dst_px[0] = ((u16::from(src_px[0]) * a + 127) / 255) as u8;
-                dst_px[1] = ((u16::from(src_px[1]) * a + 127) / 255) as u8;
-                dst_px[2] = ((u16::from(src_px[2]) * a + 127) / 255) as u8;
-                dst_px[3] = src_px[3];
-            }
-            let image = NSImage::initWithSize(
-                NSImage::alloc(),
-                NSSize::new(f64::from(icon.width), f64::from(icon.height)),
-            );
-            image.addRepresentation(&bitmap);
-            Some(image)
-        }
-    }
-
     #[cfg(test)]
     mod tests {
-        use tessera_ui::thumbnail::{RgbaCanvasPainter, TrayBitmapEncoder};
-        use tessera_ui::toolkit::paint::{RectF, Rgba, VectorPainter};
-
         #[test]
         fn appearance_srgb_converts_bytes_to_unit_channels() {
             assert_eq!(super::unit([255, 0, 51]), [1.0, 0.0, 0.2]);
-        }
-
-        #[test]
-        fn tray_bitmap_encoder_encodes_rgba_canvas_painter_output() {
-            let mut painter = RgbaCanvasPainter::new(16, 16);
-            painter.fill_rounded_rect(
-                RectF {
-                    x: 2.0,
-                    y: 2.0,
-                    width: 12.0,
-                    height: 12.0,
-                },
-                2.0,
-                Rgba {
-                    red: 100,
-                    green: 150,
-                    blue: 200,
-                    alpha: 1.0,
-                },
-            );
-            let icon = painter.into_icon();
-            let image = super::AppKitTrayBitmapEncoder
-                .encode(&icon)
-                .expect("valid 16x16 RGBA icon");
-            assert_eq!(image.size(), super::NSSize::new(16.0, 16.0));
         }
     }
 }

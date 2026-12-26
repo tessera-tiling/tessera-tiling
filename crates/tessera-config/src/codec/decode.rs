@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::Serialize;
-use tessera_core::layout::LayoutId;
 use tessera_core::rules::WindowRule;
 use tessera_settings::FloatingBundle;
 
@@ -13,7 +12,8 @@ use super::diagnostics::entry_diagnostics;
 use super::encode::{parse_document, parse_raw, validate_extensions};
 use super::retired::{migrate_retired, stored_layout};
 use super::wire::FloatingWire;
-use crate::error::InvalidReason;
+use crate::error::{GLOB_TITLE_ID, INVALID_TITLE_ID, InvalidReason, UNKNOWN_LAYOUT_ID};
+use crate::layouts::workspace_layouts::drop_strip_weights;
 use crate::persistence::WireConfig;
 use crate::schema::is_known_key;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, RawValue};
@@ -122,6 +122,7 @@ pub fn decode_config(
     let wire: WireConfig = parse_document(text, path)?;
     let mut raw = parse_raw(text, path)?;
     migrate_retired(&mut raw);
+    drop_strip_weights(&mut raw);
     reject_null_known_keys(&raw, path)?;
     validate_extensions(&raw, path)?;
 
@@ -144,6 +145,16 @@ pub fn decode_config(
         entry_diagnostics(&key, &value, &mut diagnostics);
         config.extra.insert(key, value);
     }
+    diagnostics.extend(config.unknown_layout_shortcuts().map(|key| {
+        ConfigDiagnostic {
+            code: tessera_i18n::ids::ERROR_CONFIG_UNKNOWN_LAYOUT_SHORTCUT
+                .as_str()
+                .to_owned(),
+            field: Some(key.to_owned()),
+            detail: key.to_owned(),
+            args: vec![("field", key.to_owned())],
+        }
+    }));
     diagnostics.extend(config.bindings()?.diagnostics());
 
     Ok((config, diagnostics))
@@ -172,34 +183,24 @@ pub(crate) fn apply_layouts(
     let mut layouts = Vec::with_capacity(keys.len());
     let mut unknown = Vec::new();
 
-    let mut retired = false;
-
     for key in keys {
         match stored_layout(&key) {
             Some(layout) => {
-                retired |= LayoutId::from_key(&key) != Some(layout);
-                layouts.push(layout);
+                // The cycle holds each layout once. A file can name one twice: by hand, or by a
+                // retired key of a layout it already lists. The first occurrence keeps its place.
+                if !layouts.contains(&layout) {
+                    layouts.push(layout);
+                }
             }
             None => {
                 diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-unknown-layout",
+                    UNKNOWN_LAYOUT_ID,
                     "layouts",
                     key.clone(),
                 ));
                 unknown.push(key);
             }
         }
-    }
-
-    if retired {
-        // A retired key reads as a layout the cycle may already list; the
-        // first occurrence keeps its place.
-        let mut seen = Vec::with_capacity(layouts.len());
-        layouts.retain(|layout| {
-            let first = !seen.contains(layout);
-            seen.push(*layout);
-            first
-        });
     }
 
     config.layouts = layouts;
@@ -221,14 +222,10 @@ fn floating_title_diagnostics(
         for (title_idx, title) in bundle.window_titles.iter().enumerate() {
             let field = format!("floating[{bundle_idx}].window-titles[{title_idx}]");
             if title.contains('*') {
-                diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-legacy-glob-window-title",
-                    field,
-                    title.clone(),
-                ));
+                diagnostics.push(ConfigDiagnostic::new(GLOB_TITLE_ID, field, title.clone()));
             } else if let Err(_err) = regex::Regex::new(title) {
                 diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-invalid-regex",
+                    INVALID_TITLE_ID,
                     field,
                     title.clone(),
                 ));

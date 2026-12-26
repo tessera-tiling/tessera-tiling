@@ -5,10 +5,14 @@
 // is a property set from the card the core declares (`DrawnValues.hud`); this file holds none of
 // its own.
 import QtQuick
+import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 
 Kirigami.ShadowedRectangle {
     id: card
+    property var labels: []
+    signal activated(int index)
+    property alias buttons: buttonList
 
     // The line the card shows, in bold.
     property string message: ""
@@ -19,6 +23,15 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
+    // Whether the card has the mark of Tessera: on the corner of the thumbnail, or at the left of
+    // the lines when it draws none.
+    property bool mark: false
+    // The sign before the title of a warning or a failure, as the calls of the core that paint it
+    // (`Ui.replay`); empty draws none.
+    property string sign: ""
+    // Where the core puts them for the lines Qt laid out.
+    property bool markAtTop: false
+    property real signTop: 0
     // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
     property bool announces: true
     // What the core fits the card to (`hud.rs`): the widest a line of text may be, then the
@@ -28,10 +41,12 @@ Kirigami.ShadowedRectangle {
     property bool fitted: false
     property real fittedWidth: 0
     property real fittedHeight: 0
-    // What the parts are named after: "thumbnail", "lines", "message" and "detail" behind it.
+    // What the parts are named after: "thumbnail", "thumbnailMark", "mark", "lines", "message",
+    // "sign" and "detail" behind it.
     property string namePrefix: ""
 
     property real borderWidth
+    property color borderColor
     property real cardRadius
     property real paddingTop
     property real paddingRight
@@ -52,6 +67,11 @@ Kirigami.ShadowedRectangle {
     property real thumbnailHeight
     property real thumbnailRadius
     property color thumbnailBackground
+    property real markSize
+    property real thumbnailMarkSize
+    property real thumbnailMarkOffset
+    property real signSize
+    property real signGap
     property color tileBorder
     property real tileBorderWidth
     property real tileRadius
@@ -61,10 +81,19 @@ Kirigami.ShadowedRectangle {
     property color tileFill
     property color mainTile
 
+    // The icon of the application in its own colours. A screen reader hears the name in the text.
+    component Mark: Image {
+        height: width
+        source: "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg"
+        sourceSize: Qt.size(width, height)
+        Accessible.ignored: true
+    }
+
     // Text and positioners lay out on the next polish; the window is sized by `width` at once.
     function layoutNow() {
         titleText.forceLayout();
         detailText.forceLayout();
+        actions.forceLayout();
         lines.forceLayout();
         row.forceLayout();
     }
@@ -74,6 +103,7 @@ Kirigami.ShadowedRectangle {
     radius: cardRadius
     color: background
     border.width: borderWidth
+    border.color: borderColor
     shadow.size: shadowBlur
     shadow.yOffset: shadowOffsetY
     shadow.color: shadowColor
@@ -98,7 +128,9 @@ Kirigami.ShadowedRectangle {
             anchors.verticalCenter: parent.verticalCenter
             // Decorative: the name beside it already says which layout.
             Accessible.ignored: true
-            onFramesChanged: requestPaint()
+            readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,
+                                                card.tileFill, card.tileBorder, card.tileBorderWidth]
+            onPaintInputsChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
@@ -124,6 +156,21 @@ Kirigami.ShadowedRectangle {
                     }
                 }
             }
+
+            Mark {
+                objectName: card.namePrefix + "thumbnailMark"
+                visible: card.mark
+                x: -card.thumbnailMarkOffset
+                y: -card.thumbnailMarkOffset
+                width: card.thumbnailMarkSize
+            }
+        }
+
+        Mark {
+            objectName: card.namePrefix + "mark"
+            visible: card.mark && card.frames === ""
+            y: card.markAtTop ? 0 : Math.round((row.height - height) / 2)
+            width: card.markSize
         }
 
         Column {
@@ -135,17 +182,53 @@ Kirigami.ShadowedRectangle {
             Text {
                 id: titleText
 
+                // The room the sign takes before the first word; the next lines start at the edge.
+                readonly property real signRoom: card.sign !== "" ? card.signSize + card.signGap : 0
+                // Where the first line ends, the room of the sign with it, and how high it is.
+                property real firstLineEnd: 0
+                property real firstLineHeight: 0
+
                 objectName: card.namePrefix + "message"
                 text: card.message
                 textFormat: Text.PlainText
                 wrapMode: card.textRoom >= 0 ? Text.Wrap : Text.NoWrap
-                width: card.textRoom >= 0 ? card.textRoom : implicitWidth
+                width: card.textRoom >= 0 ? card.textRoom : implicitWidth + signRoom
                 color: card.titleColor
                 font.pixelSize: card.titleSize
                 font.weight: card.titleWeight
                 Accessible.ignored: !card.announces
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: card.summary !== "" ? card.summary : card.message
+                onLineLaidOut: line => {
+                    if (line.number === 0) {
+                        line.x = signRoom;
+                        line.width -= signRoom;
+                        firstLineEnd = signRoom + line.implicitWidth;
+                        firstLineHeight = line.height;
+                    }
+                }
+
+                Canvas {
+                    id: signArea
+
+                    objectName: card.namePrefix + "sign"
+                    readonly property string ops: card.sign
+
+                    visible: ops !== ""
+                    y: Math.round(card.signTop)
+                    width: card.signSize
+                    height: card.signSize
+                    // Decorative: the text a screen reader hears names the level.
+                    Accessible.ignored: true
+                    onOpsChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        if (ops !== "") {
+                            Ui.replay(ctx, JSON.parse(ops));
+                        }
+                    }
+                }
             }
 
             Text {
@@ -162,6 +245,25 @@ Kirigami.ShadowedRectangle {
                 font.weight: card.detailWeight
                 // The alert above already says the whole line.
                 Accessible.ignored: true
+            }
+            Column {
+                id: actions
+                objectName: card.namePrefix + "actions"
+                Repeater {
+                    id: buttonList
+                    // Primary and secondary keep their delegates when only text changes.
+                    model: card.labels.length
+                    Controls.Button {
+                        required property int index
+                        objectName: card.namePrefix + "hudButton" + index
+                        text: card.labels[index] ?? ""
+                        Accessible.name: text
+                        width: Math.max(implicitWidth, Translation.values.measureMinTarget)
+                        height: Math.max(implicitHeight, Translation.values.measureMinTarget)
+                        focusPolicy: Qt.NoFocus
+                        onClicked: card.activated(index)
+                    }
+                }
             }
         }
     }

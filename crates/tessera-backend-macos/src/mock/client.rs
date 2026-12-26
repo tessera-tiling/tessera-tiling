@@ -160,6 +160,18 @@ impl AxClient for MockAxClient {
         self.state().stale.clone()
     }
 
+    fn tracked_windows(&self) -> Option<Vec<WindowId>> {
+        let guard = self.state();
+        Some(
+            guard
+                .windows
+                .keys()
+                .chain(&guard.unlisted)
+                .copied()
+                .collect(),
+        )
+    }
+
     fn window(&self, id: WindowId) -> Result<AxWindowSnapshot, AxError> {
         let mut guard = self.state();
         *guard.window_reads.entry(id).or_insert(0) += 1;
@@ -252,6 +264,10 @@ impl AxClient for MockAxClient {
         guard
             .write_history
             .push(AxWriteAction::SetFocused { window: id });
+        // Activation alone cannot give a window in the Dock keyboard focus.
+        if guard.windows[&id].minimized {
+            return Ok(());
+        }
         let (lags, refused) = (guard.activation_lags, guard.activation_refused);
         let pid = guard.windows[&id].pid;
         if !refused {

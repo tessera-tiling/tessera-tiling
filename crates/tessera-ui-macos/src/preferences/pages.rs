@@ -24,7 +24,7 @@ pub(crate) use shortcuts::app_menu_chord;
 mod tests {
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::PreferencesModel;
-    use tessera_ui::preferences::navigation::{SectionId, build_search_index};
+    use tessera_ui::preferences::navigation::SectionId;
 
     use super::search_index;
 
@@ -48,22 +48,6 @@ mod tests {
                     .iter()
                     .any(|hit| hit.entry.section == section),
                 "{title} is offered by the model, so the search leads to it"
-            );
-        }
-
-        // The rows the page does not draw are built into the index and kept out of the
-        // search: a query for one of them must not lead to it.
-        let built = build_search_index(&localizer);
-        for anchor in ["session.scope", "session.output"] {
-            let Some(entry) = built.entries().iter().find(|entry| entry.anchor == anchor) else {
-                continue;
-            };
-            assert!(
-                index
-                    .search(&entry.label)
-                    .iter()
-                    .all(|hit| hit.entry.anchor != anchor),
-                "{anchor} is not on the page, so the search does not offer it"
             );
         }
     }

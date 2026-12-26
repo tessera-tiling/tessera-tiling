@@ -30,6 +30,7 @@ QQC2.ScrollView {
     property string dragRow: ""
 
     readonly property var page: model.tree
+    readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
     readonly property var scheme: drawn ? (dark ? drawn.dark : drawn.light) : null
@@ -84,6 +85,18 @@ QQC2.ScrollView {
         }
     }
 
+    QuestionPrompt {
+        id: consentPrompt
+        objectName: "areas-consent"
+        actionPrefix: "areas-consent"
+        question: root.model.dialog ?? null
+        onAnswered: name => {
+            const node = Ui.part(question, name)
+            if (node)
+                root.press(node.id)
+        }
+    }
+
     AreasController {
         id: areas
         objectName: "areas-controller"
@@ -93,7 +106,11 @@ QQC2.ScrollView {
             // expired leaves the window with it.
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
-            root.model = next;
+            Ui.redraw(column, () => { root.model = next; });
+            if (next.dialog && !consentPrompt.opened)
+                consentPrompt.open();
+            else if (!next.dialog && consentPrompt.opened)
+                consentPrompt.close();
             const window = root.host;
             if (noticed && window && window.say) {
                 const undoId = next.notice.undoId;
@@ -105,7 +122,8 @@ QQC2.ScrollView {
     }
 
     Component.onCompleted: {
-        Ui.host = QQC2.ApplicationWindow.window;
+        root.contentItem.objectName = "areas-view";
+        Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         Bus.attach();
         reload();
     }
@@ -114,19 +132,39 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { areas.render(); }
-        // A window opened or closed on its own: the list of windows is read again.
-        function onSession() { root.reload(); }
     }
 
 
     ColumnLayout {
+        id: column
         width: root.availableWidth
+        readonly property string nodeId: root.page ? root.page.id : ""
         spacing: Ui.space(root.page ? root.page.gap : null)
+
+        Kirigami.InlineMessage {
+            readonly property var band: root.part(root.page, "integration")
+            readonly property var button: band && band.children.length > 1 ? band.children[1] : null
+            Layout.fillWidth: true
+            visible: !!band
+            text: band ? band.children[0].children.map(line => line.text).join("\n") : ""
+            actions: [
+                Kirigami.Action {
+                    objectName: "areas-integration"
+                    enabled: !!parentBand.button && parentBand.button.enabled
+                    visible: !!parentBand.button
+                    text: parentBand.button ? parentBand.button.text : ""
+                    onTriggered: root.press(parentBand.button.id)
+                }
+            ]
+            id: parentBand
+        }
 
         // The map of monitors (`.mon-scope`): the nodes centred, each sized from its screen, and
         // under them the band that names the scope. The selector is the only monitor control; its
         // nodes report the selected monitor to the controller.
         Rectangle {
+            readonly property string nodeId: root.monitorCard?.id ?? ""
+            readonly property bool placesItself: true
             id: monitorCardBox
             objectName: "areas-monitor-selector"
             readonly property color brand: root.scheme ? root.scheme.accent.fill : Ui.accentColor
@@ -134,7 +172,7 @@ QQC2.ScrollView {
             Layout.topMargin: Ui.lead(root.monitorCard, root.page ? root.page.gap : null)
             visible: root.monitorTopology !== null
             implicitHeight: monitorColumn.implicitHeight
-            radius: Translation.measureCardRadius
+            radius: Translation.values.measureCardRadius
             color: Ui.surfaceBackground
             clip: true
 
@@ -147,7 +185,7 @@ QQC2.ScrollView {
                     id: topology
                     objectName: "areas-monitor-map"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: nodes.implicitHeight + 2 * Translation.spacingRelated
+                    Layout.preferredHeight: nodes.implicitHeight + 2 * Translation.values.spacingRelated
 
                     // shortcut: a wrapped second line is left-aligned, not centred; upgrade when
                     // a session reports more monitors than fit one line.
@@ -156,9 +194,9 @@ QQC2.ScrollView {
                         objectName: "areas-monitor-nodes"
                         readonly property var list: root.monitorTopology ? root.monitorTopology.monitors : []
                         readonly property real rowWidth: list.reduce((sum, mon) => sum + mon.nodeWidth, 0) + Math.max(0, list.length - 1) * spacing
-                        width: Math.min(topology.width - 2 * Translation.spacingRelated, rowWidth)
+                        width: Math.min(topology.width - 2 * Translation.values.spacingRelated, rowWidth)
                         x: (topology.width - width) / 2
-                        y: Translation.spacingRelated
+                        y: Translation.values.spacingRelated
                         spacing: Translation.measureMonitorGap
 
                         Repeater {
@@ -180,7 +218,11 @@ QQC2.ScrollView {
                                 checked: controlNode ? controlNode.checked === true : modelData.active
                                 Accessible.name: text
                                 Accessible.checked: checked
-                                onClicked: if (controlNode) root.press(controlNode.id)
+                                onClicked: {
+                                    checked = Qt.binding(() => controlNode ? controlNode.checked === true : modelData.active);
+                                    if (controlNode)
+                                        root.press(controlNode.id);
+                                }
 
                                 contentItem: Item {
                                     ColumnLayout {
@@ -188,6 +230,7 @@ QQC2.ScrollView {
                                         width: parent.width
                                         spacing: Translation.measureMonitorNodeLineGap
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-name"
                                             Layout.fillWidth: true
                                             text: monitor.text
@@ -198,6 +241,7 @@ QQC2.ScrollView {
                                             elide: Text.ElideRight
                                         }
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-connector"
                                             Layout.fillWidth: true
                                             visible: !!monitor.modelData.connector
@@ -234,7 +278,7 @@ QQC2.ScrollView {
 
                     Rectangle {
                         width: parent.width
-                        height: Translation.measureHairline
+                        height: Translation.values.measureHairline
                         color: Ui.borderColor
                     }
 
@@ -243,10 +287,10 @@ QQC2.ScrollView {
                         x: Translation.measureMonitorHeadPadH
                         y: Translation.measureMonitorHeadPadV
                         width: parent.width - 2 * Translation.measureMonitorHeadPadH
-                        spacing: Translation.spacingTight
+                        spacing: Translation.values.spacingTight
 
                         // The whole sentence is `text`; the monitor's name inside it is drawn bold.
-                        Row {
+                        Flow {
                             id: scopeText
                             objectName: "areas-monitor-scope"
                             readonly property string text: root.monitorScopeLabel ? root.monitorScopeLabel.text : ""
@@ -256,16 +300,25 @@ QQC2.ScrollView {
                             Accessible.name: text
                             Accessible.role: Accessible.StaticText
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 text: scopeText.at < 0 ? scopeText.text : scopeText.text.slice(0, scopeText.at)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.monitorName
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                                 font.weight: Font.Bold
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.at < 0 ? "" : scopeText.text.slice(scopeText.at + scopeText.monitorName.length)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
@@ -275,6 +328,7 @@ QQC2.ScrollView {
                         Pill {
                             objectName: "areas-monitor-resolution"
                             tone: Ui.mutedText
+                            maximumRadius: root.drawn?.tagRadius ?? Translation.measureControlRadius
                             text: root.monitorScopeResolution ? root.monitorScopeResolution.text : ""
                         }
                     }
@@ -286,11 +340,12 @@ QQC2.ScrollView {
                 anchors.fill: parent
                 radius: monitorCardBox.radius
                 color: "transparent"
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: Ui.borderColor
             }
         }
         GridLayout {
+            readonly property string nodeId: root.board?.id ?? ""
             objectName: "areas-board"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.board, root.page ? root.page.gap : null)
@@ -313,11 +368,14 @@ QQC2.ScrollView {
 
         // The title of the list with the search beside it; the compact window stacks them.
         GridLayout {
+            readonly property string nodeId: root.head?.id ?? ""
             objectName: "areas-list-head"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.head, root.page ? root.page.gap : null)
             columns: root.compact && root.head && root.head.stack ? 1 : 2
             QQC2.Label {
+                textFormat: Text.PlainText
+                readonly property string nodeId: root.part(root.head, "title")?.id ?? ""
                 objectName: "areas-heading"
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
@@ -328,23 +386,24 @@ QQC2.ScrollView {
                 wrapMode: Text.Wrap
             }
             QQC2.TextField {
+                readonly property string nodeId: root.part(root.head, "search")?.id ?? ""
                 id: search
                 objectName: "areas-search"
                 Layout.fillWidth: root.compact
                 // The minimum width the core declares, or what the placeholder needs in a longer language.
-                Layout.preferredWidth: Math.max(root.drawn && root.drawn.areas ? root.drawn.areas.filterWidth : Ui.measure(root.searchNode ? root.searchNode.size : null), placeholderSize.width + leftPadding + rightPadding + Translation.spacingTight)
+                implicitWidth: Math.max(root.drawn && root.drawn.areas ? root.drawn.areas.filterWidth : Ui.measure(root.searchNode ? root.searchNode.size : null), placeholderSize.width + leftPadding + rightPadding + Translation.values.spacingTight)
                 placeholderText: root.searchNode ? root.searchNode.text : ""
                 Accessible.name: root.searchNode ? (root.searchNode.accessibleName || placeholderText) : ""
                 // The field: a white box with a hairline, never the flat
                 // grey of the style's field. Its own background carries no size, so the box
                 // keeps the control height the page draws every entry with.
-                implicitHeight: Translation.measureControlHeight
-                leftPadding: Translation.spacingControlPadH
-                rightPadding: Translation.spacingControlPadH
+                implicitHeight: Translation.values.measureControlHeight
+                leftPadding: Translation.values.spacingControlPadH
+                rightPadding: Translation.values.spacingControlPadH
                 background: Rectangle {
                     radius: Translation.measureControlRadius
                     color: Kirigami.Theme.backgroundColor
-                    border.width: search.activeFocus ? Translation.spacingHairline : Translation.measureCardBorder
+                    border.width: search.activeFocus ? Translation.spacingHairline : Translation.values.measureCardBorder
                     border.color: search.activeFocus ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineMid)
                 }
                 // The text in edit is this field's; the page learns it as the reader types and
@@ -365,6 +424,8 @@ QQC2.ScrollView {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
+            readonly property string nodeId: root.unavailable?.id ?? ""
             objectName: "areas-unavailable"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.unavailable, root.page ? root.page.gap : null)
@@ -374,15 +435,16 @@ QQC2.ScrollView {
         }
 
         CardFrame {
+            readonly property string nodeId: root.windows?.id ?? ""
             objectName: "areas-list"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.windows, root.page ? root.page.gap : null)
             visible: root.windows !== null
             padding: Translation.spacingHairline
             background: Rectangle {
-                radius: Translation.measureCardRadius
+                radius: Translation.values.measureCardRadius
                 color: Ui.surfaceBackground
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: Ui.borderColor
             }
             contentItem: ColumnLayout {
@@ -402,13 +464,16 @@ QQC2.ScrollView {
                 }
                 // An empty list says so, centred, with what to do.
                 ColumnLayout {
+                    readonly property string nodeId: node?.id ?? ""
                     id: empty
                     readonly property var node: root.part(root.windows, "empty")
                     objectName: "areas-empty"
                     Layout.fillWidth: true
-                    Layout.margins: Translation.spacingSection
+                    Layout.margins: Translation.values.spacingSection
                     visible: node !== null
                     QQC2.Label {
+                        textFormat: Text.PlainText
+                        readonly property string nodeId: root.part(empty.node, "title")?.id ?? ""
                         objectName: "areas-empty-text"
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -417,6 +482,8 @@ QQC2.ScrollView {
                         text: root.part(empty.node, "title") ? root.part(empty.node, "title").text : ""
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
+                        readonly property string nodeId: root.part(empty.node, "hint")?.id ?? ""
                         objectName: "areas-empty-hint"
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -431,11 +498,14 @@ QQC2.ScrollView {
         // The bar sits where the list ends and sticks to the foot of the viewport when that is
         // below the fold (`.bulk { position: sticky; bottom: 14px }`): the slot keeps its room in
         // the column, the bar itself is a child of the scroll view and follows the scroll.
+        // The slot stands for the node: the core places it with the page, and the bar floats.
         Item {
+            readonly property string nodeId: root.selection?.id ?? ""
+            readonly property bool placesItself: true
             id: barSlot
             objectName: "areas-selection-slot"
             Layout.fillWidth: true
-            Layout.preferredHeight: bar.height
+            implicitHeight: bar.implicitHeight
             visible: root.selection !== null
         }
         QQC2.Frame {
@@ -444,21 +514,25 @@ QQC2.ScrollView {
             readonly property var move: root.part(root.selection, "move")
             parent: root
             z: 4
-            x: 0
+            x: column.x + barSlot.x
             // How far the bar floats above the foot of the page: the gutter the core names.
-            readonly property real footGap: Translation.spacingFloat
-            y: Math.min(barSlot.y - root.contentItem.contentY, root.height - height - footGap)
-            width: root.availableWidth
+            readonly property real footGap: Translation.values.spacingFloat
+            y: Math.min(column.y + barSlot.y - root.contentItem.contentY, root.height - height - footGap)
+            width: barSlot.width
             visible: root.selection !== null
             background: Rectangle {
-                radius: Translation.measureCardRadius
+                radius: Translation.values.measureCardRadius
                 color: Kirigami.Theme.backgroundColor
                 border.width: Translation.measureControlBorder
                 border.color: Ui.accentColor
             }
-            contentItem: RowLayout {
-                spacing: Ui.space(root.selection ? root.selection.gap : null)
+            // The compact window stacks the count and the buttons.
+            contentItem: GridLayout {
+                columns: root.compact && root.selection && root.selection.stack ? 1 : 3
+                columnSpacing: Ui.space(root.selection ? root.selection.gap : null)
+                rowSpacing: columnSpacing
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-selection"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -471,7 +545,8 @@ QQC2.ScrollView {
                     displayText: bar.move ? bar.move.text : ""
                     Accessible.name: bar.move ? (bar.move.accessibleName || displayText) : ""
                     model: bar.move ? bar.move.options.map(option => option.text) : []
-                    currentIndex: -1
+                    // The arrow keys of the closed box start at the first option.
+                    selected: 0
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {
@@ -484,43 +559,53 @@ QQC2.ScrollView {
             }
         }
 
-        // "When moving": the title with its rule, then the switches the tree declares in a Plasma form list.
-        ColumnLayout {
-            id: onMove
-            objectName: "areas-on-move"
-            readonly property var group: root.part(root.page, "on-move")
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.lead(onMove.group, root.page ? root.page.gap : null)
-            spacing: Translation.spacingNone
-            visible: group !== null
-            GroupHeading {
-                objectName: "areas-on-move-heading"
+        // "When moving" and "Monitors": each title with its rule, then the switches the tree declares in a Plasma form list.
+        Repeater {
+            model: ["on-move", "monitor-return"]
+            ColumnLayout {
+                readonly property string nodeId: group?.id ?? ""
+                id: onMove
+                objectName: "areas-" + modelData
+                required property string modelData
+                readonly property var group: root.part(root.page, modelData)
                 Layout.fillWidth: true
-                title: Ui.text(onMove.group)
-            }
-            FormListCard {
-                Layout.fillWidth: true
-                Repeater {
-                    model: root.parts(onMove.group, "row")
-                    SwitchRow {
-                        required property var modelData
-                        readonly property var control: root.part(modelData, "control")
-                        objectName: "areas-follow-" + modelData.key
-                        Layout.fillWidth: true
-                        // Plasma form row (`.row`): the label aligned right with its
-                        // colon, the switch, the help beside it; no card behind.
-                        formRow: true
-                        sideHelp: true
-                        // The form-card band the delegate paints is not this row's card.
-                        background: Rectangle { color: "transparent" }
-                        label: Ui.text(modelData)
-                        description: Ui.text(root.part(modelData, "description"))
-                        enabled: control.enabled
-                        Accessible.name: label
-                        onToggled: areas.toggle(control.id, checked)
-                        Binding on checked {
-                            value: control.checked === true
-                            restoreMode: Binding.RestoreNone
+                Layout.topMargin: Ui.lead(onMove.group, root.page ? root.page.gap : null)
+                spacing: Translation.spacingNone
+                visible: group !== null
+                GroupHeading {
+                    objectName: "areas-" + onMove.modelData + "-heading"
+                    Layout.fillWidth: true
+                    title: Ui.text(onMove.group)
+                }
+                FormListCard {
+                    readonly property string nodeId: root.part(onMove.group, "card")?.id ?? ""
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: root.parts(root.part(onMove.group, "card"), "row")
+                        SwitchRow {
+                            readonly property string nodeId: modelData.id
+                            controlNodeId: control?.id ?? ""
+                            descriptionNodeId: root.part(modelData, "description")?.id ?? ""
+                            required property var modelData
+                            readonly property var control: root.part(modelData, "control")
+                            objectName: "areas-follow-" + modelData.key
+                            Layout.fillWidth: true
+                            // Plasma form row (`.row`): the label aligned right with its
+                            // colon, the switch, the help beside it; no card behind.
+                            formRow: true
+                            sideHelp: true
+                            // The form-card band the delegate paints is not this row's card.
+                            background: Rectangle { color: "transparent" }
+                            label: Ui.text(modelData)
+                            description: Ui.text(root.part(modelData, "description"))
+                            enabled: control.enabled
+                            Accessible.name: label
+                            checked: control.checked === true
+                            onToggled: {
+                                const wanted = checked;
+                                checked = Qt.binding(() => control.checked === true);
+                                areas.toggle(control.id, wanted);
+                            }
                         }
                     }
                 }

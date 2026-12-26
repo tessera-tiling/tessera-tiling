@@ -42,7 +42,8 @@ let session = 0;
 let seq = 0;            // last event sequence sent in this session
 let lastAttempt = 0;    // time of the last Hello
 let lastChainCall = 0;  // time of the last Poll, or response Push, of the session
-let backoff = HELLO_BACKOFF_MIN_MS;
+let attempt = 0;        // position in HELLO_BACKOFF_MS of the next retry delay
+let backoff = HELLO_BACKOFF_MS[0];
 let nextId = 1;
 const ids = new Map();  // internalId string -> numeric wire id
 const windows = new Map(); // numeric wire id -> window
@@ -157,10 +158,10 @@ function windowType(w) {
 // `minSize` / `maxSize` as `[width, height]`; null when KWin reports no usable limit.
 function sizeLimit(size, isMax) {
     if (!size || !(size.width >= 0) || !(size.height >= 0)) return null;
-    return wireSizeLimit(size.width, size.height, isMax);
+    return wireSizeLimit(size.width, size.height, isMax, UNLIMITED_WINDOW_EXTENT);
 }
 
-function snapshotPage(pageIndex) {
+function snapshotPage(pageIndex, withKeys) {
     const all = workspace.windowList();
     const total = Math.max(1, Math.ceil(all.length / MAX_WINDOWS_PER_PAGE));
     const slice = all.slice(pageIndex * MAX_WINDOWS_PER_PAGE, (pageIndex + 1) * MAX_WINDOWS_PER_PAGE);
@@ -190,6 +191,8 @@ function snapshotPage(pageIndex) {
         }),
         active_workspace: currentWorkspace(),
         workspaces_count: workspace.desktops.length,
+        // Only when asked: an older daemon refuses a page with a field it does not know.
+        workspace_keys: withKeys ? workspace.desktops.map(function (d) { return String(d.id); }) : undefined,
         focused_window: active ? wireId(active) : null,
         pointer: pageIndex === 0 ? point(workspace.cursorPos) : null
     };
@@ -255,15 +258,16 @@ function moveResize(p, reply) {
     const max = w.maxSize;
     const extraWidth = current.width - Math.round(client.width);
     const extraHeight = current.height - Math.round(client.height);
+    // The same limits the snapshot reports: a maximum that is unlimited bounds nothing.
+    const fit = function (value, minimum, maximum, extra) {
+        const top = wireLimitAxis(maximum, true, UNLIMITED_WINDOW_EXTENT);
+        return Math.min(Math.max(value, minimum + extra), top === 0 ? Infinity : top + extra);
+    };
     const target = {
         x: p.frame.x,
         y: p.frame.y,
-        width: requestedResize
-            ? Math.min(Math.max(p.frame.width, min.width + extraWidth), max.width + extraWidth)
-            : current.width,
-        height: requestedResize
-            ? Math.min(Math.max(p.frame.height, min.height + extraHeight), max.height + extraHeight)
-            : current.height
+        width: requestedResize ? fit(p.frame.width, min.width, max.width, extraWidth) : current.width,
+        height: requestedResize ? fit(p.frame.height, min.height, max.height, extraHeight) : current.height
     };
     if ((target.x !== current.x || target.y !== current.y) && !w.moveable) {
         deny(DENIED_WINDOW_FIXED);
@@ -288,9 +292,7 @@ const STATE_ACTIONS = {
     unmaximize: function (w) { w.setMaximize(false, false); },
     minimize: function (w) { w.minimized = true; },
     pin_sticky: function (w) { w.desktops = []; },
-    unpin_sticky: function (w) { w.desktops = [workspace.currentDesktop]; },
-    enter_fullscreen: function (w) { w.fullScreen = true; },
-    exit_fullscreen: function (w) { w.fullScreen = false; }
+    unpin_sticky: function (w) { w.desktops = [workspace.currentDesktop]; }
 };
 
 // What KWin reports of a window's maximized (both axes: MaximizeMode full = 3) and minimized state.
@@ -525,7 +527,7 @@ function executeNow(command) {
     const op = command.op;
     const p = command.payload;
     if (op === 'request_snapshot_page') {
-        return { type: 'snapshot_page', payload: snapshotPage(p.page_index) };
+        return { type: 'snapshot_page', payload: snapshotPage(p.page_index, p.include_workspace_keys === true) };
     }
     if (op === 'set_window_state') {
         // Every known action took the reporting path in `execute`.
@@ -640,7 +642,8 @@ function sendHello() {
             return;
         }
         if (reply.type !== 'hello_ack' || reply.payload.protocol_version !== PROTOCOL_VERSION) {
-            backoff = Math.min(backoff * 2, HELLO_BACKOFF_MAX_MS);
+            attempt = Math.min(attempt + 1, HELLO_BACKOFF_MS.length - 1);
+            backoff = HELLO_BACKOFF_MS[attempt];
             armHelloRetry();
             return;
         }
@@ -648,7 +651,8 @@ function sendHello() {
         epoch = reply.payload.session_epoch;
         session += 1;
         seq = 0;
-        backoff = HELLO_BACKOFF_MIN_MS;
+        attempt = 0;
+        backoff = HELLO_BACKOFF_MS[0];
         poll(session);
     });
 }
@@ -679,24 +683,27 @@ function watchFrame(w) {
     });
 }
 
-// Reports a window the user moves with the pointer, from the grab to the release. A resize
-// (`w.move` false) is no drag. `dragging` makes the release pair with its own start, whatever
-// `w.move` reads by then.
-const dragging = new Set();
+// KWin may clear both flags before the finish signal. Keep the grab kind until release.
+const dragging = new Map();
 function watchDrag(w) {
     if (!w.interactiveMoveResizeStarted || !w.interactiveMoveResizeFinished) {
         return;
     }
     w.interactiveMoveResizeStarted.connect(function () {
         const id = ids.get(w.internalId.toString());
-        if (id !== undefined && w.move) {
-            dragging.add(id);
-            emit('window_drag_started', { window_id: id, frame: rect(w.frameGeometry) });
+        if (id !== undefined && (w.resize || w.move)) {
+            const resize = Boolean(w.resize);
+            dragging.set(id, resize);
+            emit(resize ? 'window_resize_started' : 'window_drag_started', { window_id: id, frame: rect(w.frameGeometry) });
         }
     });
     w.interactiveMoveResizeFinished.connect(function () {
         const id = ids.get(w.internalId.toString());
-        if (id !== undefined && dragging.delete(id)) {
+        const resize = dragging.get(id);
+        if (!dragging.delete(id)) return;
+        if (resize) {
+            emit('window_resize_finished', { window_id: id, frame: rect(w.frameGeometry) });
+        } else {
             emit('window_drag_finished', { window_id: id, at: point(workspace.cursorPos) });
         }
     });
@@ -727,6 +734,11 @@ workspace.windowActivated.connect(function (w) {
 workspace.currentDesktopChanged.connect(function () {
     emit('workspace_changed', { workspace_id: currentWorkspace() });
 });
+// A desktop added, removed or moved: the inventory is read again. The current desktop can stay the
+// same while its number changes, so currentDesktopChanged does not tell.
+if (workspace.desktopsChanged) {
+    workspace.desktopsChanged.connect(function () { emit('outputs_changed', {}); });
+}
 // Reports the managed window the pointer moved onto, once per entry (the signal itself fires on
 // every motion): a panel, a dock or the desktop under the pointer count as no window. The event
 // changes nothing in the inventory, so the daemon keeps its snapshot across it.

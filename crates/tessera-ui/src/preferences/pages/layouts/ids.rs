@@ -20,9 +20,19 @@ pub fn split_id(page: &NodeId) -> NodeId {
     page.child("split")
 }
 
-/// The column of the cycle: its heading "Your cycle" and reorder hint, followed by the list.
+/// The column of the cycle: its heading "Your cycle", followed by the list.
 pub fn cycle_id(page: &NodeId) -> NodeId {
     split_id(page).child("cycle")
+}
+
+/// The column of the layout shown: the hint on how to reorder the cycle, then the card.
+pub fn shown_id(page: &NodeId) -> NodeId {
+    split_id(page).child("shown")
+}
+
+/// The hint on how to reorder the cycle.
+pub fn reorder_hint_id(page: &NodeId) -> NodeId {
+    shown_id(page).child("reorder-hint")
 }
 
 /// The list that holds a row for each layout of the cycle and the row that adds one.
@@ -38,7 +48,7 @@ pub fn add_id(page: &NodeId) -> NodeId {
 /// The card of the layout shown: its preview, its name, the controls of its main pane and the
 /// buttons that move it or take it out.
 pub fn detail_id(page: &NodeId) -> NodeId {
-    split_id(page).child("detail")
+    shown_id(page).child("detail")
 }
 
 /// The row of the card shown that holds the label and the stepper of the sample windows

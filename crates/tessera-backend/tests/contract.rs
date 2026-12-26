@@ -37,8 +37,6 @@ mod pointer_contract;
 mod trace_contract;
 #[path = "traits_contract.rs"]
 mod traits_contract;
-#[path = "wake_limits_contract.rs"]
-mod wake_limits_contract;
 
 /// With or without its optional facet, each fake declares exactly what its driver exposes: a
 /// required facet it claims is one it hands out.

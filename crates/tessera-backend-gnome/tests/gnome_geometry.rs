@@ -6,6 +6,7 @@
 //! scripted fake of the extension; nothing here needs a Shell.
 
 use crate::support;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::submit_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -17,7 +18,6 @@ use tessera_backend::facets::{OutputId, WorkAreaSource};
 use tessera_backend::operation::OperationId;
 use tessera_backend::registry::{BackendFactory, SessionDriver};
 use tessera_backend::unknown_output;
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::{WireRect, WireScale};
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::client::GnomeIpcClient;
@@ -41,6 +41,7 @@ fn two_monitors() -> Vec<GnomeOutputDto> {
             work_area: WireRect::new(0, 32, 1920, 1048),
             scale: WireScale(1.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: Some([597, 336]),
         },
         GnomeOutputDto {
@@ -49,6 +50,7 @@ fn two_monitors() -> Vec<GnomeOutputDto> {
             work_area: WireRect::new(1920, 0, 1280, 720),
             scale: WireScale(1.5),
             primary: false,
+            spans_workspaces: false,
             size_mm: None,
         },
     ]
@@ -87,6 +89,7 @@ fn peer(
                 outputs: outputs.clone(),
                 active_workspace: 0,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -121,7 +124,14 @@ fn outputs_carry_connector_primary_and_each_window_its_own_monitor() {
     let names: Vec<_> = snapshot
         .outputs
         .iter()
-        .map(|o| (o.output, o.name.as_str(), o.primary, o.frame))
+        .map(|o| {
+            (
+                o.output,
+                o.connector.as_deref().unwrap(),
+                o.primary,
+                o.frame,
+            )
+        })
         .collect();
     assert_eq!(
         names,
@@ -160,7 +170,7 @@ fn physical_size_is_mutters_millimetres_checked_against_the_frame() {
     let sizes: Vec<_> = snapshot
         .outputs
         .iter()
-        .map(|o| (o.name.as_str(), o.physical_size))
+        .map(|o| (o.connector.as_deref().unwrap(), o.physical_size))
         .collect();
     assert_eq!(
         sizes,
@@ -255,7 +265,11 @@ fn a_monitor_with_an_invalid_scale_is_left_out() {
     outputs[1].scale = WireScale(1.234_567);
     let (adapter, server) = peer(vec![], outputs, 1);
     let snapshot = open(&adapter).snapshot().expect("snapshot");
-    let names: Vec<_> = snapshot.outputs.iter().map(|o| o.name.as_str()).collect();
+    let names: Vec<_> = snapshot
+        .outputs
+        .iter()
+        .map(|o| o.connector.as_deref().unwrap())
+        .collect();
     assert_eq!(names, vec!["DP-1"]);
     server.join().unwrap();
 }
@@ -270,7 +284,10 @@ fn output_enumeration_lists_the_monitors() {
         .expect("the OutputEnumeration facet")
         .outputs()
         .expect("outputs");
-    let names: Vec<_> = outputs.iter().map(|o| o.name.as_str()).collect();
+    let names: Vec<_> = outputs
+        .iter()
+        .map(|o| o.connector.as_deref().unwrap())
+        .collect();
     assert_eq!(names, vec!["DP-1", "HDMI-1"]);
     server.join().unwrap();
 }
@@ -300,6 +317,7 @@ fn snapshot_with_only_invalid_monitor_frames_is_refused() {
         scale: WireScale(1.0),
         size_mm: None,
         primary: true,
+        spans_workspaces: false,
     }];
     let (adapter, server) = peer(vec![], invalid, 1);
     let driver = open(&adapter);
@@ -344,6 +362,7 @@ fn mutation_after_failed_snapshot_is_refused_because_resnapshot_is_required() {
             outputs: vec![],
             active_workspace: 0,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();

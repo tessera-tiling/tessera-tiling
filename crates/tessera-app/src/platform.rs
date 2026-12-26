@@ -37,11 +37,12 @@ pub(crate) use control::ControlPort;
 pub(crate) use control::request_open_preferences;
 pub use control::{ControlReply, send_control_request, send_control_request_in};
 pub use desktop::{autostart_provider, tray_backend};
-pub use files::{flush_directory, open_regular_file};
-pub use relaunch::{relaunch, relaunch_target};
-pub use service_manager::{notify_service_manager, service_watchdog_interval};
+pub use files::{directory_identity, flush_directory, is_listed, open_regular_file};
+pub use relaunch::{relaunch, relaunch_marked, relaunch_target, restarted_after_loss};
+pub use service_manager::{notify_service_manager, service_watchdog_interval, supervised};
 pub use signals::SignalSource;
-pub use sync_folder::{machine_id_bits, validate_sync_folder};
+pub(crate) use sync_folder::{computer_name, sync_system};
+pub use sync_folder::{file_names, machine_id_bits, validate_sync_folder};
 pub(crate) use wake::{DescriptorWatch, watch_readable};
 pub use wake::{LoopWaker, WakeFd, WakeReceiver, wake_channel};
 
@@ -52,6 +53,14 @@ fn notification_backend() -> tessera_ui_platform_macos::notification::UserNotifi
     tessera_ui_platform_macos::notification::UserNotificationCenterBackend::new(
         std::sync::Arc::new(opener::SystemOpener),
     )
+}
+
+pub(crate) fn request_notification_access() {
+    #[cfg(target_os = "macos")]
+    {
+        use tessera_ui::NativeNotificationBackend as _;
+        notification_backend().request_access();
+    }
 }
 
 /// What the user allowed for system notifications; only macOS asks.
@@ -71,11 +80,6 @@ pub fn notification_access() -> tessera_ui::NotificationAccess {
 pub fn permission_missing(backend: tessera_backend::BackendSlug) -> bool {
     let status = native::Native::compiled_backends().permission_status_for(backend);
     permission_missing_status(status)
-}
-
-/// Whether the backend this session selects first runs without a permission it needs.
-pub fn session_permission_missing() -> bool {
-    backend_registry().is_ok_and(|registry| permission_missing_status(registry.permission_status()))
 }
 
 fn permission_missing_status(status: tessera_backend::PermissionStatus) -> bool {
@@ -222,15 +226,16 @@ pub fn open_notification_settings() -> Result<(), tessera_ui::NotificationError>
     Err(tessera_ui::NotificationError::UnsupportedPlatform)
 }
 pub use dirs::{
-    BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, migrate_config_dir,
+    BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, layout_kept_in_both,
+    migrate_config_dir, use_session_folders,
 };
 pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use entry::service_io_failure;
 pub use entry::{
     HostFact, backend_registry, backend_registry_for, claim_single_instance,
-    connect_integrations_for, host_facts, integration_for, run_gnome_extension, run_kwin_script,
-    run_service, serve_integrations, serve_integrations_for,
+    connect_integrations_for, host_facts, integration_for, leave_integrations, run_gnome_extension,
+    run_kwin_script, run_service, serve_integrations, serve_integrations_for,
 };
 pub(crate) use env::RUNNING_OS;
 #[cfg(unix)]
@@ -240,9 +245,12 @@ use env::running_platform;
 use env::test_env;
 pub use env::{
     align_toolkit_language, apple_language, bundled_data_dir_override, home_for_reports,
-    host_platform, locale_env, operation_trace_request, relaunched, runtime_dir_variable,
+    host_platform, locale_env, operation_trace_request, relaunched, runtime_dir, runtime_dir_from,
+    user_arguments,
 };
-pub use legacy_config::{migrate_legacy_config, notice_transient_location, present_fatal};
+pub use former_config::{
+    duplicate_config_notice, move_former_config, notice_transient_location, present_fatal,
+};
 pub use ui::{
     HEADLESS_UI, HeadlessRuntime, SessionEnvironment, UiEnvironment, configured_accent,
     configured_ui_style, look_to_provider, marked, or_headless, preview_ui, publish_accent,
@@ -255,10 +263,11 @@ mod dirs;
 mod entry;
 mod env;
 mod files;
+mod former_config;
 #[cfg(target_os = "linux")]
 pub mod gnome;
-mod legacy_config;
 pub(crate) mod preferences_session;
+pub(crate) mod releases;
 mod sync_folder;
 // The one place the operating system is chosen. Each platform module implements
 // `NativePlatform` on its own `Native`; adding a platform is a new file plus one line here.
@@ -299,6 +308,8 @@ trait NativePlatform {
         facts: tessera_backend::SessionFacts<'_>,
         language: &crate::ProcessLanguage,
     ) -> Result<(), crate::AppError>;
+    /// The controller quits: tells the served peers. Only Linux serves one.
+    fn leave_integrations() {}
     fn connect_integrations_for(
         facts: tessera_backend::SessionFacts<'_>,
     ) -> Result<(), crate::AppError>;
@@ -326,6 +337,32 @@ trait NativePlatform {
         out: &mut dyn std::io::Write,
     ) -> Option<Result<(), crate::AppError>>;
 }
+/// Tells a compositor script that kept the session of a Tessera that crashed to look for this one,
+/// through `chord`, a shortcut that changes no window.
+pub(crate) fn wake_integrations(chord: tessera_backend::facets::KeyChord) {
+    #[cfg(target_os = "linux")]
+    native::wake_script(chord);
+    #[cfg(not(target_os = "linux"))]
+    drop(chord);
+}
+
+/// Allow a background launch to acquire the first inventory before selection.
+pub fn wait_for_integrations() {
+    #[cfg(target_os = "linux")]
+    native::wait_for_integrations();
+}
+
+pub(crate) fn integration_deadline() -> Option<std::time::Instant> {
+    #[cfg(target_os = "linux")]
+    {
+        native::integration_deadline()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 #[cfg(test)]
 mod permission_tests {
     use std::cell::RefCell;

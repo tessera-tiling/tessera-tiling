@@ -141,37 +141,3 @@ impl AutostartProvider for WindowsRegistryRunAutostartProvider {
         }
     }
 }
-
-/// Windows service manager contract (`tessera` uses Registry `Run` rather than SCM).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct WindowsServiceManager;
-
-impl tessera_ui::autostart::service::DesktopServiceManager for WindowsServiceManager {
-    fn unit_name(&self) -> &str {
-        "Tessera"
-    }
-
-    fn status(
-        &self,
-    ) -> Result<
-        tessera_ui::autostart::service::ServiceStatusReport,
-        tessera_ui::autostart::service::ServiceUnitError,
-    > {
-        Err(
-            tessera_ui::autostart::service::ServiceUnitError::Unsupported(
-                "windows-service-not-supported",
-            ),
-        )
-    }
-
-    fn apply(
-        &self,
-        _action: tessera_ui::autostart::service::ServiceUnitAction,
-    ) -> Result<(), tessera_ui::autostart::service::ServiceUnitError> {
-        Err(
-            tessera_ui::autostart::service::ServiceUnitError::Unsupported(
-                "windows-service-not-supported",
-            ),
-        )
-    }
-}

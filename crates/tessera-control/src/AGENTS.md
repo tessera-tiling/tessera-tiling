@@ -10,6 +10,7 @@ The control contract: requests and answers, what a mutation owes the client, the
 | File | Description |
 |---|---|
 | `lib.rs` | `Request`, `Response`, `SessionFacts`, `read_response`, `reject_text`, `CONFIRM_DEADLINE`, `MAX_MUTATE_BATCH`. |
+| `arrangement.rs` | `ArrangementSnapshot`: what one agent action changed, and its undo. |
 | `confirm.rs` | `required_operation` (the backend operation the pre-check refuses without) and `Expectation` (the observation that confirms a pending mutation). |
 | `view.rs` | `WindowView` (no title field) and `TitlePatterns`, which can only serialize as `REDACTED` entries. |
 | `peer.rs` | `verify_peer`, `verify_peer_as`, `PeerError` (`#[cfg(unix)]`). |

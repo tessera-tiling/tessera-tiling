@@ -7,11 +7,13 @@
 use std::cell::RefCell;
 
 use gtk4::prelude::*;
-use tessera_ui::accent::{accent_in_force, on_accent, painted_accent, to_hex};
+use tessera_ui::EnvironmentAppearance;
+use tessera_ui::accent::{AccentPaint, accent_in_force, painted_accent, to_hex};
+use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
-use super::{SYSTEM_ACCENT_CLASS, WASH, WINDOW_CLASS};
+use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS};
 
 thread_local! {
     /// The provider holding the rules, and the last window that asked for them: its theme names
@@ -20,25 +22,102 @@ thread_local! {
         RefCell::new((None, gtk4::glib::WeakRef::new()));
 }
 
-/// The rules of one scheme, for the windows that follow the system accent only (a plain window
-/// keeps the brand): `scope` is empty for light, the dark class for dark.
-fn scheme_rules(scope: &str, accent: [u8; 3]) -> String {
-    let (a, on) = (to_hex(accent), to_hex(on_accent(accent)));
+pub(super) fn card(dark: bool) -> [u8; 3] {
+    theme(Color::Card, dark)
+}
+
+fn theme(role: Color, dark: bool) -> [u8; 3] {
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let c = super::GtkThemePalette.color(role, scheme);
+    [c.red, c.green, c.blue]
+}
+
+/// Every ground a secondary label is painted on in the preferences window: the window, a card,
+/// the sidebar, a field, a surface and an inset.
+fn secondary_grounds(dark: bool) -> [[u8; 3]; 6] {
+    [
+        theme(Color::WindowBackground, dark),
+        theme(Color::Card, dark),
+        theme(Color::Sidebar, dark),
+        theme(Color::Field, dark),
+        theme(Color::Surface, dark),
+        theme(Color::Inset, dark),
+    ]
+}
+
+/// Both GTK looks use the same explicit pair even when a theme ignores the variables.
+pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
+    let (fill, ink) = paint.action(true);
+    let (tint, tag) = paint.tag();
+    let [a, fill, ink, tint, tag, text, edge] =
+        [accent, fill, ink, tint, tag, paint.text(), paint.mark()].map(to_hex);
+    format!(
+        "{w} {{ --accent-color: {a}; --accent-bg-color: {fill}; --accent-fg-color: {ink}; }}
+{w} button.suggested-action:not(:disabled) {{ background-image: none; background-color: {fill}; color: {ink}; }}
+{w} button.suggested-action:not(:disabled) label {{ color: {ink}; }}
+{w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: {tint}; color: {tag}; border-color: {edge}; }}
+{w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-area-brand {{ color: {text}; border-color: {edge}; }}
+{w} .tessera-brand-small, {w} .tessera-info-accent, {w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image,
+{w} button.link, {w} button.link label {{ color: {text}; }}
+"
+    )
+}
+
+fn preference_rules(
+    w: &str,
+    paint: AccentPaint,
+    text: [u8; 3],
+    muted: [u8; 3],
+    high: bool,
+    grounds: &[[u8; 3]],
+) -> String {
+    let (track, plain) = paint.permission(false, text);
+    let (fill, ink) = paint.permission(true, text);
+    let [track, plain, fill, ink, secondary] = [
+        track,
+        plain,
+        fill,
+        ink,
+        paint.secondary(muted, high, grounds),
+    ]
+    .map(to_hex);
+    format!(
+        "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: {track}; color: {plain}; opacity: 1; }}
+{w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}
+{w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; }}
+{w} button.permission-level:checked label {{ color: {ink}; opacity: 1; }}
+{w} label.tessera-secondary, {w} label.dim-label {{ color: {secondary}; opacity: 1; }}
+"
+    )
+}
+
+fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
+    let a = to_hex(accent);
+    let scope_window = format!("window.{WINDOW_CLASS}{scope}");
+    let paint = AccentPaint::new(accent, dark, card(dark));
+    let labels = label_rules(&scope_window, accent, paint)
+        + &preference_rules(
+            &scope_window,
+            paint,
+            theme(Color::Text, dark),
+            theme(Color::SecondaryText, dark),
+            super::GtkEnvironmentAppearance.prefers_high_contrast(),
+            &secondary_grounds(dark),
+        );
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
     format!(
         "\
-{w} {{ --accent-color: {a}; --accent-bg-color: {a}; --accent-fg-color: {on}; }}
+{labels}
 {w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {w} .tessera-sidebar .navigation-results button:focus-visible \
 {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
 {w} switch:checked {{ background-color: {a}; }}
 {w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}
-{w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image \
-{{ color: {a}; }}
-{w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: alpha({a}, {WASH}); }}
-{w} .tessera-pill-effect, {w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-tag-brand \
-{{ color: {a}; border-color: {a}; }}
 "
     )
 }
@@ -51,7 +130,7 @@ pub(crate) fn rules(system: [u8; 3]) -> String {
 /// The stylesheet that paints `light` in the light scheme and `dark` in the dark one.
 fn rules_of(light: [u8; 3], dark: [u8; 3]) -> String {
     // The dark scope comes last, so its extra class wins where both apply.
-    scheme_rules("", light) + &scheme_rules(&format!(".{DARK_CLASS}"), dark)
+    scheme_rules("", light, false) + &scheme_rules(&format!(".{DARK_CLASS}"), dark, true)
 }
 
 /// The stylesheet of the accent in force the core resolved ([`accent_in_force`]); before the
@@ -60,29 +139,33 @@ fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
     if let (Some(light), Some(dark)) = (accent_in_force(false), accent_in_force(true)) {
         return Some(rules_of(light, dark));
     }
-    widget.and_then(theme_accent).map(rules)
+    widget.map(|widget| {
+        rules(
+            theme_accent(widget)
+                .unwrap_or_else(|| theme(Color::Accent, super::scheme::is_dark(widget))),
+        )
+    })
 }
 
-/// The accent `widget` resolves from its theme (`accent_bg_color`, else `accent_color`).
+/// The accent the widget resolves from Adwaita or a plain GTK theme.
 fn theme_accent(widget: &gtk4::Widget) -> Option<[u8; 3]> {
     #[allow(deprecated)]
     let context = widget.style_context();
     #[allow(deprecated)]
     let rgba = context
         .lookup_color("accent_bg_color")
+        .or_else(|| context.lookup_color("theme_selected_bg_color"))
         .or_else(|| context.lookup_color("accent_color"))?;
     Some(crate::platform::rgba_bytes(&rgba))
 }
 
 /// Loads the rules of the accent in force into the display's provider, made on first use.
-fn sync() {
+pub(super) fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
     STATE.with_borrow_mut(|(provider, widget)| {
-        let Some(css) = rules_in_force(widget.upgrade().as_ref()) else {
-            return;
-        };
+        let css = rules_in_force(widget.upgrade().as_ref()).unwrap_or_default();
         let provider = provider.get_or_insert_with(|| {
             let provider = gtk4::CssProvider::new();
             // Above the stylesheet of the window (`scheme::install`, APPLICATION + 1), whose
@@ -114,23 +197,113 @@ pub fn install(widget: &impl IsA<gtk4::Widget>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tessera_ui::toolkit::names::{Color, ColorScheme, DefaultThemePalette, ThemePalette};
-    use tessera_ui::wcag::contrast_ratio;
 
-    /// The stock GTK blue is moved in the dark scheme and the rules hold both scopes.
+    fn check(css: &str, paint: AccentPaint) {
+        let (fill, ink) = paint.action(true);
+        let (tint, tag) = paint.tag();
+        assert!(css.contains(&format!(
+            "--accent-bg-color: {}; --accent-fg-color: {}",
+            to_hex(fill),
+            to_hex(ink)
+        )));
+        let action = "button.suggested-action:not(:disabled) { background-image: none;";
+        assert!(css.contains(&format!(
+            "{action} background-color: {}; color: {}",
+            to_hex(fill),
+            to_hex(ink)
+        )));
+        assert!(css.contains(&format!(
+            ".tessera-tag-brand {{ background-color: {}; color: {}",
+            to_hex(tint),
+            to_hex(tag)
+        )));
+        assert!(css.contains(&format!(
+            "button.link label {{ color: {}",
+            to_hex(paint.text())
+        )));
+    }
+
     #[test]
-    fn the_rules_paint_a_legible_accent_in_each_scheme() {
-        let blue = [0x35, 0x84, 0xe4];
-        let css = rules(blue);
-        let dark = painted_accent(blue, true);
-        let surface = DefaultThemePalette.color(Color::Card, ColorScheme::Dark);
-        assert!(
-            contrast_ratio(
-                dark.map(f64::from),
-                [surface.red, surface.green, surface.blue].map(f64::from)
-            ) >= 3.0
+    fn accent_system_and_free_colours_reach_both_gtk_looks() {
+        let blue = [53, 132, 228];
+        for dark in [false, true] {
+            let ground = card(dark);
+            check(
+                &rules(blue),
+                AccentPaint::new(painted_accent(blue, dark), dark, ground),
+            );
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
+                let css = super::super::user_accent::rules();
+                let scope = if dark {
+                    format!(".{DARK_CLASS} {{ --accent-color")
+                } else {
+                    format!(".{WINDOW_CLASS} {{ --accent-color")
+                };
+                let (_, rules) = css.split_once(&scope).unwrap();
+                check(rules, paint);
+                let (_, value) = rules.split_once("--accent-bg-color: ").unwrap();
+                tessera_ui::accent::parse_hex_rgb(value.split_once(';').unwrap().0).unwrap()
+            });
+        }
+    }
+
+    #[test]
+    fn accent_custom_theme_ground_reaches_the_tag_and_link() {
+        let ground = [217, 227, 237];
+        let accent = [53, 132, 228];
+        check(
+            &label_rules("window", accent, AccentPaint::new(accent, false, ground)),
+            AccentPaint::new(accent, false, ground),
         );
-        assert!(css.contains(&format!("--accent-bg-color: {}", to_hex(dark))));
-        assert!(css.contains(&format!(".{DARK_CLASS} {{ --accent-color")));
+    }
+
+    #[test]
+    fn permission_and_secondary_paint() {
+        for dark in [false, true] {
+            let accent = [230, 97, 0];
+            let ground = Color::Card.srgb(dark);
+            let paint = AccentPaint::new(accent, dark, ground);
+            let text = Color::Text.srgb(dark);
+            for high in [false, true] {
+                super::super::contrast::set_provider_high_contrast(high);
+                let grounds = secondary_grounds(dark);
+                let css = scheme_rules("", accent, dark);
+                let read = |selector: &str, property: &str| {
+                    let rule = css
+                        .split_once(selector)
+                        .unwrap()
+                        .1
+                        .split_once('}')
+                        .unwrap()
+                        .0;
+                    let value = rule
+                        .split_once(property)
+                        .unwrap()
+                        .1
+                        .split_once(';')
+                        .unwrap()
+                        .0;
+                    tessera_ui::accent::parse_hex_rgb(value.trim()).unwrap()
+                };
+                tessera_ui_test_support::conformance::assert_permission_paint(
+                    paint,
+                    text,
+                    high,
+                    read("label.tessera-secondary", "color:"),
+                    &grounds,
+                    |chosen| {
+                        let selector = if chosen {
+                            "button.permission-level:checked {"
+                        } else {
+                            "button.permission-level:not(:checked) {"
+                        };
+                        (
+                            read(selector, "background-color:"),
+                            read(selector, "; color:"),
+                        )
+                    },
+                );
+            }
+        }
     }
 }

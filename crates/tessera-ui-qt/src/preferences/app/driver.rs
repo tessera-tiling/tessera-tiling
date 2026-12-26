@@ -31,7 +31,18 @@ impl QtApp {
                 break;
             };
             let mut commands: Vec<WindowCommand> = Vec::new();
+            let previous = self.controller.borrow().notices().voice();
             self.controller.borrow_mut().handle(input, &mut commands);
+            // A repeated failure has no new toast to carry its announcement.
+            if let Some(voice) = self.controller.borrow().notices().voice()
+                && voice.live == Some(tessera_ui::toolkit::component::Live::Assertive)
+                && previous.is_none_or(|old| old.id != voice.id)
+                && let Some(words) = voice.accessible_name
+            {
+                bridge::announce(Announcement::Alert(
+                    words.resolve(&self.localizer()).replace('\n', " "),
+                ));
+            }
             for command in commands {
                 self.host.borrow_mut().apply(command);
             }
@@ -43,8 +54,8 @@ impl QtApp {
     pub(super) fn render_page(&self) {
         {
             let controller = self.controller.borrow();
-            if let Some(page) = controller.page() {
-                let rendered = self.renderer.borrow_mut().render(page.tree());
+            if let (Some(page), Some(tree)) = (controller.page(), controller.finished_page()) {
+                let rendered = self.renderer.borrow_mut().render(&tree);
                 debug_assert!(rendered.is_ok(), "the page realizes in containers");
                 match page.dialog() {
                     Some(sheet) => {
@@ -84,7 +95,14 @@ impl QtApp {
                     controller.is_open() && controller.shown() == section
                 };
                 if app.follow.get() == generation && shown {
-                    app.post(WindowInput::ModelChanged);
+                    if app
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_none_or(|page| page.follow_due())
+                    {
+                        app.post(WindowInput::ModelChanged);
+                    }
                     app.follow_tick(generation, section);
                 }
             }),
@@ -98,10 +116,6 @@ impl QtApp {
             return;
         };
         *self.job.borrow_mut() = Some(handle.spawn(confirmed));
-        *self.integration.borrow_mut() = Some((
-            self.localizer.borrow().text("ui-integration-working"),
-            false,
-        ));
         self.post(WindowInput::IntegrationStarted);
         self.poll_job();
     }
@@ -120,11 +134,6 @@ impl QtApp {
                     return;
                 };
                 *app.job.borrow_mut() = None;
-                let words = app.localizer.borrow().clone();
-                *app.integration.borrow_mut() = Some(match &result {
-                    Ok(outcome) => (outcome_text(outcome, &words), false),
-                    Err(error) => (error_text(error, &words), true),
-                });
                 app.post(WindowInput::IntegrationEnded(result));
             }),
         );
@@ -155,13 +164,18 @@ impl QtApp {
     /// Moves the keyboard focus to the sidebar row realizing `node`, if one does. A sidebar row
     /// is the window's own: the panels focus only their nodes.
     pub fn focus_sidebar_row(&self, node: &NodeId) {
-        if let Some(at) = self
+        if let Some(at) = self.sidebar_position(node) {
+            bridge::announce(Announcement::FocusSection(at));
+        }
+    }
+
+    /// The place in the sidebar of the row realizing `node`, if one does.
+    pub fn sidebar_position(&self, node: &NodeId) -> Option<i32> {
+        let at = self
             .sections()
             .iter()
-            .position(|section| nav_item_id(*section) == *node)
-        {
-            bridge::announce(Announcement::FocusSection(i32::try_from(at).unwrap_or(0)));
-        }
+            .position(|section| nav_item_id(*section) == *node)?;
+        i32::try_from(at).ok()
     }
 
     /// Opens the native directory dialog owned by the preferences window.
@@ -229,6 +243,7 @@ impl QtApp {
             }
             WindowCommand::CloseQuestion => bridge::announce(Announcement::Rendered),
             WindowCommand::Close => bridge::announce(Announcement::Close),
+            WindowCommand::ClearSearch => bridge::announce(Announcement::ClearSearch),
             WindowCommand::Refresh(node) => self.renderer.borrow_mut().refresh(node),
             WindowCommand::ArmTimer(id, after) => {
                 let me = self.me.clone();

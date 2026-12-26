@@ -23,10 +23,13 @@ use tessera_ui_gtk_toolkit::preferences::{
 
 /// The organization switch the window hands its chrome: off, its flips counted in `toggles`,
 /// and the observers the chrome registers kept in `follow` for the test to call.
-type Followers = Rc<RefCell<Vec<Box<dyn Fn(bool) -> bool>>>>;
+type Followers = Rc<RefCell<Vec<Box<dyn Fn(bool, Option<tessera_i18n::Message>) -> bool>>>>;
 
 fn tiling(enabled: bool, toggles: &Rc<RefCell<Vec<bool>>>, follow: &Followers) -> TilingState {
     TilingState {
+        pause_reason: None,
+        waiting_for_answer: Rc::new(|| false),
+        integration_reason: Rc::new(|| None),
         enabled,
         toggle: {
             let toggles = Rc::clone(toggles);
@@ -467,7 +470,10 @@ fn the_preferences_window_is_on_the_normal_layer_and_the_hud_above_it() {
         // The library picks no screen: the core names the work area before every
         // announcement, and without one the card stays hidden and asks for nothing.
         hud.place_within(tessera_core::geometry::Rect::new(0, 0, 3840, 2000).expect("a work area"));
-        hud.show(&Hud::tree(&HudNotice::from("Layout: columns".to_owned())));
+        hud.show(&Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: columns",
+        )));
         support::settle_for(60, std::time::Duration::from_millis(10));
         let calls = stacking.calls();
         assert_eq!(calls.len(), 1, "one request for the map: {calls:?}");
@@ -745,12 +751,12 @@ fn the_plain_window_has_one_title_bar_and_the_page_header_names_the_section() {
         );
         // The session refused: it answers it is still off, and the switch goes back.
         for observer in follow.borrow().iter() {
-            assert!(observer(false), "the observer is still interested");
+            assert!(observer(false, None), "the observer is still interested");
         }
         assert!(!switch.is_active(), "a refused toggle puts the switch back");
         // The session organizes: the switch follows it and flips nothing.
         for observer in follow.borrow().iter() {
-            observer(true);
+            observer(true, None);
         }
         assert!(switch.is_active(), "the switch follows the session");
         assert_eq!(

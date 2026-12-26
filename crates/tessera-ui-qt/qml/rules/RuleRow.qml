@@ -11,6 +11,10 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
+    // What takes the focus that the core sends to the row.
+    readonly property Item focusTarget: sentence
     id: line
     required property var modelData
     required property int index
@@ -20,6 +24,8 @@ Item {
     required property bool compact
     // The controller that changes the rule.
     required property var controller
+    // The reader asked for the editor of the rule.
+    signal editAsked()
 
     readonly property var controlsNode: Ui.part(modelData, "controls")
     readonly property var earlier: Ui.part(controlsNode, "move-earlier") ?? Ui.part(modelData, "move-earlier")
@@ -41,6 +47,8 @@ Item {
     readonly property var tagNode: Ui.part(wordsGroup, "tag")
     readonly property var iconNode: Ui.part(copyGroup, "icon")
     readonly property var gripNode: Ui.part(copyGroup, "grip")
+    // Why the rule never applies; `null` while it does.
+    readonly property var shadowedNode: Ui.part(modelData, "shadowed")
     readonly property var chips: tagNode ? [tagNode] : Ui.parts(modelData, "chip")
     readonly property string ruleText: {
         if (appNode) {
@@ -62,10 +70,11 @@ Item {
     readonly property string base: "rules-" + group + "-"
     objectName: base + "line-" + index
     Layout.fillWidth: true
-    // The row measures its content (47.25px); a wrapped sentence still grows it.
-    implicitHeight: grid.implicitHeight + 2 * pad
+    // The row measures its content (47.25px); a wrapped sentence still grows it. The drawn values
+    // arrive with the model; before that the row has no least height.
+    implicitHeight: Math.max(grid.implicitHeight + 2 * pad, drawn ? drawn.ruleRow.minHeight : 0)
     // The wide row is its 47.25px minimum with the content centred; the stacked row keeps its padding.
-    readonly property real pad: compact ? Translation.spacingRowPadV : 0
+    readonly property real pad: compact ? Translation.values.spacingRowPadV : 0
 
     // the rows of one list are one card, drawn with the card values of tessera-ui.
     CardSegment {
@@ -81,7 +90,7 @@ Item {
             if (!dragged || dragged === line || dragged.group !== line.group
                 || !dragged.earlier || !dragged.later)
                 return;
-            line.controller.moveOrderTo(dragged.index, line.index);
+            line.controller.dropOnto(dragged.nodeId, line.nodeId);
         }
     }
 
@@ -109,7 +118,7 @@ Item {
         property string glyph: ""
         readonly property var chip: line.drawn ? line.drawn.chip : null
         radius: height / 2
-        color: tinted ? Qt.alpha(tone, Translation.opacityPillOutline) : "transparent"
+        color: tinted ? Qt.alpha(tone, Translation.values.opacityPillOutline) : "transparent"
             border.width: tinted || glyph !== "" ? 0 : (chip ? chip.borderWidth : 0)
         border.color: Qt.alpha(tone, Translation.opacityDescription)
             implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
@@ -121,10 +130,12 @@ Item {
             anchors.fill: parent
             source: pill.glyph
             isMask: true
-            color: Ui.mutedText
+            color: Ui.textColor
+            opacity: Ui.mutedText.a
             Accessible.ignored: true
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             id: pillLabel
             visible: pill.glyph === ""
             anchors.centerIn: parent
@@ -145,8 +156,8 @@ Item {
         anchors.bottomMargin: line.pad
         // The row stacks in the compact form when the node declares its stack.
         columns: line.compact && line.modelData.stack ? 1 : 2
-        columnSpacing: Translation.spacingTight
-        rowSpacing: Translation.spacingTight
+        columnSpacing: Translation.values.spacingTight
+        rowSpacing: Translation.values.spacingTight
 
         // The rule as one sentence, which the screen reader reads and the tests read back; a
         // rule that is off stays listed, dimmed.
@@ -179,12 +190,12 @@ Item {
                     event.accepted = true;
                 }
             }
-            readonly property string nodeId: line.modelData.id
             opacity: ((line.copyGroup && line.copyGroup.dimmed) || line.modelData.dimmed) && line.drawn ? line.drawn.dimmedOpacity : 1.0
             Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
+            Accessible.description: Ui.text(line.shadowedNode)
             readonly property string accessibleLabel: Accessible.name
             contentItem: RowLayout {
-                spacing: Translation.spacingRowPadH
+                spacing: Translation.values.spacingRowPadH
 
                 // The handle and the place of an area rule.
                 Item {
@@ -201,7 +212,8 @@ Item {
                         // A theme without the Breeze handle draws the freedesktop one, not a blank.
                         fallback: Ui.symbol("gripfallback")
                         isMask: true
-                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                        color: Ui.textColor
+                        opacity: Translation.opacityDescription
                         Accessible.ignored: true
                         // The drag is driven here, not bound: the move happens only on Drag.drop().
                         Drag.source: line
@@ -226,6 +238,7 @@ Item {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: line.base + "place-" + line.index
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.measureOrdinalWidth
@@ -239,11 +252,11 @@ Item {
                 Rectangle {
                     objectName: line.base + "tile-" + line.index
                     visible: line.iconNode !== null
-                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.spacingTight
-                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.spacingTight
+                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.values.spacingTight
+                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.opacityPillOutline)
+                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline)
                     Accessible.ignored: true
 
                     Kirigami.Icon {
@@ -260,9 +273,10 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "app-" + line.index
                         visible: line.appNode !== null
                         width: Math.min(implicitWidth, parent.width)
@@ -273,6 +287,7 @@ Item {
                     }
                     // What the rule reaches: the catalog text opens with the one " · ".
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "text-" + line.index
                         readonly property string said: Ui.text(line.conditionNode ?? line.beforeNode)
                         visible: said !== ""
@@ -283,15 +298,17 @@ Item {
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "pattern-" + line.index
                         visible: line.patternNode !== null
                         width: Math.min(implicitWidth, parent.width)
                         wrapMode: Text.WrapAnywhere
-                        font: Kirigami.Theme.fixedWidthFont
+                        font: Translation.fontFixedWidth
                         text: Ui.text(line.patternNode)
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "after-" + line.index
                         visible: line.afterNode !== null
                         color: Ui.mutedText
@@ -308,6 +325,7 @@ Item {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         visible: line.arrowNode !== null
                         text: Ui.text(line.arrowNode)
                         Accessible.ignored: true
@@ -318,6 +336,42 @@ Item {
                         tinted: true
                         tone: Kirigami.Theme.positiveTextColor
                         text: Ui.text(line.effectNode)
+                    }
+                    // Why a move of the rule is off: its button says it to a reader.
+                    Repeater {
+                        model: ["only", "first", "last"]
+                        QQC2.Label {
+                            textFormat: Text.PlainText
+                            required property string modelData
+                            objectName: line.base + modelData + "-" + line.index
+                            visible: text !== ""
+                            width: Math.min(implicitWidth, parent ? parent.width : 0)
+                            wrapMode: Text.Wrap
+                            color: Ui.mutedText
+                            text: Ui.text(Ui.part(line.wordsGroup, modelData))
+                            Accessible.ignored: true
+                        }
+                    }
+                    // The rule never applies: its warning takes a line of its own under the words.
+                    Row {
+                        visible: line.shadowedNode !== null
+                        width: parent.width
+                        spacing: Translation.values.spacingTight
+                        Kirigami.Icon {
+                            width: Translation.iconSmall
+                            height: Translation.iconSmall
+                            source: Ui.symbol(line.shadowedNode ? line.shadowedNode.symbol : "")
+                            isMask: true
+                            color: Kirigami.Theme.neutralTextColor
+                            Accessible.ignored: true
+                        }
+                        QQC2.Label {
+                            objectName: line.base + "shadowed-" + line.index
+                            width: parent.width - Translation.iconSmall - parent.spacing
+                            wrapMode: Text.Wrap
+                            text: Ui.text(line.shadowedNode)
+                            Accessible.ignored: true
+                        }
                     }
                 }
             }
@@ -333,8 +387,8 @@ Item {
             QQC2.ToolButton {
                 objectName: line.base + "move-earlier-" + line.index
                 visible: line.earlier !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.earlier ? line.earlier.enabled : false
                 readonly property string readerName: line.earlier && line.earlier.accessibleName ? line.earlier.accessibleName : text
                 readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
@@ -343,6 +397,7 @@ Item {
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.earlier)
                 Accessible.name: readerName
+                Accessible.description: Ui.spoken(line.earlier)
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.earlier.id)
@@ -350,8 +405,8 @@ Item {
             QQC2.ToolButton {
                 objectName: line.base + "move-later-" + line.index
                 visible: line.later !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.later ? line.later.enabled : false
                 readonly property string readerName: line.later && line.later.accessibleName ? line.later.accessibleName : text
                 readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
@@ -360,6 +415,7 @@ Item {
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.later)
                 Accessible.name: readerName
+                Accessible.description: Ui.spoken(line.later)
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.later.id)
@@ -367,7 +423,7 @@ Item {
             // A list with no order keeps the room of the two moves, so every switch stands in one column.
             Item {
                 visible: line.earlier === null && !line.compact
-                Layout.preferredWidth: 2 * Translation.controlRegular + controls.spacing
+                Layout.preferredWidth: 2 * Translation.values.controlRegular + controls.spacing
                 Layout.preferredHeight: 1
             }
             PillSwitch {
@@ -396,8 +452,8 @@ Item {
                 readonly property string nodeId: line.editButton ? line.editButton.id : ""
                 // A rule written by hand is not the editor's to rewrite: the tree has no button for it.
                 visible: line.editButton !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string editLabel: Ui.text(line.editButton)
                 readonly property string readerName: line.editButton && line.editButton.accessibleName ? line.editButton.accessibleName : editLabel
                 icon.name: Ui.symbol(line.editButton ? line.editButton.symbol : "")
@@ -407,12 +463,15 @@ Item {
                 Accessible.name: readerName
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
-                onClicked: line.controller.press(line.editButton.id)
+                onClicked: {
+                    line.controller.press(line.editButton.id);
+                    line.editAsked();
+                }
             }
             QQC2.ToolButton {
                 objectName: line.base + "remove-" + line.index
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string removeLabel: Ui.text(line.removeButton) || Ui.tr("ui-rules-remove")
                 // What a screen reader speaks: the sentence naming the rule, else the text.
                 readonly property string readerName: line.removeButton && line.removeButton.accessibleName ? line.removeButton.accessibleName : removeLabel

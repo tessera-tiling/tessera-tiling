@@ -212,6 +212,10 @@ impl SessionDriver for NarrowingDriver {
         self.inner.events()
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn screen_space(&self) -> ScreenSpace {
         self.inner.screen_space()
     }

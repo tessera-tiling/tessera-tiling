@@ -238,6 +238,8 @@ pub struct AxDisplaySnapshot {
     /// `CGDisplayCreateUUIDFromDisplayID`: unlike `CGDirectDisplayID`, kept across reboots and
     /// reconnections. `None` when the system gives none.
     pub uuid: Option<String>,
+    /// `CGDisplayVendorNumber`, `CGDisplayModelNumber` and `CGDisplaySerialNumber`.
+    pub edid_numbers: tessera_backend::Redacted<[u32; 3]>,
     /// `CGDisplayScreenSize` in whole millimetres; `(0, 0)` when the display reports none.
     pub size_mm: (u32, u32),
 }
@@ -265,6 +267,9 @@ pub enum AxNotification {
     WindowStateChanged(WindowId, AxWindowState),
     /// `kAXTitleChangedNotification`: window rules may now match differently.
     WindowMetadataChanged(WindowId),
+    /// An application started or ended, or the observer attached to one: a window it opened
+    /// before the observer attached sent no notification, so the inventory must be read.
+    ApplicationsChanged,
     /// `NSWorkspaceActiveSpaceDidChangeNotification`: the visible windows changed.
     SpaceChanged,
     /// `NSWorkspaceDidWake` or `ScreensDidWake`: displays and windows may have changed.
@@ -275,9 +280,21 @@ pub enum AxNotification {
     /// The left mouse button went down; `None` when the pointer could not be read.
     /// `NSEvent` global monitor (no TCC grant).
     LeftButtonDown(Option<(i32, i32)>),
+    /// Observer hit for the nth direct left press in this observation, starting at one.
+    PressTarget(u64, WindowId),
     /// The left mouse button was released: wakes the loop so the end of a drag is seen at once,
     /// not on the next heartbeat (releasing a button posts no Accessibility notification).
     LeftButtonUp,
+}
+
+impl AxNotification {
+    /// Whether this reports the mouse button only: no window and no display changed.
+    pub(crate) const fn is_button(self) -> bool {
+        matches!(
+            self,
+            Self::LeftButtonDown(_) | Self::PressTarget(..) | Self::LeftButtonUp
+        )
+    }
 }
 
 /// One on-screen window as the window server lists it, owner and frame only.

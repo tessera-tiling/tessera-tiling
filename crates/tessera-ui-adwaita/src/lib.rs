@@ -33,3 +33,13 @@ mod test_support;
 
 pub use profile::AdwProfile;
 pub use provider::{AdwLook, AdwProvider, look};
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a private GTK display and session bus"]
+fn shortcuts_panel_reads_widgets() {
+    gtk4::init().unwrap();
+    let look = test_support::widget_suite_look().expect("libadwaita required");
+    let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new(std::rc::Rc::new(look));
+    tessera_ui_linux_test_support::gtk::guide::check(runtime, "adwaita");
+}

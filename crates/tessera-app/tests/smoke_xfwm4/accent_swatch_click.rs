@@ -42,6 +42,7 @@ fn a_real_click_on_the_accent_swatch_opens_the_dialog_and_a_pick_is_written() {
         );
         let on_change = preferences_on_change(
             Rc::clone(&session),
+            Rc::default(),
             Rc::new(RefCell::new(notifier)),
             Rc::new(Cell::new("en")),
             tessera_i18n::LocaleEnv::default(),

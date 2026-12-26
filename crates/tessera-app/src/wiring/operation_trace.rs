@@ -58,12 +58,6 @@ pub mod schema {
     pub const APPLIED: &str = "applied";
     /// State token for incomplete operation.
     pub const PARTIAL: &str = "partial";
-    /// CSV column containing event timestamp.
-    pub const CSV_EVENT_MS: usize = 4;
-    /// CSV column containing operation state.
-    pub const CSV_STATE: usize = 7;
-    /// CSV column containing diagnostic.
-    pub const CSV_DIAGNOSTIC: usize = 8;
 }
 
 /// Header for `latency-metrics.csv`.

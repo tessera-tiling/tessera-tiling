@@ -22,8 +22,6 @@
 //!
 //! The fake window manager is in `fake`, the session around it in `fixture`.
 
-#![cfg(target_os = "linux")]
-
 use tessera_app_test_support::harness as common;
 mod deadlines;
 mod fake;

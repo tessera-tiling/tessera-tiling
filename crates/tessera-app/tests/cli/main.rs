@@ -4,3 +4,4 @@
 mod behavior_cli;
 mod cli;
 mod cli_debug;
+mod wiki_reference;

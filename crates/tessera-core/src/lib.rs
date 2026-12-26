@@ -28,6 +28,7 @@ pub mod observed;
 pub mod ops;
 pub mod overflow;
 pub mod own_processes;
+pub mod process_folders;
 pub mod profiles;
 pub mod resync;
 pub mod rules;
@@ -55,9 +56,7 @@ pub use observed::{
     OutputProvenance, PhysicalSize, PhysicalUnknown, SessionIntent, Window, WindowIdentity,
     WindowIntent, WindowIntentKind, WindowMembership, WorkAreaSource, Workspace,
 };
-pub use overflow::{
-    LearnedMaximum, LearnedMinimum, OverflowPolicy, floors_fit, overflow_candidates,
-};
+pub use overflow::{LearnedMaximum, LearnedMinimum, OverflowPolicy, floors_fit, holds_another};
 pub use rules::{
     FloatReason, WindowRule, WindowRuleSet, WorkspaceRule, should_float, workspace_ref_for,
 };

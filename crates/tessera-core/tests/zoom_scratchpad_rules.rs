@@ -51,12 +51,17 @@ fn setup_two_windows() -> (Session, OutputId, WindowId, WindowId) {
 #[test]
 fn toggle_zoom_focused_expands_and_restores_without_changing_layout() {
     let (mut session, output, w1, w2) = setup_two_windows();
-    let initial_layout = session.focused_layout().layout;
+    let initial_layout = session.effective(session.command_output()).layout();
     let work_area = session.output_work_area(output).unwrap();
 
-    let effects = apply_command(&mut session, Command::ToggleZoomFocused).unwrap();
+    let effects = apply_command(&mut session, Command::ToggleZoomFocused)
+        .unwrap()
+        .effects;
     assert_eq!(session.zoomed_window, Some(w1));
-    assert_eq!(session.focused_layout().layout, initial_layout);
+    assert_eq!(
+        session.effective(session.command_output()).layout(),
+        initial_layout
+    );
     assert!(effects.iter().any(|e| matches!(
         e,
         Effect::ApplyFrames { placements, .. }
@@ -64,7 +69,9 @@ fn toggle_zoom_focused_expands_and_restores_without_changing_layout() {
     )));
 
     // Focusing another window clears zoom and restores multi-window placements.
-    let focus_effects = apply_command(&mut session, Command::SetActiveWindow(Some(w2))).unwrap();
+    let focus_effects = apply_command(&mut session, Command::SetActiveWindow(Some(w2)))
+        .unwrap()
+        .effects;
     session.record_focus(Some(w2)).unwrap();
     assert_eq!(session.zoomed_window, None);
     assert!(focus_effects.iter().any(|e| matches!(
@@ -75,7 +82,9 @@ fn toggle_zoom_focused_expands_and_restores_without_changing_layout() {
     // Toggle twice on w2: zoom then unzoom.
     apply_command(&mut session, Command::ToggleZoomFocused).unwrap();
     assert_eq!(session.zoomed_window, Some(w2));
-    let unzoom = apply_command(&mut session, Command::ToggleZoomFocused).unwrap();
+    let unzoom = apply_command(&mut session, Command::ToggleZoomFocused)
+        .unwrap()
+        .effects;
     assert_eq!(session.zoomed_window, None);
     assert!(unzoom.iter().any(|e| matches!(
         e,
@@ -92,11 +101,15 @@ fn assign_and_toggle_scratchpad_hides_and_centers_window() {
     assert!(session.scratchpad_visible);
     assert!(session.window(w1).unwrap().is_floating());
 
-    let hide = apply_command(&mut session, Command::ToggleScratchpad).unwrap();
+    let hide = apply_command(&mut session, Command::ToggleScratchpad)
+        .unwrap()
+        .effects;
     assert!(!session.scratchpad_visible);
     assert_eq!(hide, vec![Effect::MinimizeWindow { window: w1 }]);
 
-    let show = apply_command(&mut session, Command::ToggleScratchpad).unwrap();
+    let show = apply_command(&mut session, Command::ToggleScratchpad)
+        .unwrap()
+        .effects;
     assert!(session.scratchpad_visible);
     assert!(
         show.iter()
@@ -205,7 +218,8 @@ fn cardinal_focus_and_swap_with_cross_monitor_jump() {
         &mut session,
         Command::FocusCardinal(tessera_core::CardinalDirection::Right),
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(effects, vec![Effect::FocusWindow { window: w2 }]);
     session.record_focus(Some(w2)).unwrap();
 
@@ -214,7 +228,8 @@ fn cardinal_focus_and_swap_with_cross_monitor_jump() {
         &mut session,
         Command::FocusCardinal(tessera_core::CardinalDirection::Right),
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(cross, vec![Effect::FocusWindow { window: w3 }]);
     session.record_focus(Some(w3)).unwrap();
 
@@ -223,7 +238,8 @@ fn cardinal_focus_and_swap_with_cross_monitor_jump() {
         &mut session,
         Command::FocusCardinal(tessera_core::CardinalDirection::Left),
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert_eq!(back, vec![Effect::FocusWindow { window: w2 }]);
     session.record_focus(Some(w2)).unwrap();
 
@@ -232,7 +248,8 @@ fn cardinal_focus_and_swap_with_cross_monitor_jump() {
         &mut session,
         Command::SwapCardinal(tessera_core::CardinalDirection::Left),
     )
-    .unwrap();
+    .unwrap()
+    .effects;
     assert!(
         swapped
             .iter()
@@ -245,7 +262,9 @@ fn focus_previous_window_and_workspace_back_and_forth() {
     let (mut session, _, w1, w2) = setup_two_windows();
     session.record_focus(Some(w2)).unwrap();
 
-    let effects = apply_command(&mut session, Command::FocusPreviousWindow).unwrap();
+    let effects = apply_command(&mut session, Command::FocusPreviousWindow)
+        .unwrap()
+        .effects;
     assert_eq!(effects, vec![Effect::FocusWindow { window: w1 }]);
 
     session.update_policy(|p| p.workspace_auto_back_and_forth = true);
@@ -257,7 +276,9 @@ fn focus_previous_window_and_workspace_back_and_forth() {
     session.intent.workspace = None;
 
     // Selecting workspace 1 again with auto back-and-forth switches to 0.
-    let back = apply_command(&mut session, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
+    let back = apply_command(&mut session, Command::SelectWorkspace(WorkspaceId::new(1)))
+        .unwrap()
+        .effects;
     assert_eq!(
         back,
         vec![Effect::ActivateWorkspace {
@@ -267,7 +288,9 @@ fn focus_previous_window_and_workspace_back_and_forth() {
 
     // Explicit SelectPreviousWorkspace also switches back to previous_workspace.
     session.previous_workspace = Some(WorkspaceId::new(2));
-    let prev = apply_command(&mut session, Command::SelectPreviousWorkspace).unwrap();
+    let prev = apply_command(&mut session, Command::SelectPreviousWorkspace)
+        .unwrap()
+        .effects;
     assert_eq!(
         prev,
         vec![Effect::ActivateWorkspace {
@@ -297,26 +320,14 @@ fn smart_gaps_and_presentation_mode_collapse_outer_gaps_and_silence_hud() {
         primary: true,
         builtin: false,
     });
-    let slot = session.layout_slot(None);
-    {
-        let mut options = session
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = tessera_core::geometry::Insets {
+    session.update_policy(|policy| {
+        policy.screen_padding.insets = tessera_core::geometry::Insets {
             top: 20,
             right: 20,
             bottom: 20,
             left: 20,
         };
-        tessera_core::commands::apply_command(
-            &mut session,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
 
     let w1 = WindowId::new(10);
     apply_command(
@@ -330,18 +341,20 @@ fn smart_gaps_and_presentation_mode_collapse_outer_gaps_and_silence_hud() {
     let placements_off = session.placements_for_output(output).unwrap();
     assert_eq!(placements_off[0].frame, rect(20, 20, 960, 960));
 
-    // SingleTiled: single tiled window collapses outer gaps without mutating options.margins.
+    // SingleTiled: single tiled window collapses outer gaps and keeps the configured value.
     session.update_policy(|p| p.smart_gaps = tessera_core::SmartGapsMode::SingleTiled);
     let placements_smart = session.placements_for_output(output).unwrap();
     assert_eq!(placements_smart[0].frame, work_area);
-    assert_eq!(session.layouts()[&slot].options.margins.top, 20);
+    assert_eq!(session.policy.screen_padding.insets.top, 20);
 
     // Presentation mode: silences HUD, hides scratchpad, applies SmartGaps.
     session.update_policy(|p| p.smart_gaps = tessera_core::SmartGapsMode::Off);
     apply_command(&mut session, Command::AssignScratchpad).unwrap();
     assert!(session.scratchpad_visible);
 
-    let pres_effects = apply_command(&mut session, Command::TogglePresentationMode).unwrap();
+    let pres_effects = apply_command(&mut session, Command::TogglePresentationMode)
+        .unwrap()
+        .effects;
     assert!(session.presentation_mode);
     assert!(!session.scratchpad_visible);
     assert!(
@@ -350,8 +363,10 @@ fn smart_gaps_and_presentation_mode_collapse_outer_gaps_and_silence_hud() {
             .any(|e| matches!(e, Effect::MinimizeWindow { window } if *window == w1))
     );
 
-    let hud_effects = apply_command(&mut session, Command::DisplayLayoutHud).unwrap();
-    assert_eq!(hud_effects, vec![Effect::Noop]);
+    let hud_effects = apply_command(&mut session, Command::DisplayLayoutHud)
+        .unwrap()
+        .effects;
+    assert_eq!(hud_effects, Vec::<Effect>::new());
 }
 
 #[test]
@@ -393,26 +408,14 @@ fn smart_gaps_single_or_zoomed_scopes_zoom_per_output_and_respects_margins() {
         primary: false,
         builtin: false,
     });
-    let slot = session.layout_slot(None);
-    {
-        let mut options = session
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = tessera_core::geometry::Insets {
+    session.update_policy(|policy| {
+        policy.screen_padding.insets = tessera_core::geometry::Insets {
             top: 20,
             right: 20,
             bottom: 20,
             left: 20,
         };
-        tessera_core::commands::apply_command(
-            &mut session,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
 
     let w1 = WindowId::new(1);
     let w2 = WindowId::new(2);

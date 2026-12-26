@@ -23,8 +23,8 @@ Item {
 
     readonly property bool opensCard: position === "first" || position === "only"
     readonly property bool closesCard: position === "last" || position === "only"
-    readonly property real radius: card ? card.radius : Translation.measureCardRadius
-    readonly property real borderWidth: card ? card.borderWidth : Translation.measureCardBorder
+    readonly property real radius: card ? card.radius : Translation.values.measureCardRadius
+    readonly property real borderWidth: card ? card.borderWidth : Translation.values.measureCardBorder
 
     // "row-N-card" beside the "row-N" it is drawn for.
     objectName: parent ? parent.objectName + "-card" : "card"
@@ -63,7 +63,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: root.borderWidth > 0 ? root.borderWidth : Translation.measureHairline
+        height: root.borderWidth > 0 ? root.borderWidth : Translation.values.measureHairline
         color: root.line
     }
 }

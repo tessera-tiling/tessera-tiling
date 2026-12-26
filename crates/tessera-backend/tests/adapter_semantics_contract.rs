@@ -4,12 +4,15 @@
 //! rotation and `OutputId` meaning is the same for every adapter).
 
 use tessera_backend::facets::{
-    FrameExtents, OutputGeometry, OutputId, OutputInfo, WindowInfo, WindowState, WorkAreaSource,
+    FrameExtents, MaximumClientSize, MinimumClientSize, OutputGeometry, OutputId, OutputInfo,
+    WindowInfo, WindowState, WorkAreaSource, fit_frame_request,
 };
 use tessera_backend::{
-    BackendError, BackendEvent, BackendOperation, ScreenSpace, SessionDriver, Snapshot,
-    UnsupportedReason, WindowId, unsupported_operation,
+    BackendError, BackendEvent, BackendOperation, DiagnosticCode, EdidIdentity, OutputHandle,
+    ScreenSpace, SessionDriver, Snapshot, UnsupportedReason, WindowId, WindowSizeLimits,
+    unsupported_operation,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, monitor_key_violations};
 use tessera_backend_test_support::contract::{
     no_display_violations, output_identity_violations, unreadable_frame_violations,
     unreported_rotation_violations, window_state_violations,
@@ -46,7 +49,9 @@ fn snapshot(windows: Vec<WindowInfo>) -> Snapshot {
         windows,
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec![String::new()],
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     }
 }
@@ -66,6 +71,10 @@ impl SessionDriver for Fixed {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(self.events.clone())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> ScreenSpace {
@@ -182,6 +191,7 @@ fn an_invented_normal_rotation_is_a_violation() {
 
 fn listed(name: &str, id: OutputId) -> OutputInfo {
     OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),
@@ -219,4 +229,97 @@ fn an_output_id_that_follows_the_listing_order_is_a_violation() {
         listed("DP-1", stable("DP-1")),
     ];
     assert!(output_identity_violations(&before, &after).is_empty());
+}
+
+/// An adapter that reads no EDID, one that reports a serial number of its own and one that lists
+/// one monitor less are each named with their case.
+#[test]
+fn an_adapter_that_names_a_monitor_in_its_own_way_is_a_violation() {
+    let listed = |connected: &[NativeMonitor], serial: Option<u32>| {
+        connected
+            .iter()
+            .map(|monitor| {
+                let mut output = listed(monitor.port, OutputId::from_stable_key(monitor.port));
+                let [maker, product, _] = monitor.numbers;
+                output.identity =
+                    serial.and_then(|own| EdidIdentity::from_numbers(maker, product, own));
+                let handle = OutputHandle::of(&output);
+                (output, handle)
+            })
+            .collect::<Vec<_>>()
+    };
+    let honest = |connected: &[NativeMonitor]| {
+        connected
+            .iter()
+            .flat_map(|monitor| listed(std::slice::from_ref(monitor), Some(monitor.numbers[2])))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(monitor_key_violations(honest), Vec::<String>::new());
+
+    let blind = monitor_key_violations(|connected| listed(connected, None));
+    assert_eq!(
+        blind[0],
+        "outputs.monitor-key: serial number: del-a0b1-0012ab34 expected, port-dp-1 given"
+    );
+    let own = monitor_key_violations(|connected| listed(connected, Some(5)));
+    assert!(own[0].ends_with("del-a0b1-00000005 given"), "{own:?}");
+    let lost = monitor_key_violations(|connected| listed(&connected[1..], None));
+    assert_eq!(
+        lost[0],
+        "outputs.monitor-lost: serial number: 1 connected, 0 listed"
+    );
+}
+
+#[test]
+fn a_frame_request_is_refused_or_fitted_by_the_windows_own_limits() {
+    let held = rect(0, 0, 400, 300);
+    let mut decorated = window(false, held);
+    decorated.client = rect(5, 25, 390, 270);
+    let limits = WindowSizeLimits {
+        minimum: Some(MinimumClientSize {
+            width: 300,
+            height: 200,
+        }),
+        maximum: Some(MaximumClientSize {
+            width: 500,
+            height: 0,
+        }),
+    };
+    let fit = |target, window| fit_frame_request(target, window, limits);
+
+    // The limits are of the client area; a maximum of 0 limits nothing on its axis.
+    assert_eq!(
+        fit(rect(1, 2, 100, 2000), Some(&decorated)),
+        Ok(rect(1, 2, 310, 2000))
+    );
+    assert_eq!(
+        fit(rect(1, 2, 900, 100), Some(&decorated)),
+        Ok(rect(1, 2, 510, 230))
+    );
+    assert_eq!(fit(rect(1, 2, 100, 100), None), Ok(rect(1, 2, 100, 100)));
+
+    let mut fixed = decorated.clone();
+    fixed.state.fixed_size = Observed::Known(true);
+    let moved = rect(10, 10, 400, 300);
+    assert_eq!(fit(moved, Some(&fixed)), Ok(moved));
+    assert_eq!(
+        fit(rect(0, 0, 400, 301), Some(&fixed)),
+        Err(DiagnosticCode::WindowFixed)
+    );
+    assert_eq!(
+        fit(held, Some(&window(true, held))),
+        Err(DiagnosticCode::WindowFullscreen)
+    );
+
+    let above = WindowSizeLimits {
+        minimum: Some(MinimumClientSize {
+            width: 700,
+            height: 0,
+        }),
+        ..limits
+    };
+    assert_eq!(
+        fit_frame_request(rect(0, 0, 640, 480), Some(&window(false, held)), above),
+        Ok(rect(0, 0, 500, 480))
+    );
 }

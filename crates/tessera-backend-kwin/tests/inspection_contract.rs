@@ -17,7 +17,7 @@ use tessera_core::rules::WindowRuleSet;
 use crate::fake_script;
 use crate::origin;
 
-use fake_script::{BUS, Script, answer, on_bus, page, serve_on_bus, window};
+use fake_script::{BUS, answer, on_bus, page, serve_on_bus, window};
 use origin::AdmitOwnerOrigin;
 
 #[test]
@@ -30,7 +30,7 @@ fn a_connected_script_serves_the_inspection_facet_from_the_snapshot() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     assert!(
         adapter
@@ -95,7 +95,7 @@ fn two_eligible_windows_with_distinct_app_ids_are_listed_managed_and_not_floatin
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("the inspection session");
     let facet = driver
@@ -148,7 +148,7 @@ fn a_second_process_lists_the_windows_the_running_daemon_holds() {
     let Some(_bus) = serve_on_bus(|builder| daemon.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let daemon_driver = daemon.open_inspection().expect("the daemon session");
     let rules = WindowRuleSet::default();
@@ -229,7 +229,7 @@ fn a_daemon_that_has_read_no_snapshot_has_nothing_to_list() {
     let Some(_bus) = serve_on_bus(|builder| daemon.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.open();
     let inspector = inspecting_adapter();
     let driver = inspector.open_inspection().expect("the inspection session");
@@ -255,7 +255,7 @@ fn a_second_process_reports_the_operations_the_daemons_script_announced() {
     let Some(_bus) = serve_on_bus(|builder| daemon.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     // A script that announces the inventory and one command, and nothing else.
     script.hello_announcing(&["request_snapshot_page", "focus_window"]);
     let announced = daemon.probe().operations();

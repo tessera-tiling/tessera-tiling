@@ -115,7 +115,12 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
     inventory
         .windows
         .push(window(4, SCREEN_A, rect(750, 0, 250, 800)));
-    let mut fx = fixture_with(CONFIG, Some(inventory.clone()));
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    // The windows take their frames: one that kept its height would not fit the stack.
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let edit = |shared: &Shared, change: fn(&mut Vec<tessera_backend::WindowInfo>)| {
+        change(&mut shared.inventory.lock().unwrap().as_mut().unwrap().windows);
+    };
     let order = |session: &App| {
         let state = session.state();
         state
@@ -141,8 +146,7 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(order(&fx.session), vec![3, 2, 1, 4]);
 
-    inventory.windows.reverse();
-    *fx.shared.inventory.lock().unwrap() = Some(inventory.clone());
+    edit(&fx.shared, |windows| windows.reverse());
     fx.shared
         .events
         .lock()
@@ -151,8 +155,9 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(order(&fx.session), vec![3, 2, 1, 4]);
 
-    inventory.windows.retain(|w| w.window != WindowId::new(2));
-    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    edit(&fx.shared, |windows| {
+        windows.retain(|w| w.window != WindowId::new(2));
+    });
     fx.shared
         .events
         .lock()
@@ -460,7 +465,7 @@ fn shortcut_without_a_free_modifier_group_is_refused_after_parsing() {
 }
 
 #[test]
-fn save_failure_rolls_back_config_and_aborts_before_regrab() {
+fn a_shortcut_whose_save_failed_is_registered() {
     let mut fx = fixture(CONFIG);
     let original_config = fx.session.config().clone();
     let original_reg_count = fx.shared.shortcut_registrations.lock().unwrap().len();
@@ -479,13 +484,53 @@ fn save_failure_rolls_back_config_and_aborts_before_regrab() {
     .unwrap_err();
 
     assert_eq!(err.message_id(), message_ids::CONFIG_SAVE);
-    assert_eq!(fx.session.config(), &original_config);
+    assert!(fx.session.config() != &original_config);
     assert_eq!(
         fx.shared.shortcut_registrations.lock().unwrap().len(),
-        original_reg_count
+        original_reg_count + 1
     );
 
     std::fs::remove_dir(&fx.config).unwrap();
+}
+
+/// The shortcut went back, so no later save may try to write it or say that it failed. A window
+/// limit that waits for its save is still written.
+#[rstest::rstest]
+#[case::nothing_else_waits(None)]
+#[case::an_older_change_waits(Some(3))]
+fn a_refused_shortcut_leaves_no_save_open(#[case] window_limit: Option<u32>) {
+    let mut fx = fixture(CONFIG);
+    let clock = fx.manual_clock();
+    block_saves(&fx.config);
+    if let Some(limit) = window_limit {
+        let change = PreferencesChange::SetWindowMaxCount(limit);
+        let error = apply_change(&mut fx.session, change).unwrap_err();
+        assert!(error.is_config_save(), "{error}");
+    }
+    let before = fx.session.config().clone();
+    *fx.shared.faults.fail_shortcut_register_once.lock().unwrap() = true;
+
+    let change = PreferencesChange::SetShortcut {
+        shortcut: UiShortcutAction::FocusMain,
+        accelerator: "<Control><Alt>p".into(),
+    };
+    let refused = apply_change(&mut fx.session, change).unwrap_err();
+
+    assert!(!refused.is_config_save(), "{refused}");
+    assert_eq!(fx.session.config(), &before);
+    clock.advance(Duration::from_secs(60));
+    if window_limit.is_some() {
+        std::fs::remove_dir(&fx.config).unwrap();
+        std::fs::write(&fx.config, CONFIG).unwrap();
+    }
+    let ticked = fx.session.handle(Input::Tick);
+    ticked.result.unwrap();
+    let told: Vec<_> = ticked.feedback.into_iter().map(|told| told.text).collect();
+    assert_eq!(told, Vec::<String>::new());
+    if let Some(limit) = window_limit {
+        let saved = tessera_config::load_config(&fx.config).unwrap().0;
+        assert_eq!(saved.window_max_count, limit);
+    }
 }
 
 #[test]
@@ -601,7 +646,7 @@ fn a_failing_reregister_after_a_layout_change_keeps_the_old_shortcuts() {
         .localizer()
         .text("log-warning-events-shortcut-reregister-failed");
     assert!(
-        handled.feedback.contains(&expected_warning.clone().into()),
+        handled.feedback.contains(&failure(&expected_warning)),
         "handled feedback must report the shortcut reregistration failure to HUD ({expected_warning}): {:?}",
         handled.feedback
     );
@@ -611,6 +656,13 @@ fn a_failing_reregister_after_a_layout_change_keeps_the_old_shortcuts() {
             .contains(&"shortcuts:unregister".to_owned()),
         "the shortcuts in force are not released before the new ones exist"
     );
+}
+
+fn failure(text: &str) -> tessera_ui::hud::HudNotice {
+    tessera_ui::hud::HudNotice::told(
+        tessera_ui::toolkit::component::Level::Failure,
+        text.to_owned(),
+    )
 }
 
 #[test]
@@ -624,7 +676,7 @@ fn asynchronous_reregistration_failure_is_reported_on_an_empty_tick() {
         .text("log-warning-events-shortcut-reregister-failed");
     let handled = fx.session.handle(Input::Tick);
     assert!(handled.result.is_ok());
-    assert!(handled.feedback.contains(&expected.into()));
+    assert!(handled.feedback.contains(&failure(&expected)));
     let model = tessera_app::wiring::preferences_model(&fx.session);
     assert_eq!(
         model.shortcuts.registration,
@@ -777,6 +829,8 @@ fn every_registered_action_dispatches_without_breaking_the_session() {
             "enable-tiling",
             "disable-tiling",
             "reevaluate-windows",
+            "show-shortcuts",
+            "restore-window-positions",
             "display-current-layout",
             "toggle-focus-follows-mouse",
             "toggle-new-windows-to-main",
@@ -907,6 +961,7 @@ fn default_chords_for_the_eight_formerly_dead_actions_are_grabbed_and_fire() {
     for action in [
         ShortcutAction::ToggleTiling,
         ShortcutAction::ReevaluateWindows,
+        ShortcutAction::ShowShortcuts,
         ShortcutAction::ToggleFocusFollowsMouse,
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Tall),
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Wide),
@@ -943,7 +998,7 @@ fn default_chords_for_the_eight_formerly_dead_actions_are_grabbed_and_fire() {
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Column),
     );
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         tessera_core::layout::LayoutId::Column
     );
 
@@ -970,11 +1025,21 @@ fn unknown_actions_are_refused_as_usage_errors() {
 /// the new chord included.
 #[test]
 fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_back() {
+    reconnect_edit(true);
+}
+
+#[test]
+fn reconnect_edit_survives_a_visible_but_unsupported_facet() {
+    reconnect_edit(false);
+}
+
+fn reconnect_edit(hidden: bool) {
     use tessera_ui::preferences::ShortcutRegistration;
 
     let mut fx = fixture(CONFIG);
     start_shortcuts(&mut fx.session).unwrap();
-    *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+    *fx.shared.faults.hide_hotkeys.lock().unwrap() = hidden;
+    *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1009,6 +1074,8 @@ fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_ba
     );
 
     *fx.shared.faults.hide_hotkeys.lock().unwrap() = false;
+    *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = false;
+    *fx.shared.faults.shortcut_collision.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1019,6 +1086,9 @@ fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_ba
         });
     fx.session.handle(Input::Tick).result.unwrap();
 
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    assert_eq!(model.shortcuts.collisions.len(), 1);
+    fx.session.handle(Input::Tick).result.unwrap();
     let registered = fx.shared.shortcut_registrations.lock().unwrap();
     assert_eq!(registered.len(), registrations + 1, "registered again once");
     assert!(registered.last().unwrap().iter().any(|binding| {
@@ -1031,4 +1101,196 @@ fn a_shortcut_saved_while_the_integration_is_gone_is_registered_when_it_comes_ba
             .registration,
         ShortcutRegistration::Registered
     );
+}
+
+#[test]
+fn an_edit_after_a_reopened_backend_is_registered() {
+    let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
+    for reason in [
+        tessera_backend::SessionInvalidation::IntegrationLost,
+        tessera_backend::SessionInvalidation::PermissionGranted,
+    ] {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::SessionInvalidated {
+                epoch: tessera_core::SessionEpoch::initial(),
+                reason,
+            });
+        fx.session.handle(Input::Tick).result.unwrap();
+    }
+    fx.session.handle(Input::Tick).result.unwrap();
+    let before = fx.shared.shortcut_registrations.lock().unwrap().len();
+    assert_eq!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .shortcuts
+            .registration,
+        tessera_ui::preferences::ShortcutRegistration::Registered,
+        "the reopened backend holds the grabs"
+    );
+
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetShortcut {
+            shortcut: UiShortcutAction::CycleLayoutForward,
+            accelerator: "<Control><Shift>q".into(),
+        },
+    )
+    .unwrap();
+    fx.session.handle(Input::Tick).result.unwrap();
+
+    assert_eq!(
+        fx.shared.shortcut_registrations.lock().unwrap().len(),
+        before + 1,
+        "the edited chord is grabbed"
+    );
+}
+
+#[test]
+fn an_edit_is_saved_while_the_reopened_backend_waits_for_the_integration() {
+    let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
+    *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+    for reason in [
+        tessera_backend::SessionInvalidation::IntegrationLost,
+        tessera_backend::SessionInvalidation::PermissionGranted,
+    ] {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::SessionInvalidated {
+                epoch: tessera_core::SessionEpoch::initial(),
+                reason,
+            });
+        let _ = fx.session.handle(Input::Tick);
+    }
+
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetShortcut {
+            shortcut: UiShortcutAction::CycleLayoutForward,
+            accelerator: "<Control><Shift>q".into(),
+        },
+    )
+    .expect("the edit is saved for later");
+}
+
+#[test]
+fn quit_releases_a_timed_out_registration_once_and_an_unsupported_one_never() {
+    for (timeout, reason, releases) in [
+        (true, "error-app-operation-confirmation-timeout", 1),
+        (false, "error-app-backend-capability-unavailable", 0),
+    ] {
+        let mut fx = fixture(CONFIG);
+        *fx.shared
+            .faults
+            .shortcut_confirmation_timeout
+            .lock()
+            .unwrap() = timeout;
+        *fx.shared.faults.unsupported_hotkeys.lock().unwrap() = !timeout;
+        let error = start_shortcuts(&mut fx.session).unwrap_err();
+        assert_eq!(error.message_id().as_str(), reason);
+        assert_eq!(
+            fx.session.handle(Input::Shutdown).result,
+            Ok(tessera_app::wiring::Reply::Applied)
+        );
+        assert_eq!(
+            fx.shared
+                .take()
+                .iter()
+                .filter(|entry| *entry == "shortcuts:unregister")
+                .count(),
+            releases,
+            "{reason}"
+        );
+    }
+}
+
+#[test]
+fn every_builtin_layout_shortcut_registers_shows_and_selects_its_layout() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::preferences::sections::describe_command_shortcuts;
+
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    for layout in LayoutId::ALL {
+        let id = format!("select-{}-layout", layout.key());
+        let initial = if layout == LayoutId::Tall {
+            "wide"
+        } else {
+            "tall"
+        };
+        let mut fx = fixture(&format!(
+            "layouts: [{initial}, {}]\nmod1: [control, shift]\n{id}: {{mod: mod1, key: q}}\n",
+            layout.key()
+        ));
+        let (_, diagnostics) = tessera_config::load_config(&fx.config).unwrap();
+        assert!(diagnostics.is_empty(), "{id}: {diagnostics:?}");
+        start_shortcuts(&mut fx.session).unwrap();
+        let action = fx
+            .shared
+            .shortcut_registrations
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .iter()
+            .find(|binding| {
+                binding.chord.key == "q"
+                    && binding.chord.modifiers.control
+                    && binding.chord.modifiers.shift
+            })
+            .unwrap_or_else(|| panic!("missing binding for {id}"))
+            .action;
+        assert_eq!(action.as_str(), id);
+        let model = tessera_app::wiring::preferences_model(&fx.session);
+        let rows = describe_command_shortcuts(&localizer, &model);
+        let row = rows.iter().find(|row| row.command == id).unwrap();
+        assert_eq!(row.accelerator, "<Control><Shift>q");
+        let hint = tessera_ui::tray::TrayShortcut::parse(&row.accelerator).unwrap();
+        assert!(
+            tessera_app::wiring::tray_model(&fx.session)
+                .layout_shortcuts
+                .contains(&(layout, hint))
+        );
+        assert_ne!(fx.session.state().effective(None).layout(), layout);
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::ShortcutTriggered(action));
+        fx.session.handle(Input::Tick).result.unwrap();
+        assert_eq!(fx.session.state().effective(None).layout(), layout, "{id}");
+    }
+}
+
+#[test]
+fn unknown_layout_shortcut_names_the_setting_in_the_window_and_config_report() {
+    let key = "select-missing-layout";
+    let fx = fixture(&format!("{key}: {{mod: mod1, key: q}}\n"));
+    let summary = tessera_app::wiring::preferences_model(&fx.session)
+        .debug
+        .diagnostic_summary
+        .unwrap();
+    for locale in tessera_i18n::shipped_locales() {
+        let localizer = tessera_i18n::Localizer::with_locale(locale);
+        assert!(
+            summary
+                .config_warnings
+                .iter()
+                .any(|row| tessera_ui::preferences::diagnostic_text(row, &localizer).contains(key)),
+            "{locale}"
+        );
+    }
+    for json in [false, true] {
+        let mut report = Vec::new();
+        tessera_app::cli::config_cli::run_doctor_at(&fx.config, json, &mut report).unwrap();
+        let report = String::from_utf8(report).unwrap();
+        assert!(
+            report.contains(key) && report.contains("error-config-unknown-layout-shortcut"),
+            "{report}"
+        );
+    }
 }

@@ -27,9 +27,6 @@ pub fn text_in(localizer: &Localizer, id: &str) -> String {
     }
 }
 
-/// The action the window runs by name (the recovery commands of the diagnostics page).
-pub type RunAction = Rc<dyn Fn(&str)>;
-
 /// What the window reads and reports through: the application's snapshot and change
 /// channel (the same `on_change` the GTK window reports through, so a refusal reaches the
 /// reader the same way).
@@ -45,7 +42,6 @@ pub struct Services {
     pub opener: Rc<dyn Opener>,
     /// The pages of the sections the extensions of the build add.
     pub sections: Vec<std::sync::Arc<dyn SectionContribution>>,
-    pub run_action: Option<RunAction>,
     /// The notices of the window, shared by every session and controller over it: a rebuilt
     /// window keeps them, and the core owns whether the look applies from the next start.
     pub notices: Rc<RefCell<NoticesState>>,
@@ -65,7 +61,6 @@ impl Services {
             click_picker: None,
             opener: Rc::new(UnsupportedOpener),
             sections: Vec::new(),
-            run_action: None,
             notices: Rc::new(RefCell::new(NoticesState::new(
                 window(),
                 content(),
@@ -92,12 +87,6 @@ impl Services {
 
     pub fn with_sections(mut self, sections: Vec<std::sync::Arc<dyn SectionContribution>>) -> Self {
         self.sections = sections;
-        self
-    }
-
-    #[must_use]
-    pub fn with_run_action(mut self, run_action: RunAction) -> Self {
-        self.run_action = Some(run_action);
         self
     }
 }

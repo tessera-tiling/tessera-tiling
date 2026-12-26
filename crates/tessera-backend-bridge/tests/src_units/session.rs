@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use tessera_backend::IpcFault;
 use tessera_backend::{
     BackendError, BackendEvent, EnvironmentDebugInfo, InspectionFacet, InspectionRequest,
     InspectionScope, OperationId, OperationResult, Snapshot, TitleVisibility, WindowDebugInfo,
 };
-use tessera_backend_bridge::{BridgeSessionCore, CompositorBridgeClient, IpcFault, Page};
+use tessera_backend_bridge::{BridgeSessionCore, CompositorBridgeClient, Page};
 use tessera_core::WindowRuleSet;
 
 use tessera_backend::WindowState;
@@ -96,7 +97,9 @@ impl CompositorBridgeClient for FakeBridgeClient {
             windows: pages.into_iter().flatten().collect(),
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec!["1".to_owned()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }
@@ -253,6 +256,9 @@ fn inspection_facet_delegates_windows_apps_and_environment() {
         is_managed: true,
         unmanaged_reason: None,
         placement: tessera_core::rules::WindowPlacementClass::Tiled,
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: Some(123),
     }];
     let core = BridgeSessionCore::new(client);

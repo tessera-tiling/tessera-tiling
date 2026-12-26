@@ -12,8 +12,8 @@ use tessera_backend::{
     GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit, GlobalHotkeyRegister,
     GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, KeyChord,
     MinimumClientSize, OperationId, OperationResult, OperationSet, OutputEnumeration,
-    OutputGeometry, OutputId, OutputInfo, PointerPosition, Probe, SessionDriver, Snapshot,
-    SupportProfile, WarpOutcome, WindowAbove, WindowAboveOutcome, WindowBackground,
+    OutputGeometry, OutputHandle, OutputId, OutputInfo, PointerPosition, Probe, SessionDriver,
+    Snapshot, SupportProfile, WarpOutcome, WindowAbove, WindowAboveOutcome, WindowBackground,
     WindowBackgroundOutcome, WindowFocusRead, WindowFocusRequest, WindowId, WindowInfo,
     WindowMaximize, WindowMinimize, WindowSizeLimits, WindowSizeLimitsRead, WindowState,
     WindowSticky, WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
@@ -21,9 +21,10 @@ use tessera_backend::{
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    ConformanceHarness, Injection, OpenedSession, OutputTransition, Population, ReservedEdge,
+    ConformanceHarness, Injection, OpenedSession, OutputTransition, Population, ReservedEdge, Role,
     Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts, run,
 };
+use tessera_backend_test_support::contract::monitors::NativeMonitor;
 use tessera_backend_test_support::contract::{self, ContractFixture, ContractSubject, NativeFacts};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, Rect};
@@ -74,6 +75,13 @@ const SIZE_LIMITS: WindowSizeLimits = WindowSizeLimits {
 };
 /// The frame of the model's only output.
 const OUTPUT_FRAME: (i32, i32, u32, u32) = (0, 0, 1920, 1080);
+
+fn minimized_window() -> WindowId {
+    populated()
+        .1
+        .window(Role::Minimized)
+        .expect("minimized fixture window")
+}
 
 /// The synthetic session `driver` exposes, with what the model holds natively right now.
 fn reference_fixture(driver: &ContractDriver) -> ContractFixture {
@@ -133,16 +141,16 @@ impl ConformanceHarness for ReferenceHarness<'_> {
         tessera_backend::timing::BackendTimings::DEFAULT
     }
 
-    fn backoff(&self) -> tessera_core::backoff::BackoffPolicy {
-        tessera_core::backoff::BackoffPolicy::default()
-    }
-
     fn listing_facts(&self, _window: WindowId) -> tessera_core::rules::ManageabilityFacts {
         ordinary_window_facts()
     }
 
     fn output_transition(&self) -> OutputTransition<'_> {
         self.inputs.output_transition()
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        self.inputs.listed_monitors(connected)
     }
 
     fn reserved_edge(&self) -> ReservedEdge<'_> {
@@ -166,7 +174,7 @@ impl ConformanceHarness for ReferenceHarness<'_> {
         &self,
         fault: tessera_backend_test_support::contract::conformance::Fault,
     ) -> Injection {
-        let snapshot = populated().0;
+        let snapshot = self.driver.population();
         self.driver
             .pending
             .borrow_mut()
@@ -243,6 +251,8 @@ enum Fault {
     /// Answers `Applied` with the exact frame, but the window never moves.
     GeometryAppliedNotObserved,
     FocusNoOp,
+    FocusLeavesMinimized,
+    RestoreWithoutFocus,
     /// Answers `Applied` for a vanished window and does nothing.
     FocusAcceptsGoneWindow,
     FocusWarpRaisesUnsupported,
@@ -326,6 +336,7 @@ struct ContractDriver {
     /// The managed window's maximized and minimized states, which its requests change.
     maximized: Cell<bool>,
     iconic: Cell<bool>,
+    restored: Cell<bool>,
     /// The stacking state the platform shows, which the requests change.
     above: Cell<bool>,
     background: Cell<Option<[u8; 3]>>,
@@ -358,6 +369,7 @@ impl ContractDriver {
             sticky: Cell::new(false),
             maximized: Cell::new(false),
             iconic: Cell::new(false),
+            restored: Cell::new(false),
             above: Cell::new(false),
             background: Cell::new(None),
             focused: Cell::new(None),
@@ -382,6 +394,20 @@ impl ContractDriver {
             workspaces: Some(WORKSPACES.to_vec()),
             active_workspace: Some(self.active.get()),
         }
+    }
+
+    /// The population as the requests left it: the snapshot and the events of a fault both read it.
+    fn population(&self) -> Snapshot {
+        let mut snapshot = populated().0;
+        if self.restored.get() {
+            let target = minimized_window();
+            for info in &mut snapshot.windows {
+                if info.window == target {
+                    info.state.iconic = Observed::Known(false);
+                }
+            }
+        }
+        snapshot
     }
 
     fn knows(workspace: WorkspaceId) -> bool {
@@ -486,7 +512,7 @@ impl SessionDriver for ContractDriver {
             windows.push(managed);
         }
         // The population of the conformance kit, around the managed window.
-        let populated = populated().0;
+        let populated = self.population();
         windows.extend(
             populated
                 .windows
@@ -507,7 +533,9 @@ impl SessionDriver for ContractDriver {
             windows,
             workspace: self.active.get(),
             workspaces: WORKSPACES.to_vec(),
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec![String::new(); WORKSPACES.len()],
+            workspace_keys: Vec::new(),
             ..populated
         })
     }
@@ -519,6 +547,10 @@ impl SessionDriver for ContractDriver {
             BackendOperation::OutputObserve,
         ])?;
         Ok(self.pending.take())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
@@ -763,6 +795,13 @@ impl WindowFocusRequest for ContractDriver {
             observed: FocusOutcome::Executed { window },
             at: Instant::now(),
         });
+        if window == minimized_window() {
+            if self.fault != Fault::RestoreWithoutFocus {
+                self.focused.set(Some(window));
+            }
+            self.restored.set(self.fault != Fault::FocusLeavesMinimized);
+            return executed;
+        }
         if window != WINDOW {
             // The lie: the vanished window is "focused" and nothing happens.
             return if self.fault == Fault::FocusAcceptsGoneWindow {
@@ -887,6 +926,13 @@ impl WindowSticky for ContractDriver {
 }
 
 impl WindowAbove for ContractDriver {
+    fn prepare_no_focus(&self, window: WindowId) -> Result<(), BackendError> {
+        if window != WINDOW {
+            return Err(BackendError::WindowGone { window });
+        }
+        Ok(())
+    }
+
     fn keep_window_above(
         &self,
         window: WindowId,
@@ -976,6 +1022,7 @@ impl OutputEnumeration for ContractDriver {
             x
         };
         let synthetic = || OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -1152,6 +1199,7 @@ const FAULT_CASES: &[(Fault, &str)] = &[
     ),
     (Fault::FocusReadMisreported, "focus.read-misreported"),
     (Fault::FocusNotObserved, "focus.focus-not-observed"),
+    (Fault::FocusNotObserved, "focus.noop.reported-executed"),
     (Fault::PointerMisreported, "outputs.pointer-misreported"),
     (
         Fault::SizeLimitsMisreported,
@@ -1225,6 +1273,8 @@ const FAULT_CASES: &[(Fault, &str)] = &[
         Fault::Answers(BackendOperation::WindowFocusRead, Answer::Unsupported),
         "focus.read-failed",
     ),
+    (Fault::RestoreWithoutFocus, "focus.minimized-not-restored"),
+    (Fault::FocusLeavesMinimized, "focus.minimized-not-restored"),
     (Fault::FocusNoOp, "focus.focus-not-observed"),
     (
         Fault::Answers(BackendOperation::WindowFocusRequest, Answer::Denied),
@@ -1433,6 +1483,7 @@ fn every_declared_facet_must_be_exposed_even_without_a_case() {
             "workspace.sticky-not-observed: false: no session to read back".to_owned(),
             "geometry.maximize-not-observed: no session to read back".to_owned(),
             "geometry.minimize-not-observed: no session to read back".to_owned(),
+            "focus.minimized-not-judged: missing session or focus facet".to_owned(),
         ]
     );
 }
@@ -1523,7 +1574,10 @@ fn every_case_has_a_fault_proving_it_catches_a_lie() {
         let caught = FAULT_CASES.iter().any(|(fault, rule)| {
             let driver = ContractDriver::new(*fault);
             (case.check)(
-                &ContractSubject::from_driver(&driver),
+                &ContractSubject {
+                    minimized_window: Some(minimized_window()),
+                    ..ContractSubject::from_driver(&driver)
+                },
                 &reference_fixture(&driver),
             )
             .iter()

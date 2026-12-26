@@ -1,7 +1,7 @@
 # crates/tessera-ui-test-support/src/conformance
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The contracts every UI provider must meet, as functions a provider's own test calls with its instance: peer conformance, the window contract, announcement recording and the preference row table.
@@ -20,7 +20,20 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `cycle_rows.rs` | `RealizedCycleRow`, `assert_cycle_rows_conform`: the cycle rows of the Layouts page draw the core picture box and no number column |
 | `accent.rs` | `RealizedAccent`, `assert_accent_refresh_conforms`: colour read back from realized previews after a system accent change |
 | `sweep/transitions.rs` | `Transition`, `transitions`, `patched_violations`, `assert_patched_equals_fresh`: a page patched through six core state changes shows what a fresh realization shows |
+| `invariants.rs` | `LayoutInvariant`, `LayoutViolation`, `layout_violations`, `assert_layout_invariants`: the placed frames and the box checks (overlap, containment, truncation, held size, shared extent) |
+| `invariants/lists.rs` | The invariants over list rows, controls and cards: uniform list, column alignment, minimum target, status card |
 | `rows.rs` | `RowAction`, `Drive`, `PreferenceRow`, `RowInput`, `RowOutcome`: the preferences row/action table and its checks |
+| `navigation.rs` | `assert_navigation_rows_match`: realized navigation rows equal the core `navigation_rows` |
+| `reorder_hint.rs` | `assert_reorder_hint_keycaps`: reads the reorder hint key caps from a realized tree |
+| `sweep.rs` | `sweep`, `SweptPage`: every Preferences section at two widths and in two schemes |
+| `sweep/dump.rs` | Node dump of a swept page, written only when `TESSERA_NODE_DUMP_DIR` is set |
+| `disabled_reason.rs` | A control that is off says why, in the page and to a screen reader |
+| `guide.rs` | Records what a provider paints for the guide, in paint order |
+| `notice_events.rs` | Observes the platform event stream from a separate accessibility client |
+| `problems.rs` | Checks of the reported problems |
+| `reader.rs` | What a screen reader observes, independent of geometry |
+| `session_recorder.rs` | Checks of the contributed shortcut rows |
+| `undo.rs` | The part of Undo that is visible at the provider boundary |
 
 ## Subdirectories
 | Directory | Purpose |

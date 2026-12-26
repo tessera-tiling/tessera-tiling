@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
-use tessera_core::backoff::FailureStreak;
+use tessera_core::backoff::{FailureStreak, RepeatedFailures};
 use tessera_core::timing::AUTOSTART_RECHECK;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::HudNotice;
@@ -19,7 +19,10 @@ use tessera_ui::{ApplicationHandle, Notifier};
 use crate::control::PendingOps;
 use crate::extensions::McpListenerPort;
 use crate::platform::SignalSource;
-use crate::wiring::{App, Input, PREFERENCES_ACTION, Reply, tray_model, tray_tree};
+use crate::wiring::{
+    App, Input, PREFERENCES_ACTION, Reply, apply_live_settings, follow_configured_language,
+    tray_model, tray_tree,
+};
 use crate::{AppError, message_ids};
 
 use super::super::daemon::ReadinessGate;
@@ -27,7 +30,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    open_page, poll_outcome, stop_after_backend_failure, stop_controller,
+    poll_outcome, show_integration_install, show_page, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -35,12 +38,17 @@ use super::{
 /// Pattern: none; it is the poll loop's state, split out so each step of the
 /// tick is a method. [`TickState::tick`] runs the steps in a fixed order.
 pub(super) struct TickState {
+    /// The tray lost what it showed and draws it again, changed or not.
+    pub(super) redraw_tray: bool,
+    pub(super) working_set: super::WorkingSetSurface,
+    pub(super) panel: tessera_ui::panel::Controller,
     pub(super) session: Rc<RefCell<App>>,
     pub(super) app_notifier: Rc<RefCell<Notifier>>,
     pub(super) application: ApplicationHandle,
     pub(super) relaunch_flag: Rc<Cell<bool>>,
     pub(super) terminal_backend_error: Rc<RefCell<Option<AppError>>>,
     pub(super) active_locale: Rc<Cell<&'static str>>,
+    pub(super) locale_env: fn() -> tessera_i18n::LocaleEnv,
     pub(super) signals: SignalSource,
     pub(super) notifier: DaemonNotifier,
     pub(super) readiness: Rc<ReadinessGate>,
@@ -55,15 +63,17 @@ pub(super) struct TickState {
     /// Mutations waiting for the observation that confirms them. Shared with
     /// the loop's deadline closure so a timeout wakes the loop.
     pub(super) pending_mcp: Rc<RefCell<PendingOps>>,
-    pub(super) hud: Option<Rc<RefCell<Option<tessera_ui::Hud>>>>,
+    pub(super) hud: Rc<RefCell<Option<tessera_ui::Hud>>>,
     pub(super) tray_mirror: Box<dyn FnMut(TrayIcon, Tree)>,
     pub(super) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
     pub(super) startup_feedback: Vec<HudNotice>,
+    pub(super) supervised: bool,
     pub(super) last_tray_model: TrayMenuModel,
     /// When the pending login-item approval was last re-read.
     pub(super) autostart_checked: Instant,
     pub(super) backend_failures: FailureStreak,
+    pub(super) shell_failures: RepeatedFailures,
     pub(super) localizer_locale: &'static str,
     pub(super) localizer: Localizer,
 }
@@ -78,12 +88,21 @@ struct TrayOutcome {
     quit_requested: bool,
 }
 
+fn supervised_failure(supervised: bool, notifier: &Notifier, text: &str) -> Option<AppError> {
+    if !supervised {
+        return None;
+    }
+    let _ = notifier.notify_before_exit(text);
+    Some(AppError::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED))
+}
+
 impl TickState {
     /// One tick, in this order (a contract): 1. pending daemon signals,
     /// 2. the backend reconciliation, with the window count and the failure
     /// streak, 2b. the MCP mutations that reconciliation confirmed, 3. queued
-    /// tray actions, 3b. queued MCP jobs, 4. the feedback of every input,
-    /// 5. the tray mirror, 6. quit, progress and relaunch. `Break` leaves the
+    /// tray actions, 3b. queued MCP jobs, 4. the language of a reload, the settings the HUD,
+    /// the notifier and the look follow, then the feedback of every input,
+    /// 5. the tray mirror and an open preferences window, 6. quit, progress and relaunch. `Break` leaves the
     /// loop.
     pub(super) fn tick(&mut self) -> ControlFlow<()> {
         follow_active_locale(
@@ -93,8 +112,23 @@ impl TickState {
         );
         // The feedback of every input of this tick, shown together below.
         let mut feedback = std::mem::take(&mut self.startup_feedback);
+        self.working_set.dispatch(&mut self.session.borrow_mut());
         self.drain_signals(&mut feedback)?;
+        if self.session.borrow_mut().correction_due() {
+            feedback.extend(apply_reload(
+                &self.session,
+                Some(&self.application),
+                &self.notifier,
+                &self.readiness,
+                &self.localizer,
+                &(self.locale_env)(),
+            ));
+        }
         self.reconcile(&mut feedback)?;
+        let welcome = self.session.borrow_mut().take_welcome_action();
+        if let Some(action) = welcome {
+            self.application.actions().activate_action(action);
+        }
         // Right after the reconcile, so a snapshot that arrived this tick can
         // confirm a mutation submitted on an earlier one.
         self.pending_mcp
@@ -105,7 +139,9 @@ impl TickState {
         for failure in self.application.lifecycle().take_failures() {
             let text = failure.text(&self.localizer);
             tracing::warn!("{text}");
-            feedback.push(text.into());
+            if self.shell_failures.is_news(&text, Instant::now()) {
+                feedback.push(HudNotice::runtime_failed(&failure, &self.localizer));
+            }
         }
         let tray = self.run_tray_actions(&mut feedback);
         self.mcp.follow(
@@ -118,8 +154,58 @@ impl TickState {
         self.mcp.notify_changes(&self.session);
         let relaunch = self.session.borrow().relaunch_requested();
         let quit = tray.quit_requested || self.session.borrow().quit_requested();
+        if self.session.borrow_mut().take_language_request() {
+            let links = (self.locale_env)();
+            feedback.extend(follow_configured_language(&self.session, &links));
+            // The rest of the tick speaks the new language.
+            follow_active_locale(
+                &self.active_locale,
+                &mut self.localizer_locale,
+                &mut self.localizer,
+            );
+        }
+        apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
-        self.mirror_tray(tray.touched);
+        self.working_set
+            .follow(&self.application, &self.session.borrow(), quit || relaunch);
+        let requested = !quit && !relaunch && self.session.borrow().panel_requested();
+        if let Some(event) = self.panel.update(
+            requested,
+            || {
+                let mut panel = self.application.hud().create_panel()?;
+                if let Some(area) = self.session.borrow().hud_area() {
+                    panel.place_within(area);
+                }
+                Some(panel)
+            },
+            || self.session.borrow().panel_model(),
+            |window| {
+                let session = Rc::clone(&self.session);
+                let area = session.borrow().hud_area();
+                Box::new(move || {
+                    if let (Some(area), Ok(session)) = (area, session.try_borrow()) {
+                        session.place_panel(window, area);
+                    }
+                })
+            },
+        ) {
+            self.session.borrow_mut().close_panel();
+            if matches!(event, tessera_ui::panel::PanelEvent::Change) {
+                show_page(
+                    &self.control,
+                    &self.application,
+                    tessera_ui::SectionId::Shortcuts,
+                );
+            }
+        }
+        let redraw = std::mem::take(&mut self.redraw_tray);
+        self.mirror_tray(tray.touched || redraw);
+        // After every input of the tick, so an open preferences window follows a shortcut, the
+        // tray and an agent at once. A monitor plugged in or out rebuilds the window; any other
+        // change only makes it read the session.
+        if follow_session_changes(&self.session, &self.application) {
+            self.control.publish_preferences(&self.prefs_service);
+        }
         self.finish_tick(quit, relaunch)
     }
 
@@ -135,7 +221,7 @@ impl TickState {
         self.control.run_jobs(&self.session, &self.pending_mcp);
         self.control.run_preferences(&self.prefs_service);
         // A preferences window already open in its own process is raised instead of opened again.
-        if self.control.take_open_preferences() && !self.control.activate_preferences() {
+        if self.control.take_open_preferences() && !self.control.activate_preferences(None) {
             self.application
                 .actions()
                 .activate_action(PREFERENCES_ACTION);
@@ -150,12 +236,11 @@ impl TickState {
                 SignalIntent::Reload => {
                     feedback.extend(apply_reload(
                         &self.session,
-                        self.hud.as_ref(),
                         Some(&self.application),
                         &self.notifier,
                         &self.readiness,
                         &self.localizer,
-                        &crate::platform::locale_env(),
+                        &(self.locale_env)(),
                     ));
                     // A reload may switch the language: the rest of the tick
                     // speaks the new one.
@@ -181,13 +266,13 @@ impl TickState {
 
     /// Reconciles the backend and counts the failure streak; a terminal streak stops the controller.
     fn reconcile(&mut self, feedback: &mut Vec<HudNotice>) -> ControlFlow<()> {
+        if self.session.borrow().stopped() {
+            // A connection that came back shows no menu until it is drawn again.
+            self.redraw_tray |= self.session.borrow().deliver_surface_presses();
+            return ControlFlow::Continue(());
+        }
         let handled = self.session.borrow_mut().handle(Input::Tick);
         feedback.extend(handled.feedback);
-        // A monitor plugged in or out changes what an open preferences window offers and
-        // rebuilds it; a window that opens or closes by itself only makes it read the session.
-        if follow_session_changes(&self.session, &self.application) {
-            self.control.publish_preferences(&self.prefs_service);
-        }
         let result = handled.result.and_then(|reply| match reply {
             Reply::Ticked { inventory_failure } => poll_outcome(Ok(()), inventory_failure),
             Reply::Applied
@@ -195,7 +280,8 @@ impl TickState {
             | Reply::Reloaded(_)
             | Reply::Announce(_)
             | Reply::OpenPage(_)
-            | Reply::OpenPermissions
+            | Reply::AskIntegrationInstall
+            | Reply::AskPermission
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
             | Reply::Quit
@@ -205,6 +291,7 @@ impl TickState {
         match result {
             Ok(()) => {
                 self.backend_failures.reset();
+
                 // The reconciliation applied everything the session owed the
                 // backend: the layout pass of this tick succeeded. The gate
                 // closes the startup sequence the first time it happens, and
@@ -215,15 +302,16 @@ impl TickState {
             }
             Err(error) => {
                 if self.backend_failures.record_failure() {
-                    // The streak ends the loop the tick it becomes terminal,
-                    // so this is the limit's own failure.
                     report(&self.localizer, &error);
-                    let terminal = stop_after_backend_failure(
-                        &mut self.session.borrow_mut(),
-                        &self.notifier,
-                        &self.localizer,
-                        error,
-                    );
+                    let notice = self.session.borrow_mut().stop_arranging();
+                    let Some(terminal) = supervised_failure(
+                        self.supervised,
+                        &self.app_notifier.borrow(),
+                        &notice.text,
+                    ) else {
+                        feedback.push(notice);
+                        return ControlFlow::Continue(());
+                    };
                     *self.terminal_backend_error.borrow_mut() = Some(terminal);
                     self.application.lifecycle().quit();
                     return ControlFlow::Break(());
@@ -260,15 +348,20 @@ impl TickState {
                         announcement,
                     );
                 }
-                Ok(Reply::OpenPage(section)) => open_page(&self.application, section),
-                Ok(Reply::OpenPermissions) => {
-                    // A provider without a permissions page opens Preferences.
+                Ok(Reply::OpenPage(section)) => {
+                    show_page(&self.control, &self.application, section);
+                }
+                Ok(Reply::AskIntegrationInstall) => {
+                    show_integration_install(&self.control, &self.application);
+                }
+                Ok(Reply::AskPermission) => {
+                    // A provider with no permission to ask for opens Preferences.
                     let action = if self
                         .application
                         .actions()
-                        .has_action(tessera_ui::PERMISSIONS_ACTION)
+                        .has_action(tessera_ui::ASK_PERMISSION_ACTION)
                     {
-                        tessera_ui::PERMISSIONS_ACTION
+                        tessera_ui::ASK_PERMISSION_ACTION
                     } else {
                         PREFERENCES_ACTION
                     };
@@ -307,15 +400,14 @@ impl TickState {
         // the system waits for that, re-read the state so the tray follows without a restart.
         if self.autostart_checked.elapsed() >= AUTOSTART_RECHECK {
             self.autostart_checked = Instant::now();
-            if let Ok(provider) = crate::platform::autostart_provider(self.active_locale.get()) {
-                self.session
-                    .borrow_mut()
-                    .recheck_pending_autostart(provider.as_ref());
+            let mut session = self.session.borrow_mut();
+            if let Ok(provider) = session.autostart_provider() {
+                session.recheck_pending_autostart(provider.as_ref());
             }
         }
         let current = tray_model(&self.session.borrow());
         if touched || current != self.last_tray_model {
-            let (icon, tree) = tray_tree(&current, self.session.borrow().extensions().tray());
+            let (icon, tree) = tray_tree(&current);
             (self.tray_mirror)(icon, tree);
             self.last_tray_model = current;
         }
@@ -347,4 +439,29 @@ impl TickState {
         }
         ControlFlow::Continue(())
     }
+}
+
+#[test]
+fn supervised_loss_delivers_one_system_notice_even_with_hud() {
+    use tessera_ui::{NotificationError, NotificationStrategy};
+    struct Channel(Cell<usize>);
+    impl NotificationStrategy for Channel {
+        fn try_deliver(&self, _: &str, notice: &HudNotice) -> Result<(), NotificationError> {
+            assert!(notice.actions.is_none());
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+    }
+    let system = Rc::new(Channel(Cell::new(0)));
+    let hud = Rc::new(Channel(Cell::new(0)));
+    let notifier = Notifier::with_strategies(
+        tessera_settings::NotificationStyle::Hud,
+        system.clone(),
+        hud.clone(),
+    );
+    assert!(supervised_failure(false, &notifier, "lost").is_none());
+    assert_eq!(system.0.get(), 0);
+    let error = supervised_failure(true, &notifier, "lost").unwrap();
+    assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_WINDOW_STOPPED);
+    assert_eq!((system.0.get(), hud.0.get()), (1, 0));
 }

@@ -103,12 +103,9 @@ fn fingerprint() -> String {
         hash.field(name.as_bytes());
         hash.field(&fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}")));
     }
-    // `test-support` only adds the `conformance` module, which no plugin type depends on, and
-    // test builds enable it while the nested `cargo build -p` of the loader test does not.
-    // Any other feature may gate layouts, so it is part of the fingerprint.
+    // Enabled features may gate layouts, so they are part of the fingerprint.
     let mut features: Vec<String> = std::env::vars()
         .filter_map(|(key, _)| key.strip_prefix("CARGO_FEATURE_").map(str::to_owned))
-        .filter(|feature| feature != "TEST_SUPPORT")
         .collect();
     features.sort();
     hash.field(features.join(",").as_bytes());

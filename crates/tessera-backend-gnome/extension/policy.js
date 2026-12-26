@@ -11,6 +11,7 @@
 // Rust owns and the extension enforces on its side of the socket. Never edited by hand: `tests/js_ops.rs`
 // fails when the extension behaves differently from Rust, and prints the command that regenerates the block.
 export const POLICY = {
+  "card_application_id": "app.tesseratiling.Tessera.Card",
   "extension_uuid": "tessera-integration@tesseratiling.app",
   "hotkeys": {
     "key_names": {
@@ -98,9 +99,12 @@ export const POLICY = {
     }
   },
   "indicator": {
-    "dimmed_opacity": 110,
+    "attention_icon": {
+      "false": null,
+      "true": "dialog-warning-symbolic"
+    },
     "fallback_icon": "view-grid-symbolic",
-    "hint_color": "rgba(255, 255, 255, 0.55)",
+    "hint_opacity": 178,
     "hint_padding_px": 24,
     "image_bytes": 2280,
     "image_height": 19,
@@ -115,7 +119,11 @@ export const POLICY = {
     ],
     "max_depth": 2,
     "max_items": 64,
-    "max_text": 256
+    "max_text": 256,
+    "organizing_opacity": {
+      "false": 110,
+      "true": 255
+    }
   },
   "limits": {
     "bytes_burst": 2097152.0,
@@ -128,7 +136,8 @@ export const POLICY = {
     "max_windows_per_page": 256,
     "primary_output_fallback_index": 0,
     "rate_burst": 256.0,
-    "rate_per_second": 128.0
+    "rate_per_second": 128.0,
+    "unlimited_window_extent": 16384
   },
   "operations": {
     "announced": [
@@ -152,7 +161,8 @@ export const POLICY = {
       "output_geometry_read",
       "output_observe",
       "window_inspect",
-      "pointer_read"
+      "pointer_read",
+      "window_resize_started"
     ],
     "observer": [
       "window_enumerate",
@@ -179,7 +189,8 @@ export const POLICY = {
       "indicator_publish"
     ]
   },
-  "protocol_version": 8,
+  "panel_application_id": "app.tesseratiling.Tessera.Shortcuts",
+  "protocol_version": 9,
   "reasons": {
     "controller_busy": "Controller already attached",
     "extension_disabled": "Extension disabled",

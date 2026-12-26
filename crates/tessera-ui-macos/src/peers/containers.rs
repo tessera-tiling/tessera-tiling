@@ -4,9 +4,9 @@
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSFont, NSImage, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired,
-    NSLineBreakMode, NSSlider, NSStackView, NSStackViewDistribution, NSTextField,
-    NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired, NSSlider,
+    NSStackView, NSStackViewDistribution, NSTextField, NSUserInterfaceLayoutDirection,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSString};
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
@@ -33,40 +33,14 @@ mod configure;
 pub(in crate::peers) use configure::*;
 
 impl AppKitFactory {
-    /// The glyph that leads a node of `symbol`: the system's symbol, tinted with the colour of
-    /// its level, as wide and high as an icon beside a line of text. A symbol with no system
-    /// symbol of its own shows the glyph of the node's level.
+    /// The glyph that leads a node of `symbol`, as wide and high as an icon beside a line of text.
     pub(in crate::peers) fn level_glyph(
         &self,
         node: &ResolvedNode,
         symbol: Symbol,
     ) -> Retained<NSImageView> {
-        let level = match symbol {
-            Symbol::Level(level) => level,
-            _ => node.level,
-        };
-        let name = match symbol {
-            Symbol::StatusGranted | Symbol::StatusDenied | Symbol::Warning | Symbol::Level(_) => {
-                symbol
-            }
-            _ => Symbol::Level(level),
-        };
-        let name = sf_symbol(name).expect("a level symbol has an SF symbol");
-        let tint = match level {
-            Level::Failure => system_color(Color::Danger),
-            Level::Warning => system_color(Color::Warning),
-            Level::Success => system_color(Color::Success),
-            Level::Info => super::accent_color(),
-        };
         let glyph = NSImageView::new(self.mtm);
-        glyph.setImage(
-            NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &NSString::from_str(name),
-                None,
-            )
-            .as_deref(),
-        );
-        glyph.setContentTintColor(Some(&tint));
+        paint_glyph(&glyph, node, symbol);
         let side = f64::from(self.table.metric(Measure::IconSide));
         widgets::activate(&[
             glyph.widthAnchor().constraintEqualToConstant(side),
@@ -77,6 +51,35 @@ impl AppKitFactory {
     }
 }
 
+/// Draws the leading `glyph` of `node`: the system's symbol, tinted with the colour of its level.
+/// A symbol with no system symbol of its own shows the glyph of the node's level.
+pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode, symbol: Symbol) {
+    let level = match symbol {
+        Symbol::Level(level) => level,
+        _ => node.level,
+    };
+    let name = match symbol {
+        Symbol::StatusGranted | Symbol::StatusDenied | Symbol::Warning | Symbol::Level(_) => symbol,
+        _ => Symbol::Level(level),
+    };
+    let name = sf_symbol(name).expect("a level symbol has an SF symbol");
+    let tint = match level {
+        Level::Failure => system_color(Color::Danger),
+        Level::Warning => system_color(Color::Warning),
+        Level::Success => system_color(Color::Success),
+        // The band under the glyph follows the appearance of its view, not that of the app.
+        Level::Info => super::helpers::declared_color(super::controls::accent_rgb),
+    };
+    glyph.setImage(
+        NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(name),
+            None,
+        )
+        .as_deref(),
+    );
+    glyph.setContentTintColor(Some(&tint));
+}
+
 impl AppKitFactory {
     /// `view` as the node draws it: inside the card of the node's surface when the tree
     /// declares the node boxed (a list or a table), else itself. The card is as wide as its
@@ -85,7 +88,7 @@ impl AppKitFactory {
         if node.look != Look::Boxed {
             return Retained::into_super(view);
         }
-        let card = widgets::card(self.mtm, &node.drawn);
+        let card = self.list_card(node);
         widgets::pad_content(&card, &view, 0.0, 0.0);
         card
     }
@@ -209,7 +212,10 @@ impl AppKitFactory {
                 NSLayoutPriorityRequired
             // An info beside a note that takes the room (the verdict's `what`) keeps its width
             // past the 251 at which that note grows (`place`), or the note squeezes it.
-            } else if kind == NodeKind::Info && !titled_row && heading_level(node).is_none() {
+            // So does the heading of a list beside a hint that takes the room.
+            } else if (kind == NodeKind::Info && !titled_row && heading_level(node).is_none())
+                || node.look == Look::Headed
+            {
                 252.0
             } else {
                 priority(&self.table, Measure::RowTextCompressionResistance)
@@ -233,11 +239,6 @@ impl AppKitFactory {
                 .constraintGreaterThanOrEqualToConstant(f64::from(self.table.metric(least)));
             room.setPriority(give_way(GiveWay::Never));
             room.setActive(true);
-        }
-        if kind == NodeKind::ListRow {
-            // The sentence of a row is one line, cut with an ellipsis where it ends.
-            label.setMaximumNumberOfLines(1);
-            label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         }
         // A note is as wide as its text: in a line that is wider (a line of a verdict), the room
         // after it stays after it. A note that takes a part of the room grows into it.
@@ -331,6 +332,26 @@ impl AppKitFactory {
             } else {
                 stack.insertArrangedSubview_atIndex(&glyph, 0);
             }
+        }
+        // The sign of a reason stands before its first word, in the room the core keeps for it.
+        if kind == NodeKind::Note
+            && let Some(symbol @ Symbol::Level(_)) = node.symbol
+        {
+            let sign = self.level_glyph(node, symbol);
+            sign.setTranslatesAutoresizingMaskIntoConstraints(false);
+            stack.addSubview(&sign);
+            let room = tessera_ui::toolkit::layout::sign_room(kind, node.symbol, &self.table);
+            widgets::activate(&[
+                sign.leadingAnchor()
+                    .constraintEqualToAnchor(&stack.leadingAnchor()),
+                sign.topAnchor().constraintEqualToAnchor(&label.topAnchor()),
+                stack
+                    .bottomAnchor()
+                    .constraintGreaterThanOrEqualToAnchor(&sign.bottomAnchor()),
+                label
+                    .leadingAnchor()
+                    .constraintEqualToAnchor_constant(&stack.leadingAnchor(), f64::from(room)),
+            ]);
         }
         if let Some(inset) = child(node).title_inset {
             // The title of a group stands in from the cards under it.

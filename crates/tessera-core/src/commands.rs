@@ -26,7 +26,7 @@
 
 use std::time::Duration;
 
-use crate::actions::{CustomCommand, MainPaneCommand};
+use crate::actions::CustomCommand;
 pub use crate::error::CoreError;
 use crate::geometry::Rect;
 pub use crate::geometry::{CardinalDirection, Direction};
@@ -37,8 +37,10 @@ use crate::model::{
 };
 use crate::window_limit::windows_to_minimize_for_output;
 
+mod applied;
 mod effect;
 mod focused;
+mod forwarded;
 mod layouts;
 mod memory;
 mod navigation;
@@ -48,11 +50,14 @@ mod session;
 mod targets;
 mod transfer;
 mod windows;
+pub use applied::{Applied, Changed};
 pub use effect::Effect;
 use focused::{
     assign_scratchpad, save_focused_window_rule, toggle_scratchpad, toggle_zoom_focused,
 };
+pub use forwarded::{ForwardedCommand, runs_in_extension};
 use layouts::*;
+pub use memory::workspace_layout_refusal;
 use memory::*;
 use navigation::*;
 pub use routing::{
@@ -62,9 +67,10 @@ pub use routing::{
 use screens::*;
 use session::*;
 use targets::{
-    Target, active_window, excluded_focus, frame_effects, leave_if_excluded, target_effects,
-    wrap_step,
+    CommandTarget, Target, active_window, excluded_focus, frame_effects, leave_if_excluded,
+    rearrange, target_effects, wrap_step,
 };
+pub use targets::{require_room, retile_after_change, size_change_outputs};
 use transfer::*;
 use windows::*;
 
@@ -73,10 +79,13 @@ use windows::*;
 /// `layout::compute_layout` only accepts a ratio strictly inside `(0, 1)`, so
 /// the reducer clamps well before the open bound and a clamped value always
 /// stays a valid layout request.
-pub const MIN_MAIN_RATIO: f64 = 0.05;
+pub const MIN_MAIN_RATIO: f64 = MAIN_RATIO_PERCENT_BOUNDS.0 as f64 / 100.0;
 
 /// Upper bound for the main pane ratio; see [`MIN_MAIN_RATIO`].
-pub const MAX_MAIN_RATIO: f64 = 0.95;
+pub const MAX_MAIN_RATIO: f64 = MAIN_RATIO_PERCENT_BOUNDS.1 as f64 / 100.0;
+
+/// The whole percentages a main pane ratio accepts, as the Preferences window offers them.
+pub const MAIN_RATIO_PERCENT_BOUNDS: (u32, u32) = (5, 95);
 
 /// Clamps a requested main pane ratio into [`MIN_MAIN_RATIO`], [`MAX_MAIN_RATIO`].
 ///
@@ -149,9 +158,7 @@ pub enum Command {
     CycleLayout {
         forward: bool,
     },
-    /// Runs a layout command ([`Command::SelectLayout`],
-    /// [`Command::ToggleLayout`] or [`Command::CycleLayout`]) on `output`
-    /// instead of the focused output; any other command runs unchanged.
+    /// Directs a layout or pane command to a named output. Other commands are refused.
     OnOutput {
         output: OutputId,
         command: Box<Command>,
@@ -175,10 +182,13 @@ pub enum Command {
     ToggleNewWindowsToMain,
     Relaunch,
     ReevaluateWindows,
+    RestoreWindowPositions,
+    ShowShortcuts,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
-    /// Swaps the position of two specific windows.
+    /// Swaps the position of two specific windows. Two tiled windows of different outputs trade
+    /// their outputs too.
     SwapWindows {
         left: WindowId,
         right: WindowId,
@@ -239,27 +249,30 @@ pub enum Command {
         layout: LayoutId,
     },
     /// Sets the layout one monitor shows for a workspace, leaving the other
-    /// monitors alone. The active workspace follows with an independent
-    /// arrangement; another workspace only has its monitor entry updated, when
-    /// it has one.
+    /// monitors alone. Each monitor then has a layout of its own, on whichever
+    /// workspace the choice is made.
     SetWorkspaceOutputLayout {
         workspace: WorkspaceId,
         output: OutputId,
         layout: LayoutId,
     },
+    /// Internal monitor return. The caller reconciles the plan after restoring layouts.
+    RestoreArrangement(Box<crate::model::arrangement::ReturnPlan>),
     /// Puts back the options of one slot after a projection or a restore,
     /// keeping its layout and its custom-layout choice. Nothing the user chose
     /// changes, so it saves nothing, clears no custom layout and owes no
     /// effect: the caller that projected the options recomputes the frames.
     RestoreSlotOptions {
-        slot: LayoutSlot,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
         options: LayoutOptions,
     },
     /// Puts back a whole slot entry from the configuration or from the
     /// remembered layouts. Like [`Command::RestoreSlotOptions`] it is not a
     /// choice and saves nothing, but a changed entry retiles the tiled outputs.
     RestoreSlot {
-        slot: LayoutSlot,
+        workspace: Option<WorkspaceId>,
+        output: Option<OutputId>,
         entry: SlotLayout,
     },
     /// Toggles global window tiling on or off.
@@ -310,120 +323,13 @@ pub enum Command {
     SaveFocusedWindowRule,
 }
 
-/// A command forwarded to the active custom layout: the closed set of
-/// `command1`..`command4` and the native main-pane commands.
-///
-/// The adapter spells it (`AsRef<str>`) only at the worker boundary.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ForwardedCommand {
-    Custom(CustomCommand),
-    MainPane(MainPaneCommand),
-}
-
-impl From<CustomCommand> for ForwardedCommand {
-    fn from(command: CustomCommand) -> Self {
-        Self::Custom(command)
-    }
-}
-
-impl From<MainPaneCommand> for ForwardedCommand {
-    fn from(command: MainPaneCommand) -> Self {
-        Self::MainPane(command)
-    }
-}
-
-impl AsRef<str> for ForwardedCommand {
-    fn as_ref(&self) -> &str {
-        match self {
-            Self::Custom(command) => command.as_ref(),
-            Self::MainPane(command) => command.as_ref(),
-        }
-    }
-}
-
-/// Applies `command` to `state` and returns the effects to perform.
-///
-/// On [`Err`] the state is unchanged.
-pub fn apply_command(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
+/// Applies a command atomically.
+pub fn apply_command(state: &mut Session, command: Command) -> Result<Applied, CoreError> {
     let mut candidate = state.clone();
-    let mut effects = reduce(&mut candidate, command.clone())?;
-    if command_may_free_space(&command) {
-        reclaim_effect_outputs(&mut candidate, &mut effects)?;
-    }
+    let effects = reduce(state, &mut candidate, command)?;
+    let applied = Applied::between(state, &candidate, effects);
     *state = candidate;
-    Ok(effects)
-}
-
-/// Whether only an extension runs `command`: the reducer leaves it
-/// [`CoreError::Unhandled`]. Matched without wildcards, so a new command
-/// decides here.
-pub fn runs_in_extension(command: &Command) -> bool {
-    match command {
-        Command::OnOutput { command, .. } => runs_in_extension(command),
-        Command::SavePreset(_) | Command::ApplyPreset(_) => true,
-        // Deleting a preset frees data the user already has.
-        Command::DeletePreset(_)
-        | Command::AddWindow(_)
-        | Command::RemoveWindow(_)
-        | Command::SetActiveWindow(_)
-        | Command::SelectLayout(_)
-        | Command::ToggleLayout(_)
-        | Command::CycleLayout { .. }
-        | Command::SwapFocused { .. }
-        | Command::Focus(_)
-        | Command::Swap(_)
-        | Command::FocusMain
-        | Command::SwapMain
-        | Command::FocusScreen(_)
-        | Command::ThrowScreen(_)
-        | Command::ThrowWorkspace(_)
-        | Command::ToggleFocusFollowsMouse
-        | Command::ToggleNewWindowsToMain
-        | Command::Relaunch
-        | Command::ReevaluateWindows
-        | Command::DisplayLayoutHud
-        | Command::CustomLayoutCommand(_)
-        | Command::SwapWindows { .. }
-        | Command::SetMainPaneRatio(_)
-        | Command::ShrinkMain
-        | Command::ExpandMain
-        | Command::IncreaseMainPaneCount
-        | Command::DecreaseMainPaneCount
-        | Command::ToggleFloat
-        | Command::ToggleSticky
-        | Command::MoveWindowToOutput { .. }
-        | Command::FocusWindow(_)
-        | Command::SetWindowFloating { .. }
-        | Command::SetWindowSticky { .. }
-        | Command::MoveWindowToWorkspace { .. }
-        | Command::SelectScope(_)
-        | Command::SelectArrangement(_)
-        | Command::SelectWorkspace(_)
-        | Command::SetLayoutMemory(_)
-        | Command::SetWorkspaceLayout { .. }
-        | Command::SetWorkspaceOutputLayout { .. }
-        | Command::RestoreSlotOptions { .. }
-        | Command::RestoreSlot { .. }
-        | Command::ToggleTiling
-        | Command::EnableTiling
-        | Command::DisableTiling
-        | Command::IncreaseWindowMaxCount
-        | Command::DecreaseWindowMaxCount
-        | Command::ToggleZoomFocused
-        | Command::AssignScratchpad
-        | Command::ToggleScratchpad
-        | Command::FocusCardinal(_)
-        | Command::SwapCardinal(_)
-        | Command::FocusPreviousWindow
-        | Command::SelectPreviousWorkspace
-        | Command::TogglePresentationMode
-        | Command::EqualizeSplits
-        | Command::FlipBspSplit
-        | Command::SetMainPaneCount(_)
-        | Command::FocusMruBack
-        | Command::FocusNextSameApp { .. }
-        | Command::SaveFocusedWindowRule => false,
-    }
+    Ok(applied)
 }
 
 /// Applies `preset` to the active workspace/output, as [`apply_command`] applies
@@ -440,69 +346,58 @@ pub fn apply_layout_preset(
     Ok(effects)
 }
 
-const fn command_may_free_space(command: &Command) -> bool {
-    matches!(
+fn reduce(
+    before: &Session,
+    state: &mut Session,
+    command: Command,
+) -> Result<Vec<Effect>, CoreError> {
+    let (explicit, command) = match command {
+        Command::OnOutput { output, command } => (Some(output), *command),
+        other => (None, other),
+    };
+    let layout_command = matches!(
         command,
-        Command::MoveWindowToOutput { .. }
-            | Command::MoveWindowToWorkspace { .. }
-            | Command::ThrowScreen(_)
-            | Command::ThrowWorkspace(_)
-            | Command::SetWorkspaceLayout { .. }
-            | Command::SetWorkspaceOutputLayout { .. }
+        Command::SelectLayout(_)
+            | Command::ToggleLayout(_)
+            | Command::CycleLayout { .. }
+            | Command::SetMainPaneRatio(_)
             | Command::SetMainPaneCount(_)
+            | Command::ExpandMain
+            | Command::ShrinkMain
+            | Command::IncreaseMainPaneCount
+            | Command::DecreaseMainPaneCount
+            | Command::CustomLayoutCommand(_)
             | Command::EqualizeSplits
             | Command::FlipBspSplit
-            | Command::IncreaseWindowMaxCount
-            | Command::DecreaseWindowMaxCount
-            | Command::ToggleZoomFocused
-            | Command::AssignScratchpad
-    )
-}
-
-fn reclaim_effect_outputs(state: &mut Session, effects: &mut [Effect]) -> Result<(), CoreError> {
-    for effect in effects.iter_mut() {
-        match effect {
-            Effect::ApplyFrames { output, placements } => {
-                if !crate::overflow::reclaim_overflow_windows(state, *output).is_empty() {
-                    *placements = state.placements_for_output(*output)?;
-                }
-            }
-            Effect::Retile { output } => {
-                crate::overflow::reclaim_overflow_windows(state, *output);
-            }
-            _ => {}
-        }
+    );
+    if explicit.is_some() && !layout_command {
+        return Err(CoreError::Unhandled);
     }
-    Ok(())
-}
-
-fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
-    match command {
+    // A BSP split belongs to the focused window even when the pointer has moved.
+    let explicit = if matches!(command, Command::FlipBspSplit) {
+        explicit.or_else(|| state.focused_output())
+    } else {
+        explicit
+    };
+    let target = CommandTarget::resolve(state, explicit)?;
+    if layout_command && let Some(effects) = target.excluded(state) {
+        return Ok(effects);
+    }
+    let mut effects = match command {
         Command::AddWindow(window) => add_window(state, *window),
         Command::RemoveWindow(window) => remove_window(state, window),
         Command::SetActiveWindow(window) => set_active_window(state, window),
         Command::SelectLayout(layout) => {
             // Setting a layout neither toggles back nor records a previous one.
-            let target = switch_layout(state, layout, None)?;
-            target_effects(state, target, true)
+            let changed = switch_layout(state, layout, target.output)?;
+            target_effects(state, changed, target.output, true)
         }
         Command::ToggleLayout(layout) => {
-            let target = toggle_layout(state, layout, None)?;
-            target_effects(state, target, true)
+            let changed = toggle_layout(state, layout, target.output)?;
+            target_effects(state, changed, target.output, true)
         }
-        Command::CycleLayout { forward } => cycle_layout(state, forward, None),
-        Command::OnOutput { output, command } => match *command {
-            Command::SelectLayout(layout) => {
-                let target = switch_layout(state, layout, Some(output))?;
-                target_effects(state, target, true)
-            }
-            Command::ToggleLayout(layout) => {
-                let target = toggle_layout(state, layout, Some(output))?;
-                target_effects(state, target, true)
-            }
-            Command::CycleLayout { forward } => cycle_layout(state, forward, Some(output)),
-            other => reduce(state, other),
-        },
+        Command::CycleLayout { forward } => cycle_layout(state, forward, target.output),
+        Command::OnOutput { .. } => Err(CoreError::Unhandled),
         Command::SwapFocused { direction } => swap_focused(state, direction),
         Command::Focus(direction) => focus_circular(state, direction),
         Command::Swap(direction) => swap_circular(state, direction),
@@ -514,24 +409,19 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::ToggleFocusFollowsMouse => toggle_focus_follows_mouse(state),
         Command::ToggleNewWindowsToMain => toggle_new_windows_to_main(state),
         Command::Relaunch => Ok(vec![Effect::Relaunch]),
+        Command::ShowShortcuts => Ok(vec![Effect::ShowShortcuts]),
         Command::ReevaluateWindows => Ok(vec![Effect::ReevaluateWindows]),
         Command::DisplayLayoutHud => Ok(hud_request(
             state.policy.layout_hud && !state.layout_hud_silenced(),
             Effect::ShowLayoutHud,
         )),
-        Command::CustomLayoutCommand(command) => custom_layout_command(state, command),
-        Command::SwapWindows { left, right } => {
-            swap_window_order(state, left, right)?;
-            frame_effects(state, &state.tiled_outputs())
-        }
-        Command::SetMainPaneRatio(ratio) => option_effects(state, |options| {
-            options.main_pane_ratio = clamp_main_ratio(ratio);
-            Ok(())
-        }),
-        Command::ShrinkMain => resize_main(state, false),
-        Command::ExpandMain => resize_main(state, true),
-        Command::IncreaseMainPaneCount => main_pane_count(state, true),
-        Command::DecreaseMainPaneCount => main_pane_count(state, false),
+        Command::CustomLayoutCommand(command) => custom_layout_command(state, command, target),
+        Command::SwapWindows { left, right } => swap_windows(state, left, right),
+        Command::SetMainPaneRatio(ratio) => set_main_pane_ratio(state, ratio, target.output),
+        Command::ShrinkMain => resize_main(state, false, target),
+        Command::ExpandMain => resize_main(state, true, target),
+        Command::IncreaseMainPaneCount => main_pane_count(state, true, target),
+        Command::DecreaseMainPaneCount => main_pane_count(state, false, target),
         Command::ToggleFloat => toggle_float(state),
         Command::ToggleSticky => toggle_sticky(state),
         Command::MoveWindowToOutput { window, output } => {
@@ -550,18 +440,39 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::SelectWorkspace(workspace) => select_workspace(state, workspace),
         Command::SetLayoutMemory(memory) => set_layout_memory(state, memory),
         Command::SetWorkspaceLayout { workspace, layout } => {
-            set_workspace_layout(state, workspace, layout)
+            let mut effects = set_workspace_layout(state, workspace, layout)?;
+            if let Some((_, error)) = refused_retile(before, state, &mut effects) {
+                return Err(error);
+            }
+            Ok(effects)
         }
         Command::SetWorkspaceOutputLayout {
             workspace,
             output,
             layout,
         } => set_workspace_output_layout(state, workspace, output, layout),
-        Command::RestoreSlotOptions { slot, options } => restore_slot_options(state, slot, options),
-        Command::RestoreSlot { slot, entry } => restore_slot(state, slot, entry),
+        Command::RestoreArrangement(plan) => {
+            plan.restore(state);
+            Ok(Vec::new())
+        }
+        Command::RestoreSlotOptions {
+            workspace,
+            output,
+            options,
+        } => restore_slot_options(state, LayoutSlot { workspace, output }, options),
+        Command::RestoreSlot {
+            workspace,
+            output,
+            entry,
+        } => restore_slot(state, LayoutSlot { workspace, output }, entry),
         Command::ToggleTiling => set_tiling(state, None),
         Command::EnableTiling => set_tiling(state, Some(true)),
         Command::DisableTiling => set_tiling(state, Some(false)),
+        Command::RestoreWindowPositions => {
+            let mut effects = set_tiling(state, Some(false))?;
+            effects.push(Effect::RestoreWindowPositions);
+            Ok(effects)
+        }
         Command::IncreaseWindowMaxCount => change_window_max_count(state, true),
         Command::DecreaseWindowMaxCount => change_window_max_count(state, false),
         Command::ToggleZoomFocused => toggle_zoom_focused(state),
@@ -576,13 +487,26 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         // captures and applies one.
         Command::SavePreset(_) | Command::ApplyPreset(_) => Err(CoreError::Unhandled),
         Command::DeletePreset(name) => delete_preset(state, &name),
-        Command::EqualizeSplits => equalize_splits(state),
-        Command::FlipBspSplit => flip_bsp_split(state),
-        Command::SetMainPaneCount(count) => set_main_pane_count(state, count),
+        Command::EqualizeSplits => equalize_splits(state, target),
+        Command::FlipBspSplit => flip_bsp_split(state, target),
+        Command::SetMainPaneCount(count) => set_main_pane_count(state, count, target.output),
         Command::FocusMruBack => focus_mru_back(state),
         Command::FocusNextSameApp { forward } => focus_next_same_app(state, forward),
         Command::SaveFocusedWindowRule => save_focused_window_rule(state),
+    }?;
+    // A shared layout can also reach a monitor other than the command target.
+    // Leave existing crowding alone even when the caller permits new overflow.
+    if layout_command && state.policy.arrangement == ArrangementMode::Shared {
+        for effect in &mut effects {
+            if let Effect::Retile { output } = *effect
+                && let Ok(kept @ Effect::KeepCrowded { .. }) =
+                    retile_after_change(before, state, output)
+            {
+                *effect = kept;
+            }
+        }
     }
+    Ok(effects)
 }
 
 #[cfg(test)]

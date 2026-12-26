@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """package.sh carries the pinned Windows App Runtime: the .zip holds every listed file and comes
 out byte-identical on a rerun, a nupkg or licence whose sha256 differs from the pin is refused,
-and the .msi recipe lists the same files as runtime.lock. Without pro/packaging.env it packages the
+and the .msi recipe lists the same files as runtime.lock. Without crates/tessera-pro/packaging.env it packages the
 core build (GPL LICENSE, root notices, no worker); with it, the official one (its licence, its
 notices, the worker).
 
@@ -55,7 +55,10 @@ class PackageScript(unittest.TestCase):
         script.parent.mkdir(parents=True)
         shutil.copyfile(HERE / "package.sh", script)
         (self.root / "LICENSE").write_text("GPL core licence")
-        (self.root / "THIRD_PARTY_LICENSES.txt").write_text("core notices")
+        (self.root / "THIRD_PARTY_LICENSES.txt").write_text("workspace notices")
+        (self.root / "LICENSE-EXCEPTION.md").write_bytes(b"fixture\r\n")
+        manifest = HERE.parent / "notices.list"
+        shutil.copyfile(manifest, script.parent.parent / manifest.name)
         self.bin = self.dir / "bin"
         self.bin.mkdir()
         for exe in EXES:
@@ -74,17 +77,23 @@ class PackageScript(unittest.TestCase):
         self.nupkg_sha, self.licence_sha = sha256(nupkg), sha256(licence)
 
     def make_official(self):
-        """Pro at pro/ (release/prepare-official-tree.sh) and the worker beside the executables."""
-        pro = self.root / "pro"
-        pro.mkdir()
+        """Nested official package and the worker beside the executables."""
+        pro = self.root / "crates/tessera-pro"
+        pro.mkdir(parents=True)
+        # The real build descriptor names the licence. The copy of the core has none.
+        descriptor = Path(__file__).resolve().parents[4] / "crates/tessera-pro/packaging.env"
+        licence = "TESSERA_OFFICIAL_LICENSE=crates/tessera-pro/EULA.txt"
+        if descriptor.exists():
+            lines = descriptor.read_text(encoding="utf-8").splitlines()
+            (licence,) = (each for each in lines if each.startswith("TESSERA_OFFICIAL_LICENSE="))
         (pro / "packaging.env").write_text(
-            "TESSERA_OFFICIAL_PACKAGE=tessera-official\n"
-            "TESSERA_WORKER_PACKAGE=tessera-worker\n"
-            "TESSERA_OFFICIAL_LICENSE=pro/LICENSE\n"
+            "TESSERA_OFFICIAL_PACKAGE=example-official\n"
+            "TESSERA_WORKER_PACKAGE=example-worker\n"
+            f"{licence}\n"
             "TESSERA_OFFICIAL_SPDX=LicenseRef-Tessera-EULA\n"
-            "TESSERA_OFFICIAL_THIRD_PARTY=pro/THIRD_PARTY_LICENSES.txt\n"
         )
-        (pro / "LICENSE").write_text("Tessera EULA")
+        (pro / "LICENSE").write_text("licence of the source")
+        (pro / "EULA.txt").write_text("Tessera EULA")
         (pro / "THIRD_PARTY_LICENSES.txt").write_text("Pro notices")
         (self.bin / WORKER).write_text(WORKER)
 
@@ -164,14 +173,20 @@ class PackageScript(unittest.TestCase):
     def test_core_build_ships_the_gpl_licence_and_no_worker(self):
         files = self.shipped("core")
         self.assertEqual(files["LICENSE"], b"GPL core licence")
-        self.assertEqual(files["THIRD_PARTY_LICENSES.txt"], b"core notices")
+        self.assertEqual(files["THIRD_PARTY_LICENSES.txt"], b"workspace notices")
+        self.assertEqual(files["LICENSE-EXCEPTION.md"], b"fixture\r\n")
         self.assertNotIn(WORKER, files)
 
-    def test_official_build_ships_the_eula_the_worker_and_the_pro_notices(self):
+    def test_core_ignores_a_stale_worker(self):
+        (self.bin / WORKER).write_text(WORKER)
+        self.test_core_build_ships_the_gpl_licence_and_no_worker()
+
+    def test_official_build_ships_the_eula_the_worker_and_workspace_notices(self):
         self.make_official()
         files = self.shipped("official")
         self.assertEqual(files["LICENSE"], b"Tessera EULA", "zip LICENSE is not the EULA")
-        self.assertEqual(files["THIRD_PARTY_LICENSES.txt"], b"Pro notices")
+        self.assertEqual(files["THIRD_PARTY_LICENSES.txt"], b"workspace notices")
+        self.assertEqual(files["LICENSE-EXCEPTION.md"], b"fixture\r\n")
         self.assertEqual(files[WORKER], WORKER.encode())
 
     def test_official_build_refuses_a_missing_worker(self):
@@ -187,9 +202,11 @@ class PinnedRuntime(unittest.TestCase):
     def test_msi_recipe_covers_the_pinned_runtime(self):
         lock = (HERE / "runtime.lock").read_text()
         files = [line[len("file ") :] for line in lock.splitlines() if line.startswith("file ")]
-        self.assertEqual(len(files), 205, "the pinned runtime has 205 files")
-        self.assertIn("version 2.4.0", lock)
+        self.assertEqual(len(files), 206, "the pinned runtime has 206 files")
+        self.assertIn("version 2.6.4", lock)
         wxs = (HERE / "tessera.wxs").read_text()
+        for notice in (HERE.parent / "notices.list").read_text().splitlines():
+            self.assertIn(f'Name="{notice}"', wxs.split("<?endif?>")[-1])
         for name in files:
             source = "$(var.RuntimeDir)\\" + name.replace("/", "\\") + '"'
             self.assertIn(source, wxs, name)
@@ -216,7 +233,6 @@ class WingetManifests(unittest.TestCase):
             text.replace("@VERSION@", self.VERSION)
             .replace("@MSI_X64_SHA256@", self.SHA)
             .replace("@MSI_ARM64_SHA256@", self.SHA)
-            .replace("@DMG_SHA256@", self.SHA)
         )
 
     def test_templates_fill_without_markers_and_keep_required_keys(self):

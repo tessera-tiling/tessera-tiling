@@ -177,5 +177,6 @@ pub const PROTOTYPE_IDS: &[&str] = &[
     "error-session-too-large",
     "error-session-busy",
     "error-session-name",
+    "error-session-selection",
     "error-session-write",
 ];

@@ -5,6 +5,9 @@ use super::*;
 
 impl WindowController {
     pub(super) fn edit(&mut self, node: &NodeId, edit: Edit, host: &mut dyn WindowHost) {
+        if edit == Edit::Press && self.history_press(node, host) {
+            return;
+        }
         if self.shell.on_edit(node, edit.clone()) {
             self.show_current(host);
             return;
@@ -13,12 +16,9 @@ impl WindowController {
             && dialogs.owns(node)
         {
             let result = dialogs.on_event(node, edit);
-            let copy = dialogs.copy_request().cloned();
+
             match result {
                 DialogResult::Unchanged => {
-                    if let Some(copy) = copy {
-                        self.copy(copy, host);
-                    }
                     host.apply(WindowCommand::Render);
                 }
                 result => self.answered(result, true, host),
@@ -42,7 +42,22 @@ impl WindowController {
             self.notice(request, host);
             return;
         }
-        let effects = self.with_page(|page| page.handle_event(node, edit));
+        if edit == Edit::Press
+            && let Some(section) = self
+                .page()
+                .and_then(|page| page.tree().get(node))
+                .and_then(|target| target.opens)
+        {
+            self.navigate(section, host);
+            return;
+        }
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        let Some(effects) = page.handle_event(node, edit) else {
+            tracing::warn!(?node, "Preferences input has no bound message");
+            return;
+        };
         self.editing = Some(node.clone());
         self.run(effects, host);
         self.editing = None;
@@ -78,10 +93,23 @@ impl WindowController {
     /// A button of the notices was pressed.
     pub(super) fn notice(&mut self, request: NoticesRequest, host: &mut dyn WindowHost) {
         match request {
-            NoticesRequest::Resend(change) => self.dispatch(WindowInput::Submit(change), host),
-            NoticesRequest::OpenPermissions => {
-                self.shell.open_page(PERMISSIONS_PAGE);
-                self.show_current(host);
+            NoticesRequest::Resend(changes) => {
+                self.resend = changes.into();
+                self.resend_next(host);
+            }
+            NoticesRequest::AskPermission => host.apply(WindowCommand::AskPermission),
+        }
+    }
+
+    /// Asks the next change of the band again, once nothing waits for an answer: an answer can end
+    /// a later change, which names a rule by its place.
+    pub(super) fn resend_next(&mut self, host: &mut dyn WindowHost) {
+        while self.waiting.is_empty()
+            && let Some(change) = self.resend.pop_front()
+        {
+            let current = self.notices.borrow_mut().still_failed(&change);
+            if let Some(change) = current {
+                self.retry_history(change, host);
             }
         }
     }
@@ -96,6 +124,7 @@ impl WindowController {
             let effects = page.handle_escape();
             if !effects.contains(&PageEffect::PassEscape) {
                 self.run(effects, host);
+                self.page_feedback(host);
                 return;
             }
         }
@@ -123,9 +152,11 @@ impl WindowController {
     }
 
     pub(super) fn open_question(&mut self, request: DialogRequest, host: &mut dyn WindowHost) {
-        if let Some(dialogs) = &mut self.dialogs {
-            // The queue asks one question at a time, so the dialogs are never busy here.
-            let _ = dialogs.open(request.clone());
+        if let Some(dialogs) = &mut self.dialogs
+            && dialogs.open(request.clone()).is_err()
+        {
+            self.answered(DialogResult::Closed, false, host);
+            return;
         }
         host.apply(WindowCommand::OpenQuestion(request));
     }
@@ -144,10 +175,16 @@ impl WindowController {
         };
         let effects = self.with_page(|page| page.question_answered(&result));
         match result {
-            DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
+            DialogResult::RestorePage => self.begin_restore(host),
+            DialogResult::Run(confirmed) => {
+                self.pending_integration = Some(confirmed.action());
+                host.apply(WindowCommand::RunIntegration(confirmed));
+            }
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.
-                self.restoring = Some(change.clone());
+                if !matches!(change, PreferencesChange::ReloadConfiguration) {
+                    self.restoring = Some(change.clone());
+                }
                 self.dispatch(WindowInput::Submit(change), host);
             }
             _ => {}
@@ -157,6 +194,7 @@ impl WindowController {
         }
         self.run(effects, host);
         if let Some(node) = focus_return {
+            self.focus = Some(node.clone());
             host.apply(WindowCommand::Focus(node));
         }
         if let Some((next, _)) = self.questions.front().cloned() {
@@ -172,6 +210,24 @@ impl WindowController {
     pub(super) fn copy(&mut self, request: CopyRequest, host: &mut dyn WindowHost) {
         host.apply(WindowCommand::Copy(request.text.clone()));
         self.copying = Some(Copying::Text(request));
+    }
+
+    /// Whether `change` comes from a number field that was left with the value the session already
+    /// holds: there is nothing to save. A change that still waits for its answer, or one that
+    /// failed, can replace that value later, so then the session is asked.
+    fn number_is_in_force(&self, change: &PreferencesChange) -> bool {
+        let number = self.editing.as_ref().is_some_and(|node| {
+            self.page()
+                .and_then(|page| page.tree().get(node))
+                .is_some_and(|node| node.kind == NodeKind::Number)
+        });
+        number
+            && self.waiting.is_empty()
+            && self.expired.is_empty()
+            && !self.notices.borrow().holds_failure_of(change)
+            && self
+                .snapshot()
+                .is_some_and(|model| values::in_force(change, &model, &model))
     }
 
     /// Carries out what the page asked for.
@@ -222,8 +278,18 @@ impl WindowController {
                         host.apply(WindowCommand::ChooseFolder(id, initial));
                     }
                 }
+                PageEffect::Submit(change) if self.number_is_in_force(&change) => {
+                    let effects = self.with_page(|page| page.change_answered(&change, &Ok(())));
+                    self.run(effects, host);
+                }
                 PageEffect::Submit(change) => {
                     self.dispatch(WindowInput::Submit(change), host);
+                }
+                PageEffect::TakenBack(taken) => {
+                    self.notices.borrow_mut().take_back(taken);
+                    if !std::mem::replace(&mut rendered, true) {
+                        host.apply(WindowCommand::Render);
+                    }
                 }
                 PageEffect::Copy(request) => self.copy(request, host),
                 PageEffect::Ask(request) => self.ask(request, self.focus.clone(), host),
@@ -295,6 +361,10 @@ impl WindowController {
             AboutAction::ThirdPartyLicenses => {
                 self.open_page_target(OpenTarget::ThirdPartyLicenses, host);
             }
+            AboutAction::OpenLog
+            | AboutAction::SaveNow
+            | AboutAction::ViewFile
+            | AboutAction::Arrange => {}
             AboutAction::OpenShortcuts => self.run(vec![PageEffect::ShowShortcutConflicts], host),
             AboutAction::CopyReport => {
                 // The report is the platform's; its copy answers through `Copied` like ours.
@@ -302,7 +372,7 @@ impl WindowController {
                 host.apply(WindowCommand::About(action));
             }
             AboutAction::Copy => host.apply(WindowCommand::About(action)),
-            AboutAction::Install | AboutAction::Remove => {}
+            AboutAction::NewVersionNotes | AboutAction::Install | AboutAction::Remove => {}
         }
     }
 

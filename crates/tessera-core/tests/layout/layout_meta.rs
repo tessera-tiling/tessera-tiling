@@ -3,7 +3,10 @@
 
 use std::collections::HashSet;
 
-use tessera_core::layout::{LAYOUT_META, LayoutId};
+use tessera_core::geometry::Rect;
+use tessera_core::layout::{
+    LAYOUT_META, LayoutId, LayoutOptions, WindowId, WindowTile, compute_layout,
+};
 
 #[test]
 fn table_has_one_row_per_layout_in_all_order() {
@@ -82,4 +85,37 @@ fn paned_is_pinned_for_every_layout() {
         15,
         "15 paned layouts"
     );
+}
+
+/// The main pane facts of a layout are what its geometry does with the options.
+#[test]
+fn the_main_pane_facts_match_the_geometry() {
+    let area = Rect::new(0, 0, 2560, 1400).unwrap();
+    let windows: Vec<_> = (1..=4)
+        .map(|id| WindowTile {
+            window: WindowId::new(id),
+        })
+        .collect();
+    let base = LayoutOptions::default();
+    for layout in LayoutId::ALL {
+        let frames = |options| compute_layout(layout, area, &windows, &options);
+        let ratio = LayoutOptions {
+            main_pane_ratio: 0.33,
+            ..base
+        };
+        let count = LayoutOptions {
+            main_pane_count: 2,
+            ..base
+        };
+        assert_eq!(
+            layout.uses_main_pane_ratio(),
+            frames(ratio) != frames(base),
+            "{layout:?}: the ratio"
+        );
+        assert_eq!(
+            layout.is_paned(),
+            frames(count) != frames(base),
+            "{layout:?}: the count"
+        );
+    }
 }

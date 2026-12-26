@@ -47,6 +47,11 @@ pub fn serve_integrations_for(
     Native::serve_integrations_for(facts, language)
 }
 
+/// Tells the peers of the served endpoints that this controller quits.
+pub fn leave_integrations() {
+    Native::leave_integrations();
+}
+
 /// Dials the integration peers of the session `facts` describe that already exist, serving
 /// nothing: what a read-only command needs to see the window system the way the controller does.
 pub fn connect_integrations_for(facts: SessionFacts<'_>) -> Result<(), AppError> {
@@ -73,7 +78,13 @@ pub fn integration_for(
 pub fn claim_single_instance(open_preferences: bool) -> Result<bool, AppError> {
     const RELAUNCH_ATTEMPTS: u32 = 20;
     const RELAUNCH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
-    let attempts = if relaunched() { RELAUNCH_ATTEMPTS } else { 1 };
+    // Restart Manager supplies --autostart without the relaunch environment marker.
+    // Give that controller the same grace period for the previous mutex to disappear.
+    let attempts = if relaunched() || (cfg!(windows) && !open_preferences) {
+        RELAUNCH_ATTEMPTS
+    } else {
+        1
+    };
     claim_or_forward(
         attempts,
         Native::claim_single_instance,

@@ -34,7 +34,7 @@ fn test_session_preferences_change_handling_and_refusals() {
         PreferencesChange::SelectLayout(LayoutId::Wide),
     );
     assert_eq!(res, Ok(Some(Announcement::Layout(LayoutId::Wide))));
-    assert_eq!(session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(session.state().effective(None).layout(), LayoutId::Wide);
 
     // 2. CycleLayout forward
     let res = apply_change(
@@ -113,12 +113,12 @@ fn test_session_preferences_change_handling_and_refusals() {
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneCount(3));
     assert_eq!(res, Ok(None));
     let output = session.state().focused_output().expect("a focused output");
-    let layout = session.state().output_layout(output).expect("output slot");
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert_eq!(layout.options.main_pane_count, 3);
 
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneRatio(70));
     assert_eq!(res, Ok(None));
-    let layout = session.state().output_layout(output).expect("output slot");
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert!((layout.options.main_pane_ratio - 0.70).abs() < 1e-4);
 
     // 10. SetRules with include/exclude -> Refusal
@@ -422,13 +422,12 @@ fn test_set_rules_preserves_duplicate_identifiers_by_occurrence() {
 }
 
 #[test]
-fn test_set_rules_save_failure_rolls_back_configuration() {
+fn rules_whose_save_failed_stay() {
     let unique_dir = tempfile::tempdir().unwrap();
     let config_path = unique_dir.path().join("tessera.yml");
     std::fs::write(&config_path, "layouts: [tall]\nfloating: [one]\n").unwrap();
     let (mut session, _) = load_headless_session(config_path.clone(), "en")
         .unwrap_or_else(|e| panic!("the headless backend cannot be opened: {e}"));
-    let confirmed = session.config().clone();
 
     // Make the destination unreplaceable after loading, without changing its parent.
     std::fs::remove_file(&config_path).unwrap();
@@ -443,35 +442,30 @@ fn test_set_rules_save_failure_rolls_back_configuration() {
         }),
     );
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(
-        session.config(),
-        &confirmed,
-        "failed SetRules save must roll back all in-memory config changes"
-    );
+    assert_eq!(session.config().small_window_size, 350);
 
     std::fs::remove_dir(&config_path).unwrap();
 }
 
 #[test]
-fn test_set_padding_save_failure_rolls_back_configuration() {
+fn a_padding_whose_save_failed_stays_and_the_next_save_writes_it() {
     let unique_dir = tempfile::tempdir().unwrap();
     let config_path = unique_dir.path().join("tessera.yml");
     std::fs::write(&config_path, "layouts: [tall]\nscreen_padding: 4\n").unwrap();
     let (mut session, _) = load_headless_session(config_path.clone(), "en")
         .unwrap_or_else(|error| panic!("the headless backend cannot be opened: {error}"));
-    let confirmed = session.config().clone();
     std::fs::remove_file(&config_path).unwrap();
     std::fs::create_dir(&config_path).unwrap();
 
     let result = apply_change(&mut session, PreferencesChange::SetPadding(25));
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(
-        session.config(),
-        &confirmed,
-        "failed save must restore the confirmed configuration"
-    );
+    assert_eq!(session.config().screen_padding_top, 25);
+    assert_eq!(session.state().policy.screen_padding.insets.top, 25);
 
     std::fs::remove_dir(&config_path).unwrap();
+    apply_change(&mut session, PreferencesChange::SetWindowMaxCount(4)).unwrap();
+    let (saved, _) = tessera_config::load_config(&config_path).unwrap();
+    assert_eq!((saved.screen_padding_top, saved.window_max_count), (25, 4));
 }
 
 #[test]
@@ -489,6 +483,7 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
     )));
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         notifier,
         Rc::new(Cell::new("en")),
         tessera_i18n::LocaleEnv::new(Some("en"), &[]),
@@ -502,13 +497,15 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
     let ChangeFailure::NotSaved { detail, .. } = failure else {
         panic!("an unsaved write answers NotSaved");
     };
-    assert!(!detail.is_empty(), "the failure names the technical cause");
+    let cause = detail
+        .strip_prefix(&format!("{}: ", config_path.display()))
+        .expect("the answer names the file, then the cause");
     assert_eq!(
         preferences_model(&session.borrow())
             .debug
             .last_write_failure,
-        Some(detail.clone()),
-        "a failed settings write sets last_write_failure"
+        Some(cause.to_owned()),
+        "a failed settings write keeps the cause of the system"
     );
 
     // The diagnostic banner shows it.
@@ -518,8 +515,13 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
         .warning_texts()
         .expect("the failure is a warning");
     assert!(
-        warnings.iter().any(|warning| warning.contains(&detail)),
+        warnings.iter().any(|warning| warning.contains(cause)),
         "the warning banner shows the write failure: {warnings:?}"
+    );
+    let path = config_path.display().to_string();
+    assert!(
+        !warnings.iter().any(|warning| warning.contains(&path)),
+        "the warning banner shows no path: {warnings:?}"
     );
 
     // The next change that writes clears it.
@@ -767,16 +769,18 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
     let yaml_before = std::fs::read_to_string(&config_path).unwrap();
     let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
         .expect_err("a minimum that overlaps neighbours must be refused");
-    // The refusal is a partial preference failure whose detail is the localized
-    // geometry sentence, never the core crate's English `Display`.
-    assert_eq!(
-        error.message_id(),
-        tessera_app::message_ids::PREFERENCES_PARTIAL
-    );
     let localizer = session.localizer();
+    let reason = tessera_ui::hud::HudNotice::new(
+        tessera_ui::HudMessage::MinimumSizeDoesNotFit { output: "A" },
+        localizer,
+    );
     assert_eq!(
-        error.render_cause(localizer),
-        Some(localizer.text("error-app-command-geometry-refused"))
+        error.render(localizer),
+        format!(
+            "{}: {}",
+            localizer.text("error-app-command-geometry-refused"),
+            reason.text
+        )
     );
     // The refused minimum never reaches the driver: no window is moved over a neighbour.
     for placement in &initial_placements {
@@ -1200,7 +1204,7 @@ fn editing_the_layout_cycle_changes_what_the_cycle_shortcut_walks() {
     .unwrap();
 
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Column,
         "the cycle shortcut must walk the cycle the user just saved"
     );
@@ -1273,13 +1277,11 @@ fn toggling_window_margins_off_saves_false_without_resetting_the_size() {
 }
 
 #[test]
-fn a_floating_polarity_that_cannot_be_saved_is_rolled_back() {
+fn a_floating_polarity_whose_save_failed_stays() {
     let (mut session, config_path, _dir) = yaml_session(
-        "polarity_rollback",
+        "polarity_kept",
         "layouts: [tall]\nfloating: [one]\nfloating-is-blacklist: false\n",
     );
-    let confirmed = session.config().clone();
-    let confirmed_state = session.state().clone();
     std::fs::remove_file(&config_path).unwrap();
     std::fs::create_dir(&config_path).unwrap();
 
@@ -1289,8 +1291,7 @@ fn a_floating_polarity_that_cannot_be_saved_is_rolled_back() {
     );
 
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(session.config(), &confirmed, "the polarity must roll back");
-    assert_eq!(session.state(), &confirmed_state);
+    assert!(session.config().floating_is_blacklist);
     std::fs::remove_dir(&config_path).unwrap();
 }
 
@@ -1817,4 +1818,64 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
         !moves.iter().any(|line| line.starts_with("workspace:5:")),
         "the window the rule does not match stays: {moves:?}"
     );
+}
+
+#[test]
+fn set_bindings_exchanges_two_commands_in_one_write() {
+    let (mut session, path, _dir) = create_test_session().unwrap();
+    let before = tessera_app::wiring::preferences_model(&session)
+        .bindings
+        .unwrap();
+    let mut swap = before.clone();
+    let mut commands = before
+        .commands
+        .iter()
+        .filter(|(_, v)| matches!(v, tessera_settings::shortcuts::CommandBinding::Key(_)));
+    let (a, x) = commands.next().unwrap();
+    let (b, y) = commands.next().unwrap();
+    swap.commands.insert(a.clone(), y.clone());
+    swap.commands.insert(b.clone(), x.clone());
+    for table in [swap, before] {
+        apply_change(
+            &mut session,
+            PreferencesChange::SetBindings(Box::new(table.clone())),
+        )
+        .unwrap();
+        let (loaded, _) = tessera_config::load_config(&path).unwrap();
+        assert_eq!(loaded.bindings().unwrap().commands, table.commands);
+    }
+}
+
+#[test]
+fn a_refused_minimum_answers_the_page_without_a_second_notification() {
+    let fx = common::fixture_with(
+        "layouts: [tall]\nfloat-small-windows: false\n",
+        Some(one_output_with_windows(
+            common::rect(0, 0, 1000, 800),
+            &[common::rect(10, 10, 600, 600); 3],
+        )),
+    );
+    let session = Rc::new(RefCell::new(common::reopen(&fx.config, &fx.shared)));
+    let recorder = Rc::new(common::Recorder::default());
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::Hud, recorder.clone(), recorder.clone());
+    let on_change = preferences_on_change(
+        Rc::clone(&session),
+        Rc::default(),
+        Rc::new(RefCell::new(notifier)),
+        Rc::new(Cell::new("en")),
+        tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+    );
+    let before = std::fs::read(&fx.config).unwrap();
+    let failure = on_change(PreferencesChange::SetWindowMinimumWidth(600)).unwrap_err();
+    let ChangeFailure::Rejected(text) = failure else {
+        panic!("the page must reject the edit");
+    };
+    assert!(
+        text.contains("minimum window size in the preferences"),
+        "{text}"
+    );
+    assert!(recorder.0.borrow().is_empty());
+    assert_eq!(session.borrow().config().window_minimum_width, 0);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
 }

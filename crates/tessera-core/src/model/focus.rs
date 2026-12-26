@@ -20,6 +20,35 @@ pub struct FocusHistory {
 pub const MAX_MRU_LEN: usize = 64;
 
 impl Session {
+    /// A monitor with minimized windows can be selected without activating
+    /// a window. A genuinely empty monitor still gets the usual refusal.
+    pub fn has_only_minimized_windows(&self, output: OutputId) -> bool {
+        let mut windows = self
+            .windows
+            .values()
+            .filter(|w| w.output() == output)
+            .peekable();
+        windows.peek().is_some() && windows.all(|w| !self.is_focus_candidate(w))
+    }
+
+    /// A screen key can select an output without changing desktop focus.
+    pub(crate) fn selected_minimized_output(&self) -> Option<OutputId> {
+        self.intent
+            .active_window
+            .filter(|intent| intent.value.is_none())?;
+        self.focus_choice.filter(|&output| {
+            self.has_only_minimized_windows(output) && self.work_areas().contains_key(&output)
+        })
+    }
+
+    /// A click reaffirms desktop focus even if the active window never changed.
+    pub fn observe_window_click(&mut self, window: WindowId) {
+        if self.active_window == Some(window) && self.selected_minimized_output().is_some() {
+            self.intent.active_window = None;
+            self.focus_choice = self.window(window).map(Window::output);
+        }
+    }
+
     /// Records a focus intent without mutating the observed active window.
     pub fn request_focus(&mut self, window: Option<WindowId>) -> Result<(), CoreError> {
         if let Some(id) = window {
@@ -83,7 +112,10 @@ impl Session {
             self.note_focus(key, id);
         }
         if let Some((id, key)) = target {
-            self.focus_choice = Some(key.0);
+            // Re-reading the same active window is not a new focus choice.
+            if self.active_window != Some(id) || self.selected_minimized_output().is_none() {
+                self.focus_choice = Some(key.0);
+            }
             self.note_focus(key, id);
         }
         self.active_window = window;
@@ -92,7 +124,11 @@ impl Session {
 
     /// Makes `id` current under `key`, keeping the former current as previous.
     fn note_focus(&mut self, key: (OutputId, WorkspaceId), id: WindowId) {
-        let history = &mut self.areas.entry((key.1, key.0)).or_default().focus_history;
+        let history = &mut self
+            .areas
+            .entry(self.area_key(key.1, key.0))
+            .or_default()
+            .focus_history;
         if history.current != Some(id) {
             history.previous = history.current;
             history.current = Some(id);
@@ -133,7 +169,7 @@ impl Session {
     /// Focus history of `output` on the active workspace.
     pub(crate) fn focus_history_on(&self, output: OutputId) -> Option<&FocusHistory> {
         self.areas
-            .get(&(self.workspace, output))
+            .get(&self.area_key(self.workspace, output))
             .map(|area| &area.focus_history)
     }
 

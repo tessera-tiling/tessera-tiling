@@ -25,7 +25,9 @@ impl WinUiProfile {
     /// The WinUI 3 class of the control that draws `kind`.
     pub const fn control(kind: NodeKind) -> &'static str {
         match kind {
-            NodeKind::Window | NodeKind::Hud => "Microsoft.UI.Xaml.Window",
+            NodeKind::Window | NodeKind::SecondarySurface | NodeKind::Hud => {
+                "Microsoft.UI.Xaml.Window"
+            }
             NodeKind::Header | NodeKind::Footer => "Microsoft.UI.Xaml.Controls.Grid",
             NodeKind::Sidebar => "Microsoft.UI.Xaml.Controls.NavigationView",
             NodeKind::NavItem => "Microsoft.UI.Xaml.Controls.NavigationViewItem",
@@ -59,7 +61,6 @@ impl WinUiProfile {
                 "Microsoft.UI.Xaml.Controls.ContentDialog"
             }
             NodeKind::Toast | NodeKind::Notification => "Microsoft.UI.Xaml.Controls.TeachingTip",
-            NodeKind::SecondarySurface => "Microsoft.UI.Xaml.Controls.Primitives.Popup",
             NodeKind::TrayMenu => "Microsoft.UI.Xaml.Controls.MenuFlyout",
             NodeKind::MenuItem => "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
         }
@@ -227,4 +228,12 @@ mod accent_ceiling {
             "tessera-ui-windows",
         );
     }
+}
+
+#[test]
+fn welcome_window_is_a_top_level_surface() {
+    assert_eq!(
+        WinUiProfile::control(NodeKind::SecondarySurface),
+        WinUiProfile::control(NodeKind::Window)
+    );
 }

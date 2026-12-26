@@ -307,7 +307,11 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     &tessera_ui::preferences::navigation::preferences_page_action(section),
                     Rc::new(move || {
                         open_preferences(
-                            &*snapshot,
+                            &|| {
+                                let mut page = snapshot();
+                                page.welcome = None;
+                                page
+                            },
                             &*open_windows,
                             &sections,
                             section,
@@ -433,18 +437,22 @@ impl TrayHost for Win32RuntimeAdapter {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         #[cfg(windows)]
         {
             // The notification shares the tray's icon, so it is the same host.
-            Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-                std::sync::Arc::new(tessera_ui_platform_windows::Win32TrayHost::shared()),
-            ))
+            Rc::new(
+                tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
+                    tessera_ui_platform_windows::Win32TrayHost::shared(),
+                ))
+                .with_callback(callback),
+            )
         }
         // Off Windows there is no tray icon to post from: delivery is refused.
         #[cfg(not(windows))]
         {
-            Rc::new(tessera_ui::NativeNotificationProvider::default())
+            Rc::new(tessera_ui::NativeNotificationProvider::default().with_callback(callback))
         }
     }
 }

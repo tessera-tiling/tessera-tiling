@@ -187,6 +187,7 @@ fn session_declared_maximum_applies_on_first_placement_and_clears_when_removed()
         workspaces: vec![],
         count_known: true,
         active_workspace: WorkspaceId::new(0),
+        outputs_on_every_workspace: Vec::new(),
         windows: vec![
             Window::new(w0, OutputId::new(1), WorkspaceId::new(0)),
             Window::new(w1, OutputId::new(1), WorkspaceId::new(0)),
@@ -357,6 +358,7 @@ fn two_window_session() -> (tessera_core::model::Session, WindowId, WindowId) {
         workspaces: vec![],
         count_known: true,
         active_workspace: WorkspaceId::new(0),
+        outputs_on_every_workspace: Vec::new(),
         windows: vec![
             Window::new(w0, OutputId::new(1), WorkspaceId::new(0)),
             Window::new(w1, OutputId::new(1), WorkspaceId::new(0)),
@@ -413,42 +415,4 @@ fn two_clamps_to_one_size_teach_a_ceiling_where_nothing_is_declared() {
     assert_eq!(session.maximum_ceiling(w0).width, 525 + (640 - 525) / 2);
     assert!(session.observe_clamp(w0, clamped_answer(w0, 582, 525)));
     assert_eq!(session.maximum_ceiling(w0).width, 525);
-}
-
-#[test]
-fn forgetting_learned_limits_keeps_what_backends_declared() {
-    use tessera_core::overflow::{LearnedMaximum, LearnedMinimum};
-    let (mut session, w0, w1) = two_window_session();
-    session.set_declared_maximum(
-        w0,
-        LearnedMaximum {
-            width: 800,
-            height: 0,
-        },
-    );
-    session.set_declared_minimum(
-        w0,
-        LearnedMinimum {
-            width: 300,
-            height: 0,
-        },
-    );
-    session.record_learned_minimum(
-        w0,
-        LearnedMinimum {
-            width: 638,
-            height: 0,
-        },
-    );
-    session.record_learned_maximum(
-        w1,
-        LearnedMaximum {
-            width: 525,
-            height: 0,
-        },
-    );
-    session.forget_learned_limits();
-    assert_eq!(session.maximum_ceiling(w0).width, 800);
-    assert_eq!(session.minimum_floor(w0).width, 300);
-    assert_eq!(session.maximum_ceiling(w1).width, 0);
 }

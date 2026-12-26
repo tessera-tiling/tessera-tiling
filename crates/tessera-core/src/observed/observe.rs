@@ -23,6 +23,8 @@ pub struct ObservedSnapshot {
     pub workspaces: Vec<Workspace>,
     pub count_known: bool,
     pub active_workspace: WorkspaceId,
+    /// The outputs that show the same windows on every workspace.
+    pub outputs_on_every_workspace: Vec<OutputId>,
     pub windows: Vec<Window>,
     pub active_window: Option<WindowId>,
 }
@@ -88,7 +90,7 @@ impl Session {
             }
         }
 
-        let old_windows = std::mem::take(&mut self.windows);
+        let mut old_windows = std::mem::take(&mut self.windows);
         let mut windows_added = Vec::new();
         let mut windows_changed = Vec::new();
         let mut new_ids = HashSet::with_capacity(snapshot.windows.len());
@@ -96,6 +98,15 @@ impl Session {
         for win in &mut snapshot.windows {
             let id = win.id();
             new_ids.insert(id);
+            if self.natural_sizes.bind(win) {
+                old_windows.remove(&id);
+                for area in self.areas.values_mut() {
+                    area.rank.retain(|number| *number != id);
+                }
+                if self.zoomed_window == Some(id) {
+                    self.zoomed_window = None;
+                }
+            }
             match old_windows.get(&id) {
                 None => windows_added.push(id),
                 Some(prev) => {
@@ -122,6 +133,11 @@ impl Session {
         self.class_field = snapshot.class_field;
         self.outputs = snapshot.outputs;
         self.workspaces = snapshot.workspaces;
+        // What an unplugged output shows is still what it shows on every workspace.
+        self.outputs_on_every_workspace
+            .retain(|id| !self.outputs.iter().any(|output| output.id == *id));
+        self.outputs_on_every_workspace
+            .extend(snapshot.outputs_on_every_workspace);
         self.count_known = snapshot.count_known;
         if snapshot.active_workspace != self.workspace {
             self.previous_workspace = Some(self.workspace);
@@ -134,25 +150,7 @@ impl Session {
         for mut win in snapshot.windows {
             if let Some(prev) = old_windows.get(&win.id()) {
                 win.intent = prev.intent.clone();
-                win.model.floating_by_user =
-                    prev.model.floating_by_user.or(win.model.floating_by_user);
-                win.model.floating_by_overflow = prev.model.floating_by_overflow;
-                win.model.deferred_rules = prev
-                    .model
-                    .deferred_rules
-                    .clone()
-                    .or_else(|| win.model.deferred_rules.clone());
-                win.model.initial = prev.model.initial.or(win.model.initial);
-                win.model.learned_minimum =
-                    prev.model.learned_minimum.or(win.model.learned_minimum);
-                win.model.declared_minimum =
-                    win.model.declared_minimum.or(prev.model.declared_minimum);
-                win.model.learned_maximum =
-                    prev.model.learned_maximum.or(win.model.learned_maximum);
-                win.model.declared_maximum =
-                    win.model.declared_maximum.or(prev.model.declared_maximum);
-                win.model.ceiling_witness = prev.model.ceiling_witness;
-                win.model.floor_witness = prev.model.floor_witness;
+                win.model.carry_over(&prev.model);
             }
             if let Some(intent) = &win.intent.membership
                 && intent.is_confirmed_by(&win.observed.membership, seq)
@@ -210,9 +208,6 @@ impl Session {
             && intent.is_confirmed_by(&self.active_window(), seq)
         {
             self.intent.active_window = None;
-            if self.active_window().is_some() {
-                self.focus_choice = None;
-            }
         }
 
         let outputs_changed = old_outputs != self.outputs;
@@ -229,13 +224,6 @@ impl Session {
         }
     }
 
-    /// Clears deferred floating rules on every tracked window.
-    pub fn clear_deferred_rules(&mut self) {
-        for window in self.windows.values_mut() {
-            window.model.deferred_rules = None;
-        }
-    }
-
     /// Clears all stale deferred floating rules and reconciles every window's
     /// rule-based floating state against `rules` without titles.
     pub fn reconcile_rules(&mut self, rules: &WindowRuleSet) {
@@ -244,7 +232,7 @@ impl Session {
 
     /// Clears all stale deferred floating rules and reconciles every window's
     /// rule-based floating state against `rules`, preserving explicit user
-    /// floating overrides (`floating_by_user`).
+    /// floating overrides.
     pub fn reconcile_rules_with_titles<F>(&mut self, rules: &WindowRuleSet, mut title_for: F)
     where
         F: FnMut(WindowId) -> Option<String>,
@@ -259,13 +247,13 @@ impl Session {
                 .unwrap_or((0, 0));
             if let Some(window) = self.windows.get_mut(&id) {
                 window.model.deferred_rules = None;
-                window.model.floating_by_rule = crate::rules::should_float_with_title_and_size(
+                let reason = crate::rules::should_float_with_title_and_size(
                     window,
                     rules,
                     title.as_deref(),
                     natural_size,
-                )
-                .floats();
+                );
+                window.model.set_rule_float(reason);
             }
         }
         self.sync_area_ranks();
@@ -281,7 +269,7 @@ impl Session {
     /// state for windows matching a workspace/area rule in `rules`.
     ///
     /// Unmatched windows keep their existing deferred rules and floating state;
-    /// explicit user floating overrides (`floating_by_user`) are preserved.
+    /// explicit user floating overrides are preserved.
     pub fn reconcile_workspace_rules_with_titles<F>(
         &mut self,
         rules: &WindowRuleSet,
@@ -301,13 +289,13 @@ impl Session {
                 && crate::rules::workspace_ref_for(window, rules, title.as_deref()).is_some()
             {
                 window.model.deferred_rules = None;
-                window.model.floating_by_rule = crate::rules::should_float_with_title_and_size(
+                let reason = crate::rules::should_float_with_title_and_size(
                     window,
                     rules,
                     title.as_deref(),
                     natural_size,
-                )
-                .floats();
+                );
+                window.model.set_rule_float(reason);
             }
         }
         self.sync_area_ranks();

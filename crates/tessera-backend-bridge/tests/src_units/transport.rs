@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     DecorationFacet, DecorationRefusal, Decorations, GeometryRequest, GeometryStatus,
     MinimumClientSize, WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize,
@@ -8,9 +9,7 @@ use tessera_backend::operation::DiagnosticCode;
 use tessera_backend::{
     BackendError, OperationResult, SessionDriver, Snapshot, WindowId, WindowInfo, WindowMetadata,
 };
-use tessera_backend_bridge::{
-    BridgeCommand, BridgeSignal, Observation, OperationReply, Unanswered, WireRect,
-};
+use tessera_backend_bridge::{BridgeCommand, BridgeSignal, Observation, OperationReply, WireRect};
 use tessera_backend_test_support::{assert_eq, ordinary};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Rect;
@@ -69,7 +68,9 @@ fn snapshot_with(frame: Rect, fullscreen: bool, fixed_size: bool) -> Snapshot {
         }],
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec![String::new()],
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     }
 }
@@ -268,6 +269,28 @@ fn transport_sends_every_mutation_as_its_command() {
 }
 
 #[test]
+fn geometry_keeps_the_window_epoch_until_a_new_snapshot_after_restart() {
+    let (driver, peer) = open(&[]);
+    let frame = rect(0, 0, 500, 400);
+    let moved = rect(40, 40, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(frame, false, false));
+    driver.snapshot().unwrap();
+
+    peer.lock().unwrap().epoch = 8;
+    driver.request(WINDOW, moved).unwrap();
+
+    // The replacement peer can reuse the same window number.
+    peer.lock().unwrap().snapshot = Some(snapshot_with(frame, false, false));
+    driver.snapshot().unwrap();
+    driver.request(WINDOW, moved).unwrap();
+
+    let peer = peer.lock().unwrap();
+    assert_eq!(peer.sent.len(), 2);
+    assert_eq!(peer.sent[0].1, 7);
+    assert_eq!(peer.sent[1].1, 8);
+}
+
+#[test]
 fn preapply_refuses_a_fullscreen_window_without_sending() {
     let (driver, peer) = open(&[]);
     peer.lock().unwrap().snapshot = Some(snapshot_with(rect(0, 0, 500, 400), true, false));
@@ -351,5 +374,15 @@ fn preapply_sends_a_window_the_snapshot_did_not_carry_as_asked() {
             window: WINDOW,
             target
         }
+    );
+}
+
+#[test]
+fn a_reply_that_observes_something_else_confirms_nothing() {
+    let (driver, peer) = open(&[]);
+    script(&peer, [applied_frame(Some(rect(0, 0, 100, 100)))]);
+    assert_eq!(
+        driver.set_window_sticky(WINDOW, true).unwrap(),
+        OperationResult::unconfirmed()
     );
 }

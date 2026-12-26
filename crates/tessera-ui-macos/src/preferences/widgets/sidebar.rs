@@ -12,7 +12,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSColor,
-    NSControlTextEditingDelegate, NSFont, NSImage, NSImageView, NSLayoutConstraintOrientation,
+    NSControlTextEditingDelegate, NSFont, NSImageView, NSLayoutConstraintOrientation,
     NSLineBreakMode, NSResponder, NSScrollView, NSScroller, NSScrollerStyle, NSSplitViewController,
     NSTableCellView, NSTableColumn, NSTableRowView, NSTableView, NSTableViewDataSource,
     NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView, NSViewController,
@@ -23,6 +23,7 @@ use objc2_foundation::{
     NSString,
 };
 
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
@@ -54,8 +55,8 @@ pub enum SidebarRow {
         title: String,
         symbol: &'static str,
         page: usize,
-        /// The shared badge the row carries, if any.
-        badge: Option<String>,
+        /// The shared badge the row carries, if any: its text and its level.
+        badge: Option<(String, Level)>,
         /// The shared accessible name of the row, if any.
         accessible: Option<String>,
     },
@@ -74,6 +75,14 @@ define_class!(
             // SAFETY: `layout` takes and returns nothing.
             let () = unsafe { msg_send![super(self), layout] };
             self.tint();
+            cell::outline_selected(self);
+        }
+
+        #[unsafe(method(setSelected:))]
+        fn set_selected(&self, selected: bool) {
+            // SAFETY: `setSelected:` takes a flag and returns nothing.
+            let () = unsafe { msg_send![super(self), setSelected: selected] };
+            cell::outline_selected(self);
         }
 
         #[unsafe(method(setEmphasized:))]
@@ -81,6 +90,7 @@ define_class!(
             // SAFETY: `setEmphasized:` takes a flag and returns nothing.
             let () = unsafe { msg_send![super(self), setEmphasized: emphasized] };
             self.tint();
+            cell::outline_selected(self);
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
@@ -149,6 +159,7 @@ impl AccentRowView {
 pub struct SidebarIvars {
     rows: std::cell::RefCell<Vec<SidebarRow>>,
     on_select: Box<dyn Fn(usize)>,
+    reloading: std::cell::Cell<bool>,
 }
 
 define_class!(
@@ -179,7 +190,7 @@ define_class!(
         #[unsafe(method(tableView:viewForTableColumn:row:))]
         fn view_for_row(
             &self,
-            _table: &NSTableView,
+            table: &NSTableView,
             _column: Option<&NSTableColumn>,
             row: NSInteger,
         ) -> *mut NSView {
@@ -189,14 +200,21 @@ define_class!(
                 return std::ptr::null_mut();
             };
             let cell = match row {
-                SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None),
-                SidebarRow::Separator => separator_cell(mtm),
+                SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None, None),
+                SidebarRow::Separator => separator_cell(mtm, table.intercellSpacing().height),
                 SidebarRow::Page {
                     title,
                     symbol,
+                    badge,
                     accessible,
                     ..
-                } => sidebar_cell(mtm, title, Some(symbol), accessible.as_deref()),
+                } => sidebar_cell(
+                    mtm,
+                    title,
+                    Some(symbol),
+                    badge.as_ref().map(|(text, level)| (text.as_str(), *level)),
+                    accessible.as_deref(),
+                ),
             };
             // The caller owns nothing: hand the view over autoreleased.
             Retained::autorelease_return(Retained::into_super(cell))
@@ -217,6 +235,9 @@ define_class!(
 
         #[unsafe(method(tableViewSelectionDidChange:))]
         fn selection_changed(&self, notification: &NSNotification) {
+            if self.ivars().reloading.get() {
+                return;
+            }
             let Some(table) = notification
                 .object()
                 .and_then(|object| object.downcast::<NSTableView>().ok())
@@ -323,6 +344,7 @@ impl Sidebar {
             let this = SidebarSource::alloc(mtm).set_ivars(SidebarIvars {
                 rows: std::cell::RefCell::new(rows),
                 on_select: Box::new(on_select),
+                reloading: std::cell::Cell::new(false),
             });
             // SAFETY: `NSObject`'s `init` is valid for a freshly allocated subclass instance.
             unsafe { msg_send![super(this), init] }
@@ -486,19 +508,16 @@ impl Sidebar {
         }
     }
 
-    /// Words the rows and the label of the list again in another language: the same rows in the
-    /// same order, so the page selected stays selected.
-    pub fn speak(&self, label: &str, rows: Vec<SidebarRow>) {
-        let selected = usize::try_from(self.table.selectedRow()).ok();
+    /// Select the shown page in the new listing without reporting a user pick.
+    pub fn speak(&self, label: &str, rows: Vec<SidebarRow>, shown: usize) {
+        self._source.ivars().reloading.set(true);
         self.table
             .setAccessibilityLabel(Some(&NSString::from_str(label)));
         *self.row_of_page.borrow_mut() = rows_of_pages(&rows);
         *self._source.ivars().rows.borrow_mut() = rows;
         self.table.reloadData();
-        if let Some(row) = selected {
-            self.table
-                .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
-        }
+        self.select_page(shown);
+        self._source.ivars().reloading.set(false);
     }
 }
 

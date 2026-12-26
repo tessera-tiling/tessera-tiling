@@ -55,6 +55,7 @@ pub fn monitor_dpi_by_handle() -> Vec<(u64, u32, u32)> {
         monitors.push(monitor);
         BOOL(1)
     }
+    work_area::declare_dpi_awareness();
     let mut monitors: Vec<HMONITOR> = Vec::new();
     // SAFETY: `collect` matches `MONITORENUMPROC` and only touches the Vec behind `lparam`.
     unsafe {

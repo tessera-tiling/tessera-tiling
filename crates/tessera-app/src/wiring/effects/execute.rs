@@ -2,6 +2,8 @@
 //! Running the queued effects against the backend facets.
 
 use super::*;
+use tessera_ui::hud::Reorganized;
+use tessera_ui::toolkit::component::Level;
 
 impl App {
     /// Executes the effects produced since the previous drain against the
@@ -32,17 +34,30 @@ impl App {
 
     fn flush_effects_classified_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         if self.state.validity.resync_required() {
-            // The frames wait for a validated snapshot. A command the user gave must
-            // say so, or nothing would tell why no window moved.
-            if !self.effects.is_empty() {
+            // The frames wait for a validated snapshot; what needs no window still runs.
+            let restoring = self
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::RestoreWindowPositions));
+            let queued = self.effects.len();
+            self.effects.retain(|effect| !effect.needs_windows());
+            let dropped = self.effects.len() < queued;
+            let ran = self.drain_effects_at(now);
+            // A command the user gave must say so, or nothing would tell why no window moved.
+            // It comes last: a card of the command itself must not cover it.
+            if restoring {
+                self.push_feedback(self.restore_notice(None));
+            } else if dropped {
                 let notice = self
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
                 tracing::warn!("{notice}");
-                self.push_feedback(notice);
+                self.push_feedback(tessera_ui::hud::HudNotice::told(
+                    tessera_ui::toolkit::component::Level::Warning,
+                    notice,
+                ));
             }
-            self.effects.clear();
-            return Ok(());
+            return ran;
         }
         self.run_effects_at(now)?;
         self.conciliate(now)?;
@@ -63,6 +78,10 @@ impl App {
     fn run_effects_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         // Decorations follow the tiling the reducer settled.
         self.apply_window_decorations();
+        self.drain_effects_at(now)
+    }
+
+    fn drain_effects_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         // Effects may queue follow-up effects (re-evaluation, custom layouts),
         // so drain until the queue settles.
         while !self.effects.is_empty() {
@@ -92,55 +111,79 @@ impl App {
     }
 
     fn execute_effect(&mut self, effect: Effect, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held()
+            && matches!(
+                effect,
+                Effect::Retile { .. }
+                    | Effect::ApplyFrames { .. }
+                    | Effect::MinimizeWindow { .. }
+                    | Effect::MoveWindowToOutput { .. }
+            )
+        {
+            self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
+        // Queued while the output was connected. A backend that lists no outputs still has an area.
+        if let Effect::Retile { output } | Effect::ApplyFrames { output, .. } = &effect
+            && self.state.output(*output).is_none()
+            && self.state.output_work_area(*output).is_none()
+        {
+            return Ok(());
+        }
         match effect {
             Effect::ApplyFrames { output, placements } => {
-                self.record_membership();
-                if placements.len() == 1
+                let scratchpad = placements.len() == 1
                     && self.state.scratchpad_window == Some(placements[0].window)
-                    && self.state.scratchpad_visible
-                {
+                    && self.state.scratchpad_visible;
+                let stale = !scratchpad && self.readmit_windows(output);
+                self.record_membership();
+                if scratchpad {
                     let placement = placements[0];
+                    self.record_move(placement.window);
                     self.frames
                         .conciliator
                         .withdraw(placement.window, tessera_core::conciliation::Order::Iconify);
                     self.frames
                         .conciliator
                         .order_frame(placement.window, placement.frame);
-                } else if self.custom_layout().is_some() {
+                } else if stale || self.custom_layout_of(Some(output)).is_some() {
                     // A native placement list is stale while a JavaScript layout
                     // owns the arrangement: ask the layout for the geometry
                     // instead of overwriting its frames.
                     if let Some(placements) = self.output_placements(output)? {
-                        self.plan_output_frames(output, placements)?;
+                        self.plan_output_frames(output, placements, None)?;
                     }
                 } else {
-                    self.plan_output_frames(output, placements)?;
+                    self.plan_output_frames(output, placements, None)?;
                 }
             }
             Effect::Retile { output } => {
+                self.readmit_windows(output);
                 self.record_membership();
                 if let Some(placements) = self.output_placements(output)? {
-                    self.plan_output_frames(output, placements)?;
+                    self.plan_output_frames(output, placements, None)?;
                 }
             }
             Effect::FocusWindow { window } => self.focus_window_effect(window)?,
             // Focus a real window on the selected output. A backend cannot
             // focus an empty output's root surface, so that case stays explicit.
             Effect::FocusOutput { output } => {
+                if self.state.has_only_minimized_windows(output) {
+                    return Ok(());
+                }
                 let active = self.state.active_window();
                 let target = self
                     .state
                     .windows
                     .values()
-                    .find(|window| window.output() == output && Some(window.id()) == active)
-                    .or_else(|| {
-                        self.state
-                            .windows
-                            .values()
-                            .find(|window| window.output() == output)
+                    .filter(|window| {
+                        window.output() == output && self.state.is_focus_candidate(window)
                     })
                     .map(Window::id)
-                    .ok_or_else(|| EffectFailure::Fatal(unsupported_effect("focus-output")))?;
+                    .min_by_key(|id| Some(*id) != active)
+                    .ok_or_else(|| {
+                        EffectFailure::Fatal(AppError::new(message_ids::OUTPUT_WITHOUT_WINDOW))
+                    })?;
                 self.focus_window_effect(target)?;
             }
             Effect::MoveWindowToOutput { window, output } => {
@@ -177,50 +220,58 @@ impl App {
             // the shortcut also persists it, as the Mouse page does, so a restart and the
             // page read the same value. A failed write keeps the toggle and is reported.
             Effect::SetFocusFollowsMouse { enabled } => {
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.focus_follows_mouse = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
-                // The toggle already lives in the core's policy, so an open Mouse
-                // page must follow it: the poller tells the window to read again.
-                self.record_preferences_change(tessera_ui::SessionChange::Values);
                 self.push_feedback(HudNotice::new(
                     HudMessage::FocusFollowsMouseChanged(enabled),
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { enabled } => {
-                self.store.config.tiling_enabled = enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
-            }
-            Effect::SetNewWindowsToMain { enabled } => {
-                // The toggle already applies, so a failed write keeps it in
-                // the configuration in effect and is only reported.
-                if self.store.config.preferences().is_ok() {
-                    let saved = self
-                        .store
-                        .edit_prefs(|prefs| prefs.new_windows_to_main = enabled)
-                        .and_then(|()| self.save());
-                    self.report_failed_save(saved);
-                }
-            }
+            Effect::SetTilingEnabled { enabled } => self.answer_first_question(enabled),
+            Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {
                 self.flush_scheduled_save(true);
+                self.record_for_relaunch();
                 self.process_requests.insert(ProcessRequest::Relaunch);
             }
-            Effect::ReevaluateWindows => {
-                self.observe_backend()?;
-                // The user asked for it: frames given up on get a fresh budget.
-                self.frames.conciliator.renew_frames();
-                for output in self.state.tiled_outputs() {
-                    self.push_retile(output, RelayoutCause::ReevaluateWindows);
+            Effect::RestoreWindowPositions => {
+                let before = self.feedback.len();
+                let outcome = self
+                    .restore_initial_geometry(false)
+                    .map_err(EffectFailure::Fatal)?;
+                let confirmed = self.confirm_restored();
+                let mut notice = match &confirmed {
+                    Ok(()) => self.restore_notice(outcome),
+                    Err(error) => error.notice(&self.localizer),
+                };
+                for refusal in self.feedback.drain(before..) {
+                    let level = notice.level.max(refusal.level);
+                    notice = notice.with_line(&refusal.text).with_level(level);
                 }
+                notice.always = true;
+                self.push_feedback(notice);
+                confirmed.map_err(EffectFailure::Fatal)?;
+            }
+            Effect::ShowShortcuts => {
+                if let Some(wake) = &self.shortcuts.panel_waker {
+                    wake.wake();
+                }
+                if self.panel_requested() {
+                    self.close_panel();
+                } else {
+                    self.process_requests.insert(ProcessRequest::ShowShortcuts);
+                }
+            }
+            Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
+                self.push_feedback(HudNotice::told(
+                    Level::Info,
+                    self.localizer
+                        .text(tessera_i18n::ids::UI_SHELL_TILING_PAUSED),
+                ));
+            }
+            Effect::ReevaluateWindows => {
+                let outcome = self.reorganize_windows(now)?;
+                self.push_feedback(HudNotice::reorganized(&outcome, &self.localizer));
             }
             Effect::ForwardToCustomLayout {
                 command,
@@ -228,9 +279,10 @@ impl App {
                 workspace,
             } => self.forward_to_custom_layout(command, output, workspace)?,
             Effect::ShowLayoutHud => {
-                self.push_feedback(
-                    self.layout_notice(self.state.focused_layout().layout, &self.localizer),
-                );
+                self.push_feedback(self.layout_notice(
+                    self.state.effective(self.state.command_output()).layout(),
+                    &self.localizer,
+                ));
             }
             Effect::MinimizeWindow { window } => {
                 if self.state.scratchpad_window == Some(window) {
@@ -242,19 +294,81 @@ impl App {
             Effect::SaveFocusedWindowRule { window } => {
                 self.save_rule_for_window(window);
             }
-            Effect::LeaveUntouched { .. } => {}
-            // Tiling off commits no plan, yet a command may still change the
-            // tiled set: record it so the next observation owes no relayout.
-            // With tiling on a Noop changed nothing, so recording would hide
-            // an inventory-only change.
-            Effect::Noop => {
-                if !self.state.policy.tiling_enabled {
-                    self.record_membership();
-                }
-            }
+            Effect::LeaveUntouched { .. } | Effect::KeepCrowded { .. } => {}
         }
 
         Ok(())
+    }
+
+    /// Reads the windows again and arranges every output in scope, as the user asked, and
+    /// tells what came of it once the frames are requested.
+    fn reorganize_windows(&mut self, now: Instant) -> Result<Reorganized, EffectFailure> {
+        self.observe_backend()?;
+        // The user asked for it: frames given up on get a fresh budget.
+        self.frames.conciliator.renew_frames();
+        let before = self.windows_without_room();
+        for output in self.state.tiled_outputs() {
+            let native = self.custom_layout_of(Some(output)).is_none();
+            // An output whose layout cannot run would end the pass for the ones after it.
+            let runs = !matches!(
+                self.state.placements_for_output(output),
+                Err(CoreError::Layout(error)) if !error.is_refusal()
+            );
+            if runs || !native {
+                if native {
+                    // The result names a monitor that stays refused: no second notice does.
+                    // A layout that runs clears the mark.
+                    self.overflow.note_stuck(output, true);
+                }
+                self.push_retile(output, RelayoutCause::ReevaluateWindows);
+            }
+        }
+        self.run_effects_at(now)?;
+        self.conciliate(now)?;
+
+        let requested = self
+            .frames
+            .reconciliation()
+            .corrections
+            .iter()
+            .any(|correction| matches!(correction, Correction::RequestFrame { .. }));
+        let waiting = self.windows_without_room();
+        let mut outcome = Reorganized::default();
+        for output in self.state.tiled_outputs() {
+            let native = self.custom_layout_of(Some(output)).is_none();
+            match self.state.placements_for_output(output) {
+                Err(CoreError::Layout(error)) if native => {
+                    let names = self.translator.output_names();
+                    let name = names.get(&output).cloned().unwrap_or_default();
+                    let reason = self.localizer.text(tessera_i18n::layout_error_id(&error));
+                    outcome.blocked.push((name, reason));
+                }
+                _ => outcome.tiled += self.state.tiled_window_ids(output).len(),
+            }
+        }
+        let returned = before.iter().filter(|window| !waiting.contains(window));
+        outcome.returned = returned.map(|window| self.window_label(*window)).collect();
+        outcome.waiting = waiting
+            .iter()
+            .map(|window| self.window_label(*window))
+            .collect();
+        // A custom layout answers later: what it moves is not known yet.
+        let computes = !self.custom_layouts_in_use().is_empty();
+        outcome.moved = requested || computes || !outcome.returned.is_empty();
+        Ok(outcome)
+    }
+
+    /// The windows on the outputs in scope that float only because no layout had room.
+    fn windows_without_room(&self) -> Vec<WindowId> {
+        let outputs = self.state.tiled_outputs().into_iter();
+        outputs
+            .flat_map(|output| self.state.area_members(self.state.workspace, output))
+            .filter(|window| {
+                self.state
+                    .window(*window)
+                    .is_some_and(Window::waits_for_space)
+            })
+            .collect()
     }
 
     /// Moves a window the user threw to another workspace.
@@ -279,84 +393,43 @@ impl App {
         self.conciliate(now)
     }
 
-    /// Learns and persists a floating/workspace rule from `window`'s current state.
-    fn save_rule_for_window(&mut self, window: WindowId) {
-        let Some(snapshot) = self.state.window(window).cloned() else {
-            return;
-        };
-        let class = snapshot.observed.identity.class.trim().to_owned();
-        if class.is_empty() {
-            return;
-        }
-        let is_floating = snapshot.is_floating();
-        let is_sticky =
-            self.state.effective_membership(&snapshot) == tessera_core::WindowMembership::All;
-        let float_placement = if is_floating {
-            snapshot.observed.frame.and_then(|frame| {
-                self.state
-                    .output_work_area(snapshot.output())
-                    .and_then(|work_area| {
-                        tessera_core::rules::FloatPlacement::from_frame(frame, work_area)
-                    })
-            })
-        } else {
-            None
-        };
-        if is_floating || is_sticky {
-            let mut bundle = tessera_settings::FloatingBundle::new(class.clone());
-            bundle.sticky = is_sticky;
-            bundle.float_placement = float_placement;
-            if let Some(existing) = self
-                .store
-                .config
-                .floating
-                .iter_mut()
-                .find(|entry| entry.bundle_id.eq_ignore_ascii_case(&class))
-            {
-                existing.sticky = is_sticky;
-                existing.float_placement = float_placement;
-                existing.enabled = true;
-            } else {
-                self.store.config.floating.push(bundle);
-            }
-        }
-        if !is_sticky {
-            let workspace = snapshot
-                .observed
-                .membership
-                .workspace_or(self.state.workspace)
-                .raw();
-            let mut assignments = self.store.config.window_workspaces();
-            if let Some(existing) = assignments
-                .iter_mut()
-                .find(|entry| entry.id.eq_ignore_ascii_case(&class))
-            {
-                existing.workspace = workspace;
-                existing.enabled = true;
-            } else {
-                assignments.push(tessera_core::rules::WorkspaceRule::new(class, workspace));
-            }
-            self.store.config.set_window_workspaces(&assignments);
-        }
-        let saved = self.save();
-        self.report_failed_save(saved);
-    }
-
     /// Reports a save a toggle could not make (`error-app-config-save`, as the
     /// Preferences window does) on the HUD and in the log. The toggle stays
     /// applied: the rest of its effects, the retile among them, still run.
-    fn report_failed_save(&mut self, saved: Result<(), AppError>) {
+    pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
-            report(&self.localizer, &error);
-            self.push_feedback(error.render(&self.localizer));
+            self.report_write_failure(&error);
         }
     }
 
-    pub(in crate::wiring) fn push_feedback(&mut self, message: impl Into<HudNotice>) {
-        if self.state.presentation_mode {
+    /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    /// The notice says whether the change is in force ([`ConfigStore::failed_change_is_open`]).
+    pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
+        report(&self.localizer, error);
+        let detail = if error.message_id() == message_ids::CONFIG_SAVE {
+            error.detail().unwrap_or_default().to_owned()
+        } else {
+            error.render(&self.localizer)
+        };
+        self.record_preferences_change(tessera_ui::SessionChange::Values);
+        let path = self.store.path().display().to_string();
+        let reason = detail
+            .strip_prefix(&path)
+            .map_or(detail.as_str(), |s| s.trim_start_matches(": "));
+        self.store.last_write_failure = Some(if reason.is_empty() {
+            self.localizer.text(error.message_id())
+        } else {
+            reason.to_owned()
+        });
+        self.store.window_sizes_unsaved = false;
+        self.problems.found(self.clock.now());
+        detail
+    }
+
+    pub(in crate::wiring) fn push_feedback(&mut self, message: HudNotice) {
+        if self.state.presentation_mode && !message.always {
             return;
         }
-        let message = message.into();
         if !self.feedback.contains(&message) {
             self.feedback.push(message);
         }
@@ -364,7 +437,7 @@ impl App {
 
     /// The card that announces `layout`: under its name, the area it applies
     /// to when `enables-layout-hud-on-space-change` is on (the active
-    /// workspace, or the focused monitor where the backend lists no workspace),
+    /// workspace, or the monitor layout commands act on where the backend lists no workspace),
     /// and the managed-window count when `enables-window-count-hud` is on.
     pub(crate) fn layout_notice(&self, layout: LayoutId, localizer: &Localizer) -> HudNotice {
         let state = &self.state;
@@ -386,7 +459,7 @@ impl App {
             ))
         } else {
             state
-                .focused_output()
+                .command_output()
                 .and_then(|output| self.translator.output_names().get(&output).cloned())
         };
         let windows = state
@@ -422,6 +495,7 @@ impl App {
         else {
             return Ok(());
         };
+        self.record_move(window);
         let sources = self
             .state
             .work_areas()
@@ -459,83 +533,11 @@ impl App {
     ) -> EffectFailure {
         let error = denied_error(operation, reason);
         report(&self.localizer, &error);
-        self.push_feedback(error.render(&self.localizer));
+        self.push_feedback(error.notice(&self.localizer));
         EffectFailure::Transient(error)
     }
 }
 
+mod save_rule;
 #[cfg(test)]
-mod tests {
-    use crate::wiring::Clock;
-    use crate::wiring::session_helpers::{
-        IsolatedFactory, Script, scripted_session, session_with_config,
-    };
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::{Duration, Instant};
-    use tessera_backend::WindowInfo;
-    use tessera_core::geometry::Rect;
-    use tessera_core::layout::WindowId;
-    use tessera_core::{Effect, WorkspaceId};
-
-    /// Counts its readings: a drain judged against one `now` reads none.
-    struct CountingClock(Arc<AtomicUsize>, Instant);
-
-    impl Clock for CountingClock {
-        fn now(&self) -> Instant {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            self.1
-        }
-
-        fn pause(&self, _: Duration) {}
-    }
-
-    #[test]
-    fn a_throw_in_a_drain_is_judged_against_the_drains_now() {
-        let (_dir, mut session) = session_with_config("");
-        let now = Instant::now();
-        let reads = Arc::new(AtomicUsize::new(0));
-        session.set_clock(Box::new(CountingClock(Arc::clone(&reads), now)));
-        session.effects.push(Effect::SetWindowWorkspace {
-            window: WindowId::new(1),
-            workspace: WorkspaceId::new(1),
-        });
-
-        session.flush_effects_at(now).unwrap();
-
-        assert_eq!(reads.load(Ordering::SeqCst), 0, "the drain read the clock");
-    }
-
-    #[test]
-    fn a_move_to_output_in_a_drain_is_judged_against_the_drains_now() {
-        static SCRIPT: Script = Script::new();
-        let frame = Rect::new(0, 0, 500, 700).unwrap();
-        *SCRIPT.windows.lock().unwrap() = vec![WindowInfo {
-            window: WindowId::new(1),
-            frame,
-            client: frame,
-            extents: Some(tessera_backend::FrameExtents::default()),
-            state: tessera_backend_test_support::ordinary(),
-            membership: WorkspaceId::new(0).into(),
-            output: None,
-        }];
-        static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("tessera.yml");
-        std::fs::write(&path, "layouts: [tall]\n").unwrap();
-        let mut session = scripted_session(path, &FACTORY);
-        session.observe_backend().unwrap();
-        let output = session.state.tiled_outputs()[0];
-        let now = Instant::now();
-        let reads = Arc::new(AtomicUsize::new(0));
-        session.set_clock(Box::new(CountingClock(Arc::clone(&reads), now)));
-        session.effects.push(Effect::MoveWindowToOutput {
-            window: WindowId::new(1),
-            output,
-        });
-
-        session.flush_effects_at(now).unwrap();
-
-        assert_eq!(reads.load(Ordering::SeqCst), 0, "the drain read the clock");
-    }
-}
+mod tests;

@@ -13,6 +13,11 @@ pub fn json_schema() -> String {
         .map(|key| (key.key.to_string(), JsonValue::Object(property(key))))
         .collect();
 
+    let layout_keys = tessera_core::actions::unbound_layout_ids()
+        .collect::<Vec<_>>()
+        .join("|");
+    let mut binding = JsonMap::new();
+    binding_property(None, &mut binding);
     let schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://tesseratiling.app/schema/latest/config.json",
@@ -21,6 +26,7 @@ pub fn json_schema() -> String {
         "type": "object",
         "additionalProperties": true,
         "x-unknown-keys": "preserved-with-diagnostic",
+        "patternProperties": { (format!("^({layout_keys})$")): binding },
         "properties": properties
     });
 
@@ -267,15 +273,26 @@ fn floating_items() -> JsonValue {
 
 fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     if key.kind == KeyKind::Binding {
-        binding_property(key, prop);
+        binding_property(key.default, prop);
         return;
     }
     let additional = match key.key {
         "tessera-workspace-layouts" => workspace_layouts_entry(),
-        "tessera-output-layouts" => json!({
-            "type": "string",
-            "description": "Layout key identifier assigned to an output"
+        "topology-profiles" => json!({
+            "type": "object",
+            "properties": {
+                "workspace": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+                "main-pane-ratio": main_ratio(),
+                "workspace-ratios": {
+                    "description": "Main pane ratios of the other workspaces by workspace number",
+                    "type": "object",
+                    "propertyNames": { "pattern": "^[0-9]+$" },
+                    "additionalProperties": main_ratio()
+                }
+            }
         }),
+        "tessera-output-layouts" => output_layouts_entry(),
+        "tessera-desktops" => json!({ "type": "integer", "minimum": 0 }),
         "tessera-layout-suggestions" => json!({
             "type": "array",
             "items": {
@@ -290,7 +307,7 @@ fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     prop.insert("additionalProperties".into(), additional);
 }
 
-fn binding_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
+fn binding_property(default: Option<&str>, prop: &mut JsonMap<String, JsonValue>) {
     prop.insert(
         "anyOf".into(),
         json!([
@@ -316,13 +333,21 @@ fn binding_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
             }
         ]),
     );
-    if let Some(def) = key.default {
+    if let Some(def) = default {
         if def == "false" {
             prop.insert("default".into(), json!(false));
         } else if let Ok(v) = serde_json::from_str::<JsonValue>(def) {
             prop.insert("default".into(), v);
         }
     }
+}
+
+fn main_ratio() -> JsonValue {
+    json!({
+        "type": "number",
+        "minimum": tessera_core::commands::MIN_MAIN_RATIO,
+        "maximum": tessera_core::commands::MAX_MAIN_RATIO
+    })
 }
 
 /// A layout key, or a mapping that also carries its layout options.
@@ -335,18 +360,35 @@ fn layout_entry(description: &str) -> JsonValue {
                 "type": "object",
                 "properties": {
                     "layout": { "type": "string" },
-                    "main-pane-ratio": {
-                        "type": "number",
-                        "minimum": tessera_core::commands::MIN_MAIN_RATIO,
-                        "maximum": tessera_core::commands::MAX_MAIN_RATIO
-                    },
-                    "main-pane-count": { "type": "integer", "minimum": 1 }
+                    "main-pane-ratio": main_ratio(),
+                    "main-pane-count": { "type": "integer", "minimum": 1 },
+                    "custom-layout": {
+                        "type": "string",
+                        "description": "Custom layout in force; `layout` is used without it"
+                    }
                 },
                 "required": ["layout"],
                 "additionalProperties": true
             }
         ]
     })
+}
+
+fn output_layouts_entry() -> JsonValue {
+    let mut output = layout_entry(
+        "Layout of an output: a layout key, or a mapping that also carries its layout options. The entry `*` is the one of every output",
+    );
+    output["oneOf"][1]["properties"]["bsp-splits"] = json!({
+        "type": "object",
+        "description": "In the entry `*`: remembered split positions per workspace index and output connector name, as in `0/DP-1`",
+        "additionalProperties": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+    });
+    output["oneOf"][1]["properties"]["bsp-flipped"] = json!({
+        "type": "object",
+        "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+        "additionalProperties": { "type": "array", "items": { "type": "boolean" } }
+    });
+    output
 }
 
 fn workspace_layouts_entry() -> JsonValue {
@@ -364,6 +406,11 @@ fn workspace_layouts_entry() -> JsonValue {
         "type": "object",
         "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
         "additionalProperties": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+    });
+    workspace["oneOf"][1]["properties"]["bsp-flipped"] = json!({
+        "type": "object",
+        "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+        "additionalProperties": { "type": "array", "items": { "type": "boolean" } }
     });
     workspace
 }

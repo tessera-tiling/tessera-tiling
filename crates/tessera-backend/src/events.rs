@@ -121,6 +121,8 @@ pub enum BackendEvent {
     WindowMetadataChanged(WindowId),
     /// Debounced hover, not a request to steal focus from modal clients.
     PointerEntered(WindowId),
+    /// A completed primary click on a managed window, excluding moves and resizes.
+    WindowClicked(WindowId),
     /// Position-only change observed while a pointer button was held.
     /// Policy (swap versus float) belongs to the application.
     WindowDragged {
@@ -132,7 +134,7 @@ pub enum BackendEvent {
         window: WindowId,
         target: DropTarget,
     },
-    /// Window was resized with the mouse and released with `frame`.
+    /// Frame observed during a pointer resize or at release. The hold identifies a live grab.
     WindowResizedByMouse {
         window: WindowId,
         frame: tessera_core::geometry::Rect,
@@ -201,6 +203,7 @@ impl BackendEvent {
             | Self::SessionInvalidated { .. }
             | Self::SnapshotReady { .. } => true,
             Self::PointerEntered(_)
+            | Self::WindowClicked(_)
             | Self::KeyboardLayoutChanged
             | Self::ShortcutTriggered(_)
             | Self::WindowPicked { .. }

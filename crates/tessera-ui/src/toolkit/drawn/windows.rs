@@ -8,11 +8,11 @@ impl DrawnValues {
     pub(super) const WINDOWS: Self = {
         const RADIUS: u32 = 4; // --r-ctl, --r-list
         let base = Self::DEFAULT;
-        // .window: --r-list: 4px, --row-pad: 14px 16px, --card: #fbfbfb / #2b2b2b
+        // .window: --r-list: 4px, --row-pad: 10px 12px, --card: #fbfbfb / #2b2b2b
         let card = CardValues {
             radius: RADIUS,
-            padding_block: 14,
-            padding_inline: 16,
+            padding_block: 10,
+            padding_inline: 12,
             fill: CardFill {
                 light: ColorSpec::role(Color::Card),
                 dark: ColorSpec::role(Color::Card),
@@ -25,15 +25,13 @@ impl DrawnValues {
             page_padding_compact: 14, // .page at the compact width
             page_padding_block: 22,   // .page
             group_heading_gap: 6,     // body[data-platform=windows] .group>h3
+            notice_fill_percent: 9,
+            notice_outline_percent: 0,
             banner: CardValues {
                 padding_block: base.banner.padding_block,
                 padding_inline: base.banner.padding_inline,
                 margin: base.banner.margin,
                 ..card
-            },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
             },
             rules: RulesValues {
                 row_min_height: 89,
@@ -87,6 +85,13 @@ impl DrawnValues {
             window_bar: WindowBarValues {
                 min_height: 34,
                 ..base.window_bar
+            },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc4, 0x2b, 0x1c),
+                    PreviewColor(0xff, 0x99, 0xa4),
+                ],
+                ..base.nav_badge
             },
             ..base
         }

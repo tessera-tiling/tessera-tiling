@@ -11,6 +11,8 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Rectangle {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
     id: line
 
     required property var modelData
@@ -69,19 +71,19 @@ Rectangle {
         id: row
         objectName: "areas-row-" + line.modelData.key
         anchors.fill: parent
-        anchors.margins: Translation.spacingTight
+        anchors.margins: Translation.values.spacingTight
         // In the compact window the window takes the whole line, with
         // "Move to" and the rule button under it, so the label is never cut.
         readonly property bool stacked: line.compact && line.modelData.stack
         columns: stacked ? 2 : 3
         // The pill, the choice and the rule button keep a gap wide enough that the text column
         // never runs under them.
-        columnSpacing: Math.max(Ui.space(line.modelData.gap), Translation.spacingRelated)
+        columnSpacing: Math.max(Ui.space(line.modelData.gap), Translation.values.spacingRelated)
         rowSpacing: columnSpacing
         RowLayout {
             Layout.fillWidth: true
             Layout.columnSpan: row.stacked ? 2 : 1
-            spacing: Translation.spacingRelated
+            spacing: Translation.values.spacingRelated
             // The grip carries the row to a card of the board: the drag in
             // progress is held here, the drop is the card's.
             Item {
@@ -93,7 +95,8 @@ Rectangle {
                     objectName: "areas-grip-" + line.modelData.key
                     source: "handle-sort-symbolic"
                     isMask: true
-                    color: Ui.mutedText
+                    color: Ui.textColor
+                    opacity: Ui.mutedText.a
                     width: parent.width
                     height: parent.height
                     Accessible.ignored: true
@@ -141,7 +144,7 @@ Rectangle {
                     implicitHeight: Translation.iconSmall
                     radius: Translation.measureControlRadius / 2
                     color: pick.checked ? Kirigami.Theme.highlightColor : "transparent"
-                    border.width: Translation.measureCardBorder
+                    border.width: Translation.values.measureCardBorder
                     border.color: pick.checked ? Kirigami.Theme.highlightColor : Ui.mutedText
                     Kirigami.Icon {
                         anchors.centerIn: parent
@@ -163,8 +166,8 @@ Rectangle {
             Rectangle {
                 objectName: "areas-window-tile-" + line.modelData.key
                 visible: line.iconNode !== null
-                Layout.preferredWidth: Translation.measureAppTileSize
-                Layout.preferredHeight: Translation.measureAppTileSize
+                Layout.preferredWidth: Translation.values.measureAppTileSize
+                Layout.preferredHeight: Translation.values.measureAppTileSize
                 radius: Translation.measureControlRadius
                 color: line.scheme ? line.scheme.window.fill : "transparent"
                 Kirigami.Icon {
@@ -182,8 +185,9 @@ Rectangle {
                 Layout.fillWidth: true
                 // The text gives way first: the pill and the choice keep their width.
                 Layout.minimumWidth: 0
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-window-app-" + line.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -195,6 +199,7 @@ Rectangle {
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-window-title-" + line.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -210,7 +215,8 @@ Rectangle {
             // Organized and floating windows read the same: the tree names the state.
             Pill {
                 objectName: "areas-state-" + line.modelData.key
-                tone: line.mode && line.mode.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                tone: line.mode && line.mode.brand && line.scheme ? Ui.tagInk : Ui.mutedText
+                maximumRadius: line.drawn.tagRadius
                 text: Ui.text(line.mode)
             }
             Repeater {
@@ -218,7 +224,8 @@ Rectangle {
                 Pill {
                     required property var modelData
                     objectName: "areas-mark-" + modelData.name + "-" + line.modelData.key
-                    tone: modelData.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                    tone: modelData.brand && line.scheme ? Ui.tagInk : Ui.mutedText
+                    maximumRadius: line.drawn.tagRadius
                     text: Ui.text(modelData)
                 }
             }
@@ -229,11 +236,11 @@ Rectangle {
             background: Rectangle {
                 // `.win-row` select takes its content's width, which leaves the
                 // application's name its room in the longest locale.
-                implicitWidth: Translation.measureEntryMinWidth
-                implicitHeight: Translation.measureControlHeight
+                implicitWidth: Translation.values.measureEntryMinWidth
+                implicitHeight: Translation.values.measureControlHeight
                 radius: Translation.measureControlRadius
                 color: Ui.surfaceBackground
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: moveBox.activeFocus || moveBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
             }
             Layout.fillWidth: line.compact
@@ -245,7 +252,6 @@ Rectangle {
             displayText: Ui.text(line.move)
             Accessible.name: line.move ? (line.move.accessibleName || displayText) : ""
             model: line.move ? line.move.options.map(option => option.text) : []
-            currentIndex: -1
             onActivated: index => line.controller.choose(line.move.id, index)
         }
         QQC2.ToolButton {

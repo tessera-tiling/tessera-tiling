@@ -5,7 +5,7 @@
 //! Runs under a KWin Wayland session (vm-kde); a watchdog bounds every wait.
 #![cfg(target_os = "linux")]
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
@@ -16,6 +16,13 @@ use tessera_ui::preferences::remote::{ClientMessage, ServerMessage, decode_serve
 
 #[allow(unused_imports)]
 use tessera_app_test_support::harness as common;
+
+#[path = "preferences_session_live/count_live.rs"]
+mod count_live;
+#[path = "preferences_session_live/undo_input.rs"]
+mod undo_input;
+#[path = "preferences_session_live/undo_live.rs"]
+mod undo_live;
 
 /// How long any single step may take before the test gives up.
 const WATCHDOG: Duration = Duration::from_secs(40);
@@ -37,26 +44,38 @@ struct Window {
 
 impl Window {
     fn connect(socket: &std::path::Path) -> Self {
-        let stream = UnixStream::connect(socket).expect("the control socket accepts");
-        stream
-            .set_read_timeout(Some(WATCHDOG))
-            .expect("a read timeout");
-        let mut writer = stream.try_clone().expect("a second handle");
-        writeln!(writer, r#"{{"op":"preferences_session"}}"#).expect("asks for a session");
-        let mut window = Self {
-            reader: BufReader::new(stream),
-            writer,
-        };
-        let ack = window.line().expect("the acknowledgement");
-        assert!(ack.contains(r#""ok":true"#), "{ack}");
-        window
+        let (reader, writer) = common::preferences_control::connect(socket);
+        Self { reader, writer }
     }
 
-    fn line(&mut self) -> Option<String> {
+    fn line(&mut self, last: &str) -> Option<String> {
         let mut line = String::new();
         match self.reader.read_line(&mut line) {
-            Ok(0) | Err(_) => None,
+            Ok(0) => None,
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                panic!("preferences session read timed out, last line: {last}")
+            }
+            Err(e) => panic!("preferences session read failed: {e}"),
             Ok(_) => Some(line.trim().to_owned()),
+        }
+    }
+
+    fn require_end(&mut self, timeout: Duration) {
+        let deadline = Instant::now() + timeout;
+        let mut last = String::from("<none>");
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "preferences session read timed out, last line: {last}"
+            );
+            self.reader
+                .get_ref()
+                .set_read_timeout(Some(remaining))
+                .expect("bound the final read");
+            let Some(line) = self.line(&last) else { return };
+            decode_server(&line).expect("a queued server message before EOF");
+            last = line;
         }
     }
 
@@ -65,12 +84,13 @@ impl Window {
     }
 
     fn server(&mut self) -> ServerMessage {
-        let line = self.line().expect("the controller answers");
+        let line = self.line("<none>").expect("the controller answers");
         decode_server(&line).expect("a message of this wire version")
     }
 }
 
 #[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     if !common::test_env::require_profile("preferences_session_live", &["kwin-wayland"]) {
         return;
@@ -79,7 +99,8 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     let config_home = dir.path().join("config");
     let config = config_home.join("tessera");
     std::fs::create_dir_all(&config).expect("a config directory");
-    std::fs::write(config.join("tessera.yml"), "tiling-enabled: false\n").expect("a config");
+    let original = "tiling-enabled: false\nnot-a-setting: 1\n";
+    std::fs::write(config.join("tessera.yml"), original).expect("a config");
     // An empty plugin directory is the session with no UI provider (the window is a client).
     let plugins = dir.path().join("no-plugins");
     std::fs::create_dir(&plugins).expect("a plugin directory");
@@ -94,6 +115,8 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
             .env("TESSERA_UI_PLUGIN_DIR", &plugins)
             .env("XDG_CURRENT_DESKTOP", "KDE")
             .env("XDG_SESSION_TYPE", "wayland")
+            .env("HOME", dir.path())
+            .env("XDG_STATE_HOME", dir.path().join("state"))
             .env("XDG_CONFIG_HOME", &config_home)
             .env("XDG_RUNTIME_DIR", &runtime)
             .env("RUST_LOG", "debug")
@@ -117,7 +140,7 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
             "the controller ended early; log {}",
             logged()
         );
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::yield_now();
     }
     let mode = std::fs::metadata(&socket)
         .expect("the socket")
@@ -132,6 +155,31 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     let ServerMessage::Model(initial) = listener.server() else {
         panic!("a subscription is answered with the model");
     };
+    assert!(
+        initial
+            .debug
+            .file_warnings
+            .iter()
+            .any(|w| w.row.contains("not-a-setting"))
+    );
+    assert_eq!(
+        std::fs::read_to_string(config.join("tessera.yml")).unwrap(),
+        original
+    );
+    let file = config.join("tessera.yml");
+    let mut repair = Window::connect(&socket);
+    for (text, accepted) in [("layouts: [tall", false), ("tiling-enabled: false\n", true)] {
+        std::fs::write(&file, text).unwrap();
+        repair.send(&ClientMessage::Apply(
+            PreferencesChange::ReloadConfiguration,
+        ));
+        let ServerMessage::Applied { result, model } = repair.server() else {
+            panic!("expected a reload answer")
+        };
+        assert_eq!(result.is_ok(), accepted);
+        assert_eq!(model.debug.file_warnings.is_empty(), accepted);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
     let target = if initial.main_pane_count == 2 { 3 } else { 2 };
 
     // The first window changes a setting through the real change path.
@@ -146,20 +194,23 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     };
     assert_eq!(result, Ok(()), "log {}", logged());
     assert_eq!(model.main_pane_count, target);
-    let wanted = format!("main-pane-count: {target}");
-    let deadline = Instant::now() + WATCHDOG;
-    loop {
-        let saved = std::fs::read_to_string(config.join("tessera.yml")).expect("the config");
-        if saved.contains(&wanted) {
-            break;
+    let wait_for_save = |target| {
+        let wanted = format!("main-pane-count: {target}");
+        let deadline = Instant::now() + WATCHDOG;
+        loop {
+            let saved = std::fs::read_to_string(&file).expect("the config");
+            if saved.contains(&wanted) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the change never reached the configuration file: {saved}; log {}",
+                logged()
+            );
+            std::thread::yield_now();
         }
-        assert!(
-            Instant::now() < deadline,
-            "the change never reached the configuration file: {saved}; log {}",
-            logged()
-        );
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    };
+    wait_for_save(target);
 
     // The other window hears it.
     // (Earlier pushes of the unchanged model may arrive first: the session also pushes when it
@@ -173,11 +224,62 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
         }
     }
 
-    // The session ends with the controller.
-    let _ = daemon.0.kill();
-    let _ = daemon.0.wait();
+    // Queue another push before shutdown, without consuming it.
+    let last = if target == 2 { 3 } else { 2 };
+    window.send(&ClientMessage::Apply(PreferencesChange::SetMainPaneCount(
+        last,
+    )));
+    wait_for_save(last);
     assert!(
-        listener.line().is_none(),
-        "the connection closes when the controller exits"
+        !listener
+            .reader
+            .fill_buf()
+            .expect("a pending push")
+            .is_empty()
     );
+
+    // The session ends with the controller.
+    daemon.0.kill().expect("stop the controller");
+    daemon.0.wait().expect("wait for controller exit");
+    listener.require_end(WATCHDOG);
+}
+
+#[test]
+#[should_panic(expected = "preferences session read timed out")]
+fn a_silent_open_session_is_not_eof() {
+    let (socket, _open_peer) = UnixStream::pair().unwrap();
+    let mut listener = Window {
+        writer: socket.try_clone().unwrap(),
+        reader: BufReader::new(socket),
+    };
+    listener.require_end(Duration::from_millis(100));
+}
+
+fn session_with_two_pushes() -> (Window, UnixStream) {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::remote::PreferencesService;
+
+    let (socket, mut peer) = UnixStream::pair().unwrap();
+    for page in [None, Some(SectionId::Shortcuts)] {
+        writeln!(peer, "{}", PreferencesService::activate_line(page)).unwrap();
+    }
+    let listener = Window {
+        writer: socket.try_clone().unwrap(),
+        reader: BufReader::new(socket),
+    };
+    (listener, peer)
+}
+
+#[test]
+fn a_session_can_close_after_two_pushes() {
+    let (mut listener, peer) = session_with_two_pushes();
+    drop(peer);
+    listener.require_end(WATCHDOG);
+}
+
+#[test]
+#[should_panic(expected = "Shortcuts")]
+fn an_open_session_reports_the_last_push_on_timeout() {
+    let (mut listener, _open_peer) = session_with_two_pushes();
+    listener.require_end(Duration::from_millis(100));
 }

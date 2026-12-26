@@ -190,6 +190,70 @@ unsafe impl Send for AppNotification {}
 unsafe impl Sync for AppNotification {}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppNotificationActivatedEventArgs(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    AppNotificationActivatedEventArgs,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl AppNotificationActivatedEventArgs {
+    pub fn Argument(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Argument)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn UserInput(
+        &self,
+    ) -> windows_core::Result<windows_collections::IMap<windows_core::HSTRING, windows_core::HSTRING>>
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).UserInput)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub fn Arguments(
+        &self,
+    ) -> windows_core::Result<windows_collections::IMap<windows_core::HSTRING, windows_core::HSTRING>>
+    {
+        let this = &windows_core::Interface::cast::<IAppNotificationActivatedEventArgs2>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Arguments)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+impl windows_core::RuntimeType for AppNotificationActivatedEventArgs {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IAppNotificationActivatedEventArgs>();
+}
+unsafe impl windows_core::Interface for AppNotificationActivatedEventArgs {
+    type Vtable = <IAppNotificationActivatedEventArgs as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID =
+        <IAppNotificationActivatedEventArgs as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for AppNotificationActivatedEventArgs {
+    const NAME: &'static str =
+        "Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs";
+}
+unsafe impl Send for AppNotificationActivatedEventArgs {}
+unsafe impl Sync for AppNotificationActivatedEventArgs {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppNotificationManager(windows_core::IUnknown);
 windows_core::imp::interface_hierarchy!(
     AppNotificationManager,
@@ -220,6 +284,26 @@ impl AppNotificationManager {
                 this,
             ))
             .ok()
+        }
+    }
+    pub fn NotificationInvoked<P0>(&self, handler: P0) -> windows_core::Result<i64>
+    where
+        P0: windows_core::Param<
+                windows::Foundation::TypedEventHandler<
+                    AppNotificationManager,
+                    AppNotificationActivatedEventArgs,
+                >,
+            >,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).NotificationInvoked)(
+                windows_core::Interface::as_raw(this),
+                handler.param().abi(),
+                &mut result__,
+            )
+            .map(|| result__)
         }
     }
     pub fn RemoveNotificationInvoked(&self, token: i64) -> windows_core::Result<()> {
@@ -465,6 +549,46 @@ pub struct IAppNotification_Vtbl {
         unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    IAppNotificationActivatedEventArgs,
+    IAppNotificationActivatedEventArgs_Vtbl,
+    0x7a8afaf9_31cb_51d5_82be_db6bd5878b77
+);
+impl windows_core::RuntimeType for IAppNotificationActivatedEventArgs {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IAppNotificationActivatedEventArgs_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Argument: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub UserInput: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IAppNotificationActivatedEventArgs2,
+    IAppNotificationActivatedEventArgs2_Vtbl,
+    0x52c06b9b_2c50_5037_9416_a3be47b9d5bd
+);
+impl windows_core::RuntimeType for IAppNotificationActivatedEventArgs2 {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IAppNotificationActivatedEventArgs2_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Arguments: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
     IAppNotificationFactory,
     IAppNotificationFactory_Vtbl,
     0x9ffee485_184a_5c65_87a9_c1d94469dbe7
@@ -499,7 +623,11 @@ pub struct IAppNotificationManager_Vtbl {
     pub Register: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
     pub Unregister: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
     pub UnregisterAll: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
-    NotificationInvoked: usize,
+    pub NotificationInvoked: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut i64,
+    ) -> windows_core::HRESULT,
     pub RemoveNotificationInvoked:
         unsafe extern "system" fn(*mut core::ffi::c_void, i64) -> windows_core::HRESULT,
     pub Show: unsafe extern "system" fn(

@@ -52,6 +52,9 @@ fn named(text: &str) -> gtk4::Widget {
 /// The organization switch of the header, off, that nothing follows.
 fn tiling() -> tessera_ui_gtk_toolkit::preferences::TilingState {
     tessera_ui_gtk_toolkit::preferences::TilingState {
+        pause_reason: None,
+        waiting_for_answer: Rc::new(|| false),
+        integration_reason: Rc::new(|| None),
         enabled: false,
         toggle: Rc::new(|_| {}),
         follow: Rc::new(|_| {}),
@@ -302,6 +305,12 @@ fn the_side_bar_is_titled_tessera_and_the_content_bar_follows_the_section() {
             "Layouts",
             "the content names the section"
         );
+        let heading = &find(&content_bar, &|widget| is(widget, "AdwWindowTitle")).expect("title");
+        assert_eq!(heading.accessible_role(), gtk4::AccessibleRole::Heading);
+        assert!(gtk4::test_accessible_has_property(
+            heading,
+            gtk4::AccessibleProperty::Level
+        ));
         section_title.set_label("Rules");
         assert_eq!(
             title_of(&content_bar),

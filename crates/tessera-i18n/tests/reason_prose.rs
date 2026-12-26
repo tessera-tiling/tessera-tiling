@@ -199,8 +199,14 @@ const DEGRADED: &[Case] = &[
     (
         "error-app-degraded-kwin-script-drifted",
         &[],
-        "differs from the shipped",
+        "from another version",
+        &["Tessera"],
+    ),
+    (
+        "error-app-degraded-gnome-extension-drifted",
         &[],
+        "from another version",
+        &["Tessera"],
     ),
 ];
 

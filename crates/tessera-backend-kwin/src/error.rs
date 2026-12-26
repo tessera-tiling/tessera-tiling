@@ -3,8 +3,8 @@
 
 use crate::adapter::{KWIN_WAYLAND_SLUG, script_absent};
 use tessera_backend::BackendError;
-use tessera_backend_bridge::IpcFault;
-use tessera_backend_bridge::fault_error;
+use tessera_backend::IpcFault;
+use tessera_backend::fault_error;
 
 /// Specific errors returned by KWin IPC validation and decoding.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -46,31 +46,32 @@ pub enum KWinIpcError {
     WakePipe(String),
 }
 
+fn script_gone() -> BackendError {
+    BackendError::UnavailableBackend {
+        id: KWIN_WAYLAND_SLUG,
+        reason: script_absent(),
+    }
+}
+
 pub(crate) fn snapshot_error(error: KWinIpcError) -> BackendError {
     match error {
-        // A frame the peer sent that does not parse or hold up is malformed, not a bridge fault.
-        KWinIpcError::Fault(fault) => {
-            fault_error("snapshot", fault, || BackendError::UnavailableBackend {
-                id: KWIN_WAYLAND_SLUG,
-                reason: script_absent(),
-            })
-        }
+        KWinIpcError::Fault(fault) => fault_error("snapshot", fault, script_gone),
         other => BackendError::malformed("snapshot", other.to_string()),
     }
 }
 
 impl From<KWinIpcError> for BackendError {
     fn from(error: KWinIpcError) -> Self {
-        snapshot_error(error)
+        match error {
+            KWinIpcError::Fault(fault) => fault_error("bridge", fault, script_gone),
+            other => snapshot_error(other),
+        }
     }
 }
 
 pub(crate) fn hotkey_error(error: KWinIpcError) -> BackendError {
     match error {
-        KWinIpcError::Fault(IpcFault::Disconnected) => BackendError::UnavailableBackend {
-            id: KWIN_WAYLAND_SLUG,
-            reason: script_absent(),
-        },
+        KWinIpcError::Fault(fault) => fault_error("hotkeys", fault, script_gone),
         other => BackendError::protocol(
             tessera_backend::BackendOperation::GlobalHotkeyRegister,
             other.to_string(),

@@ -26,20 +26,26 @@ fn hint_follows_the_core_query() {
         let shell =
             NavigationShell::build(localizer, index, SectionId::Application, |_| {}, |_| {});
         let hint = hint_of(&shell);
-        assert!(hint.is_visible());
+        let check_hint = || {
+            assert_eq!(
+                hint.is_visible(),
+                shell.state.borrow().overlay_hint_visible()
+            );
+        };
+        check_hint();
 
         shell.search.set_text("mouse");
         assert_eq!(shell.state.borrow().query(), "mouse");
-        assert!(hint.is_visible());
+        check_hint();
 
         shell.search.set_text("");
         assert!(shell.state.borrow().query().is_empty());
-        assert!(hint.is_visible());
+        check_hint();
 
         // The core state alone drives it: no typing.
         shell.set_query("x");
-        assert!(hint.is_visible());
+        check_hint();
         shell.set_query("");
-        assert!(hint.is_visible());
+        check_hint();
     });
 }

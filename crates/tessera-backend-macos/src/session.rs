@@ -7,16 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Instant;
 
-use tessera_backend::BackendTick;
-use tessera_backend::DragStep;
-use tessera_backend::DragTracker;
-use tessera_backend::ObservationFailure;
-use tessera_backend::ObservationStage;
-use tessera_backend::PickerFacet;
-use tessera_backend::PointerPosition;
-use tessera_backend::TrustWatch;
-use tessera_backend::WarpOutcome;
-use tessera_backend::WindowType;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::confirm::{FrameRequestLedger, Signal, settle_pending};
 use tessera_backend::facets::{
@@ -39,15 +29,19 @@ use tessera_backend::operation::{
 };
 use tessera_backend::pipeline::EventPipeline;
 use tessera_backend::registry::{BackendError, BackendEvent, DropTarget, SessionDriver};
+use tessera_backend::registry::{MacOsFeatures, macos_supported_operations};
 use tessera_backend::timing::{BackendTimings, FRAME_SETTLE_TIMEOUT, PICK_TIMEOUT};
-use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_backend::{
+    BackendTick, DragStep, DragTracker, InspectionRequest, InspectionScope, ObservationFailure,
+    ObservationStage, PickerFacet, PointerPosition, TitleVisibility, TrustWatch, WarpOutcome,
+    WindowType,
+};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::layout::WindowId;
 use tessera_core::observed::{Observed, ParentRelation, Unobserved};
 use tessera_core::rules::{WindowRuleSet, transient_parent};
 
-use crate::adapter::{MacOsFeatures, macos_supported_operations};
 use crate::client::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxNotification, AxObservation, AxWindowSnapshot,
     AxWindowState, PickSink, ScreenWindow,
@@ -170,13 +164,6 @@ pub struct MacOsAxSession<C: AxClient> {
     pub(crate) wake_pipe: Option<tessera_backend::WakePipe>,
 }
 
-impl<C: AxClient> MacOsAxSession<C> {
-    /// The stale windows still held at the clock's now; counts and releases as a side effect.
-    fn held_stale(&self) -> HashSet<WindowId> {
-        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
-    }
-}
-
 impl<C: AxClient + 'static> MacOsAxSession<C> {
     /// Creates a new macOS Accessibility session driver with the default system clock.
     pub fn new(client: Arc<C>) -> Self {
@@ -201,7 +188,9 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 .accepting_first_read_clamp(),
             arrived: HashMap::new(),
             drag: DragTracker::default(),
+            press_number: 0,
             hover: hover::HoverTracker::default(),
+            hover_unlisted: None,
             inactive: false,
         }));
         let displays_cache = Arc::new(RwLock::new(None));
@@ -221,10 +210,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 if matches!(n, AxNotification::DisplaysReconfigured) {
                     *write(&sink_cache) = None;
                 }
-                let reads_windows = !matches!(
-                    n,
-                    AxNotification::LeftButtonDown(_) | AxNotification::LeftButtonUp
-                );
+                let reads_windows = !n.is_button();
                 let inactive = {
                     let mut state = write(&sink_state);
                     state.apply(n, sink_clock.now());
@@ -250,12 +236,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 write(&events).last = windows.iter().map(|w| (w.window_id, w.frame)).collect();
                 let windows = Arc::new(windows);
                 write(&events).last_windows = Some(Arc::clone(&windows));
-                let unreadable = client.foreign_windows_unreadable();
-                inventory_refresh.publish(InventoryRead {
-                    generation: 0,
-                    membership: 0,
-                    windows: Ok((windows, unreadable)),
-                });
+                inventory_refresh.publish(InventoryRead::first(client.as_ref(), windows));
                 // The first tick owes the app this inventory: the loop must run it.
                 #[cfg(unix)]
                 if let Some(wake) = &hotkey_wake {
@@ -340,8 +321,8 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
     /// With live notifications an idle tick reads no inventory: a full AX enumeration is an
     /// IPC round per app. The inventory worker reads it, one read for a burst of
     /// notifications, and the tick only publishes what the worker finished; the tick itself
-    /// never enumerates windows. Other paths still touch AX on the calling thread: the hover
-    /// tracking the tick runs (`track_hover`), focused-window reads, the
+    /// never enumerates windows. Other paths still touch AX on the calling thread: focused-window
+    /// reads, the
     /// environment report and an explicit `snapshot()`. Inspection and
     /// `snapshot_reusing_inventory` only serve the worker's last inventory. The heartbeat that heals a missed
     /// notification asks the worker too.
@@ -357,6 +338,7 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
                     BackendTick {
                         events,
                         snapshot: None,
+                        no_inventory: false,
                         failures: Vec::new(),
                     }
                 }
@@ -384,6 +366,14 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             }));
         Ok(tick)
     }
+
+    /// Asks the inventory worker for a read; its wake brings the tick that publishes it.
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        if let Some(inventory) = &self.inventory {
+            inventory.0.request_if_idle();
+        }
+        self.tick()
+    }
     fn window_metadata(
         &self,
         window: WindowId,
@@ -402,16 +392,18 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             .map(|d| d.output_id)
     }
 
-    /// The display UUID; the key older builds wrote was `Display <CGDirectDisplayID>`.
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
+    /// The display UUID, or the localized name of a display without one. Earlier builds also
+    /// wrote `Display <CGDirectDisplayID>`, a number that can mean another display after a
+    /// restart, and the localized name, which equal displays share.
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
         let display = self
             .cached_or_query_displays()
             .ok()?
             .into_iter()
             .find(|d| d.output_id == output)?;
-        Some(tessera_backend::OutputStorageKey {
-            key: display.uuid?,
-            legacy: vec![format!("Display {}", output.raw())],
+        Some(tessera_backend::OutputHandle {
+            handle: display.uuid.as_ref().unwrap_or(&display.name).clone(),
+            older_keys: vec![format!("Display {}", output.raw()), display.name],
         })
     }
 
@@ -429,6 +421,12 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
 
     fn screen_space(&self) -> ScreenSpace {
         ScreenSpace::Root
+    }
+
+    /// `AXWindows` may leave out the windows of other Spaces, and a new process has not met
+    /// them yet.
+    fn lists_every_window(&self) -> bool {
+        false
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {
@@ -449,6 +447,10 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
         .then_some(self.wake_pipe.as_ref())
         .flatten()
         .map(tessera_backend::WakePipe::wake_fd)
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        true
     }
 
     fn native_drag_tiling(&self) -> bool {

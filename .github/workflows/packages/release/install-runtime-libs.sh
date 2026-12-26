@@ -6,4 +6,4 @@ set -euo pipefail
 # still resolves the linked stack (the packages enable the adwaita
 # feature), so the check needs these. rpm provides rpm2cpio.
 sudo apt-get update
-sudo apt-get install -y --no-install-recommends libgtk-4-1 libadwaita-1-0 libxkbcommon0 rpm cpio
+sudo apt-get install -y --no-install-recommends libgtk-4-1 libadwaita-1-0 libxkbcommon0 rpm cpio msitools flatpak ostree

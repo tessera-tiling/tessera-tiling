@@ -23,7 +23,7 @@ impl App {
             }
             WindowCommand::Show(section) => self.show(section),
             // A Linux session has no permission to ask for.
-            WindowCommand::ShowPermissions => {}
+            WindowCommand::ShowPermissions | WindowCommand::AskPermission => {}
             WindowCommand::Render | WindowCommand::SetScheme => self.render(),
             WindowCommand::Refresh(node) => {
                 if let Some(view) = self.ui().and_then(|ui| ui.shown_view().cloned()) {
@@ -216,15 +216,19 @@ impl App {
         });
     }
 
-    /// What a screen reader hears of a retry's answer, once.
+    /// A new answer can have exactly the words of the previous answer.
     pub(super) fn hear(&self) {
-        let said = self.session.announcement();
-        if *self.heard.borrow() == said {
+        let voice = self.session.voice();
+        let id = voice.as_ref().map(|node| node.id.clone());
+        if *self.heard.borrow() == id {
             return;
         }
-        self.heard.replace(said.clone());
-        if let (Some(text), Some(toasts)) = (said, self.ui().and_then(|ui| ui.toasts.clone())) {
-            toasts.announce(&text);
+        self.heard.replace(id);
+        if let Some(voice) = voice
+            && let (Some(text), Some(live)) = (voice.accessible_name, voice.live)
+            && let Some(toasts) = self.ui().and_then(|ui| ui.toasts.clone())
+        {
+            toasts.announce(&text.resolve(&self.session.spoken()), live);
         }
     }
 
@@ -269,7 +273,13 @@ impl App {
         }
         if let Some(view) = ui.view(section) {
             if let Some(page) = self.controller.borrow().page() {
-                let _ = view.render_page(page);
+                let _ = view.render_page(
+                    page,
+                    self.controller
+                        .borrow()
+                        .finished_page()
+                        .expect("the page is open"),
+                );
             }
             view.set_compact(self.narrow.get());
         }
@@ -292,6 +302,7 @@ impl App {
                 general.mcp_listener,
                 general.mcp_switch_on(),
                 general.mcp_mode,
+                general.agent_revision,
             ));
         }
         self.follow_model(&ui);
@@ -323,9 +334,18 @@ impl App {
                     general.mcp_listener,
                     general.mcp_switch_on(),
                     general.mcp_mode,
+                    general.agent_revision,
                 );
-                if self.listener.replace(now) != now {
-                    if let Some(id) = now.0.status_message_id()
+                let previous = self.listener.replace(now);
+                if previous != now
+                    || self
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_some_and(|p| p.follow_due())
+                {
+                    if previous.0 != now.0
+                        && let Some(id) = now.0.status_message_id()
                         && let Some(window) = ui.window()
                     {
                         crate::platform::announce(&window, &id.text(&self.session.spoken()));

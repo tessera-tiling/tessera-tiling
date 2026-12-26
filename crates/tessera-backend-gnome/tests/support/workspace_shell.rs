@@ -59,6 +59,7 @@ pub fn model() -> Model {
             work_area: WireRect::new(0, 32, 1280, 688),
             scale: WireScale(1.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: None,
         }],
         focused: None,

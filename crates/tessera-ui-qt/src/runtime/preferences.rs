@@ -57,6 +57,7 @@ pub fn load_preferences() -> Result<shim::Root, shim::ShimError> {
 
 /// The preferences window: built when asked for, kept (hidden) when closed.
 pub(super) struct Preferences {
+    pub(super) welcome: Rc<super::welcome::Welcome>,
     pub(super) services: RefCell<Option<Services>>,
     pub(super) root: Cell<Option<shim::Root>>,
     pub(super) failures: Failures,
@@ -92,6 +93,12 @@ impl Preferences {
     /// Opens the window, or brings the open one up with the current state. With a `section`
     /// the window shows that page, an open one included.
     pub(super) fn open(&self, section: Option<SectionId>) {
+        if section.is_none()
+            && let Some(s) = self.services.borrow().clone()
+            && self.welcome.show(s, true)
+        {
+            return;
+        }
         let was_shown = self.is_shown();
         let Some(position) = self.refresh_state(section) else {
             return;
@@ -135,6 +142,13 @@ impl Preferences {
                 request: DialogRequest::ResetLayouts,
                 focus_return: None,
             });
+        }
+    }
+
+    pub(super) fn ask_integration_install(&self) {
+        self.open(Some(SectionId::Session));
+        if let Some(app) = bridge::app() {
+            app.post(WindowInput::AskIntegrationInstall);
         }
     }
 
@@ -216,12 +230,17 @@ impl Preferences {
         self.rebuild_open(false);
     }
 
-    /// A window opened or closed on its own: a shown window's areas page (and the rule
-    /// editor's window list) read the session again. No new state is built and nothing else
-    /// reloads, so a search or a field being typed in stays. Nothing opens when none is shown.
+    /// The session changed on its own (a window, the licence): a shown window draws its page and
+    /// its sidebar from it, whatever page is open. No new state is built, so a search or a field
+    /// being typed in stays. Nothing opens when none is shown.
     pub(super) fn session_changed(&self) {
-        if self.is_shown() {
-            bridge::announce(Announcement::Session);
+        if let Some(s) = self.services.borrow().clone() {
+            self.welcome.show(s, false);
+        }
+        if self.is_shown()
+            && let Some(app) = bridge::app()
+        {
+            app.post(WindowInput::ModelChanged);
         }
     }
 }
@@ -237,8 +256,8 @@ impl Drop for Preferences {
 }
 
 /// Puts the appearance `choice` names in force: the platform theme is asked for its palette in
-/// that appearance (never a palette of our own), then the accent is resolved in the scheme
-/// that palette shows.
+/// that appearance (the core's colours when it has none), then the accent is resolved in the
+/// scheme that palette shows.
 pub(super) fn apply_scheme(choice: SchemeChoice) {
     shim::apply_scheme(choice);
     apply_user_accent();
@@ -252,14 +271,20 @@ pub(super) fn apply_user_accent() {
     let ink = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
     let dark = tessera_ui::color_scheme::EffectiveScheme::from_foreground_rgb(ink)
         == tessera_ui::color_scheme::EffectiveScheme::Dark;
-    match tessera_ui::accent::accent_in_force(dark) {
-        Some(accent) => {
-            let [red, green, blue] = accent;
-            let [ink_red, ink_green, ink_blue] = tessera_ui::accent::on_accent(accent);
-            shim::paint_accent((red, green, blue), (ink_red, ink_green, ink_blue));
-        }
+    let (r, g, b) = shim::window_background();
+    match highlight_pair(dark, [r, g, b]) {
+        Some((fill, ink)) => shim::paint_accent(fill, ink),
         None => shim::restore_native_accent(),
     }
+}
+
+type Rgb = (u8, u8, u8);
+
+fn highlight_pair(dark: bool, ground: [u8; 3]) -> Option<(Rgb, Rgb)> {
+    let accent = tessera_ui::accent::accent_in_force(dark)?;
+    let ([r, g, b], [ir, ig, ib]) =
+        tessera_ui::accent::AccentPaint::new(accent, dark, ground).action(true);
+    Some(((r, g, b), (ir, ig, ib)))
 }
 
 impl PreferencesHost for QtRuntime {
@@ -282,12 +307,6 @@ impl PreferencesHost for QtRuntime {
         click_picker: Option<Rc<dyn WindowPicker>>,
         on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
     ) {
-        let core = Rc::downgrade(&self.core);
-        let run_action = Rc::new(move |name: &str| {
-            if let Some(core) = core.upgrade() {
-                core.registry.run(name);
-            }
-        });
         let opener = self
             .opener
             .borrow()
@@ -298,8 +317,7 @@ impl PreferencesHost for QtRuntime {
                 .with_open_windows(open_windows)
                 .with_click_picker(click_picker)
                 .with_opener(opener)
-                .with_sections(self.sections.borrow().clone())
-                .with_run_action(run_action),
+                .with_sections(self.sections.borrow().clone()),
         );
         let opening = Rc::clone(&self.preferences);
         self.add_action(
@@ -320,6 +338,11 @@ impl PreferencesHost for QtRuntime {
             tessera_ui::RESET_LAYOUTS_ACTION,
             Rc::new(move || asking.ask_reset_layouts()),
         );
+        let asking = Rc::clone(&self.preferences);
+        self.add_action(
+            tessera_ui::ASK_INTEGRATION_INSTALL_ACTION,
+            Rc::new(move || asking.ask_integration_install()),
+        );
         let reloaded = Rc::clone(&self.preferences);
         self.add_action(
             tessera_ui::PREFERENCES_RELOADED_ACTION,
@@ -330,5 +353,21 @@ impl PreferencesHost for QtRuntime {
             tessera_ui::SESSION_CHANGED_ACTION,
             Rc::new(move || following.session_changed()),
         );
+    }
+}
+
+#[cfg(test)]
+mod accent_paint {
+    #[test]
+    fn accent_highlight_and_text_follow_the_core() {
+        for dark in [false, true] {
+            let ground = tessera_ui::toolkit::names::Color::WindowBackground.srgb(dark);
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
+                let ((r, g, b), (ir, ig, ib)) = super::highlight_pair(dark, ground).unwrap();
+                let text = tessera_ui::toolkit::names::Color::Text.srgb(dark);
+                assert_eq!(([r, g, b], [ir, ig, ib]), paint.permission(true, text));
+                [r, g, b]
+            });
+        }
     }
 }

@@ -336,10 +336,18 @@ impl PeerInventory for AdwInventory<'_> {
             .native(&node.id)
             .map(|widget| shown(node, widget))
         else {
-            return Size {
-                width: 0,
-                height: 0,
-            };
+            return self
+                .records
+                .keys()
+                .find(|parent| node.id.is_child_of(parent))
+                .and_then(|parent| self.factory.native(parent))
+                .and_then(|parent| {
+                    tessera_ui_linux_test_support::gtk::conformance::title_run(node, &parent, width)
+                })
+                .unwrap_or(Size {
+                    width: 0,
+                    height: 0,
+                });
         };
         // The size the widget draws: GTK measures the margin box, the frame is the border box.
         let (across, down) = margins(&widget);
@@ -361,6 +369,13 @@ impl PeerInventory for AdwInventory<'_> {
 
     fn tolerance(&self) -> u32 {
         2
+    }
+
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        tessera_ui_linux_test_support::gtk::conformance::wrapped_last_line(
+            self.factory.native(&node.id)?,
+            width,
+        )
     }
 
     fn nests(&self, outer: &NodeId, inner: &NodeId) -> bool {
@@ -758,6 +773,11 @@ fn every_swept_page_keeps_the_layout_invariants() {
                 layout_violations::<AdwProfile>(&page.tree, &Libadwaita, &inventory)
                     .into_iter()
                     .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                    .chain(tessera_ui_test_support::conformance::drawn_violations(
+                        &page.tree,
+                        &Libadwaita,
+                        &inventory,
+                    ))
                     .chain(order_violations(&page.tree, &inventory))
                     .map(|violation| format!("{place}: {violation}")),
             );

@@ -14,6 +14,10 @@ mod test_env;
 
 mod app_glyph;
 mod box_only_number;
+mod button_one_line;
+mod chip_and_color;
+mod form_row_group;
+mod help_limit;
 mod overlays;
 mod own_app_icon;
 mod owner_hide;
@@ -47,7 +51,7 @@ use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui::view_model::{ControlKind, ControlOption, PreferencesDraft};
-use tessera_ui_gtk_toolkit::peers::{GtkFactory, PeerRecord, launcher_image};
+use tessera_ui_gtk_toolkit::peers::{GtkFactory, PeerRecord};
 use tessera_ui_gtk_toolkit::profile::GtkProfile;
 use tessera_ui_tables::gtk::GnomeHig;
 
@@ -357,46 +361,6 @@ fn every_colour_role_is_a_named_colour_of_the_theme() {
     }
 }
 
-/// The icon a launcher the system does not know gets: the generic executable icon.
-const GENERIC_LAUNCHER_ICON: &str = "application-x-executable-symbolic";
-
-/// An icon of the shipped resource bundle, which the theme has once the bundle is registered.
-const SHIPPED_ICON: &str = "app.tesseratiling.Tessera-rules-symbolic";
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_launcher_the_system_does_not_know_gets_the_generic_executable_icon() {
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-
-        let image = launcher_image(&gio::AppInfo::all(), "no-such-launcher.desktop", 32);
-
-        assert_eq!(image.icon_name().as_deref(), Some(GENERIC_LAUNCHER_ICON));
-        assert_eq!(image.pixel_size(), 32);
-    });
-}
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_name_the_theme_has_is_the_icon_of_the_image() {
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-        let bytes = gtk4::glib::Bytes::from_static(include_bytes!(concat!(
-            env!("OUT_DIR"),
-            "/tessera-icons.gresource"
-        )));
-        gio::resources_register(&gio::Resource::from_data(&bytes).expect("icon resource"));
-        let display = gtk4::gdk::Display::default().expect("a display");
-        gtk4::IconTheme::for_display(&display)
-            .add_resource_path("/app/tesseratiling/Tessera/icons");
-
-        let image = launcher_image(&gio::AppInfo::all(), SHIPPED_ICON, 16);
-
-        assert_eq!(image.icon_name().as_deref(), Some(SHIPPED_ICON));
-        assert_eq!(image.pixel_size(), 16);
-    });
-}
-
 /// A sink that keeps every event it is given.
 fn recorder() -> (EventSink, Rc<RefCell<Vec<UiEvent>>>) {
     let events = Rc::new(RefCell::new(Vec::new()));
@@ -690,7 +654,8 @@ fn a_card_a_chip_a_button_and_a_radio_report_the_press_or_the_choice_they_read()
         };
         let board = TreeNode::new(page.child("board"), NodeKind::AreaBoard).with_child(
             TreeNode::new(page.child("board").child("card"), NodeKind::Card)
-                .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH)),
+                .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_SEARCH))
+                .with_look(tessera_ui::toolkit::component::Look::AreaCard),
         );
         let nodes = [
             board,
@@ -1176,8 +1141,8 @@ fn a_row_without_a_title_leads_with_its_controls() {
                 .expect("the controls sit in the line of the row")
                 .spacing()
         };
-        let tight = i32::try_from(GnomeHig.spacing(Spacing::Tight)).expect("the gap fits");
-        assert_eq!(gap_before(&titled), tight, "the title stands apart");
+        let gap = i32::try_from(GnomeHig.spacing(Spacing::Row)).expect("the gap fits");
+        assert_eq!(gap_before(&titled), gap, "the title stands apart");
         assert_eq!(gap_before(&bare), 0, "the controls start the row");
         assert_eq!(
             controls(&titled).halign(),
@@ -1192,7 +1157,7 @@ fn a_row_without_a_title_leads_with_its_controls() {
     });
 }
 
-/// A row that gets its title through a patch parts it from its controls by the tight gap, as a
+/// A row that gets its title through a patch parts it from its controls by the row gap, as a
 /// row built with its title does.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -1231,8 +1196,8 @@ fn a_row_titled_by_a_patch_parts_its_title_as_a_fresh_one() {
         realize(&mut patched, &tree(true), "en");
         let mut fresh = realizer(&app);
         realize(&mut fresh, &tree(true), "en");
-        let tight = i32::try_from(GnomeHig.spacing(Spacing::Tight)).expect("the gap fits");
-        assert_eq!(gap_before(&fresh), tight, "a fresh title stands apart");
+        let gap = i32::try_from(GnomeHig.spacing(Spacing::Row)).expect("the gap fits");
+        assert_eq!(gap_before(&fresh), gap, "a fresh title stands apart");
         assert_eq!(
             gap_before(&patched),
             gap_before(&fresh),
@@ -1512,8 +1477,13 @@ fn the_tray_and_the_notification_are_realized_by_the_freedesktop_renderer() {
         let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide]);
 
         let tray: SniTrayBackend = factory.tray_menu(&node_of(&tray_menu(&model)));
-        let notifier: SystemNotificationBackend =
-            factory.notification(&node_of(&notification_of("Tessera", "Layout: Tall")));
+        let notifier: SystemNotificationBackend = factory.notification(&node_of(&notification_of(
+            "Tessera",
+            tessera_ui::hud::HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                "Layout: Tall",
+            ),
+        )));
 
         assert!(matches!(
             NativeTrayBackend::availability(&tray),

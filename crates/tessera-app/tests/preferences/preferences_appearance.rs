@@ -83,10 +83,10 @@ fn accent_choice_is_saved_and_survives_a_reload() {
     );
 }
 
-/// A save the disk refuses leaves the session on the choice it confirmed.
+/// A save the disk refuses leaves the new choice in force, and the file as it was.
 #[cfg(unix)]
 #[test]
-fn a_refused_theme_save_keeps_the_confirmed_choice() {
+fn a_theme_whose_save_is_refused_is_in_force_and_not_in_the_file() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
@@ -107,7 +107,7 @@ fn a_refused_theme_save_keeps_the_confirmed_choice() {
     assert!(result.is_err(), "a read-only directory refuses the save");
     assert_eq!(
         session.config().preferences().unwrap().theme,
-        tessera_settings::ThemePreference::Auto
+        tessera_settings::ThemePreference::Dark
     );
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),

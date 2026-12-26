@@ -30,7 +30,7 @@ fn at(day: Weekday, hour: u8, min: u8) -> LocalTime {
 
 fn output(key: &str) -> ConnectedOutput {
     ConnectedOutput {
-        key: key.to_owned(),
+        names: vec![key.to_owned()],
         connector: None,
     }
 }
@@ -84,13 +84,13 @@ mod conditions {
     use super::*;
 
     #[test]
-    fn outputs_match_by_storage_key_or_connector_name() {
+    fn outputs_match_by_every_name() {
         let mut facts = facts();
         facts.outputs = Fact::Known(vec![
             output("eDP-1"),
             ConnectedOutput {
                 // An output storage key fixture, not a secret.
-                key: "dell-u2720q-ABC".to_owned(), // gitleaks:allow
+                names: vec!["dell-u2720q-ABC".to_owned(), "DP-1".to_owned()], // gitleaks:allow
                 connector: Some("DP-1".to_owned()),
             },
         ]);
@@ -286,6 +286,21 @@ mod selection {
         assert_eq!(selection.candidate, None);
         assert_eq!(selection.next_check, None);
         assert_eq!(selection.explanation.reason, Reason::NoMatch);
+    }
+
+    #[test]
+    fn changing_the_pending_profile_restarts_its_wait() {
+        let mut facts = facts();
+        facts.outputs = Fact::Known(vec![output("DP-1")]);
+        let mut state = SelectionState::default();
+        let start = Instant::now();
+        for (second, winner) in [(0, "first"), (1, "second")] {
+            let owned = [profile(winner, 20, docked_when())];
+            let now = start + Duration::from_secs(second);
+            let selection = select(&rules(&owned), &facts, &mut state, now);
+            assert_eq!(selection.candidate, Some(name(winner)));
+            assert_eq!(selection.next_check, Some(now + Duration::from_secs(2)));
+        }
     }
 
     #[test]
@@ -576,4 +591,68 @@ mod wall_clock {
         assert_eq!(before, Some(180));
         assert_eq!(after, Some(330));
     }
+}
+
+#[test]
+fn profile_verdicts_follow_selection_and_report_failed_facts() {
+    use tessera_core::profiles::{Verdict, verdicts};
+    let names = ["a", "b", "c", "d"].map(name);
+    let conditions = [
+        evening_when(),
+        evening_when(),
+        docked_when(),
+        meeting_when(),
+    ];
+    let rules: Vec<_> = names
+        .iter()
+        .zip(&conditions)
+        .map(|(name, when)| ProfileRule {
+            name,
+            priority: 10,
+            when,
+        })
+        .collect();
+    let mut context = facts();
+    context.local_time = Fact::Known(at(Weekday::Mon, 19, 0));
+    context.focused_app = Fact::Unknown(UnknownReason::PermissionMissing);
+    let selected = select(
+        &rules,
+        &context,
+        &mut SelectionState::default(),
+        Instant::now(),
+    );
+    let results = verdicts(&rules, &context, selected.active.as_ref());
+    assert_eq!(results[0], Verdict::Active);
+    assert_eq!(results[1], Verdict::Preceded(names[0].clone()));
+    assert_eq!(results[2], Verdict::Failed(vec![(Trigger::Outputs, None)]));
+    assert_eq!(
+        results[3],
+        Verdict::Failed(vec![(
+            Trigger::FocusedApp,
+            Some(UnknownReason::PermissionMissing)
+        )])
+    );
+}
+
+#[test]
+fn profile_names_and_clock_fields_accept_the_last_valid_value() {
+    let longest = format!("a-1{}", "z".repeat(61));
+    assert_eq!(name(&longest).as_str(), longest);
+    assert!(ProfileName::parse(&format!("{longest}a")).is_err());
+    assert!(ProfileName::parse("bad/name").is_err());
+    assert!(LocalMinute::from_hm(24, 0).is_none());
+    assert!(LocalMinute::from_hm(0, 60).is_none());
+    assert_eq!(minute(23, 59).minute_of_day(), 1439);
+}
+
+#[test]
+fn equal_endpoints_cover_a_full_day_from_the_selected_start() {
+    let shift = TimeCondition {
+        days: BTreeSet::from([Weekday::Mon]),
+        from: minute(9, 0),
+        to: minute(9, 0),
+    };
+    assert!(shift.holds(at(Weekday::Mon, 9, 0)));
+    assert!(shift.holds(at(Weekday::Tue, 8, 59)));
+    assert!(!shift.holds(at(Weekday::Tue, 9, 0)));
 }

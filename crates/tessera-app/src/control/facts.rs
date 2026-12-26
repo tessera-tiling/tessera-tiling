@@ -5,10 +5,17 @@
 use tessera_backend::{BackendOperation, BackendSession};
 use tessera_control::{EffectNeed, SessionFacts, required_operation};
 use tessera_core::Session;
-use tessera_core::commands::Effect;
+use tessera_core::commands::{Command, Effect};
 use tessera_core::model::OutputId;
 
 use crate::wiring::App;
+
+/// What a job changes in the session.
+pub(super) enum Mutation {
+    Commands(Vec<Command>),
+    Custom(String),
+    Restore,
+}
 
 /// The backend operation the protocol's `need` stands for.
 pub(super) fn operation(need: EffectNeed) -> BackendOperation {
@@ -66,6 +73,24 @@ fn offers(backend: &BackendSession, operation: BackendOperation) -> bool {
     }
 }
 
+/// Check the whole batch before workspace validation or a no-op can mask the refusal.
+pub(super) fn missing_for_command(
+    session: &App,
+    command: &tessera_core::Command,
+) -> Option<BackendOperation> {
+    use tessera_core::Command;
+    let need = match command {
+        Command::ThrowWorkspace(_) | Command::MoveWindowToWorkspace { .. } => {
+            EffectNeed::WorkspaceMove
+        }
+        Command::SelectPreviousWorkspace => EffectNeed::WorkspaceActivate,
+        Command::SetWindowSticky { .. } => EffectNeed::Sticky,
+        _ => return None,
+    };
+    let required = operation(need);
+    (!offers(session.backend(), required)).then_some(required)
+}
+
 /// The first backend operation `effects` need that the backend lacks.
 pub(super) fn missing_operation(session: &App, effects: &[Effect]) -> Option<BackendOperation> {
     let backend = session.backend();
@@ -82,7 +107,8 @@ impl SessionFacts for App {
     }
 
     fn custom_layout_key(&self) -> Option<&str> {
-        self.custom_layout().map(|active| active.key.as_str())
+        self.custom_layout_of(App::state(self).command_output())
+            .map(|active| active.key.as_str())
     }
 
     fn output_names(&self) -> Vec<(OutputId, String)> {

@@ -7,7 +7,10 @@ use tessera_ui::toolkit::drawn::{CardValues, DrawnValues, SmallValues};
 use tessera_ui::toolkit::names::{Color, Text};
 
 use super::chrome::*;
-use super::{CHIP_CLASS, DARK_CLASS, FAILURE_CLASS, GnomeHig, TOAST_CLASS};
+use super::{
+    CHIP_CLASS, DARK_CLASS, GnomeHig, LINE_OPACITY_HIGH, SECONDARY_OPACITY, SECONDARY_OPACITY_HIGH,
+    SEPARATOR_OPACITY, SMALL_MUTED_OPACITY, TOAST_CLASS,
+};
 
 /// The outline of a layout card, which the selection draws in the accent.
 pub(super) fn layout_card() -> String {
@@ -20,11 +23,13 @@ pub(super) fn layout_card() -> String {
 }
 
 /// The key cap, the recording look of a row, the segmented filter strip and the boxes of a base
-/// combination.
+/// combination. A theme may give every key cap a margin (Greybird: 2 px above), which would push
+/// the cap below the words beside it.
 pub(super) fn shortcut_controls() -> String {
     let hairline = hairline();
     format!(
         ".keycap {{\
+    margin: {NO_MARGIN};\
     padding: {KEYCAP_PADDING};\
     border: {hairline} solid alpha(currentColor, {TINT_KEY});\
     border-bottom-width: {KEYCAP_BASE};\
@@ -118,19 +123,6 @@ pub(super) fn framed(class: &str, card: &CardValues, fill: &str, border: &str) -
     )
 }
 
-/// The colours of the failure strip: the dark scheme under `prefix`, the light one without.
-pub(super) fn failure_colours(prefix: &str, drawn: &DrawnValues) -> String {
-    let dark = !prefix.is_empty();
-    let scheme = if dark { &drawn.dark } else { &drawn.light };
-    let css = GnomeHig::spec_theme_css;
-    format!(
-        "{prefix}.{FAILURE_CLASS} {{ color: {}; background-color: {}; border-color: {}; }}\n",
-        css(scheme.failure.foreground),
-        css(scheme.failure.background),
-        css(scheme.danger),
-    )
-}
-
 pub(super) fn chip(values: &SmallValues, border: &str) -> String {
     format!(
         ".{CHIP_CLASS} {{ border: {}px solid {border}; border-radius: {}px; \
@@ -149,7 +141,7 @@ pub(super) fn toast(drawn: &DrawnValues) -> String {
         ".{TOAST_CLASS} {{ color: {text}; background-color: {fill}; border-radius: {}px; \
          padding: {}px {}px {}px {}px; \
          box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
-         .{TOAST_CLASS} label {{ font-size: {}%; min-height: {}em; }}\n\
+         .{TOAST_CLASS} label {{ color: inherit; font-size: {}%; min-height: {}em; }}\n\
          .{TOAST_CLASS}.error {{ background-color: {error}; }}\n\
          .{DARK_CLASS} .{TOAST_CLASS} {{ color: {dark_text}; background-color: {dark_fill}; }}\n\
          .{DARK_CLASS} .{TOAST_CLASS}.error {{ background-color: {dark_error}; }}\n",
@@ -189,7 +181,77 @@ pub(super) fn overlay_colors() -> String {
     )
 }
 
+fn emphasis(secondary: &str, small: &str, separator: &str, outline: &str) -> String {
+    [
+        ("tessera_secondary_text", secondary),
+        ("tessera_small_muted", small),
+        ("tessera_separator", separator),
+        ("tessera_outline", outline),
+    ]
+    .map(|(name, share)| format!("@define-color {name} alpha(@window_fg_color, {share});\n"))
+    .concat()
+}
+
+/// The named colours of the secondary text and the lines, as shares of the text colour. Every
+/// stylesheet of the GNOME family that uses them defines them.
+#[must_use]
+pub fn emphasis_colors() -> String {
+    emphasis(
+        SECONDARY_OPACITY,
+        SMALL_MUTED_OPACITY,
+        SEPARATOR_OPACITY,
+        TINT_LINE,
+    )
+}
+
+/// The same colours while the system asks for more contrast, and the lines that take a share of
+/// their own ink. Loaded above the stylesheets that hold [`emphasis_colors`].
+#[must_use]
+pub fn high_contrast_rules() -> String {
+    emphasis(
+        SECONDARY_OPACITY_HIGH,
+        SECONDARY_OPACITY_HIGH,
+        LINE_OPACITY_HIGH,
+        LINE_OPACITY_HIGH,
+    ) + &format!(
+        "window.tessera-preferences.tessera-xfce .tessera-sidebar label.tessera-group-title, \
+         window.tessera-preferences.tessera-xfce label.tessera-tiling-state \
+         {{ color: @theme_fg_color; opacity: 1; }}\n\
+         .tessera-icon-tile {{ box-shadow: inset 0 0 0 {}px currentColor; }}\n\
+         .keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
+         window.tessera-preferences label.tessera-secondary, window.tessera-preferences label.dim-label \
+         {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n",
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+            .icon_tile()
+            .edge
+    )
+}
+
 pub(super) fn hex(role: Color) -> String {
     let [r, g, b] = role.srgb(false);
     format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn high_contrast_xfce_headings_and_state_use_full_theme_text() {
+        let css = high_contrast_rules();
+        for target in ["label.tessera-group-title", "label.tessera-tiling-state"] {
+            assert!(css.split('}').any(|rule| rule.contains(target)
+                && rule.contains("color: @theme_fg_color")
+                && rule.contains("opacity: 1")));
+        }
+        // Full foreground, sidebar and header sampled from the two Xfce themes.
+        for (text, sidebar, header) in [
+            ([39., 44., 46.], [255.; 3], [253., 253., 252.]),
+            ([243., 243., 241.], [51.; 3], [48.; 3]),
+        ] {
+            for background in [sidebar, header] {
+                assert!(tessera_ui::wcag::contrast_ratio(text, background) >= 7.);
+            }
+        }
+    }
 }

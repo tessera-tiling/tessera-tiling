@@ -57,8 +57,12 @@ impl TrayHost for FreedesktopTrayHost {
         )
     }
 
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
-        crate::notification::spawn_notifier(&drawn)
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
+        crate::notification::spawn_notifier(&drawn, callback)
     }
 }
 

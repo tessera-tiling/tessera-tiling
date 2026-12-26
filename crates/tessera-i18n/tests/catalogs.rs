@@ -28,6 +28,8 @@ mod form_label;
 mod gtk_shortcuts_page_ids;
 #[path = "language_help.rs"]
 mod language_help;
+#[path = "layout_copy.rs"]
+mod layout_copy;
 #[path = "layouts_used_notice.rs"]
 mod layouts_used_notice;
 #[path = "license_open_failed.rs"]

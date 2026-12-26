@@ -230,14 +230,26 @@ impl GnomeIpcClient {
         verifier: &dyn PeerVerifier,
         expected_uid: u32,
     ) -> Result<HandshakePayload, GnomeIpcError> {
+        self.connect_as(PROTOCOL_VERSION, transport, verifier, expected_uid)
+    }
+
+    /// [`Self::connect`] in the version of an extension from another release.
+    pub(crate) fn connect_as(
+        &mut self,
+        version: u32,
+        transport: UnixTransport,
+        verifier: &dyn PeerVerifier,
+        expected_uid: u32,
+    ) -> Result<HandshakePayload, GnomeIpcError> {
         self.last_refused_hello = None;
-        let result = self.try_connect(transport, verifier, expected_uid);
+        let result = self.try_connect(version, transport, verifier, expected_uid);
         self.last_connect_failure = result.as_ref().err().cloned();
         result
     }
 
-    pub(super) fn try_connect(
+    fn try_connect(
         &mut self,
+        version: u32,
         transport: UnixTransport,
         verifier: &dyn PeerVerifier,
         expected_uid: u32,
@@ -255,7 +267,7 @@ impl GnomeIpcClient {
         let deadline = SystemClock.now() + IPC_COMMAND_DEADLINE;
         let mut link = ClientLink::start(transport, Arc::clone(&self.wake_pipe))?;
         let handshake_req = GnomeCommand::Handshake(HandshakePayload {
-            protocol_version: PROTOCOL_VERSION,
+            protocol_version: version,
             extension_uuid: EXTENSION_UUID.to_string(),
             session_epoch: proposed_epoch,
             session_token: None,
@@ -275,7 +287,7 @@ impl GnomeIpcClient {
             })?;
         match response {
             GnomeResponse::HandshakeAck(ack) => {
-                if ack.protocol_version != PROTOCOL_VERSION {
+                if ack.protocol_version != version {
                     self.disconnect();
                     return Err(GnomeIpcError::Fault(IpcFault::IncompatibleVersion {
                         found: ack.protocol_version,
@@ -294,8 +306,10 @@ impl GnomeIpcClient {
                     self.disconnect();
                     return Err(GnomeIpcError::MissingSessionToken);
                 }
+                self.older_protocol = version != PROTOCOL_VERSION;
                 self.link = Some(link);
                 self.supported_operations = ack.supported_operations.clone();
+                self.indicator_once |= self.indicator_announced();
                 self.epoch = ack.session_epoch;
                 self.session_token = token;
                 // Nothing of the previous connection survives: no replay of its events or frames.
@@ -335,6 +349,7 @@ impl GnomeIpcClient {
     /// Disconnects transport and invalidates connection state.
     pub fn disconnect(&mut self) {
         self.link = None;
+        self.supported_operations.clear();
         self.session_token = None;
         self.gate.require_resnapshot();
     }

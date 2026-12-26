@@ -118,6 +118,7 @@ pub fn describe_window(
         is_managed,
         unmanaged_reason,
         placement: placement_class_under_rules(&snapshot, rules, None),
+        fullscreen: snapshot.observed.fullscreen,
         pid: raw.pid,
     };
     info.apply_redaction(redact_titles);
@@ -194,6 +195,11 @@ mod screen_index_tests {
 }
 
 impl SessionDriver for InspectionSession {
+    // Inspection describes the X11 tiling adapter even though this session is read-only.
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         Err(unsupported_operation(
             BackendOperation::WindowEnumerate,
@@ -203,6 +209,10 @@ impl SessionDriver for InspectionSession {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {

@@ -16,9 +16,10 @@ RowLayout {
     required property bool panelOpen
 
     objectName: "page-header"
-    spacing: Translation.spacingRelated
+    spacing: Translation.values.spacingRelated
 
     Kirigami.Heading {
+        textFormat: Text.PlainText
         objectName: "page-title"
         Layout.fillWidth: true
         visible: !header.panelOpen
@@ -28,10 +29,10 @@ RowLayout {
         font.pointSize: Translation.fontPointSizeTitle
         font.weight: Font.Medium
         // `h1 { line-height: 1.2 }` of the em, not of the font's own line.
-        lineHeight: Translation.textTitle
+        lineHeight: Translation.values.textTitle
         lineHeightMode: Text.FixedHeight
         // Qt keeps the font's own height for one line whatever `lineHeight` says: a one-line title takes the prototype's.
-        Layout.preferredHeight: lineCount > 1 ? implicitHeight : Translation.textTitle
+        Layout.preferredHeight: lineCount > 1 ? implicitHeight : Translation.values.textTitle
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
     }
@@ -49,6 +50,6 @@ RowLayout {
         id: trailingSlot
 
         objectName: "header.trailing"
-        spacing: Translation.spacingRelated
+        spacing: Translation.values.spacingRelated
     }
 }

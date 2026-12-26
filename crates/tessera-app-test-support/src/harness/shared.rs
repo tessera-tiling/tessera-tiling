@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the fake backend observed and what it will report next.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 #[cfg(unix)]
 use std::io::Read;
 #[cfg(unix)]
@@ -42,6 +42,8 @@ pub struct Shared {
     /// asynchronous frame request for one of them: `submit` answers `Ok`
     /// and sends nothing (logged as `swallowed:<id>`).
     pub held: Mutex<HashSet<WindowId>>,
+    /// Off: the system hides the windows of other workspaces from a new process, as macOS.
+    pub lists_every_window: Mutex<bool>,
     pub shortcut_registrations: Mutex<Vec<Vec<KeyBinding>>>,
     pub on_shortcut_register: Mutex<Option<Box<dyn FnMut() + Send + 'static>>>,
     /// The space the fake window manager considers active.
@@ -51,6 +53,13 @@ pub struct Shared {
     /// The output the fake backend reports as the display built into the
     /// machine.
     pub builtin_output: Mutex<Option<OutputId>>,
+    /// What the system calls each output, when it is not the name the session shows, as the
+    /// display UUID of macOS, and the keys of earlier builds.
+    pub handles: Mutex<HashMap<OutputId, tessera_backend::OutputHandle>>,
+    /// Whether the system names its workspaces and numbers none, as Windows does.
+    pub names_workspaces: Mutex<bool>,
+    /// The ids the session restored, and the first one for a new workspace.
+    pub restored_workspaces: Mutex<Option<(BTreeMap<String, WorkspaceId>, WorkspaceId)>>,
     /// The coordinate space the fake backend declares: `Root`, like the X11
     /// adapter, unless a test changes it.
     pub screen_space: Mutex<ScreenSpace>,
@@ -63,6 +72,9 @@ pub struct Shared {
     /// They wait in the connection's buffer, with the socket no longer
     /// readable, until the next drain (`events()`).
     pub buffered: Mutex<Vec<BackendEvent>>,
+    /// Set: the connection carries the presses of a menu of the system, and each drain that
+    /// finds bytes on the socket makes this press.
+    pub surface_press: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// Events that reach the socket while the next frame request waits for
     /// its reply, so that request reads them into `buffered`.
     pub arrive_during_request: Mutex<Vec<BackendEvent>>,
@@ -84,6 +96,8 @@ pub struct Shared {
     /// Who keeps frames out of the struts (`OutputGeometry::work_area_source`);
     /// the window manager, as xfwm4 does, by default.
     pub work_area_source: Mutex<tessera_backend::WorkAreaSource>,
+    /// Outputs that show the same windows on every workspace (`OutputGeometry::spans_workspaces`).
+    pub spanning: Mutex<HashSet<OutputId>>,
     /// Per-output scale factors reported by `OutputGeometry::scale`.
     pub scales: Mutex<HashMap<OutputId, tessera_core::geometry::RationalScale>>,
     /// The session's manual clock, once a test hands it one
@@ -114,15 +128,21 @@ impl Default for Shared {
             geometry_answers: Mutex::new(HashMap::new()),
             apply_frames: Mutex::new(false),
             held: Mutex::new(HashSet::new()),
+            lists_every_window: Mutex::new(true),
             shortcut_registrations: Mutex::new(Vec::new()),
             on_shortcut_register: Mutex::new(None),
             active_workspace: Mutex::new(WorkspaceId::new(0)),
             metadata: Mutex::new(std::collections::HashMap::new()),
             builtin_output: Mutex::new(None),
+            handles: Mutex::new(HashMap::new()),
+            names_workspaces: Mutex::new(false),
+            restored_workspaces: Mutex::new(None),
             screen_space: Mutex::new(ScreenSpace::Root),
+            spanning: Mutex::new(HashSet::new()),
             #[cfg(unix)]
             socket: std::sync::OnceLock::new(),
             buffered: Mutex::new(Vec::new()),
+            surface_press: std::sync::OnceLock::new(),
             arrive_during_request: Mutex::new(Vec::new()),
             next_deadline: Mutex::new(None),
             pointer: Mutex::new(None),
@@ -157,7 +177,13 @@ impl Shared {
         #[cfg(unix)]
         if let Some(mut socket) = self.socket.get() {
             let mut bytes = [0_u8; 64];
-            while matches!(socket.read(&mut bytes), Ok(read) if read > 0) {}
+            let mut heard = false;
+            while matches!(socket.read(&mut bytes), Ok(read) if read > 0) {
+                heard = true;
+            }
+            if let Some(press) = self.surface_press.get().filter(|_| heard) {
+                press();
+            }
         }
         let arrived = std::mem::take(&mut *self.events.lock().unwrap());
         self.buffered.lock().unwrap().extend(arrived);
@@ -174,16 +200,34 @@ impl Shared {
             if *due > now {
                 return true;
             }
-            if let Some(info) = inventory
-                .get_or_insert_with(snapshot)
-                .windows
-                .iter_mut()
-                .find(|info| info.window == *window)
-            {
-                info.frame = *frame;
-                info.client = *frame;
-            }
+            Self::apply_frame(&mut inventory, *window, *frame);
             false
         });
+    }
+
+    pub(super) fn apply_frame(inventory: &mut Option<Snapshot>, window: WindowId, frame: Rect) {
+        let desktop = inventory.get_or_insert_with(snapshot);
+        let Some(info) = desktop
+            .windows
+            .iter_mut()
+            .find(|info| info.window == window)
+        else {
+            return;
+        };
+        info.frame = frame;
+        info.client = frame;
+        // Keep the previous output for a tie or a frame outside the desktop.
+        if let Some((_, _, output)) = desktop
+            .outputs
+            .iter()
+            .filter_map(|screen| {
+                let overlap = frame.intersection(screen.frame?)?;
+                let area = u64::from(overlap.width()) * u64::from(overlap.height());
+                Some((area, info.output == Some(screen.output), screen.output))
+            })
+            .max_by_key(|&(area, current, _)| (area, current))
+        {
+            info.output = Some(output);
+        }
     }
 }

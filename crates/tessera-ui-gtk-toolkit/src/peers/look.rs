@@ -80,6 +80,20 @@ impl LookTable {
             _ => Self::default(),
         }
     }
+
+    /// The sidebar rule for this look. XFCE is the only table whose regular control is 24;
+    /// every other table this toolkit draws is the GNOME rule (10 above the line, 4 below).
+    pub fn sidebar_separator(&self) -> (u32, u32, u32) {
+        let design = if self.control_size(ControlSize::Regular)
+            == XfceGreybird.control_size(ControlSize::Regular)
+        {
+            Design::Xfce
+        } else {
+            Design::Gnome
+        };
+        let rule = DrawnValues::for_design(design).sidebar_separator;
+        (rule.gap_above, rule.thickness, rule.gap_below)
+    }
 }
 
 impl Default for LookTable {
@@ -124,41 +138,6 @@ impl TranslationTable for LookTable {
     fn shell_frame(&self, role: ShellFrame) -> u32 {
         self.0.shell_frame(role)
     }
-}
-
-/// The image of an icon `name`, `pixel_size` logical pixels square: the icon of the launcher of
-/// `applications` whose id (`firefox.desktop`, with or without the suffix) is `name`, else the
-/// theme icon called `name`, else the generic executable icon. The one place that turns a
-/// launcher or icon name into a GTK image; the caller lists the launchers once, not per row.
-// shortcut: matches the launcher id, not `StartupWMClass`; upgrade when a window class differs
-// from its launcher id.
-pub fn launcher_image(
-    applications: &[gtk4::gio::AppInfo],
-    name: &str,
-    pixel_size: i32,
-) -> gtk4::Image {
-    let image = gtk4::Image::builder().pixel_size(pixel_size).build();
-    let theme = gtk4::IconTheme::for_display(&image.display());
-    match launcher_icon(applications, name).filter(|icon| theme.has_gicon(icon)) {
-        Some(icon) => image.set_from_gicon(&icon),
-        None if theme.has_icon(name) => image.set_icon_name(Some(name)),
-        None => image.set_icon_name(Some(GENERIC_LAUNCHER_ICON)),
-    }
-    image
-}
-
-pub(super) fn launcher_icon(
-    applications: &[gtk4::gio::AppInfo],
-    name: &str,
-) -> Option<gtk4::gio::Icon> {
-    let wanted = name.trim_end_matches(".desktop");
-    applications
-        .iter()
-        .find(|info| {
-            info.id()
-                .is_some_and(|id| id.trim_end_matches(".desktop").eq_ignore_ascii_case(wanted))
-        })
-        .and_then(|info| info.icon())
 }
 
 #[cfg(test)]

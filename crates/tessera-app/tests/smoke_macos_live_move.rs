@@ -4,9 +4,29 @@
 //! `harness = false`: AppKit display reads answer only on the process main thread.
 //! Needs `TESSERA_VDISPLAY_BIN=<helper>` (scripts: `preferences_preview/vdisplay.m`), a logged-in
 //! session and Accessibility trust for this process; otherwise it exits 3.
+//! With the argument `windows_return` it runs the return of a window with its display instead.
+
+use tessera_app::{StartupMode, platform};
+
+#[path = "smoke_shared/notice.rs"]
+mod notice_live;
+
+fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("notice_card_focus_live") => notice_live::run(true),
+        Some("notice_buttons_live") => notice_live::run(false),
+        _ => original_scenario(),
+    }
+}
 
 #[cfg(target_os = "macos")]
-fn main() {
+fn original_scenario() {
+    #[path = "smoke_shared/macos_windows_return.rs"]
+    mod windows_return;
+    if std::env::args().any(|argument| argument == "windows_return") {
+        return windows_return::run();
+    }
+
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -35,10 +55,8 @@ fn main() {
     }
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
-    std::fs::write(&path, "layouts:\n  - tall\n").expect("config");
     let factory: &'static _ = Box::leak(Box::new(MacOsAxFactory::new(Arc::clone(&client))));
     let registry = BackendRegistry::new().register(factory);
-    let (session, _) = App::load_with_registry(path, "en", &registry).expect("session");
 
     let known: Vec<_> = client
         .displays()
@@ -51,21 +69,32 @@ fn main() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .expect("the display helper starts");
-    let _ = std::process::Command::new("open")
-        .args(["-n", "-a", "TextEdit"])
-        .status();
+    let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let own = windows.open(&["tessera-live-move"]);
     // AppKit refreshes its screen list only on a running loop: the checks run inside it, a few
     // seconds after the display and the window appear.
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     let quitter = std::rc::Rc::clone(&adapter);
     let result = std::rc::Rc::new(std::cell::RefCell::new(None::<Result<(), String>>));
     let done = std::rc::Rc::clone(&result);
-    let mut session = session;
     use tessera_ui::Timers;
     adapter.once_after(
         Duration::from_secs(8),
         Box::new(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let window = client
+                    .windows()
+                    .expect("windows")
+                    .into_iter()
+                    .find(|w| w.pid == Some(own))
+                    .expect("the window of this test is open");
+                std::fs::write(
+                    &path,
+                    tessera_backend_test_support::own_windows::tiles_only(&window.app_id),
+                )
+                .expect("config");
+                let (mut session, _) =
+                    App::load_with_registry(path, "en", &registry).expect("session");
                 for _ in 0..30 {
                     assert!(session.handle(Input::Tick).result.is_ok());
                     std::thread::sleep(Duration::from_millis(150));
@@ -77,12 +106,6 @@ fn main() {
                     .find(|d| !known.contains(&d.output_id))
                     .expect("the virtual display is attached")
                     .full_area;
-                let window = client
-                    .windows()
-                    .expect("windows")
-                    .into_iter()
-                    .find(|w| w.app_name == "TextEdit")
-                    .expect("a TextEdit window is open");
                 // Start on the built-in display, so landing on the other one proves the move.
                 client
                     .set_position(window.window_id, 60, 60)
@@ -149,9 +172,7 @@ fn main() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
-    let _ = std::process::Command::new("osascript")
-        .args(["-e", "tell application \"TextEdit\" to quit saving no"])
-        .status();
+    drop(windows);
     display.kill().ok();
     display.wait().ok();
     match result.borrow_mut().take() {
@@ -164,7 +185,7 @@ fn main() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {
+fn original_scenario() {
     tessera_ui_test_support::test_support::test_env::unrun(
         "smoke_macos_live_move",
         "macOS",

@@ -4,7 +4,8 @@
 pub mod chord;
 mod keycaps;
 
-pub(crate) use keycaps::{base_key_text, modifier_label};
+pub use keycaps::modifier_label;
+pub(crate) use keycaps::{base_key_text, joined};
 pub use keycaps::{keycap_titles, keycap_titles_on};
 
 use tessera_core::actions::chord::ModifierGroup;
@@ -103,11 +104,6 @@ pub struct ModifierGroupDescription {
     pub uses: String,
     /// Set for a group that is not set: how to create it.
     pub unset: Option<String>,
-}
-
-/// The group's introduction, above the four base combinations.
-pub fn bases_hint(localizer: &Localizer) -> String {
-    localizer.text("ui-shortcuts-bases-hint")
 }
 
 /// The four base combinations of `model`, in order.

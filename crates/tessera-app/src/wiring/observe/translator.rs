@@ -2,7 +2,7 @@
 //! Translates backend snapshots and invalidation events into core
 //! [`ObservedChange`] values and owns the `BackendOutputId -> OutputId` map.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use tessera_backend::facets::OutputGeometry;
@@ -10,12 +10,13 @@ use tessera_backend::facets::normalize::{
     NormalizedOutputGeometry, OutputProvenance, normalize_output_geometry,
 };
 use tessera_backend::{
-    BackendSession, ObservationStage, OutputId as BackendOutputId, OutputInfo, OutputStorageKey,
-    Snapshot, WorkAreaSource,
+    BackendSession, EdidIdentity, ObservationStage, OutputId as BackendOutputId, OutputInfo,
+    OutputStorageKey, Snapshot, WorkAreaSource,
 };
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect};
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::WindowId;
+use tessera_core::model::TopologyKey;
 use tessera_core::observed::{
     Observed, ObservedChange, ObservedSnapshot, ObservedWindow, Output, ParentRelation, Unobserved,
     Window, WindowIdentity, WindowMembership, Workspace,
@@ -29,6 +30,43 @@ use crate::wiring::observe::outputs::{
     OutputIdentitySpaceExhausted, distinct_labels, reconcile_output_ids,
 };
 
+/// What happened to a known output since it was last listed, when something did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::wiring) enum MonitorChange {
+    /// The same monitor has another key, because an equal one came or went.
+    Renamed,
+    /// The same monitor has an EDID now, or has none now, or it was on another output meanwhile.
+    Facts,
+    /// Another monitor.
+    Other,
+}
+
+/// The last monitor seen on an output, also while the output is away.
+#[derive(Debug)]
+struct KnownMonitor {
+    key: String,
+    handle: String,
+    /// The last EDID, also while the system gives none.
+    identity: Option<EdidIdentity>,
+    has_edid: bool,
+}
+
+impl KnownMonitor {
+    fn change(&self, now: &Self) -> Option<MonitorChange> {
+        let other = match (&self.identity, &now.identity) {
+            (Some(before), Some(now)) => before.key() != now.key(),
+            _ => false,
+        };
+        if other || self.handle != now.handle {
+            Some(MonitorChange::Other)
+        } else if self.has_edid != now.has_edid {
+            Some(MonitorChange::Facts)
+        } else {
+            (self.key != now.key).then_some(MonitorChange::Renamed)
+        }
+    }
+}
+
 /// Translates backend state into protocol-neutral [`ObservedChange`] values.
 ///
 /// Owns the runtime `BackendOutputId -> OutputId` identity bridge so nothing
@@ -40,6 +78,10 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
+    pub(in crate::wiring) identities: identities::Identities,
+    pub(in crate::wiring) workspace_keys: BTreeMap<String, CoreWorkspaceId>,
+    /// Whether the numbers of the workspaces come from the file, and are kept there by key.
+    pub(in crate::wiring) numbers_from_file: bool,
     /// The outputs connected at the last translation, in order.
     topology: Vec<BackendOutputId>,
     /// Each output's last fresh geometry with the frame it was read in; cleared
@@ -47,6 +89,16 @@ pub(in crate::wiring) struct ObservationTranslator {
     last_known: BTreeMap<BackendOutputId, (Option<Rect>, NormalizedOutputGeometry)>,
     /// The output each window was last attributed to.
     window_outputs: BTreeMap<WindowId, OutputId>,
+    monitors: BTreeMap<OutputId, KnownMonitor>,
+    /// What the last translation found on the outputs that it lists.
+    changes: BTreeMap<OutputId, MonitorChange>,
+    /// The earlier and the present key of each output that kept its monitor.
+    renamed: Vec<(String, String)>,
+    /// The last set of outputs that was not empty, with its key.
+    set: Option<(BTreeSet<OutputId>, TopologyKey)>,
+    renamed_set: Option<TopologyKey>,
+    /// The output where each key was last.
+    seats: BTreeMap<String, OutputId>,
 }
 
 impl ObservationTranslator {
@@ -76,6 +128,48 @@ impl ObservationTranslator {
     /// platform exposes one have an entry.
     pub(in crate::wiring) fn output_connectors(&self) -> &BTreeMap<OutputId, String> {
         &self.output_connectors
+    }
+
+    /// Compares the monitors of `now` with the last ones on the same outputs.
+    fn follow_monitors(&mut self, now: BTreeMap<OutputId, KnownMonitor>) {
+        self.changes.clear();
+        self.renamed.clear();
+        let set: BTreeSet<OutputId> = now.keys().copied().collect();
+        let key = TopologyKey::from_outputs(now.values().map(|it| OutputKey::new(&it.key)));
+        let last = self.set.as_ref().map(|(outputs, _)| outputs.clone());
+        let last = last.unwrap_or_default();
+        for (output, mut monitor) in now {
+            if let Some(before) = self.monitors.remove(&output) {
+                let back = !last.contains(&output)
+                    && self.seats.get(&monitor.key).is_some_and(|it| *it != output);
+                let change = match before.change(&monitor) {
+                    // The user could choose something for the monitor on the other output.
+                    None | Some(MonitorChange::Renamed) if back => Some(MonitorChange::Facts),
+                    change => change,
+                };
+                self.changes.extend(change.map(|change| (output, change)));
+                if change != Some(MonitorChange::Other) {
+                    monitor.identity = monitor.identity.or(before.identity);
+                    if before.key != monitor.key {
+                        self.renamed.push((before.key, monitor.key.clone()));
+                    }
+                }
+            }
+            self.seats.insert(monitor.key.clone(), output);
+            self.monitors.insert(output, monitor);
+        }
+        self.renamed_set = None;
+        if set.is_empty() {
+            return;
+        }
+        let before = self.set.replace((set.clone(), key.clone()));
+        if let Some((outputs, before)) = before
+            && outputs == set
+            && before != key
+            && !self.changes.values().any(|it| *it == MonitorChange::Other)
+        {
+            self.renamed_set = Some(before);
+        }
     }
 
     pub(in crate::wiring) fn workspace_names(&self) -> &[String] {
@@ -109,9 +203,16 @@ impl ObservationTranslator {
         let mut output_names = BTreeMap::new();
         let mut output_connectors = BTreeMap::new();
         let mut output_keys = BTreeMap::new();
+        let mut monitors = BTreeMap::new();
         let mut outputs = Vec::with_capacity(connected.len());
 
-        for output in &connected {
+        let handles: Vec<_> = connected
+            .iter()
+            .map(|output| (*output, backend.output_handle(output)))
+            .collect();
+        let storage_keys = tessera_backend::output_storage_keys(&handles);
+
+        for ((output, handle), storage_key) in handles.into_iter().zip(storage_keys) {
             let core_id = output_ids[&output.output];
             let localized_name = tessera_ui::preferences::monitor_display_name(
                 localizer,
@@ -123,14 +224,16 @@ impl ObservationTranslator {
                 output_connectors.insert(core_id, connector.clone());
             }
 
-            let storage_key =
-                backend
-                    .output_storage_key(output.output)
-                    .unwrap_or(OutputStorageKey {
-                        key: output.name.clone(),
-                        legacy: Vec::new(),
-                    });
             let key = OutputKey::new(storage_key.key.clone());
+            monitors.insert(
+                core_id,
+                KnownMonitor {
+                    key: storage_key.key.clone(),
+                    handle: handle.handle,
+                    identity: output.identity.clone(),
+                    has_edid: output.identity.is_some(),
+                },
+            );
             output_keys.insert(core_id, storage_key);
 
             let (normalized, failure) = match &geometry {
@@ -193,6 +296,7 @@ impl ObservationTranslator {
         self.output_names = output_names;
         self.output_connectors = output_connectors;
         self.output_keys = output_keys;
+        self.follow_monitors(monitors);
         self.workspace_names = snapshot.workspace_names.clone();
         self.topology = topology;
 
@@ -222,6 +326,31 @@ impl ObservationTranslator {
             OutputProvenance::Stale,
         )
         .ok()
+    }
+
+    /// The number of each workspace of the last inventory, by its key.
+    pub(in crate::wiring) fn workspace_numbers(&self) -> BTreeMap<String, u32> {
+        let keys = self.workspace_keys.iter();
+        keys.map(|(key, id)| (key.clone(), id.raw())).collect()
+    }
+
+    /// The workspaces whose number changed since the last inventory, from the old id to the new.
+    pub(in crate::wiring) fn renumbered_workspaces(
+        &mut self,
+        snapshot: &Snapshot,
+    ) -> BTreeMap<CoreWorkspaceId, CoreWorkspaceId> {
+        self.identities.observe(snapshot, self.numbers_from_file);
+        let keys = snapshot.workspace_keys.iter().cloned();
+        let ids = snapshot.workspaces.iter();
+        let now: BTreeMap<_, _> = keys
+            .zip(ids.map(|id| CoreWorkspaceId::new(id.raw())))
+            .collect();
+        let before = std::mem::replace(&mut self.workspace_keys, now);
+        before
+            .into_iter()
+            .filter_map(|(key, old)| Some((old, *self.workspace_keys.get(&key)?)))
+            .filter(|(old, new)| old != new)
+            .collect()
     }
 
     /// Builds core [`Workspace`] entries and `count_known` from `snapshot`.
@@ -258,10 +387,17 @@ impl ObservationTranslator {
         windows: Vec<Window>,
         active_window: Option<WindowId>,
     ) -> ObservedChange {
-        let work_area_source = backend
-            .output_geometry()
-            .map(|geometry| geometry.work_area_source())
-            .unwrap_or(WorkAreaSource::PlatformEnforcedReservation);
+        let geometry = backend.output_geometry().ok();
+        let work_area_source = geometry
+            .map_or(WorkAreaSource::PlatformEnforcedReservation, |geometry| {
+                geometry.work_area_source()
+            });
+        let outputs_on_every_workspace = self
+            .output_ids
+            .iter()
+            .filter(|(output, _)| geometry.is_some_and(|it| it.spans_workspaces(**output)))
+            .map(|(_, output)| *output)
+            .collect();
         let screen_space = Some(CoordinateSpace::from_output_with_rotation(
             snapshot.screen,
             RationalScale::ONE,
@@ -277,6 +413,7 @@ impl ObservationTranslator {
             workspaces,
             count_known,
             active_workspace: CoreWorkspaceId::new(snapshot.workspace.raw()),
+            outputs_on_every_workspace,
             windows,
             active_window,
         })
@@ -377,7 +514,9 @@ impl ObservationTranslator {
             fullscreen: info.state.fullscreen,
             maximized: info.state.maximized,
             // Without metadata the parent was not read: unknown, never "none".
-            parent: metadata.map_or(ParentRelation::Unknown, |meta| meta.parent),
+            parent: metadata.map_or(ParentRelation::Unknown, |meta| {
+                tessera_core::rules::declared_parent(&meta.window_types, meta.parent)
+            }),
             modal: info.state.modal,
             fixed_size: info.state.fixed_size,
             minimum_size,
@@ -418,12 +557,6 @@ impl ObservationTranslator {
             .or_else(|| outputs.first())
             .map_or(OutputId::new(0), |o| o.id)
     }
-
-    /// Returns a screen-space rectangle for `screen` if needed.
-    #[allow(dead_code)]
-    pub(in crate::wiring) fn screen_space(screen: Rect) -> CoordinateSpace {
-        CoordinateSpace::from_output_with_rotation(screen, RationalScale::ONE, None)
-    }
 }
 
 pub(super) fn output_failure_text(
@@ -436,3 +569,6 @@ pub(super) fn output_failure_text(
     args.set("error", error.to_string());
     localizer.text_with(crate::message_ids::OBSERVATION_OUTPUT_FAILED, &args)
 }
+
+mod identities;
+mod monitors;

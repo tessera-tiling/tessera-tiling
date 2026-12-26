@@ -17,7 +17,7 @@ pub struct Logged {
     pub message: String,
 }
 
-static LOGGED: Mutex<Vec<Logged>> = Mutex::new(Vec::new());
+static LOGGED: Mutex<Vec<(glib::LogLevel, Logged)>> = Mutex::new(Vec::new());
 
 fn install() {
     static INSTALL: Once = Once::new();
@@ -32,13 +32,13 @@ fn install() {
                         .unwrap_or_default()
                         .to_owned()
                 };
-                LOGGED
-                    .lock()
-                    .expect("the log list is not poisoned")
-                    .push(Logged {
+                LOGGED.lock().expect("the log list is not poisoned").push((
+                    level,
+                    Logged {
                         domain: field("GLIB_DOMAIN"),
                         message: field("MESSAGE"),
-                    });
+                    },
+                ));
             }
             glib::log_writer_default(level, fields)
         });
@@ -53,5 +53,14 @@ pub fn mark() -> usize {
 
 /// The warnings logged after `mark`.
 pub fn since(mark: usize) -> Vec<Logged> {
-    LOGGED.lock().expect("the log list is not poisoned")[mark..].to_vec()
+    since_matching(mark, |_| true)
+}
+
+/// Select by severity without changing which messages reach the default writer.
+pub fn since_matching(mark: usize, include: impl Fn(glib::LogLevel) -> bool) -> Vec<Logged> {
+    LOGGED.lock().expect("the log list is not poisoned")[mark..]
+        .iter()
+        .filter(|(level, _)| include(*level))
+        .map(|(_, entry)| entry.clone())
+        .collect()
 }

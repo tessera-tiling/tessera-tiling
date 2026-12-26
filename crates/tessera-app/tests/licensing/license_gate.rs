@@ -12,7 +12,11 @@ use tessera_app_test_support::assert_eq;
 /// `file::enclosing fn` of every production line containing `needle`,
 /// definitions (`fn needle`) left out.
 fn sites(needle: &str) -> BTreeSet<String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let root = Path::new(&manifest).join("src");
     let mut found = BTreeSet::new();
     for file in production_files(&root) {
         let text = std::fs::read_to_string(&file).expect("source file");
@@ -124,18 +128,37 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
     assert_eq!(
         sites("apply_command("),
         set(&[
-            "control.rs::mutate",
-            "control.rs::mutate_batch",
+            "extensions.rs::run_command",
             "wiring/config_apply.rs::apply_config",
             "wiring/config_apply.rs::apply_settings",
+            "wiring/layout_arrangement.rs::follow_saved_arrangement",
             "wiring/layout_memory.rs::sync_layout_memory",
+            // Asks `admit` for the command first.
+            "wiring/preferences/layout.rs::stage_independent_layouts",
+        ])
+    );
+    assert_eq!(
+        sites("extensions.run_command("),
+        set(&[
             "wiring/lifecycle/commands.rs::apply_classified",
+            "wiring/lifecycle/commands.rs::run_command",
         ])
     );
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
-        sites("apply_command(&mut scratch"),
-        set(&["control.rs::mutate", "control.rs::mutate_batch"])
+        sites(".run_command(&mut scratch"),
+        set(&[
+            "control.rs::commit",
+            "wiring/config_store/fault.rs::check_paused"
+        ])
+    );
+    assert_eq!(
+        sites("session.run_command("),
+        set(&[
+            "control.rs::commit",
+            // Looks for room on a copy; the change itself goes through `dispatch`.
+            "wiring/preferences/layout.rs::dispatch_layout",
+        ])
     );
 }
 
@@ -145,7 +168,33 @@ fn the_sync_folder_is_written_only_by_the_follower() {
     assert_eq!(sites("(self.folders)("), set(&["wiring/sync.rs::connect"]));
     assert_eq!(
         sites("folder.publish("),
-        set(&["wiring/sync.rs::sync_export"])
+        set(&["wiring/sync/export.rs::sync_export"])
+    );
+}
+
+#[test]
+fn sync_makes_the_path_of_a_received_name_in_one_place() {
+    let in_sync = |needle: &str| -> BTreeSet<String> {
+        let mut found = sites(needle);
+        found.retain(|site| site.starts_with("wiring/sync"));
+        found
+    };
+    // `file_in` refuses a name that leads out of its folder.
+    assert_eq!(
+        in_sync("write_atomic("),
+        set(&["wiring/sync/files.rs::write_in"])
+    );
+    assert_eq!(
+        in_sync("fs::remove_file("),
+        set(&["wiring/sync/files.rs::remove_in"])
+    );
+    for call in ["fs::write(", "fs::rename(", "fs::remove_dir", "fs::copy("] {
+        assert_eq!(in_sync(call), set(&[]), "{call}");
+    }
+    // The name of its own record.
+    assert_eq!(
+        in_sync("join(BASE_FILE)"),
+        set(&["wiring/sync/records.rs::read_records"])
     );
 }
 
@@ -155,14 +204,39 @@ fn the_exported_files_come_only_from_the_classification() {
     assert_eq!(
         sites("shared_keys("),
         set(&[
-            "wiring/sync.rs::local_sync_files",
-            "wiring/sync.rs::sync_import",
+            "wiring/sync/base.rs::commit",
+            "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_settings",
         ])
     );
-    assert_eq!(sites("cap_of("), set(&["wiring/sync.rs::local_sync_files"]));
+    // Dock comparisons and the exported document must use the same classification.
+    assert_eq!(
+        sites("shared_settings("),
+        set(&[
+            "wiring/sync.rs::keep_monitor_settings_local",
+            "wiring/sync/export.rs::sync_export",
+            "wiring/sync/local.rs::shared_text",
+        ])
+    );
+    assert_eq!(
+        sites("cap_of("),
+        set(&[
+            "wiring/sync.rs::has_place",
+            "wiring/sync/import.rs::sync_candidate",
+            "wiring/sync/local.rs::local_sync_files",
+        ])
+    );
     assert_eq!(
         sites("local_sync_files("),
-        set(&["wiring/sync.rs::sync_export", "wiring/sync.rs::sync_import"])
+        set(&[
+            "wiring/sync.rs::resolve_sync_conflict",
+            "wiring/sync/export.rs::sync_export",
+            "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::save_removed_files",
+            "wiring/sync/pane.rs::sync_records",
+        ])
     );
 }
 
@@ -199,11 +273,45 @@ fn a_profile_is_applied_only_by_the_follower_behind_its_gate() {
 fn an_application_is_launched_only_by_a_restore_behind_the_session_gate() {
     assert_eq!(
         sites(".launch("),
-        set(&["wiring/window_sessions.rs::start_restore"])
+        set(&["wiring/window_sessions.rs::advance_restore"])
     );
     // `restore_window_session` asks `require(WindowSessions)` before reading the file.
     assert_eq!(
         sites(".start_restore("),
         set(&["wiring/window_sessions.rs::restore_window_session"])
     );
+}
+
+#[test]
+fn only_projections_and_access_transitions_consult_the_grant_snapshot() {
+    let allowed = set(&[
+        "wiring/license.rs::apply_feature_access",
+        "wiring/preferences/model.rs::preferences_model_with",
+        "wiring/tray.rs::tray_model",
+    ]);
+    for needle in [".granted(", ".shows("] {
+        assert_eq!(sites(needle), allowed);
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for provider in [
+        "gtk-toolkit",
+        "gtk",
+        "adwaita",
+        "macos",
+        "qt",
+        "windows",
+        "iced",
+    ] {
+        for file in production_files(&root.join(format!("tessera-ui-{provider}/src"))) {
+            let source = std::fs::read_to_string(&file).unwrap();
+            let lines: Vec<_> = source.lines().collect();
+            for (line, hidden) in lines.iter().zip(test_only_lines(&lines)) {
+                assert!(
+                    hidden || !line.contains(".features") && !line.contains("FeatureSet"),
+                    "{}",
+                    file.display()
+                );
+            }
+        }
+    }
 }

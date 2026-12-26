@@ -712,16 +712,20 @@ fn tree(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 /// 13.P7: removing the integration (the script unloaded through KWin's own scripting interface,
 /// as the user's removal does) suspends control, writes nothing to the compositor configuration
 /// or the installed script, and loading it again reconnects under a new epoch.
-/// Loads and runs the installed script in the session unless it is loaded already.
-fn ensure_script_loaded(installed: &std::path::Path) {
-    let loaded = gdbus(
+/// The script as KWin reports it: true once loaded and running.
+fn script_loaded() -> bool {
+    gdbus(
         "/Scripting",
         "org.kde.kwin.Scripting.isScriptLoaded",
         &["tessera-kwin-wayland"],
-    );
-    if loaded.contains("true") {
-        return;
-    }
+    )
+    .contains("true")
+}
+
+/// One load attempt. Not `Script<id>.run`: KWin numbers a new script by its script count,
+/// so after an unload the id can name another loaded script's D-Bus object. `start` runs
+/// every loaded script not yet running.
+fn load_script_once(installed: &std::path::Path) {
     gdbus(
         "/Scripting",
         "org.kde.kwin.Scripting.loadScript",
@@ -733,9 +737,58 @@ fn ensure_script_loaded(installed: &std::path::Path) {
             "tessera-kwin-wayland",
         ],
     );
-    // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
-    // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
     gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
+}
+
+/// Re-issues one KWin scripting call about every 2s until `ready` holds or
+/// `kwin_live::DEADLINE` expires. A single `loadScript`/`unloadScript` can be lost on a
+/// busy compositor, so one call plus a passive wait burns the deadline; converging
+/// retries the command instead. A timeout names the last observed state.
+fn converge_script(what: &str, ready: impl Fn(bool) -> bool, issue: impl Fn()) {
+    let end = Instant::now() + kwin_live::DEADLINE;
+    let mut last_loaded: bool;
+    let mut last_call = Instant::now() - Duration::from_secs(10);
+    let mut calls = 0;
+    loop {
+        last_loaded = script_loaded();
+        if ready(last_loaded) {
+            return;
+        }
+        if last_call.elapsed() >= Duration::from_secs(2) {
+            issue();
+            calls += 1;
+            last_call = Instant::now();
+        }
+        assert!(
+            Instant::now() < end,
+            "timed out waiting for {what} after {calls} scripting calls (last loaded: {last_loaded:?})"
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Loads and runs the installed script in the session unless it is loaded already.
+fn ensure_script_loaded(installed: &std::path::Path) {
+    converge_script(
+        "the script to read as loaded",
+        |loaded| loaded,
+        || load_script_once(installed),
+    );
+}
+
+/// Unloads the script, converging past a lost `unloadScript` on a busy compositor.
+fn ensure_script_unloaded() {
+    converge_script(
+        "the script to read as unloaded",
+        |loaded| !loaded,
+        || {
+            gdbus(
+                "/Scripting",
+                "org.kde.kwin.Scripting.unloadScript",
+                &["tessera-kwin-wayland"],
+            );
+        },
+    );
 }
 
 /// Reloads the script when a test that reconfigured the outputs ends: its session starts fresh
@@ -752,11 +805,7 @@ fn isolated() -> ScriptReload {
 
 impl Drop for ScriptReload {
     fn drop(&mut self) {
-        gdbus(
-            "/Scripting",
-            "org.kde.kwin.Scripting.unloadScript",
-            &["tessera-kwin-wayland"],
-        );
+        ensure_script_unloaded();
         // The output restore of the test that just ended is still settling in the compositor.
         thread::sleep(Duration::from_secs(3));
         ensure_script_loaded(&self.0);
@@ -803,18 +852,11 @@ fn removing_the_script_suspends_control_leaves_no_residual_and_a_reload_reconnec
         .expect("control works while the script is loaded");
     let (config_before, installed_before) = (tree(&config), tree(&installed));
 
-    let unloaded = gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.unloadScript",
-        &["tessera-kwin-wayland"],
+    ensure_script_unloaded();
+    assert!(
+        !script_loaded(),
+        "the script reads as unloaded after converge"
     );
-    assert!(unloaded.contains("true"), "unloadScript: {unloaded}");
-    let loaded = gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.isScriptLoaded",
-        &["tessera-kwin-wayland"],
-    );
-    assert!(loaded.contains("false"), "isScriptLoaded: {loaded}");
 
     // Control is suspended: the silent script's session is dropped and nothing is served.
     wait_for("the removed script's session to be dropped", || {
@@ -1052,30 +1094,8 @@ fn the_system_settings_scripts_page_unloads_and_reloads_the_script() {
         )
         .contains("true")
     };
-    // A live session loads the script by D-Bus and never writes kwinrc; the Scripts page reads
-    // the config, so enable it there for this test and drop the entry afterwards.
-    struct Enabled(bool);
-    impl Drop for Enabled {
-        fn drop(&mut self) {
-            if self.0 {
-                kwriteconfig(false);
-            }
-        }
-    }
-    fn kwriteconfig(on: bool) {
-        let _ = Command::new("kwriteconfig6")
-            .args(["--file", "kwinrc", "--group", "Plugins", "--key"])
-            .args([
-                "tessera-kwin-waylandEnabled",
-                if on { "true" } else { "false" },
-            ])
-            .status();
-    }
-    let wrote = !enabled();
-    if wrote {
-        kwriteconfig(true);
-    }
-    let _enabled = Enabled(wrote);
+    let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
+    setting.set(true);
     assert!(
         loaded() && enabled(),
         "the profile starts with the script loaded and enabled"
@@ -1438,7 +1458,7 @@ fn an_output_rotation_and_scale_reach_the_snapshot_with_the_same_output_identity
 
     let before = outputs(&client);
     let (info, frame) = before.first().cloned().expect("the session has an output");
-    let name = info.name.clone();
+    let name = info.connector.clone().expect("the port");
     let _restore = Output { name: name.clone() };
     let frame_of = |id| {
         outputs(&client)
@@ -1525,19 +1545,19 @@ fn mixed_dpi_outputs_keep_their_own_scale_and_identity_for(kind: Kind) {
         first.output, second.output,
         "each output has its own identity"
     );
-    let _restore = (
+    let restore = (
         Output {
-            name: first.name.clone(),
+            name: first.connector.clone().expect("the port"),
         },
         Output {
-            name: second.name.clone(),
+            name: second.connector.clone().expect("the port"),
         },
     );
     let scale_of = |id| {
         client.fetch_snapshot().ok()?;
         client.output_geometry_record(id).and_then(|g| g.scale)
     };
-    Output::set(&first.name, "scale.1.5");
+    Output::set(&restore.0.name, "scale.1.5");
     let one_and_a_half = RationalScale::new(3, 2).unwrap();
     wait_for("the first output at 1.5", || {
         (scale_of(first.output) == Some(one_and_a_half)).then_some(())
@@ -1567,4 +1587,242 @@ fn mixed_dpi_outputs_keep_their_own_scale_and_identity() {
 #[ignore = "needs a 2-output session: TESSERA_KWIN_OUTPUT_COUNT=2 scripts/vm.sh test kde --headless misc ... -- --ignored"]
 fn mixed_dpi_outputs_keep_their_own_scale_and_identity_with_an_xwayland_client() {
     mixed_dpi_outputs_keep_their_own_scale_and_identity_for(Kind::GtkXwayland);
+}
+
+/// An X11 client whose maximum is 0 wide and 500 tall: no toolkit sets a maximum of 0 itself.
+const X11_ZERO_MAXIMUM: &str = r#"
+import ctypes, os, sys
+from ctypes import c_char_p, c_int, c_long, c_ulong, c_void_p, byref
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = c_void_p
+x.XOpenDisplay.argtypes = [c_char_p]
+x.XDefaultRootWindow.restype = c_ulong
+x.XDefaultRootWindow.argtypes = [c_void_p]
+x.XCreateSimpleWindow.restype = c_ulong
+x.XCreateSimpleWindow.argtypes = [c_void_p, c_ulong, c_int, c_int, c_int, c_int, c_int, c_ulong, c_ulong]
+x.XInternAtom.restype = c_ulong
+x.XInternAtom.argtypes = [c_void_p, c_char_p, c_int]
+x.XStoreName.argtypes = [c_void_p, c_ulong, c_char_p]
+x.XSetWMNormalHints.argtypes = [c_void_p, c_ulong, c_void_p]
+x.XChangeProperty.argtypes = [c_void_p, c_ulong, c_ulong, c_ulong, c_int, c_int, c_void_p, c_int]
+x.XMapWindow.argtypes = [c_void_p, c_ulong]
+x.XNextEvent.argtypes = [c_void_p, c_void_p]
+class SizeHints(ctypes.Structure):
+    _fields_ = [("flags", c_long)] + [(name, c_int) for name in (
+        "x y width height min_width min_height max_width max_height width_inc height_inc "
+        "min_aspect_x min_aspect_y max_aspect_x max_aspect_y base_width base_height gravity").split()]
+display = x.XOpenDisplay(None)
+window = x.XCreateSimpleWindow(display, x.XDefaultRootWindow(display), 0, 0, 500, 400, 0, 0, 0xffffff)
+hints = SizeHints(flags=16 | 32, min_width=100, min_height=100, max_width=0, max_height=500)
+x.XSetWMNormalHints(display, window, byref(hints))
+x.XStoreName(display, window, sys.argv[1].encode())
+pid = c_long(os.getpid())
+x.XChangeProperty(display, window, x.XInternAtom(display, b"_NET_WM_PID", 0), 6, 32, 0, byref(pid), 1)
+x.XMapWindow(display, window)
+event = (c_long * 24)()
+while True:
+    x.XNextEvent(display, event)
+"#;
+
+/// Sends KWin's own `maxSize` and decoration size of every probed window over the session bus, where the test reads
+/// it: the snapshot turns both 0 and a huge maximum into "unlimited".
+const CLAMP_PROBE: &str = "for (const w of workspace.windowList()) {
+    if (w.caption.startsWith('tessera-clamp'))
+        callDBus('org.tessera.Probe', '/probe', 'org.tessera.Probe', 'Report',
+            w.caption + ' max ' + w.maxSize.width + ' x ' + w.maxSize.height + ' decoration '
+            + Math.round(w.frameGeometry.width - w.clientGeometry.width) + ' x '
+            + Math.round(w.frameGeometry.height - w.clientGeometry.height));
+}
+";
+
+fn kwin_maximum_sizes(dir: &std::path::Path) -> String {
+    let script = dir.join("clamp_probe.js");
+    std::fs::write(&script, CLAMP_PROBE).unwrap();
+    let mut monitor = Command::new("dbus-monitor")
+        .args(["--session", "interface='org.tessera.Probe'"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("dbus-monitor is part of the kwin-session image");
+    thread::sleep(Duration::from_millis(500));
+    let name = "tessera-clamp-probe";
+    gdbus(
+        "/Scripting",
+        "org.kde.kwin.Scripting.loadScript",
+        &[script.to_str().expect("utf-8 path"), name],
+    );
+    gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
+    thread::sleep(Duration::from_secs(2));
+    monitor.kill().unwrap();
+    let output = monitor.wait_with_output().unwrap();
+    gdbus("/Scripting", "org.kde.kwin.Scripting.unloadScript", &[name]);
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("string \""))
+        .map(|line| format!("{}\n", line.trim_end_matches('"')))
+        .collect()
+}
+
+/// Where the shipped script clamps a resize on a real KWin: at the window's maximum plus its
+/// decoration, and nowhere for a maximum of 16384 and above. KWin reports no maximum of 0: an unset
+/// axis is `i32::MAX`, and an X11 hint of 0 is 1.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_script_clamps_a_resize_by_the_maximum_of_the_window() {
+    if !test_env::require_profile("wayland_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _isolated = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _service) = serving(Timeouts::default());
+    let mut clients = vec![Client::spawn_kind(
+        dir.path(),
+        Kind::QtWayland,
+        Start::Normal,
+        "tessera-acc-a",
+    )];
+    await_hello(&client, dir.path(), &mut clients);
+    let epoch = client.epoch();
+
+    // title, QML size rules (none: the X11 client), requested width, client maximum per axis
+    let cases = [
+        (
+            "tessera-clamp-height",
+            Some("maximumHeight: 500"),
+            900,
+            None,
+            Some(500),
+        ),
+        (
+            "tessera-clamp-16383",
+            Some("maximumWidth: 16383"),
+            16_500,
+            Some(16_383),
+            None,
+        ),
+        (
+            "tessera-clamp-16384",
+            Some("maximumWidth: 16384"),
+            16_500,
+            None,
+            None,
+        ),
+        (
+            "tessera-clamp-both",
+            Some("maximumWidth: 700; maximumHeight: 500"),
+            900,
+            Some(700),
+            Some(500),
+        ),
+        ("tessera-clamp-x11-zero", None, 900, Some(1), Some(500)),
+    ];
+    let windows: Vec<_> = cases
+        .iter()
+        .map(|&(title, rules, ..)| {
+            let mut command = match rules {
+                Some(rules) => {
+                    let qml = dir.path().join(format!("{title}.qml"));
+                    std::fs::write(
+                        &qml,
+                        format!(
+                            "import QtQuick\nimport QtQuick.Window\nWindow {{ visible: true; \
+                             width: 500; height: 400; {rules}; title: \"{title}\" }}\n"
+                        ),
+                    )
+                    .unwrap();
+                    let mut command = Command::new("qml6");
+                    command
+                        .arg(&qml)
+                        .env("QT_QPA_PLATFORM", "wayland")
+                        .env("QT_QUICK_BACKEND", "software");
+                    command
+                }
+                None => {
+                    let mut command = Command::new("python3");
+                    command.args(["-c", X11_ZERO_MAXIMUM, title]);
+                    command
+                }
+            };
+            let child = command.stdout(Stdio::null()).spawn().expect(title);
+            let pid = child.id();
+            let process = Client(child, dir.path().join(format!("{title}.stderr.log")));
+            let window = wait_for(title, || {
+                client
+                    .fetch_snapshot()
+                    .ok()?
+                    .windows
+                    .iter()
+                    .map(|w| w.window)
+                    .find(|id| client.window_pid(*id) == Some(pid))
+            });
+            settled_frame(&client, window);
+            (process, window)
+        })
+        .collect();
+    let version = Command::new("kwin_wayland")
+        .arg("--version")
+        .output()
+        .expect("kwin_wayland is part of the kwin-session image");
+    let reported = kwin_maximum_sizes(dir.path());
+    eprintln!("{}{reported}", String::from_utf8_lossy(&version.stdout));
+
+    let mut next = 2000;
+    let mut failures = Vec::new();
+    for (&(title, _, width, max_width, max_height), (_, window)) in cases.iter().zip(&windows) {
+        let info = client
+            .fetch_snapshot()
+            .unwrap()
+            .window(*window)
+            .unwrap()
+            .clone();
+        // The snapshot carries no client rectangle for KWin, so the decoration is KWin's answer.
+        let extra = reported
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix(title)?
+                    .split_once(" decoration ")?
+                    .1
+                    .split_once(" x ")
+            })
+            .map(|(width, height)| {
+                (
+                    width.parse::<u32>().unwrap(),
+                    height.parse::<u32>().unwrap(),
+                )
+            })
+            .unwrap_or_else(|| panic!("KWin reported no decoration of {title}: {reported}"));
+        let target = Rect::new(info.frame.x(), info.frame.y(), width, 700).unwrap();
+        let expected = (
+            max_width.map_or(width, |max: u32| width.min(max + extra.0)),
+            max_height.map_or(700, |max: u32| 700.min(max + extra.1)),
+        );
+        next += 1;
+        submit_geometry(
+            &mut transport(&client),
+            epoch,
+            OperationId(next),
+            *window,
+            target,
+        )
+        .unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let size = loop {
+            let frame = client
+                .fetch_snapshot()
+                .unwrap()
+                .window(*window)
+                .unwrap()
+                .frame;
+            let size = (frame.width(), frame.height());
+            if size == expected || Instant::now() >= until {
+                break size;
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        eprintln!("{title}: decoration {extra:?}, requested {width}x700, got {size:?}");
+        if size != expected {
+            failures.push(format!("{title}: got {size:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{reported}{}", failures.join("\n"));
 }

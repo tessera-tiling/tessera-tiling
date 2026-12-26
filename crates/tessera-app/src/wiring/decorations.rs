@@ -33,7 +33,7 @@ use tessera_ui::preferences::{DecorationsSupport, window_code};
 /// Logs a failed restore, except for a window that is already gone.
 fn warn_restore_failed<T>(window: WindowId, result: Result<T, BackendError>, message: &str) {
     if let Err(error) = result
-        && let OpFailure::Fatal(error) = OpFailure::from(error)
+        && !matches!(error, BackendError::WindowGone { .. })
     {
         tracing::warn!(window = window.raw(), %error, "{}", message);
     }

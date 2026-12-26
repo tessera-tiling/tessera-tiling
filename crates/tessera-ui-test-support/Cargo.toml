@@ -17,6 +17,7 @@ tessera-settings.workspace = true
 tessera-ui.workspace = true
 
 [dev-dependencies]
+tessera-ui-tables.workspace = true
 rstest.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -24,6 +25,7 @@ objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
   "NSAccessibilityProtocols",
+  "NSApplication",
   "NSBitmapImageRep",
   "NSButton",
   "NSCell",
@@ -34,12 +36,18 @@ objc2-app-kit = { workspace = true, features = [
   "NSImageRep",
   "NSMenu",
   "NSResponder",
+  "NSRunningApplication",
   "NSStatusBarButton",
   "NSStatusItem",
   "NSView",
   "NSWindow",
+  "objc2-core-foundation",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry"] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSEnumerator",
+  "NSGeometry",
+] }
 
 [lints]
 workspace = true

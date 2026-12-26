@@ -15,7 +15,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
-use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, Symbol, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui_test_support::conformance::{
@@ -24,9 +24,11 @@ use tessera_ui_test_support::conformance::{
 };
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern, TreeScope_Children,
-    TreeScope_Descendants, UIA_HyperlinkControlTypeId, UIA_ValuePatternId,
+    TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_HyperlinkControlTypeId,
+    UIA_TextControlTypeId, UIA_ValuePatternId,
 };
 
 const APPEAR: Duration = Duration::from_secs(30);
@@ -114,6 +116,32 @@ fn selected_of(
         .position(|option| option.text.resolve(&localizer) == shown))
 }
 
+/// The text the live element shows. Its name is that text, except where the core names the node
+/// apart from what it draws: there the name must be the core's, and the text is the one inside.
+fn text_of(
+    automation: &IUIAutomation,
+    element: &IUIAutomationElement,
+    node: &TreeNode,
+) -> windows::core::Result<String> {
+    // SAFETY: plain queries over one live element.
+    unsafe {
+        let name = String::from_utf16_lossy(&element.CurrentName()?);
+        let (Some(spoken), Some(_)) = (&node.accessible_name, &node.text) else {
+            return Ok(name);
+        };
+        let localizer = Localizer::with_locale("en");
+        assert_eq!(name, spoken.resolve(&localizer), "name of {}", node.id);
+        let texts = automation.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(UIA_TextControlTypeId.0),
+        )?;
+        match element.FindFirst(TreeScope_Descendants, &texts) {
+            Ok(drawn) => Ok(String::from_utf16_lossy(&drawn.CurrentName()?)),
+            Err(_) => Ok(name),
+        }
+    }
+}
+
 /// The provided nodes of the live window; `None` means the UI Automation query did not
 /// complete.
 fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<ProvidedNode>> {
@@ -128,8 +156,7 @@ fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<Prov
                 let Some(node) = by_id.get(id.as_str()) else {
                     continue;
                 };
-                // A surface painted inline is no dialog, so it has no live default
-                // button; the harness skips the ids the provider keeps no peer for.
+                // A surface painted inline is no dialog, so it has no live default button.
                 if matches!(node.kind, NodeKind::Question | NodeKind::Sheet) {
                     continue;
                 }
@@ -141,7 +168,7 @@ fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<Prov
                     row_body: body_of(automation, &element)?.to_owned(),
                     key: last.split_once(':').map(|(_, key)| key.to_owned()),
                     selected: selected_of(&element, node)?,
-                    text: String::from_utf16_lossy(&element.CurrentName()?),
+                    text: text_of(automation, &element, node)?,
                 });
             }
             Ok(nodes)
@@ -157,8 +184,11 @@ fn the_winui_provider_repeats_no_core_value() {
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let mut trees = reference_trees();
+    trees.extend(tessera_ui_test_support::conformance::problem_trees());
+    trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
     trees.push(control_and_rule_form_tree());
     trees.push(contributed_page_tree());
+    trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
     trees.push(layout_suggestion_page_tree::<
         tessera_ui_windows::WinUiProfile,
     >());
@@ -168,19 +198,19 @@ fn the_winui_provider_repeats_no_core_value() {
     // named node must have a live peer; the test must not invent names users would hear.
     // Both Pro status variants share node ids under one content root yet paint both trees,
     // so count every tree occurrence (per-tree), not distinct ids.
+    let without_peer = |node: &TreeNode| {
+        node.decorative
+            || matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
+            || node
+                .accessible_name
+                .as_ref()
+                .or(node.text.as_ref())
+                .is_none_or(|text| text.resolve(&localizer).is_empty())
+    };
     let expected_nodes: Vec<&TreeNode> = trees
         .iter()
         .flat_map(Tree::nodes)
-        .filter(|node| {
-            !hidden.contains(&node.id.to_string())
-                && !node.decorative
-                && !matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
-                && node
-                    .accessible_name
-                    .as_ref()
-                    .or(node.text.as_ref())
-                    .is_some_and(|text| !text.resolve(&localizer).is_empty())
-        })
+        .filter(|node| !hidden.contains(&node.id.to_string()) && !without_peer(node))
         .collect();
     let expected_len = expected_nodes.len();
     let expected: HashSet<String> = expected_nodes
@@ -207,7 +237,7 @@ fn the_winui_provider_repeats_no_core_value() {
             expected_len
         )
     });
-    assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+    assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &without_peer);
 }
 
 /// The live Preferences window of the production adapter, opened on `page`.
@@ -246,12 +276,8 @@ fn open_live_sending(
     (adapter, window)
 }
 
-/// Closes the live window as its close box does and waits until it is gone from the desktop:
-/// the WinUI run is process-wide, so the next test opens the window again.
-fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
-    let Some((adapter, window)) = open else {
-        return;
-    };
+/// Closes `window` as its close box does and waits until it is gone from the desktop.
+fn close(window: HWND) {
     // SAFETY: asks this process's own window to close, as its close box does.
     unsafe {
         let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
@@ -262,6 +288,15 @@ fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
         );
     }
     wait_until(APPEAR, || process_window().is_none().then_some(()));
+}
+
+/// Closes the live window as its close box does and waits until it is gone from the desktop:
+/// the WinUI run is process-wide, so the next test opens the window again.
+fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
+    let Some((adapter, window)) = open else {
+        return;
+    };
+    close(window);
     drop(adapter);
 }
 
@@ -385,12 +420,19 @@ fn pixels_in(window: HWND, areas: &[windows::Win32::Foundation::RECT]) -> Vec<[u
     out
 }
 
+/// The live window's DPI.
+fn raw_cycle_dpi(window: HWND) -> u32 {
+    // SAFETY: reads the DPI of this process's own live window.
+    unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
+}
+
 /// The cycle rows of the live window: per list item, its widest picture in logical pixels and
-/// the texts it shows, with the item's screen rectangle.
+/// the texts it shows, with the item's screen rectangle and that picture's.
 fn cycle_rows(
     window: HWND,
 ) -> Vec<(
     tessera_ui_test_support::conformance::RealizedCycleRow,
+    [i32; 4],
     [i32; 4],
 )> {
     use windows::Win32::UI::Accessibility::{
@@ -411,6 +453,7 @@ fn cycle_rows(
                 }
                 let inside = item.FindAll(TreeScope_Descendants, &all)?;
                 let mut picture = [0.0_f64; 2];
+                let mut widest = [0_i32; 4];
                 let mut shown = Vec::new();
                 for at in 0..inside.Length()? {
                     let element = inside.GetElement(at)?;
@@ -420,6 +463,7 @@ fn cycle_rows(
                         let width = f64::from(rect.right - rect.left) / scale;
                         if width > picture[0] {
                             picture = [width, f64::from(rect.bottom - rect.top) / scale];
+                            widest = [rect.left, rect.top, rect.right, rect.bottom];
                         }
                     } else if kind == UIA_TextControlTypeId {
                         let text = element.CurrentName()?.display().to_string();
@@ -434,6 +478,7 @@ fn cycle_rows(
                     rows.push((
                         tessera_ui_test_support::conformance::RealizedCycleRow { picture, shown },
                         [place.left, place.top, place.right, place.bottom],
+                        widest,
                     ));
                 }
             }
@@ -469,11 +514,22 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
         let rows = cycle_rows(open.1);
         let drawn: Vec<_> = rows
             .iter()
-            .map(|(row, place)| (row.picture, *place))
+            .map(|(row, place, _)| (row.picture, *place))
             .collect();
         let settled = rows.len() == 3 && drawn == last;
         last = drawn;
-        settled.then(|| rows.into_iter().map(|(row, _)| row).collect::<Vec<_>>())
+        settled.then(|| {
+            // A width that misses the core box shows here whether the DPI, the picture or its
+            // row is off.
+            eprintln!(
+                "cycle-row raw: dpi {:?}, rows {:?}",
+                raw_cycle_dpi(open.1),
+                rows.iter()
+                    .map(|(row, place, widest)| (row.picture, *place, *widest))
+                    .collect::<Vec<_>>()
+            );
+            rows.into_iter().map(|(row, _, _)| row).collect::<Vec<_>>()
+        })
     })
     .expect("the page shows the three cycle rows with their pictures");
     destroy_live(Some(open));
@@ -673,7 +729,8 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
             open_live(tessera_ui::preferences::pages::shell_state::OPENING_PAGE);
         assert!(
             common::uia::bring_to_foreground(window),
-            "the window comes to the foreground"
+            "the window comes to the foreground; the focus is on {}",
+            focus_report(window)
         );
         self.open = Some((adapter, window));
         wait_until(APPEAR, || self.focused_id().filter(|id| !id.is_empty())).unwrap_or_else(|| {
@@ -745,7 +802,8 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
         if let Some(window) = self.window() {
             assert!(
                 common::uia::bring_to_foreground(window),
-                "the window is in front for the key press"
+                "the window is in front for the key press; the focus is on {}",
+                focus_report(window)
             );
         }
         let event = |flags| INPUT {
@@ -880,32 +938,6 @@ fn window_opacity(window: HWND) -> f64 {
     }
 }
 
-/// The work area of the primary monitor, as the root hands it to the HUD.
-fn primary_work_area() -> tessera_core::geometry::Rect {
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
-    let mut area = RECT::default();
-    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` through the pointer, alive through the call.
-    unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&raw mut area).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    }
-    .expect("the work area is readable");
-    tessera_core::geometry::Rect::new(
-        area.left,
-        area.top,
-        u32::try_from(area.right - area.left).expect("a work area has width"),
-        u32::try_from(area.bottom - area.top).expect("a work area has height"),
-    )
-    .expect("a work area")
-}
-
 /// The production HUD surface, placed on the primary work area, its card held a minute.
 fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_windows::Win32HudSurface {
     use tessera_ui::HudSurface as _;
@@ -915,7 +947,7 @@ fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_window
         std::sync::Arc::clone(localizer),
         tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     );
-    surface.place_within(primary_work_area());
+    surface.place_within(common::work_area::primary_work_area());
     surface
 }
 
@@ -982,6 +1014,112 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
         })
         .unwrap_or_default()
     }
+
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        let Some(window) = self.window else {
+            return Vec::new();
+        };
+        // SAFETY: a plain query of a live window.
+        let dpi = unsafe { GetDpiForWindow(window) };
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut symbols = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                    let symbol = match id.as_str() {
+                        "BrandMark" => Symbol::BrandMark,
+                        "Warning" => Symbol::Level(Level::Warning),
+                        "Failure" => Symbol::Level(Level::Failure),
+                        _ => continue,
+                    };
+                    let at = element.CurrentBoundingRectangle()?;
+                    let side = tessera_ui_platform_windows::util::to_logical(
+                        (at.right - at.left).unsigned_abs(),
+                        dpi,
+                    );
+                    symbols.push((symbol, side));
+                }
+                Ok(symbols)
+            }
+        })
+        .unwrap_or_default()
+    }
+}
+
+/// The shared check of the press on a notice card, with a real click. The window in use stays the
+/// foreground window.
+fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let card = || {
+        [
+            "Tessera: Done",
+            "Work — 1 of 2 in place\nOpening Editor",
+            "Work — 1 of 2 in place\nEditor unavailable",
+        ]
+        .into_iter()
+        .find_map(window_titled)
+    };
+    // SAFETY: sample the foreground window without changing activation.
+    let foreground = || unsafe { GetForegroundWindow() };
+    let before = foreground();
+    assert!(!before.0.is_null(), "a foreground window is required");
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
+        surface,
+        || {
+            common::uia::pump_for(Duration::from_secs(1));
+            assert_eq!(
+                foreground(),
+                before,
+                "the card changed the foreground window"
+            );
+        },
+        |label, button| {
+            let window = card().expect("card");
+            // SAFETY: only query the current foreground window.
+            assert_ne!(unsafe { GetForegroundWindow() }, window);
+            use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+            use windows::Win32::UI::HiDpi::GetDpiForWindow;
+            let (frame, bounds) = common::uia::with_uia(window, |automation, root| {
+                let target = common::uia::named_element(automation, root, label)?;
+                // SAFETY: both peers belong to the live test window on the UIA thread.
+                unsafe {
+                    Ok((
+                        root.CurrentBoundingRectangle()?,
+                        target.CurrentBoundingRectangle()?,
+                    ))
+                }
+            })
+            .expect("realized card and named child");
+            assert!(
+                bounds.left >= frame.left
+                    && bounds.right <= frame.right
+                    && bounds.top >= frame.top
+                    && bounds.bottom <= frame.bottom,
+                "{label}: {bounds:?} in {frame:?}"
+            );
+            if !button {
+                assert!(bounds.right > bounds.left && bounds.bottom > bounds.top);
+                assert!(!common::uia::invoke_named(window, label));
+                return;
+            }
+            // SAFETY: the card is still on screen. UIA returns physical pixels.
+            let dpi = unsafe { GetDpiForWindow(window) };
+            assert_ne!(dpi, 0);
+            let least = tessera_ui_windows::WinUiTranslation::default().metric(Measure::MinTarget);
+            let pixels = i32::try_from((least * dpi).div_ceil(96)).unwrap();
+            assert!(
+                bounds.right - bounds.left >= pixels && bounds.bottom - bounds.top >= pixels,
+                "{label}: {bounds:?}, minimum {pixels}px"
+            );
+            assert!(common::uia::invoke_named(window, label));
+        },
+        || card().is_some(),
+    );
 }
 
 #[test]
@@ -995,6 +1133,19 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    let card = tessera_ui::hud::HUD_CARD;
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            let bgr = tessera_ui_tables::windows::Win32Translation::role(spec.role, true);
+            tessera_ui::hud::HudColor {
+                red: bgr as u8,
+                green: (bgr >> 8) as u8,
+                blue: (bgr >> 16) as u8,
+                alpha_percent: spec.alpha,
+            }
+        });
+    }
+    assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 
@@ -1091,7 +1242,7 @@ impl LiveRecorder {
         .unwrap_or_default()
     }
 
-    /// Focuses the first recorder and starts it as a click does.
+    /// Focuses the first recorder, starts it as a click does and answers its name.
     fn start(&self) -> String {
         use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
         let recorder = wait_until(APPEAR, || self.button(&self.change_prefix))
@@ -1100,17 +1251,20 @@ impl LiveRecorder {
             common::uia::bring_to_foreground(self.window()),
             "the window is in front for the recorder"
         );
-        // SAFETY: focuses and invokes a live element of this process's window.
-        unsafe {
+        // SAFETY: names, focuses and invokes a live element of this process's window.
+        let name = unsafe {
+            // Read before the start: the focus can be on another row while the page is built again.
+            let name = recorder.CurrentName().expect("the recorder has a name");
             recorder.SetFocus().expect("the recorder takes the focus");
             recorder
                 .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
                 .expect("the recorder is a button")
                 .Invoke()
                 .expect("the recorder is pressed");
-        }
+            name.display().to_string()
+        };
         wait_until(APPEAR, || self.recording().then_some(())).expect("the recorder records");
-        self.focused_name()
+        name
     }
 }
 
@@ -1229,10 +1383,7 @@ impl tessera_ui_test_support::conformance::NativeRecorder for LiveRecorder {
     }
 }
 
-#[test]
-#[ignore = "needs a Windows desktop session: run with --ignored"]
-fn the_live_recorder_follows_the_core_chord_grammar() {
-    let _window = common::uia::live_window();
+fn live_recorder() -> LiveRecorder {
     let localizer = Localizer::with_locale("en");
     let marker = "\u{1}";
     let prefix = |id: tessera_i18n::Message| {
@@ -1242,7 +1393,7 @@ fn the_live_recorder_follows_the_core_chord_grammar() {
             .to_owned()
     };
     let sent = common::Sent::default();
-    let mut recorder = LiveRecorder {
+    LiveRecorder {
         open: Some(open_live_sending(
             tessera_ui::SectionId::Shortcuts,
             std::rc::Rc::clone(&sent),
@@ -1251,7 +1402,43 @@ fn the_live_recorder_follows_the_core_chord_grammar() {
         sent,
         change_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR),
         cancel_prefix: prefix(tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR),
-    };
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_stops_on_a_search_edit_without_saving() {
+    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_SHORTCUTS_FILTER);
+
+    let _window = common::uia::live_window();
+    let mut recorder = live_recorder();
+    recorder.start();
+    let before = recorder.sent.borrow().len();
+    with_uia(recorder.window(), |automation, root| {
+        // SAFETY: edit the named Shortcuts filter in this test window.
+        unsafe {
+            let filter = common::uia::named_condition(automation, &name)?;
+            let field = root.FindFirst(TreeScope_Descendants, &filter)?;
+            field.SetFocus()?;
+            let value =
+                field.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
+            value.SetValue(&windows::core::BSTR::from(" "))?;
+            assert_eq!(value.CurrentValue()?.display().to_string(), " ");
+            Ok(())
+        }
+    })
+    .expect("the filter accepts the edit");
+    wait_until(APPEAR, || (!recorder.recording()).then_some(()))
+        .expect("editing the filter cancels capture");
+    assert_eq!(recorder.sent.borrow().len(), before);
+    destroy_live(recorder.open.take());
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_live_recorder_follows_the_core_chord_grammar() {
+    let _window = common::uia::live_window();
+    let mut recorder = live_recorder();
     tessera_ui_test_support::conformance::assert_recorder_follows_core(&mut recorder);
     destroy_live(recorder.open.take());
 }
@@ -1293,4 +1480,347 @@ fn the_reorder_hint_draws_the_core_keycaps() {
             .flatten()
         })
     });
+}
+
+#[test]
+fn undo_notice_keyboard_and_long_question() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_windows::WinUiProfile>(
+    );
+}
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn a_control_that_is_off_says_why() {
+    use tessera_ui_test_support::conformance::{ShownReason, assert_disabled_reason_conforms};
+
+    let _window = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    assert_disabled_reason_conforms::<tessera_ui_windows::WinUiProfile>(
+        tessera_ui::Platform::Windows,
+        |step| {
+            let mut model = step.model.clone();
+            model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+            let _owner = platform::open_trees(&model, vec![step.tree.clone()])
+                .expect("the WinUI preferences window opens");
+            let window =
+                wait_until(APPEAR, process_window).expect("the preferences window appears");
+            // A control at the end of a row has no id of its own: its name finds it.
+            let names: Vec<String> = step
+                .rows
+                .iter()
+                .map(|row| {
+                    let control = step.tree.get(&row.control).expect("the control stays");
+                    control
+                        .accessible_name
+                        .as_ref()
+                        .or(control.text.as_ref())
+                        .expect("the control has a name")
+                        .resolve(&localizer)
+                })
+                .collect();
+            let shown = wait_until(APPEAR, || {
+                let said: Vec<[String; 3]> = with_uia(window, |automation, root| {
+                    // SAFETY: plain queries over the live UI Automation tree.
+                    unsafe {
+                        let all = root
+                            .FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                        (0..all.Length()?)
+                            .map(|index| {
+                                let element = all.GetElement(index)?;
+                                Ok([
+                                    element.CurrentAutomationId()?.display().to_string(),
+                                    element.CurrentName()?.display().to_string(),
+                                    element.CurrentHelpText()?.display().to_string(),
+                                ])
+                            })
+                            .collect()
+                    }
+                })?;
+                step.rows
+                    .iter()
+                    .zip(&names)
+                    .map(|(row, name)| {
+                        let mut named = said.iter().filter(|[_, said, _]| said == name).peekable();
+                        named.peek()?;
+                        let line = row.line.to_string();
+                        Some(ShownReason {
+                            line: said
+                                .iter()
+                                .find(|[id, ..]| *id == line)
+                                .map(|[_, text, _]| text.clone()),
+                            description: named
+                                .map(|[.., help]| help.clone())
+                                .find(|help| !help.is_empty())
+                                .unwrap_or_default(),
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()
+            })
+            .expect("the window shows the controls");
+            close(window);
+            shown
+        },
+    );
+}
+
+#[test]
+fn page_notice_looks_and_values() {
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use windows_reactor::test::{
+        ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter,
+    };
+    use windows_reactor::{Component, ComponentContext, View, ViewContext, component};
+    struct Page;
+    impl Component for Page {
+        type Input = Tree;
+        type Message = ();
+        fn create(_: &Tree, _: &ComponentContext<Self>) -> Self {
+            Self
+        }
+        fn view(&self, tree: &Tree, _: &mut ViewContext<Self>) -> View {
+            platform::recorded_tree(tree.clone())
+        }
+    }
+    let _scheme = platform::notice_test_scheme(tessera_ui::color_scheme::SchemeChoice::Light);
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
+    let mut host: Option<ComponentHost<RecordingAdapter>> = None;
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, level| {
+        if let Some(page) = &mut host {
+            page.update_input::<Page>(&"page".into(), tree.clone());
+        } else {
+            host = Some(ComponentHost::mount(
+                RecordingAdapter::new(),
+                [component::<Page>("page", tree.clone())],
+            ));
+        }
+        let graph = host.as_ref().expect("mounted page").runtime().graph();
+        let property = |object, id| {
+            graph
+                .properties(object)?
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| &p.value)
+        };
+        let mut icons = graph
+            .objects()
+            .filter(|&object| graph.kind(object) == Some(ObjectType::FontIcon));
+        let icon = icons.next().expect("one icon");
+        assert!(icons.next().is_none());
+        let (glyph, ink) = match level {
+            Level::Info => ("\u{E946}", drawn.light.accent_soft_ink),
+            Level::Warning => ("\u{E7BA}", ColorSpec::role(Color::Warning)),
+            Level::Failure => ("\u{EA39}", drawn.light.danger),
+            Level::Success => ("\u{E73E}", ColorSpec::role(Color::Success)),
+        };
+        assert_eq!(
+            property(icon, PropertyId::Glyph),
+            Some(&PropertyValue::String(glyph.into()))
+        );
+        assert_eq!(
+            property(icon, PropertyId::Foreground),
+            Some(&PropertyValue::Brush(
+                platform::recorded_ink(ink, false).into()
+            ))
+        );
+        let id = PropertyValue::String(tree.root().id.to_string().into());
+        let mut bands = graph
+            .objects()
+            .filter(|&object| property(object, PropertyId::AutomationId) == Some(&id));
+        let outer = bands.next().expect("notice");
+        assert!(bands.next().is_none());
+        let band = graph
+            .child(outer, windows_reactor::test::RelationId::Content)
+            .expect("banner border");
+        let Some(PropertyValue::String(name)) = property(band, PropertyId::AutomationName) else {
+            panic!("notice name")
+        };
+        ((band, icon), name.to_string())
+    });
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn assert_shortcut_states() {
+    use tessera_ui::preferences::pages::shortcuts::{bases_toggle_id, chip_id, page_id};
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomationTogglePattern, ToggleState_Off, ToggleState_On, UIA_AutomationIdPropertyId,
+        UIA_TogglePatternId,
+    };
+    use windows::core::Interface;
+
+    let _window = common::uia::live_window();
+    let open = open_live(tessera_ui::SectionId::Shortcuts);
+    let page = page_id(&tessera_ui::preferences::pages::dialogs::window_id().child("content"));
+    let ids = [
+        chip_id(&page, "primary"),
+        chip_id(&page, "all"),
+        bases_toggle_id(&page),
+    ];
+    let read = |press: Option<usize>| {
+        with_uia(open.1, |automation, root| {
+            let mut states = Vec::new();
+            // SAFETY: each pattern belongs to the live window on this UIA thread.
+            unsafe {
+                for (index, id) in ids.iter().enumerate() {
+                    let condition = automation.CreatePropertyCondition(
+                        UIA_AutomationIdPropertyId,
+                        &VARIANT::from(id.to_string().as_str()),
+                    )?;
+                    let element = root.FindFirst(TreeScope_Descendants, &condition)?;
+                    let toggle = element
+                        .GetCurrentPattern(UIA_TogglePatternId)?
+                        .cast::<IUIAutomationTogglePattern>()?;
+                    states.push(toggle.CurrentToggleState()?);
+                    if press == Some(index) {
+                        toggle.Toggle()?;
+                        break;
+                    }
+                }
+            }
+            Ok(states)
+        })
+    };
+    let on = ToggleState_On;
+    let off = ToggleState_Off;
+    for (press, expected) in [
+        (None, [on, off, off]),
+        (Some(1), [off, on, off]),
+        (Some(0), [on, off, off]),
+        // WinUI clears a pressed toggle; the chosen segment must come back.
+        (Some(0), [on, off, off]),
+        (Some(2), [on, off, on]),
+        (Some(2), [on, off, off]),
+    ] {
+        if press.is_some() {
+            read(press).expect("one press");
+        }
+        wait_until(APPEAR, || {
+            (read(None)?.as_slice() == expected).then_some(())
+        })
+        .expect("the chosen filter and the bases fold follow the page");
+    }
+    destroy_live(Some(open));
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn layouts_list_and_card_start_together_in_german() {
+    assert_layout_tops("de");
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn layouts_list_and_card_start_together_in_english() {
+    assert_layout_tops("en");
+}
+
+fn assert_layout_tops(locale: &str) {
+    use std::rc::Rc;
+    use tessera_ui::preferences::pages::{layouts, layouts_state::LayoutsPageState};
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+    use tessera_ui_windows::WinUiProfile;
+    use windows::Win32::UI::Accessibility::UIA_AutomationIdPropertyId;
+    use windows::Win32::UI::WindowsAndMessaging::{SWP_NOMOVE, SWP_NOZORDER, SetWindowPos};
+
+    let _window = common::uia::live_window();
+    let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
+    let page = layouts::page_id(&content);
+    let ui = UiModel::for_locale(locale);
+    let model = ui.preferences.clone();
+    let draft = PreferencesDraft::from_model(ui);
+    let state = LayoutsPageState::<WinUiProfile>::new(
+        content,
+        Rc::new(Localizer::with_locale(locale)),
+        Box::new(move || draft.clone()),
+    )
+    .expect("layouts");
+    let _owner = platform::open_trees(&model, vec![state.tree().clone()]).expect("open layouts");
+    let window = wait_until(APPEAR, process_window).expect("window");
+    // SAFETY: resize only the live window owned by this test.
+    unsafe {
+        SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            common::uia::px(window, 1120),
+            common::uia::px(window, 760),
+            SWP_NOMOVE | SWP_NOZORDER,
+        )
+        .expect("set the reference window size");
+    }
+    common::uia::pump_for(Duration::from_millis(250));
+    let split = state.tree().get(&layouts::split_id(&page)).expect("split");
+    let (list, card, title, hint) = wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // The row of the title has no name, and UI Automation leaves a group without one out:
+            // read the title in it.
+            // SAFETY: read the rectangles of four descendants on the UIA thread.
+            let bounds = |id: NodeId| unsafe {
+                let condition = automation.CreatePropertyCondition(
+                    UIA_AutomationIdPropertyId,
+                    &VARIANT::from(id.to_string().as_str()),
+                )?;
+                root.FindFirst(TreeScope_Descendants, &condition)?
+                    .CurrentBoundingRectangle()
+            };
+            Ok((
+                bounds(layouts::gallery_id(&page))?,
+                bounds(layouts::detail_id(&page))?,
+                bounds(split.children[0].children[0].children[0].id.clone())?,
+                bounds(split.children[1].children[0].id.clone())?,
+            ))
+        })
+        .filter(|(list, card, title, hint)| {
+            title.bottom > title.top
+                && hint.bottom > hint.top
+                && list.right > list.left
+                && card.left >= list.right
+                && card.right > card.left
+        })
+    })
+    .expect("two visible columns");
+    eprintln!("{locale}: list {list:?}, card {card:?}, title {title:?}, hint {hint:?}");
+    assert!(
+        title.bottom <= list.top && hint.bottom <= card.top,
+        "title {title:?} over list {list:?}, hint {hint:?} over card {card:?}"
+    );
+    assert!(
+        list.top.abs_diff(card.top) <= 1,
+        "list {list:?}, card {card:?}"
+    );
+}
+
+#[test]
+fn permission_level_colors() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_windows::preferences::WinUiThemePalette;
+    use windows_reactor::{Border, TextBlock};
+    let (track, fill, _) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    // Without a report the role falls back to the Fluent default, and the pill reads the system.
+    tessera_ui::accent::report_system_accent([0xc4, 0x2b, 0x1c]);
+    let accent = WinUiThemePalette::brush(fill);
+    let (filled, lettered) = tessera_ui::accent::accent_fill([accent.r, accent.g, accent.b]);
+    for checked in [false, true] {
+        let (ground, text) = if checked {
+            (
+                windows_reactor::Color::rgb(filled[0], filled[1], filled[2]),
+                windows_reactor::Color::rgb(lettered[0], lettered[1], lettered[2]),
+            )
+        } else {
+            (
+                WinUiThemePalette::brush(track),
+                WinUiThemePalette::brush(Color::Text),
+            )
+        };
+        let expected = Border::new()
+            .background(ground)
+            .content(TextBlock::new().text("See").foreground(text));
+        assert_eq!(
+            WinUiThemePalette::level_label("See".to_owned(), checked),
+            expected
+        );
+    }
 }

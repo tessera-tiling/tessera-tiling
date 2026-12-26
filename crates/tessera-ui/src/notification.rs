@@ -29,9 +29,6 @@ pub const DELIVERY_FAILURE_WINDOW: Duration = Duration::from_secs(30);
 /// seconds per call, a refusal takes milliseconds.
 pub const DELIVERY_STALL_THRESHOLD: Duration = Duration::from_secs(1);
 
-/// Maximum time to wait for native notification dispatch.
-pub const NOTIFICATION_DISPATCH_TIMEOUT_MS: u32 = 1000;
-
 #[cfg(test)]
 pub use backend::InMemoryNotificationBackend;
 pub use backend::{

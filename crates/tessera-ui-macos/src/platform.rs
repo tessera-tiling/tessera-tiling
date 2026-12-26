@@ -14,7 +14,6 @@ pub(crate) use tessera_ui_platform_macos::appearance;
 pub(crate) use tessera_ui_platform_macos::fault;
 pub(crate) use tessera_ui_platform_macos::runloop;
 
-use tessera_ui::SingleInstanceGuard;
 use tessera_ui::application::catalog::{ApplicationCatalog, RgbaIcon};
 use tessera_ui::toolkit::names::ColorScheme;
 #[cfg(target_os = "macos")]
@@ -27,26 +26,6 @@ pub struct AppKitApplicationCatalog;
 impl ApplicationCatalog for AppKitApplicationCatalog {
     fn load_icon(&self, _app_id: &str, _size: u32) -> Option<RgbaIcon> {
         None
-    }
-}
-
-/// Single-instance guard for macOS sessions.
-#[derive(Clone, Copy, Debug)]
-pub struct MacOsSingleInstanceGuard {
-    primary: bool,
-}
-
-impl MacOsSingleInstanceGuard {
-    /// Records whether this process owns the primary instance lock.
-    #[must_use]
-    pub const fn new(primary: bool) -> Self {
-        Self { primary }
-    }
-}
-
-impl SingleInstanceGuard for MacOsSingleInstanceGuard {
-    fn is_primary(&self) -> bool {
-        self.primary
     }
 }
 
@@ -110,9 +89,7 @@ mod platform_contract_tests {
     use super::*;
 
     #[test]
-    fn single_instance_guard_and_catalog_behave_cleanly() {
-        let guard = MacOsSingleInstanceGuard::new(true);
-        assert!(guard.is_primary());
+    fn the_catalog_has_no_icon_for_an_unknown_application() {
         let catalog = AppKitApplicationCatalog;
         assert_eq!(catalog.load_icon("com.example.Missing", 32), None);
     }

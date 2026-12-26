@@ -163,3 +163,33 @@ fn the_unknown_choice_id_exists_in_every_locale() {
         Localizer::with_locale("pt-BR").text(UNKNOWN_CHOICE_ID)
     );
 }
+
+/// A number outside its range would stop the start of Tessera if the load refused it.
+#[test]
+fn a_resize_step_outside_its_range_is_reported_read_as_the_default_and_kept() {
+    for step in ["0", "0.5", "-5", "100.5", "150"] {
+        let (_dir, path, mut config, diagnostics) = load(&format!("window-resize-step: {step}\n"));
+
+        assert_eq!(
+            diagnostics,
+            [ConfigDiagnostic {
+                code: UNKNOWN_CHOICE_ID.to_owned(),
+                field: Some("window-resize-step".to_owned()),
+                detail: step.to_owned(),
+                args: Vec::new(),
+            }],
+            "{step}"
+        );
+        let mut preferences = config.preferences().unwrap();
+        assert_eq!(preferences, Preferences::default(), "{step}");
+
+        preferences.mouse_follows_focus = true;
+        config.set_preferences(&preferences).unwrap();
+        save_config(&path, &config).unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(
+            saved.contains(&format!("window-resize-step: {step}\n")),
+            "{saved}"
+        );
+    }
+}

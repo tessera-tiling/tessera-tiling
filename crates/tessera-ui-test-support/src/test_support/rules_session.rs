@@ -6,7 +6,7 @@
 use std::ops::Deref;
 
 use tessera_ui::preferences::{
-    ChangeFailure, PreferencesChange, RuleAsk, RuleBehavior, RuleCondition, RuleEffect, RulesState,
+    ChangeFailure, PreferencesChange, RuleAsk, RuleCondition, RuleEffect, RulesState,
 };
 
 /// A [`RulesState`] over a session. Derefs to the state.
@@ -49,10 +49,6 @@ impl RulesRig {
         self.run(self.rules.ask_undo())
     }
 
-    pub fn set_enabled(&self, position: usize, enabled: bool) -> Result<(), ChangeFailure> {
-        self.run(self.rules.ask_set_enabled(position, enabled))
-    }
-
     pub fn move_area_rule(&self, index: usize, earlier: bool) -> Result<(), ChangeFailure> {
         self.run(self.rules.ask_move_area_rule(index, earlier))
     }
@@ -66,19 +62,6 @@ impl RulesRig {
         self.answer(self.rules.ask_add_rule(app, condition, effect)?)
     }
 
-    pub fn add_rule_with_behavior(
-        &self,
-        app: &str,
-        condition: RuleCondition,
-        effect: RuleEffect,
-        behavior: RuleBehavior,
-    ) -> Result<(), ChangeFailure> {
-        self.answer(
-            self.rules
-                .ask_add_rule_with_behavior(app, condition, effect, behavior)?,
-        )
-    }
-
     pub fn replace_rule(
         &self,
         position: usize,
@@ -90,29 +73,6 @@ impl RulesRig {
             self.rules
                 .ask_replace_rule(position, app, condition, effect)?,
         )
-    }
-
-    pub fn replace_rule_with_behavior(
-        &self,
-        position: usize,
-        app: &str,
-        condition: RuleCondition,
-        effect: RuleEffect,
-        behavior: RuleBehavior,
-    ) -> Result<(), ChangeFailure> {
-        self.answer(
-            self.rules
-                .ask_replace_rule_with_behavior(position, app, condition, effect, behavior)?,
-        )
-    }
-
-    pub fn apply_to_open_windows(
-        &self,
-        app: &str,
-        condition: RuleCondition,
-        effect: RuleEffect,
-    ) -> Result<(), ChangeFailure> {
-        self.answer(self.rules.ask_apply_to_open_windows(app, condition, effect))
     }
 }
 

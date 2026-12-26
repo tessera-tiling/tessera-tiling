@@ -66,26 +66,31 @@ fn open(look: Rc<dyn GtkLook>, id: &str, failure: Option<ChangeFailure>) -> Open
     let mut builder = OpenPreferences::builder(look)
         .id(&format!("contributed.{id}"))
         .size(1280, 900)
+        .model(tessera_ui_test_support::test_support::extension::offer_fake_page)
         .sections(sections());
     if let Some(failure) = failure {
         builder = builder.refusing(failure);
     }
     let open = builder.open();
-    let page = FAKE_SECTION.id();
-    let stack: gtk4::Stack = find_widget(open.window.upcast_ref(), &|widget| {
-        widget
-            .downcast_ref::<gtk4::Stack>()
-            .is_some_and(|stack| stack.child_by_name(page).is_some())
-    })
-    .and_downcast()
-    .expect("the section stack holds the contributed page");
+    let stack = section_stack(&open);
     stack.set_transition_type(gtk4::StackTransitionType::None);
-    stack.set_visible_child_name(page);
+    stack.set_visible_child_name(FAKE_SECTION.id());
     assert!(
         wait_until(|| button(&open, FAKE_ANCHOR).is_mapped()),
         "the contributed page is shown"
     );
     open
+}
+
+fn section_stack(open: &OpenPreferences) -> gtk4::Stack {
+    let page = FAKE_SECTION.id();
+    find_widget(open.window.upcast_ref(), &|widget| {
+        widget
+            .downcast_ref::<gtk4::Stack>()
+            .is_some_and(|stack| stack.child_by_name(page).is_some())
+    })
+    .and_downcast()
+    .expect("the section stack holds the contributed page")
 }
 
 fn root(open: &OpenPreferences) -> gtk4::Widget {
@@ -115,10 +120,163 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 
 /// The contributed page's anchors are mounted under their names, each its own button.
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
+    let original_accent = tessera_ui::accent::user_accent();
+    tessera_ui::plugin::notify_accent(Some([230, 97, 0]));
     let open = open(look, id, None);
+    let settings = gtk4::Settings::default().unwrap();
+    let original = settings.is_gtk_application_prefer_dark_theme();
+    let theme = settings.gtk_theme_name();
+    for dark in [false, true] {
+        settings.set_gtk_application_prefer_dark_theme(dark);
+        // Greybird has no dark variant: only the name gives the plain window its light text.
+        settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
+        for width in [430, 1120] {
+            open.window.set_default_size(width, 900);
+            tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, width);
+            assert!(
+                wait_until(|| open.window.width() == width),
+                "window did not reach {width}px"
+            );
+            pump_for(Duration::from_millis(500));
+            let title = button(&open, FAKE_ANCHOR);
+            let caption = find_widget(title.upcast_ref(), &|w| w.is::<gtk4::Label>()).unwrap();
+            let column = title.parent().unwrap();
+            let left = title.compute_bounds(&column).unwrap().x();
+            let text_left = caption.compute_bounds(&column).unwrap().x();
+            assert!(
+                (left - text_left).abs() < 0.5,
+                "button {left}, label {text_left}"
+            );
+            use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+            let scheme = if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let rgb = |role| {
+                let c =
+                    tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette.color(role, scheme);
+                [c.red, c.green, c.blue]
+            };
+            let accent = tessera_ui::accent::accent_in_force(dark)
+                .unwrap_or_else(|| tessera_ui::accent::painted_accent(rgb(Color::Accent), dark));
+            let paint = tessera_ui::accent::AccentPaint::new(accent, dark, rgb(Color::Card));
+            let mut seen = [false; 2];
+            for level in super::descendants(&root(&open)) {
+                if !level.is_mapped() || !level.has_css_class("permission-level") {
+                    continue;
+                }
+                let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
+                    .and_downcast::<gtk4::Label>()
+                    .expect("the level has its name");
+                assert!(
+                    !label.layout().is_ellipsized(),
+                    "{:?} is ellipsized at {width}px, dark={dark}",
+                    label.text()
+                );
+                let (_, natural, _, _) = label.measure(gtk4::Orientation::Vertical, label.width());
+                assert!(
+                    label.height() >= natural,
+                    "{:?} allocated {}, natural {natural}, button {}, dark={dark}",
+                    label.text(),
+                    label.height(),
+                    level.height()
+                );
+                let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
+                seen[usize::from(chosen)] = true;
+                let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
+                assert!(
+                    super::behavior::paints(&level, fill),
+                    "level fill {chosen} {dark}"
+                );
+                let actual = label.color();
+                for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
+                    .into_iter()
+                    .zip(ink)
+                {
+                    assert!(
+                        (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
+                        "level ink {chosen} {dark}"
+                    );
+                }
+                let ratio =
+                    super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
+                assert!(
+                    ratio >= 4.5,
+                    "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
+                    label.text()
+                );
+            }
+            assert_eq!(seen, [true, true]);
+        }
+    }
+    tessera_ui::plugin::notify_accent(original_accent);
+    settings.set_gtk_application_prefer_dark_theme(original);
+    settings.set_gtk_theme_name(theme.as_deref());
+    open.window.set_default_size(1280, 900);
+    tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, 1280);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }
+    use tessera_ui_test_support::test_support::extension::{CONNECT, DONE, check_connection_sheet};
+    let find = |text: &str| {
+        gtk4::Window::list_toplevels().into_iter().find_map(|w| {
+            find_widget(&w, &|widget| {
+                widget.is_mapped()
+                    && widget
+                        .downcast_ref::<gtk4::Label>()
+                        .is_some_and(|l| l.text() == text)
+            })
+        })
+    };
+    check_connection_sheet(
+        |text| {
+            if text == CONNECT {
+                button(&open, "fake.connect").emit_clicked();
+            } else {
+                let label = find(DONE).expect("close label");
+                label
+                    .ancestor(gtk4::Button::static_type())
+                    .and_downcast::<gtk4::Button>()
+                    .unwrap()
+                    .emit_clicked();
+            }
+            pump_for(Duration::from_millis(500));
+        },
+        |text| find(text).is_some(),
+    );
+    assert_eq!(
+        entry(&open).text().as_str(),
+        tessera_ui_test_support::test_support::extension::CARDS[0]
+    );
+    assert!(wait_until(|| focus_is_inside(
+        &open.window,
+        &button(&open, "fake.connect")
+    )));
+}
+
+/// The sheet of a contributed page opens again when its button is pressed right after its own
+/// button closed it.
+pub fn a_sheet_opened_while_it_closes_stays_open(look: Rc<dyn GtkLook>, id: &str) {
+    use tessera_ui_test_support::test_support::extension::DONE;
+    let open = open(look, id, None);
+    let connect = button(&open, "fake.connect");
+    let done = || {
+        gtk4::Window::list_toplevels()
+            .iter()
+            .find_map(|window| label_showing(window, DONE))
+            .filter(|label| label.is_mapped())
+    };
+    connect.emit_clicked();
+    assert!(wait_until(|| done().is_some()), "the sheet opens");
+    done()
+        .and_then(|label| label.ancestor(gtk4::Button::static_type()))
+        .and_downcast::<gtk4::Button>()
+        .expect("the sheet has its button")
+        .emit_clicked();
+    connect.emit_clicked();
+    pump_for(Duration::from_millis(500));
+    assert!(done().is_some(), "the press opens the sheet again");
 }
 
 /// A refused text says why inline, the entry keeps the text and takes the focus back.
@@ -171,6 +329,37 @@ pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
         .is_some_and(|label| label.is_mapped())),
         "the page follows the running listener"
     );
+    open.session.borrow_mut().general.agent_revision = 1;
+    // The section header and stack scroll together. A page can contain a disabled
+    // scroller closer to the button that expands to the full content height.
+    let scroll = section_stack(&open)
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .expect("scrollable contributed page");
+    let adjustment = scroll.vadjustment();
+    assert!(
+        wait_until_within(Duration::from_secs(5), || adjustment.upper()
+            - adjustment.page_size()
+            > 100.0),
+        "{id}: upper={}, page={}, mapped={}, same scroller={}, last event (mapped, height)={:?}",
+        adjustment.upper(),
+        adjustment.page_size(),
+        scroll.is_mapped(),
+        section_stack(&open)
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .as_ref()
+            == Some(scroll.upcast_ref::<gtk4::Widget>()),
+        label_showing(&root(&open), "Event 59").map(|label| (label.is_mapped(), label.height())),
+    );
+    adjustment.set_value(80.0);
+    open.session.borrow_mut().general.agent_revision = 2;
+    open.session.borrow_mut().general.mcp_listener = McpListenerState::Stopped;
+    assert!(wait_until_within(Duration::from_secs(5), || label_showing(
+        &root(&open),
+        &running
+    )
+    .is_none_or(|l| !l.is_mapped())));
+    assert!((scroll.vadjustment().value() - 80.0).abs() < 1.0);
 }
 
 /// A chosen folder the session did not save raises the window's failed-save strip.

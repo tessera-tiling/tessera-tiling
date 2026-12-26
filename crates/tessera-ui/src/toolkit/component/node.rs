@@ -112,6 +112,8 @@ pub struct TreeNode {
     /// Whether the node, a shortcut recorder, listens for a combination now: a fact the core
     /// holds. A library shows the prompt while it is set and keeps no copy of it.
     pub recording: bool,
+    /// The recorder's text is an action when idle. Ordinary command rows use it as a prompt.
+    pub shortcut_action: bool,
     /// Whether a [`NodeKind::Number`] shows its box alone, with no knob beside it: the plain
     /// number field drawn where the value has no travel to slide along. `false`
     /// for every number that has a knob and for every node that is no number.
@@ -120,6 +122,9 @@ pub struct TreeNode {
     /// goes back as a move of the row's place. `false` for every fixed list and every node
     /// that is no list.
     pub reorderable: bool,
+    /// Whether the control writes no setting (a copy, a search, a folder it opens): it stays on
+    /// while the configuration file is broken, when every other control is off.
+    pub read_only: bool,
     /// The part of the node's text that is a command the user types (`tessera --debug-info`),
     /// which a library sets in its fixed-width font (`<code>`). `None` for a text with none.
     pub code: Option<String>,
@@ -137,6 +142,9 @@ pub struct TreeNode {
     pub stepper: bool,
     /// The unit written after the value of a number (`%`); `None` when it has none.
     pub unit: Option<TextRef>,
+    /// What an assistive technology says as the value of a slider. `None` leaves the value to
+    /// what the library derives from the control.
+    pub value_text: Option<TextRef>,
 }
 
 impl TreeNode {
@@ -183,13 +191,16 @@ impl TreeNode {
             decorative: false,
             frame: GroupFrame::Bare,
             recording: false,
+            shortcut_action: false,
             box_only: false,
             reorderable: false,
+            read_only: false,
             code: None,
             subject: None,
             look: Look::Plain,
             stepper: false,
             unit: None,
+            value_text: None,
             live: None,
             children: Vec::new(),
         }
@@ -261,6 +272,12 @@ impl TreeNode {
     #[must_use]
     pub const fn with_reorderable(mut self, reorderable: bool) -> Self {
         self.reorderable = reorderable;
+        self
+    }
+
+    /// This control as one that writes no setting ([`Self::read_only`]).
+    pub const fn with_read_only(mut self) -> Self {
+        self.read_only = true;
         self
     }
 
@@ -339,6 +356,16 @@ impl TreeNode {
         self
     }
 
+    /// This node and every node under it, parents before children, siblings in display order.
+    pub fn nodes(&self) -> impl Iterator<Item = &Self> {
+        let mut pending = vec![self];
+        std::iter::from_fn(move || {
+            let node = pending.pop()?;
+            pending.extend(node.children.iter().rev());
+            Some(node)
+        })
+    }
+
     /// Declares `notes` as the explanation of this node.
     pub fn with_described_by(mut self, notes: impl IntoIterator<Item = NodeId>) -> Self {
         self.described_by.extend(notes);
@@ -365,6 +392,35 @@ impl TreeNode {
     pub fn with_summary(mut self, summary: TextRef) -> Self {
         self.summary = Some(summary);
         self
+    }
+
+    /// Give the idle recorder an action of its own, keeping the standard capture prompt.
+    #[must_use]
+    pub fn with_shortcut_action(mut self, action: TextRef) -> Self {
+        self.shortcut_action = true;
+        self.with_text(action)
+    }
+
+    /// Caption for a resting recorder without a key.
+    #[must_use]
+    pub fn shortcut_empty_text(&self, localizer: &Localizer) -> String {
+        match &self.text {
+            Some(action) if self.shortcut_action => action.resolve(localizer),
+            _ => localizer.text("ui-shortcut-disabled"),
+        }
+    }
+
+    /// Caption while listening, including any prompt supplied by the command page.
+    #[must_use]
+    pub fn shortcut_prompt(&self, localizer: &Localizer) -> String {
+        if self.shortcut_action {
+            localizer.text(tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT)
+        } else {
+            self.text
+                .as_ref()
+                .map(|text| text.resolve(localizer))
+                .unwrap_or_default()
+        }
     }
 
     /// Whether this recorder listens for a combination now.
@@ -417,7 +473,8 @@ impl TreeNode {
         self
     }
 
-    /// This number is drawn as a stepper.
+    /// This number is drawn as a stepper: minus, the box and plus, in this order. A button is on
+    /// while [`NumberState::steps`](super::NumberState::steps) lets the number in the box go its way.
     pub const fn with_stepper(mut self) -> Self {
         self.stepper = true;
         self
@@ -426,6 +483,13 @@ impl TreeNode {
     /// The unit written after the value of this number.
     pub fn with_unit(mut self, unit: TextRef) -> Self {
         self.unit = Some(unit);
+        self
+    }
+
+    /// The value of this slider is spoken as `text`.
+    #[must_use]
+    pub fn with_value_text(mut self, text: TextRef) -> Self {
+        self.value_text = Some(text);
         self
     }
 

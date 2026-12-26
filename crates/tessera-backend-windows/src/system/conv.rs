@@ -415,7 +415,9 @@ mod tests {
             0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab,
             0xcd, 0xef,
         ];
-        assert_eq!(desktop_guid(guid), Some(DesktopGuid(bytes)));
+        let desktop = desktop_guid(guid).unwrap();
+        assert_eq!(desktop, DesktopGuid(bytes));
+        assert_eq!(desktop.to_string(), "01234567-89ab-cdef-0123-456789abcdef");
     }
 
     #[test]

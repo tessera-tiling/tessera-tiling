@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The one logging contract of every backend.
 //!
-//! Target `tessera::backend::<slug>`; operation spans carry `operation_id`, `epoch` and
-//! `stage` (reusing [`OperationId`] and [`TraceStage`]). Level policy: `warn` for a lost
+//! Target `tessera::backend::<slug>`. Level policy: `warn` for a lost
 //! integration or a refused handshake, `debug` for per-event detail, `info` only for a
 //! one-off recovery, never per tick. Backends emit through these helpers only, so they
 //! cannot pick a target or a level (`println!`/`eprintln!` are denied by clippy).
 
-use crate::operation::{OperationId, TraceStage};
 use crate::registry::BackendSlug;
 use std::fmt::Display;
-use tracing::Span;
 
 /// Target of a backend whose slug is not listed in [`target`].
 pub const TARGET: &str = "tessera::backend";
@@ -52,23 +49,6 @@ macro_rules! with_target {
 #[must_use]
 pub fn target(slug: BackendSlug) -> &'static str {
     with_target!(slug, |T| T)
-}
-
-/// A span of one operation stage, with the mandatory fields.
-#[must_use]
-pub fn backend_span(
-    slug: BackendSlug,
-    operation_id: OperationId,
-    epoch: u64,
-    stage: TraceStage,
-) -> Span {
-    with_target!(slug, |T| tracing::debug_span!(
-        target: T,
-        "operation",
-        operation_id = operation_id.0,
-        epoch,
-        stage = %stage
-    ))
 }
 
 /// The integration with the platform was lost: the session degrades (`warn`).

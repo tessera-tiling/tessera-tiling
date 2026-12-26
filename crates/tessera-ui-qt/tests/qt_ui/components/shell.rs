@@ -19,8 +19,9 @@ use tessera_ui::preferences::sections::describe_command_shortcuts;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::{DrawnValues, ToastColors};
 use tessera_ui::toolkit::profile::Profile as ToolkitProfile;
-use tessera_ui::{ChangeFailure, SectionId};
+use tessera_ui::{ChangeFailure, PreferencesChange, SectionId};
 use tessera_ui_qt::palette;
+use tessera_ui_test_support::conformance::{BadgeDrawn, assert_badge_is_core};
 
 /// The QML type a row of kind `kind` and anchor `anchor` is drawn with.
 fn delegate_of(kind: NodeKind, qml: &str, anchor: &str) -> Option<String> {
@@ -70,7 +71,153 @@ fn toast_colors(open: &OpenWindow) -> ToastColors {
     }
 }
 
+/// The badge is the core's `.nav-badge`: a borderless pill filled with the core's
+/// error red, padded as the core says, at the end of its row.
+fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
+    let values = open.app().drawn().nav_badge;
+    let (badge, fill) = (
+        format!("section-{index}-badge"),
+        format!("section-{index}-badge-fill"),
+    );
+    assert_eq!(open.number(&fill, "radius"), f64::from(values.pill.radius));
+    assert_eq!(
+        open.number(&fill, "border.width"),
+        f64::from(values.pill.border_width)
+    );
+    assert_eq!(
+        open.number(&badge, "leftPadding"),
+        f64::from(values.pill.padding_inline)
+    );
+    assert_eq!(
+        open.number(&badge, "rightPadding"),
+        f64::from(values.pill.padding_inline)
+    );
+    assert_eq!(
+        open.number(&badge, "topPadding"),
+        f64::from(values.pill.padding_block)
+    );
+    assert_eq!(
+        open.number(&badge, "bottomPadding"),
+        f64::from(values.pill.padding_block)
+    );
+    let ink = open.text(&badge, "color");
+    let (ground, text) = values.colors(
+        tessera_ui::toolkit::component::Level::Failure,
+        dark_window(open),
+    );
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+    assert_eq!(ink, hex(text));
+    assert_eq!(open.text(&fill, "color"), hex(ground));
+    assert_ne!(
+        ink,
+        open.text(&format!("section-{index}-row"), "border.color"),
+        "the badge is drawn in the error ink, not the accent"
+    );
+    let dark = dark_window(open);
+    let outline = format!("section-{index}-badge-outline");
+    // The role the drawn colour is: the row's own text colour, or none of the core's.
+    let role = if open.text(&outline, "border.color")
+        == open.text(&format!("section-{index}-title"), "color")
+    {
+        open.app().drawn().badge_outline_ink(false)
+    } else {
+        tessera_ui::toolkit::names::Color::Danger
+    };
+    let rgb = |text: &str| {
+        let hex = &text[text.len() - 6..];
+        std::array::from_fn(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).expect("a colour"))
+    };
+    let description = open
+        .root
+        .accessible_description(&format!("section-{index}"))
+        .unwrap_or_default();
+    let spoken = section_badges(&open.held.borrow())[&SectionId::Shortcuts]
+        .spoken
+        .resolve(&tessera_i18n::Localizer::with_locale("en"));
+    assert_badge_is_core(
+        &open.app().drawn(),
+        dark,
+        &spoken,
+        &BadgeDrawn {
+            fill: rgb(&open.text(&fill, "color")),
+            ink: rgb(&open.text(&badge, "color")),
+            outline: Some((open.number(&outline, "border.width") as u32, role)),
+            spoken: description
+                .rsplit(", ")
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+            emphasized: false,
+        },
+    );
+    let end = open.number(&badge, "x") + open.number(&badge, "width");
+    let row = open.number(&format!("section-{index}-content"), "width");
+    assert!(
+        (end - row).abs() < 1.0,
+        "the badge ends at {end}, the row at {row}"
+    );
+}
+
+fn broken_file() -> OpenWindow {
+    let open = OpenWindow::builder()
+        .edit(|model| {
+            model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+                title: "Line 14".to_owned(),
+                code: Some("14  window-margin-size: 8px".to_owned()),
+                reason: "Use a whole number.".to_owned(),
+            });
+        })
+        .open();
+    open.show(SectionId::Mouse);
+    open
+}
+
+fn above(open: &OpenWindow, first: &str, second: &str) {
+    let [_, top, _, height] = open.root.item_rect(first).unwrap();
+    let [_, next, _, _] = open.root.item_rect(second).unwrap();
+    assert!(
+        height > 0.0 && top + height <= next + 1.0,
+        "{first} must precede {second}"
+    );
+}
+
 crate::support::qt_tests! {
+    fn the_broken_file_follows_the_title_before_the_description() {
+        let open = broken_file();
+        above(&open, "page-header", "feedback");
+        above(&open, "feedback", "page-description");
+    }
+
+    fn only_open_is_highlighted_for_a_broken_file() {
+        let open = broken_file();
+        assert_eq!(open.text("feedback-retry", "highlighted"), "true");
+        assert_eq!(open.text("feedback-second", "highlighted"), "false");
+        above(&open, "feedback-line-5", "feedback-retry");
+    }
+
+    fn the_boxed_file_line_precedes_the_reason() {
+        let open = broken_file();
+        assert_eq!(open.text("feedback-line-4", "text"), "Use a whole number.");
+        above(&open, "feedback-line-2", "feedback-code");
+        above(&open, "feedback-code", "feedback-line-4");
+        assert_eq!(open.text("feedback-code-box", "visible"), "true");
+        assert!(open.number("feedback-code", "padding") > 0.0);
+    }
+
+    fn the_broken_file_is_announced_once_in_reading_order() {
+        use tessera_ui_qt::platform::shim::{self, Politeness};
+        shim::record_announcements(true);
+        let open = broken_file();
+        let heard = shim::take_announcements();
+        shim::record_announcements(false);
+        let words = ["line-0", "line-1", "line-2", "code", "line-4", "line-5"]
+            .map(|part| open.text(&format!("feedback-{part}"), "text"))
+            .join(" ");
+        assert_eq!(open.root.accessible_name("feedback").as_deref(), Some(words.as_str()));
+        let alerts: Vec<_> = heard.into_iter().filter(|(_, text)| text.contains("Line 14")).collect();
+        assert_eq!(alerts, vec![(Politeness::Assertive, words)]);
+    }
+
     fn the_window_loads_from_its_qrc_url_with_the_catalog_title() {
         let open = OpenWindow::open();
         let title = open.text("preferences", "title");
@@ -171,7 +318,7 @@ crate::support::qt_tests! {
                 {
                     "FieldRow".to_owned()
                 } else if name.starts_with("settings-row-") && has_keys {
-                    "QQuickItem".to_owned()
+                    "ModifierRow".to_owned()
                 } else if name == "settings-row-application.test-notification" {
                     "QQuickFlow".to_owned()
                 } else {
@@ -208,10 +355,8 @@ crate::support::qt_tests! {
         );
     }
 
-    /// A write that fails shows a native `Kirigami.InlineMessage` of type Error under the page
-    /// description: its text carries the title and the detail, "Try again" is its action, and a
-    /// reader announces it as an alert named by that text.
-    fn the_save_failure_banner_is_a_native_inline_message_with_retry() {
+    /// The core row keeps distinct lines under one alert and retry below the detail.
+    fn the_save_failure_alert_has_retry_below_the_detail() {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let title = localizer.text("ui-feedback-not-saved");
         let failure = title.clone();
@@ -233,22 +378,19 @@ crate::support::qt_tests! {
         support::settle();
 
         assert_eq!(open.text("feedback", "visible"), "true");
+        above(&open, "page-description", "feedback");
         let hint = localizer.text("ui-feedback-not-saved-detail-hint");
         let text = format!("{title}\n{hint}");
-        assert!(
-            open.root
-                .type_of("feedback")
-                .is_some_and(|kind| kind.contains("InlineMessage")),
-            "the band is not a Kirigami.InlineMessage: {:?}",
-            open.root.type_of("feedback")
-        );
         assert_eq!(
-            open.root.type_of("feedback-body"),
-            None,
-            "the drawn band's body is still there"
+            open.root.type_of("feedback").as_deref(),
+            Some("FailureBand")
         );
-        // `Kirigami.MessageType.Error`.
-        assert_eq!(open.text("feedback", "type"), "3");
+        assert_eq!(open.text("feedback-line-0", "text"), title);
+        assert_eq!(open.text("feedback-line-1", "text"), hint);
+        assert_ne!(open.text("feedback-line-0", "color"), open.text("feedback-line-1", "color"));
+        let [_, top, _, height] = open.root.item_rect("feedback-line-1").unwrap();
+        let [_, retry, _, _] = open.root.item_rect("feedback-retry").unwrap();
+        assert!(retry >= top + height - 1.0);
         assert_eq!(open.text("feedback", "text"), text);
         assert_eq!(
             open.root.accessible_name("feedback").as_deref(),
@@ -272,8 +414,8 @@ crate::support::qt_tests! {
         assert!(
             open.root
                 .type_of("feedback-retry")
-                .is_some_and(|kind| kind.contains("Action")),
-            "the retry is not a Kirigami.Action: {:?}",
+                .is_some_and(|kind| kind.contains("Button")),
+            "the retry is not a button: {:?}",
             open.root.type_of("feedback-retry")
         );
         assert_eq!(
@@ -282,9 +424,76 @@ crate::support::qt_tests! {
         );
 
         let before = open.sent.borrow().len();
-        assert!(open.root.emit("feedback-retry", "triggered"));
+        assert!(open.root.emit("feedback-retry", "clicked"));
         support::settle();
         assert_eq!(open.sent.borrow().len(), before + 1, "retry sent no edit");
+    }
+
+    /// Tessera stopped, the file is broken and a save failed: each failure has its own band and
+    /// its own buttons, and only the retry of the save waits for the correction.
+    fn each_failure_has_a_band_with_its_own_buttons() {
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let open = OpenWindow::builder()
+            .edit(|model| model.stopped = true)
+            .judge(|change, _| match change {
+                PreferencesChange::SetFocusFollowsMouse(_) => Err(ChangeFailure::NotSaved {
+                    message: "not saved".to_owned(),
+                    detail: "disk full".to_owned(),
+                }),
+                _ => Ok(()),
+            })
+            .open();
+        open.show(SectionId::Mouse);
+        let row = open.row("general.focus-follows-mouse");
+        let target = open.text(&row, "checked") != "true";
+        assert!(open.root.set_text(&row, "checked", &target.to_string()));
+        assert!(open.root.emit(&row, "toggled"));
+        support::settle();
+
+        let stopped = localizer.text("error-window-stopped");
+        assert!(open.text("feedback", "text").starts_with(&stopped));
+        assert!(open.text("feedback-1", "text").starts_with("not saved"));
+        assert_eq!(open.text("feedback-1", "visible"), "true");
+        assert_eq!(open.text("feedback-1-retry", "enabled"), "true");
+        assert_eq!(open.text("feedback-2", "visible"), "false");
+        open.sent.borrow_mut().clear();
+        assert!(open.root.emit("feedback-retry", "clicked"));
+        support::settle();
+        assert!(open.root.emit("feedback-1-retry", "clicked"));
+        support::settle();
+        assert_eq!(
+            open.sent(),
+            [
+                PreferencesChange::Relaunch,
+                PreferencesChange::SetFocusFollowsMouse(target)
+            ]
+        );
+    }
+
+    /// The band of a broken file quotes the line in a font of fixed width and has the button that
+    /// opens the file and the one that reads it again.
+    fn the_band_of_a_broken_file_quotes_the_line_and_has_two_buttons() {
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let code = "14  window-margin-size: 8px";
+        let open = broken_file();
+        assert!(open.text("feedback", "text").starts_with("Line 14"));
+        assert_eq!(open.text("feedback-code", "text"), code);
+        assert_eq!(open.text("feedback-code", "visible"), "true");
+        let buttons = [
+            ("feedback-retry", "ui-config-open", PreferencesChange::OpenConfigFile),
+            (
+                "feedback-second",
+                "ui-feedback-retry",
+                PreferencesChange::RetryConfiguration,
+            ),
+        ];
+        for (name, label, change) in buttons {
+            assert_eq!(open.text(name, "text"), localizer.text(label));
+            open.sent.borrow_mut().clear();
+            assert!(open.root.emit(name, "clicked"));
+            support::settle();
+            assert_eq!(open.sent(), [change]);
+        }
     }
 
     /// The toast draws the colours the core's style gives, in the scheme the window draws: the
@@ -323,7 +532,7 @@ crate::support::qt_tests! {
         assert_eq!(open.text("toast-message", "color"), palette::css(style.text, dark_window(&open)));
     }
 
-    /// An accepted edit floats "Saved." over the window for 5 s, and shows no failure band.
+    /// An accepted edit floats the confirmed notice over the window, and shows no failure band.
     fn a_saved_change_shows_the_saved_toast() {
         let open = OpenWindow::open();
         open.show(SectionId::Mouse);
@@ -345,7 +554,7 @@ crate::support::qt_tests! {
         );
         assert_eq!(
             open.text("toast-message", "text"),
-            tessera_i18n::Localizer::with_locale("en").text("ui-feedback-retry-saved")
+            open.app().controller().notices().toast().unwrap().text.unwrap().resolve(&open.app().localizer())
         );
         assert_eq!(open.text("toast", "error"), "false");
         assert_eq!(
@@ -430,9 +639,16 @@ crate::support::qt_tests! {
         for (index, section) in SectionId::all().iter().copied().enumerate() {
             let badge = format!("section-{index}-badge");
             let shown = section == SectionId::Shortcuts;
+            let values = open.app().drawn().nav_badge;
             assert_eq!(open.text(&badge, "visible"), shown.to_string(), "{section:?}");
             if shown {
-                assert_eq!(open.text(&badge, "text"), "1");
+                assert_eq!(open.text(&badge, "text"), "! 1");
+                let outline = format!("section-{index}-badge-outline");
+                assert_eq!(
+                    open.number(&outline, "border.width"),
+                    f64::from(values.outline(tessera_ui::toolkit::component::Level::Failure).unwrap())
+                );
+                assert_badge_is_the_core_pill(&open, index);
             }
         }
     }
@@ -454,7 +670,7 @@ crate::support::qt_tests! {
         let command = describe_command_shortcuts(&localizer, &model)[0].command.to_string();
         collide(&mut model, &command);
         let core = section_badges(&model)[&SectionId::Shortcuts].text.resolve(&localizer);
-        assert_eq!(core, "2", "the core counts both collisions");
+        assert_eq!(core, "! 2", "the core counts both collisions");
         let open = OpenWindow::builder()
             .edit(move |model| collide(model, &command))
             .open();

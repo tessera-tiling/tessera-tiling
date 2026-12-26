@@ -21,19 +21,20 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
     Align, Axis, ContainerHint, FlowCard, FlowCards, Inset, LayoutSpec, RowForm, Size, SizeRule,
-    Span, TranslationTable, Viewport, flow_frames, flow_lines, row_form,
+    Span, TranslationTable, Viewport, child_form, flow_lines, row_form,
 };
 
 use super::factory::AppKitFactory;
 use super::native::{Built, Slot};
 use super::peer::AppKitPeer;
-use crate::peers::helpers::{child, container};
+use crate::peers::helpers::{child, container, yield_width};
 use crate::preferences::widgets::CardPress;
-use tessera_ui::toolkit::layout::child_form;
 use tessera_ui::toolkit::names::{Measure, Spacing, Tint};
 use tessera_ui_tables::macos::AppKitTable;
 
+mod chord;
 mod turning;
+use chord::board_frames;
 pub(in crate::peers) use turning::*;
 
 /// What a wrapping flow of cards lays its cards out with: the container the node declares and the
@@ -50,9 +51,9 @@ pub(super) struct BoardIvars {
     spans: RefCell<Vec<Retained<NSView>>>,
     grid: Cell<Option<(Measure, u32)>>,
     width: Cell<f64>,
-    /// Whether the board is the trailing part of a wide line and keeps the width of its cards
-    /// on one line.
-    keeps_line: Cell<bool>,
+    /// Whether the board asks for the width of its cards on one line: its node is as wide as
+    /// what it holds, or it is the trailing part of a wide line.
+    asks_line: Cell<bool>,
     pub(super) height: Cell<f64>,
     pub(super) margin: Cell<f64>,
 }
@@ -77,9 +78,13 @@ define_class!(
 
         #[unsafe(method(layout))]
         fn layout(&self) {
+            let line = self.line_width();
             let (width, height) = self.arrange();
             self.ivars().width.set(width);
-            if (self.ivars().height.replace(height) - height).abs() > 0.5 {
+            // A card with a shorter text answers for its new width only once it is placed.
+            if (self.ivars().height.replace(height) - height).abs() > 0.5
+                || (self.line_width() - line).abs() > 0.5
+            {
                 self.invalidateIntrinsicContentSize();
             }
             // SAFETY: forwarding to `NSView` keeps its own layout.
@@ -95,6 +100,17 @@ define_class!(
             // the width of its cards on one line, so the row does not squeeze it to nothing;
             // the width it is given wins, and the cards then wrap.
             CGSize::new(self.line_width(), self.ivars().height.get())
+        }
+
+        // A card that leaves takes its room along: the board asks for less, as `put` asks for more.
+        #[unsafe(method(willRemoveSubview:))]
+        fn will_remove_subview(&self, card: &NSView) {
+            // SAFETY: forwarding to `NSView` keeps its own bookkeeping.
+            unsafe {
+                let _: () = msg_send![super(self), willRemoveSubview: card];
+            }
+            self.setNeedsLayout(true);
+            self.invalidateIntrinsicContentSize();
         }
     }
 );
@@ -129,6 +145,34 @@ fn lay_out_at(card: &NSView, width: f64) {
         text.setPreferredMaxLayoutWidth(card.alignmentRectForFrame(card.frame()).size.width);
     }
     card.layoutSubtreeIfNeeded();
+}
+
+/// Measure the glyphs AppKit lays out on the final line, with the field's
+/// font and paragraph style. The board already works in alignment rectangles.
+fn last_line(view: &NSView, width: u32) -> Option<Size> {
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSLayoutManager, NSTextContainer, NSTextStorage};
+    let field = view.downcast_ref::<NSTextField>()?;
+    let storage = NSTextStorage::new();
+    storage.setAttributedString(&field.attributedStringValue());
+    let manager = NSLayoutManager::new();
+    let container = NSTextContainer::initWithSize(
+        NSTextContainer::alloc(),
+        CGSize::new(f64::from(width), f64::from(u32::MAX)),
+    );
+    container.setLineFragmentPadding(0.0);
+    manager.addTextContainer(&container);
+    storage.addLayoutManager(&manager);
+    let range = manager.glyphRangeForTextContainer(&container);
+    let glyph = range.location + range.length.checked_sub(1)?;
+    // SAFETY: the glyph belongs to this manager's laid-out range. No range output is needed.
+    let line = unsafe {
+        manager.lineFragmentUsedRectForGlyphAtIndex_effectiveRange(glyph, std::ptr::null_mut())
+    };
+    Some(Size {
+        width: line.size.width.ceil() as u32,
+        height: line.size.height.ceil() as u32,
+    })
 }
 
 /// The container the library gives the node, when it has one.
@@ -202,7 +246,7 @@ impl WrapBoard {
     fn line_width(&self) -> f64 {
         let ivars = self.ivars();
         let hint = ivars.hint.get();
-        if !ivars.keeps_line.get()
+        if !ivars.asks_line.get()
             || hint.axis != Axis::Horizontal
             || !hint.wrap
             || ivars.size.get() != SizeRule::Intrinsic
@@ -324,9 +368,10 @@ impl WrapBoard {
             let fit = card_fit(card);
             measuring_width.setActive(false);
             // The card's wish for width is the least its node declares: the popup and the
-            // captions give way inside it, so the line count is the core's own count.
+            // captions give way inside it, so the line count is the core's own count. Any other
+            // child (a command) asks for its text.
             let least = match child_form(&flow_cards[index].layout, false).size {
-                SizeRule::AtLeast(measure) => table
+                SizeRule::AtLeast(measure) if flow_cards[index].kind == NodeKind::Card => table
                     .metric(measure)
                     .saturating_sub(2 * margin.ceil() as u32),
                 _ => u32::MAX,
@@ -357,7 +402,7 @@ impl WrapBoard {
                 height: height.ceil() as u32,
             }
         };
-        let rects = flow_frames(
+        let rects = board_frames(
             FlowCards {
                 hint: ivars.hint.get(),
                 cards: &flow_cards,
@@ -368,6 +413,7 @@ impl WrapBoard {
             &ivars.drawn.borrow(),
             width as u32,
             needs,
+            |index, width| last_line(&cards[index], width),
         );
         let (mut widest, mut tallest) = (0.0_f64, 0.0_f64);
         for (card, rect) in cards.iter().zip(rects) {
@@ -422,7 +468,7 @@ impl WrapBoard {
             // The board takes the margin the core declares when a card is placed in it.
             margin: Cell::new(0.0),
             width: Cell::new(0.0),
-            keeps_line: Cell::new(false),
+            asks_line: Cell::new(false),
             height: Cell::new(0.0),
         });
         // SAFETY: `this` is a freshly allocated subclass of `NSView`.
@@ -433,6 +479,12 @@ impl WrapBoard {
         board.setContentCompressionResistancePriority_forOrientation(
             NSLayoutPriorityRequired - 1.0,
             NSLayoutConstraintOrientation::Vertical,
+        );
+        // The width of its cards on one line is a wish: over the 250 at which the words beside it
+        // give way, under the 500 at which a window keeps its size, so it never widens a window.
+        board.setContentCompressionResistancePriority_forOrientation(
+            490.0,
+            NSLayoutConstraintOrientation::Horizontal,
         );
         // Nor is it taller than its cards for the room of the row beside it: it keeps their
         // height over the 750 with which a row holds its children to its insets.
@@ -446,11 +498,15 @@ impl WrapBoard {
     /// Makes the board the trailing part of a wide line: it asks for the width of its cards on
     /// one line and holds it against the words beside it, which wrap instead.
     pub(super) fn keep_line(&self) {
-        if !self.ivars().keeps_line.replace(true) {
-            self.setContentCompressionResistancePriority_forOrientation(
-                NSLayoutPriorityRequired - 1.0,
-                NSLayoutConstraintOrientation::Horizontal,
-            );
+        self.ask_line();
+        self.setContentCompressionResistancePriority_forOrientation(
+            NSLayoutPriorityRequired - 1.0,
+            NSLayoutConstraintOrientation::Horizontal,
+        );
+    }
+
+    fn ask_line(&self) {
+        if !self.ivars().asks_line.replace(true) {
             self.invalidateIntrinsicContentSize();
         }
     }
@@ -519,6 +575,11 @@ impl WrapBoard {
         if let Some(hint) = hint_of(node) {
             self.ivars().hint.set(hint);
         }
+        yield_width(self, child(node).give_way);
+        // A board that fills its line takes the room it is given and asks for none.
+        if child(node).size == SizeRule::Intrinsic {
+            self.ask_line();
+        }
         self.ivars().grid.set(container(node).grid);
         self.ivars().drawn.replace(Rc::clone(&node.drawn));
         self.setNeedsLayout(true);
@@ -550,5 +611,128 @@ mod table_tests {
             grid_track: None,
         };
         assert_wrapper_forwards(&table, &AppKitTable, &["Measure::AreaCardMinWidth", "Text"]);
+    }
+
+    #[test]
+    fn first_key_follows_the_last_line_at_430() {
+        use tessera_ui::toolkit::{component::Look, layout::container_form};
+        let drawn = DrawnValues::DEFAULT;
+        let hint = container_form(
+            &LayoutSpec {
+                axis: Axis::Horizontal,
+                align: Align::Center,
+                wrap: true,
+                gap: None,
+                ..LayoutSpec::of(NodeKind::Group)
+            },
+            Look::Plain,
+            true,
+            &drawn,
+        );
+        let cards = [false, true].map(|inline_run| FlowCard {
+            kind: NodeKind::Info,
+            layout: LayoutSpec {
+                inline_run,
+                ..LayoutSpec::of(NodeKind::Info)
+            },
+        });
+        let last = Size {
+            width: 72,
+            height: 18,
+        };
+        let frames = board_frames(
+            FlowCards {
+                hint,
+                cards: &cards,
+                margin: 0,
+                grid: None,
+            },
+            &AppKitTable,
+            &drawn,
+            430 - 2 * 14,
+            |index, _| {
+                if index == 0 {
+                    Size {
+                        width: 370,
+                        height: 36,
+                    }
+                } else {
+                    Size {
+                        width: 24,
+                        height: 22,
+                    }
+                }
+            },
+            |index, _| (index == 0).then_some(last),
+        );
+        let (words, key) = (frames[0], frames[1]);
+        tessera_ui_test_support::assert_eq!(key.x, words.x + last.width);
+        tessera_ui_test_support::assert_eq!(key.y, words.y + words.height - last.height);
+    }
+
+    #[test]
+    fn reorder_chord_stays_whole_in_german_and_english() {
+        use tessera_ui::toolkit::{component::Look, layout::container_form, names::Text};
+        let drawn = DrawnValues::DEFAULT;
+        // No text line is lower than the body line of the table.
+        let line = TranslationTable::text(&AppKitTable, Text::Body);
+        let hint = container_form(
+            &LayoutSpec {
+                axis: Axis::Horizontal,
+                align: Align::Center,
+                wrap: true,
+                gap: None,
+                ..LayoutSpec::of(NodeKind::Group)
+            },
+            Look::Plain,
+            false,
+            &drawn,
+        );
+        let mut cards = [FlowCard {
+            kind: NodeKind::Info,
+            layout: LayoutSpec::of(NodeKind::Info),
+        }; 7];
+        cards[1].layout.inline_run = true;
+        for language in ["de", "en"] {
+            let text = tessera_i18n::Localizer::with_locale(language)
+                .text("ui-layouts-reorder-hint-before-alt");
+            // Synthetic advances keep the geometry independent of installed fonts.
+            let prose = text.chars().count() as u32 * 6;
+            for width in [320, 402] {
+                let wrapped = prose > width;
+                let words = if wrapped { 2 * line } else { line };
+                let sizes = [prose.min(width), 24, 14, 24, 26, 24, 150];
+                let frames = board_frames(
+                    FlowCards {
+                        hint,
+                        cards: &cards,
+                        margin: 0,
+                        grid: None,
+                    },
+                    &AppKitTable,
+                    &drawn,
+                    width,
+                    |index, _| Size {
+                        width: sizes[index],
+                        height: if index == 0 { words } else { line },
+                    },
+                    |index, _| {
+                        (index == 0 && wrapped).then(|| Size {
+                            width: prose - width,
+                            height: line,
+                        })
+                    },
+                );
+                let x = if wrapped { prose - width } else { prose };
+                let (x, y) = if x + 62 > width {
+                    (0, words)
+                } else {
+                    (x, words - line)
+                };
+                for (frame, offset) in frames[1..4].iter().zip([0, 24, 38]) {
+                    tessera_ui_test_support::assert_eq!((frame.x, frame.y), (x + offset, y));
+                }
+            }
+        }
     }
 }

@@ -3,7 +3,7 @@
 
 use tessera_backend::facets::OutputInfo;
 use tessera_backend::facets::normalize::physical_size_from_report;
-use tessera_backend::{BackendError, BackendOperation};
+use tessera_backend::{BackendError, BackendOperation, EdidIdentity};
 use tessera_core::geometry::{
     Edges, Insets, MonitorBounds, Rect, monitor_for, monitor_for_observed,
 };
@@ -16,6 +16,12 @@ use crate::error::Win32CallError;
 use crate::types::{
     DesktopLayout, Hwnd, MonitorInfoRecord, PlacedMonitor, RawRect, Win32WindowRecord,
 };
+
+#[derive(Clone, Copy)]
+pub(super) struct LogicalFrame {
+    pub rect: Rect,
+    pub dpi: (u32, u32),
+}
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     /// Finds the monitor that contains the center of `raw`, or else the one with the largest overlap.
@@ -100,11 +106,17 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     }
 
     /// Converts a raw observed window frame to logical units on the monitor it is on.
-    pub(super) fn window_frame_to_logical(&self, raw: RawRect) -> Result<Rect, BackendError> {
+    pub(super) fn window_frame_to_logical(
+        &self,
+        raw: RawRect,
+    ) -> Result<LogicalFrame, BackendError> {
         let layout = self.desktop_layout()?;
-        Self::monitor_for_raw_rect(layout.placed(), raw)
-            .ok_or_else(|| BackendError::malformed("monitor", "no monitors found"))?
-            .logical_rect(raw)
+        let placed = Self::monitor_for_raw_rect(layout.placed(), raw)
+            .ok_or_else(|| BackendError::malformed("monitor", "no monitors found"))?;
+        Ok(LogicalFrame {
+            rect: placed.logical_rect(raw)?,
+            dpi: (placed.monitor.dpi_x, placed.monitor.dpi_y),
+        })
     }
     /// Places `hwnd` so its physical visible frame matches `target_physical`, given the invisible
     /// `margins` measured before the move, and returns the physical extended frame bounds observed.
@@ -146,6 +158,8 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
 }
 
 pub(super) fn output_info(p: &PlacedMonitor) -> OutputInfo {
+    let edid = p.monitor.edid.as_ref();
+    let identity = edid.and_then(|edid| tessera_backend::parse_edid(&edid.0));
     OutputInfo {
         physical_size: match (p.monitor.size_mm, p.logical_frame(), p.monitor.scale()) {
             (Some((width_mm, height_mm)), Ok(frame), Ok(scale)) => {
@@ -156,12 +170,12 @@ pub(super) fn output_info(p: &PlacedMonitor) -> OutputInfo {
         output: p.output,
         // The Windows monitor API exposes no physical connector.
         connector: None,
-        // The display's own name; a monitor without one goes by its device name.
-        name: p
-            .monitor
-            .friendly_name
-            .clone()
-            .unwrap_or_else(|| p.monitor.name.trim_start_matches(r"\\.\").to_owned()),
+        // The display's own name; a monitor without a name and an EDID goes by its device name.
+        name: p.monitor.friendly_name.clone().unwrap_or_else(|| {
+            let device = p.monitor.name.trim_start_matches(r"\\.\");
+            EdidIdentity::name_on_screen(identity.as_ref(), device)
+        }),
+        identity,
         frame: p.logical_frame().ok(),
         primary: p.monitor.is_primary,
         connected: true,

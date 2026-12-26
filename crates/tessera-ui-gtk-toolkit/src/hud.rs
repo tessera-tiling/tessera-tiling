@@ -11,6 +11,7 @@
 //! cannot be blended against the desktop. The text and the facade the
 //! composition root holds live in `tessera_ui::hud`.
 
+mod first_paint;
 pub mod paint;
 pub use paint::CairoVectorPainter;
 
@@ -38,6 +39,7 @@ use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
 
 use crate::peers::GtkFactory;
+use crate::peers::hud::show_sign;
 use crate::preferences::GtkEnvironmentAppearance;
 
 mod style;
@@ -75,6 +77,8 @@ thread_local! {
 /// each semantic name to the native value. The surface keeps no text, no order and no rule of
 /// its own.
 pub struct GtkHud {
+    input: tessera_ui::hud::HudInput,
+    controls: Rc<RefCell<EventSink>>,
     realizer: RefCell<Realizer<GtkFactory>>,
     window: Rc<HudWindow>,
     driver: HudDriver<RcHudWindow>,
@@ -96,12 +100,18 @@ impl GtkHud {
         localizer: &Localizer,
     ) -> Self {
         let localizer = Rc::new(Localizer::with_locale(localizer.locale()));
-        // The HUD has no control: no peer reports an event, so nothing reaches the sink.
-        let sink: EventSink = Rc::new(|_| {});
+        let controls: Rc<RefCell<EventSink>> = Rc::new(RefCell::new(Rc::new(|_| {})));
+        let current = Rc::clone(&controls);
+        let sink: EventSink = Rc::new(move |event| {
+            current.borrow()(event);
+        });
         let mut realizer = Realizer::new(GtkFactory::new(app, Rc::clone(&localizer), sink));
         realize(
             &mut realizer,
-            &Hud::tree(&HudNotice::from(String::new())),
+            &Hud::tree(&HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                String::new(),
+            )),
             &drawn,
             &localizer,
         );
@@ -112,6 +122,8 @@ impl GtkHud {
         window.set_timeout(timeout);
         let driver = HudDriver::new(RcHudWindow(Rc::clone(&window)), HUD_CARD, timeout);
         Self {
+            input: Default::default(),
+            controls,
             realizer: RefCell::new(realizer),
             window,
             driver,
@@ -165,17 +177,34 @@ fn realize(
     realizer
         .realize(tree, drawn, localizer, Placement::Containers)
         .expect("a container places every node of the HUD tree");
-    realizer.factory().show_miniatures(tree);
+    let factory = realizer.factory();
+    factory.show_miniatures(tree);
+    if let Some(parts) = HudParts::of(tree)
+        && let Some(title) = factory.control_of(&parts.title.id).and_downcast()
+    {
+        let text = parts
+            .title
+            .text
+            .as_ref()
+            .map(|text| text.resolve(localizer));
+        show_sign(&title, &text.unwrap_or_default(), parts.sign(), drawn.hud);
+    }
 }
 
 impl HudSurface for GtkHud {
     /// Realizes `tree` in the card, then shows the window and schedules the auto-hide after the
     /// configured timeout.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
+        self.controls.replace(self.driver.controls(press.clone()));
+        self.window.press.replace(press);
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
-            &self.drawn,
+            &self.drawn.for_notice(&GtkEnvironmentAppearance),
             &self.localizer,
         );
         let Some(work) = self.window.work.get() else {
@@ -185,18 +214,24 @@ impl HudSurface for GtkHud {
         self.window
             .thumbnail
             .set(HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()));
-        self.window
-            .announce_spoken(&spoken_text(tree, &self.localizer));
+        if tree.root().live.is_some() {
+            self.window
+                .announce_spoken(&spoken_text(tree, &self.localizer));
+        }
         self.window.announced.set(true);
         self.driver
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
     }
     fn destroy(&self) {
+        self.input.current().cancel();
         self.driver.destroy();
     }
     fn set_timeout(&self, timeout: Duration) {
         self.window.set_timeout(timeout);
         self.driver.set_hold_duration(timeout);
+    }
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        self.window.after_map(place);
     }
     fn placement(&self) -> HudPlacement {
         self.window.placement()

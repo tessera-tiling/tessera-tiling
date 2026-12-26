@@ -255,7 +255,8 @@ impl WindowPicker for SessionPicker {
                         | Reply::Reloaded(_)
                         | Reply::Announce(_)
                         | Reply::OpenPage(_)
-                        | Reply::OpenPermissions
+                        | Reply::AskIntegrationInstall
+                        | Reply::AskPermission
                         | Reply::ConfirmResetLayouts
                         | Reply::CopyReport(_)
                         | Reply::Quit,

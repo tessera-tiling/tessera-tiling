@@ -88,6 +88,7 @@ impl GtkFactory {
             host.set_compact(compact);
         }
         self.compact.set(compact);
+        self.share_in_form(compact);
         self.pictures.borrow_mut().retain(|weak| {
             weak.upgrade().is_some_and(|picture| {
                 picture.set_compact(compact);

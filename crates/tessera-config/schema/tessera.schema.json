@@ -3,6 +3,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "description": "Configuration schema for Tessera, the XFCE/X11 tiling application.",
+  "patternProperties": {
+    "^(select-tall-right-layout|select-two-pane-layout|select-two-pane-right-layout|select-3column-left-layout|select-middle-wide-layout|select-3column-right-layout|select-4column-left-layout|select-4column-right-layout|select-row-layout|select-floating-layout|select-widescreen-tall-layout|select-widescreen-tall-right-layout|select-bsp-layout|select-grid-layout|select-centered-layout|select-adaptive-columns-layout)$": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
   "properties": {
     "accent-color": {
       "description": "User accent for Preferences as #rrggbb; empty means the system accent. Used only while accent-follow is false; an invalid value is reported, kept, and read as empty.",
@@ -14,19 +43,19 @@
       "type": "boolean"
     },
     "active-layout": {
-      "description": "Layout key in use (for example wide), saved when a layout is selected so the next start resumes on it without reordering the layouts cycle; empty or absent means the first layout of the cycle. A layout outside the cycle is used as it is and leaves the cycle untouched; a key this build does not know is reported, kept in the file and starts on the first layout of the cycle; a value that is not text is reported, kept, and read as empty.",
+      "description": "Layout in use, for example wide. Tessera saves it, so that the next start resumes on it and the layouts cycle keeps its order. Empty or absent means the first layout of the cycle. A layout outside the cycle is used as it is. A key this build does not know is reported, kept in the file, and read as the first layout of the cycle. A value that is not text is reported, kept, and read as empty.",
       "type": "string"
     },
     "adaptive-column-min-width-mm": {
       "default": 300,
-      "description": "Narrowest column, in millimetres, the adaptive-columns layout makes; 150..=800.",
+      "description": "Narrowest column, in millimetres, that the adaptive-columns layout makes.",
       "maximum": 800,
       "minimum": 150,
       "type": "integer"
     },
     "centered-max-width-percent": {
       "default": 60,
-      "description": "Widest share of the area, in percent, a lone window takes in the centered layout; 30..=100.",
+      "description": "Widest share of the area, in percent, that a lone window takes in the centered layout.",
       "maximum": 100,
       "minimum": 30,
       "type": "integer"
@@ -754,19 +783,19 @@
     },
     "hide-menu-bar-icon": {
       "default": false,
-      "description": "Whether the StatusNotifier / system tray icon is hidden.",
+      "description": "Whether the Tessera icon in the system tray or menu bar is hidden.",
       "type": "boolean"
     },
     "hud-duration-ms": {
       "default": 1200,
-      "description": "How long the HUD stays on screen, in milliseconds; 600..=5000, an out-of-range value is reported and read as 1200.",
+      "description": "How long the HUD stays on screen, in milliseconds. A value outside the limits is reported and read as 1200.",
       "maximum": 5000,
       "minimum": 600,
       "type": "integer"
     },
     "ignore-menu-bar": {
       "default": false,
-      "description": "Whether panels, struts, and docks are ignored during tiling calculation.",
+      "description": "Whether panels and docks are ignored, so that tiled windows can use their space.",
       "type": "boolean"
     },
     "increase-main": {
@@ -801,9 +830,14 @@
       },
       "description": "Increase the number of windows placed in the main pane."
     },
+    "independent-layouts-per-output": {
+      "default": false,
+      "description": "Whether each output has a layout of its own; false shows one layout on every output.",
+      "type": "boolean"
+    },
     "language": {
       "default": "auto",
-      "description": "Interface language: TESSERA_LANG, then the language preference, then the system's preferred languages, then English; an unknown preference is reported, kept, and read as auto.",
+      "description": "Interface language. TESSERA_LANG wins over this setting. auto takes the first of the system's preferred languages that Tessera has, or English. An unknown value is reported, kept, and read as auto.",
       "type": "string"
     },
     "layout-suggestions": {
@@ -834,12 +868,12 @@
     },
     "mcp-enabled": {
       "default": false,
-      "description": "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.",
+      "description": "Whether the embedded MCP server accepts AI agents. An agent can see the desktop and, in control mode, change it. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
       "type": "boolean"
     },
     "mcp-mode": {
       "default": "read-only",
-      "description": "What an MCP agent may do: read-only inspects windows; control may also switch layouts, resize the main pane, turn tiling on or off, and move, focus, swap, float and stick windows.",
+      "description": "What an MCP agent may do. read-only inspects windows. control can also switch layouts, resize the main pane and turn tiling on or off. It can move, focus, swap, float and stick windows too.",
       "enum": [
         "read-only",
         "control"
@@ -912,6 +946,11 @@
       ],
       "type": "string"
     },
+    "notify-new-version": {
+      "default": false,
+      "description": "Check the public release list once a day and announce newer versions on this machine.",
+      "type": "boolean"
+    },
     "overflow-hud-warning": {
       "default": false,
       "description": "Whether a HUD alert is displayed when the overflow policy triggers.",
@@ -919,7 +958,7 @@
     },
     "overflow-policy": {
       "default": "move-to-output",
-      "description": "Action taken when tiled windows exceed maximum layout capacity.",
+      "description": "What Tessera does with a window that does not fit its place in the layout. move-to-output tiles it on another monitor that has room, or floats it when none has. float takes it out of the layout. shrink-neighbors shrinks the windows around it, or floats it when that is not enough. minimize minimizes it.",
       "enum": [
         "move-to-output",
         "float",
@@ -1184,6 +1223,40 @@
       "description": "Whether last-used layout assignments per output are restored at startup.",
       "type": "boolean"
     },
+    "restore-window-positions": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Put windows back and turn tiling off."
+    },
+    "return-windows-with-monitor": {
+      "default": true,
+      "description": "Whether windows return to their places when a monitor returns.",
+      "type": "boolean"
+    },
     "screen-padding-bottom": {
       "default": 0,
       "description": "Padding in pixels between the bottom screen edge and the tiling area.",
@@ -1340,6 +1413,38 @@
       },
       "description": "Switch directly to the wide layout."
     },
+    "show-shortcuts": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "/",
+        "mod": "mod1"
+      },
+      "description": "Show the shortcuts on screen."
+    },
     "shrink-main": {
       "anyOf": [
         {
@@ -1376,7 +1481,7 @@
       "default": 500,
       "description": "Size threshold in pixels for float-small-windows; 0 reads as the default 500.",
       "maximum": 4096,
-      "minimum": 0,
+      "minimum": 1,
       "type": "integer"
     },
     "smart-gaps": {
@@ -1699,6 +1804,21 @@
       },
       "description": "Move active window to the clockwise screen."
     },
+    "sync-local-keys": {
+      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "tessera-desktops": {
+      "additionalProperties": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "tessera-layout-suggestions": {
       "additionalProperties": {
         "description": "Output classes whose layout suggestion was dismissed for this output",
@@ -1714,23 +1834,73 @@
         },
         "type": "array"
       },
-      "description": "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
+      "description": "Layout suggestions you dismissed, for each monitor. Tessera writes this setting itself.",
       "type": "object"
     },
-    "sync-local-keys": {
-      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
+    "tessera-output-layouts": {
+      "additionalProperties": {
+        "description": "Layout of an output: a layout key, or a mapping that also carries its layout options. The entry `*` is the one of every output",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+                "type": "object"
+              },
+              "bsp-splits": {
+                "additionalProperties": {
+                  "items": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: remembered split positions per workspace index and output connector name, as in `0/DP-1`",
+                "type": "object"
+              },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
+              },
+              "layout": {
+                "type": "string"
+              },
+              "main-pane-count": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "main-pane-ratio": {
+                "maximum": 0.95,
+                "minimum": 0.05,
+                "type": "number"
+              }
+            },
+            "required": [
+              "layout"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "description": "Map monitor names to layout keys. Use the name Tessera writes for the monitor, or a port such as DP-1.",
+      "type": "object"
+    },
+    "tessera-outputs-on-every-workspace": {
+      "description": "Outputs that show the same windows on every workspace, written by Tessera. It belongs to this computer and is never synced.",
       "items": {
         "type": "string"
       },
       "type": "array"
-    },
-    "tessera-output-layouts": {
-      "additionalProperties": {
-        "description": "Layout key identifier assigned to an output",
-        "type": "string"
-      },
-      "description": "Map of output connector names to layout keys for persistent assignments.",
-      "type": "object"
     },
     "tessera-workspace-layouts": {
       "additionalProperties": {
@@ -1742,6 +1912,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -1752,6 +1932,10 @@
                 },
                 "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
                 "type": "object"
+              },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
               },
               "layout": {
                 "type": "string"
@@ -1775,6 +1959,10 @@
                     {
                       "additionalProperties": true,
                       "properties": {
+                        "custom-layout": {
+                          "description": "Custom layout in force; `layout` is used without it",
+                          "type": "string"
+                        },
                         "layout": {
                           "type": "string"
                         },
@@ -2464,9 +2652,14 @@
       },
       "description": "Toggle active tiling management on or off."
     },
+    "topology-profiles": {
+      "additionalProperties": true,
+      "description": "Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "ui-style": {
       "default": "auto",
-      "description": "Look of the interface: auto lets the session choose the best available provider (libadwaita or GTK, Qt on Qt desktops, or a native provider); or name a provider. TESSERA_UI overrides it; an unknown or unavailable value is reported and read as auto. Applied at the next start.",
+      "description": "Look of the interface. auto lets the session choose the best available provider; any other value names a provider. TESSERA_UI wins over this setting. An unknown or unavailable value is reported and read as auto. A change applies at the next start.",
       "enum": [
         "auto",
         "gtk",
@@ -2501,7 +2694,7 @@
     },
     "window-max-count": {
       "default": 0,
-      "description": "Maximum number of windows to tile per workspace; 0 means unlimited.",
+      "description": "Maximum number of windows on each monitor of a workspace; 0 means unlimited.",
       "maximum": 4294967295,
       "minimum": 0,
       "type": "integer"
@@ -2522,10 +2715,15 @@
     },
     "window-resize-step": {
       "default": 5.0,
-      "description": "Percentage step for keyboard window resize operations in 1..=100.",
+      "description": "Percentage step for keyboard window resize operations.",
       "maximum": 100.0,
       "minimum": 1.0,
       "type": "number"
+    },
+    "window-sessions-launch": {
+      "default": true,
+      "description": "Whether restoring a window session starts the installed applications that are not running.",
+      "type": "boolean"
     },
     "workspace-assignments": {
       "description": "Ordered window rules assigning newly observed windows to workspaces.",

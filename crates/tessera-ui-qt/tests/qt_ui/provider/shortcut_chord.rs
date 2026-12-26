@@ -330,13 +330,7 @@ crate::support::qt_tests! {
             page.text("bases/hint/text"),
             Localizer::with_locale("en").text("ui-shortcuts-bases-hint")
         );
-        // The four combinations, each with the keys the reader ticks.
-        for (number, _keys) in [
-            (1, vec!["option", "shift"]),
-            (2, vec!["option", "shift", "control"]),
-            (3, vec![]),
-            (4, vec!["command"]),
-        ] {
+        for number in 1..=4 {
             let group = format!("bases/group:{number}");
             assert_eq!(
                 page.text(&group),

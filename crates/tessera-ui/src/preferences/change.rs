@@ -27,8 +27,17 @@ pub use failure::*;
 /// preserved YAML value, which may hold a float.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PreferencesChange {
+    WelcomeShown,
+    SetWelcomeStartAtLogin(bool),
+    PressWelcome(super::WelcomePress),
     OpenPreferences,
     SelectLayout(LayoutId),
+    /// A layout or main pane `change` for the monitor `output`, the one whose values the page
+    /// showed ([`PreferencesModel::layout_output`]): the focus may be elsewhere by now.
+    OnOutput {
+        output: u32,
+        change: Box<Self>,
+    },
     CycleLayout {
         forward: bool,
     },
@@ -139,6 +148,8 @@ pub enum PreferencesChange {
         modifiers: Vec<String>,
     },
     SetMouseFollowsFocus(bool),
+    /// Changes the shortcut table with one save and one registration.
+    SetBindings(Box<tessera_settings::shortcuts::Bindings>),
     SetFocusFollowsMouse(bool),
     SetMouseSwapsWindows(bool),
     SetMouseResizesWindows(bool),
@@ -148,6 +159,8 @@ pub enum PreferencesChange {
     SetWindowMaxCount(u32),
     SetNewWindowsToMain(bool),
     SetFollowSpaceThrownWindows(bool),
+    /// Return open windows with their monitor.
+    SetReturnMonitor(bool),
     SetWorkspaceAutoBackAndForth(bool),
     SetDisablePaddingOnBuiltinDisplay(bool),
     SetRestoreLayoutsOnLaunch(bool),
@@ -191,6 +204,13 @@ pub enum PreferencesChange {
     OpenCustomLayoutsFolder,
     /// Opens the folder of the configuration file, where the profiles are written.
     OpenConfigFolder,
+    OpenConfigFile,
+    RetryConfiguration,
+    OpenLogFolder,
+    SaveNow,
+    ReevaluateWindows,
+    ReloadConfiguration,
+    RegisterShortcuts,
     /// Shows one test notice through the notification channel in use.
     TestNotification,
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
@@ -206,6 +226,7 @@ pub enum PreferencesChange {
     ResetLayouts,
     /// Requests the same controller relaunch as the tray.
     Relaunch,
+    ShowShortcuts,
     /// Requests the same clean exit as the tray's "Quit Tessera".
     Quit,
     SetEnablesLayoutHud(bool),
@@ -217,6 +238,8 @@ pub enum PreferencesChange {
     SetNotificationStyle(tessera_settings::NotificationStyle),
     SetOverflowPolicy(OverflowPolicy),
     SetOverflowHudWarning(bool),
+    /// Whether restoring a window session starts the applications that are not running.
+    SetWindowSessionsLaunch(bool),
     /// The `layout-suggestions` preference: whether a layout is offered per output.
     SetLayoutSuggestions(bool),
     /// The share of the output width the Centered layout uses, in percent.
@@ -255,11 +278,6 @@ pub enum PreferencesChange {
     SetAccentColor(String),
     /// Whether the embedded MCP server accepts AI agents (`mcp-enabled`).
     SetMcpEnabled(bool),
-    /// What an MCP agent may do (`mcp-mode`).
-    SetMcpMode(tessera_settings::McpMode),
-    /// Which tools an MCP agent sees (`mcp-allowed-tools`); empty means every tool the
-    /// mode allows.
-    SetMcpAllowedTools(Vec<String>),
     /// Whether Tessera starts when the user logs in. The application asks the
     /// platform's autostart provider, the one the tray uses, and reports the
     /// provider's failure instead of keeping the switch on.
@@ -284,6 +302,8 @@ pub enum PreferencesChange {
     },
     /// Verifies a pasted licence key and stores it when it is valid.
     ActivateLicense(String),
+    /// The user agreed to start a new installation.
+    ConfirmInstallation(String),
     /// Removes the stored licence.
     RemoveLicense,
     /// Releases this computer's seat on the issuer; the licence stays stored.
@@ -296,13 +316,34 @@ pub enum PreferencesChange {
         change: serde_json::Value,
         own_answer: bool,
     },
+    /// The mode and its allow-list form one policy.
+    SetMcpPermissions {
+        mode: tessera_settings::McpMode,
+        tools: Vec<String>,
+    },
+    CheckNewVersion,
+    SetNotifyNewVersion(bool),
 }
 
 impl PreferencesChange {
-    /// The notice for a failed write: rule switches revert rather than applying in memory.
+    /// The notice for a failed write: an edit of a list of rules goes back, because it names a rule
+    /// by its position and the retry would do it twice. Of the permissions of the agents only the
+    /// part that takes rights away stays, so the notice says nothing about it. Every other change
+    /// stays in force.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {
-            Self::SetRuleEnabled { .. } => tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST,
+            Self::AddRule { .. }
+            | Self::ReplaceRule { .. }
+            | Self::RemoveFloatingRule { .. }
+            | Self::SetFloatingRuleTitles { .. }
+            | Self::RestoreFloatingRule { .. }
+            | Self::SetRuleEnabled { .. }
+            | Self::RemoveWorkspaceAssignment { .. }
+            | Self::MoveWorkspaceAssignment { .. }
+            | Self::RestoreWorkspaceAssignment { .. } => {
+                tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST
+            }
+            Self::SetMcpPermissions { .. } => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED,
             _ => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_TOAST,
         }
     }
@@ -323,21 +364,40 @@ impl PreferencesChange {
         self.writes_preference() && !self.has_own_toast()
     }
 
+    /// Whether the change is the press of a button that asks for one action of the session. It
+    /// belongs to no control that could show a value as not saved.
+    pub const fn holds_no_value(&self) -> bool {
+        matches!(
+            self,
+            Self::CheckNewVersion
+                | Self::OpenConfigFile
+                | Self::RetryConfiguration
+                | Self::SaveNow
+                | Self::ReevaluateWindows
+                | Self::ReloadConfiguration
+                | Self::RegisterShortcuts
+                | Self::OpenLogFolder
+                | Self::ResetLayouts
+        )
+    }
+
     /// Whether the change writes a preference, so "Saved." would be true of it.
     ///
     /// The match has no wildcard: a new variant must say which side it is on.
     pub fn writes_preference(&self) -> bool {
         match self {
-            Self::OpenCustomLayoutsFolder
-            | Self::OpenConfigFolder
+            Self::WelcomeShown | Self::SetWelcomeStartAtLogin(_) | Self::PressWelcome(_) | Self::OpenCustomLayoutsFolder
+            | Self::OpenConfigFolder | Self::OpenConfigFile | Self::RetryConfiguration
+            | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
+            | Self::CheckNewVersion
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
             | Self::ResetLayouts
-            | Self::Relaunch
+            | Self::ShowShortcuts | Self::Relaunch
             | Self::Quit
-            | Self::ActivateLicense(_)
+            | Self::ActivateLicense(_) | Self::ConfirmInstallation(_)
             | Self::RemoveLicense
             | Self::DeactivateSeat
             // A contributed page changes what its extension keeps, not a setting.
@@ -345,6 +405,7 @@ impl PreferencesChange {
             // A move acts on a window and has its own toast (with Undo): no setting is written.
             | Self::MoveWindowToArea { .. }
             | Self::MoveWindowToMonitor { .. } => false,
+            Self::OnOutput { change, .. } => change.writes_preference(),
             Self::OpenPreferences
             | Self::SelectLayout(_)
             | Self::CycleLayout { .. }
@@ -369,7 +430,7 @@ impl PreferencesChange {
             | Self::SetRuleEnabled { .. }
             | Self::SetShortcut { .. }
             | Self::SetCommandShortcut { .. }
-            | Self::SetModifierGroup { .. }
+            | Self::SetBindings(_) | Self::SetModifierGroup { .. }
             | Self::SetMouseFollowsFocus(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetMouseSwapsWindows(_)
@@ -380,6 +441,7 @@ impl PreferencesChange {
             | Self::SetWindowMaxCount(_)
             | Self::SetNewWindowsToMain(_)
             | Self::SetFollowSpaceThrownWindows(_)
+            | Self::SetReturnMonitor(_)
             | Self::SetWorkspaceAutoBackAndForth(_)
             | Self::SetDisablePaddingOnBuiltinDisplay(_)
             | Self::SetRestoreLayoutsOnLaunch(_)
@@ -400,8 +462,10 @@ impl PreferencesChange {
             | Self::SetFloatingIsBlacklist(_)
             | Self::SetLayoutCycle(_)
             | Self::SetNotificationStyle(_)
+            | Self::SetNotifyNewVersion(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
+            | Self::SetWindowSessionsLaunch(_)
             | Self::SetLayoutSuggestions(_)
             | Self::SetCenteredMaxWidth(_)
             | Self::SetAdaptiveColumnMinWidth(_)
@@ -415,8 +479,7 @@ impl PreferencesChange {
             | Self::SetAccentFollow(_)
             | Self::SetAccentColor(_)
             | Self::SetMcpEnabled(_)
-            | Self::SetMcpMode(_)
-            | Self::SetMcpAllowedTools(_)
+            | Self::SetMcpPermissions{..}
             | Self::SetAutostart(_)
             | Self::SetTilingEnabled(_) => true,
         }
@@ -479,9 +542,17 @@ mod tests {
     fn every_preferences_change_declares_whether_it_writes() {
         let commands = [
             PreferencesChange::TestNotification,
+            PreferencesChange::CheckNewVersion,
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenConfigFile,
+            PreferencesChange::RetryConfiguration,
+            PreferencesChange::OpenLogFolder,
+            PreferencesChange::SaveNow,
+            PreferencesChange::ReevaluateWindows,
+            PreferencesChange::ReloadConfiguration,
+            PreferencesChange::RegisterShortcuts,
             PreferencesChange::OpenNotificationSettings,
             PreferencesChange::OpenAutostartSettings,
             PreferencesChange::ResetLayouts,

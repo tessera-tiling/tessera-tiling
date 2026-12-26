@@ -41,8 +41,21 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
 
         // Every desktop with a window, the cloaked ones of the other desktops included; when the
         // system cannot say, no desktop is dropped.
-        let live = self.client.window_desktops().ok().map(|other| {
-            let mut live: HashSet<DesktopGuid> = other.into_iter().collect();
+        let desktops = self
+            .client
+            .window_desktops()
+            .ok()
+            .filter(|rows| rows.iter().all(|(_, desktop)| desktop.known().is_some()));
+        let mut elsewhere = desktops.as_ref().map(|rows| {
+            rows.iter()
+                .map(|(h, _)| h.to_window_id())
+                .collect::<Vec<_>>()
+        });
+        let live = desktops.map(|other| {
+            let mut live: HashSet<DesktopGuid> = other
+                .into_iter()
+                .filter_map(|(_, d)| d.known().copied().flatten())
+                .collect();
             live.extend(
                 windows_raw
                     .iter()
@@ -64,6 +77,9 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             let placed = Self::placed_for(&layout, &win);
             // A window whose frame cannot be read is left out, never given a placeholder frame.
             let Some(rect) = Self::frame_of(placed, &win) else {
+                if let Some(ids) = &mut elsewhere {
+                    ids.push(window_id);
+                }
                 continue;
             };
             let client_rect = placed
@@ -127,16 +143,39 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         }
         let workspaces = self.known_workspaces();
 
-        let snapshot = Snapshot {
+        let mut snapshot = Snapshot {
             screen: screen_rect,
             active_window,
             windows,
             workspace: active,
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Self::workspace_names(&workspaces),
+            workspace_keys: self.workspace_keys(),
             workspaces,
             outputs,
         };
 
+        // A window that hides or shows again between the two lists can be in neither of them, and
+        // one that a program hides is in none. The system has a rectangle for it until it closes.
+        let mut open = self.open.borrow_mut();
+        if let Some(ids) = &mut elsewhere {
+            for &id in open.iter() {
+                if snapshot.window(id).is_none()
+                    && !ids.contains(&id)
+                    && self
+                        .client
+                        .get_window_rect(Hwnd::from_window_id(id))
+                        .is_ok()
+                {
+                    ids.push(id);
+                }
+            }
+        }
+        snapshot.set_elsewhere(elsewhere);
+        if let Some(ids) = snapshot.elsewhere.known() {
+            *open = ids.iter().copied().collect();
+        }
+        open.extend(snapshot.windows.iter().map(|info| info.window));
         // The inventory is whole again: the app waits for this after an invalidation.
         self.pipeline.snapshot_read();
         Ok(snapshot)

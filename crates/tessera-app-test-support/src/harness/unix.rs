@@ -7,6 +7,8 @@ pub mod ui_plugin;
 #[cfg(target_os = "linux")]
 pub mod gnome_live;
 #[cfg(target_os = "linux")]
+pub mod kwin_live;
+#[cfg(target_os = "linux")]
 pub mod preferences_control;
 #[cfg(target_os = "linux")]
 pub mod shell_control;

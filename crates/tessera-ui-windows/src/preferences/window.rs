@@ -18,13 +18,12 @@ use std::time::Duration;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
 use tessera_ui::preferences::navigation::{
-    NavigationSearch, SearchIndex, SectionId, build_search_index, search_node,
+    NavigationSearch, SearchIndex, SectionId, build_search_index, search_node, search_shortcut,
 };
 use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::dialogs::window_id;
 use tessera_ui::preferences::pages::driver::{Follow, PageRenderer};
 use tessera_ui::preferences::pages::notices::state::NoticesState;
-use tessera_ui::preferences::pages::notices::with_band;
 use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::pages::shell::{
     ShellOptions, ShellSearch, section_badges, shell_with,
@@ -37,10 +36,10 @@ use tessera_ui::preferences::{
     AboutState, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
     WindowPicker, WindowSession,
 };
-use tessera_ui::toolkit::component::{Tree, TreeNode};
+use tessera_ui::provider::Design;
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::realize::RealizeError;
-use tessera_ui::tray::TrayShortcut;
 use tessera_ui::{OpenError, OpenRequest, OpenTarget, WakeRegistration, WakeTrigger};
 
 use super::pages;
@@ -205,7 +204,14 @@ impl WinUiApp {
 
     /// Hands `input` to the controller now, or queues it when called reentrantly from a command.
     pub fn post(&self, input: WindowInput) {
-        self.queue.borrow_mut().push_back(input);
+        recorder::enqueue(&mut self.queue.borrow_mut(), input, || {
+            let renderer = self.renderer.borrow();
+            renderer
+                .tree()?
+                .nodes()
+                .find(|node| node.kind == NodeKind::ShortcutRecorder && node.recording)
+                .map(|node| node.id.clone())
+        });
         if self.busy.replace(true) {
             return;
         }
@@ -254,7 +260,6 @@ impl WinUiApp {
         self.port.refresh(model, open_windows, channel);
         self.rebuild_search_index();
         self.follow_language();
-        self.offer_layout_suggestion();
         self.post(WindowInput::Open {
             page: Some(page.id().to_owned()),
         });
@@ -270,7 +275,6 @@ impl WinUiApp {
         self.port.refresh(model, open_windows, channel);
         self.rebuild_search_index();
         self.follow_language();
-        self.offer_layout_suggestion();
         self.post(WindowInput::ModelChanged);
     }
 
@@ -288,32 +292,29 @@ impl WinUiApp {
             .page()
             .map_or(Follow::Nothing, |page| page.follows());
         let shown = self.model();
-        let changed = match follows {
-            Follow::Nothing => false,
-            Follow::Session => model != shown,
-            Follow::Listener => {
-                let line = |model: &PreferencesModel| {
-                    let general = &model.general;
-                    (
-                        general.mcp_listener,
-                        general.mcp_switch_on(),
-                        general.mcp_mode,
-                    )
-                };
-                line(&model) != line(&shown)
-            }
-        };
-        if changed {
+        // A page can ignore session changes while its navigation still changes.
+        let navigation_changed = SectionId::all()
+            .iter()
+            .any(|section| section.offered(&model) != section.offered(&shown));
+        let changed = navigation_changed
+            || match follows {
+                Follow::Nothing => false,
+                Follow::Session => model != shown,
+                Follow::Listener => {
+                    let line = |model: &PreferencesModel| {
+                        let general = &model.general;
+                        (
+                            general.mcp_listener,
+                            general.mcp_switch_on(),
+                            general.mcp_mode,
+                        )
+                    };
+                    line(&model) != line(&shown)
+                }
+            };
+        if changed || model.welcome != shown.welcome {
             self.reload(model, open_windows, channel);
         }
-    }
-
-    /// Reads the pending layout suggestion the session holds into the band.
-    pub fn offer_layout_suggestion(&self) {
-        let model = self.model();
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&model.layout_suggestions);
     }
 
     fn rebuild_search_index(&self) {
@@ -332,8 +333,8 @@ impl WinUiApp {
 
     fn render_page(&self) {
         let controller = self.controller.borrow();
-        if let Some(page) = controller.page() {
-            let rendered = self.renderer.borrow_mut().render(page.tree());
+        if let Some(tree) = controller.finished_page() {
+            let rendered = self.renderer.borrow_mut().render(&tree);
             debug_assert!(rendered.is_ok(), "immediate renderer cannot fail");
         }
     }
@@ -411,6 +412,7 @@ impl WinUiApp {
             WindowCommand::ChooseFolder(id, initial) => self.choose_folder(*id, initial.clone()),
             WindowCommand::Present
             | WindowCommand::ShowPermissions
+            | WindowCommand::AskPermission
             | WindowCommand::Form { .. }
             | WindowCommand::ShowToast(_)
             | WindowCommand::HideToast
@@ -425,4 +427,11 @@ impl WinUiApp {
         }
         (self.platform.on_native)(&command);
     }
+}
+
+/// Whether the permanent preview handler owns this key. Text editors and
+/// shortcut capture must receive even an otherwise unhandled Ctrl+Z.
+#[must_use]
+pub fn settings_undo(key: u32, control_only: bool, editing: bool, recording: bool) -> bool {
+    key == 0x5a && control_only && !editing && !recording
 }

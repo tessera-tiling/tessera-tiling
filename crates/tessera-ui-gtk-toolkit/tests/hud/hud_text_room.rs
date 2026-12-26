@@ -53,7 +53,7 @@ fn widest(work: Rect, thumbnail: bool) -> u32 {
     let beside = if thumbnail {
         HUD_CARD.thumbnail_width + HUD_CARD.spacing
     } else {
-        0
+        HUD_CARD.mark + HUD_CARD.spacing
     };
     fit_card(&HUD_CARD, work, thumbnail, None).text_room
         + HUD_CARD.padding_left

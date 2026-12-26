@@ -24,6 +24,10 @@ QQC2.ApplicationWindow {
     property string focused: activeFocusItem ? activeFocusItem.objectName : ""
     property string focusedName: activeFocusItem && activeFocusItem.Accessible ? (activeFocusItem.Accessible.name || "") : ""
     property string trace: ""
+    // The ring is the one child of the ground a cycle row draws behind itself.
+    readonly property var cycleRing: activeFocusItem?.background?.children[0] ?? null
+    readonly property real cycleRingWidth: cycleRing?.border?.width ?? 0
+    readonly property bool cycleRingHasFocusColor: Qt.colorEqual(cycleRing?.border?.color ?? "transparent", Translation.colorFocus)
 
     // The selected page tab takes the fingers, as the sidebar's current section does.
     function focusTab() {

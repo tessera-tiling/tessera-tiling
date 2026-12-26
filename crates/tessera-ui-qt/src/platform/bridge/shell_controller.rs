@@ -13,6 +13,9 @@ use crate::preferences::shell;
 pub struct ShellActionsRust {}
 
 impl qobject::ShellActions {
+    pub fn activate_notice(&self, index: u32) {
+        crate::hud::activate_notice(index);
+    }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {
         let report = app()
@@ -20,9 +23,35 @@ impl qobject::ShellActions {
         QString::from(report.as_str())
     }
 
+    /// Why the header's switch cannot be used now; empty when it can.
+    pub fn tiling_reason(&self) -> QString {
+        QString::from(
+            &app()
+                .and_then(|app| {
+                    let model = app.model();
+                    model
+                        .pause_reason()
+                        .or_else(|| model.debug.integration_reason())
+                        .map(|reason| reason.text(&app.localizer()))
+                })
+                .unwrap_or_default(),
+        )
+    }
+
     /// Whether the session organizes windows now (the header's switch).
     pub fn tiling_enabled(&self) -> bool {
         app().is_some_and(|app| app.model().tiling_enabled)
+    }
+
+    pub fn search_sequence(&self) -> QString {
+        let keys = tessera_ui::preferences::navigation::search_accelerator(tessera_ui::Design::Kde);
+        QString::from(crate::peers::recorder::sequence_of(keys).as_str())
+    }
+
+    pub fn search_listens(&self, recording: bool) -> bool {
+        app().is_some_and(|app| {
+            tessera_ui::preferences::navigation::search_listens(recording, app.asks())
+        })
     }
 
     /// The line beside the header's switch, in the shell's wording.
@@ -94,18 +123,26 @@ impl qobject::ShellActions {
         }
     }
 
+    /// A search result opened on a page that reveals nothing (`Areas`): the core empties the
+    /// query and focuses the control its anchor names.
+    pub fn open_result(&self, section: i32, anchor: &QString) {
+        let Some(app) = super::app() else { return };
+        let sections = app.sections();
+        let Some(shown) = sections.get(usize::try_from(section).unwrap_or(usize::MAX)) else {
+            return;
+        };
+        app.post(
+            tessera_ui::preferences::window_controller::WindowInput::SearchHit {
+                section: *shown,
+                anchor: anchor.to_string(),
+            },
+        );
+    }
+
     /// The window went off the screen.
     pub fn window_closed(&self) {
         if let Some(app) = super::app() {
             app.post(tessera_ui::preferences::window_controller::WindowInput::Closed);
-        }
-    }
-
-    /// Runs recovery command action.
-    pub fn run_action(&self, name: &QString) {
-        let name = String::from(name);
-        if let Some(app) = app() {
-            app.run_action(&name);
         }
     }
 
@@ -116,6 +153,17 @@ impl qobject::ShellActions {
             u32::try_from(width).unwrap_or(0),
             u32::try_from(compact_width).unwrap_or(0),
         )
+    }
+
+    /// The space under the last row of the page shown; the core computes it from its tree.
+    pub fn page_foot(&self) -> i32 {
+        app()
+            .and_then(|app| {
+                let controller = app.controller();
+                let foot = tessera_ui::toolkit::layout::page_foot(controller.page()?.tree().root());
+                i32::try_from(foot).ok()
+            })
+            .unwrap_or_default()
     }
 
     /// How many card columns the Areas board lays out at `width`: the core counts them.

@@ -42,11 +42,7 @@ impl CoordinateSpace {
         }
     }
 
-    pub const fn from_output(bounds: Rect, scale: RationalScale, rotation: Rotation) -> Self {
-        Self::from_output_with_rotation(bounds, scale, Some(rotation))
-    }
-
-    /// Like [`Self::from_output`], but `None` records that the output's rotation is unknown.
+    /// Defines an output space. A missing rotation means the orientation is unknown.
     pub const fn from_output_with_rotation(
         bounds: Rect,
         scale: RationalScale,

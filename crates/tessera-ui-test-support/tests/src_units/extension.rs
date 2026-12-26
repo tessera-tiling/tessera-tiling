@@ -3,7 +3,6 @@
 
 use std::rc::Rc;
 
-use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
@@ -20,13 +19,12 @@ use tessera_ui::preferences::{
 use tessera_ui::toolkit::component::{Level, Live, NodeKind, NodeState, TextRef};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::Profile;
-use tessera_ui::toolkit::tray::{tray_menu, tray_menu_with};
-use tessera_ui::tray::{TrayAction, TrayMenuModel};
+
 use tessera_ui_test_support::test_support::extension::{
-    CLASHING_SECTIONS, FAKE_ANCHOR, FAKE_DESCRIPTOR, FAKE_FOLDER_ANCHOR, FAKE_ICONS, FAKE_PAGE,
-    FAKE_SECTION, FAKE_SECTIONS, FAKE_TRAY_ENTRY, FakePage, FakeSection, FakeTrayEntry,
-    TWICE_FAKE_SECTIONS, fake_entry_id, fake_folder_change, fake_folder_id, fake_listener_id,
-    fake_page_id, fake_reason_id, fake_submit_id, fake_text_change,
+    CLASHING_SECTIONS, FAKE_ANCHOR, FAKE_DESCRIPTOR, FAKE_FOLDER_ANCHOR, FAKE_ICON, FAKE_ICONS,
+    FAKE_PAGE, FAKE_SECTION, FAKE_SECTIONS, FakePage, FakeSection, TWICE_FAKE_SECTIONS,
+    fake_entry_id, fake_folder_change, fake_folder_id, fake_listener_id, fake_page_id,
+    fake_reason_id, fake_submit_id, fake_text_change,
 };
 use tessera_ui_test_support::{assert_eq, assert_ne};
 
@@ -163,6 +161,13 @@ fn a_slug_already_taken_is_refused() {
 }
 
 #[test]
+#[should_panic(expected = "AlreadyRegistered")]
+fn navigation_fixture_rejects_a_different_section_set() {
+    register_sections(&FAKE_SECTIONS).expect("the slug is free");
+    tessera_ui_test_support::test_support::extension::navigation_fixture::register();
+}
+
+#[test]
 fn sections_register_once() {
     register_sections(&FAKE_SECTIONS).expect("the slug is free");
     assert_eq!(
@@ -172,39 +177,12 @@ fn sections_register_once() {
 }
 
 #[test]
-fn a_contributed_tray_entry_sits_before_the_window_entries() {
-    let model = TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid]);
-    let core = tray_menu(&model);
-    let extended = tray_menu_with(&model, &[Rc::new(FakeTrayEntry)]);
-    assert_eq!(extended.nodes().count(), core.nodes().count() + 1);
-
-    let menu = extended.root();
-    let keys: Vec<String> = menu
-        .children
-        .iter()
-        .map(|child| child.id.to_string())
-        .collect();
-    let entry = keys
-        .iter()
-        .position(|key| key.ends_with(FAKE_TRAY_ENTRY))
-        .expect("the entry is in the menu");
-    let windows = keys
-        .iter()
-        .position(|key| key.ends_with("separator-windows"))
-        .expect("the separator is in the menu");
-    assert_eq!(entry + 1, windows);
-    assert_eq!(
-        menu.children[entry].action,
-        Some(TrayAction::OpenPage(FAKE_SECTION))
-    );
-}
-
-#[test]
 fn an_icon_bundle_answers_its_own_names_only() {
     let icon = FAKE_ICONS
-        .icon("fake-extension-symbolic")
+        .icon(FAKE_ICON)
         .expect("the bundle ships the icon");
-    assert_eq!(icon.sf_symbol, "puzzlepiece");
+    assert_eq!(icon.sf_symbol, None);
+    assert_eq!(FAKE_DESCRIPTOR.glyph, None);
     assert!(FAKE_ICONS.icon("view-grid-symbolic").is_none());
 }
 
@@ -263,10 +241,13 @@ fn a_refused_text_keeps_the_text_says_why_and_takes_focus_back() {
     let mut page = fake_page_with(McpListenerState::Stopped);
     let id = fake_page_id(&content());
     assert_eq!(
-        page.handle_event(&fake_entry_id(&id), Edit::Text("draft".to_owned())),
+        page.handle_event(&fake_entry_id(&id), Edit::Text("draft".to_owned()))
+            .expect("a bound control"),
         Vec::new()
     );
-    let sent = page.handle_event(&fake_submit_id(&id), Edit::Press);
+    let sent = page
+        .handle_event(&fake_submit_id(&id), Edit::Press)
+        .expect("a bound control");
     assert_eq!(sent, vec![PageEffect::Submit(fake_text_change("draft"))]);
     let refused = Err(ChangeFailure::Rejected("refused".to_owned()));
     assert_eq!(
@@ -294,7 +275,8 @@ fn the_folder_button_asks_for_a_folder_and_sends_the_choice_for_the_window_to_an
     let mut page = fake_page_with(McpListenerState::Stopped);
     let folder = fake_folder_id(&fake_page_id(&content()));
     assert_eq!(
-        page.handle_event(&folder, Edit::Press),
+        page.handle_event(&folder, Edit::Press)
+            .expect("a bound control"),
         vec![PageEffect::ChooseFolder {
             action: folder,
             initial: None,
@@ -335,4 +317,44 @@ fn only_the_folder_change_raises_the_failed_save_band() {
     );
     let band = notices.band().expect("the window reports the failed save");
     assert!(band.id.to_string().contains("save-failed"));
+}
+
+#[test]
+fn extension_without_a_grant_is_absent() {
+    register_sections(&FAKE_SECTIONS).expect("the slug is free");
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+    assert!(!FAKE_SECTION.offered(&model));
+    assert!(
+        build_search_index(&localizer)
+            .offered(&model)
+            .entries_for(FAKE_SECTION)
+            .is_empty()
+    );
+    model.features = [tessera_ui::extension::Feature("fake-extension")]
+        .into_iter()
+        .collect();
+    assert!(FAKE_SECTION.offered(&model));
+    assert_eq!(
+        build_search_index(&localizer)
+            .offered(&model)
+            .entries_for(FAKE_SECTION)
+            .len(),
+        2
+    );
+    model.pages.clear();
+    assert!(!FAKE_SECTION.offered(&model));
+}
+#[test]
+fn contributed_pages_distinguish_an_unbound_node_from_a_quiet_edit() {
+    let mut page = fake_page_with(McpListenerState::Stopped);
+    let id = fake_page_id(&content());
+    assert!(page.handle_event(&id, Edit::Press).is_none());
+    assert_eq!(
+        page.handle_event(&fake_entry_id(&id), Edit::Text("draft".to_owned())),
+        Some(Vec::new())
+    );
 }

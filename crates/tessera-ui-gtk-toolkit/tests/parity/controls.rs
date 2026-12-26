@@ -34,6 +34,18 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         SectionId::Application,
+        "application.notify-new-version",
+        "application.notify-new-version",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Application,
+        "application.check-new-version",
+        "application.check-new-version",
+        Kind::Button,
+    ),
+    control(
+        SectionId::Application,
         "application.notification-style",
         "application.notification-style",
         Kind::List,
@@ -81,6 +93,18 @@ pub const CONTROLS: &[Control] = &[
         "application.window-count-hud",
         Kind::Switch,
     ),
+    control(
+        SectionId::Application,
+        "application.accent-follow",
+        "application.accent-follow",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Application,
+        "application.accent-color",
+        "application.accent-color",
+        Kind::Button,
+    ),
     // This session lists no open windows, so the core declares the `unavailable` note where the
     // list would be (`pages::areas::body`): the anchor is a line of text, not a list.
     control(
@@ -105,6 +129,12 @@ pub const CONTROLS: &[Control] = &[
         SectionId::Session,
         "session.follow-space",
         "workspaces.follow-thrown",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Session,
+        "session.return-monitor",
+        "session.return-monitor",
         Kind::Switch,
     ),
     control(
@@ -256,18 +286,6 @@ pub const CONTROLS: &[Control] = &[
         "layouts.table",
         "layouts.table",
         Kind::List,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.scope",
-        "session.scope",
-        Kind::Choice,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.output",
-        "session.output",
-        Kind::Choice,
     ),
     control(SectionId::Rules, "rules.new", "rules.list", Kind::List),
     control(SectionId::Rules, "rules.test", "rules.list", Kind::List),

@@ -275,7 +275,7 @@ fn cases() -> Vec<Case> {
             input: Input::Preferences(PreferencesChange::SelectLayout(LayoutId::Wide)),
             expect: Expect::Applied(
                 |reply| *reply == Reply::Announce(Announcement::Layout(LayoutId::Wide)),
-                |fx, _| fx.session.state().shared_layout().layout == LayoutId::Wide,
+                |fx, _| fx.session.state().effective(None).layout() == LayoutId::Wide,
             ),
         },
         Case {
@@ -312,7 +312,9 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "the shutdown releases the shortcuts and restores the windows",
-            prepare: no_preparation,
+            prepare: |fx| {
+                fx.session.handle(Input::Start).result.unwrap();
+            },
             input: Input::Shutdown,
             expect: Expect::Applied(
                 |reply| *reply == Reply::Applied,
@@ -321,7 +323,10 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "a shutdown that cannot release the shortcuts says so",
-            prepare: |fx| *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true,
+            prepare: |fx| {
+                fx.session.handle(Input::Start).result.unwrap();
+                *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
+            },
             input: Input::Shutdown,
             expect: Expect::Refused(message_ids::OPERATION_REQUEST_FAILED),
         },
@@ -340,6 +345,7 @@ fn cases() -> Vec<Case> {
             input: Input::Reload,
             expect: Expect::Refused(
                 tessera_config::ConfigError::Parse {
+                    line: None,
                     path: Default::default(),
                     message: String::new(),
                 }
@@ -501,6 +507,10 @@ fn the_tray_reaches_the_preferences_and_action_paths() {
     for (tray, other) in pairs {
         let mut from_tray = fixture_off_plan(CONFIG);
         let mut from_other = fixture_off_plan(CONFIG);
+        // Both sessions are past the wait for their first frames, however slow this computer is.
+        for fixture in [&mut from_tray, &mut from_other] {
+            fixture.manual_clock().advance(Duration::from_mins(1));
+        }
 
         let tray_handled = from_tray.session.handle(tray.clone());
         let other_handled = from_other.session.handle(other.clone());

@@ -35,7 +35,7 @@ pub use x11rb::x11_utils::Serialize;
 pub use crate::session_internals::{
     ShortcutInventory, XfconfQueryInventory, Xfwm4Session, read_cached_monitors,
 };
-pub use crate::xfwm4::randr::{MonitorGeometry, ObservedMonitor, identity_for_output};
+pub use crate::xfwm4::randr::{MonitorGeometry, ObservedMonitor};
 
 mod server;
 pub use server::*;
@@ -52,6 +52,7 @@ pub const X_GET_KEYBOARD_MAPPING: u8 = 101;
 pub const X_GET_MODIFIER_MAPPING: u8 = 119;
 pub const X_GRAB_POINTER: u8 = 26;
 pub const X_GRAB_KEYBOARD: u8 = 31;
+pub const X_GRAB_KEY: u8 = 33;
 pub const X_QUERY_TREE: u8 = 15;
 pub const X_INTERN_ATOM: u8 = 16;
 pub const X_GET_ATOM_NAME: u8 = 17;
@@ -93,6 +94,8 @@ pub struct ScriptOutput {
     pub height: u16,
     pub rotation: x11rb::protocol::randr::Rotation,
     pub primary: bool,
+    /// The bytes of the `EDID` property; `None`: the output has no such property.
+    pub edid: Option<Vec<u8>>,
 }
 
 /// The size `GetGeometry` answers, at the origin, for a window the window manager never moved.
@@ -115,6 +118,8 @@ pub struct Script {
     /// Windows whose `ChangeWindowAttributes` (the event mask) the server
     /// refuses with `BadAccess`: the client is alive, the subscription failed.
     pub refused_masks: HashSet<u32>,
+    /// Keycodes another client holds: `GrabKey` answers `BadAccess`.
+    pub held_keys: HashSet<u8>,
     /// The window the server marks on all desktops when a request reaches it:
     /// the window manager's own reaction, applied at the send.
     pub sticky_on_send: Option<u32>,
@@ -233,6 +238,17 @@ pub fn serve(mut stream: UnixStream, server: Arc<Mutex<Server>>) -> JoinHandle<(
                 }
                 continue;
             }
+            if header[0] == X_GRAB_KEY && server.script.held_keys.contains(&body[10]) {
+                let mut error = [0_u8; 32];
+                // `BadAccess`: another client holds the key.
+                error[1] = 10;
+                error[2..4].copy_from_slice(&sequence.to_le_bytes());
+                error[10] = header[0];
+                if stream.write_all(&error).is_err() {
+                    return;
+                }
+                continue;
+            }
             if matches!(
                 header[0],
                 X_GET_GEOMETRY
@@ -329,7 +345,7 @@ pub fn root_list(window_ids: &[u32]) -> Vec<u32> {
 
 pub fn monitor() -> ObservedMonitor {
     ObservedMonitor {
-        identity: identity_for_output("eDP-1", "eDP-1", None),
+        edid: None,
         name: "eDP-1".to_owned(),
         primary: true,
         geometry: MonitorGeometry {
@@ -376,6 +392,7 @@ pub fn names_window(event: &BackendEvent, window: WindowId) -> bool {
         BackendEvent::WindowAppeared(id)
         | BackendEvent::WindowDisappeared(id)
         | BackendEvent::WindowMetadataChanged(id)
+        | BackendEvent::WindowClicked(id)
         | BackendEvent::PointerEntered(id) => *id == window,
         BackendEvent::WindowFrameChanged { window: id, .. }
         | BackendEvent::WindowStateChanged { window: id, .. }

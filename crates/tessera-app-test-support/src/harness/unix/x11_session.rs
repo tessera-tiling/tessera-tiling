@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A window manager and a titled client on one X display, for live tests.
 //!
-//! Linux only. `map_titled_window` maps a window with a chosen
+//! Linux only. `map_titled_window` maps a window of the test with a chosen
 //! `_NET_WM_NAME`; the returned guard keeps its connection, and so the window,
 //! alive until dropped.
 
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -120,7 +120,13 @@ impl TitledWindow {
 /// once the window manager lists it in `_NET_CLIENT_LIST`. `None` when the
 /// display cannot be opened or no window manager manages the window in time.
 pub fn map_titled_window(display: &str, title: &str) -> Option<TitledWindow> {
-    map_window(display, title, None, None)
+    map_window(display, title, (320, 240), None, None)
+}
+
+/// Like [`map_titled_window`], for a window of `size` (width, height). The
+/// default settings float a 320x240 window; one of 500 or more on an axis is tiled.
+pub fn map_sized_window(display: &str, title: &str, size: (u16, u16)) -> Option<TitledWindow> {
+    map_window(display, title, size, None, None)
 }
 
 /// Like [`map_titled_window`], for a window whose `WM_NORMAL_HINTS` declare
@@ -131,7 +137,7 @@ pub fn map_window_with_minimum_size(
     title: &str,
     minimum: (u32, u32),
 ) -> Option<TitledWindow> {
-    map_window(display, title, Some(minimum), None)
+    map_window(display, title, (320, 240), Some(minimum), None)
 }
 
 /// Like [`map_titled_window`], for a window whose `WM_NORMAL_HINTS` declare
@@ -141,12 +147,13 @@ pub fn map_window_with_maximum_size(
     title: &str,
     maximum: (u32, u32),
 ) -> Option<TitledWindow> {
-    map_window(display, title, None, Some(maximum))
+    map_window(display, title, (320, 240), None, Some(maximum))
 }
 
 fn map_window(
     display: &str,
     title: &str,
+    size: (u16, u16),
     minimum: Option<(u32, u32)>,
     maximum: Option<(u32, u32)>,
 ) -> Option<TitledWindow> {
@@ -159,8 +166,8 @@ fn map_window(
         root,
         0,
         0,
-        320,
-        240,
+        size.0,
+        size.1,
         0,
         WindowClass::INPUT_OUTPUT,
         COPY_FROM_PARENT,
@@ -206,6 +213,65 @@ fn map_window(
     wait_managed(&guard.conn, root, window, WM_DEADLINE).then_some(guard)
 }
 
+/// A window of another program: an xterm titled `title`, closed when this is dropped. A session in
+/// the process of the test never tiles the windows of that process, so it needs this one.
+pub struct ProgramWindow {
+    program: Child,
+    window: u32,
+}
+
+impl Drop for ProgramWindow {
+    fn drop(&mut self) {
+        let _ = self.program.kill();
+        let _ = self.program.wait();
+    }
+}
+
+impl ProgramWindow {
+    /// Starts the program and returns once the window manager lists its window. `None` when the
+    /// program does not start or its window is not managed in time.
+    pub fn open(display: &str, title: &str) -> Option<Self> {
+        let program = Command::new("xterm")
+            .env("DISPLAY", display)
+            .args(["-T", title, "-e", "sleep", "900"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let mut opened = Self { program, window: 0 };
+        let (conn, screen) = connect(display)?;
+        let root = conn.setup().roots[screen].root;
+        let deadline = Instant::now() + WM_DEADLINE;
+        while Instant::now() < deadline {
+            if let Some(window) = managed_window_titled(&conn, root, title) {
+                opened.window = window;
+                return Some(opened);
+            }
+            std::thread::sleep(SETTLE_POLL);
+        }
+        None
+    }
+
+    /// The X window id, which is the id the backend reports for the window.
+    pub fn id(&self) -> u32 {
+        self.window
+    }
+}
+
+/// The window with the `WM_NAME` `title` in the list of the window manager.
+fn managed_window_titled(conn: &RustConnection, root: u32, title: &str) -> Option<u32> {
+    let list = intern(conn, b"_NET_CLIENT_LIST")?;
+    let read = |window: u32, property: u32| {
+        conn.get_property(false, window, property, AtomEnum::ANY, 0, 4096)
+            .ok()?
+            .reply()
+            .ok()
+    };
+    read(root, list)?.value32()?.find(|&window| {
+        read(window, AtomEnum::WM_NAME.into()).is_some_and(|name| name.value == title.as_bytes())
+    })
+}
+
 /// Waits until the window manager lists `window` in `_NET_CLIENT_LIST`; `false` when it does not
 /// within `within`, or when the display stops answering.
 pub fn wait_managed(conn: &RustConnection, root: u32, window: u32, within: Duration) -> bool {
@@ -233,6 +299,42 @@ pub fn wait_managed(conn: &RustConnection, root: u32, window: u32, within: Durat
         wake.wait(deadline.saturating_duration_since(Instant::now()));
     }
     false
+}
+
+/// A private tiling scenario may share the root with the desktop and its panels.
+/// A second application, even one with the same title, changes the layout under test.
+pub fn assert_only_windows(conn: &RustConnection, root: u32, owned: impl IntoIterator<Item = u32>) {
+    let owned: Vec<_> = owned.into_iter().collect();
+    let atom = |name: &[u8]| intern(conn, name).expect("HARNESS: X11 atom lookup failed");
+    let list = atom(b"_NET_CLIENT_LIST");
+    let kind = atom(b"_NET_WM_WINDOW_TYPE");
+    let shell = [
+        atom(b"_NET_WM_WINDOW_TYPE_DOCK"),
+        atom(b"_NET_WM_WINDOW_TYPE_DESKTOP"),
+    ];
+    let clients = conn
+        .get_property(false, root, list, AtomEnum::WINDOW, 0, u32::MAX)
+        .expect("HARNESS: request managed windows")
+        .reply()
+        .expect("HARNESS: read managed windows");
+    for id in clients
+        .value32()
+        .expect("HARNESS: invalid _NET_CLIENT_LIST")
+    {
+        if owned.contains(&id) {
+            continue;
+        }
+        let types = conn
+            .get_property(false, id, kind, AtomEnum::ATOM, 0, 1)
+            .expect("HARNESS: request window type")
+            .reply()
+            .expect("HARNESS: read window type");
+        let first = types.value32().and_then(|mut values| values.next());
+        assert!(
+            first.is_some_and(|value| shell.contains(&value)),
+            "HARNESS: foreign X11 window {id}"
+        );
+    }
 }
 
 fn connect(display: &str) -> Option<(RustConnection, usize)> {

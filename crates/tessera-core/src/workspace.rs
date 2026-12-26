@@ -19,9 +19,8 @@ use crate::model::{DisplayId, OutputId, WorkspaceId};
 
 /// Workspace ids for the keys (desktop GUID, index) an adapter reports as facts.
 ///
-/// The core owns the ids: a key keeps the id it first got, an id is never given to another
-/// key, and a forgotten key that comes back gets a fresh id. An adapter never builds a
-/// [`WorkspaceId`] itself.
+/// The core owns the ids: a key keeps the id it first got, also while it is away, and an id is
+/// never given to another key. An adapter never builds a [`WorkspaceId`] itself.
 ///
 /// Pattern: none beyond a keyed registry (the table is data; one owner of the counter).
 #[derive(Clone, Debug)]
@@ -50,17 +49,14 @@ impl<K: Eq + Hash> WorkspaceRegistry<K> {
         })
     }
 
-    /// Forgets the keys `keep` rejects.
-    pub fn retain(&mut self, mut keep: impl FnMut(&K, WorkspaceId) -> bool) {
-        self.ids.retain(|key, id| keep(key, *id));
-    }
-
-    /// The ids still held, ascending.
-    #[must_use]
-    pub fn live(&self) -> Vec<WorkspaceId> {
-        let mut live: Vec<WorkspaceId> = self.ids.values().copied().collect();
-        live.sort_unstable();
-        live
+    /// Gives `known` the ids an earlier session gave them. A new key gets `next` or a later id.
+    pub fn restore(
+        &mut self,
+        known: impl IntoIterator<Item = (K, WorkspaceId)>,
+        next: WorkspaceId,
+    ) {
+        self.ids.extend(known);
+        self.next = next.raw();
     }
 }
 

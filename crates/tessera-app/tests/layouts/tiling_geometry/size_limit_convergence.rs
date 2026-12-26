@@ -13,6 +13,31 @@ use tessera_backend::{MinimumClientSize, OutputInfo, Snapshot, WindowId};
 use tessera_core::commands::Command;
 use tessera_core::geometry::Rect;
 
+#[path = "size_limit_convergence/by_height.rs"]
+mod by_height;
+#[path = "size_limit_convergence/layout_not_kept.rs"]
+mod layout_not_kept;
+#[path = "size_limit_convergence/provisional_frames.rs"]
+mod provisional_frames;
+#[path = "size_limit_convergence/readmission.rs"]
+mod readmission;
+#[path = "size_limit_convergence/refusal_per_monitor.rs"]
+mod refusal_per_monitor;
+#[path = "size_limit_convergence/refused_command.rs"]
+mod refused_command;
+#[path = "size_limit_convergence/refused_in_preferences.rs"]
+mod refused_in_preferences;
+#[path = "size_limit_convergence/refused_size_per_monitor.rs"]
+mod refused_size_per_monitor;
+#[path = "size_limit_convergence/reorganize_per_monitor.rs"]
+mod reorganize_per_monitor;
+#[path = "size_limit_convergence/start_beside_a_full_monitor.rs"]
+mod start_beside_a_full_monitor;
+#[path = "size_limit_convergence/swap_or_flip.rs"]
+mod swap_or_flip;
+#[path = "size_limit_convergence/user_tiled.rs"]
+mod user_tiled;
+
 const AREA: u32 = 1280;
 const SETTINGS: u64 = 2;
 
@@ -20,6 +45,7 @@ fn two_windows() -> Snapshot {
     let mut inventory = snapshot();
     inventory.screen = rect(0, 0, AREA, 800);
     inventory.outputs = vec![OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),
@@ -160,8 +186,7 @@ fn floats(fx: &Fixture, id: u64) -> bool {
         .state()
         .window(WindowId::new(id))
         .unwrap()
-        .model
-        .floating_by_overflow
+        .waits_for_space()
 }
 
 #[test]

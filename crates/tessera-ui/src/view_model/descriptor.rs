@@ -45,7 +45,6 @@ pub const fn usable_area_tooltip_id_on(
         crate::preferences::ReservedArea::MenuBarAndDock => {
             tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR_MACOS
         }
-        crate::preferences::ReservedArea::Taskbar => tessera_i18n::ids::UI_TOOLTIP_IGNORE_TASKBAR,
         _ => tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR,
     }
 }
@@ -297,6 +296,18 @@ impl SectionControlDescriptor {
         }
     }
 
+    /// The catalog title with the arguments supplied by the running build.
+    pub fn label_text(&self) -> Option<TextRef> {
+        let id = self.label_id?;
+        if id == tessera_i18n::ids::UI_LABEL_RUNNING_VERSION {
+            return Some(crate::preferences::updates::version_text(
+                id,
+                env!("CARGO_PKG_VERSION"),
+            ));
+        }
+        Some(TextRef::new(id))
+    }
+
     /// The text that explains the control with its arguments; `None` when it has none.
     pub fn description_text(&self) -> Option<TextRef> {
         explanation(self.description_id, &self.description_args)
@@ -340,15 +351,6 @@ impl SectionControlDescriptor {
     pub fn in_group(mut self, group: &ControlGroup) -> Self {
         self.group = Some(group.clone());
         self
-    }
-}
-
-/// The caption under "Go along": what the switch does in its present state.
-pub fn follow_caption_id(follow: bool) -> tessera_i18n::Message {
-    if follow {
-        tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS_ON
-    } else {
-        tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS
     }
 }
 

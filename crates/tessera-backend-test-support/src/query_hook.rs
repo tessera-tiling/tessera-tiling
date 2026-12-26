@@ -66,11 +66,6 @@ impl QueryHook {
         self.completions.load(Ordering::SeqCst)
     }
 
-    /// Resets only the completion counter.
-    pub fn reset_completions(&self) {
-        self.completions.store(0, Ordering::SeqCst);
-    }
-
     /// Injects an artificial delay into subsequent queries; `Duration::ZERO` releases any waiting query.
     pub fn set_delay(&self, delay: Duration) {
         let (hold, released) = &self.delay;

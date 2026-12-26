@@ -39,6 +39,15 @@ fn the_contributed_anchors_mount() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_contributed_sheet_opened_while_it_closes_stays_open() {
+    run(
+        "a_contributed_sheet_opened_while_it_closes_stays_open",
+        contributed::a_sheet_opened_while_it_closes_stays_open,
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_refused_contributed_text_keeps_its_text_and_the_focus() {
     run(
         "a_refused_contributed_text_keeps_its_text_and_the_focus",

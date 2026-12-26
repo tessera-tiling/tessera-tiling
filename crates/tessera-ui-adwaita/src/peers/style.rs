@@ -106,7 +106,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              window.tessera-adw row.tessera-stacked > box.header > box.suffixes { margin-top: %STACKED_SUFFIX_GAP%; }\n\
              window.tessera-adw scale > trough > slider \
              { border: none; box-shadow: none; \
-             min-width: %KNOB_SIZE%; min-height: %KNOB_SIZE%; }\n\
+             min-width: %KNOB_SIZE%; min-height: %KNOB_SIZE%; margin: %KNOB_MARGIN%; }\n\
              window.tessera-adw scale > trough \
              { background-color: alpha(currentColor, 0.12); min-height: %TRACK_HEIGHT%; border-radius: %PILL_RADIUS%; }\n\
              window.tessera-adw scale > trough > highlight \
@@ -153,12 +153,16 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw .tessera-row-card list > row { min-height: %NONE%; }\n\
             window.tessera-adw list > row > .header \
             { padding-top: {ROW_BLOCK}; padding-bottom: {ROW_BLOCK}; }\n\
+            window.tessera-adw row:not(.entry) > box.header { border-spacing: {ROW_GAP}; }\n\
+            window.tessera-adw.{COMPACT} row:not(.entry) > box.header { border-spacing: {ROW_GAP_COMPACT}; }\n\
             window.tessera-adw .tessera-form-row box.header \
             { min-height: %NONE%; padding-top: {FORM_ROW_BLOCK}; padding-bottom: {FORM_ROW_BLOCK}; }\n\
             window.tessera-adw .tessera-form-row list > row:not(.entry) > box.header \
             { margin-left: 0; margin-right: 0; }\n\
             window.tessera-adw .tessera-form-row list.tessera-pinned-fill > row:not(.entry) > box.header \
             { margin-left: {CARD_INLINE}; margin-right: {CARD_INLINE}; }\n\
+            window.tessera-adw .tessera-form-row box.header > box.prefixes \
+            { margin: 0; }\n\
             window.tessera-adw .tessera-form-row box.header > box.title \
             { margin: 0; padding: 0; }\n\
             window.tessera-adw .tessera-row-card row > box.header \
@@ -167,9 +171,10 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             { margin: 0; padding: 0; }\n\
              window.tessera-adw button.tessera-add-row \
              { border-radius: %NONE%; padding: %ADD_ROW_PAD_V% %ADD_ROW_PAD_H%; font-weight: 600; }\n\
-             window.tessera-adw .tessera-shortcut-row button.flat, \
-             window.tessera-adw .tessera-shortcut-row button.tessera-plain-button \
+             window.tessera-adw .tessera-shortcut-row button.flat \
              { padding-left: %NONE%; padding-right: %NONE%; }\n\
+             window.tessera-adw scrolledwindow.tessera-boxed.tessera-cycle-scroller \
+             { border: none; padding: {BOXED_INSET}; }\n\
              window.tessera-adw list.tessera-cycle-list \
              { border-radius: %CARD_RADIUS%; box-shadow: none; \
              border: %HAIRLINE% solid {SEPARATOR}; }\n\
@@ -185,6 +190,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw button.tessera-drawn-chip \
             { min-height: %NONE%; min-width: %NONE%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border-radius: {CHIP_RADIUS}; border-width: {CHIP_BORDER}; \
             font-size: %CHIP_FONT%; font-weight: 500; }\n\
+            window.tessera-adw .tessera-mon-nodes button.tessera-drawn-chip \
+            { border-radius: {CONTROL_RADIUS}; }\n\
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child \
              { padding: 0; margin: 0; }\n\
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child > checkbutton \
@@ -197,14 +204,17 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             border-radius: %NONE%; background: none; box-shadow: none; font-size: %STEPPER_FONT%; }\n\
             window.tessera-adw .tessera-stepper > button.tessera-stepper-button:hover:not(:disabled) \
             { background-color: alpha(currentColor, 0.08); }\n\
-            window.tessera-adw .tessera-stepper > .tessera-stepper-value \
-            { min-width: %STEPPER_VALUE_WIDTH%; padding: 0; font-weight: 400; }\n\
+            window.tessera-adw .tessera-stepper > entry.tessera-stepper-value \
+            { min-height: 0; padding: 0; font-weight: 400; border-radius: %NONE%; background: none; \
+            box-shadow: none; outline: none; }\n\
+            window.tessera-adw .tessera-stepper > entry.tessera-stepper-value > text \
+            { min-width: %STEPPER_VALUE_WIDTH%; }\n\
             window.tessera-adw {SEG} \
             { padding: %SEGMENT_PAD%; background-color: alpha(currentColor, 0.06); \
             border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\
             window.tessera-adw {SEG} flowboxchild { padding: 0; margin: 0; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip \
-            { min-height: %SEGMENT_CHIP_MIN%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border: none; border-radius: {CHIP_RADIUS}; \
+            { min-height: %SEGMENT_CHIP_MIN%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border: none; border-radius: {CONTROL_RADIUS}; \
             background: none; box-shadow: none; font-size: %BODY_FONT%; font-weight: 400; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip:checked \
             { background-color: {CARD}; box-shadow: %NONE% %HAIRLINE% %SHADOW_BLUR% {SEPARATOR}; \
@@ -220,9 +230,10 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw preferencespage clamp > box { margin-top: %PAGE_TOP_GAP%; margin-bottom: {PAGE_BOTTOM}px; margin-left: {PAGE_PAD}px; margin-right: {PAGE_PAD}px; }\n\
             window.tessera-adw preferencespage.{BARE_END} clamp > box { margin-bottom: {PAGE_TAIL}px; }\n\
             window.tessera-adw preferencesgroup > box > box.header { min-height: %NONE%; padding: 0; margin: 0; }\n\
-            window.tessera-adw preferencesgroup > box > box > label.heading { padding: 0; margin: 0; min-height: %HEADING_LINE%; line-height: %HEADING_LINE%; }\n";
+            window.tessera-adw preferencesgroup > box > box > label.heading { padding: 0; margin: 0; min-height: %HEADING_LINE%; line-height: %HEADING_LINE%; }\n\
+            window.tessera-adw label.heading { color: {TEXT}; }\n";
     let mut css = table
-        .fill_lengths(css)
+        .fill_drawn_lengths(css, drawn)
         .replace(
             "{TITLEBAR_HEIGHT}",
             &table.metric(Measure::TitlebarHeight).to_string(),
@@ -241,7 +252,10 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         )
         .replace("{SEPARATOR}", &table.color(Color::Separator))
         .replace("{HOVER}", &table.color(Color::Hover))
+        .replace("{TEXT}", &table.color(Color::Text))
         .replace("{CARD}", &table.color(Color::Card))
+        // Preserve the shared boxed scroller's allocation while the list draws the border.
+        .replace("{BOXED_INSET}", &format!("{}px", drawn.card.border_width))
         .replace("{CARD_INLINE}", &format!("{}px", drawn.card.padding_inline))
         // The block pad the core gives a row (`container_hints`): the row stands it above and
         // below its words, so a title or description that wraps grows the row, not into its edge.
@@ -263,11 +277,22 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
                     .map_or(0, |pad| pad.padding_block)
             ),
         )
+        // Between the text of a row and its control: a libadwaita row spaces its header itself.
+        .replace("{COMPACT}", tessera_ui_gtk_toolkit::peers::COMPACT_CLASS)
+        .replace("{ROW_GAP}", &format!("{}px", table.spacing(Spacing::Row)))
+        .replace(
+            "{ROW_GAP_COMPACT}",
+            &format!("{}px", table.spacing(Spacing::RowCompact)),
+        )
         .replace("{CHIP_PAD_V}", &format!("{}px", drawn.chip.padding_block))
         .replace("{CHIP_PAD_H}", &format!("{}px", drawn.chip.padding_inline))
         .replace("{CHIP_RADIUS}", &format!("{}px", drawn.chip.radius))
+        .replace("{CONTROL_RADIUS}", &format!("{}px", drawn.control_radius))
         .replace("{CHIP_BORDER}", &format!("{}px", drawn.chip.border_width))
         .replace("{SEG}", AREA_SEGMENT_STYLE);
     css.push_str(&table.toast_css());
+    css.push_str(&tessera_ui_gtk_toolkit::preferences::style::level_rules(
+        drawn,
+    ));
     css
 }

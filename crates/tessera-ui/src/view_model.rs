@@ -15,8 +15,8 @@ pub(crate) mod pages;
 
 pub use descriptor::{
     ControlGroup, ControlKind, ControlOption, LAYOUTS_WHERE_TITLE, SectionControlDescriptor,
-    drawn_by_page, follow_caption_id, is_header_control, is_workspace_row, toggle_row,
-    usable_area_label_id_on, usable_area_tooltip_id_on,
+    drawn_by_page, is_header_control, is_workspace_row, toggle_row, usable_area_label_id_on,
+    usable_area_tooltip_id_on,
 };
 pub use draft::PreferencesDraft;
 pub use hud_model::HudModel;
@@ -27,13 +27,12 @@ pub use ids::{
     theme_message_id, ui_style_choices_for, ui_style_for_name, window_decorations_message_id,
 };
 pub use pages::{
-    AboutField, AboutState, DiagnosticsState, HiddenControlsGroup, IntegrationStrip, LICENSE_URL,
-    LayoutGalleryEntry, LayoutTable, LayoutTableRow, LayoutsGallery, McpSectionState,
-    ReservedChord, RulesRequest, RulesSnapshot, SettingsRequest, ShortcutsSnapshot, ShortcutsState,
-    WarningKind, copyright_line, cycle_moved, cycle_toggled, integration_outcome,
-    layout_position_changed_text, layout_table, layout_use_in_text, layout_used_in,
-    layout_used_in_text, license_name, license_text, no_main_pane_note, split_sentence,
-    third_party_licenses_file,
+    AboutField, AboutState, DiagnosticsState, HiddenControlsGroup, IntegrationFeedback,
+    IntegrationStrip, LICENSE_URL, LayoutGalleryEntry, LayoutTable, LayoutTableRow, LayoutsGallery,
+    McpSectionState, ReservedChord, RulesRequest, RulesSnapshot, SettingsRequest,
+    ShortcutsSnapshot, ShortcutsState, WarningKind, copyright_line, cycle_toggled,
+    integration_outcome, layout_table, layout_use_in_text, layout_used_in, layout_used_in_text,
+    license_name, license_text, no_main_pane_note, split_sentence, third_party_licenses_file,
 };
 pub(crate) use pages::{DEBUG_INFO_COMMAND, RuleEditor};
 

@@ -149,13 +149,6 @@ impl BackendRegistry {
             })
     }
 
-    /// Live permission gate of `backend`, when it declares one.
-    pub fn permission_gate_for(&self, backend: BackendSlug) -> Option<&dyn PermissionGate> {
-        self.factories
-            .iter()
-            .find(|factory| factory.id() == backend)
-            .and_then(|factory| factory.permission_gate())
-    }
     /// The live permission state of the first factory in selection order.
     ///
     /// The registry is expected to contain the factories that can serve the current session.
@@ -274,8 +267,7 @@ impl BackendRegistry {
 
     /// Opens the session of a backend whose installable component (for example a shell
     /// extension) is absent, incompatible or unverified: it observes nothing, claims no
-    /// operation and never tiles. Only the preferences window uses it, so the reader can
-    /// install the component; the daemon keeps [`select`](Self::select)'s refusal.
+    /// operation and never tiles. Every start waits for the integration.
     ///
     /// Any other unavailable reason stays an error: nothing the reader installs would fix it.
     pub fn select_unreachable(&self) -> Result<BackendSession, BackendError> {
@@ -291,45 +283,11 @@ impl BackendRegistry {
         reselect_after: std::time::Duration,
         clock: Arc<dyn Clock>,
     ) -> Result<BackendSession, BackendError> {
-        self.select_unreachable_where(
-            reselect_after,
-            clock,
-            UnavailableReason::awaits_installable_component,
-        )
-    }
-
-    /// Opens the session of a backend whose compositor script has not connected, for the
-    /// daemon: it observes nothing and never tiles, and asks again for a selection once the
-    /// script is seen, so the daemon keeps running and reconnects instead of exiting.
-    pub fn select_awaiting_connection(&self) -> Result<BackendSession, BackendError> {
-        self.select_awaiting_connection_with(
-            tessera_core::ops::RESELECT_AFTER,
-            Arc::new(SystemClock),
-        )
-    }
-
-    /// [`select_awaiting_connection`](Self::select_awaiting_connection) with an injected interval
-    /// and clock, as [`select_unreachable_with`](Self::select_unreachable_with).
-    #[doc(hidden)]
-    pub fn select_awaiting_connection_with(
-        &self,
-        reselect_after: std::time::Duration,
-        clock: Arc<dyn Clock>,
-    ) -> Result<BackendSession, BackendError> {
-        self.select_unreachable_where(reselect_after, clock, UnavailableReason::awaits_connection)
-    }
-
-    fn select_unreachable_where(
-        &self,
-        reselect_after: std::time::Duration,
-        clock: Arc<dyn Clock>,
-        wanted: fn(&UnavailableReason) -> bool,
-    ) -> Result<BackendSession, BackendError> {
         let mut reasons = Vec::new();
         for factory in &self.factories {
             let probe = factory.probe();
             match probe.reason() {
-                Some(reason) if wanted(reason) => {
+                Some(reason) if reason.awaits_installable_component() => {
                     return open_session(
                         *factory,
                         &probe,

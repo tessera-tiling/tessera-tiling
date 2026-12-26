@@ -3,7 +3,7 @@
 
 use super::NotificationError;
 use crate::hud::{Hud, HudNotice, HudPlacement, NativeWindow};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tessera_core::geometry::Rect;
 
@@ -32,6 +32,8 @@ pub trait NotificationStrategy {
 #[derive(Clone)]
 pub struct HudNotificationStrategy {
     hud: Rc<RefCell<Option<Hud>>>,
+    callback: Option<crate::tray::TrayActionCallback>,
+    announcement: Rc<Cell<u64>>,
     placer: Option<Rc<dyn Fn(NativeWindow)>>,
     area: Rc<dyn Fn() -> Option<Rect>>,
     unplaced: Option<Rc<dyn Fn()>>,
@@ -47,10 +49,17 @@ impl HudNotificationStrategy {
     pub fn new(hud: Rc<RefCell<Option<Hud>>>, area: impl Fn() -> Option<Rect> + 'static) -> Self {
         Self {
             hud,
+            callback: None,
+            announcement: Rc::default(),
             placer: None,
             area: Rc::new(area),
             unplaced: None,
         }
+    }
+
+    pub fn with_callback(mut self, callback: crate::tray::TrayActionCallback) -> Self {
+        self.callback = Some(callback);
+        self
     }
 
     /// Calls `placer` with the HUD's platform window after each announcement,
@@ -81,11 +90,19 @@ impl HudNotificationStrategy {
             return false;
         };
         hud.place_within(area);
+        let current = self.announcement.get().wrapping_add(1);
+        self.announcement.set(current);
         show(hud);
         match hud.placement() {
             HudPlacement::WindowManager(window) => {
                 if let Some(placer) = &self.placer {
-                    placer(window);
+                    let latest = Rc::clone(&self.announcement);
+                    let placer = Rc::clone(placer);
+                    hud.after_map(Box::new(move || {
+                        if latest.get() == current {
+                            placer(window);
+                        }
+                    }));
                 }
             }
             HudPlacement::Surface => {}
@@ -109,7 +126,18 @@ impl NotificationStrategy for HudNotificationStrategy {
     /// window yet or the core finds no screen to show it on, so the notifier
     /// knows that the message was not delivered.
     fn try_deliver(&self, _title: &str, notice: &HudNotice) -> Result<(), NotificationError> {
-        if self.show_with(|hud| hud.show(&Hud::tree(notice))) {
+        if self.show_with(|hud| {
+            if let (Some(input), Some(callback)) = (hud.input(), &self.callback) {
+                input.bind(callback.clone());
+                hud.show(&Hud::tree(notice));
+            } else if notice.actions.is_some() {
+                let mut plain = notice.clone();
+                plain.actions = None;
+                hud.show(&Hud::tree(&plain));
+            } else {
+                hud.show(&Hud::tree(notice));
+            }
+        }) {
             Ok(())
         } else {
             Err(NotificationError::HudUnavailable)
@@ -156,7 +184,7 @@ mod tests {
             super::NotificationStrategy::try_deliver(
                 &strategy,
                 "Tessera",
-                &HudNotice::from("Tall".to_owned())
+                &HudNotice::told(crate::toolkit::component::Level::Info, "Tall")
             )
             .is_ok()
         );
@@ -164,7 +192,7 @@ mod tests {
             super::NotificationStrategy::try_deliver(
                 &strategy,
                 "",
-                &HudNotice::from("Wide".to_owned())
+                &HudNotice::told(crate::toolkit::component::Level::Info, "Wide")
             )
             .is_ok()
         );

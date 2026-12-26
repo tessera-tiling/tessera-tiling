@@ -6,9 +6,9 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSApplication, NSBezelStyle, NSButton, NSButtonType, NSFont, NSLayoutConstraint,
-    NSLayoutConstraintOrientation, NSTextAlignment, NSTextField, NSUserInterfaceLayoutDirection,
-    NSView,
+    NSAccessibility, NSApplication, NSBezelStyle, NSButton, NSButtonType, NSFont,
+    NSLayoutConstraint, NSLayoutConstraintOrientation, NSTextAlignment, NSTextField,
+    NSUserInterfaceLayoutDirection, NSView,
 };
 use objc2_foundation::NSString;
 
@@ -87,6 +87,7 @@ impl FoldRow {
         }
         set_accessibility_label(&*self.arrow, title);
         self.arrow.setState(isize::from(open));
+        self.arrow.setAccessibilityExpanded(open);
         (self.apply)(open);
     }
 }

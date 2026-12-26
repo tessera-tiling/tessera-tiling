@@ -10,8 +10,12 @@ pub enum Measure {
     HeaderGap,
     /// The least height of a row.
     MinRowHeight,
+    /// The least height of a row that carries a description note under its title: the title's
+    /// line and the description's line, with the row's insets. The core measures such a row
+    /// from the content it resolved, so a note of more lines raises the row above this.
+    DescribedRowHeight,
     /// The least height of a row with no description under its title: one line of text, where
-    /// [`Self::MinRowHeight`] holds the title and the description.
+    /// [`Self::DescribedRowHeight`] holds the title and the description.
     SingleRowHeight,
     /// The side of the square tile that holds the icon of an application.
     AppTileSize,
@@ -70,6 +74,8 @@ pub enum Measure {
     /// page: the step of the Help group of the spacing picture, 113 px of wrapped text at 430
     /// wide.
     LicenseSummaryMinHeight,
+    /// The minimum height of a feature row on Activate.
+    LicenseFeatureMinHeight,
     /// The height of the search box.
     SearchHeight,
     /// How much wider the list of search results is than the search box.
@@ -116,8 +122,8 @@ pub enum Measure {
     /// The widest a paragraph of a card (a note, an information line, a feedback line) grows: a
     /// longer text wraps, so the cards of a row of the gallery stay on one line.
     ParagraphMaxWidth,
-    /// The width of the bar at the edge of a banner.
-    BannerBar,
+    /// The width of the bar at the edge of a health card.
+    HealthBar,
     /// The width of the line that marks where a dragged row lands in a list.
     DropLine,
     /// The side of the square icon that stands beside a line of text (a banner, a tree row).
@@ -173,6 +179,7 @@ impl Measure {
     pub const fn axis(self) -> Option<Axis> {
         match self {
             Self::MinRowHeight
+            | Self::DescribedRowHeight
             | Self::SingleRowHeight
             | Self::RuleRowMinHeight
             | Self::FooterHeight
@@ -183,6 +190,7 @@ impl Measure {
             | Self::RowHeight
             | Self::ControlHeight
             | Self::IdentityCardMinHeight
+            | Self::LicenseFeatureMinHeight
             | Self::LicenseSummaryMinHeight => Some(Axis::Vertical),
             Self::MinTextWidth
             | Self::SidebarWidth
@@ -229,7 +237,7 @@ impl Measure {
             | Self::CharPx
             | Self::MinTarget
             | Self::Hairline
-            | Self::BannerBar
+            | Self::HealthBar
             | Self::DropLine
             | Self::IconSide
             | Self::StatusItemSide
@@ -247,7 +255,7 @@ impl Measure {
     }
 
     /// The width of the preferences sidebar, in logical pixels.
-    pub const SIDEBAR_WIDTH: u32 = 220;
+    pub const SIDEBAR_WIDTH: u32 = 232;
     /// The minimum width of a wrapped combo-row value, in characters.
     pub const COMBO_VALUE_MIN_CHARS: i32 = 12;
 
@@ -310,7 +318,7 @@ impl Measure {
         Self::PageColumnMaxWidth,
         Self::Hairline,
         Self::ParagraphMaxWidth,
-        Self::BannerBar,
+        Self::HealthBar,
         Self::IconSide,
         Self::StatusItemSide,
         Self::ToastMaxWidth,
@@ -338,5 +346,7 @@ impl Measure {
         Self::SwatchWidth,
         Self::DropLine,
         Self::NumberBoxWidth,
+        Self::DescribedRowHeight,
+        Self::LicenseFeatureMinHeight,
     ];
 }

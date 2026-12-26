@@ -18,11 +18,17 @@ pub struct HudOptions {
 
 impl Default for HudOptions {
     fn default() -> Self {
+        Self::from(&tessera_settings::Preferences::default())
+    }
+}
+
+impl From<&tessera_settings::Preferences> for HudOptions {
+    fn from(prefs: &tessera_settings::Preferences) -> Self {
         Self {
-            enables_layout_hud: true,
-            enables_layout_hud_on_space_change: true,
-            enables_window_count_hud: true,
-            duration_ms: tessera_settings::HUD_DURATION_MS_DEFAULT,
+            enables_layout_hud: prefs.enables_layout_hud,
+            enables_layout_hud_on_space_change: prefs.enables_layout_hud_on_space_change,
+            enables_window_count_hud: prefs.enables_window_count_hud,
+            duration_ms: prefs.hud_duration_ms,
         }
     }
 }
@@ -76,6 +82,8 @@ impl Default for ApplicationPaneModel {
 /// Structured model for the General preferences pane.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GeneralPaneModel {
+    #[serde(default)]
+    pub updates: super::Updates,
     pub window_margins: bool,
     pub smart_window_margins: bool,
     pub window_margin_size: u32,
@@ -85,6 +93,8 @@ pub struct GeneralPaneModel {
     pub window_max_count: u32,
     pub new_windows_to_main: bool,
     pub follow_space_thrown_windows: bool,
+    /// Return open windows when a monitor reconnects.
+    pub return_windows_with_monitor: bool,
     pub workspace_auto_back_and_forth: bool,
     pub disable_padding_on_builtin_display: bool,
     pub restore_layouts_on_launch: bool,
@@ -106,6 +116,8 @@ pub struct GeneralPaneModel {
     pub overflow_policy: OverflowPolicy,
     /// Whether the HUD announces the policy when it is applied.
     pub overflow_hud_warning: bool,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// Whether a layout is offered for each output that connects or changes shape.
     pub layout_suggestions: bool,
     /// The share of the output width the Centered layout uses, in percent.
@@ -142,8 +154,16 @@ pub struct GeneralPaneModel {
     /// What the listener is observed to do, which the switch shows rather
     /// than the configuration alone.
     pub mcp_listener: McpListenerState,
-    /// Number of reversible agent action snapshots currently available for undo.
-    pub mcp_undo_count: usize,
+    /// Why the listener failed to start, in the language of the session; `None` unless it failed.
+    pub mcp_listener_failure: Option<String>,
+    /// Session-only undo target, independent of the listener.
+    #[serde(skip)]
+    pub agent_undo: tessera_core::mcp::activity::AgentUndo,
+    #[serde(skip)]
+    pub agent_revision: u64,
+    #[serde(skip)]
+    pub agent_activity: tessera_core::mcp::activity::AgentActivity,
+
     /// Controls the session cannot back, by control id. A row with no function on this platform
     /// is left out of every provider's page (`control_offered`); a control missing here works.
     /// The value is the reason, shown only on the diagnostics page (D1).
@@ -239,8 +259,6 @@ pub enum McpListenerState {
     Unsupported,
     /// The switch is on but this build has no MCP server: it comes with Pro.
     NotInBuild,
-    /// The switch is on but the listener needs Pro access.
-    Locked,
 }
 
 impl McpListenerState {
@@ -253,7 +271,6 @@ impl McpListenerState {
             Self::Failed => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_FAILED),
             Self::Unsupported => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_UNSUPPORTED),
             Self::NotInBuild => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_NOT_IN_BUILD),
-            Self::Locked => Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_LOCKED),
         }
     }
 }
@@ -409,7 +426,7 @@ impl GeneralPaneModel {
     }
 
     /// Whether the MCP switch shows on: enabled in the configuration and not
-    /// observed failing, unsupported, absent from the build or locked.
+    /// observed failing, unsupported or absent from the build.
     pub fn mcp_switch_on(&self) -> bool {
         self.mcp_enabled
             && !matches!(
@@ -417,7 +434,6 @@ impl GeneralPaneModel {
                 McpListenerState::Failed
                     | McpListenerState::Unsupported
                     | McpListenerState::NotInBuild
-                    | McpListenerState::Locked
             )
     }
 
@@ -470,7 +486,7 @@ impl Default for GeneralPaneModel {
             window_minimum_height: 0,
             window_max_count: 0,
             new_windows_to_main: false,
-            follow_space_thrown_windows: false,
+            return_windows_with_monitor: true,
             workspace_auto_back_and_forth: false,
             disable_padding_on_builtin_display: false,
             restore_layouts_on_launch: true,
@@ -484,6 +500,7 @@ impl Default for GeneralPaneModel {
             accent_color: String::new(),
             overflow_policy: OverflowPolicy::MoveToOutput,
             overflow_hud_warning: false,
+            window_sessions_launch: true,
             language: None,
             window_decorations: tessera_settings::WindowDecorations::default(),
             smart_gaps: tessera_settings::SmartGapsMode::default(),
@@ -494,7 +511,7 @@ impl Default for GeneralPaneModel {
             mcp_tools: Vec::new(),
             mcp_allowed_tools: McpToolSelection::All,
             mcp_listener: McpListenerState::default(),
-            mcp_undo_count: 0,
+            mcp_listener_failure: None,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,
@@ -504,6 +521,12 @@ impl Default for GeneralPaneModel {
             layout_suggestions: true,
             centered_max_width_percent: tessera_settings::CENTERED_MAX_WIDTH_PERCENT_DEFAULT,
             adaptive_column_min_width_mm: tessera_settings::ADAPTIVE_COLUMN_MIN_WIDTH_MM_DEFAULT,
+            follow_space_thrown_windows: tessera_settings::Preferences::default()
+                .follow_space_thrown_windows,
+            agent_undo: Default::default(),
+            agent_revision: 0,
+            agent_activity: Default::default(),
+            updates: Default::default(),
         }
     }
 }

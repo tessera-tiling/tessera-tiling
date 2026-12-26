@@ -51,7 +51,9 @@ pub fn run_suggest_with(
     out: &mut dyn Write,
     send: &mut dyn FnMut(Request) -> Result<Value, AppError>,
 ) -> Result<(), AppError> {
-    let reply = checked(send(Request::ReadLayoutSuggestions)?)?;
+    let reply = checked(send(Request::Local(
+        tessera_control::LocalRequest::ReadLayoutSuggestions,
+    ))?)?;
     let outputs: Vec<Value> = reply
         .get("outputs")
         .and_then(Value::as_array)
@@ -72,9 +74,9 @@ pub fn run_suggest_with(
             .iter()
             .filter(|entry| entry["suggestion"].is_string())
         {
-            checked(send(Request::ApplyLayoutSuggestion(text(
-                &entry["output"],
-            )))?)?;
+            checked(send(Request::Local(
+                tessera_control::LocalRequest::ApplyLayoutSuggestion(text(&entry["output"])),
+            ))?)?;
             applied.push(entry);
         }
         if applied.is_empty() {

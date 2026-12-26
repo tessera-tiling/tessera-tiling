@@ -1,6 +1,0 @@
----
-source: crates/tessera-ui/tests/pages_notices_state.rs
-expression: outlined(&nodes)
----
-preferences/window/toast:1 Toast Status Info ui-toast-tiling-on []
-preferences/window/toast:2 Toast Status Failure ui-feedback-rule-not-saved-toast []

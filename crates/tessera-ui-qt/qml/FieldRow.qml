@@ -42,6 +42,7 @@ FormCard.AbstractFormDelegate {
     property string descriptionNodeId: ""
     property string descriptionProbeNodeId: ""
     property string controlNodeId: ""
+    property var numberStep: null
     property string titleNodeId: ""
     property string unitNodeId: ""
     // Where the row's controls go: each declares itself with `parent: root.fieldHost`, so the
@@ -56,13 +57,16 @@ FormCard.AbstractFormDelegate {
     // Where the picture of a card row goes.
     readonly property Item leadingHost: form.leadingHost
 
+    // What the field of the row says to a reader: the focus is in the field, not on the row.
+    readonly property string spokenField: [root.unit, root.Accessible.description].filter(text => text !== "").join(". ")
+
     focusPolicy: Qt.StrongFocus
     background: FoldBackground { control: root }
 
     Binding {
         target: root
         property: "horizontalPadding"
-        value: root.card ? root.padInline : root.formRow ? Ui.formRowPaddingInline : root.flow ? Translation.spacingRelated : 0
+        value: root.card ? root.padInline : root.formRow ? Ui.formRowPaddingInline : root.flow ? Translation.values.spacingRelated : 0
         when: (root.flow || root.formRow) && !root.ownCard
     }
     Binding {
@@ -72,6 +76,7 @@ FormCard.AbstractFormDelegate {
         when: (root.flow || root.formRow) && !root.ownCard
     }
 
+    // A Plasma form row has no least height (`.list.form>.row { min-height: 0 }`).
     implicitHeight: root.formRow || root.card ? contentItem.implicitHeight + topPadding + bottomPadding : Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureEntryRowMinHeight)
     font.pointSize: Translation.fontPointSizeBody
 
@@ -95,16 +100,18 @@ FormCard.AbstractFormDelegate {
         RowLayout {
             id: fields
 
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
             Layout.fillWidth: root.fillField && !form.flowing
             Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
 
             // The node the controls stand for, read by the peer-frame test.
             readonly property string nodeId: root.controlNodeId
+            readonly property var numberStep: root.numberStep
             Layout.maximumWidth: root.fieldMaximumWidth
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
 
             objectName: root.unitObjectName
             readonly property string nodeId: root.unitNodeId

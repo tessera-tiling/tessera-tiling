@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Page states a test sets up itself, in pt-BR: the toast of a window move with and without a
-//! failure, the "each side" strip of the spacing page, the layouts page with two monitors and
+//! failure, the line above the sidebar's last row, the hint on how to reorder the layout cycle, the "each side" strip of the spacing page, the layouts page with two monitors and
 //! the padding of the rows in its organization card.
 
 use std::rc::Rc;
@@ -20,24 +20,27 @@ use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::{WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
-    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
-    UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
-    UIA_ValuePatternId,
+    IUIAutomation, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
+    IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ExpandCollapsePatternId,
+    UIA_InvokePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetWindowRect};
 use windows::core::Interface;
 
 use crate::common;
-use common::uia::{process_window, wait_until, with_uia};
+use common::uia::{dip, process_window, px, wait_until, with_uia};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// UI Automation control types.
+const BUTTON: i32 = 50000;
 const CHECK_BOX: i32 = 50002;
 const COMBO_BOX: i32 = 50003;
 const EDIT: i32 = 50004;
 const LIST_ITEM: i32 = 50007;
+const LIST: i32 = 50008;
+const IMAGE: i32 = 50006;
 const TEXT: i32 = 50020;
 
 type Sink = Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>;
@@ -66,19 +69,6 @@ fn open_section(adapter: &WinUiRuntimeAdapter, section: SectionId) -> HWND {
     wait_until(TIMEOUT, process_window).expect("the preferences window appears")
 }
 
-fn dip(window: HWND, pixels: i32) -> f64 {
-    // SAFETY: the window is live.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
-    assert_ne!(dpi, 0, "window DPI");
-    f64::from(pixels) * 96.0 / f64::from(dpi)
-}
-
-fn px(window: HWND, dips: u32) -> i32 {
-    // SAFETY: the window is live.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
-    (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
-}
-
 fn frame(window: HWND) -> RECT {
     let mut frame = RECT::default();
     // SAFETY: `window` is live and `frame` a valid out-pointer.
@@ -90,30 +80,38 @@ fn frame(window: HWND) -> RECT {
 /// is exactly `name`.
 fn rects(window: HWND, name: &str, kind: Option<i32>) -> Vec<RECT> {
     with_uia(window, |automation, root| {
-        // SAFETY: plain reads of the live UI Automation tree under `root`.
-        unsafe {
-            let all = root.FindAll(
-                TreeScope_Descendants,
-                &common::uia::named_condition(automation, name)?,
-            )?;
-            let mut out = Vec::new();
-            for index in 0..all.Length()? {
-                let element = all.GetElement(index)?;
-                let control = element.CurrentControlType()?.0;
-                if kind.is_some_and(|kind| control != kind)
-                    || element.CurrentIsOffscreen()?.as_bool()
-                {
-                    continue;
-                }
-                let rect = element.CurrentBoundingRectangle()?;
-                if rect.right > rect.left && rect.bottom > rect.top {
-                    out.push(rect);
-                }
-            }
-            Ok(out)
-        }
+        rects_in(automation, root, name, kind)
     })
     .unwrap_or_default()
+}
+
+/// [`rects`] of the elements under `root`.
+fn rects_in(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    name: &str,
+    kind: Option<i32>,
+) -> windows::core::Result<Vec<RECT>> {
+    // SAFETY: plain reads of the live UI Automation tree under `root`.
+    unsafe {
+        let all = root.FindAll(
+            TreeScope_Descendants,
+            &common::uia::named_condition(automation, name)?,
+        )?;
+        let mut out = Vec::new();
+        for index in 0..all.Length()? {
+            let element = all.GetElement(index)?;
+            let control = element.CurrentControlType()?.0;
+            if kind.is_some_and(|kind| control != kind) || element.CurrentIsOffscreen()?.as_bool() {
+                continue;
+            }
+            let rect = element.CurrentBoundingRectangle()?;
+            if rect.right > rect.left && rect.bottom > rect.top {
+                out.push(rect);
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// Scrolls the page through its extent until `name` shows, and returns its rectangle.
@@ -359,7 +357,9 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
         .map(|(scheme, dark)| bgr(Win32Translation::color(scheme.toast_fill(level), dark)))
         .collect();
     let middle = i32::midpoint(top, bottom);
-    let filled = |x: i32, y: i32| fills.iter().any(|fill| near(pixel(x, y), *fill, 8));
+    // A solid brush draws its fill exactly; a dark page sits within a few levels of the dark
+    // pill, so a looser match walks out of the toast across the page.
+    let filled = |x: i32, y: i32| fills.iter().any(|fill| near(pixel(x, y), *fill, 2));
     let side = pixel(left + px(window, 2), middle);
     assert!(
         filled(left + px(window, 2), middle),
@@ -383,8 +383,18 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
     let left_column: Vec<_> = (0..8)
         .map(|step| pixel(edge_left, edge_top + step))
         .collect();
+    let theme = if near(side, fills[1], 2) {
+        "dark"
+    } else {
+        "light"
+    };
+    eprintln!(
+        "{what}: toast corner raw: {theme} theme, {} px per 100 dip, corner {corner:?} at \
+         ({edge_left}, {edge_top}), fills {fills:?}, top row {top_row:?}, left column {left_column:?}",
+        px(window, 100)
+    );
     assert!(
-        fills.iter().all(|fill| !near(corner, *fill, 8)),
+        !filled(edge_left, edge_top),
         "{what}: the toast's corner {corner:?} at ({edge_left}, {edge_top}) is square, in its \
          fill {fills:?}; top row {top_row:?}, left column {left_column:?}"
     );
@@ -455,8 +465,12 @@ fn a_window_move_shows_a_centered_round_toast_with_a_white_undo() {
     let localizer = Localizer::with_locale("pt-BR");
     let destinations: Vec<String> = DESTINATIONS.iter().map(|name| (*name).to_owned()).collect();
 
+    let mut model = areas_model(&localizer);
+    // With the setting on, its default, the page goes to the area of the moved window, and the
+    // list no longer holds the other one.
+    model.general.follow_space_thrown_windows = false;
     let adapter = open_host(
-        areas_model(&localizer),
+        model,
         OpenWindows::Listed(vec![
             common::window(10, "Firefox", 1),
             common::window(11, "Terminal", 1),
@@ -516,6 +530,296 @@ fn the_each_side_strip_sits_over_its_fields() {
     );
 }
 
+/// The line above "About and diagnostics" keeps the core's distance to that row, its thickness
+/// and its inset, in the translucent line colour. UI Automation gives the row as it is painted,
+/// without the margin WinUI keeps around it, so the core's distances apply as they are.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
+    let localizer = Localizer::with_locale("pt-BR");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Application);
+    let about = SectionId::About.title(&localizer);
+    let row = seek(window, &about, Some(LIST_ITEM)).expect("the About row shows");
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let line = drawn.sidebar_separator;
+    let above = RECT {
+        top: row.top - px(window, line.gap_above),
+        bottom: row.top,
+        ..row
+    };
+    // The pane's backdrop is not one flat colour: each pixel is compared with the top of its column.
+    // Windows scales and fades a window in, so the line is read once two copies agree.
+    let mut painted = Vec::new();
+    let mut last = Vec::new();
+    let shot = wait_until(TIMEOUT, || {
+        let shot = grab(above);
+        painted = (0..shot.len())
+            .filter(|&y| !near(shot[y][shot[y].len() / 2], shot[0][shot[y].len() / 2], 8))
+            .collect();
+        let still = shot == last;
+        last.clone_from(&shot);
+        (still && !painted.is_empty()).then_some(shot)
+    })
+    .unwrap_or_else(|| panic!("no line is painted in {above:?}, above {row:?}"));
+    let inked: Vec<usize> = (0..shot[0].len())
+        .filter(|&x| !near(shot[painted[0]][x], shot[0][x], 8))
+        .collect();
+    let (paper, ink) = (
+        shot[0][shot[0].len() / 2],
+        shot[painted[0]][shot[0].len() / 2],
+    );
+    eprintln!(
+        "sidebar line raw: row {row:?}, band {above:?}, painted rows {painted:?}, columns {:?} to {:?}, paper {paper:?}, ink {ink:?}",
+        inked.first(),
+        inked.last()
+    );
+    let close = |found: usize, wanted: u32| {
+        (i32::try_from(found).unwrap_or(i32::MAX) - px(window, wanted)).abs() <= 1
+    };
+    assert_eq!(
+        painted.len(),
+        usize::try_from(px(window, line.thickness)).unwrap_or(0),
+        "the thickness of the line, painted at {painted:?}"
+    );
+    assert!(
+        close(shot.len() - 1 - painted[painted.len() - 1], line.gap_below),
+        "the space under the line, painted at {painted:?} of {}",
+        shot.len()
+    );
+    let inset = drawn.sidebar_item.padding.inline;
+    assert!(
+        close(inked[0], inset) && close(shot[0].len() - 1 - inked[inked.len() - 1], inset),
+        "the line runs from {} to {} of {}, not {inset} px in from each end",
+        inked[0],
+        inked[inked.len() - 1],
+        shot[0].len()
+    );
+    assert!(
+        [false, true].into_iter().any(|dark| {
+            let (alpha, line) = Win32Translation::line(dark);
+            let over = |under: u8, ink: u8| {
+                let (under, ink, alpha) = (u32::from(under), u32::from(ink), u32::from(alpha));
+                ((under * (255 - alpha) + ink * alpha + 127) / 255) as u8
+            };
+            let line = bgr(line);
+            near(
+                ink,
+                (
+                    over(paper.0, line.0),
+                    over(paper.1, line.1),
+                    over(paper.2, line.2),
+                ),
+                3,
+            )
+        }),
+        "the line {ink:?} is not the core line over {paper:?}"
+    );
+}
+
+/// Every part of the hint on how to reorder the cycle shows inside the area the page gives it: over
+/// the card beside the cycle, and under the cycle in a narrow window. The sentence breaks its lines
+/// there and none of it is cut.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_reorder_hint_shows_whole_over_the_card() {
+    assert_reorder_hint_is_whole(false);
+}
+
+/// The window has the narrow width only on a narrow work area: a person cannot change its width.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_reorder_hint_shows_whole_under_the_cycle_in_a_narrow_window() {
+    let _narrow = common::work_area::narrow_work_area();
+    assert_reorder_hint_is_whole(true);
+}
+
+fn assert_reorder_hint_is_whole(narrow: bool) {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Layouts);
+    let cycle = localizer.text("ui-section-layouts-cycle");
+    let parts = [
+        localizer.text("ui-layouts-reorder-hint-before-alt"),
+        localizer.text("ui-key-alt"),
+        "\u{2191}".to_owned(),
+        "\u{2193}".to_owned(),
+        localizer.text("ui-layouts-reorder-hint-after-down"),
+    ];
+    let mut raw = String::new();
+    let whole = common::uia::scroll_until(window, TIMEOUT, |automation, root| {
+        let page = frame(window);
+        let cycle = rects_in(automation, root, &cycle, Some(LIST))?;
+        let mut shown = Vec::new();
+        for part in &parts {
+            shown.extend(
+                rects_in(automation, root, part, Some(TEXT))?
+                    .first()
+                    .copied(),
+            );
+        }
+        // The picture is the first part of the card and as wide as the card inside its padding.
+        let picture = rects_in(automation, root, "", Some(IMAGE))?
+            .into_iter()
+            .find(|image| cycle.first().is_some_and(|cycle| image.left > cycle.right));
+        raw = format!("window {page:?}, cycle {cycle:?}, picture {picture:?}, parts {shown:?}");
+        let missing = windows::core::Error::empty;
+        let cycle = cycle.first().ok_or_else(missing)?;
+        let first = shown.first().ok_or_else(missing)?;
+        let area = if narrow {
+            // The list stands inside the border of its card, the hint does not.
+            RECT {
+                left: cycle.left - px(window, 1),
+                top: cycle.bottom,
+                right: cycle.right + px(window, 1),
+                bottom: page.bottom,
+            }
+        } else {
+            let picture = picture.ok_or_else(missing)?;
+            RECT {
+                left: cycle.right,
+                top: page.top,
+                right: picture.right + (picture.left - first.left),
+                bottom: picture.top,
+            }
+        };
+        let inside = shown.iter().all(|part| {
+            part.left >= area.left
+                && part.top >= area.top
+                && part.right <= area.right
+                && part.bottom <= area.bottom
+        });
+        if inside && shown.len() == parts.len() {
+            Ok(shown)
+        } else {
+            Err(missing())
+        }
+    });
+    eprintln!("reorder hint raw, narrow {narrow}: {raw}");
+    assert!(
+        whole.is_some(),
+        "a part of the hint {parts:?} is cut, narrow {narrow}: {raw}"
+    );
+}
+
+/// The stepper named `name`: the text in its box and its buttons, each with whether it is on.
+/// `text` is written into the box first, and then the button `press` is invoked.
+fn stepper(
+    window: HWND,
+    name: &str,
+    text: Option<&str>,
+    press: Option<&str>,
+) -> Option<(String, Vec<(String, bool)>)> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries, one value set and one press over the live UI Automation tree.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut shown = None;
+            let mut buttons = Vec::new();
+            for index in 0..all.Length()? {
+                let part = all.GetElement(index)?;
+                let kind = part.CurrentControlType()?.0;
+                let called = String::from_utf16_lossy(&part.CurrentName()?);
+                if kind == EDIT && called == name {
+                    let value = part
+                        .GetCurrentPattern(UIA_ValuePatternId)?
+                        .cast::<IUIAutomationValuePattern>()?;
+                    if let Some(text) = text {
+                        value.SetValue(&windows::core::BSTR::from(text))?;
+                    }
+                    shown = Some(String::from_utf16_lossy(&value.CurrentValue()?));
+                } else if kind == BUTTON
+                    && String::from_utf16_lossy(&part.CurrentHelpText()?) == name
+                {
+                    if press == Some(called.as_str()) {
+                        part.GetCurrentPattern(UIA_InvokePatternId)?
+                            .cast::<IUIAutomationInvokePattern>()?
+                            .Invoke()?;
+                    }
+                    let rect = part.CurrentBoundingRectangle()?;
+                    if rect.right > rect.left && rect.bottom > rect.top {
+                        buttons.push((called, part.CurrentIsEnabled()?.as_bool()));
+                    }
+                }
+            }
+            shown
+                .map(|shown| (shown, buttons))
+                .ok_or_else(windows::core::Error::empty)
+        }
+    })
+}
+
+/// How many buttons show inside the element named `name`.
+fn buttons_in(window: HWND, name: &str) -> Option<usize> {
+    with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let named = root.FindFirst(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, name)?,
+            )?;
+            let parts = named.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            let mut shown = 0;
+            for index in 0..parts.Length()? {
+                let part = parts.GetElement(index)?;
+                let rect = part.CurrentBoundingRectangle()?;
+                shown +=
+                    usize::from(part.CurrentControlType()?.0 == BUTTON && rect.right > rect.left);
+            }
+            Ok(shown)
+        }
+    })
+}
+
+/// The two numbers the core declares steppers stand between minus and plus; a press steps from
+/// the text in the box, confirmed or not, and a plain number shows no button.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_steppers_of_the_layouts_page_show_their_buttons() {
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(
+        model(&localizer),
+        OpenWindows::Unsupported,
+        Rc::new(|_| Ok(())),
+    );
+    let window = open_section(&adapter, SectionId::Layouts);
+    let sample = localizer.text("ui-layouts-sample-windows");
+    for name in [sample.clone(), localizer.text("ui-label-main-pane-count")] {
+        let (text, buttons) = wait_until(TIMEOUT, || stepper(window, &name, None, None))
+            .unwrap_or_else(|| panic!("the number {name:?} shows"));
+        eprintln!("stepper raw: {name:?} text {text:?}, buttons {buttons:?}");
+        let signs: Vec<_> = buttons.iter().map(|(sign, _)| sign.as_str()).collect();
+        assert_eq!(signs, ["\u{2212}", "+"], "{name:?}");
+    }
+    let plain = localizer.text("ui-label-window-resize-interval");
+    let buttons = wait_until(TIMEOUT, || buttons_in(window, &plain))
+        .unwrap_or_else(|| panic!("the number {plain:?} shows"));
+    assert_eq!(buttons, 0, "a plain number has no button");
+
+    let becomes = |text: &str| {
+        wait_until(TIMEOUT, || {
+            stepper(window, &sample, None, None).filter(|(shown, _)| shown == text)
+        })
+        .unwrap_or_else(|| panic!("the box shows {text}"))
+    };
+    stepper(window, &sample, Some("3"), None).expect("the box takes a text");
+    becomes("3");
+    stepper(window, &sample, None, Some("+")).expect("plus takes a press");
+    becomes("4");
+    stepper(window, &sample, Some("3"), None).expect("the box takes a text");
+    becomes("3");
+    stepper(window, &sample, None, Some("\u{2212}")).expect("minus takes a press");
+    becomes("2");
+}
+
 /// The search box's text, set through its value pattern.
 fn search(window: HWND, placeholder: &str, text: &str) -> bool {
     with_uia(window, |automation, root| {
@@ -530,6 +834,7 @@ fn search(window: HWND, placeholder: &str, text: &str) -> bool {
                         .map(|name| String::from_utf16_lossy(&name))?
                         == placeholder
                 {
+                    let _ = element.SetFocus();
                     element
                         .GetCurrentPattern(UIA_ValuePatternId)?
                         .cast::<IUIAutomationValuePattern>()?
@@ -541,6 +846,39 @@ fn search(window: HWND, placeholder: &str, text: &str) -> bool {
         }
     })
     .unwrap_or(false)
+}
+
+/// Presses Return in the foreground window so `AutoSuggestBox` submits the marked hit.
+fn press_return(window: HWND) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_RETURN,
+    };
+    if !common::uia::bring_to_foreground(window) {
+        return false;
+    }
+    let inputs = [
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_RETURN,
+                    ..Default::default()
+                },
+            },
+        },
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_RETURN,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    ..Default::default()
+                },
+            },
+        },
+    ];
+    // SAFETY: `inputs` lives for the synchronous call.
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) as usize == inputs.len() }
 }
 
 /// The names of the open list items that contain `part`.
@@ -572,6 +910,7 @@ fn suggestions(part: &str) -> Vec<String> {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("pt-BR");
     let mut two = model(&localizer);
     two.outputs = vec!["DISPLAY1".into(), "DISPLAY2".into()];
@@ -636,6 +975,7 @@ fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() 
             })
             .unwrap_or_else(|| panic!("the search suggests {arrangement:?}"));
             assert!(search(window, &placeholder, &hit), "choose {hit:?}");
+            assert!(press_return(window), "submit {hit:?}");
             let focused = || {
                 with_uia(window, |automation, _| {
                     // SAFETY: reads the element that has the keyboard focus.
@@ -662,9 +1002,11 @@ fn two_monitors_show_the_note_whole_one_where_to_use_and_find_the_arrangement() 
     }
     let ((wide, wide_ink), (narrow, narrow_ink)) = (measured[0], measured[1]);
     let line = wide.bottom - wide.top;
+    // The height of a line is rounded to physical pixels, so two lines can miss twice one by a
+    // pixel: a line and a half tells them from one line.
     // Narrow, the note wraps onto more lines, or its one line shows every glyph it shows wide.
     assert!(
-        narrow.bottom - narrow.top >= 2 * line || (narrow_ink - wide_ink).abs() <= 2,
+        2 * (narrow.bottom - narrow.top) >= 3 * line || (narrow_ink - wide_ink).abs() <= 2,
         "the narrow note {narrow:?} inks {narrow_ink} px of one line against {wide_ink} px of \
          the wide one {wide:?}: it is clipped"
     );
@@ -678,7 +1020,9 @@ fn the_organization_card_rows_keep_the_card_padding() {
     let localizer = Localizer::with_locale("pt-BR");
     let mut licensed = model(&localizer);
     // The folder row of the reader's layouts shows only where custom layouts are offered.
-    licensed.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    licensed.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let adapter = open_host(licensed, OpenWindows::Unsupported, Rc::new(|_| Ok(())));
     let window = open_section(&adapter, SectionId::Layouts);
     let title = localizer.text("ui-layouts-folder-label");

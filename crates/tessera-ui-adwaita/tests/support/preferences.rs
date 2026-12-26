@@ -65,7 +65,7 @@ mod lines_;
 pub use lines_::lines_across;
 #[path = "windows.rs"]
 mod windows_;
-pub use windows_::{open_preferences, require_adwaita_display};
+pub use windows_::{open_preferences, require_adwaita_display, window_frame};
 #[path = "models.rs"]
 mod models_;
 pub use models_::{default_model, offered_sections};

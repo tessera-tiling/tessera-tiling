@@ -23,10 +23,13 @@ pub(crate) enum Drag {
     Out(NodeId),
 }
 
-/// What a surface reports: a control's input, or a step of a row drag.
+/// What a surface reports: a control's input, a text being typed, or a step of a row drag.
 #[derive(Clone, Debug)]
 pub(crate) enum Report {
+    Hover(NodeId, bool),
     Control(Msg),
+    /// The box of a stepper reads this text, which does not count yet.
+    Typing(NodeId, String),
     Drag(Drag),
 }
 

@@ -16,6 +16,7 @@ tessera-settings = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
 gtk4.workspace = true
+gdk4-wayland.workspace = true
 gdk4-x11.workspace = true
 # The StatusNotifierItem tray and the FreeDesktop notification `create_tray` and `create_notifier` use.
 tessera-ui-platform-freedesktop = { workspace = true }
@@ -32,7 +33,6 @@ tessera-ui-test-support.workspace = true
 # Shared GTK test support, kept separate from the published GTK API.
 tessera-ui-linux-test-support.workspace = true
 # The AT-SPI tree probe reads the accessibility bus the way a screen reader does.
-zbus = { workspace = true }
 # The preview's step error.
 thiserror = { workspace = true }
 

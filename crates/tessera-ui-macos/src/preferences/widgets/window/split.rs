@@ -50,7 +50,7 @@ impl Window {
             | NSWindowStyleMask::Resizable
             | NSWindowStyleMask::FullSizeContentView;
         let locked = !tessera_ui::toolkit::layout::WindowSpec::PREFERENCES.maximizable();
-        let this = Self::make(mtm, title, size, min_height, style, locked, on_close);
+        let this = Self::make(mtm, title, size, style, locked, on_close);
         // The window keeps the controller alive.
         this.window.setContentViewController(Some(&split));
         // The controller sized the window to its view; the content size is ours to choose.

@@ -20,9 +20,6 @@ pub(super) fn sidebar_focus_rule(window: &str) -> String {
     )
 }
 
-/// Where the title of a fold sits from the outer edge of its card, in px (prototype GNOME `--row-pad`).
-const FOLD_INSET: u32 = 16;
-
 /// The libadwaita parity stylesheet: card radius/padding, window list selection tint, rule row & criteria chips, spinner/scale
 /// sizing, AI status banner accent border, flat disclosure rows, and compact nav/header rules.
 /// A card pads by the core's `drawn.card`, the box the layout solver reads: sheet and solved tree cannot disagree.
@@ -35,8 +32,11 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
     let sidebar = Libadwaita.color(Color::Sidebar);
     let rule_row = Libadwaita.metric(Measure::RuleRowMinHeight);
     let fold_height = Libadwaita.metric(Measure::ControlHeight);
-    // The prototype's fold header pads 16 px (`--row-pad`) from the card's outer edge; the card's line is one of them.
-    let fold_inline = FOLD_INSET - Libadwaita.metric(Measure::Hairline);
+    let fold_inline = drawn
+        .card
+        .padding_inline
+        .saturating_sub(Libadwaita.metric(Measure::Hairline));
+    let control_radius = format!("{}px", drawn.control_radius);
     let card_block = drawn.card.padding_block;
     let card_inline = drawn.card.padding_inline;
     Libadwaita.fill_lengths(&format!(
@@ -45,7 +45,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-sidebar .navigation-sidebar row:selected {{ \
           background-color: %SIDEBAR_SELECTED_TINT%; background-image: none; \
           color: @window_fg_color; }}\n\
-         {w} .tessera-sidebar .navigation-sidebar row:selected label {{ \
+         {w} .tessera-sidebar .navigation-sidebar row:selected label:not(.tessera-nav-badge) {{ \
           color: @window_fg_color; font-weight: 600; }}\n\
          {focus}\n\
          {w} .tessera-compact-nav, {w} .tessera-sidebar .tessera-search-bar \
@@ -56,7 +56,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-drawn-card, {w} .tessera-area-card, {w} .tessera-catalog-card, \
          {w} .tessera-catalog, {w} .tessera-identity, {w} .tessera-area-bulk, \
          {w} list.boxed-list {{ border-radius: %CARD_RADIUS%; border-color: {separator}; box-shadow: none; }}\n\
-         {w} .tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity) {{ padding: {card_block}px {card_inline}px; }}\n\
+         {w} .tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity):not(.tessera-health-card) {{ padding: {card_block}px {card_inline}px; }}\n\
          {w} .tessera-area-card {{ padding: %AREA_CARD_PAD%; }}\n\
          {w} .tessera-area-card dropdown > button \
          {{ font-size: %BODY_FONT%; font-weight: normal; min-height: %BUTTON_SIDE%; }}\n\
@@ -72,13 +72,12 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
         {w} .tessera-compact-nav {{ border-bottom: %HAIRLINE% solid {separator}; }}\n\
          {w} row.tessera-rule-row, {w} .tessera-rule-row {{ min-height: {rule_row}px; }}\n\
          {w} .tessera-drawn-chip, {w} .tessera-check-chip, \
-         {w} .tessera-rule-row .tessera-tag {{ border-radius: %CONTROL_RADIUS%; }}\n\
-         {w} spinbutton {{ min-width: %ENTRY_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
+         {w} .tessera-rule-row .tessera-tag {{ border-radius: {control_radius}; }}\n\
+         {w} spinbutton {{ min-width: %NUMBER_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
          {w} scale {{ min-width: %SLIDER_WIDTH%; min-height: %SLIDER_HEIGHT%; }}\n\
          {w} .tessera-strip, {w} .tessera-status-banner \
          {{ border-left: %BANNER_BAR% solid @accent_color; border-radius: %CARD_RADIUS%; }}\n\
          {w} .tessera-strip.on {{ border-left-color: @success_color; }}\n\
-         {w} .tessera-banner {{ border-left-width: %BANNER_BAR%; border-radius: %CARD_RADIUS%; }}\n\
          {w} button.toggle.tessera-fold \
          {{ min-height: {fold_height}px; padding: 0 {fold_inline}px; background: none; border: none; box-shadow: none; }}\n\
         {w} .tessera-compact-nav {{ padding: %COMPACT_NAV_PAD_V% %SIDEBAR_INSET%; }}\n\
@@ -151,7 +150,7 @@ mod band_tests {
         .map(DrawnValues::for_design);
         for drawn in designs.into_iter().chain([DrawnValues::DEFAULT, custom]) {
             let rule = format!(
-                ".tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity) {{ padding: {}px {}px; }}",
+                ".tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity):not(.tessera-health-card) {{ padding: {}px {}px; }}",
                 drawn.card.padding_block, drawn.card.padding_inline
             );
             assert!(parity_css(&drawn).contains(&rule), "{rule}");

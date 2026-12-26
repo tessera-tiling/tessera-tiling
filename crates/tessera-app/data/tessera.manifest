@@ -16,7 +16,7 @@
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
     </windowsSettings>
   </application>
-  <!-- Activatable classes of the pinned runtime (windows-reactor-setup 0.100.0, Windows App SDK 2.4). -->
+  <!-- Activatable classes of the pinned runtime (windows-reactor-setup 0.101.0, Windows App SDK 2.6.4). -->
   <asmv3:file name="SessionHandleIPCProxyStub.dll">
     <asmv3:comClass clsid="{4321F616-6804-40F2-B584-B0D7708A720D}"></asmv3:comClass>
     <asmv3:comInterfaceProxyStub

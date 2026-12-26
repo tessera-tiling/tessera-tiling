@@ -3,16 +3,23 @@
 
 use super::{ContractFixture, ContractSubject};
 use std::fmt::Debug;
+use std::time::Duration;
 use tessera_backend::WindowId;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::facets::{GeometryOutcome, GeometryRequest, GeometryStatus, WindowInfo};
 use tessera_backend::operation::{DiagnosticCode, OperationResult, SystemClock};
 use tessera_backend::registry::{BackendError, BackendEvent, SessionDriver};
+use tessera_backend::timing::{FRAME_SETTLE_TIMEOUT, SETTLE_TIMEOUT};
 use tessera_core::geometry::Rect;
 use tessera_core::ops::POLL_STEP;
 
 use super::fakes::FacetDriver;
-use super::session::{SETTLE, Timeline, poll, settled_window};
+use super::session::{Timeline, poll, settled_window};
+
+/// How long a frame request may stay without its answer. An adapter answers a frame the window
+/// manager changed at its own deadline, at most [`FRAME_SETTLE_TIMEOUT`], so a wait of just that
+/// length would race with the answer.
+const FRAME_ANSWER: Duration = FRAME_SETTLE_TIMEOUT.saturating_add(SETTLE_TIMEOUT);
 
 /// A window-state change the adapter declares must be answered `Applied` (or
 /// `Partial`): `Unsupported`, `Denied`, a pending answer and an error all mean
@@ -134,7 +141,7 @@ pub(super) fn confirmation_correlates_case(
         let timeline = subject.timeline();
         let reconciled = poll(
             timeline,
-            SETTLE,
+            FRAME_ANSWER,
             POLL_STEP,
             || {
                 outcomes.extend(driver.events().unwrap_or_default().into_iter().filter_map(
@@ -269,7 +276,7 @@ pub fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
 }
 
 /// The `GeometryReconciled` outcome the session delivers for `window` within
-/// the settle patience, the answer to a request that was pending.
+/// [`FRAME_ANSWER`], the answer to a request that was pending.
 fn reconciled_geometry(
     timeline: &dyn Timeline,
     driver: &dyn SessionDriver,
@@ -277,7 +284,7 @@ fn reconciled_geometry(
 ) -> Option<GeometryOutcome> {
     poll(
         timeline,
-        SETTLE,
+        FRAME_ANSWER,
         POLL_STEP,
         || {
             let events = driver.events().unwrap_or_default();
@@ -420,5 +427,129 @@ impl GeometryRequest for FacetDriver {
             observed: GeometryOutcome::new(window, target, target, GeometryStatus::Applied),
             at: self.now(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::time::Instant;
+
+    use pretty_assertions::assert_eq;
+    use tessera_backend::facets::{ScreenSpace, Snapshot};
+    use tessera_backend::operation::{Clock, OperationId};
+    use tessera_backend::{BackendTick, OperationSet, OutputId, WindowFactSet};
+    use tessera_core::WorkspaceId;
+
+    use super::super::{chord, fakes};
+    use super::*;
+    use crate::FakeClock;
+
+    /// Answers every request with a clamped frame, `delay` after it was asked, as an adapter whose
+    /// window manager changed the frame.
+    struct Clamping {
+        inner: FacetDriver,
+        clock: FakeClock,
+        delay: Duration,
+        asked: RefCell<Vec<(WindowId, Rect, Instant)>>,
+    }
+
+    impl GeometryRequest for Clamping {
+        fn request(
+            &self,
+            window: WindowId,
+            target: Rect,
+        ) -> Result<OperationResult<GeometryOutcome>, BackendError> {
+            let now = self.clock.now();
+            self.asked.borrow_mut().push((window, target, now));
+            Ok(OperationResult::PendingConfirmation {
+                operation_id: OperationId::FIRST,
+                deadline: now + self.delay,
+            })
+        }
+    }
+
+    impl SessionDriver for Clamping {
+        fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
+            let now = self.clock.now();
+            Ok(self
+                .asked
+                .borrow_mut()
+                .extract_if(.., |(_, _, at)| now >= *at + self.delay)
+                .map(|(window, target, _)| {
+                    let clamped = rect(1, 1, 10, 10);
+                    BackendEvent::GeometryReconciled(GeometryOutcome::new(
+                        window,
+                        target,
+                        clamped,
+                        GeometryStatus::Clamped,
+                    ))
+                })
+                .collect())
+        }
+
+        fn snapshot(&self) -> Result<Snapshot, BackendError> {
+            self.inner.snapshot()
+        }
+
+        fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+            self.tick()
+        }
+
+        fn session_operations(&self) -> OperationSet {
+            self.inner.session_operations()
+        }
+
+        fn observable_facts(&self) -> WindowFactSet {
+            self.inner.observable_facts()
+        }
+
+        fn screen_space(&self) -> ScreenSpace {
+            self.inner.screen_space()
+        }
+    }
+
+    fn violations_after(delay: Duration) -> Vec<String> {
+        let inner = FacetDriver::new(OperationSet::all(), fakes::snapshot());
+        let window = inner.window();
+        let fixture = ContractFixture {
+            window,
+            gone_window: WindowId::new(999),
+            unknown_workspace: WorkspaceId::new(999),
+            unknown_output: OutputId::new(999),
+            occupied_chord: chord("t", true, true),
+            refused_window: None,
+            pick_timeout: None,
+            native: inner.native(window),
+        };
+        let clock = FakeClock::new();
+        let driver = Clamping {
+            inner,
+            clock: clock.clone(),
+            delay,
+            asked: RefCell::default(),
+        };
+        geometry_violations_on(&clock, &driver, Some(&driver), &fixture)
+    }
+
+    #[test]
+    fn an_answer_at_the_deadline_of_the_adapter_belongs_to_its_request() {
+        for delay in [SETTLE_TIMEOUT + POLL_STEP, FRAME_SETTLE_TIMEOUT] {
+            assert_eq!(violations_after(delay), Vec::<String>::new(), "{delay:?}");
+        }
+    }
+
+    #[test]
+    fn a_request_without_an_answer_is_reported() {
+        let expected: Vec<String> = geometry_targets()
+            .iter()
+            .map(|target| {
+                format!(
+                    "geometry.request-failed: {}: pending, never reconciled",
+                    target.name
+                )
+            })
+            .collect();
+        assert_eq!(violations_after(Duration::from_secs(3600)), expected);
     }
 }

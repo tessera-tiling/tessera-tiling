@@ -6,7 +6,6 @@
 
 #![cfg(target_os = "linux")]
 
-use std::path::PathBuf;
 use std::process::Command;
 
 fn core_hotkey_vectors() -> Vec<(String, bool)> {
@@ -37,7 +36,7 @@ fn core_hotkey_vectors() -> Vec<(String, bool)> {
 
 #[test]
 fn accelerators_are_grabbed_through_the_shell_and_every_refusal_is_named() {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest = crate::support::manifest_dir();
     let output = Command::new("node")
         .arg(manifest.join("tests/js/hotkeys.mjs"))
         .arg(manifest.join("extension/extension.js"))
@@ -78,7 +77,7 @@ fn extension_refuses_exactly_the_bare_keys_the_daemon_refuses() {
     assert!(vectors.iter().any(|(_, text)| *text) && vectors.iter().any(|(_, text)| !*text));
     let policy = tessera_backend_gnome::protocol::extension_policy();
 
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest = crate::support::manifest_dir();
     let script = r#"
         const { loadModule } = await import(`file://${process.env.FAKE_GI}`);
         globalThis.__gi = new Proxy({}, { get: () => ({ _promisify() {}, InputStream: { prototype: {} }, OutputStream: { prototype: {} }, WindowType: {} }) });

@@ -34,12 +34,21 @@ pub enum ArrangementMode {
 /// The caller overrides it from `window-resize-step`.
 const MAIN_PANE_RATIO_STEP: f64 = 0.05;
 
+/// Inclusive bounds of the resize step, in percent: the one definition the settings read too.
+pub const RESIZE_STEP_PERCENT_BOUNDS: (f64, f64) = (1.0, 100.0);
+
+/// Whether `step`, a fraction, lies in [`RESIZE_STEP_PERCENT_BOUNDS`].
+pub(crate) fn resize_step_in_bounds(step: f64) -> bool {
+    let (low, high) = RESIZE_STEP_PERCENT_BOUNDS;
+    (low / 100.0..=high / 100.0).contains(&step)
+}
+
 /// Tiling, layout-memory, HUD, and window-placement policy shared across [`Session`] clones.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Policy {
     /// Per-window margins, shared across outputs and distinct from screen padding.
     pub window_frame_margins: WindowFrameMargins,
-    /// Which outputs keep the configured screen padding.
+    /// The configured screen padding and which outputs keep it.
     ///
     /// The `disable-padding-on-builtin-display` preference lives here: the
     /// built-in output drops the padding, every other output keeps it.
@@ -65,8 +74,12 @@ pub struct Policy {
     pub follow_space_thrown_windows: bool,
     /// Move focus along with a window moved to another output.
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     /// Whether window tiling is currently active globally.
     pub tiling_enabled: bool,
+    /// Whether a slot that names a custom layout is arranged by it. Without it the choice
+    /// is suspended, and the native layout of the slot is in force.
+    pub custom_layouts: bool,
     pub focus_follows_mouse: bool,
     /// Whether newly added windows are placed into the main pane (index 0).
     pub new_windows_to_main: bool,
@@ -82,6 +95,10 @@ pub struct Policy {
     pub workspace_auto_back_and_forth: bool,
 }
 
+impl Policy {
+    pub const FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT: bool = true;
+}
+
 impl Default for Policy {
     fn default() -> Self {
         Self {
@@ -95,9 +112,11 @@ impl Default for Policy {
             layout_hud_on_space_change: true,
             window_count_hud: false,
             ignore_menu_bar: false,
-            follow_space_thrown_windows: false,
+            follow_space_thrown_windows: Self::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
+            return_windows_with_monitor: true,
             tiling_enabled: true,
+            custom_layouts: true,
             focus_follows_mouse: false,
             new_windows_to_main: false,
             scope: TilingScope::AllOutputs,
@@ -128,7 +147,7 @@ impl Policy {
 
     /// Configures the resize increment as a fraction (5% = 0.05).
     pub fn set_resize_step(&mut self, step: f64) -> Result<(), CoreError> {
-        if !step.is_finite() || step <= 0.0 || step >= 1.0 {
+        if !resize_step_in_bounds(step) {
             return Err(CoreError::InvalidResizeStep);
         }
         self.resize_step = step;

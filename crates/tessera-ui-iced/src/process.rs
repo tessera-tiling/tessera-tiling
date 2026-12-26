@@ -2,10 +2,12 @@
 //! The preferences window of a layer-shell session lives in its own process: the layer
 //! daemon keeps the HUD and this handle keeps at most one window process beside it.
 //! The window process is `tessera --preferences-window` with `TESSERA_UI=iced`; it takes no single-instance
-//! claim, so a second launch never redirects it. Waking an existing window waits for the
-//! preferences stream of `tessera-app`; until then an open while one is alive does nothing.
+//! claim, so a second launch never redirects it. An open while one is alive does nothing here:
+//! the window hears the page it must show from the controller, over its preferences session.
 
 use std::process::{Child, Command};
+
+use tessera_ui::preferences::navigation::SectionId;
 
 /// Set in the window process: it draws its window as an ordinary toplevel even in a
 /// layer-shell session, and never spawns a window process of its own.
@@ -64,13 +66,15 @@ impl PreferencesProcess {
         }
     }
 
-    /// Spawns the window process unless one is alive. Answers whether it spawned.
-    pub(crate) fn open(&mut self) -> std::io::Result<bool> {
+    /// Spawns the window process unless one is alive, on `page` when one is named. Answers
+    /// whether it spawned.
+    pub(crate) fn open(&mut self, page: Option<SectionId>) -> std::io::Result<bool> {
         if self.alive() {
             return Ok(false);
         }
         let child = Command::new(&self.program)
             .args(&self.args)
+            .args(page.into_iter().flat_map(|page| ["--page", page.id()]))
             // The window is drawn by this provider, whatever the configuration says.
             .env(tessera_ui::UI_OVERRIDE_VARIABLE, "iced")
             .env(WINDOW_PROCESS_VARIABLE, "1")
@@ -112,8 +116,8 @@ mod tests {
     #[test]
     fn a_live_window_is_never_spawned_twice() {
         let mut process = sleeper("30");
-        assert!(process.open().expect("spawn"));
-        assert!(!process.open().expect("no second spawn"));
+        assert!(process.open(None).expect("spawn"));
+        assert!(!process.open(None).expect("no second spawn"));
         assert!(process.alive());
     }
 
@@ -121,18 +125,18 @@ mod tests {
     #[test]
     fn a_closed_window_is_respawned() {
         let mut process = sleeper("0");
-        assert!(process.open().expect("spawn"));
+        assert!(process.open(None).expect("spawn"));
         while process.alive() {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert!(process.open().expect("respawn"));
+        assert!(process.open(None).expect("respawn"));
     }
 
     /// A program that cannot start is an error, not a silent no-op.
     #[test]
     fn a_missing_program_is_an_error() {
         let mut process = PreferencesProcess::new("/nonexistent/tessera".into(), Vec::new());
-        assert!(process.open().is_err());
+        assert!(process.open(None).is_err());
     }
 }
 

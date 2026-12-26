@@ -11,7 +11,8 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    ABOUT_VIEW, BACK, KEY_DOWN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
+    ABOUT_VIEW, BACK, KEY_DOWN, KEY_RETURN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
+    keep_both_schemes,
 };
 use tessera_ui::SectionId;
 use tessera_ui_qt::platform::{bridge, shim};
@@ -158,7 +159,7 @@ crate::support::qt_tests! {
     fn the_rows_measure_the_page_column_width_the_core_names() {
         let open = open();
         // The window the prototype states: wide enough that the column is not shrunk.
-        assert!(open.root.set_text("preferences", "width", "1120"));
+        assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
         crate::support::settle();
         assert!(open.root.invoke("collectFrames"));
         let table: serde_json::Value =
@@ -183,19 +184,34 @@ crate::support::qt_tests! {
         assert!(checked > 0, "no page was measured");
     }
 
-    /// Captions remain; native section highlighting replaces removed rules and custom borders.
+    /// Every caption has a rule, and the open row keeps the native highlight.
     fn groups_keep_captions_and_open_row_uses_native_highlight() {
         let open = open();
         let pages = open.state.pages();
         assert_captions_in_model_order(&open, "current sidebar contract");
-        for position in 0..pages.len() {
-            assert!(
-                open.root.type_of(&format!("group-rule-{position}")).is_none(),
-                "unexpected separator above row {position}"
-            );
+        for (position, page) in pages.iter().enumerate() {
+            let starts_group =
+                !page.group.is_empty() && (position == 0 || pages[position - 1].group != page.group);
+            let rule = format!("group-rule-{position}");
+            if starts_group {
+                assert_eq!(open.text(&rule, "visible"), "true", "missing caption rule above row {position}");
+                assert!(open.number(&rule, "width") > 0.0, "caption rule above row {position} has no width");
+            } else {
+                assert!(
+                    open.root.type_of(&rule).is_none(),
+                    "unexpected caption rule above row {position}"
+                );
+            }
         }
         let open_row = open.page_of(SectionId::Spacing);
         open.choose(SectionId::Spacing);
+        for row in 0..pages.len() {
+            assert_eq!(
+                open.root.accessible_selected(&format!("section-{row}")),
+                Some(row == open_row),
+                "selection of row {row}"
+            );
+        }
         let highlighted = || open.text(&format!("section-{open_row}"), "highlighted");
         assert_eq!(highlighted(), "true", "the open row has no native highlight");
         assert!(open.root.emit(&format!("section-{open_row}"), "pressed"));
@@ -226,8 +242,9 @@ crate::support::qt_tests! {
     /// is a deviation.
     fn the_open_row_is_the_prototype_accent_tint_with_an_outline() {
         let open = open();
-        open.choose(SectionId::Spacing);
         let row = format!("section-{}", open.page_of(SectionId::Spacing));
+        assert!(open.root.emit(&row, "pressed"));
+        open.choose(SectionId::Spacing);
         assert_eq!(open.number(&row, "background.border.width"), 1.0);
         let accent = open.text(&row, "background.border.color");
         let fill = open.text(&row, "background.color");
@@ -393,6 +410,44 @@ crate::support::qt_tests! {
         assert!(realized.contains(&RealizedNavRow::Separator));
     }
 
+    /// The line over About has the thickness, the distances and the insets the core declares.
+    /// The distance above is measured from the row's own box: the style keeps a margin under
+    /// the painted row.
+    fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
+        let open = open();
+        let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Kde);
+        let line = drawn.sidebar_separator;
+        let about = open
+            .state
+            .pages()
+            .iter()
+            .position(|page| page.section == SectionId::About)
+            .expect("the sidebar offers About");
+        let rect = |name: &str| {
+            open.root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the sidebar draws no {name}"))
+        };
+        let above = rect(&format!("section-{}", about - 1));
+        let item = rect(&format!("section-{about}"));
+        let row = rect(&format!("section-{about}-row"));
+        let [x, y, width, height] = rect("group-separator");
+        for (what, found, wanted) in [
+            ("thickness", height, line.thickness),
+            ("distance to the row above", y - (above[1] + above[3]), line.gap_above),
+            ("distance to the row below", row[1] - (y + height), line.gap_below),
+            ("inset at the start", x - item[0], line.inset),
+            ("inset at the end", item[0] + item[2] - (x + width), line.inset),
+        ] {
+            assert!(
+                (found - f64::from(wanted)).abs() <= 0.5,
+                "{what}: {found}, the core declares {wanted}; line at {:?}, row at {row:?}",
+                [x, y, width, height]
+            );
+        }
+        keep_both_schemes(open.root, "sidebar-line");
+    }
+
     /// `tessera --preferences` run again on an open window replaces the state and refreshes
     /// the window: the captions stay with their groups, once and again.
     fn the_group_captions_keep_their_place_after_a_refresh() {
@@ -506,6 +561,26 @@ crate::support::qt_tests! {
                 "{section:?}: Qt cannot find {icon}"
             );
         }
+    }
+
+    /// A screen reader presses a row, or puts the focus on it and the person presses Return.
+    fn a_screen_reader_opens_a_row_by_a_press_and_by_focus_and_return() {
+        let open = open();
+        let row = |section| {
+            let sections = open.app().sections();
+            let at = sections.iter().position(|id| *id == section);
+            format!("section-{}", at.expect("the sidebar lists the section"))
+        };
+        assert!(open.root.accessible_press(&row(SectionId::Spacing)), "the row offers a press");
+        support::until(|| open.app().controller().shown() == SectionId::Spacing);
+        assert_eq!(open.app().controller().shown(), SectionId::Spacing);
+
+        assert!(open.root.emit(&row(SectionId::Mouse), "forceActiveFocus"));
+        support::settle();
+        assert_eq!(open.app().controller().shown(), SectionId::Spacing, "the focus opens nothing");
+        assert!(open.root.press_key("", KEY_RETURN, 0, "\r"));
+        support::until(|| open.app().controller().shown() == SectionId::Mouse);
+        assert_eq!(open.app().controller().shown(), SectionId::Mouse);
     }
 
     fn every_rich_panel_opens_over_its_section_from_the_sidebar() {
@@ -784,7 +859,8 @@ crate::support::qt_tests! {
             end()
         );
 
-        // The reader scrolls straight to the end of the page.
+        // The page is at rest when the reader scrolls straight to its end.
+        support::settle();
         let reached = end();
         assert!(
             open.root

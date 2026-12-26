@@ -13,9 +13,7 @@ mod rules;
 mod shortcuts;
 pub(crate) mod spacing;
 
-use super::{
-    ControlGroup, PreferencesPage, SectionControlDescriptor, UiModel, follow_caption_id, toggle_row,
-};
+use super::{ControlGroup, PreferencesPage, SectionControlDescriptor, UiModel, toggle_row};
 use crate::SectionId;
 use crate::preferences::edit::ControlId;
 use crate::preferences::sections::page_description_id;
@@ -25,24 +23,12 @@ use tessera_i18n::Localizer;
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreferencesDraft {
     pub model: UiModel,
-    pub float_rules_text: String,
 }
 
 impl PreferencesDraft {
     /// Creates a draft from an initial [`UiModel`].
     pub fn from_model(model: UiModel) -> Self {
-        let float_rules_text = model
-            .preferences
-            .floating
-            .applications
-            .iter()
-            .map(|app| app.bundle_id.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        Self {
-            model,
-            float_rules_text,
-        }
+        Self { model }
     }
 
     pub fn for_locale(locale: &str) -> Self {
@@ -89,11 +75,24 @@ impl PreferencesDraft {
                         ControlId::FollowThrown.id(),
                         (
                             tessera_i18n::ids::UI_LABEL_FOLLOW_SPACE_THROWN_WINDOWS,
-                            follow_caption_id(prefs.general.follow_space_thrown_windows),
+                            tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS,
                         ),
                         prefs.general.follow_space_thrown_windows,
                     )
                     .in_group(&on_move),
+                    toggle_row(
+                        localizer,
+                        ControlId::ReturnMonitor.id(),
+                        (
+                            tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
+                            super::pages::areas::return_monitor_description(prefs),
+                        ),
+                        prefs.general.return_windows_with_monitor,
+                    )
+                    .in_group(&ControlGroup {
+                        id: tessera_i18n::ids::UI_SECTION_RETURN_MONITORS,
+                        title: tessera_i18n::ids::UI_SECTION_RETURN_MONITORS.text(localizer),
+                    }),
                 ];
                 controls
             }
@@ -121,7 +120,9 @@ impl PreferencesDraft {
                     section,
                     slug: row.slug,
                     title: section.title(localizer),
-                    header_title: section.title(localizer),
+                    header_title: crate::preferences::sections::section_header_title(
+                        section, localizer,
+                    ),
                     description: localizer
                         .text(page_description_id(section, &self.model.preferences).as_str()),
                     selected: active == section,

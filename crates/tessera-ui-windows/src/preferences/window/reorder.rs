@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What one drag in a reorderable list did: the native list hands back the rows in their new
-//! order, and the core takes the move as the place a row left and the place it landed.
+//! order, and the places a row left and landed at name the two rows for the core.
 
 /// The place the dragged row left and the place it landed, read from the rows `before` and
 /// `after` the drag; `None` when the order did not change or is not one row moved.

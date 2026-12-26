@@ -9,7 +9,7 @@
 #   previous run's outputs, so a mistyped path is never wiped.
 #   The tarball is byte-reproducible (sorted entries, root owner, every mtime at
 #   SOURCE_DATE_EPOCH, default: the HEAD commit time); the AppImage and the Flatpak are not.
-#   The tarball and the AppImage carry the base, the worker and both UI provider plugins and
+#   The tarball and the AppImage carry the base, the optional worker and both UI provider plugins and
 #   link the host's GTK 4 (>= 4.18) and libadwaita (>= 1.5) like the native packages do; they
 #   bundle no library. The Flatpak runs on the GNOME runtime and ships the GTK provider only.
 # Environment:
@@ -74,23 +74,27 @@ export SOURCE_DATE_EPOCH
 work=$(mktemp -d "${TMPDIR:-/tmp}/tessera-portable.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+edition=core
+app=tessera-app
+if [ -f "$root/crates/tessera-pro/packaging.env" ]; then
+    # shellcheck source=/dev/null
+    . "$root/crates/tessera-pro/packaging.env"
+    edition=official
+    app=$TESSERA_OFFICIAL_PACKAGE
+fi
 if [ -n "${BIN_DIR:-}" ]; then
     bin_dir=$BIN_DIR
 else
     bin_dir=${CARGO_TARGET_DIR:-$root/target}/release
     cd "$root"
-    # shellcheck source=/dev/null
-    . "$root/pro/packaging.env"
-    # The base links no UI toolkit; the worker is built on its own because its `sidecar`
-    # default feature is what builds the binary; the providers are the plugin libraries.
-    cargo build --release --locked --bins --manifest-path pro/Cargo.toml -p "$TESSERA_OFFICIAL_PACKAGE" \
-        --target-dir "${CARGO_TARGET_DIR:-$root/target}" --no-default-features --features ui-plugins
-    cargo build --release --locked --bins --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE" \
-        --target-dir "${CARGO_TARGET_DIR:-$root/target}"
+    cargo build --release --locked --bins -p "$app" --no-default-features --features ui-plugins
+    if [ "$edition" = official ]; then
+        cargo build --release --locked --bins -p "$TESSERA_WORKER_PACKAGE"
+    fi
     cargo build --release --locked -p tessera-ui-plugin-gtk -p tessera-ui-plugin-qt
 fi
 
-portable() { python3 "$root/packages/portable.py" "$@"; }
+portable() { python3 "$root/.github/workflows/packages/portable.py" "$@"; }
 
 rm -rf "$out_dir"
 mkdir -p "$out_dir"
@@ -99,21 +103,25 @@ for format in ${formats//,/ }; do
     case $format in
     tarball)
         portable stage tarball --binaries "$bin_dir" --destination "$work/tarball" >/dev/null
+        bash "$script_dir/../check-edition.sh" "$edition" "$work/tarball/usr/bin/tessera"
         portable tarball --source "$work/tarball" --name "$stem" --output "$out_dir/$stem.tar.gz"
         ;;
     appimage)
         portable stage appimage --binaries "$bin_dir" --destination "$work/AppDir" >/dev/null
+        bash "$script_dir/../check-edition.sh" "$edition" "$work/AppDir/usr/bin/tessera"
         # --no-appstream: the metainfo is validated by the packaging CI job, not here.
         ARCH=$arch appimagetool --no-appstream "$work/AppDir" "$out_dir/$stem.AppImage"
         ;;
     flatpak)
         mkdir -p "$work/flatpak"
-        cp "$root/packages/flatpak/$app_id.yml" "$work/flatpak/"
+        cp "$root/.github/workflows/packages/flatpak/$app_id.yml" "$work/flatpak/"
         portable stage flatpak --binaries "$bin_dir" --destination "$work/flatpak/payload" \
             >/dev/null
+        bash "$script_dir/../check-edition.sh" "$edition" "$work/flatpak/payload/usr/bin/tessera"
         # State dir beside the build dir: flatpak-builder hardlinks between them, which fails
         # across filesystems (the default `$PWD/.flatpak-builder` sits on the CI bind mount).
-        flatpak-builder --force-clean --user --arch="$arch" --repo="$work/repo" \
+        # The state directory is disposable. Avoid a FUSE mount for cache hardlinks.
+        flatpak-builder --disable-rofiles-fuse --force-clean --user --arch="$arch" --repo="$work/repo" \
             --state-dir="$work/flatpak-state" \
             "$work/flatpak-build" "$work/flatpak/$app_id.yml"
         flatpak build-bundle --arch="$arch" "$work/repo" "$out_dir/$stem.flatpak" "$app_id"

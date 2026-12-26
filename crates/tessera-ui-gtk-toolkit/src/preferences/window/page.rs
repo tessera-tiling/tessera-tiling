@@ -5,11 +5,11 @@
 //! owns the page (its state, its requests, its effects); this file only brings the tree the page
 //! declares to the peers of the look, names what the search and the accessibility tree find by,
 //! and reports what a peer says as a [`WindowInput`]. What it adds is native presentation and
-//! nothing else: the key controller of the Layouts gallery, the sheet of the Rules editor with
+//! nothing else: the key controller of the Layouts gallery, the page sheet with
 //! the key caps of its order hint, and the names the parts of a page are told apart by.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 
 use gtk4::gdk::{Key, ModifierType};
@@ -17,16 +17,14 @@ use gtk4::glib;
 use gtk4::glib::Propagation;
 use gtk4::prelude::*;
 use tessera_ui::integration::{IntegrationAction, action_anchor};
-use tessera_ui::preferences::Segment;
-use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::about::{Action, action_of};
 use tessera_ui::preferences::pages::cards::card_id;
 use tessera_ui::preferences::pages::dialogs::{anchored_footer, default_button};
-use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
 use tessera_ui::preferences::pages::integration;
-use tessera_ui::preferences::pages::layouts::{CycleMove, detail_id, remove_id};
+use tessera_ui::preferences::pages::layouts::{detail_id, remove_id};
 use tessera_ui::preferences::pages::rules::new_id;
 use tessera_ui::preferences::pages::shortcuts::{
     BASES_ANCHOR, SEARCH_ANCHOR, base_key_anchor, base_key_id, bases_toggle_id, chip_anchor,
@@ -34,6 +32,7 @@ use tessera_ui::preferences::pages::shortcuts::{
 };
 use tessera_ui::preferences::sections::ShortcutFilter;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::preferences::{OrderArrow, Segment, WindowSession};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;
@@ -51,6 +50,8 @@ use names::*;
 
 mod editor;
 mod keys;
+mod text_style;
+use text_style::follow_text_style;
 
 /// Where the page sends what its peers report: the window's input funnel.
 pub(super) type Post = Rc<dyn Fn(WindowInput)>;
@@ -105,17 +106,48 @@ fn keep_foot(page: &gtk4::Widget, tree: &Tree) {
     }
 }
 
-/// The sheet of the Rules editor and the peers that realize its form.
+/// The page sheet and the peers that realize its form.
 struct Editor {
     /// The peers of the editor's tree. The window of the editor stays, hidden, between two
     /// openings: its form is shown in a sheet over the window of the page.
     realizer: RefCell<Box<dyn TreeRealizer>>,
     host: Rc<dyn DialogHost>,
     /// The sheet that shows the form while the page has an editor open.
-    sheet: RefCell<Option<Rc<Sheet>>>,
-    /// Whether the page holds an editor now: a sheet closed by the program is no request to
-    /// close it.
-    open: Rc<Cell<bool>>,
+    sheet: RefCell<Option<EditorSheet>>,
+    choices: Rc<EditorChoices>,
+}
+
+/// The sheet and its node ids survive a close. Pending selections belong to one opening.
+#[derive(Default)]
+struct EditorChoices(RefCell<VecDeque<WindowInput>>);
+
+impl EditorChoices {
+    fn defer(self: &Rc<Self>, post: &Post, choice: WindowInput) {
+        let mut pending = self.0.borrow_mut();
+        pending.push_back(choice);
+        if pending.len() == 1 {
+            let (choices, post) = (Rc::clone(self), Rc::clone(post));
+            glib::idle_add_local_once(move || choices.flush(&post));
+        }
+    }
+
+    fn flush(&self, post: &Post) {
+        // Posting can end the sheet and discard any remaining choices.
+        for choice in std::iter::from_fn(|| self.0.borrow_mut().pop_front()) {
+            post(choice);
+        }
+    }
+
+    fn clear(&self) {
+        self.0.borrow_mut().clear();
+    }
+}
+
+struct EditorSheet {
+    id: NodeId,
+    sheet: Rc<Sheet>,
+    /// A close signal from a replaced sheet must not dismiss its successor.
+    active: Rc<Cell<bool>>,
 }
 
 /// One page, realized.
@@ -125,7 +157,7 @@ pub(super) struct PageView {
     post: Post,
     frame: Box<dyn PageFrame>,
     body: RefCell<Box<dyn TreeRealizer>>,
-    editor: Option<Editor>,
+    editor: Editor,
     /// Set while the peers are brought to a tree: what they report then is the program's own
     /// doing.
     realizing: Rc<Cell<bool>>,
@@ -160,7 +192,7 @@ impl PageView {
         section: SectionId,
     ) -> Rc<Self> {
         let realizing = Rc::new(Cell::new(false));
-        let sink: EventSink = {
+        let sink = |choices: Option<Rc<EditorChoices>>| -> EventSink {
             let (post, realizing) = (Rc::clone(post), Rc::clone(&realizing));
             Rc::new(move |event| {
                 if realizing.get() {
@@ -178,21 +210,33 @@ impl PageView {
                 };
                 // A drop-down reports from inside its own selection: realizing the tree again
                 // then frees the widget GTK is still using.
-                if matches!(input, Edit::Choice(_)) {
+                if let Some(choices) = &choices {
+                    if matches!(input, Edit::Choice(_)) {
+                        choices.defer(&post, WindowInput::Edit(node, input));
+                        return;
+                    }
+                    // A press (in particular Save) must see the preceding selection.
+                    choices.flush(&post);
+                } else if matches!(input, Edit::Choice(_)) {
                     let post = Rc::clone(&post);
                     glib::idle_add_local_once(move || post(WindowInput::Edit(node, input)));
-                } else {
-                    post(WindowInput::Edit(node, input));
+                    return;
                 }
+                post(WindowInput::Edit(node, input));
             })
         };
-        let body = look.realizer(app, session.spoken(), Rc::clone(&sink));
-        let editor = (section == SectionId::Rules).then(|| Editor {
-            realizer: RefCell::new(look.realizer(app, session.spoken(), sink)),
+        let body = look.realizer(app, session.spoken(), sink(None));
+        let choices = Rc::new(EditorChoices::default());
+        let editor = Editor {
+            realizer: RefCell::new(look.realizer(
+                app,
+                session.spoken(),
+                sink(Some(Rc::clone(&choices))),
+            )),
+            choices,
             host: look.dialogs(),
             sheet: RefCell::new(None),
-            open: Rc::new(Cell::new(false)),
-        });
+        };
         let table = LookTable::for_design(look.design());
         let view = Rc::new_cyclic(|me| Self {
             section,
@@ -214,6 +258,7 @@ impl PageView {
             me: me.clone(),
         });
         follow_width(&view);
+        follow_text_style(&view);
         view
     }
 
@@ -224,12 +269,20 @@ impl PageView {
 
     /// The widget of the node `id`, once it is realized.
     pub(super) fn native(&self, id: &NodeId) -> Option<gtk4::Widget> {
-        self.body.try_borrow().ok()?.native(id)
+        self.body
+            .try_borrow()
+            .ok()?
+            .native(id)
+            .or_else(|| self.editor.realizer.try_borrow().ok()?.native(id))
     }
 
     /// The control of the node `id`, once it is realized.
     pub(super) fn control(&self, id: &NodeId) -> Option<gtk4::Widget> {
-        self.body.try_borrow().ok()?.control(id)
+        self.body
+            .try_borrow()
+            .ok()?
+            .control(id)
+            .or_else(|| self.editor.realizer.try_borrow().ok()?.control(id))
     }
 
     /// The page lays its containers out in the narrow form or the wide one.
@@ -246,14 +299,15 @@ impl PageView {
     /// # Errors
     ///
     /// The peers could not place the tree.
-    pub(super) fn render_page(&self, page: &dyn PreferencesPage) -> Result<(), RealizeError> {
-        let tree = self.session.with_band(page.tree());
+    pub(super) fn render_page(
+        &self,
+        page: &dyn PreferencesPage,
+        tree: Tree,
+    ) -> Result<(), RealizeError> {
         self.realize(&tree)?;
         *self.order_hint.borrow_mut() = page.order_hint();
         self.name(&tree);
-        if let Some(editor) = &self.editor {
-            self.follow_editor(editor, page);
-        }
+        self.follow_editor(&self.editor, page);
         *self.tree.borrow_mut() = Some(tree);
         self.fit()
     }
@@ -456,11 +510,7 @@ fn follow_width(view: &Rc<PageView>) {
 impl Drop for PageView {
     /// The sheet is a layer of the window: it goes with the view that opened it.
     fn drop(&mut self) {
-        if let Some(editor) = &self.editor
-            && let Some(sheet) = editor.sheet.borrow_mut().take()
-        {
-            sheet.close();
-        }
+        self.end_sheets();
     }
 }
 
@@ -472,9 +522,7 @@ impl PageView {
         if let Ok(mut body) = self.body.try_borrow_mut() {
             body.refresh(node);
         }
-        if let Some(editor) = &self.editor
-            && let Ok(mut form) = editor.realizer.try_borrow_mut()
-        {
+        if let Ok(mut form) = self.editor.realizer.try_borrow_mut() {
             form.refresh(node);
         }
         self.realizing.set(false);
@@ -489,4 +537,24 @@ impl PageRenderer for PageView {
     fn refresh(&mut self, node: &NodeId) {
         self.refresh_control(node);
     }
+}
+
+fn editor_name(section: SectionId, root: &TreeNode) -> &str {
+    if section == SectionId::Rules {
+        RULE_EDITOR_NAME
+    } else {
+        root.id.key("sheet").unwrap_or("page-editor")
+    }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let root = active_sheet(None, Some(page))?.root();
+        assert_eq!(
+            Some(editor_name(page.section(), root)),
+            root.id.key("sheet")
+        );
+        Some(root.clone())
+    });
 }

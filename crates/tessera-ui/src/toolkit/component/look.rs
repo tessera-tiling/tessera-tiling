@@ -99,12 +99,18 @@ pub enum Look {
     /// What the kind draws, unchanged.
     #[default]
     Plain,
+    /// A centred decorative symbol on a square accent ground.
+    IconTile,
     /// A switch drawn as a check box (`input[type=checkbox]`).
     Checkbox,
     /// A switch drawn as a check box with its text beside it (`label > input[type=checkbox]`).
     CaptionedCheckbox,
     /// A text drawn in a pill that states a fact (`.tag`).
     Tag(TagTone),
+    /// A count or a flag at the end of a sidebar row, in a pill filled with the colour of its
+    /// level and its text in that colour, with no outline (`.nav-badge`), in the drawn values
+    /// of `DrawnValues::nav_badge`.
+    NavBadge(Level),
     /// A text drawn as the key cap of a key it names, not one to press (`kbd, .key`), in the
     /// drawn key cap values (`DrawnValues::keycap`).
     Keycap,
@@ -163,12 +169,16 @@ pub enum Look {
     /// A group of chips drawn as one segmented control: one segment per chip, in order, the
     /// chip that is on the segment chosen; at most one is on (`.segc`).
     Segmented,
+    /// A segmented choice with the selected level in the accent.
+    Levels,
     /// A line under the title of a banner, in the muted ink (`.banner p`).
     BannerDetail,
-    /// The title of a banner: bold, in the colour of its level (`.banner strong`).
+    /// The title of a banner: semibold, in the normal text colour (`.banner strong`).
     BannerTitle,
     /// A status banner with the banner insets.
     StatusBanner,
+    /// An unboxed state with an icon and optional navigation.
+    StatusLine,
     /// A list or a fold that stands in a card of its own, rows or header and body inside it
     /// (`.list`, `.fold` in a `.card`): the card is this node, not a parent the page declares.
     Carded,
@@ -181,6 +191,9 @@ pub enum Look {
     /// A row of the list of shortcuts (`.sc-row`): tighter than a row of settings, with a padding
     /// and a least height of its own.
     ShortcutRow,
+    /// A row of a short list that is read and never set (`.welcome-body .list .row`): the least
+    /// padding of a row, and no higher than a key cap asks for.
+    ReadRow,
     /// The card of the identity of the app on the About page (`.about`): a padding of its own,
     /// wider than a card of rows.
     Identity,
@@ -231,6 +244,24 @@ pub enum Look {
 }
 
 impl Look {
+    /// Whether the user presses a card of this look as a whole. Every other card only holds
+    /// what it shows, however it is named.
+    #[must_use]
+    pub const fn pressable_card(self) -> bool {
+        matches!(self, Self::AreaCard | Self::CatalogCard)
+    }
+}
+
+impl Look {
+    /// Whether a chip, a note or an info line with this look is drawn as a tag or a badge:
+    /// words, not a control.
+    pub const fn is_tag(self) -> bool {
+        matches!(
+            self,
+            Self::Tag(_) | Self::Here | Self::Effect | Self::NavBadge(_)
+        )
+    }
+
     /// Whether the library tints the surface of this look, so a text over it takes that tint
     /// and paints no ground of its own.
     pub const fn tints(self) -> bool {

@@ -14,19 +14,18 @@ use std::time::Duration;
 use common::uia::{has_named_element, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::preferences::{OpenWindows, PreferencesModel, Welcome};
 use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_TextControlTypeId};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
 const APPEAR: Duration = Duration::from_secs(30);
 
 /// The screen rectangle of the first element named `name`.
-fn rect_of(window: windows::Win32::Foundation::HWND, name: &str) -> Option<RECT> {
+fn rect_of(window: HWND, name: &str) -> Option<RECT> {
     with_uia(window, |automation, root| {
         let found = common::uia::named_element(automation, root, name)?;
         // SAFETY: plain query over the live UI Automation tree.
@@ -34,11 +33,11 @@ fn rect_of(window: windows::Win32::Foundation::HWND, name: &str) -> Option<RECT>
     })
 }
 
-#[test]
-fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
+fn open_window(welcome: Option<Welcome>) -> (Win32RuntimeAdapter, Localizer, HWND) {
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
+    model.welcome = welcome;
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let held = Rc::new(RefCell::new(model.clone()));
     adapter.configure_preferences(
@@ -52,6 +51,51 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
     let window =
         wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
 
+    (adapter, localizer, window)
+}
+
+fn assert_title(window: HWND, expected: &str) {
+    let mut title = [0_u16; 128];
+    // SAFETY: the window is live and the buffer writable.
+    let length = unsafe { GetWindowTextW(window, &mut title) };
+    assert_eq!(
+        String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]),
+        expected,
+        "the taskbar and assistive technology read the title of the window"
+    );
+}
+
+#[test]
+fn welcome_renders_the_login_control_and_both_answers() {
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+
+    let inset = f64::from(Win32Translation.spacing(Spacing::Page));
+    for key in ["ui-welcome-login", "ui-welcome-later", "ui-welcome-arrange"] {
+        let name = localizer.text(key);
+        let control = wait_until(APPEAR, || {
+            rect_of(window, &name).filter(|r| r.right > r.left)
+        })
+        .unwrap_or_else(|| panic!("missing welcome control {name}"));
+        let mut frame = RECT::default();
+        // SAFETY: the adapter keeps the window alive and frame is writable.
+        unsafe { GetWindowRect(window, &mut frame) }.expect("welcome window bounds");
+        assert!(
+            common::uia::dip(window, control.left - frame.left) >= inset - 1.0,
+            "{key} inside page margin: frame={frame:?} control={control:?}"
+        );
+    }
+    assert_title(window, &localizer.text("ui-welcome-title"));
+}
+
+#[test]
+fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
+    let (_adapter, localizer, window) = open_window(None);
     let shortcut = localizer.text("ui-nav-search-shortcut");
     wait_until(APPEAR, || {
         has_named_element(window, &shortcut).then_some(())
@@ -80,13 +124,9 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
 
     let mut frame = RECT::default();
     // SAFETY: window is the live Preferences HWND, and frame is writable.
-    let dpi = unsafe {
-        GetWindowRect(window, &mut frame).expect("preferences window bounds");
-        GetDpiForWindow(window)
-    };
-    let pane_limit = i32::try_from(250 * dpi / 96).expect("pane width fits in screen coordinates");
+    unsafe { GetWindowRect(window, &mut frame) }.expect("preferences window bounds");
     assert!(
-        item.right - frame.left <= pane_limit + 8,
+        common::uia::dip(window, item.right - frame.left) <= 250.0 + 8.0,
         "the wide pane exceeds 250 logical pixels: frame={frame:?} item={item:?}"
     );
 
@@ -94,6 +134,30 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
         switch.bottom <= item.top,
         "the switch is in the title bar, above the navigation: switch={switch:?} item={item:?}"
     );
+    // The title bar control has the same name, and it is as wide as the window: read its text.
+    let name = localizer.text("ui-nav-brand");
+    let brand = with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let named = root.FindAll(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, &name)?,
+            )?;
+            for index in 0..named.Length()? {
+                let element = named.GetElement(index)?;
+                if element.CurrentControlType()? == UIA_TextControlTypeId {
+                    return element.CurrentBoundingRectangle();
+                }
+            }
+        }
+        Err(windows::core::Error::empty())
+    })
+    .expect("the title bar names the application");
+    assert!(
+        brand.bottom <= item.top && brand.right <= switch.left,
+        "the name of the application is in the title bar: brand={brand:?} item={item:?}"
+    );
+    assert_title(window, &localizer.text("ui-preferences-title"));
     assert!(
         capsule.top >= switch.bottom && capsule.right <= item.right,
         "the capsule stands in the search box of the pane: capsule={capsule:?} item={item:?}"
@@ -101,5 +165,39 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
     assert!(
         switch.left >= item.right,
         "the switch stands at the end of the title bar, right of the pane: switch={switch:?} item={item:?}"
+    );
+}
+
+#[test]
+fn welcome_draws_the_five_shortcuts_heading() {
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    let title = localizer.text("ui-welcome-five");
+    wait_until(APPEAR, || {
+        rect_of(window, &title).filter(|r| r.right > r.left && r.bottom > r.top)
+    })
+    .expect("Five shortcuts to start has visible bounds");
+}
+
+#[test]
+fn title_bar_leaves_the_related_gap_before_the_switch() {
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+    let (_adapter, localizer, window) = open_window(None);
+    let switch = wait_until(APPEAR, || {
+        rect_of(window, &localizer.text("ui-header-tiling-switch"))
+    })
+    .unwrap();
+    let status = ["ui-header-tiling-on", "ui-header-tiling-off"]
+        .into_iter()
+        .find_map(|key| rect_of(window, &localizer.text(key)))
+        .expect("organization status");
+    let gap = common::uia::dip(window, switch.left - status.right);
+    assert!(
+        gap >= f64::from(Win32Translation.spacing(Spacing::Related)) - 1.0,
+        "gap {gap} DIP"
     );
 }

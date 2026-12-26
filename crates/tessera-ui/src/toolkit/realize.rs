@@ -11,11 +11,13 @@ use tessera_i18n::Localizer;
 use super::component::{NodeKind, Tree, TreeNode};
 use super::diff::{Patch, diff};
 use super::drawn::DrawnValues;
-use super::factory::{Ground, Position, ResolvedNode, ToolkitFactory, described_text};
+use super::factory::{
+    Ground, Position, ResolvedNode, ToolkitFactory, described_text, unwritten_reason,
+};
 use super::id::NodeId;
 use super::layout::{
-    Direction, Frame, Rect, Size, TranslationTable, Viewport, body_shown, container_hints,
-    placed_layout, shown, solve,
+    Direction, Frame, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport, body_shown,
+    container_hints, placed_layout, shown, solve, value_box_width,
 };
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
@@ -163,6 +165,9 @@ impl<F: ToolkitFactory> Realizer<F> {
                 .collect()
         };
         self.apply(&patches, &nodes);
+        if !patches.is_empty() {
+            self.factory.realized(tree);
+        }
         for (id, text, live) in told {
             self.peer(&id).announce(&text, live);
         }
@@ -296,13 +301,23 @@ fn resolve(
             Rc::clone(drawn),
         );
         resolved_node.description = described_text(tree, node, localizer);
+        resolved_node.own_description |= unwritten_reason(tree.root(), node).is_some();
         resolved_node.compact = compact;
         if let Some(parent) = parent {
             parents.insert(&node.id, parent);
             if let Some(above) = tree.get(parent)
                 && let Some(at) = above.children.iter().position(|child| child.id == node.id)
             {
-                resolved_node.layout = placed_layout(above, at, compact);
+                let placed = placed_layout(above, at, compact);
+                // The plain number box of a row keeps its box width in either form: the
+                // compact column would read that width along its own axis and drop it.
+                resolved_node.layout = match value_box_width(node.kind, &node.layout) {
+                    Some(width) => LayoutSpec {
+                        size: SizeRule::Metric(width),
+                        ..placed
+                    },
+                    None => placed,
+                };
             }
             resolved_node.page_title = is_page_title(node, parent, &parents);
             resolved_node.row_captions = matches!(

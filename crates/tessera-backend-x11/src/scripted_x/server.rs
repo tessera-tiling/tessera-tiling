@@ -120,6 +120,20 @@ impl Server {
         // one does: a client that cached the property learns it changed.
         let mut changed = None;
         match name.as_str() {
+            "_NET_ACTIVE_WINDOW" if !self.script.gone.contains(&window) => {
+                let hidden = self.atom("_NET_WM_STATE_HIDDEN");
+                let properties = &mut self.script.properties;
+                if let Some(states) = properties.get_mut(&(window, "_NET_WM_STATE".to_owned())) {
+                    states.retain(|atom| *atom != hidden);
+                }
+                properties.insert((window, "WM_STATE".to_owned()), vec![1, 0]);
+                properties.insert((ROOT, "_NET_ACTIVE_WINDOW".to_owned()), vec![window]);
+                self.script.events.extend([
+                    EventSpec::Property(ROOT, "_NET_ACTIVE_WINDOW"),
+                    EventSpec::Property(window, "WM_STATE"),
+                ]);
+                changed = Some("_NET_WM_STATE");
+            }
             "_NET_WM_DESKTOP" => {
                 self.script
                     .properties
@@ -369,7 +383,7 @@ impl Server {
     /// One RandR reply, built from the typed reply and serialized by `x11rb`.
     ///
     /// The server negotiates RandR 1.4, so the session takes its physical-output path: one
-    /// monitor per connected output driving a CRTC, with no `GetMonitors` and no EDID.
+    /// monitor per connected output driving a CRTC, with no `GetMonitors`.
     pub(super) fn answer_randr(&self, body: &[u8], sequence: u16) -> Option<Vec<u8>> {
         use x11rb::protocol::randr::{
             Connection, GET_CRTC_INFO_REQUEST, GET_OUTPUT_INFO_REQUEST, GET_OUTPUT_PRIMARY_REQUEST,
@@ -475,19 +489,29 @@ impl Server {
                     .serialize(),
                 ))
             }
-            // No EDID property at all: the identity is the connector, an answer and not a failure.
-            GET_OUTPUT_PROPERTY_REQUEST => Some(finish(
-                GetOutputPropertyReply {
-                    format: 8,
-                    sequence,
-                    length: 0,
-                    type_: 0,
-                    bytes_after: 0,
-                    num_items: 0,
-                    data: Vec::new(),
-                }
-                .serialize(),
-            )),
+            // An output without the property has the type `None`: an answer and not a failure.
+            GET_OUTPUT_PROPERTY_REQUEST => {
+                let edid = outputs
+                    .iter()
+                    .find(|output| output.id == word(4))
+                    .and_then(|output| output.edid.clone());
+                let type_ = edid
+                    .as_ref()
+                    .map_or(0, |_| u32::from(x11rb::protocol::xproto::AtomEnum::INTEGER));
+                let data = edid.unwrap_or_default();
+                Some(finish(
+                    GetOutputPropertyReply {
+                        format: 8,
+                        sequence,
+                        length: 0,
+                        type_,
+                        bytes_after: 0,
+                        num_items: u32::try_from(data.len()).unwrap(),
+                        data,
+                    }
+                    .serialize(),
+                ))
+            }
             other => panic!("the scripted server cannot answer RandR minor opcode {other}"),
         }
     }

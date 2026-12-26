@@ -10,12 +10,12 @@ publish = false
 pretty_assertions.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-tessera-app.workspace = true
-tessera-control.workspace = true
+tessera-app = { workspace = true, features = ["ui-plugins"] }
 tessera-backend.workspace = true
 tessera-backend-test-support.workspace = true
 tessera-core.workspace = true
 tessera-i18n.workspace = true
+tessera-settings.workspace = true
 tessera-ui.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -25,6 +25,7 @@ rustix = { workspace = true, features = ["event", "process", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
+tessera-backend-kwin.workspace = true
 tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
 x11rb.workspace = true
 

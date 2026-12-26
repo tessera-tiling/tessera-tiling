@@ -19,7 +19,7 @@ mod native {
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, Sel};
     use objc2::{MainThreadMarker, msg_send, sel};
-    use objc2_app_kit::{NSBox, NSTextField, NSWindow};
+    use objc2_app_kit::{NSBox, NSColorSpace, NSTextField, NSWindow};
     use objc2_foundation::{NSNotification, NSString};
 
     use tessera_ui::preferences::navigation::{NavigationSearch, SectionId};
@@ -216,6 +216,16 @@ mod native {
                 .find_map(|view| view.downcast_ref::<NSBox>().map(|badge| !badge.isHidden()))
                 .expect("the box draws the hint")
         };
+        let cap = search_of(&window, &localizer);
+        // SAFETY: the superview is read on the main thread, which owns the views.
+        let field = unsafe { cap.superview() }.expect("the search sits in its box");
+        let fill = field
+            .subviews()
+            .iter()
+            .find_map(|view| view.downcast_ref::<NSBox>().map(NSBox::fillColor))
+            .and_then(|fill| fill.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
+            .expect("the key cap has a fill");
+        assert!(fill.alphaComponent() > 0.0, "the key cap is filled");
         let mut core = NavigationSearch::default();
         assert_eq!(
             hint_shown(&window),

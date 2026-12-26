@@ -11,20 +11,40 @@
 # that window as the window server composes it (the maintained system tool; it needs the Screen
 # Recording grant of the process that runs this script), then the process is ended.
 # Env: TESSERA_PREVIEW_TEXT_SCALE=<percent> grows the body text (150, 200). TESSERA_LANG (default pt-BR), TESSERA_SIGN_IDENTITY (default the local Smoke identity).
-# TESSERA_CAPTURE_DUMP=<dir> (prototype parity gate, wide shots only): each page opens on another
+# TESSERA_CAPTURE_DUMP=<dir> (prototype parity gate): each page opens on another
 # page scrolled to its end, switches to the page through the sidebar, and writes the view dump
-# and the page scroll to <dir>/<page>-<light|dark>.tsv and .pagescroll.
+# and the page scroll to <dir>/<page>-<light|dark>[-430].tsv and .pagescroll, wide at 1120 px
+# and narrow at a 430 pt work area.
+# TESSERA_CAPTURE_DUMP_STATES supplies space-separated <checklist cell>:<preview state>
+# pairs to capture and dump in light and dark in the same signed bundle.
+# TESSERA_CAPTURE_QUIET=1 (with TESSERA_CAPTURE_DUMP and TESSERA_CAPTURE_PAGES, without state names):
+#   dumps only, for a Mac a person works at. The clipboard and the menu bar stay as they are, and
+#   the bundle is signed ad hoc, so the keychain is not asked. No
+#   window is seen, takes the keyboard or comes to the front, and no picture is taken, so no Screen
+#   Recording grant is needed. The cells that need an active window or an open menu get a reason.
 set -euo pipefail
 exe=${1:?usage: capture.sh <binary> <out dir> [state ...]}
 out=${2:?usage: capture.sh <binary> <out dir> [state ...]}
 shift 2
+if [ -n "${TESSERA_CAPTURE_QUIET:-}" ] &&
+    { [ -z "${TESSERA_CAPTURE_DUMP:-}" ] || [ -z "${TESSERA_CAPTURE_PAGES:-}" ] || [ $# -gt 0 ]; }; then
+    echo "capture.sh: a quiet run takes no picture: it needs TESSERA_CAPTURE_DUMP and TESSERA_CAPTURE_PAGES, and no state names" >&2
+    exit 2
+fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
+target=$(dirname "$exe")/../..
 if [ -z "${TESSERA_CAPTURE_LOCKED:-}" ]; then
+    if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
+        cargo build --locked -q --manifest-path "$repo/Cargo.toml" --target-dir "$target" \
+            -p tessera-ui-macos --example status_menu_preview
+    fi
     TESSERA_CAPTURE_LOCKED=1 exec lockf -k /tmp/tessera-mac-ax.lock \
         timeout 1500 "$0" "$exe" "$out" "$@"
 fi
 lang=${TESSERA_LANG:-pt-BR}
 identity=${TESSERA_SIGN_IDENTITY:-0E1AF6FE9A3395917EE3943DED8986674BE0F28B}
+# A key of the keychain can bring up a dialog; an ad-hoc signature needs none.
+[ -z "${TESSERA_CAPTURE_QUIET:-}" ] || identity=-
 work=$(mktemp -d)
 app=$work/App.app
 mkdir -p "$app/Contents/MacOS" "$work/home/tmp" "$out"
@@ -69,15 +89,21 @@ trap 'stop_run; rm -rf "$work"' EXIT
 trap 'exit 143' INT TERM
 # shot <png> <env assignments...>: one run, one window-server capture.
 shot() {
-    local png=$1 wid=$work/wid log=$work/log; trap_log=${TESSERA_CAPTURE_KEEPLOG:-}
+    local png=$1 wid=$work/wid log=$work/log
+    trap_log=${TESSERA_CAPTURE_KEEPLOG:-}
     shift
     rm -f "$wid" "$log"
     local envs=(--env HOME="$work/home" --env TMPDIR="$work/home/tmp/"
         --env TESSERA_LANG="$lang" --env TESSERA_PREVIEW_WID="$wid")
+    local quiet=()
+    if [ -n "${TESSERA_CAPTURE_QUIET:-}" ]; then
+        quiet=(-g)
+        envs+=(--env TESSERA_PREVIEW_QUIET=1 --env CFFIXED_USER_HOME="$work/home")
+    fi
     [ -z "${TESSERA_PREVIEW_FOCUS:-}" ] || envs+=(--env TESSERA_PREVIEW_FOCUS="$TESSERA_PREVIEW_FOCUS")
     [ -z "${TESSERA_PREVIEW_TEXT_SCALE:-}" ] || envs+=(--env TESSERA_PREVIEW_TEXT_SCALE="$TESSERA_PREVIEW_TEXT_SCALE")
     for assignment in "$@"; do envs+=(--env "$assignment"); done
-    open -n -W --stdout "$log" --stderr "$log" "${envs[@]}" "$app" &
+    open ${quiet[@]+"${quiet[@]}"} -n -W --stdout "$log" --stderr "$log" "${envs[@]}" "$app" &
     opener_pid=$!
     local opener=$opener_pid tries=0 reason="" rc=0
     phase "$png" "launched"
@@ -90,11 +116,13 @@ shot() {
     else
         read -r number app_pid _ <"$wid"
         phase "$png" "wid seen"
-        sleep 0.5
-        phase "$png" "screencapture start"
-        timeout -k 2 30 screencapture -o -x -l "$number" "$png" || rc=$?
-        phase "$png" "screencapture end (exit $rc)"
-        [ "$rc" -eq 0 ] || reason="screencapture exit $rc"
+        if [ -z "${TESSERA_CAPTURE_QUIET:-}" ]; then
+            sleep 0.5
+            phase "$png" "screencapture start"
+            timeout -k 2 30 screencapture -o -x -l "$number" "$png" || rc=$?
+            phase "$png" "screencapture end (exit $rc)"
+            [ "$rc" -eq 0 ] || reason="screencapture exit $rc"
+        fi
     fi
     [ -z "$app_pid" ] || kill "$app_pid" 2>/dev/null || true
     phase "$png" "app killed"
@@ -131,6 +159,10 @@ if [ $# -eq 0 ]; then
                     TESSERA_PREVIEW_PAGE="$from" TESSERA_PREVIEW_SWITCH_TO="$page" TESSERA_PREVIEW_SIZE=1120x780 \
                     TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$page-$theme.tsv" \
                     TESSERA_PREVIEW_PAGE_SCROLL="$TESSERA_CAPTURE_DUMP/$page-$theme.pagescroll"
+                shot "$out/$name/estreita-430/$page.png" TESSERA_PREVIEW_APPEARANCE=$theme \
+                    TESSERA_PREVIEW_PAGE="$from" TESSERA_PREVIEW_SWITCH_TO="$page" TESSERA_PREVIEW_WORK_AREA_WIDTH=430 \
+                    TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$page-$theme-430.tsv" \
+                    TESSERA_PREVIEW_PAGE_SCROLL="$TESSERA_CAPTURE_DUMP/$page-$theme-430.pagescroll"
                 continue
             fi
             shot "$out/$name/larga/$page.png" TESSERA_PREVIEW_APPEARANCE=$theme \
@@ -145,13 +177,52 @@ if [ $# -eq 0 ]; then
     fi
 fi
 mkdir -p "$out/estados"
+if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [ -n "${TESSERA_CAPTURE_DUMP_STATES:-}" ]; then
+    read -ra dump_states <<<"$TESSERA_CAPTURE_DUMP_STATES"
+    for entry in "${dump_states[@]}"; do
+        cell=${entry%%:*}
+        state=${entry#*:}
+        page=${cell%%@*}
+        fixture=${cell#*@}
+        for theme in light dark; do
+            name="$page-$theme@$fixture"
+            shot "$out/estados/$name.png" TESSERA_PREVIEW_APPEARANCE=$theme \
+                TESSERA_PREVIEW_STATE="$state" TESSERA_PREVIEW_SIZE=1120x780 \
+                TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$name.tsv"
+        done
+    done
+fi
 for state in "$@"; do
     shot "$out/estados/$state.png" TESSERA_PREVIEW_APPEARANCE=light \
         TESSERA_PREVIEW_STATE="$state" TESSERA_PREVIEW_SIZE=1120x780
 done
+# The parity gate's pointer states: the primary button of the Rules page.
+if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [[ " ${pages[*]} " == *" rules "* ]]; then
+    for theme in light dark; do
+        for interaction in hover pressed; do
+            name="rules-$theme@03-regras-$interaction"
+            shot "$out/estados/$name.png" TESSERA_PREVIEW_APPEARANCE=$theme \
+                TESSERA_PREVIEW_PAGE=rules TESSERA_PREVIEW_SIZE=1120x780 \
+                TESSERA_PREVIEW_MEASURE_INTERACTION=$interaction \
+                TESSERA_PREVIEW_DUMP="$TESSERA_CAPTURE_DUMP/$name.tsv"
+        done
+    done
+fi
+# The tray menu and the on-screen notice open outside the window: their own preview reports them.
+if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
+    quiet=()
+    if [ -n "${TESSERA_CAPTURE_QUIET:-}" ]; then
+        quiet=(TESSERA_PREVIEW_QUIET=1 HOME="$work/home" CFFIXED_USER_HOME="$work/home")
+    fi
+    env ${quiet[@]+"${quiet[@]}"} TESSERA_LANG="$lang" TESSERA_PREVIEW_EVIDENCE="$TESSERA_CAPTURE_DUMP" \
+        timeout -k 2 120 "$target/debug/examples/status_menu_preview" || {
+        echo "FAILED status_menu_preview" >&2
+        failed=$((failed + 1))
+    }
+fi
 # The toast with its Undo action and the failure band, dark and compact (the light, wide ones
 # are in estados/). Runs after a full capture, or alone with TESSERA_CAPTURE_NOTICES=1.
-if [ -z "$all" ] && [ -z "${TESSERA_CAPTURE_NOTICES:-}" ]; then notices=(); else
+if [ -n "${TESSERA_CAPTURE_QUIET:-}" ] || { [ -z "$all" ] && [ -z "${TESSERA_CAPTURE_NOTICES:-}" ]; }; then notices=(); else
     notices=(areas-janela-movida-com-desfazer regras-removida-com-desfazer aparencia-falha-ao-salvar)
 fi
 mkdir -p "$out/avisos"

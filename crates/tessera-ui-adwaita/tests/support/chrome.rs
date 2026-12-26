@@ -34,7 +34,7 @@ mod widgets_;
 pub use widgets_::fold_toggle;
 #[path = "windows.rs"]
 mod windows_;
-pub use windows_::{open_preferences, require_adwaita_display};
+pub use windows_::{open_preferences, require_adwaita_display, window_frame};
 #[path = "services.rs"]
 mod services_;
 pub use services_::{WriteLog, open_with_services};

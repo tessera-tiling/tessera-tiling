@@ -3,6 +3,7 @@
 
 use std::os::unix::net::UnixStream;
 use std::thread;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::{submit_focus, submit_geometry};
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -10,7 +11,6 @@ use tessera_backend::EVENT_QUEUE_LIMIT;
 use tessera_backend::SessionInvalidation;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::{BackendEvent, BackendFactory};
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::WireRect;
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::WindowId;
@@ -50,6 +50,7 @@ fn sequence_gap_gates_mutations_until_resnapshot() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -339,6 +340,7 @@ fn interleaved_event_before_snapshot_page_is_queued() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -577,6 +579,7 @@ fn snapshot_peer(whole: Vec<bool>) -> (GnomeIpcClient, thread::JoinHandle<()>) {
                 outputs: vec![contract_output()],
                 active_workspace: 1,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             send(peer, &resp);

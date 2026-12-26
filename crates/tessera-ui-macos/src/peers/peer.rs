@@ -44,6 +44,8 @@ pub struct AppKitPeer {
     /// Whether the node rests at the width it is drawn at, and takes none of the room its
     /// container stretches its children into (a number box with no fill).
     pub(super) rests: bool,
+    /// Whether the node takes the whole line across its parent (`Span::Full`).
+    pub(super) spans: bool,
     /// Whether the core keeps the node with the child before it, on the same line.
     pub(super) keeps_with_previous: bool,
     pub(super) kind: NodeKind,
@@ -74,6 +76,9 @@ pub struct AppKitPeer {
     /// What the tooltip of the disabled control says, to take it away once the control is
     /// enabled again.
     pub(super) reason: RefCell<Option<String>>,
+    /// Whether the peer gave its control an accessibility help, to take it away once the node has
+    /// no description.
+    pub(super) described: Cell<bool>,
     pub(super) _owner: Option<Box<dyn Any>>,
 }
 

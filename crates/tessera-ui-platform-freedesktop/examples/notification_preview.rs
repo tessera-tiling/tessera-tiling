@@ -27,7 +27,10 @@ fn main() {
         .unwrap_or(120_000);
     let localizer = Localizer::with_locale(&lang);
     let drawn = DrawnValues {
-        notice: NoticeValues { timeout_ms },
+        notice: NoticeValues {
+            timeout_ms,
+            ..DrawnValues::DEFAULT.notice
+        },
         ..DrawnValues::DEFAULT
     };
     let notice = HudNotice::new(HudMessage::LayoutChanged(LayoutId::Tall), &localizer);

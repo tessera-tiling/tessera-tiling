@@ -76,6 +76,48 @@ fn install_background(hud: &tessera_ui_gtk_toolkit::GtkHud) {
 struct XBackground(x11rb::rust_connection::RustConnection);
 
 impl tessera_ui::stacking::WindowBackground for XBackground {
+    fn set_background_image(
+        &self,
+        window: tessera_core::layout::WindowId,
+        width: u16,
+        height: u16,
+        pixels: &[u8],
+    ) -> tessera_ui::stacking::BackgroundOutcome {
+        use x11rb::protocol::xproto::{
+            ChangeWindowAttributesAux, ConnectionExt, CreateGCAux, GcontextWrapper, ImageFormat,
+            PixmapWrapper,
+        };
+        let window = u32::try_from(window.raw()).unwrap();
+        let depth = self.0.get_geometry(window).unwrap().reply().unwrap().depth;
+        let pixmap = PixmapWrapper::create_pixmap(&self.0, depth, window, width, height).unwrap();
+        let gc = GcontextWrapper::create_gc(&self.0, pixmap.pixmap(), &CreateGCAux::new()).unwrap();
+        self.0
+            .put_image(
+                ImageFormat::Z_PIXMAP,
+                pixmap.pixmap(),
+                gc.gcontext(),
+                width,
+                height,
+                0,
+                0,
+                0,
+                depth,
+                pixels,
+            )
+            .unwrap()
+            .check()
+            .unwrap();
+        self.0
+            .change_window_attributes(
+                window,
+                &ChangeWindowAttributesAux::new().background_pixmap(pixmap.pixmap()),
+            )
+            .unwrap()
+            .check()
+            .unwrap();
+        tessera_ui::stacking::BackgroundOutcome::Unobserved
+    }
+
     fn set_opaque_background(
         &self,
         window: Option<tessera_core::layout::WindowId>,

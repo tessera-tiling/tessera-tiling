@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{NativeNotificationProvider, NotificationError, NotificationStrategy, Notifier};
 use crate::hud::HudNotice;
+use crate::toolkit::component::Level;
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_core::layout::LayoutId;
@@ -12,6 +13,7 @@ type Seen = (String, Option<String>, String, Option<LayoutId>);
 
 /// The one fake strategy: records every delivery and either takes it or fails.
 struct FakeStrategy {
+    access: super::NotificationAccess,
     delivers: bool,
     seen: RefCell<Vec<Seen>>,
 }
@@ -19,6 +21,7 @@ struct FakeStrategy {
 impl FakeStrategy {
     fn new(delivers: bool) -> Rc<Self> {
         Rc::new(Self {
+            access: super::NotificationAccess::Granted,
             delivers,
             seen: RefCell::default(),
         })
@@ -34,6 +37,9 @@ impl FakeStrategy {
 }
 
 impl NotificationStrategy for FakeStrategy {
+    fn access(&self) -> super::NotificationAccess {
+        self.access
+    }
     fn try_deliver(&self, _: &str, notice: &HudNotice) -> Result<(), NotificationError> {
         self.seen.borrow_mut().push((
             notice.title.clone().unwrap_or_else(|| notice.text.clone()),
@@ -53,6 +59,7 @@ impl NotificationStrategy for FakeStrategy {
 fn hud_preference_never_calls_system_strategy() {
     let (system, hud) = (FakeStrategy::new(true), FakeStrategy::new(true));
     Notifier::with_strategies(NotificationStyle::Hud, system.clone(), hud.clone()).notify(
+        Level::Info,
         "Title",
         "Body",
         &Localizer::with_locale("en"),
@@ -70,6 +77,7 @@ fn hud_preference_never_calls_system_strategy() {
 fn system_preference_with_success_does_not_duplicate_to_hud() {
     let (system, hud) = (FakeStrategy::new(true), FakeStrategy::new(true));
     Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone()).notify(
+        Level::Info,
         "Title",
         "Body",
         &Localizer::with_locale("en"),
@@ -127,7 +135,7 @@ fn a_failed_system_notice_is_shown_once_in_the_hud_with_the_refusal() {
         let hud = FakeStrategy::new(true);
         let notifier = Notifier::with_strategies(NotificationStyle::System, system, hud.clone());
 
-        let outcome = notifier.try_notify("Tessera", "Body", &en);
+        let outcome = notifier.try_notify(Level::Info, "Tessera", "Body", &en);
 
         assert_eq!(
             outcome,
@@ -240,5 +248,26 @@ fn each_delivery_failure_maps_to_its_own_catalog_message() {
         let (en_text, pt_text) = (failure.text(&en), failure.text(&pt));
         assert!(!en_text.is_empty() && !pt_text.is_empty());
         assert_ne!(en_text, pt_text, "{failure:?} must be localized");
+    }
+}
+
+#[test]
+fn welcome_press_uses_only_an_authorized_channel() {
+    for message in [
+        crate::hud::HudMessage::TilingLeftOff,
+        crate::hud::HudMessage::FirstArrangement { key: "Alt+Shift+/" },
+    ] {
+        use super::NotificationAccess::*;
+        let l = Localizer::with_locale("en");
+        for (access, expected) in [(NotDetermined, (0, 1)), (Granted, (1, 0))] {
+            let mut system = FakeStrategy::new(true);
+            Rc::get_mut(&mut system).unwrap().access = access;
+            let hud = FakeStrategy::new(true);
+            let notice = HudNotice::new(message, &l);
+            Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
+                .try_notify_content("Tessera", &notice, &l)
+                .unwrap();
+            assert_eq!((system.calls(), hud.calls()), expected);
+        }
     }
 }

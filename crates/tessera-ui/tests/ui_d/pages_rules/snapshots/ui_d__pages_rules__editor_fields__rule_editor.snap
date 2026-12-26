@@ -1,0 +1,219 @@
+---
+source: crates/tessera-ui/tests/ui_d/pages_rules/editor_fields.rs
+expression: "outlined(&[(\"new rule\", &new), (\"edit, title\", &edit),\n(\"edit, hand-written pattern\", &regex), (\"no areas\", &without_areas),\n(\"no click picker\", &without_picker), (\"save failed\", &failed),])"
+---
+== new rule
+preferences/window Window Info
+  preferences/window/dialog:rule-editor Dialog Info gap=Section pad=Page ui-rules-dialog-new
+    preferences/window/dialog:rule-editor/close Button Info named=ui-button-close
+    preferences/window/dialog:rule-editor/when Group Info gap=Related ui-rule-editor-when
+      preferences/window/dialog:rule-editor/when/label Info Info ui-label-assignment-id
+      preferences/window/dialog:rule-editor/when/app Group Info gap=Related
+        preferences/window/dialog:rule-editor/when/app/entry TextField Info ui-rule-editor-app-placeholder named=ui-label-assignment-id [Text("")]
+        preferences/window/dialog:rule-editor/when/app/windows Choice Info ui-rules-dialog-pick
+          - org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/dialog:rule-editor/when/app/pick Button Info ui-button-pick-by-click
+      preferences/window/dialog:rule-editor/when/app-help Note Info ui-rule-editor-app-help
+      preferences/window/dialog:rule-editor/when/match Group Info gap=InlineOption lead=Section ui-rule-editor-match-label
+        preferences/window/dialog:rule-editor/when/match/option:app Radio Info ui-rule-editor-match-app [Checked(true)]
+        preferences/window/dialog:rule-editor/when/match/option:contains Radio Info ui-rule-editor-match-contains [Checked(false)]
+        preferences/window/dialog:rule-editor/when/match/option:exact Radio Info ui-rule-editor-match-exact [Checked(false)]
+    preferences/window/dialog:rule-editor/then Group Info gap=Related ui-rule-editor-then
+      preferences/window/dialog:rule-editor/then/float Group Info gap=Tight
+        preferences/window/dialog:rule-editor/then/float/switch Switch Info gap=Related ui-rules-effect-float [Checked(true)]
+        preferences/window/dialog:rule-editor/then/float/help Note Info ui-rule-editor-effect-float-help
+      preferences/window/dialog:rule-editor/then/area Group Info gap=Related
+        preferences/window/dialog:rule-editor/then/area/switch Switch Info gap=Related ui-rule-editor-effect-area [Checked(false)]
+        preferences/window/dialog:rule-editor/then/area/choice Choice Info ui-rule-editor-area-label [off]
+      preferences/window/dialog:rule-editor/then/open-in-main Switch Info gap=Related ui-rule-editor-effect-open-in-main [Checked(false)]
+      preferences/window/dialog:rule-editor/then/sticky Switch Info gap=Related ui-rule-editor-effect-sticky [Checked(false)]
+      preferences/window/dialog:rule-editor/then/open-fullscreen Switch Info gap=Related ui-rule-editor-effect-open-fullscreen [Checked(false)]
+    preferences/window/dialog:rule-editor/reach Group Info gap=Tight
+      preferences/window/dialog:rule-editor/reach/count Info Info ui-rule-editor-preview-pick-app
+    preferences/window/dialog:rule-editor/apply Group Info gap=Tight
+      preferences/window/dialog:rule-editor/apply/switch Switch Info gap=Related ui-rule-editor-apply-existing [Checked(false)] [off]
+      preferences/window/dialog:rule-editor/apply/help Note Info ui-rule-editor-apply-hint
+    preferences/window/dialog:rule-editor/footer Footer Info gap=Related
+      preferences/window/dialog:rule-editor/footer/reason Note Info ui-rule-editor-needs-app
+      preferences/window/dialog:rule-editor/footer/cancel Button Info ui-rule-editor-cancel
+      preferences/window/dialog:rule-editor/footer/save Button Info ui-rule-editor-save [off]
+== edit, title
+preferences/window Window Info
+  preferences/window/dialog:rule-editor Dialog Info gap=Section pad=Page ui-rules-edit
+    preferences/window/dialog:rule-editor/close Button Info named=ui-button-close
+    preferences/window/dialog:rule-editor/when Group Info gap=Related ui-rule-editor-when
+      preferences/window/dialog:rule-editor/when/label Info Info ui-label-assignment-id
+      preferences/window/dialog:rule-editor/when/app Group Info gap=Related
+        preferences/window/dialog:rule-editor/when/app/entry TextField Info ui-rule-editor-app-placeholder named=ui-label-assignment-id [Text("org.gnome.Calculator")]
+        preferences/window/dialog:rule-editor/when/app/windows Choice Info ui-rules-dialog-pick
+          - org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/dialog:rule-editor/when/app/pick Button Info ui-button-pick-by-click
+      preferences/window/dialog:rule-editor/when/app-help Note Info ui-rule-editor-app-help
+      preferences/window/dialog:rule-editor/when/match Group Info gap=InlineOption lead=Section ui-rule-editor-match-label
+        preferences/window/dialog:rule-editor/when/match/option:app Radio Info ui-rule-editor-match-app [Checked(false)]
+        preferences/window/dialog:rule-editor/when/match/option:contains Radio Info ui-rule-editor-match-contains [Checked(true)]
+        preferences/window/dialog:rule-editor/when/match/option:exact Radio Info ui-rule-editor-match-exact [Checked(false)]
+      preferences/window/dialog:rule-editor/when/title Group Info gap=Tight
+        preferences/window/dialog:rule-editor/when/title/entry TextField Info ui-rules-edit-title [Text("Inbox")]
+        preferences/window/dialog:rule-editor/when/title/help Note Info ui-rule-editor-title-hint
+    preferences/window/dialog:rule-editor/then Group Info gap=Related ui-rule-editor-then
+      preferences/window/dialog:rule-editor/then/float Group Info gap=Tight
+        preferences/window/dialog:rule-editor/then/float/switch Switch Info gap=Related ui-rules-effect-float [Checked(true)]
+        preferences/window/dialog:rule-editor/then/float/help Note Info ui-rule-editor-effect-float-help
+      preferences/window/dialog:rule-editor/then/area Group Info gap=Related
+        preferences/window/dialog:rule-editor/then/area/switch Switch Info gap=Related ui-rule-editor-effect-area [Checked(false)]
+        preferences/window/dialog:rule-editor/then/area/choice Choice Info ui-rule-editor-area-label [off]
+      preferences/window/dialog:rule-editor/then/open-in-main Switch Info gap=Related ui-rule-editor-effect-open-in-main [Checked(false)]
+      preferences/window/dialog:rule-editor/then/sticky Switch Info gap=Related ui-rule-editor-effect-sticky [Checked(false)]
+      preferences/window/dialog:rule-editor/then/open-fullscreen Switch Info gap=Related ui-rule-editor-effect-open-fullscreen [Checked(false)]
+    preferences/window/dialog:rule-editor/reach Group Info gap=Tight
+      preferences/window/dialog:rule-editor/reach/count Info Info ui-rule-editor-preview-count count=0
+      preferences/window/dialog:rule-editor/reach/hint Note Info ui-rule-editor-preview-future
+    preferences/window/dialog:rule-editor/apply Group Info gap=Tight
+      preferences/window/dialog:rule-editor/apply/switch Switch Info gap=Related ui-rule-editor-apply-existing [Checked(false)] [off]
+      preferences/window/dialog:rule-editor/apply/help Note Info ui-rule-editor-apply-hint
+    preferences/window/dialog:rule-editor/footer Footer Info gap=Related
+      preferences/window/dialog:rule-editor/footer/reason Note Info
+      preferences/window/dialog:rule-editor/footer/cancel Button Info ui-rule-editor-cancel
+      preferences/window/dialog:rule-editor/footer/save Button Info ui-rule-editor-save
+== edit, hand-written pattern
+preferences/window Window Info
+  preferences/window/dialog:rule-editor Dialog Info gap=Section pad=Page ui-rules-edit
+    preferences/window/dialog:rule-editor/close Button Info named=ui-button-close
+    preferences/window/dialog:rule-editor/when Group Info gap=Related ui-rule-editor-when
+      preferences/window/dialog:rule-editor/when/label Info Info ui-label-assignment-id
+      preferences/window/dialog:rule-editor/when/app Group Info gap=Related
+        preferences/window/dialog:rule-editor/when/app/entry TextField Info ui-rule-editor-app-placeholder named=ui-label-assignment-id [Text("org.gnome.Calculator")]
+        preferences/window/dialog:rule-editor/when/app/windows Choice Info ui-rules-dialog-pick
+          - org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/dialog:rule-editor/when/app/pick Button Info ui-button-pick-by-click
+      preferences/window/dialog:rule-editor/when/app-help Note Info ui-rule-editor-app-help
+      preferences/window/dialog:rule-editor/when/regex Group Info gap=Tight lead=Section ui-rule-editor-condition
+        preferences/window/dialog:rule-editor/when/regex/shown Group Info gap=Related
+          preferences/window/dialog:rule-editor/when/regex/shown/pattern Info Info ui-verbatim value="^Doc.*s$"
+          preferences/window/dialog:rule-editor/when/regex/shown/tag Info Info ui-rules-regex-tag
+        preferences/window/dialog:rule-editor/when/regex/note Note Info ui-rule-editor-regex-note
+    preferences/window/dialog:rule-editor/then Group Info gap=Related ui-rule-editor-then
+      preferences/window/dialog:rule-editor/then/float Group Info gap=Tight
+        preferences/window/dialog:rule-editor/then/float/switch Switch Info gap=Related ui-rules-effect-float [Checked(true)]
+        preferences/window/dialog:rule-editor/then/float/help Note Info ui-rule-editor-effect-float-help
+      preferences/window/dialog:rule-editor/then/area Group Info gap=Related
+        preferences/window/dialog:rule-editor/then/area/switch Switch Info gap=Related ui-rule-editor-effect-area [Checked(false)]
+        preferences/window/dialog:rule-editor/then/area/choice Choice Info ui-rule-editor-area-label [off]
+      preferences/window/dialog:rule-editor/then/open-in-main Switch Info gap=Related ui-rule-editor-effect-open-in-main [Checked(false)]
+      preferences/window/dialog:rule-editor/then/sticky Switch Info gap=Related ui-rule-editor-effect-sticky [Checked(false)]
+      preferences/window/dialog:rule-editor/then/open-fullscreen Switch Info gap=Related ui-rule-editor-effect-open-fullscreen [Checked(false)]
+    preferences/window/dialog:rule-editor/reach Group Info gap=Tight
+      preferences/window/dialog:rule-editor/reach/count Info Info ui-rule-editor-preview-count count=0
+      preferences/window/dialog:rule-editor/reach/hint Note Info ui-rule-editor-preview-future
+    preferences/window/dialog:rule-editor/apply Group Info gap=Tight
+      preferences/window/dialog:rule-editor/apply/switch Switch Info gap=Related ui-rule-editor-apply-existing [Checked(false)] [off]
+      preferences/window/dialog:rule-editor/apply/help Note Info ui-rule-editor-apply-hint
+    preferences/window/dialog:rule-editor/footer Footer Info gap=Related
+      preferences/window/dialog:rule-editor/footer/reason Note Info
+      preferences/window/dialog:rule-editor/footer/cancel Button Info ui-rule-editor-cancel
+      preferences/window/dialog:rule-editor/footer/save Button Info ui-rule-editor-save
+== no areas
+preferences/window Window Info
+  preferences/window/dialog:rule-editor Dialog Info gap=Section pad=Page ui-rules-dialog-new
+    preferences/window/dialog:rule-editor/close Button Info named=ui-button-close
+    preferences/window/dialog:rule-editor/when Group Info gap=Related ui-rule-editor-when
+      preferences/window/dialog:rule-editor/when/label Info Info ui-label-assignment-id
+      preferences/window/dialog:rule-editor/when/app Group Info gap=Related
+        preferences/window/dialog:rule-editor/when/app/entry TextField Info ui-rule-editor-app-placeholder named=ui-label-assignment-id [Text("")]
+        preferences/window/dialog:rule-editor/when/app/windows Choice Info ui-rules-dialog-pick
+          - org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/dialog:rule-editor/when/app/pick Button Info ui-button-pick-by-click
+      preferences/window/dialog:rule-editor/when/app-help Note Info ui-rule-editor-app-help
+      preferences/window/dialog:rule-editor/when/match Group Info gap=InlineOption lead=Section ui-rule-editor-match-label
+        preferences/window/dialog:rule-editor/when/match/option:app Radio Info ui-rule-editor-match-app [Checked(true)]
+        preferences/window/dialog:rule-editor/when/match/option:contains Radio Info ui-rule-editor-match-contains [Checked(false)]
+        preferences/window/dialog:rule-editor/when/match/option:exact Radio Info ui-rule-editor-match-exact [Checked(false)]
+    preferences/window/dialog:rule-editor/then Group Info gap=Related ui-rule-editor-then
+      preferences/window/dialog:rule-editor/then/float Group Info gap=Tight
+        preferences/window/dialog:rule-editor/then/float/switch Switch Info gap=Related ui-rules-effect-float [Checked(true)]
+        preferences/window/dialog:rule-editor/then/float/help Note Info ui-rule-editor-effect-float-help
+      preferences/window/dialog:rule-editor/then/open-in-main Switch Info gap=Related ui-rule-editor-effect-open-in-main [Checked(false)]
+      preferences/window/dialog:rule-editor/then/sticky Switch Info gap=Related ui-rule-editor-effect-sticky [Checked(false)]
+      preferences/window/dialog:rule-editor/then/open-fullscreen Switch Info gap=Related ui-rule-editor-effect-open-fullscreen [Checked(false)]
+    preferences/window/dialog:rule-editor/reach Group Info gap=Tight
+      preferences/window/dialog:rule-editor/reach/count Info Info ui-rule-editor-preview-pick-app
+    preferences/window/dialog:rule-editor/apply Group Info gap=Tight
+      preferences/window/dialog:rule-editor/apply/switch Switch Info gap=Related ui-rule-editor-apply-existing [Checked(false)] [off]
+      preferences/window/dialog:rule-editor/apply/help Note Info ui-rule-editor-apply-hint
+    preferences/window/dialog:rule-editor/footer Footer Info gap=Related
+      preferences/window/dialog:rule-editor/footer/reason Note Info ui-rule-editor-needs-app
+      preferences/window/dialog:rule-editor/footer/cancel Button Info ui-rule-editor-cancel
+      preferences/window/dialog:rule-editor/footer/save Button Info ui-rule-editor-save [off]
+== no click picker
+preferences/window Window Info
+  preferences/window/dialog:rule-editor Dialog Info gap=Section pad=Page ui-rules-dialog-new
+    preferences/window/dialog:rule-editor/close Button Info named=ui-button-close
+    preferences/window/dialog:rule-editor/when Group Info gap=Related ui-rule-editor-when
+      preferences/window/dialog:rule-editor/when/label Info Info ui-label-assignment-id
+      preferences/window/dialog:rule-editor/when/app Group Info gap=Related
+        preferences/window/dialog:rule-editor/when/app/entry TextField Info ui-rule-editor-app-placeholder named=ui-label-assignment-id [Text("")]
+        preferences/window/dialog:rule-editor/when/app/windows Choice Info ui-rules-dialog-pick
+          - org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+      preferences/window/dialog:rule-editor/when/app-help Note Info ui-rule-editor-app-help
+      preferences/window/dialog:rule-editor/when/match Group Info gap=InlineOption lead=Section ui-rule-editor-match-label
+        preferences/window/dialog:rule-editor/when/match/option:app Radio Info ui-rule-editor-match-app [Checked(true)]
+        preferences/window/dialog:rule-editor/when/match/option:contains Radio Info ui-rule-editor-match-contains [Checked(false)]
+        preferences/window/dialog:rule-editor/when/match/option:exact Radio Info ui-rule-editor-match-exact [Checked(false)]
+    preferences/window/dialog:rule-editor/then Group Info gap=Related ui-rule-editor-then
+      preferences/window/dialog:rule-editor/then/float Group Info gap=Tight
+        preferences/window/dialog:rule-editor/then/float/switch Switch Info gap=Related ui-rules-effect-float [Checked(true)]
+        preferences/window/dialog:rule-editor/then/float/help Note Info ui-rule-editor-effect-float-help
+      preferences/window/dialog:rule-editor/then/area Group Info gap=Related
+        preferences/window/dialog:rule-editor/then/area/switch Switch Info gap=Related ui-rule-editor-effect-area [Checked(false)]
+        preferences/window/dialog:rule-editor/then/area/choice Choice Info ui-rule-editor-area-label [off]
+      preferences/window/dialog:rule-editor/then/open-in-main Switch Info gap=Related ui-rule-editor-effect-open-in-main [Checked(false)]
+      preferences/window/dialog:rule-editor/then/sticky Switch Info gap=Related ui-rule-editor-effect-sticky [Checked(false)]
+      preferences/window/dialog:rule-editor/then/open-fullscreen Switch Info gap=Related ui-rule-editor-effect-open-fullscreen [Checked(false)]
+    preferences/window/dialog:rule-editor/reach Group Info gap=Tight
+      preferences/window/dialog:rule-editor/reach/count Info Info ui-rule-editor-preview-pick-app
+    preferences/window/dialog:rule-editor/apply Group Info gap=Tight
+      preferences/window/dialog:rule-editor/apply/switch Switch Info gap=Related ui-rule-editor-apply-existing [Checked(false)] [off]
+      preferences/window/dialog:rule-editor/apply/help Note Info ui-rule-editor-apply-hint
+    preferences/window/dialog:rule-editor/footer Footer Info gap=Related
+      preferences/window/dialog:rule-editor/footer/reason Note Info ui-rule-editor-needs-app
+      preferences/window/dialog:rule-editor/footer/cancel Button Info ui-rule-editor-cancel
+      preferences/window/dialog:rule-editor/footer/save Button Info ui-rule-editor-save [off]
+== save failed
+preferences/window Window Info
+  preferences/window/dialog:rule-editor Dialog Info gap=Section pad=Page ui-rules-dialog-new
+    preferences/window/dialog:rule-editor/close Button Info named=ui-button-close
+    preferences/window/dialog:rule-editor/when Group Info gap=Related ui-rule-editor-when
+      preferences/window/dialog:rule-editor/when/label Info Info ui-label-assignment-id
+      preferences/window/dialog:rule-editor/when/app Group Info gap=Related
+        preferences/window/dialog:rule-editor/when/app/entry TextField Info ui-rule-editor-app-placeholder named=ui-label-assignment-id [Text("")]
+        preferences/window/dialog:rule-editor/when/app/windows Choice Info ui-rules-dialog-pick
+          - org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/dialog:rule-editor/when/app/pick Button Info ui-button-pick-by-click
+      preferences/window/dialog:rule-editor/when/app-help Note Info ui-rule-editor-app-help
+      preferences/window/dialog:rule-editor/when/match Group Info gap=InlineOption lead=Section ui-rule-editor-match-label
+        preferences/window/dialog:rule-editor/when/match/option:app Radio Info ui-rule-editor-match-app [Checked(true)]
+        preferences/window/dialog:rule-editor/when/match/option:contains Radio Info ui-rule-editor-match-contains [Checked(false)]
+        preferences/window/dialog:rule-editor/when/match/option:exact Radio Info ui-rule-editor-match-exact [Checked(false)]
+    preferences/window/dialog:rule-editor/then Group Info gap=Related ui-rule-editor-then
+      preferences/window/dialog:rule-editor/then/float Group Info gap=Tight
+        preferences/window/dialog:rule-editor/then/float/switch Switch Info gap=Related ui-rules-effect-float [Checked(true)]
+        preferences/window/dialog:rule-editor/then/float/help Note Info ui-rule-editor-effect-float-help
+      preferences/window/dialog:rule-editor/then/area Group Info gap=Related
+        preferences/window/dialog:rule-editor/then/area/switch Switch Info gap=Related ui-rule-editor-effect-area [Checked(false)]
+        preferences/window/dialog:rule-editor/then/area/choice Choice Info ui-rule-editor-area-label [off]
+      preferences/window/dialog:rule-editor/then/open-in-main Switch Info gap=Related ui-rule-editor-effect-open-in-main [Checked(false)]
+      preferences/window/dialog:rule-editor/then/sticky Switch Info gap=Related ui-rule-editor-effect-sticky [Checked(false)]
+      preferences/window/dialog:rule-editor/then/open-fullscreen Switch Info gap=Related ui-rule-editor-effect-open-fullscreen [Checked(false)]
+    preferences/window/dialog:rule-editor/reach Group Info gap=Tight
+      preferences/window/dialog:rule-editor/reach/count Info Info ui-rule-editor-preview-pick-app
+    preferences/window/dialog:rule-editor/apply Group Info gap=Tight
+      preferences/window/dialog:rule-editor/apply/switch Switch Info gap=Related ui-rule-editor-apply-existing [Checked(false)] [off]
+      preferences/window/dialog:rule-editor/apply/help Note Info ui-rule-editor-apply-hint
+    preferences/window/dialog:rule-editor/banner:error Banner Failure gap=Related pad=Related named=ui-verbatim value=<ui-rule-editor-save-failed>
+      preferences/window/dialog:rule-editor/banner:error/text Group Info gap=Tight
+        preferences/window/dialog:rule-editor/banner:error/text/line:0 Note Info ui-rule-editor-save-failed
+    preferences/window/dialog:rule-editor/footer Footer Info gap=Related
+      preferences/window/dialog:rule-editor/footer/reason Note Info ui-rule-editor-needs-app
+      preferences/window/dialog:rule-editor/footer/cancel Button Info ui-rule-editor-cancel
+      preferences/window/dialog:rule-editor/footer/save Button Info ui-rule-editor-save [off]

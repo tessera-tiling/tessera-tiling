@@ -9,7 +9,8 @@ use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendFactory};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendSlug, CapabilityReport, OutputId, SessionDriver, SupportProfile, WindowId,
+    BackendSlug, CapabilityReport, OutputHandle, OutputId, OutputInfo, SessionDriver,
+    SupportProfile, WindowId,
 };
 use tessera_backend_macos::client::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxWindowSnapshot, AxWindowState, output_id_of,
@@ -23,11 +24,11 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
 
 /// The session the harness opened last, which the faults are performed on and drained from.
@@ -65,7 +66,12 @@ fn role_window(role: Role) -> AxWindowSnapshot {
         ..ax_window(*id)
     };
     match role {
-        Role::Minimized => window.minimized = true,
+        Role::Minimized => {
+            window.minimized = true;
+            window
+                .settable_attributes
+                .extend([AxAttribute::Main, AxAttribute::Minimized]);
+        }
         Role::Fullscreen => window.fullscreen = true,
         // Accessibility reads no zoom state: the window only fills the second display.
         Role::Maximized => window.frame = Rect::new(1920, 0, 1920, 1080).expect("rect"),
@@ -170,6 +176,7 @@ fn display(uuid: &str, x: i32, rotation: Rotation) -> AxDisplaySnapshot {
         scale: Ok(RationalScale::ONE),
         builtin: false,
         rotation: Ok(rotation),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: Some(uuid.to_owned()),
     }
 }
@@ -239,15 +246,6 @@ impl ConformanceHarness for MacOsHarness {
         BackendTimings::DEFAULT
     }
 
-    // The policy a busy application's reads back off by; the system client exists only on macOS.
-    fn backoff(&self) -> BackoffPolicy {
-        #[cfg(target_os = "macos")]
-        let policy = tessera_backend_macos::client::AX_APP_READ_POLICY;
-        #[cfg(not(target_os = "macos"))]
-        let policy = BackoffPolicy::default();
-        policy
-    }
-
     // The fixture lists one visible, titled standard window.
     fn listing_facts(&self, _window: WindowId) -> tessera_core::rules::ManageabilityFacts {
         ordinary_window_facts()
@@ -274,6 +272,19 @@ impl ConformanceHarness for MacOsHarness {
             geometry: before,
             native_rotation: Some(Rotation::Rotate90),
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let displays = (0..)
+            .step_by(1920)
+            .zip(DISPLAYS)
+            .zip(connected)
+            .map(|((x, uuid), monitor)| AxDisplaySnapshot {
+                edid_numbers: tessera_backend::Redacted(monitor.numbers),
+                ..display(uuid, x, Rotation::Normal)
+            })
+            .collect();
+        listed_monitors(session_over(displays))
     }
 
     /// A display under the 25-point menu bar; macOS keeps windows out of it.

@@ -88,7 +88,7 @@ impl<S: PreferencesPage> Rig<S> {
 
     /// The input `input` on `node`, with the answers of the session folded in.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        let effects = self.page.handle_event(node, input);
+        let effects = self.page.handle_event(node, input).unwrap_or_default();
         self.settle(effects)
     }
 }

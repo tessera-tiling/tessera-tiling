@@ -100,9 +100,11 @@ pub fn execute(
                 AppError::with_detail(message_ids::GNOME_EXTENSION_FAILED, error.to_string())
             })?;
             console.say(INSTALLED, &path)?;
-            match report.enable_failure {
-                None => console.say(ENABLED, &[]),
-                Some(detail) => console.say(
+            use tessera_backend::integration::InstallReport;
+            match report {
+                InstallReport::NextLogin => console.say("cli-gnome-ext-next-login", &[]),
+                InstallReport::Enabled => console.say(ENABLED, &[]),
+                InstallReport::NotEnabled(detail) => console.say(
                     ENABLE_PENDING,
                     &[
                         ("detail", detail),

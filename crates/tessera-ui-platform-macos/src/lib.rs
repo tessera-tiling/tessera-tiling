@@ -17,7 +17,13 @@ pub mod app_menu;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod appearance;
-pub mod autostart;
+/// Login-item support: the launch agent, the service that drives it and the native backend.
+pub mod autostart {
+    pub mod agent;
+    #[allow(unsafe_code)]
+    pub mod backend;
+    pub mod service;
+}
 pub mod error;
 pub mod fault;
 #[allow(unsafe_code)]

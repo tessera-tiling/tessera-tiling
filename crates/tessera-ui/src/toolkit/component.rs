@@ -2,7 +2,7 @@
 //! The tree every surface builds: nodes with a kind, a catalog text reference and an
 //! accessibility role. A node carries no text of its own.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tessera_core::layout::{LayoutId, LayoutOptions};
 use tessera_i18n::{FluentArgs, Localizer, Message};
@@ -16,6 +16,7 @@ use crate::preferences::diagram::DiagramGeometry;
 use crate::preferences::navigation::SectionId;
 use crate::preview::{PreviewRect, SpacingStyle, main_pane_ratio_fraction};
 
+mod focus;
 mod kinds;
 mod look;
 mod node;

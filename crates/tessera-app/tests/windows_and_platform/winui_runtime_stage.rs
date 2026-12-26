@@ -14,7 +14,11 @@ use tessera_app_build_support::winui_runtime::{
 };
 
 fn real_lock() -> RuntimeLock {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(winui_runtime::RUNTIME_LOCK_RELATIVE);
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let path = PathBuf::from(manifest).join(winui_runtime::RUNTIME_LOCK_RELATIVE);
     let text = fs::read_to_string(&path).expect("read runtime.lock");
     RuntimeLock::parse(&text).expect("parse runtime.lock")
 }
@@ -24,11 +28,13 @@ fn parses_committed_runtime_lock() {
     let lock = real_lock();
     assert_eq!(lock.package, "Microsoft.WindowsAppSDK.Runtime");
     assert!(!lock.version.is_empty());
-    assert!(
-        lock.files
-            .iter()
-            .any(|f| f == "Microsoft.WindowsAppRuntime.dll")
-    );
+    // The second one: `AppNotificationManager` registers no program without it.
+    for file in [
+        "Microsoft.WindowsAppRuntime.dll",
+        "Microsoft.WindowsAppRuntime.Insights.Resource.dll",
+    ] {
+        assert!(lock.files.iter().any(|f| f == file), "{file}");
+    }
     assert_eq!(wix_arch("x86_64").unwrap(), "x64");
     assert_eq!(wix_arch("aarch64").unwrap(), "arm64");
     assert!(wix_arch("x86").is_err());

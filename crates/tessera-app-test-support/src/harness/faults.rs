@@ -12,6 +12,9 @@ use tessera_backend::WindowId;
 pub struct Faults {
     /// Makes every inventory read fail, as a lost connection would.
     pub fail_snapshot: Mutex<bool>,
+    /// Answers every inventory read with `NoInventory`, as a backend does that waits for its
+    /// integration or sees no display.
+    pub no_inventory: Mutex<bool>,
     pub fail_focus: Mutex<bool>,
     pub fail_geometry_window: Mutex<Option<WindowId>>,
     pub fail_geometry_connection: Mutex<bool>,
@@ -30,6 +33,8 @@ pub struct Faults {
     pub hide_sticky: Mutex<bool>,
     /// Hides the hotkey facets, as an extension backend does while its script is gone.
     pub hide_hotkeys: Mutex<bool>,
+    /// Keep the facet visible while its transport is down.
+    pub unsupported_hotkeys: Mutex<bool>,
     /// Hides the workspace-activation facet, as a backend without the operation does.
     pub hide_workspace_activation: Mutex<bool>,
     /// Hides the minimize facet, as a backend without the operation does.
@@ -50,6 +55,7 @@ pub struct Faults {
     pub err_unsupported_unmaximize: Mutex<bool>,
     /// Answers a minimize request with `Denied` after logging it.
     pub deny_minimize: Mutex<bool>,
+    pub shortcut_confirmation_timeout: Mutex<bool>,
     pub fail_shortcut_register: Mutex<bool>,
     pub fail_shortcut_register_once: Mutex<bool>,
     pub fail_shortcut_unregister: Mutex<bool>,

@@ -94,7 +94,9 @@ pub fn classified_error_violations(
 }
 
 /// `inventory.eligibility`: every window a snapshot lists is manageable under the facts the
-/// adapter read for it.
+/// adapter read for it. A listed modal window that holds its application's input is the one
+/// exception: the inventory lists every observed window, and the snapshot's modal flag is the
+/// adapter's reported unmanaged reason, so the core verdict leaving it unmanaged is legitimate.
 pub fn inventory_eligibility_violations(
     snapshot: &Snapshot,
     facts: impl Fn(WindowId) -> ManageabilityFacts,
@@ -102,17 +104,24 @@ pub fn inventory_eligibility_violations(
     snapshot
         .windows
         .iter()
-        .filter_map(|info| match facts(info.window).eligibility() {
-            Eligibility::Manageable => None,
-            Eligibility::Ineligible(reason) => Some(format!(
-                "inventory.eligibility: window {} is listed but ineligible ({})",
-                info.window.raw(),
-                reason.as_str()
-            )),
-            Eligibility::Undecided => Some(format!(
-                "inventory.eligibility: window {} is listed with an undecided title",
-                info.window.raw()
-            )),
+        .filter_map(|info| {
+            let eligibility = facts(info.window).eligibility();
+            if info.state.modal.is_known_true() && matches!(eligibility, Eligibility::Ineligible(_))
+            {
+                return None;
+            }
+            match eligibility {
+                Eligibility::Manageable => None,
+                Eligibility::Ineligible(reason) => Some(format!(
+                    "inventory.eligibility: window {} is listed but ineligible ({})",
+                    info.window.raw(),
+                    reason.as_str()
+                )),
+                Eligibility::Undecided => Some(format!(
+                    "inventory.eligibility: window {} is listed with an undecided title",
+                    info.window.raw()
+                )),
+            }
         })
         .collect()
 }
@@ -183,7 +192,7 @@ pub fn events_order_violations(pipeline: &tessera_backend::pipeline::EventPipeli
 }
 
 /// `events.loss`: a number out of order is reported, its event is dropped, and the loss leads the
-/// next drain and gates mutations until a snapshot is read after it.
+/// next drain.
 pub fn events_loss_violations(pipeline: &tessera_backend::pipeline::EventPipeline) -> Vec<String> {
     use tessera_backend::events::SessionInvalidation::EventLoss;
     let mut found = Vec::new();
@@ -191,9 +200,6 @@ pub fn events_loss_violations(pipeline: &tessera_backend::pipeline::EventPipelin
         || pipeline.push_sequenced(3, appeared(3)).is_ok()
     {
         found.push("events.loss.gap-not-reported".to_owned());
-    }
-    if pipeline.mutations_allowed() {
-        found.push("events.loss.mutations-not-gated".to_owned());
     }
     let drained = pipeline.drain();
     if !drained.iter().any(|event| {
@@ -210,15 +216,10 @@ pub fn events_loss_violations(pipeline: &tessera_backend::pipeline::EventPipelin
     if drained.contains(&appeared(3)) {
         found.push("events.loss.out-of-order-event-delivered".to_owned());
     }
-    pipeline.snapshot_read();
-    if !pipeline.mutations_allowed() {
-        found.push("events.loss.mutations-not-released-by-snapshot".to_owned());
-    }
     found
 }
 
-/// `session.restart`: a restart is a new epoch, a leading `SessionRestarted`, and a gate on
-/// mutations until a snapshot is read.
+/// `session.restart`: a restart is a new epoch and a leading `SessionRestarted`.
 pub fn session_restart_violations(
     pipeline: &tessera_backend::pipeline::EventPipeline,
 ) -> Vec<String> {
@@ -229,37 +230,8 @@ pub fn session_restart_violations(
     if pipeline.epoch() <= before {
         found.push("session.restart.epoch-not-advanced".to_owned());
     }
-    if pipeline.mutations_allowed() {
-        found.push("session.restart.mutations-not-gated".to_owned());
-    }
     if !loss_leads(&pipeline.drain(), SessionRestarted) {
         found.push("session.restart.not-announced".to_owned());
-    }
-    found
-}
-
-/// `session.reconnect`: a link that fails as often as the policy's threshold waits its backoff
-/// before the next attempt and is up again, with a fresh failure count, once the peer answers.
-pub fn session_reconnect_violations(
-    clock: &dyn tessera_backend::operation::Clock,
-    policy: tessera_core::backoff::BackoffPolicy,
-) -> Vec<String> {
-    use tessera_backend::link::{IntegrationLink, LinkState};
-    let mut found = Vec::new();
-    let now = clock.now();
-    let mut link = IntegrationLink::new(policy);
-    for _ in 0..policy.threshold.max(1) {
-        link.failed(now);
-    }
-    if link.may_attempt(now) && policy.base > std::time::Duration::ZERO {
-        found.push("session.reconnect.no-backoff".to_owned());
-    }
-    if !link.may_attempt(now + policy.max) {
-        found.push("session.reconnect.never-retried".to_owned());
-    }
-    link.connected(tessera_core::handle::SessionEpoch::initial());
-    if !matches!(link.state(), LinkState::Up(_)) {
-        found.push("session.reconnect.not-up".to_owned());
     }
     found
 }
@@ -279,8 +251,8 @@ pub fn session_permission_violations(
         Some(reason @ SessionInvalidation::PermissionGranted) => pipeline.invalidate(reason),
         other => found.push(format!("session.permission.grant-not-reported: {other:?}")),
     }
-    if pipeline.mutations_allowed() {
-        found.push("session.permission.mutations-not-gated".to_owned());
+    if !loss_leads(&pipeline.drain(), SessionInvalidation::PermissionGranted) {
+        found.push("session.permission.not-announced".to_owned());
     }
     found
 }

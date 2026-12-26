@@ -14,8 +14,9 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
     NSAccessibility, NSAppearanceCustomization, NSApplication, NSApplicationActivationPolicy,
-    NSButton, NSCellImagePosition, NSColorSpace, NSColorWell, NSMenuItem, NSPopUpButton,
-    NSTableCellView, NSTableView, NSTextField, NSView, NSWindow,
+    NSButton, NSCellImagePosition, NSColorSpace, NSColorWell, NSImageView, NSMenuItem,
+    NSPopUpButton, NSTableCellView, NSTableView, NSTextField, NSUserInterfaceItemIdentification,
+    NSView, NSWindow,
 };
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::NSString;
@@ -25,6 +26,7 @@ use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::component::{Level, NodeKind, Symbol};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -159,20 +161,95 @@ fn row_text(table: &NSTableView, row: isize) -> String {
         .map_or_else(String::new, |field| field.stringValue().to_string())
 }
 
+fn page_notice_looks_and_values(mtm: MainThreadMarker) {
+    use objc2_app_kit::{NSImage, NSImageView};
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    let drawn = DrawnValues::for_design(tessera_ui::provider::Design::MacOs);
+    let localizer = Localizer::with_locale("en");
+    let mut realizer = Realizer::new(AppKitFactory::new(
+        mtm,
+        Arc::new(UnsupportedOpener),
+        std::rc::Rc::new(|_| {}),
+    ));
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 0, 0, |tree, level| {
+        realizer
+            .realize(tree, &drawn, &localizer, Placement::Containers)
+            .expect("notice");
+        let band = realizer
+            .factory()
+            .view_of(&tree.root().id)
+            .expect("notice view");
+        let children = band.subviews();
+        let mut icons = children
+            .iter()
+            .filter_map(|view| view.downcast::<NSImageView>().ok());
+        let icon = icons.next().expect("notice icon");
+        assert!(icons.next().is_none());
+        let (symbol, role) = match level {
+            Level::Info => ("info.circle", Color::Accent),
+            Level::Warning => ("exclamationmark.triangle", Color::Warning),
+            Level::Failure => ("exclamationmark.triangle", Color::Danger),
+            Level::Success => ("checkmark.circle.fill", Color::Success),
+        };
+        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(symbol),
+            None,
+        )
+        .expect("system icon");
+        assert_eq!(
+            icon.image()
+                .expect("glyph")
+                .TIFFRepresentation()
+                .expect("icon bytes"),
+            image.TIFFRepresentation().expect("symbol bytes")
+        );
+        let space = NSColorSpace::sRGBColorSpace();
+        let tint = icon
+            .contentTintColor()
+            .expect("tint")
+            .colorUsingColorSpace(&space)
+            .expect("sRGB tint");
+        let expected = tessera_ui_macos::peers::spec_color(ColorSpec::role(role))
+            .colorUsingColorSpace(&space)
+            .expect("sRGB role");
+        assert_eq!(tint, expected, "icon tint at {level:?}");
+        let label = children
+            .iter()
+            .find_map(|view| view.downcast::<NSTextField>().ok())
+            .expect("notice caption");
+        let spoken = label
+            .accessibilityLabel()
+            .expect("spoken notice")
+            .to_string();
+        ((band, icon), spoken)
+    });
+}
+
 fn main() {
+    common::keep_the_focus();
+    tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     tessera_ui_macos::set_shown_window_policy(NSApplicationActivationPolicy::Accessory);
+    page_notice_looks_and_values(mtm);
     assert!(common::run_case(
         mtm,
         "the_provider_repeats_no_value_the_core_decides",
         || {
             let localizer = Localizer::with_locale("en");
+            welcome_window_returns_the_core_button_and_checkbox_events();
             let mut trees = reference_trees();
+            trees.extend(tessera_ui_test_support::conformance::problem_trees());
+            // The panel of the HUD and the notification of the system are no views of the factory.
+            trees
+                .retain(|tree| !matches!(tree.root().kind, NodeKind::Hud | NodeKind::Notification));
+            trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
+            trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
+            trees.extend([true, false].map(granted_page_tree));
             let mut provided = Vec::new();
             for tree in &trees {
                 let mut realizer = Realizer::new(AppKitFactory::new(
@@ -189,6 +266,25 @@ fn main() {
                     )
                     .expect("the tree realizes with container placement");
                 let records = realizer.factory().peers();
+                for node in tree
+                    .nodes()
+                    .filter(|n| n.look == tessera_ui::toolkit::component::Look::Levels)
+                {
+                    use tessera_ui::toolkit::names::ColorSpec;
+                    use tessera_ui_macos::peers::{segment_colors, spec_color};
+                    let peer = records
+                        .iter()
+                        .find(|r| r.id == node.id)
+                        .expect("levels peer");
+                    let actual = segment_colors(peer).expect("painted permission segments");
+                    let track = spec_color(ColorSpec::role(DrawnValues::DEFAULT.levels().0));
+                    let accent = srgb_of(&tessera_ui_macos::peers::accent_color());
+                    let (fill, ink) = tessera_ui::accent::accent_fill(accent);
+                    assert_eq!(
+                        actual.each_ref().map(|c| srgb_of(c)),
+                        [srgb_of(&track), fill, ink]
+                    );
+                }
                 let peer_of = |button: &NSButton| {
                     records.iter().find(|record: &&PeerRecord| {
                         record.object.as_deref().is_some_and(|object| {
@@ -234,12 +330,22 @@ fn main() {
                                 table_rows += 1;
                                 row_text(table, table_rows - 1)
                             }
+                            None if tree
+                                .nodes()
+                                .any(|n| n.id == record.id && n.shortcut_action) =>
+                            {
+                                label_in(object.downcast_ref::<NSButton>().unwrap())
+                                    .unwrap_or_default()
+                            }
                             None => text_of(object),
                         },
                     });
                 }
             }
-            assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+            // The menu of the tray is no view, and its text is the one of the icon in the menu bar.
+            assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|node| {
+                node.kind == NodeKind::TrayMenu
+            });
         }
     ));
     assert!(common::run_case(
@@ -346,6 +452,119 @@ fn main() {
         "the_reorder_hint_draws_the_core_keycaps",
         || the_reorder_hint_draws_the_core_keycaps(mtm)
     ));
+    assert!(common::run_case(
+        mtm,
+        "the_title_bar_and_the_granted_page_follow_the_permission",
+        || the_title_bar_and_the_granted_page_follow_the_permission(mtm)
+    ));
+    assert!(common::run_case(
+        mtm,
+        "a_control_that_is_off_says_why",
+        || a_control_that_is_off_says_why(mtm)
+    ));
+    assert!(common::the_person_kept_the_mac());
+}
+
+/// The permissions page once the grant stands, with windows organized or not.
+fn granted_page_tree(tiling: bool) -> tessera_ui::toolkit::component::Tree {
+    use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+    use tessera_ui_macos::preferences::permission::{content_id, window_id};
+    let mut page =
+        tessera_ui::preferences::pages::permission::PermissionPageState::new(&content_id());
+    page.observe(true);
+    page.set_tiling(tiling);
+    Tree::new(
+        TreeNode::new(window_id(), NodeKind::Group)
+            .with_child(TreeNode::new(content_id(), NodeKind::Group).with_child(page.tree())),
+    )
+    .expect("the page ids are unique and nested")
+}
+
+/// While the permission is missing the title bar says that organization is paused and its switch
+/// is off with the reason. When it arrives, the page on the screen says the result and the title
+/// bar goes back to the state of the session, and both follow the switch from then on.
+fn the_title_bar_and_the_granted_page_follow_the_permission(mtm: MainThreadMarker) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use tessera_ui::{ActionBus, PreferencesHost};
+    let words = Localizer::with_locale("en");
+    let tiling = Rc::new(Cell::new(true));
+    let model = {
+        let tiling = Rc::clone(&tiling);
+        move || {
+            let mut model = common::mac_model(&Localizer::with_locale("en"));
+            model.tiling_enabled = tiling.get();
+            model
+        }
+    };
+    let grant = Rc::new(common::Given(Cell::new(false)));
+    let adapter = tessera_ui_macos::AppKitRuntimeAdapter::new();
+    adapter.set_accessibility_probe_for_test(grant.clone());
+    adapter.configure_preferences(
+        model(),
+        Rc::new(model),
+        Rc::new(|| tessera_ui::preferences::OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    let window = common::present_invisibly(&adapter, mtm, tessera_ui::SectionId::Application);
+    adapter.activate_action(tessera_ui::PERMISSIONS_ACTION);
+
+    // Every text shown in the title bar and the page, and the switch as VoiceOver meets it.
+    let read = || {
+        let mut fields: Vec<Retained<NSTextField>> = Vec::new();
+        common::collect(&window.contentView().expect("content"), &mut fields);
+        let bar = window
+            .titlebarAccessoryViewControllers()
+            .iter()
+            .find_map(|accessory| {
+                let view = accessory.view();
+                common::collect(&view, &mut fields);
+                common::first_of::<objc2_app_kit::NSSwitch>(&view)
+            })
+            .expect("the title bar has the switch");
+        let texts: Vec<String> = fields
+            .iter()
+            .map(|field| field.stringValue().to_string())
+            .collect();
+        let switch = (
+            bar.state() == objc2_app_kit::NSControlStateValueOn,
+            bar.isEnabled(),
+            bar.accessibilityLabel().map(|name| name.to_string()),
+            bar.toolTip().map(|reason| reason.to_string()),
+        );
+        (texts, switch)
+    };
+    let shows = |texts: &[String], id: &str| texts.contains(&words.text(id));
+    let name = Some(words.text("ui-header-tiling-switch"));
+
+    let (texts, switch) = read();
+    let reason = Some(words.text("ui-header-tiling-switch-permission"));
+    assert!(shows(&texts, "ui-header-tiling-paused"), "{texts:?}");
+    assert_eq!(switch, (false, false, reason.clone(), reason));
+
+    grant.0.set(true);
+    common::spin_for(common::TWO_READS);
+    let (texts, switch) = read();
+    assert!(shows(&texts, "ui-permission-granted"), "{texts:?}");
+    assert!(
+        shows(&texts, "ui-permission-granted-tiling-on"),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "ui-header-tiling-on"), "{texts:?}");
+    assert_eq!(switch, (true, true, name.clone(), None));
+
+    tiling.set(false);
+    common::spin_for(common::TWO_READS);
+    let (texts, switch) = read();
+    assert!(
+        shows(&texts, "ui-permission-granted-tiling-off"),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "ui-header-tiling-off"), "{texts:?}");
+    assert_eq!(switch, (false, true, name, None));
+    window.close();
+    common::spin();
 }
 
 /// Each drag-modifier key of the Mouse page is a box with the drawn key cap radius, border,
@@ -473,7 +692,7 @@ impl RealizedAccent for LayoutsWindow<'_> {
         name.contains("Dark")
     }
     /// Realizes the reference trees, then the swept pages, that show `part` and reads the colour
-    /// the first control of it that takes one was handed: the track fill of a slider, the bezel
+    /// the first control of it that takes one was handed: the track fill of a slider, the face
     /// of a prominent button.
     fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
         use objc2::Message as _;
@@ -518,7 +737,8 @@ impl RealizedAccent for LayoutsWindow<'_> {
                             .or_else(|| common::first_of::<objc2_app_kit::NSSlider>(&view))?
                             .trackFillColor(),
                         AccentPart::PrimaryButton => {
-                            view.downcast_ref::<objc2_app_kit::NSButton>()?.bezelColor()
+                            let fill = view.layer()?.backgroundColor()?;
+                            objc2_app_kit::NSColor::colorWithCGColor(&fill)
                         }
                         _ => None,
                     }
@@ -861,7 +1081,7 @@ impl NativeKeyboard for MacKeyboard {
         });
         self.settle();
         if let Some(sheet) = self.sheet() {
-            sheet.setAlphaValue(0.0);
+            common::make_invisible(&sheet);
             sheet.makeKeyWindow();
         }
         self.settle();
@@ -989,32 +1209,51 @@ impl RealizedHud for MacHud {
         self.announced = common::take_posted().pop().unwrap_or_default();
     }
     fn drawn_texts(&self) -> Vec<String> {
-        let panels: Vec<_> = NSApplication::sharedApplication(self.mtm)
-            .windows()
-            .into_iter()
-            .filter(|window| {
-                window.isVisible() && window.downcast_ref::<objc2_app_kit::NSPanel>().is_some()
-            })
-            .collect();
         let mut texts = Vec::new();
-        for panel in panels {
-            if let Some(content) = panel.contentView() {
-                common::walk(&content, &mut |view| {
-                    if let Some(field) = view.downcast_ref::<NSTextField>()
-                        && !field.isHidden()
-                    {
-                        let text = field.stringValue().to_string();
-                        if !text.is_empty() {
-                            texts.push(text);
-                        }
-                    }
-                });
+        self.walk(&mut |view| {
+            if let Some(field) = view.downcast_ref::<NSTextField>()
+                && !field.isHidden()
+            {
+                let text = field.stringValue().to_string();
+                if !text.is_empty() {
+                    texts.push(text);
+                }
             }
-        }
+        });
         texts
     }
     fn accessible_text(&self) -> String {
         self.announced.clone()
+    }
+    /// The picture of a layout is the one image of the card that is not square.
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+        let mut symbols = Vec::new();
+        self.walk(&mut |view| {
+            let size = view.frame().size;
+            if view.downcast_ref::<NSImageView>().is_some() && size.width == size.height {
+                let name = view.identifier().map(|name| name.to_string());
+                let symbol = match name.as_deref() {
+                    Some("Warning") => Symbol::Level(Level::Warning),
+                    Some("Failure") => Symbol::Level(Level::Failure),
+                    _ => Symbol::BrandMark,
+                };
+                symbols.push((symbol, size.width as u32));
+            }
+        });
+        symbols
+    }
+}
+
+impl MacHud {
+    fn walk(&self, visit: &mut impl FnMut(&NSView)) {
+        for window in NSApplication::sharedApplication(self.mtm).windows() {
+            if window.isVisible()
+                && window.downcast_ref::<objc2_app_kit::NSPanel>().is_some()
+                && let Some(content) = window.contentView()
+            {
+                common::walk(&content, visit);
+            }
+        }
     }
 }
 
@@ -1029,6 +1268,16 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    let card = tessera_ui::hud::HudCard {
+        background: tessera_ui::hud::HUD_CARD_MATERIAL_FILL,
+        ..DrawnValues::DEFAULT.hud
+    };
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            spec.resolve(true)
+        });
+    }
+    common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }
 
@@ -1207,4 +1456,102 @@ fn the_reorder_hint_draws_the_core_keycaps(mtm: MainThreadMarker) {
         }
         None
     });
+}
+
+fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
+    use tessera_ui_test_support::conformance::{ShownReason, assert_disabled_reason_conforms};
+
+    let localizer = Localizer::with_locale("en");
+    let mut realizer = Realizer::new(AppKitFactory::new(
+        mtm,
+        Arc::new(UnsupportedOpener),
+        std::rc::Rc::new(|_| {}),
+    ));
+    assert_disabled_reason_conforms::<tessera_ui_macos::AppKitProfile>(
+        tessera_ui::Platform::MacOs,
+        |step| {
+            realizer
+                .realize(
+                    &step.tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the page realizes");
+            let peers = realizer.factory().peers();
+            let object = |id: &tessera_ui::toolkit::id::NodeId| {
+                peers
+                    .iter()
+                    .rev()
+                    .find(|record| record.id == *id)
+                    .and_then(|record| record.object.as_deref())
+            };
+            step.rows
+                .iter()
+                .map(|row| ShownReason {
+                    line: realizer
+                        .factory()
+                        .view_of(&row.line)
+                        .filter(|line| !line.isHidden())
+                        .and_then(|_| object(&row.line))
+                        .map(text_of),
+                    description: object(&row.control)
+                        .and_then(|control| control.downcast_ref::<NSView>())
+                        .expect("the control stays")
+                        .accessibilityHelp()
+                        .map(|help| help.to_string())
+                        .unwrap_or_default(),
+                })
+                .collect()
+        },
+    );
+    tessera_ui_test_support::conformance::assert_shortcut_states::<tessera_ui_macos::AppKitProfile>(
+        tessera_ui::Platform::MacOs,
+        |tree| {
+            use tessera_ui::toolkit::component::NodeKind;
+            realizer
+                .realize(
+                    tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the shortcuts page realizes");
+            let factory = realizer.factory();
+            tree.realized_nodes(false)
+                .filter_map(|node| {
+                    let view = factory.view_of(&node.id)?;
+                    let on = match node.kind {
+                        NodeKind::Fold => {
+                            common::first_of::<NSButton>(&view)?.isAccessibilityExpanded()
+                        }
+                        NodeKind::Chip => view.isAccessibilitySelected(),
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                })
+                .collect()
+        },
+    );
+}
+
+fn welcome_window_returns_the_core_button_and_checkbox_events() {
+    use tessera_ui::preferences::{PreferencesChange, Welcome, WelcomePress, welcome};
+    let state = Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    };
+    assert_eq!(
+        welcome::event(state, &welcome::login(), Edit::Toggle(false)),
+        Some(welcome::Action::Change(
+            PreferencesChange::SetWelcomeStartAtLogin(false)
+        ))
+    );
+    assert_eq!(
+        welcome::event(state, &welcome::main_button(), Edit::Press),
+        Some(welcome::Action::Change(PreferencesChange::PressWelcome(
+            WelcomePress::Arrange
+        )))
+    );
 }

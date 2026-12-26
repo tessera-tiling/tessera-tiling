@@ -27,10 +27,6 @@ impl DrawnValues {
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             rules: RulesValues {
                 code: TagValues {
                     radius: RADIUS,
@@ -81,6 +77,13 @@ impl DrawnValues {
             choice_row_min_height: 32,
             button_min_height: 32,
             button_radius: 9,
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc0, 0x1c, 0x28),
+                    PreviewColor(0xff, 0x7b, 0x63),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

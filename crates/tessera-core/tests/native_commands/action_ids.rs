@@ -113,6 +113,7 @@ fn backend_shortcut_ids_are_canonical_core_ids() {
         "enable-tiling",
         "disable-tiling",
         "reevaluate-windows",
+        "restore-window-positions",
         "toggle-focus-follows-mouse",
         "toggle-new-windows-to-main",
         "relaunch-controller",

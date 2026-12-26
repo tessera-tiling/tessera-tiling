@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::text;
 use crate::preferences::layout_label;
-use crate::preferences::{OpenWindowRow, PlacementState, PreferencesModel};
+use crate::preferences::{PlacementState, PreferencesModel};
 use tessera_core::layout::WindowId;
 
 /// Which windows the list shows, by area.
@@ -158,48 +158,6 @@ pub struct BoardTexts {
     pub cards: Vec<CardTexts>,
 }
 
-/// The application names of the windows on one card, for its thumbnail.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct CardApps {
-    /// The names of the windows that take part in the layout.
-    pub tiled: Vec<String>,
-    /// The names of the floating windows.
-    pub floating: Vec<String>,
-}
-
-/// The application names of the windows on card `area` of `rows`: the arranged ones, then the
-/// floating. A window the session gives no name is named by `fallback_name` of its identifier.
-pub fn card_apps(
-    rows: &[OpenWindowRow],
-    area: u32,
-    monitors: bool,
-    fallback_name: impl Fn(&str) -> String,
-) -> CardApps {
-    let mut apps = CardApps::default();
-    for row in rows {
-        let Some(place) = &row.placement else {
-            continue;
-        };
-        let here = if monitors {
-            place.output == Some(area)
-        } else {
-            place.area == area
-        };
-        if here {
-            let name = row
-                .app_name
-                .clone()
-                .unwrap_or_else(|| fallback_name(&row.app));
-            match place.state {
-                PlacementState::Tiled => apps.tiled.push(name),
-                PlacementState::Floating => apps.floating.push(name),
-                PlacementState::FullScreen => {}
-            }
-        }
-    }
-    apps
-}
-
 /// The card the list shows first: the one the session is on, else the first.
 pub fn initial_card(cards: &[AreaCard]) -> Option<u32> {
     cards
@@ -222,12 +180,6 @@ pub fn layout_options(
     options
 }
 
-/// How many empty cells close the row of `row` cards: none when the board is one row, so that
-/// one or two cards share the whole width (`auto-fit`).
-pub fn filler_cells(cards: usize, row: usize, columns: usize) -> usize {
-    if cards > columns { columns - row } else { 0 }
-}
-
 /// One window to move.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MoveStep {
@@ -247,6 +199,8 @@ pub struct AreaMoveOutcome {
     pub destination: u32,
     /// The application of the window that moved, when exactly one moved.
     pub app: Option<String>,
+    /// Why the session did not move the first window that failed, in the language of the user.
+    pub reason: Option<String>,
 }
 
 impl AreaMoveOutcome {

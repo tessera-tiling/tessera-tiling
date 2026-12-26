@@ -203,3 +203,22 @@ fn negative_pixel_count_returns_parse_error_and_leaves_file_untouched() {
         "load_config must leave the file byte-identical on parse error"
     );
 }
+
+#[test]
+fn broken_configuration_reports_location_without_source_drawing() {
+    for bad in ["window-max-count: ]", "window-max-count: 8px"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yml");
+        fs::write(&path, format!("# private\n{bad}\n")).unwrap();
+        let ConfigError::Parse {
+            message,
+            line: Some(2),
+            ..
+        } = load_config(&path).unwrap_err()
+        else {
+            panic!("expected a parse error")
+        };
+        assert_eq!(message.lines().count(), 1);
+        assert!(!message.contains(bad));
+    }
+}

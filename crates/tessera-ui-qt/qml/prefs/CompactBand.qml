@@ -37,6 +37,7 @@ Rectangle {
         spacing: Translation.spacingBand
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "section-label"
             text: Ui.tr("ui-nav-section-label")
             font: Kirigami.Theme.smallFont
@@ -49,7 +50,7 @@ Rectangle {
             Layout.fillWidth: true
             model: band.sections
             textRole: "choice"
-            currentIndex: band.section
+            selected: band.section
             Accessible.name: Ui.tr("ui-nav-sections-label")
             onActivated: index => band.sectionChosen(index)
         }

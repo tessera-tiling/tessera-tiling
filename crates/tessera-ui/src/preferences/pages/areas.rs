@@ -10,17 +10,11 @@
 
 use std::num::NonZeroU8;
 
-use tessera_core::geometry::Insets;
-use tessera_core::layout::LayoutOptions;
-
-use crate::preview::{
-    CellKind, ThumbnailCell, main_pane_ratio_fraction, thumbnail_cells_with, thumbnail_hidden_with,
-};
 use crate::toolkit::app_glyph::AppGlyph;
 use crate::toolkit::component::{
-    ChoiceOption, HeadingLevel, Level, Look, Miniature, MiniaturePiece, MonitorRect,
-    MonitorScopeSpec, MonitorTopology, MonitorTopologySelector, NodeKind, NodeState, PreviewFrame,
-    Symbol, TagTone, TextArg, TextRef, TreeNode,
+    ChoiceOption, HeadingLevel, Level, Look, Miniature, MonitorRect, MonitorScopeSpec,
+    MonitorTopology, MonitorTopologySelector, NodeKind, NodeState, PreviewFrame, Symbol, TagTone,
+    TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::drawn::DrawnValues;
@@ -40,8 +34,7 @@ use super::super::{
     destination_unavailable, initial_card, layout_entry, layout_message, layout_options,
     monitor_resolution,
 };
-use super::{cards, notices};
-use crate::view_model::follow_caption_id;
+use super::{cards, notices, previews::miniature_of};
 
 mod area_cards;
 mod board;
@@ -114,6 +107,47 @@ pub fn page(
     unavailable: Option<TextRef>,
     moved: Option<&AreaMoveOutcome>,
 ) -> TreeNode {
+    bound_page(
+        content,
+        state,
+        model,
+        tabs,
+        unavailable,
+        moved,
+        &mut Bindings::default(),
+    )
+}
+
+use tessera_core::layout::WindowId;
+#[derive(Clone, Copy)]
+pub(super) enum Message {
+    Search,
+    Clear,
+    Undo,
+    Move,
+    Follow(ControlId),
+    CycleMonitor,
+    Monitor(u32),
+    Show(u32),
+    Layout(u32),
+    Select(WindowId),
+    MoveOne(WindowId),
+    Rule(WindowId),
+    Integration(crate::IntegrationAction),
+    CloseIntegration,
+}
+
+pub(super) type Bindings = super::state::Bindings<Message>;
+
+pub(super) fn bound_page(
+    content: &NodeId,
+    state: &AreasState,
+    model: &PreferencesModel,
+    tabs: &MonitorTabs,
+    unavailable: Option<TextRef>,
+    moved: Option<&AreaMoveOutcome>,
+    bindings: &mut Bindings,
+) -> TreeNode {
     let page = page_id(content);
     let tab = tabs.tab();
     let cards = state.cards_on(model, tab);
@@ -128,17 +162,24 @@ pub fn page(
             gap: None,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_children(monitor_selector(&page, tabs, model))
+        .with_children(model.debug.integration.as_ref().and_then(|handle| {
+            super::integration::offer(
+                &page,
+                handle.status(),
+                model.debug.window_manager_reachable(),
+            )
+        }))
+        .with_children(monitor_selector(bindings, &page, tabs, model))
         // The prototype has no empty board: with no area to show nothing stands in its place.
         .with_children(
-            (!cards.is_empty())
-                .then(|| board(&page, state, model, &cards, shown, tab, tabs.shown())),
+            (!cards.is_empty()).then(|| board(bindings, &page, state, model, &cards, shown, tabs)),
         )
-        .with_child(head(&page, state, shown, scope.as_ref()))
-        .with_child(body(&page, state, model, &windows, unavailable))
-        .with_children(selection_bar(&page, state, model, &windows))
-        .with_children(moved.map(|outcome| moved_toast(&page, state, outcome)))
-        .with_children(on_move(&page, model));
+        .with_child(head(bindings, &page, state, shown, scope.as_ref()))
+        .with_child(body(bindings, &page, state, model, &windows, unavailable))
+        .with_children(selection_bar(bindings, &page, state, model, &windows))
+        .with_children(moved.map(|outcome| moved_toast(bindings, &page, state, outcome)))
+        .with_children(on_move(bindings, &page, model))
+        .with_child(monitor_return(bindings, &page, model));
     super::shell::headed(page, SectionId::Session, model, None)
 }
 
@@ -253,7 +294,6 @@ mod tests {
         let scope = topo.active_scope().expect("active monitor scope");
         assert_eq!(scope.scope_label(), "Áreas de trabalho em DP-1");
         assert_eq!(scope.resolution_label(), "2560×1440");
-        assert_eq!(scope.list_heading("Main"), "Janelas em Main · DP-1");
         assert_eq!(
             topo.min_node_width(),
             <MonitorTopology as MonitorTopologySelector>::MIN_VERTICAL_NODE_WIDTH_PX

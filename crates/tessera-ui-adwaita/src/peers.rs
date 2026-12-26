@@ -163,14 +163,14 @@ impl AdwFactory {
         })
     }
 
-    /// Every peer this factory made, in the order it made them. The toast of a toast node is
-    /// an `AdwToast`, which GTK has no record of.
+    /// Every peer this factory made, in the order it made them. Only announced toasts
+    /// use an `AdwToast`, which GTK has no record of.
     pub fn inventory(&self) -> Vec<PeerRecord> {
         self.gtk
             .inventory()
             .iter()
             .map(|peer| match peer.kind {
-                NodeKind::Toast => PeerRecord {
+                NodeKind::Toast if self.notices.contains_key(&peer.id) => PeerRecord {
                     native: Some("AdwToast"),
                     ..peer.clone()
                 },
@@ -227,6 +227,9 @@ impl AdwFactory {
     /// control (`row:<id>`, the anchor the search jump and the accessibility tree find it by).
     fn row(node: &ResolvedNode, name: &str) -> gtk4::Widget {
         let row = Self::widget(name);
+        if row.find_property("use-markup").is_some() {
+            row.set_property("use-markup", false);
+        }
         // A title wraps instead of ending in an ellipsis beside the value of the row.
         if row.find_property("title-lines").is_some() {
             row.set_property("title-lines", 0i32);
@@ -314,6 +317,10 @@ impl ToolkitFactory for AdwFactory {
     type Hud = GtkHudWindow;
     type Tray = SniTrayBackend;
     type Notifier = SystemNotificationBackend;
+
+    fn realized(&self, tree: &tessera_ui::toolkit::component::Tree) {
+        self.gtk.realized(tree);
+    }
 
     inherit! {
         header -> Control,

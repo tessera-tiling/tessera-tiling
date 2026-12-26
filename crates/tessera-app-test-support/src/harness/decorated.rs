@@ -233,6 +233,10 @@ impl SessionDriver for Decorated {
         }
     }
 
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn window_metadata(
         &self,
         window: WindowId,
@@ -251,8 +255,8 @@ impl SessionDriver for Decorated {
         self.inner.builtin_output()
     }
 
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
-        self.inner.output_storage_key(output)
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
+        self.inner.output_handle(output)
     }
 
     fn screen_space(&self) -> ScreenSpace {
@@ -263,8 +267,16 @@ impl SessionDriver for Decorated {
         self.inner.held_windows()
     }
 
+    fn lists_every_window(&self) -> bool {
+        self.inner.lists_every_window()
+    }
+
     fn native_drag_tiling(&self) -> bool {
         self.inner.native_drag_tiling()
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        self.inner.reports_mouse_resize()
     }
 
     #[cfg(unix)]
@@ -349,10 +361,10 @@ impl SessionDriver for Decorated {
 /// decorator that overrides only what it changes: name what to forward.
 ///
 /// * `snapshot`, `window_metadata`, `session_operations`: that one method;
-/// * `tick`: the wrapped driver's own `tick()`; leave it out when the wrapper
+/// * `tick`: the wrapped driver's own `tick()` and `tick_fresh()`; leave it out when the wrapper
 ///   overrides `snapshot`, so the trait default reads through that override;
-/// * `observation`: `events`, `builtin_output`, `output_storage_key`,
-///   `screen_space`, `held_windows`, `native_drag_tiling`, `wake_fd` and `next_deadline`.
+/// * `observation`: `events`, `builtin_output`, `output_handle`,
+///   `screen_space`, `held_windows`, `native_drag_tiling`, `reports_mouse_resize`, `wake_fd` and `next_deadline`.
 ///
 /// `wrapped` stays with the caller: a decorator may refuse to hand out the
 /// wrapped driver's facets.
@@ -385,6 +397,12 @@ macro_rules! forward_session {
         fn tick(&self) -> Result<tessera_backend::BackendTick, tessera_backend::BackendError> {
             self.$inner.tick()
         }
+
+        fn tick_fresh(
+            &self,
+        ) -> Result<tessera_backend::BackendTick, tessera_backend::BackendError> {
+            self.$inner.tick_fresh()
+        }
     };
     (@part $inner:ident observation) => {
         fn events(
@@ -397,11 +415,11 @@ macro_rules! forward_session {
             self.$inner.builtin_output()
         }
 
-        fn output_storage_key(
+        fn output_handle(
             &self,
             output: tessera_backend::OutputId,
-        ) -> Option<tessera_backend::OutputStorageKey> {
-            self.$inner.output_storage_key(output)
+        ) -> Option<tessera_backend::OutputHandle> {
+            self.$inner.output_handle(output)
         }
 
         fn screen_space(&self) -> tessera_backend::ScreenSpace {
@@ -412,8 +430,16 @@ macro_rules! forward_session {
             self.$inner.held_windows()
         }
 
+        fn lists_every_window(&self) -> bool {
+            self.$inner.lists_every_window()
+        }
+
         fn native_drag_tiling(&self) -> bool {
             self.$inner.native_drag_tiling()
+        }
+
+        fn reports_mouse_resize(&self) -> bool {
+            self.$inner.reports_mouse_resize()
         }
 
         #[cfg(unix)]

@@ -2,29 +2,30 @@
 //! Bars: notices drawn from the core's values, and WinUI's informational bar.
 
 use super::*;
+use crate::platform::theme;
+use tessera_ui::toolkit::names::ColorSpec;
 
 impl Painter<'_, '_> {
     /// Notices and bands use the core's drawn values; other bars use WinUI's informational control.
     pub(super) fn bar(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let scheme = if dark { drawn.dark } else { drawn.light };
-        let color = |spec| {
-            let bgr = tessera_ui_tables::windows::Win32Translation::color(spec, dark);
-            Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
+        let dark = if node.kind == NodeKind::Banner {
+            is_dark()
+        } else {
+            WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark
         };
+        let scheme = if dark { drawn.dark } else { drawn.light };
         if node.kind == NodeKind::Toast {
             let values = drawn.toast;
+            let text_ink = ink(scheme.toast.text, dark);
             let mut children = vec![KeyedView::new(
                 "text",
                 TextBlock::new()
                     .text(self.text(node))
                     .text_wrapping(TextWrapping::Wrap)
-                    .foreground(color(scheme.toast.text)),
+                    .foreground(text_ink),
             )];
             // The action reads in the toast's ink on a pill of that ink (`.toast button`).
-            let ink = tessera_ui_tables::windows::Win32Translation::color(scheme.toast.text, dark);
-            let (red, green, blue) = (ink as u8, (ink >> 8) as u8, (ink >> 16) as u8);
             let alpha = u8::try_from(u32::from(values.action_fill_alpha_percent) * 255 / 100)
                 .unwrap_or(u8::MAX);
             for child in node
@@ -34,10 +35,11 @@ impl Painter<'_, '_> {
             {
                 let view = if child.kind == NodeKind::Button {
                     Button::new()
-                        .background(Color::argb(alpha, red, green, blue))
+                        .background(Color::argb(alpha, text_ink.r, text_ink.g, text_ink.b))
                         .is_enabled(child.enabled)
                         .on_click(self.unit(&child.id, Edit::Press))
                         .automation_name(self.spoken(child))
+                        .automation_help_text(self.help(child))
                         .min_height(f64::from(values.action_min_height))
                         .resource_overrides(ResourceOverrides::new().set(
                             "ButtonPadding",
@@ -47,7 +49,7 @@ impl Painter<'_, '_> {
                             TextBlock::new()
                                 .text(self.text(child))
                                 .font_weight(weight(values.action_weight))
-                                .foreground(Color::rgb(red, green, blue)),
+                                .foreground(text_ink),
                         )
                         .into()
                 } else {
@@ -56,7 +58,12 @@ impl Painter<'_, '_> {
                 children.push(KeyedView::new(child.id.to_string(), view));
             }
             return Border::new()
-                .background(color(scheme.toast_fill(node.level)))
+                .background(fill(scheme.toast_fill(node.level), dark))
+                // In a contrast theme the toast has the colour of the window: a line sets it off.
+                .border_thickness(Thickness::uniform(f64::from(u8::from(
+                    theme::contrast().is_some(),
+                ))))
+                .border_brush(text_ink)
                 .corner_radius(f64::from(values.pill_radius))
                 .padding(Thickness::new(
                     f64::from(values.padding_start),
@@ -64,7 +71,11 @@ impl Painter<'_, '_> {
                     f64::from(values.padding_end),
                     f64::from(values.padding_block),
                 ))
-                .automation_live_setting(AutomationLiveSetting::Polite)
+                .automation_live_setting(if node.live.is_some() {
+                    AutomationLiveSetting::Polite
+                } else {
+                    AutomationLiveSetting::Off
+                })
                 .content(
                     StackPanel::new()
                         .orientation(Orientation::Horizontal)
@@ -73,40 +84,57 @@ impl Painter<'_, '_> {
                 )
                 .into();
         }
-        // A failure or a banner the core tells the reader (a live region) draws its lines
-        // itself, so each line keeps its id; a quiet banner stays a WinUI InfoBar.
-        if node.kind == NodeKind::Banner && (node.level == Level::Failure || node.live.is_some()) {
-            let ink = if node.level == Level::Failure {
-                scheme.danger
-            } else {
-                scheme.accent_soft_ink
-            };
+        if node.kind == NodeKind::Banner {
+            let boxed = node.look == Look::StatusBanner;
+            let line_ink = ink(
+                match node.level {
+                    Level::Failure => scheme.danger,
+                    Level::Warning => ColorSpec::role(Role::Warning),
+                    Level::Success => ColorSpec::role(Role::Success),
+                    Level::Info => scheme.accent_soft_ink,
+                },
+                dark,
+            );
+            let group = node
+                .children
+                .iter()
+                .find(|child| child.kind == NodeKind::Group);
             let mut lines = Vec::new();
-            if let Some(group) = node.children.first() {
+            if let Some(group) = group {
                 for line in &group.children {
                     let mut text = TextBlock::new()
                         .text(self.text(line))
                         .text_wrapping(TextWrapping::Wrap);
-                    if line.heading.is_some() {
-                        text = text
-                            .font_weight(FontWeight::SEMI_BOLD)
-                            .foreground(color(ink));
+                    if let Some(family) = crate::peers::banner_font(line.look) {
+                        text = text.font_family(family);
                     }
-                    lines.push(KeyedView::new(
-                        line.id.to_string(),
-                        self.named(line, text.into()),
-                    ));
+                    if line.heading.is_some() {
+                        text = text.font_weight(FontWeight::SEMI_BOLD);
+                    }
+                    let mut view: View = text.into();
+                    if line.look == Look::Command {
+                        view = self.card_frame(Border::new().content(view)).into();
+                    }
+                    lines.push(KeyedView::new(line.id.to_string(), self.named(line, view)));
                 }
             }
+            let leading: View = if let Some(preview) = node
+                .children
+                .iter()
+                .find(|child| child.kind == NodeKind::Preview)
+            {
+                self.node(preview)
+            } else {
+                FontIcon::new()
+                    .glyph(glyph(node.symbol).unwrap_or_default())
+                    .font_size(f64::from(drawn.banner_icon_size))
+                    .foreground(line_ink)
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .into()
+            };
+            let stacked = container_hints(node, self.compact, &drawn).axis == Axis::Vertical;
             let mut cells = vec![
-                KeyedView::new(
-                    "icon",
-                    FontIcon::new()
-                        .glyph(glyph(node.symbol).unwrap_or_default())
-                        .font_size(f64::from(self.table.metric(Measure::IconSide)))
-                        .foreground(color(ink))
-                        .vertical_alignment(VerticalAlignment::Center),
-                ),
+                KeyedView::new("icon", leading),
                 KeyedView::new(
                     "text",
                     Border::new()
@@ -118,12 +146,13 @@ impl Painter<'_, '_> {
                 let actions = node
                     .children
                     .iter()
-                    .skip(1)
+                    .filter(|child| child.kind == NodeKind::Button)
                     .map(|action| KeyedView::new(action.id.to_string(), self.node(action)));
                 cells.push(KeyedView::new(
                     "action",
                     Border::new()
-                        .grid_column(2)
+                        .grid_column(if stacked { 1 } else { 2 })
+                        .grid_row(i32::from(stacked))
                         .vertical_alignment(VerticalAlignment::Center)
                         .content(
                             StackPanel::new()
@@ -133,28 +162,22 @@ impl Painter<'_, '_> {
                         ),
                 ));
             }
-            return Border::new()
-                .background(color(if dark {
-                    drawn.banner.fill.dark
-                } else {
-                    drawn.banner.fill.light
-                }))
-                .border_brush(color(ink))
-                // `.banner.error`: a 1 px outline and a 4 px bar on the leading edge.
-                .border_thickness(Thickness::new(
-                    f64::from(drawn.banner.border_width + drawn.banner_bar_width),
-                    f64::from(drawn.banner.border_width),
-                    f64::from(drawn.banner.border_width),
-                    f64::from(drawn.banner.border_width),
-                ))
-                .corner_radius(f64::from(drawn.banner.radius))
-                .padding(Thickness::xy(
-                    f64::from(drawn.banner.padding_inline),
-                    f64::from(drawn.banner.padding_block),
-                ))
+            let mut row = Border::new();
+            if boxed {
+                let width = f64::from(drawn.banner.border_width);
+                row = row
+                    .background(notice_fill(line_ink, dark))
+                    .border_brush(ink(ColorSpec::role(Role::Outline), dark))
+                    .border_thickness(Thickness::xy(width, width))
+                    .corner_radius(f64::from(drawn.banner.radius))
+                    .padding(Thickness::xy(
+                        f64::from(drawn.banner.padding_inline),
+                        f64::from(drawn.banner.padding_block),
+                    ));
+            }
+            return row
                 .automation_name(
-                    node.children
-                        .first()
+                    group
                         .map(|group| {
                             group
                                 .children
@@ -167,11 +190,14 @@ impl Painter<'_, '_> {
                 )
                 .automation_live_setting(match node.live {
                     Some(Live::Polite) => AutomationLiveSetting::Polite,
-                    _ => AutomationLiveSetting::Assertive,
+                    Some(Live::Assertive) => AutomationLiveSetting::Assertive,
+                    None => AutomationLiveSetting::Off,
                 })
                 .content(
                     Grid::new()
                         .columns([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
+                        .rows([GridLength::Auto, GridLength::Auto])
+                        .row_spacing(if stacked { self.gap(node) } else { 0.0 })
                         .column_spacing(f64::from(drawn.banner_icon_gap))
                         .keyed_children(cells),
                 )

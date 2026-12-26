@@ -86,7 +86,7 @@ pub(super) fn listed(state: &AreasState, shown: Option<u32>, tab: Option<u32>) -
 
 /// The picture the miniature of `card` draws: the cells of the layout in
 /// use, spaced and with the floating windows stacked over them as the `thumb` does
-/// ([`thumbnail_cells_with`]): one piece per window it arranges that shows (the ones another
+/// ([`miniature_of`]): one piece per window it arranges that shows (the ones another
 /// covers take no piece and count as [`Miniature::hidden`]), each with the letter of its window.
 pub(super) fn miniature(
     state: &AreasState,
@@ -95,28 +95,9 @@ pub(super) fn miniature(
     tab: Option<u32>,
     picture_aspect: Option<f64>,
 ) -> Miniature {
-    let drawn = &model.drawn;
-    let options = LayoutOptions {
-        main_pane_count: usize::try_from(model.main_pane_count).unwrap_or(usize::MAX),
-        main_pane_ratio: main_pane_ratio_fraction(model.main_pane_ratio_percent),
-        margins: Insets::default(),
-    };
-    let initials = state.card_initials(card.area, tab);
-    let piece = |cell: &ThumbnailCell| MiniaturePiece {
-        rect: cell.rect,
-        letter: cell.letter.clone(),
-        main: cell.kind == CellKind::Main,
-    };
-    let cells = thumbnail_cells_with(card.layout, &initials, &options, drawn);
-    let (floating, tiled): (Vec<_>, Vec<_>) = cells
-        .iter()
-        .partition(|cell| cell.kind == CellKind::Floating);
     Miniature {
-        layout: card.layout,
-        tiled: tiled.into_iter().map(piece).collect(),
-        floating: floating.into_iter().map(piece).collect(),
-        hidden: thumbnail_hidden_with(card.layout, &initials, &options, drawn),
         picture_aspect,
+        ..miniature_of(model, card.layout, &state.card_initials(card.area, tab))
     }
 }
 
@@ -132,6 +113,7 @@ pub(super) fn thumbnail_frame(card: &AreaCard, drawn: &DrawnValues) -> PreviewFr
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     }
 }
 
@@ -168,6 +150,7 @@ pub(super) fn caption(resolution: Option<TextRef>, windows: usize, floating: usi
 }
 
 pub(super) fn area_card(
+    bindings: &mut Bindings,
     board: &NodeId,
     state: &AreasState,
     model: &PreferencesModel,
@@ -209,7 +192,8 @@ pub(super) fn area_card(
             tab,
             portrait_aspect(size, &model.drawn),
         ));
-    // The name takes what the mark of the card the user is on leaves.
+    // The name takes what the mark of the card the user is on leaves, on one line; the mark makes
+    // no card's line taller than the others', so what stands under it starts at one height.
     let head_id = id.child("head");
     let here = card.here.then(|| {
         TreeNode::new(head_id.child("here"), NodeKind::Info)
@@ -234,6 +218,8 @@ pub(super) fn area_card(
             // `.area-pick .nm { font-weight: 650 }`.
             weight: Weight::Heading,
             trail: true,
+            lines: Some(NonZeroU8::MIN),
+            shared_extent: Some(SharedExtent::Height),
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(here);
@@ -249,7 +235,12 @@ pub(super) fn area_card(
             ..LayoutSpec::of(NodeKind::Note)
         });
     let offered = layout_options(model.layouts.cycle(), card.layout);
-    let layout_choice = TreeNode::new(id.child("layout"), NodeKind::Choice)
+    let layout_choice = bindings
+        .control(
+            id.child("layout"),
+            NodeKind::Choice,
+            Message::Layout(card.area),
+        )
         .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_LAYOUT_IN_USE_FOR).arg("area", name))
         .with_layout(LayoutSpec {
             // The card's own gap (`gap: None` below) leaves the related gap the select stands
@@ -265,7 +256,8 @@ pub(super) fn area_card(
             }),
             offered.iter().position(|layout| *layout == card.layout),
         );
-    TreeNode::new(id, NodeKind::Card)
+    bindings
+        .control(id, NodeKind::Card, Message::Show(card.area))
         .with_text(label)
         .with_look(Look::AreaCard)
         .with_state(NodeState::Checked(shown == Some(card.area)))

@@ -9,18 +9,6 @@
 mod common;
 
 #[cfg(target_os = "macos")]
-#[path = "common/new_pages.rs"]
-mod new_pages;
-
-#[cfg(target_os = "macos")]
-#[path = "common/narrow_form.rs"]
-mod narrow_form;
-
-#[cfg(target_os = "macos")]
-#[path = "common/sheet_windows.rs"]
-mod sheet_windows;
-
-#[cfg(target_os = "macos")]
 #[path = "appkit/appkit_loop_readable.rs"]
 mod appkit_loop_readable;
 
@@ -37,12 +25,20 @@ mod native_status_item;
 mod native_status_item_backends;
 
 #[cfg(target_os = "macos")]
+#[path = "undo/undo_live.rs"]
+mod undo_live;
+
+#[cfg(target_os = "macos")]
 #[path = "status_item/wake_trigger.rs"]
 mod wake_trigger;
 
 #[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {
-    tessera_backend_test_support::runner::run_cases(
+    // A regular test program would get a Dock tile, and no case here checks the Dock.
+    tessera_ui_macos::set_shown_window_policy(
+        objc2_app_kit::NSApplicationActivationPolicy::Accessory,
+    );
+    common::run_cases(
         "native_loop",
         &[
             ("appkit_loop_readable", appkit_loop_readable::run),
@@ -52,6 +48,8 @@ fn main() -> std::process::ExitCode {
                 "native_status_item_backends",
                 native_status_item_backends::run,
             ),
+            ("undo_live", undo_live::run),
+            ("macos_two_undo_keys", undo_live::two_undo_keys),
             ("wake_trigger", wake_trigger::run),
         ],
     )

@@ -18,17 +18,18 @@ pub mod widgets;
 
 mod chrome;
 mod sheet;
-pub(crate) use sheet::work_area;
+pub use sheet::work_area;
 pub use sheet::{NativeDialog, UnsupportedDialog};
 pub mod navigation;
 pub use navigation::NavigationShell;
 mod launcher;
+mod welcome;
 pub(crate) use launcher::PreferencesLauncher;
 #[doc(hidden)]
 pub mod style;
 pub use style::{
     GtkEnvironmentAppearance, GtkThemePalette, install_user_accent, set_provider_dark,
-    use_system_accent,
+    set_provider_high_contrast, use_system_accent,
 };
 #[cfg(test)]
 mod test_support;
@@ -48,4 +49,5 @@ pub use chrome::{
 pub use window::{
     AREAS_ROOT_NAME, BARE_END_CLASS, CONSENT_DIALOG_NAME, NativeWindow, PreferencesServices,
     bare_page, present_preferences, present_preferences_with_services, press_escape, show_section,
+    starts_search,
 };

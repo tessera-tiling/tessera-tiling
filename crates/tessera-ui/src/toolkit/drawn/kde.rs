@@ -21,15 +21,13 @@ impl DrawnValues {
         };
         Self {
             card,
+            notice_fill_percent: 12,
+            notice_outline_percent: 70,
             banner: CardValues {
                 padding_block: base.banner.padding_block,
                 padding_inline: base.banner.padding_inline,
                 margin: base.banner.margin,
                 ..card
-            },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
             },
             rules: RulesValues {
                 code: TagValues {
@@ -91,6 +89,7 @@ impl DrawnValues {
             sidebar_caption_weight: Weight::Semibold,
             choice_row_min_height: 32,
             button_min_height: 32,
+            primary_button_fill_alpha: 0x4D,
             button_radius: 5,
             button_font_size: 13.5,
             // `body[data-platform=kde] .titlebar`: 34px, a line under it.
@@ -99,7 +98,25 @@ impl DrawnValues {
                 border_bottom_width: 1,
                 ..base.window_bar
             },
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc0, 0x39, 0x2b),
+                    PreviewColor(0xed, 0x6a, 0x76),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };
+
+    /// The ink of the key hint in the search field (`--muted` of the KDE block), opaque: the
+    /// theme's secondary text is translucent and reads too faint on the key cap.
+    #[must_use]
+    pub const fn kde_key_hint_ink(dark: bool) -> PreviewColor {
+        if dark {
+            PreviewColor(0xa4, 0xab, 0xb3)
+        } else {
+            PreviewColor(0x56, 0x5a, 0x5e)
+        }
+    }
 }

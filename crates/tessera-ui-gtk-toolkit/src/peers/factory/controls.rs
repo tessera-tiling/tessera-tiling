@@ -180,7 +180,8 @@ impl GtkFactory {
         if let Some(built) = self.adopted(node) {
             return self.control(node, built);
         }
-        let button = gtk4::ColorDialogButton::new(Some(gtk4::ColorDialog::new()));
+        let dialog = gtk4::ColorDialog::builder().with_alpha(false).build();
+        let button = gtk4::ColorDialogButton::new(Some(dialog));
         value_column(&button);
         let send = self.reporter(node);
         button.connect_rgba_notify(move |button| {
@@ -272,6 +273,9 @@ impl GtkFactory {
             return self.control(node, Built::new(&label, TextSink::Label(label.clone())));
         }
         let built = chip();
+        if node.id.key("level").is_some() {
+            built.root.add_css_class("permission-level");
+        }
         if let Some(class) = pill_class(node.look) {
             built.root.remove_css_class(CHIP_CLASS);
             built.root.add_css_class(class);
@@ -281,7 +285,16 @@ impl GtkFactory {
                 chip.set_tooltip_text(Some(name));
             }
             let send = self.reporter(node);
-            chip.connect_clicked(move |_| send(Edit::Press));
+            let guard = self.guard(node);
+            chip.connect_clicked(move |chip| {
+                // GTK toggles before reporting a press. Restore the last
+                // checked state until the tree changes it, even when no filter is selected.
+                let previous = !chip.is_active();
+                if guard.is_shown(&Edit::Toggle(previous)) {
+                    chip.set_active(previous);
+                }
+                send(Edit::Press);
+            });
         }
         // A monitor of the map is drawn at the size the core gives it (`.mon-node`).
         // shortcut: the size is set when the chip is made; a monitor resized while the page is

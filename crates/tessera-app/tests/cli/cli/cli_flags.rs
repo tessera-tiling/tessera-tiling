@@ -13,7 +13,11 @@ use tessera_app_test_support::harness::cli;
 
 /// The isolated binary under a virtual display.
 fn command_on_virtual_display(temp_dir: &Path, locale: &str) -> Command {
-    let mut cmd = cli::isolated_command(env!("CARGO_BIN_EXE_tessera"), locale, temp_dir);
+    let mut cmd = cli::isolated_command(
+        tessera_app_test_support::harness::cli::cli_test_binary(),
+        locale,
+        temp_dir,
+    );
     cmd.env("DISPLAY", ":167");
     cmd
 }

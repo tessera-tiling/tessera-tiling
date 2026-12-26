@@ -84,12 +84,16 @@ macro_rules! scalar_settings {
 pub mod bindings;
 mod codec;
 mod error;
+pub mod first_frames;
 mod layouts;
+pub mod monitor_arrangements;
 mod overrides;
 pub mod preferences;
 mod profiles;
+pub use profiles::{ProfileEdit, ProfileError, UnknownField, profile_yaml, take_unknown};
 mod projection;
 mod raw;
+mod replace;
 pub mod schema;
 mod session_files;
 mod settings;
@@ -105,19 +109,24 @@ pub use bindings::{Bindings, ShortcutError, parse_chord};
 pub use error::{ConfigDiagnostic, ConfigError, InvalidReason, RowProblem, ValueError};
 pub use layouts::discover_custom_layouts;
 pub use layouts::workspace_layouts::{
-    LayoutProblem, LayoutReason, MalformedExtension, WorkspaceLayoutEntry,
+    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, MonitorNames,
+    WorkspaceLayoutEntry, overlay_for_monitors,
 };
 pub use overrides::ConfigOverrides;
 pub use persistence::{RawValue, SaveRequest, load_config, merge_config, save_config, save_with};
 pub use projection::CoreSettings;
+pub use replace::{replace_checked, replace_file};
 pub use schema::{
     CONFIG_KEYS, ConfigKey, KNOWN_KEYS, KeyKind, PREFERENCE_KEYS, RETIRED_KEYS, ValueType,
     config_key, is_known_key, is_preference_key, is_retired_key, json_schema, validate_raw_value,
 };
 pub use session_files::{
-    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, delete_session,
-    list_sessions, read_session, rename_session, session_path, write_session,
+    ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError,
+    StagedSessionRename, check_session, copy_session, delete_session, list_sessions,
+    misnamed_session_files, read_session, rename_session, session_path, stage_session_rename,
+    write_session, write_session_with_replace,
 };
+pub use settings::StoredKey;
 pub use tessera_settings::shortcuts::{CommandBinding, KeyBinding};
 
 use std::collections::BTreeMap;
@@ -133,6 +142,15 @@ use tessera_settings::FloatingBundle;
 pub const OUTPUT_LAYOUTS_KEY: &str = "tessera-output-layouts";
 /// Tessera-owned extension storing the selected layout by workspace index.
 pub const WORKSPACE_LAYOUTS_KEY: &str = "tessera-workspace-layouts";
+/// Tessera-owned extension holding the workspace number of each desktop of this computer, by the
+/// identifier the system gives the desktop. It means nothing on another computer.
+pub const DESKTOPS_KEY: &str = "tessera-desktops";
+/// Tessera-owned extension listing the storage keys of the outputs of this computer that show the
+/// same windows on every workspace, as each was last observed.
+pub const SPANNING_OUTPUTS_KEY: &str = "tessera-outputs-on-every-workspace";
+/// Extension holding the arrangement settings of each set of connected outputs, by their joined
+/// storage keys. It means nothing on another computer.
+pub const TOPOLOGY_PROFILES_KEY: &str = "topology-profiles";
 /// Tessera-owned extension recording, per output storage key, the output
 /// classes whose layout suggestion the user dismissed.
 pub const LAYOUT_SUGGESTIONS_KEY: &str = "tessera-layout-suggestions";
@@ -209,5 +227,27 @@ impl AppConfig {
         keys.extend(self.unknown_layouts.iter().cloned());
 
         keys
+    }
+
+    /// These settings with the layout cycle, the active layout and the remembered layouts of `file`,
+    /// and with what Tessera itself noted there about the monitors and the desktops.
+    #[must_use]
+    pub fn with_layouts_of(mut self, file: &Self) -> Self {
+        self.layouts.clone_from(&file.layouts);
+        self.unknown_layouts.clone_from(&file.unknown_layouts);
+        for key in [
+            preferences::ACTIVE_LAYOUT_KEY,
+            OUTPUT_LAYOUTS_KEY,
+            WORKSPACE_LAYOUTS_KEY,
+            TOPOLOGY_PROFILES_KEY,
+            SPANNING_OUTPUTS_KEY,
+            DESKTOPS_KEY,
+        ] {
+            match file.extra.get(key) {
+                Some(value) => self.extra.insert(key.to_owned(), value.clone()),
+                None => self.extra.remove(key),
+            };
+        }
+        self
     }
 }

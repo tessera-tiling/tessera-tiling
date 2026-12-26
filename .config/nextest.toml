@@ -4,9 +4,11 @@
 #
 # A tier is a profile (what a run reports and retries) plus a selector (what it runs):
 #   tier1  --lib                                              (`kind(lib)` below)
-#   tier2  --all-targets -E 'binary(~contract)'  (a command-line filterset: `--test '*contract*'` would also demand the features of every contract target)
+#   tier2  --all-targets -E '(binary(~contract) or (package(=tessera-ui) and kind(test) and test(/^[^:]*contract[^:]*::/)))'  (a command-line filterset: `--test '*contract*'` would also demand the features of every contract target)
 #   tier3  the default: no selector; Tier 4 stays out because its tests are `#[ignore]`d or
 #          in `test = false` targets, which a default run neither builds nor runs
+#   Display tests need a private display and bus per partition. Session tests need
+#   a compositor or a real desktop. Keep one thread on each desktop in either tier.
 #   tier4  --run-ignored only -p <crate> --test 'smoke_*'  (the `smoke_*` binaries of the backend
 #          crates and tessera-app; each runs only inside its own live harness)
 # The selectors that name binaries are Cargo and command-line arguments, not `default-filter`:
@@ -36,6 +38,7 @@ inherits = "default"
 [profile.tier3]
 inherits = "default"
 
+
 # Tier 4: live and native smoke tests. Retries exist only here. A test that passes on a
 # retry is reported as flaky in the run and carries `<flakyFailure>` in the JUnit report,
 # so it never reads as a clean pass.
@@ -52,6 +55,57 @@ test-threads = 1
 [test-groups.live-desktop]
 max-threads = 1
 
+
 [[profile.default.overrides]]
 filter = 'binary(/^smoke_/)'
 test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The contract tests of the KWin adapter and `smoke_kwin` own the names of Tessera and of KWin on the
+# one session bus of their profile. Each test runs in its own process, so the lock in `fake_script`
+# cannot make them take turns: side by side, a test that loses the name fails with "already owned".
+# A test belongs to one group only, so they share the group of the smoke tests.
+[[profile.default.overrides]]
+filter = 'package(tessera-backend-kwin) and kind(test)'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# WinUI unit and integration tests share foreground focus and the desktop work area.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-(ui-windows|pro-preview)$/) and (package(/^tessera-ui-windows$/) or binary(/^winui_/))'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The Windows platform tests create a top-level window for HUD discovery and a native event window.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-ui-platform-windows$/) and (kind(lib) or binary(/^src_units$/))'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The app also opens GTK, iced and native windows outside the smoke binaries.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-app$/) and (binary(/^(preferences_session_live|preferences_window_process_live)$/) or test(/(^|::)(hud_opaque_first_frame|fullscreen_listed_live)::/))'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The X11 contract maps clients on the same display as the xfwm4 smoke tests.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-backend-x11$/) and binary(/^contract$/)'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The live tests of the GTK crates, unit tests included, open windows on the one display and press
+# real keys: side by side, one test takes the focus and the keys from another, and the shortcut
+# recorder of `provider_core_values` then reads a combination as cancelled or left.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-ui-(gtk|gtk-toolkit|adwaita)$/)'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }
+
+# The GTK tests of the Pro preview open windows on the same display and click with the real
+# pointer: side by side, they take the focus from the GTK crates, and the shortcuts guide, which
+# closes when it loses the focus, then answers "closed" to the press of its Edit button.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-pro-preview$/) and binary(/^(gtk_session_row|agents_geometry)$/)'
+test-group = 'live-desktop'
+slow-timeout = { period = "5m", terminate-after = 3 }

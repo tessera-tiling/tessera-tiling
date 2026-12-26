@@ -19,11 +19,7 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
     // Read before the configuration: the environment is the only language source.
     let locale = crate::resolve_locale_from_env().locale;
     let autostart = match crate::platform::autostart_provider(locale) {
-        Ok(provider) => super::first_run_autostart::with_first_run_default(
-            provider.as_ref(),
-            &crate::platform::dirs()?.config_file()?,
-            locale,
-        ),
+        Ok(provider) => provider.state(),
         Err(error) => AutostartState::Unavailable {
             reason: AutostartError::IoFailure(error.to_string()),
         },
@@ -46,7 +42,18 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
             .and_then(tessera_ui::Desktop::named_by),
     );
     Ok(StartupEnv {
+        releases: (!crate::platform::in_flatpak_sandbox()).then(|| {
+            std::sync::Arc::new(crate::platform::releases::read) as super::super::ReleaseReader
+        }),
+        update_state: crate::platform::dirs()?.update_state(),
+        told_settings: crate::platform::dirs()?.told_settings(),
+        first_question: false,
         autostart,
+        host: HostServices {
+            autostart: std::rc::Rc::new(crate::platform::autostart_provider),
+            opener: crate::platform::opener(),
+            open_notification_settings: crate::platform::open_notification_settings,
+        },
         operation_trace,
         platform: Some(platform),
         ui: UiBinding {
@@ -61,6 +68,8 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
         sync_state: crate::platform::dirs()
             .ok()
             .and_then(|dirs| dirs.sync_state_dir().ok()),
+        monitor_arrangements: crate::platform::dirs()?.monitor_arrangements(),
+        first_frames: crate::platform::dirs()?.first_frames(),
         sessions_dir: crate::platform::dirs()?.sessions_dir().ok(),
         launcher: extensions.session_launcher(),
         extensions,
@@ -71,19 +80,19 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
 pub(super) fn load_session(
     choice: &tessera_i18n::LocaleChoice,
     startup_localizer: &Localizer,
-    mode: crate::StartupMode,
     ui: UiChoice,
     startup_config: StartupConfig,
     extensions: crate::Extensions,
 ) -> Result<LoadedSession, AppError> {
-    // Only the window that was asked for may open without a reachable window manager (so
-    // the reader can install the GNOME Shell extension); the controller still refuses.
-    let env = startup_env(ui, extensions)?;
+    let mut env = startup_env(ui, extensions)?;
+    env.detect_first_start(
+        startup_config.store.path(),
+        startup_config.store.tiling_override(),
+    );
     let (mut session, diagnostics) = App::load_from_startup_config(
         startup_config,
         choice.locale,
         &crate::platform::backend_registry()?,
-        mode.presents_preferences_on_start(),
         env,
     )?;
     let (localizer, Handled { result, feedback }) =

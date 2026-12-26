@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe};
+use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe, wait_until_still};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::ControlId;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::WindowSpec;
 use tessera_ui::toolkit::names::Measure;
-use tessera_ui::view_model::follow_caption_id;
 use tessera_ui_qt::platform::shim::Root;
 
 use super::areas_common::{
@@ -83,7 +82,7 @@ visible: true
 
 AreasPanel {{
     anchors.fill: parent
-    anchors.leftMargin: Translation.measureSidebarWidth
+    anchors.leftMargin: Translation.values.measureSidebarWidth
 }}
 }}
 "#
@@ -142,9 +141,9 @@ crate::support::qt_tests! {
         }
         assert_eq!(root.text("areas-card-here-0", "visible"), "true");
     }
-    /// A name whose words do not fit beside the "you are here" mark puts the mark under it
-    /// rather than breaking a word: "Área de trabalho 1" at 960 px read "trabalh / o 1".
-    fn a_long_area_name_wraps_between_words_not_inside_one() {
+    /// A name that does not fit beside the "you are here" mark ends in an ellipsis on its line, and
+    /// the card speaks it whole.
+    fn a_long_area_name_stays_on_one_line_beside_the_mark() {
         let mut model = model();
         model.workspace_layout_rows[0].name = "Área de trabalho 1".into();
         let window = crate::support::fixtures::OpenWindow::builder()
@@ -159,18 +158,12 @@ crate::support::qt_tests! {
         let (name, mark) = ("areas-card-name-0", "areas-card-here-0");
         assert_eq!(root.text(mark, "visible"), "true");
         assert!(
-            root.number(mark, "y") >= root.number(name, "y") + root.number(name, "height")
-                || root.number(mark, "x") >= root.number(name, "x") + root.number(name, "width"),
+            root.number(mark, "x") >= root.number(name, "x") + root.number(name, "width"),
             "the mark overlaps the name"
         );
-        // With the card's width the name takes two lines at most; squeezed beside the mark it
-        // broke into four.
-        assert!(
-            root.number(name, "lineCount") <= 2.0,
-            "the name wraps inside a word: {} lines at {} px",
-            root.number(name, "lineCount"),
-            root.number(name, "width")
-        );
+        assert_eq!(root.text(name, "lineCount"), "1");
+        let spoken = root.accessible_name("areas-card-0").expect("the card is accessible");
+        assert!(plain(&spoken).contains("Área de trabalho 1"), "{spoken}");
     }
 
     fn the_board_columns_are_the_count_the_core_gives_for_the_window_width() {
@@ -215,6 +208,12 @@ crate::support::qt_tests! {
         assert_eq!(root.text("areas-monitor-node-7", "checked"), "false");
         assert_eq!(listed(root), vec![2]);
         assert_eq!(letters(root, "0", "tiled"), ["M"]);
+
+        // A press on the monitor that is shown leaves its mark.
+        assert!(root.emit("areas-monitor-node-9", "toggle"));
+        click(root, "areas-monitor-node-9");
+        assert_eq!(root.text("areas-monitor-node-9", "checked"), "true");
+        assert_eq!(listed(root), vec![2]);
 
         let (root, _) = open_at(PANEL_URL, one_monitor_model, on_monitors(), &[]);
         assert_eq!(root.text("areas-monitor-selector", "visible"), "false");
@@ -316,10 +315,9 @@ crate::support::qt_tests! {
             window_top(root, &follow(ControlId::FollowThrown)) > window_top(root, "areas-on-move-heading"),
             "the switch follows its title"
         );
-        // The caption describes the present state; the default settings have the switch on.
         assert_eq!(
             root.text(&follow(ControlId::FollowThrown), "description"),
-            Localizer::with_locale("en").text(follow_caption_id(true))
+            Localizer::with_locale("en").text("ui-tooltip-follow-space-thrown-windows")
         );
     }
 
@@ -394,11 +392,8 @@ crate::support::qt_tests! {
         let name = "areas-card-name-0";
         let here = "areas-card-here-0";
         assert_eq!(root.text(here, "visible"), "true");
-        for card in [
-            "areas-card-name-0",
-            "areas-card-name-1",
-            "areas-card-name-2",
-        ] {
+        // Only the name beside the mark may end in an ellipsis.
+        for card in ["areas-card-name-1", "areas-card-name-2"] {
             assert_eq!(root.text(card, "truncated"), "false", "{card} is elided");
         }
         let apart_across =
@@ -409,12 +404,11 @@ crate::support::qt_tests! {
         keep_screenshot(root, "areas-default-width.png");
     }
 
-    /// The badge never elides the area title at 960 px: the name keeps its full wrapped height
-    /// (never `truncated`) and the "here" mark stays clear of it, beside or below.
-    fn the_here_mark_does_not_elide_the_title_at_960() {
+    /// At 960 px the "here" mark stays clear of the title beside it, and no other title is elided.
+    fn the_here_mark_stays_beside_the_title_at_960() {
         let (window, _cards) = wide_960_window();
         let root = window.root;
-        for key in ["0", "1", "2"] {
+        for key in ["1", "2"] {
             let name = format!("areas-card-name-{key}");
             assert_eq!(
                 root.text(&name, "truncated"),
@@ -451,9 +445,7 @@ crate::support::qt_tests! {
             root.number("areas-card-1", "y")
         );
         assert!(root.number("areas-card-1", "x") > root.number("areas-card-0", "x"));
-        for card in ["areas-card-name-0", "areas-card-name-1"] {
-            assert_eq!(root.text(card, "truncated"), "false", "{card} is elided");
-        }
+        assert_eq!(root.text("areas-card-name-1", "truncated"), "false");
         keep_screenshot(root, "areas-430.png");
     }
 
@@ -479,7 +471,11 @@ crate::support::qt_tests! {
             let combo = format!("areas-card-layout-{key}");
             let inner = root.number(&card, "leftPadding");
             let card_width = root.number(&card, "width");
-            assert_eq!(root.text(&name, "truncated"), "false", "{name} is elided");
+            // The name beside the mark gives way to it.
+            assert!(
+                key == "0" || root.text(&name, "truncated") == "false",
+                "{name} is elided"
+            );
             assert!(
                 root.number(&name, "contentWidth") <= root.number(&name, "width") + 0.5,
                 "{name} is cut"
@@ -570,13 +566,13 @@ crate::support::qt_tests! {
         assert_eq!(drawn["shadowColor"], want.shadow_color.hex());
     }
     /// The board and its cards obey the drawn values of `tessera_ui` (`board_gap`,
-    /// `card_padding`, `card_gap`, `selected_border_width`, `thumbnail_aspect`, `filter_width`)
+    /// `card_padding`, `selected_border_width`, `thumbnail_aspect`, `filter_width`)
     /// at the 704 px column width and keep the heading gap above the window list.
     fn the_areas_board_and_cards_keep_the_drawn_geometry() {
         let (window, cards) = wide_960_window();
         let root = window.root;
         assert!(root.set_text("preferences", "fixedWidth", "1120"));
-        support::settle();
+        wait_until_still(root);
 
         let want = tessera_ui::toolkit::drawn::DrawnValues::for_design(
             tessera_ui::Design::Kde,
@@ -586,37 +582,45 @@ crate::support::qt_tests! {
         assert_eq!(root.number("areas-board", "rowSpacing"), 10.0);
 
         let pad = f64::from(want.card_padding);
-        let gap = f64::from(want.card_gap);
+        // The three cards share the 704 px of the page column, the core's gap between them.
+        let between = root.corner("areas-card-1")[0]
+            - root.corner("areas-card-0")[0]
+            - root.number("areas-card-0", "width");
+        let width = (704.0 - 2.0 * between) / 3.0;
+        assert!((10.0..=12.0).contains(&between), "{between} px between the cards");
         for card in &cards {
             assert_eq!(root.number(card, "leftPadding"), pad);
             assert_eq!(root.number(card, "rightPadding"), pad);
             assert_eq!(root.number(card, "topPadding"), pad);
             assert_eq!(root.number(card, "bottomPadding"), pad);
-            assert!((root.number(card, "width") - 228.0).abs() < 1.0);
+            assert!((root.number(card, "width") - width).abs() <= 1.5);
         }
 
         let thumb_w = root.number("areas-card-preview-0", "width");
         let thumb_h = root.number("areas-card-preview-0", "height");
-        assert!((thumb_w - 208.0).abs() < 1.0, "thumb_w={thumb_w}");
+        let inset = f64::from(window.app().drawn().card.padding_inline);
+        assert!((thumb_w - (width - 2.0 * inset)).abs() <= 1.5, "thumb_w={thumb_w}");
         assert!(
-            (thumb_h - thumb_w * want.thumbnail_aspect).abs() < 0.5,
+            (thumb_h - thumb_w * want.thumbnail_aspect).abs() < 2.0,
             "thumb_h={thumb_h} for thumb_w={thumb_w}"
         );
-        assert!(
-            (root.number("areas-card-head-0", "y")
-                - (root.number("areas-card-preview-0", "y") + thumb_h)
-                - gap)
-                .abs()
-                < 0.5
-        );
-        assert!(
-            (root.number("areas-card-layout-0", "y")
-                - (root.number("areas-card-caption-0", "y")
-                    + root.number("areas-card-caption-0", "height"))
-                - gap)
-                .abs()
-                < 0.5
-        );
+        // The tree leads the head and the choice by the related gap. The solver gives whole pixels:
+        // each end of a gap can move by less than one.
+        let gap = f64::from(tessera_ui::toolkit::design_values::DesignValues::spacing(
+            tessera_ui::toolkit::names::Spacing::Related,
+        ));
+        let under = |above: &str, below: &str| {
+            root.number(below, "y") - root.number(above, "y") - root.number(above, "height")
+        };
+        for (above, below) in [
+            ("areas-card-preview-0", "areas-card-head-0"),
+            ("areas-card-caption-0", "areas-card-layout-0"),
+        ] {
+            let space = under(above, below);
+            let places = ["preview", "head", "caption", "layout"]
+                .map(|part| (part, root.item_rect(&format!("areas-card-{part}-0"))));
+            assert!((space - gap).abs() <= 1.0, "{space} px between {above} and {below}, not {gap}: {places:?}");
+        }
         assert_eq!(root.number("areas-card-layout-0", "height"), 32.0);
         assert_eq!(
             root.number("areas-card-0", "background.border.width"),

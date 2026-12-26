@@ -278,6 +278,17 @@ impl PreferencesDraft {
                 [startup, tray].concat(),
             ),
             (
+                group(tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES),
+                if general
+                    .unavailable
+                    .contains_key(ControlId::NotifyNewVersion.id())
+                {
+                    Vec::new()
+                } else {
+                    general.updates.rows(localizer)
+                },
+            ),
+            (
                 group(tessera_i18n::ids::UI_SECTION_APPLICATION_NOTIFICATIONS),
                 notifications,
             ),

@@ -6,9 +6,33 @@
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::time::Duration;
 
+use tessera_ui::color_scheme::SchemeChoice;
+
+mod announcements;
+pub use announcements::{Politeness, record_announcements, take_announcements};
+
+use super::scheme::Appearance;
 use super::{Root, c_string, copy_text, milliseconds, on_app_thread};
 
+/// The scheme path advertised to the desktop theme.
+pub fn scheme_path() -> std::path::PathBuf {
+    on_app_thread();
+    // SAFETY: the application exists and the buffer holds capacity bytes.
+    copy_text(|out, capacity| unsafe { tessera_qt_scheme_path(out, capacity) })
+        .expect("scheme property")
+        .into()
+}
+
 unsafe extern "C" {
+    fn tessera_qt_scheme_on_desktop(
+        code: c_int,
+        fallback: Appearance,
+        face: c_int,
+        ink: c_int,
+        high_contrast: c_int,
+        out: *mut c_int,
+    );
+    fn tessera_qt_scheme_path(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_clipboard_text(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_translate_qt(
         context: *const c_char,
@@ -31,8 +55,10 @@ unsafe extern "C" {
     fn tessera_qt_unnamed_controls(root: *mut c_void, out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_tree_dump(root: *mut c_void, out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_scroll_to_end(root: *mut c_void) -> c_int;
+    fn tessera_qt_scroll_to_item(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_grab_png(root: *mut c_void, path: *const c_char) -> c_int;
     fn tessera_qt_grab_stats(root: *mut c_void, out: *mut c_int) -> c_int;
+    fn tessera_qt_notice_contrast(root: *mut c_void, name: *const c_char) -> f64;
     fn tessera_qt_item_pixel(
         root: *mut c_void,
         name: *const c_char,
@@ -43,15 +69,19 @@ unsafe extern "C" {
     fn tessera_qt_top_window(name: *const c_char) -> *mut c_void;
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_selected(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_press(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_item_rect(root: *mut c_void, name: *const c_char, out: *mut f64) -> c_int;
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
     fn tessera_qt_window_has_maximize_button(object: *mut c_void) -> c_int;
+    fn tessera_qt_window_accepts_pointer(object: *mut c_void) -> c_int;
     fn tessera_qt_window_is_maximized(object: *mut c_void) -> c_int;
     fn tessera_qt_window_is_fullscreen(object: *mut c_void) -> c_int;
     fn tessera_qt_window_is_active(object: *mut c_void) -> c_int;
     fn tessera_qt_windows(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_key_trace(on: c_int, out: *mut c_char, capacity: c_int) -> c_int;
+    fn tessera_qt_key_shift_pair_for(root: *mut c_void) -> c_int;
     fn tessera_qt_type_of(
         root: *mut c_void,
         name: *const c_char,
@@ -59,6 +89,12 @@ unsafe extern "C" {
         capacity: c_int,
     ) -> c_int;
     fn tessera_qt_accessible_name(
+        root: *mut c_void,
+        name: *const c_char,
+        out: *mut c_char,
+        capacity: c_int,
+    ) -> c_int;
+    fn tessera_qt_accessible_description(
         root: *mut c_void,
         name: *const c_char,
         out: *mut c_char,
@@ -72,6 +108,10 @@ unsafe extern "C" {
         value: c_int,
     ) -> c_int;
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
+    fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
+    fn tessera_qt_leave_pointer(root: *mut c_void) -> c_int;
+    fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
+    fn tessera_qt_key_release(root: *mut c_void, key: c_int, modifiers: c_int);
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -79,10 +119,14 @@ unsafe extern "C" {
         modifiers: c_int,
         text: *const c_char,
     ) -> c_int;
+    fn tessera_qt_type_key(
+        root: *mut c_void,
+        key: c_int,
+        modifiers: c_int,
+        text: *const c_char,
+    ) -> c_int;
     fn tessera_qt_icon_resolves(name: *const c_char) -> c_int;
     fn tessera_qt_process_events(ms: c_int);
-    fn tessera_qt_record_announcements(on: c_int);
-    fn tessera_qt_take_announcements(out: *mut c_char, capacity: c_int) -> c_int;
 }
 
 /// The text on the clipboard: what [`super::clipboard_set`] put there, from the application's
@@ -115,6 +159,16 @@ pub fn key_trace_take() -> String {
     on_app_thread();
     // SAFETY: `out` has `capacity` bytes.
     copy_text(|out, capacity| unsafe { tessera_qt_key_trace(0, out, capacity) }).unwrap_or_default()
+}
+
+/// Whether the running record holds the injected Shift press and later release, both
+/// compositor-delivered to the window `root` shows in. The C++ side compares the `QWindow`
+/// taken at event capture (`QWindow` itself or `QQuickItem::window`), never an object name.
+/// Peeks without stopping the record.
+pub fn key_shift_pair_for(root: Root) -> bool {
+    on_app_thread();
+    // SAFETY: `root.0` is a live root, as in `grab_png`, and this is the GUI thread.
+    unsafe { tessera_qt_key_shift_pair_for(root.0) != 0 }
 }
 
 /// The top-level window of the application named `object_name`; `None` when there is none.
@@ -159,6 +213,12 @@ impl Root {
     /// not a window.
     pub fn has_maximize_button(self) -> Option<bool> {
         self.window_flag(tessera_qt_window_has_maximize_button)
+    }
+
+    /// Whether the window takes the pointer, or lets it through to what is behind; `None` when the
+    /// root is not a window.
+    pub fn accepts_pointer(self) -> Option<bool> {
+        self.window_flag(tessera_qt_window_accepts_pointer)
     }
 
     /// Whether the window is in the maximized state; `None` when the root is not a window.
@@ -206,6 +266,35 @@ impl Root {
             // SAFETY: `out` has `capacity` bytes.
             unsafe { tessera_qt_accessible_name(self.0, name.as_ptr(), out, capacity) }
         })
+    }
+
+    /// The accessible description (`Accessible.description`) of the child `object_name`, which a
+    /// screen reader reads after the name.
+    pub fn accessible_description(self, object_name: &str) -> Option<String> {
+        let name = c_string(object_name);
+        copy_text(|out, capacity| {
+            // SAFETY: `out` has `capacity` bytes.
+            unsafe { tessera_qt_accessible_description(self.0, name.as_ptr(), out, capacity) }
+        })
+    }
+
+    /// Presses the child `object_name` as a screen reader does; `false` when it offers no press.
+    pub fn accessible_press(self, object_name: &str) -> bool {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root and the string remain live throughout this call, on the GUI thread.
+        unsafe { tessera_qt_accessible_press(self.0, name.as_ptr()) != 0 }
+    }
+
+    /// Selection reported by the accessible interface of a segment or sidebar row.
+    pub fn accessible_selected(self, object_name: &str) -> Option<bool> {
+        let name = c_string(object_name);
+        // SAFETY: the root and the string remain live throughout this query.
+        match unsafe { tessera_qt_accessible_selected(self.0, name.as_ptr()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Whether a reader hears the child `object_name` as open (`Some(true)`) or closed
@@ -266,6 +355,16 @@ impl Root {
         unsafe { tessera_qt_activate(self.0, name.as_ptr(), index) != 0 }
     }
 
+    /// The active item identity and whether it belongs to the section list or page.
+    /// Start a walk by placing keyboard focus on the list.
+    #[must_use]
+    pub fn tab_focus(self, start: bool) -> (usize, bool, bool) {
+        let mut region = 0;
+        // SAFETY: the live root is on the GUI thread and region is writable for the call.
+        let item = unsafe { tessera_qt_tab_focus(self.0, i32::from(start), &mut region) };
+        (item, region == 1, region == 2)
+    }
+
     /// Delivers a press of `key` with `modifiers` (`Qt::Key`, `Qt::KeyboardModifiers`) to the
     /// child `object_name` (the root window itself for an empty name, which hands it to its
     /// focus item and moves the focus on when the item lets Tab pass); `text` is what the key types
@@ -274,6 +373,41 @@ impl Root {
         let (name, text) = (c_string(object_name), c_string(text));
         // SAFETY: the strings live through the call.
         unsafe { tessera_qt_key(self.0, name.as_ptr(), key, modifiers, text.as_ptr()) != 0 }
+    }
+
+    /// Delivers the release of `key` to the window, which hands it to its focus item.
+    pub fn release_key(self, key: i32, modifiers: i32) {
+        // SAFETY: as `emit`; the root is a live window.
+        unsafe { tessera_qt_key_release(self.0, key, modifiers) }
+    }
+    /// Types a key into this window as the platform does: a shortcut that takes the press keeps it
+    /// from the focus item, while [`Self::press_key`] gives one press to both. `false` when the
+    /// window is not active.
+    pub fn type_key(self, key: i32, modifiers: i32, text: &str) -> bool {
+        let text = c_string(text);
+        // SAFETY: the string lives through the synchronous delivery to the live root.
+        unsafe { tessera_qt_type_key(self.0, key, modifiers, text.as_ptr()) != 0 }
+    }
+
+    /// Sends a complete left click to this window alone, at the centre of its named item.
+    pub fn click_item(self, object_name: &str) -> bool {
+        let name = c_string(object_name);
+        // SAFETY: the item name lives through synchronous delivery to the live root.
+        unsafe { tessera_qt_point_at(self.0, name.as_ptr(), 2) != 0 }
+    }
+
+    /// Puts the pointer over the middle of the child `object_name` and, with `down`, holds the left
+    /// button there; `false` when the window does not hold the child.
+    pub fn point_at(self, object_name: &str, down: bool) -> bool {
+        let name = c_string(object_name);
+        // SAFETY: as `emit`.
+        unsafe { tessera_qt_point_at(self.0, name.as_ptr(), c_int::from(down)) != 0 }
+    }
+
+    /// Moves the pointer outside this window and sends a leave event so hover and tooltips end.
+    pub fn leave_pointer(self) -> bool {
+        // SAFETY: as `emit`.
+        unsafe { tessera_qt_leave_pointer(self.0) != 0 }
     }
 
     /// How many buttons below `object_name` (the window itself for an empty name) are
@@ -302,8 +436,10 @@ impl Root {
     }
 
     /// Every visible item of the window, depth first, one tab-separated line each (depth, class,
-    /// object name, x, y, width, height, text, icon name, flickable offset); `None` when the
-    /// root is no window.
+    /// object name, x, y, width, height, text, icon name, flickable offset, font, foreground, fill,
+    /// radius, icon loaded); radius is empty when the item paints square corners.
+    /// The final field is `1` or `0` when Qt observes a state, and empty otherwise.
+    /// `None` when the root is no window.
     pub fn tree_dump(self) -> Option<String> {
         // SAFETY: as `cut_items`.
         copy_text(|out, capacity| unsafe { tessera_qt_tree_dump(self.0, out, capacity) })
@@ -314,6 +450,12 @@ impl Root {
     pub fn scroll_to_end(self) -> bool {
         // SAFETY: `self.0` is a live root, as in `grab_png`; this is the GUI thread.
         unsafe { tessera_qt_scroll_to_end(self.0) != 0 }
+    }
+    /// Scrolls the item's ancestor views until its centre is visible.
+    pub fn scroll_to_item(self, object_name: &str) -> bool {
+        let name = c_string(object_name);
+        // SAFETY: the root and name are live for this call on the GUI thread.
+        unsafe { tessera_qt_scroll_to_item(self.0, name.as_ptr()) != 0 }
     }
 
     /// Renders the window to a PNG file at `path`, as the reader would see it; `false` when
@@ -354,6 +496,14 @@ impl Root {
         // that this is the GUI thread; the string lives through the call.
         let painting = unsafe { tessera_qt_items_painting(self.0, prefix.as_ptr(), rgb) };
         usize::try_from(painting).ok()
+    }
+
+    /// Peak contrast of the inline message icon in the composited window, zero if missing.
+    pub fn notice_contrast(self, object_name: &str) -> f64 {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root is live on the GUI thread and the name outlives the call.
+        unsafe { tessera_qt_notice_contrast(self.0, name.as_ptr()) }
     }
 
     /// The pixel of the item `object_name` rendered alone, at (`x`, `y`) in the item's own
@@ -398,39 +548,26 @@ pub fn process_events(duration: Duration) {
     unsafe { tessera_qt_process_events(milliseconds(duration)) }
 }
 
-/// How insistently a screen reader speaks an announcement (`QAccessible::AnnouncementPoliteness`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Politeness {
-    /// Spoken once the reader is done with what it says now.
-    Polite,
-    /// Spoken at once, over what the reader says now.
-    Assertive,
-}
-
-/// Starts (`true`) or stops recording what the application announces to the screen reader,
-/// dropping what was recorded. While it records, the platform bridge hears no update.
-pub fn record_announcements(on: bool) {
+/// The window face, the ink over it and the ink of a link (`0xRRGGBB`) of the appearance `choice` names on a desktop
+/// that draws `face` and `ink` whatever appearance it is asked for.
+pub fn scheme_on_desktop(
+    choice: SchemeChoice,
+    (face, ink): (i32, i32),
+    high_contrast: bool,
+) -> [i32; 3] {
     on_app_thread();
-    // SAFETY: the application exists and this is its thread.
-    unsafe { tessera_qt_record_announcements(c_int::from(on)) }
-}
-
-/// The announcements recorded since the last call, oldest first, and empties the record.
-pub fn take_announcements() -> Vec<(Politeness, String)> {
-    on_app_thread();
-    // SAFETY: `out` has `capacity` bytes.
-    let lines = copy_text(|out, capacity| unsafe { tessera_qt_take_announcements(out, capacity) })
-        .unwrap_or_default();
-    lines
-        .lines()
-        .filter_map(|line| {
-            let (politeness, message) = line.split_once('\t')?;
-            let politeness = if politeness == "1" {
-                Politeness::Assertive
-            } else {
-                Politeness::Polite
-            };
-            Some((politeness, message.to_owned()))
-        })
-        .collect()
+    let fallback = Appearance::of_the_core(choice == SchemeChoice::Dark);
+    let mut out = [0; 3];
+    // SAFETY: the application exists on this thread and `out` holds the three values written.
+    unsafe {
+        tessera_qt_scheme_on_desktop(
+            c_int::from(choice.code()),
+            fallback,
+            face,
+            ink,
+            c_int::from(high_contrast),
+            out.as_mut_ptr(),
+        );
+    }
+    out
 }

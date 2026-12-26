@@ -11,10 +11,12 @@ use crate::preview::{
     Badge, CellPlan, PicturePlan, PreviewColor, PreviewPalette, PreviewRect, ScreenPlan,
     WindowPlan, arrangement_frames,
 };
-use crate::toolkit::component::{MonitorTopology, MonitorTopologySelector, SpacingHighlight};
+use crate::toolkit::component::{
+    Level, MonitorTopology, MonitorTopologySelector, SpacingHighlight,
+};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::layout::Weight;
-use crate::toolkit::names::{Color, ColorScheme, ThemePalette};
+use crate::toolkit::names::{Color, ColorScheme, ColorSpec, ThemePalette};
 
 mod diagrams;
 mod display_list;

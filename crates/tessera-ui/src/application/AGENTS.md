@@ -25,7 +25,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Error enums use `thiserror`; `Display` is the message id and its data.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --all-features`; contract coverage in `cargo nextest run --locked -p tessera-ui --test traits_contract --test surface_hosts`.
+`cargo nextest run --locked -p tessera-ui --all-features`; contract coverage in `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^traits_contract::/)) or (binary(=ui_d) and test(/^surface_hosts::/))'`.
 
 ## Dependencies
 

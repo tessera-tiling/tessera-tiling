@@ -49,6 +49,10 @@ pub struct QtPeerRecord {
     pub text: Option<String>,
     /// The name the core gives the node for a reader when it differs from the text.
     pub accessible_name: Option<String>,
+    pub value_text: Option<String>,
+    /// What a reader hears after the name of a control: its own description, its notes and why
+    /// it is off.
+    pub description: Option<String>,
     /// A window, dialog, toast or HUD that is on screen.
     pub open: bool,
     /// The row a list was last asked to scroll into view.
@@ -121,6 +125,8 @@ impl Peer for QtPeer {
             record.text.clone_from(&node.text);
             record.drawn = std::rc::Rc::clone(&node.drawn);
             record.accessible_name.clone_from(&node.accessible_name);
+            record.value_text.clone_from(&node.value_text);
+            record.description.clone_from(&node.description);
             record.state.clone_from(&node.state);
             record.level = node.level;
             record.enabled = node.enabled;
@@ -293,8 +299,13 @@ impl NativeNotificationBackend for QtNotifier {
         self.service.availability()
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
-        self.service.post(tree, localizer)
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
+        self.service.post(tree, localizer, callback)
     }
 }
 

@@ -43,6 +43,9 @@ fn collect_debug_info_with_session(
     // named), with the inventory fields left empty. Mirrors
     // `open_windows_model`, where an un-inspectable backend degrades instead of
     // reading as an empty desktop. The failure itself is named in the report.
+    let reports_mouse_resize = session
+        .as_ref()
+        .is_ok_and(|backend| backend.reports_mouse_resize());
     let (inspection, capabilities, backend_experimental, hidden_controls) = match session {
         Ok(session) => {
             let inspection = read_inspection(session.inspection(), &rules, include_apps, locale);
@@ -95,6 +98,7 @@ fn collect_debug_info_with_session(
         apps: inspection.apps,
         inspection_failures: inspection.failures,
         capabilities,
+        reports_mouse_resize,
         backend_experimental,
         ui,
         ui_plugins: crate::platform::loaded_ui_plugins()
@@ -111,7 +115,7 @@ fn collect_debug_info_with_session(
 pub fn read_conciliator(runtime_dir: &Path) -> Option<serde_json::Value> {
     let mut view = crate::platform::send_control_request_in(
         runtime_dir,
-        tessera_control::Request::ReadReconciliation,
+        tessera_control::Request::Read(tessera_control::ReadRequest::ReadReconciliation),
     )
     .ok()?
     .body?;
@@ -270,7 +274,7 @@ pub(super) fn inspect_config() -> (
     UiStyle,
 ) {
     let links = crate::platform::locale_env();
-    match crate::platform::dirs().and_then(|dirs| dirs.config_file()) {
+    match crate::platform::dirs().map(|dirs| dirs.config_file()) {
         Ok(native) => classify_config(&native, &links),
         Err(_) => (
             None,

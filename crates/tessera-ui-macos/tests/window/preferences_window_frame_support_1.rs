@@ -6,12 +6,12 @@ use std::cell::Cell;
 use std::ops::Deref;
 use std::rc::Rc;
 
+use crate::common::{on_screen_when_activated, policy_when_ordered_front};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message, msg_send};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSButton, NSControlSize, NSEventMask,
-    NSLayoutConstraintOrientation, NSSplitViewController, NSSwitch, NSTextField, NSView,
-    NSWindow,
+    NSLayoutConstraintOrientation, NSSplitViewController, NSSwitch, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRect, NSSize};
 use tessera_i18n::Localizer;
@@ -31,7 +31,6 @@ use tessera_ui::view_model::{PreferencesDraft, UiModel};
 use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost};
 use tessera_ui_macos::AppKitRuntimeAdapter;
 use tessera_ui_macos::profile::AppKitProfile;
-use crate::common::{on_screen_when_activated, policy_when_ordered_front};
 use tessera_ui_tables::macos::AppKitTable;
 
 /// The work area the adapter is told: the window then opens at the same width whichever display
@@ -156,7 +155,11 @@ fn open_windows(more: bool) -> OpenWindows {
                     title: Some(format!("{title} ({index})")),
                     placement: Some(WindowPlacement {
                         output: Some(area),
-                        state: if index % 5 == 0 { tessera_ui::preferences::PlacementState::Floating } else { tessera_ui::preferences::PlacementState::Tiled },
+                        state: if index % 5 == 0 {
+                            tessera_ui::preferences::PlacementState::Floating
+                        } else {
+                            tessera_ui::preferences::PlacementState::Tiled
+                        },
                         ..WindowPlacement::new(
                             tessera_core::layout::WindowId::new(
                                 u64::try_from(index + 1).expect("a window id"),
@@ -444,7 +447,7 @@ fn solved_split(session: &Session, width: u32) -> ((u32, u32), (u32, u32)) {
         .nodes()
         .find(|node| node.anchor.as_deref() == Some("layouts.gallery"))
         .expect("the page declares the cycle");
-    // The list stands in the column of the cycle, and that column in the split.
+    // The list stands in one column of the split and the card in the other.
     let holder = |id: &NodeId| {
         tree.nodes()
             .find(|node| node.children.iter().any(|child| child.id == *id))
@@ -455,6 +458,7 @@ fn solved_split(session: &Session, width: u32) -> ((u32, u32), (u32, u32)) {
             split
                 .children
                 .iter()
+                .flat_map(|column| &column.children)
                 .find(|child| child.kind == NodeKind::Card)
         })
         .expect("the cycle shares its split with the card of the layout shown");

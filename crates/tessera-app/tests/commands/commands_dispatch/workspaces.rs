@@ -206,16 +206,19 @@ fn shortcut_refused_by_the_core_does_not_fail_the_tick() {
     }
 }
 
-/// Presses `action` on three ticks; a refusal by the core must leave each Ok.
+fn press(fx: &mut Fixture, action: ShortcutAction) -> tessera_app::wiring::Handled {
+    fx.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::ShortcutTriggered(action));
+    fx.session.handle(Input::Tick)
+}
+
+/// Presses `action` on three ticks; a refused press must leave each Ok.
 fn assert_refused_press_keeps_ticks_ok(fx: &mut Fixture, action: ShortcutAction) {
     for _ in 0..3 {
-        fx.shared
-            .events
-            .lock()
-            .unwrap()
-            .push(BackendEvent::ShortcutTriggered(action));
-        fx.session
-            .handle(Input::Tick)
+        press(fx, action)
             .result
             .expect("a refused shortcut is not a backend failure");
     }
@@ -226,6 +229,97 @@ fn assert_refused_press_keeps_ticks_ok(fx: &mut Fixture, action: ShortcutAction)
 fn throw_space_beyond_the_desktop_does_not_fail_the_tick() {
     let mut fx = fixture(CONFIG);
     assert_refused_press_keeps_ticks_ok(&mut fx, ShortcutAction::ThrowToWorkspace(9));
+}
+
+/// A key that moves the focus to an output with no window: it is refused, and the user reads why.
+#[test]
+fn focus_screen_on_an_output_without_windows_is_refused_with_its_reason() {
+    let mut inventory = snapshot();
+    inventory
+        .windows
+        .retain(|info| info.output == Some(SCREEN_A));
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    assert_refused_press_keeps_ticks_ok(&mut fx, ShortcutAction::FocusOutput(2));
+
+    let handled = press(&mut fx, ShortcutAction::FocusOutput(2));
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(shown, ["that monitor has no window to focus"]);
+}
+
+/// GNOME keeps the windows of a second monitor on every workspace: the key is refused with that
+/// reason, and the active workspace stays.
+#[test]
+fn a_window_that_no_workspace_can_take_stays_and_the_user_reads_why() {
+    let mut fx = fixture(CONFIG);
+    fx.shared
+        .spanning
+        .lock()
+        .unwrap()
+        .extend([SCREEN_A, SCREEN_B]);
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    fx.shared.take();
+
+    let before = fx.session.state().workspace;
+    let handled = press(&mut fx, ShortcutAction::ThrowToWorkspace(2));
+
+    handled
+        .result
+        .expect("a refused shortcut is not a backend failure");
+    assert_eq!(fx.session.state().workspace, before);
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(
+        shown,
+        ["this monitor shows the same windows on every workspace, so the window stays here"]
+    );
+    let asked = fx.shared.take().into_iter();
+    let asked: Vec<_> = asked
+        .filter(|entry| entry.starts_with("workspace:") || entry.starts_with("activate:"))
+        .collect();
+    assert_eq!(asked, Vec::<String>::new());
+}
+
+#[test]
+fn a_workspace_command_on_a_spanning_monitor_returns_the_reason_without_moving() {
+    let mut fx = fixture(CONFIG);
+    fx.shared.spanning.lock().unwrap().insert(SCREEN_A);
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    fx.shared.take();
+    let before = fx.session.state().workspace;
+
+    let error = fx
+        .handle(Input::Command(Command::ThrowWorkspace(
+            WorkspaceTarget::Right,
+        )))
+        .map(drop)
+        .unwrap_err();
+
+    assert_eq!(
+        error.message_id(),
+        tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
+    );
+    assert_eq!(fx.session.state().workspace, before);
+    assert!(fx.shared.take().is_empty());
+}
+
+/// "Sticky window" on a desktop without that feature is refused the same way.
+#[test]
+fn a_key_the_desktop_does_not_support_is_refused_with_its_reason() {
+    let mut fx = fixture(CONFIG);
+    *fx.shared.faults.hide_sticky.lock().unwrap() = true;
+    assert_refused_press_keeps_ticks_ok(&mut fx, ShortcutAction::ToggleSticky);
+
+    let handled = press(&mut fx, ShortcutAction::ToggleSticky);
+    let reason = tessera_i18n::Localizer::with_locale("en").text(message_ids::BACKEND_UNSUPPORTED);
+    assert!(
+        handled
+            .feedback
+            .iter()
+            .any(|notice| notice.text.starts_with(&reason)),
+        "{:?}",
+        handled.feedback
+    );
 }
 
 /// `focus-screen-9` with two outputs: `InvalidScreenIndex`.
@@ -294,11 +388,10 @@ fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
     assert!(original_third);
 }
 
-/// A window that appears after startup keeps the frame it had on its first
-/// observation, even though it moves afterwards.
+/// A late window keeps the frame it had before its first tile.
 #[test]
 fn restore_initial_geometry_includes_windows_that_appeared_later() {
-    let mut fx = fixture(CONFIG);
+    let mut fx = fixture(&format!("{CONFIG}float-small-windows: false\n"));
     let mut inventory = snapshot();
     inventory
         .windows
@@ -325,11 +418,35 @@ fn restore_initial_geometry_includes_windows_that_appeared_later() {
     assert!(restored);
 }
 
+#[test]
+fn shutdown_without_registration_never_requests_a_release() {
+    for start_without_hotkeys in [false, true] {
+        let mut fx = fixture(CONFIG);
+        if start_without_hotkeys {
+            *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+            fx.session.handle(Input::Start).result.unwrap();
+        }
+        assert_eq!(
+            fx.session.handle(Input::Shutdown).result,
+            Ok(tessera_app::wiring::Reply::Applied)
+        );
+        assert_eq!(
+            fx.shared
+                .take()
+                .iter()
+                .filter(|entry| *entry == "shortcuts:unregister")
+                .count(),
+            0
+        );
+    }
+}
+
 /// Shutdown must unregister shortcut bindings from the backend so keys are
 /// released when Tessera exits.
 #[test]
 fn unregister_shortcuts_releases_bindings_on_the_backend() {
     let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
     fx.shared.take();
 
     fx.session.handle(Input::Shutdown).result.unwrap();
@@ -341,6 +458,7 @@ fn unregister_shortcuts_releases_bindings_on_the_backend() {
 #[test]
 fn unregister_shortcuts_failure_returns_backend_error() {
     let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
     *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
 
     let error = fx.session.handle(Input::Shutdown).result.unwrap_err();
@@ -358,6 +476,7 @@ fn unregister_shortcuts_failure_returns_backend_error() {
 #[test]
 fn a_runtime_backend_failure_does_not_say_the_backend_could_not_start() {
     let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
     *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
 
     let error = fx.session.handle(Input::Shutdown).result.unwrap_err();
@@ -804,6 +923,9 @@ impl tessera_backend::InspectionFacet for PreferencesInspection {
                 is_managed: true,
                 unmanaged_reason: None,
                 placement: tessera_core::rules::WindowPlacementClass::Floating,
+                fullscreen: tessera_core::observed::Observed::Unknown(
+                    tessera_core::observed::Unobserved::Unread,
+                ),
                 pid: (id == 3).then(std::process::id),
             })
             .collect())
@@ -1073,7 +1195,7 @@ fn toggle_sticky_dispatches_set_window_sticky_effect_and_updates_state() {
 }
 
 #[test]
-fn focusing_an_empty_output_is_reported_unsupported_not_successful() {
+fn focusing_an_empty_output_is_refused_with_its_reason() {
     // Output B has no windows, so the reducer can only ask the adapter to
     // focus the output itself, which no backend facet can do.
     let mut inventory = snapshot();
@@ -1089,15 +1211,13 @@ fn focusing_an_empty_output_is_reported_unsupported_not_successful() {
         .map(drop)
         .unwrap_err();
 
-    assert_eq!(error.message_id(), message_ids::BACKEND_UNSUPPORTED);
-    assert_eq!(error.detail(), Some("focus-output"));
+    assert_eq!(error.message_id(), message_ids::OUTPUT_WITHOUT_WINDOW);
     assert!(fx.shared.take().is_empty());
 }
 
-/// An effect no backend facet can carry out says so, and keeps naming the
-/// effect, instead of reading as a backend that failed or never started.
+/// The reason reads as a sentence in every language, with no name of an internal effect.
 #[test]
-fn an_effect_the_backend_cannot_carry_out_renders_the_unsupported_text() {
+fn the_reason_of_an_empty_output_is_a_sentence_in_every_language() {
     let mut inventory = snapshot();
     inventory
         .windows
@@ -1114,11 +1234,132 @@ fn an_effect_the_backend_cannot_carry_out_renders_the_unsupported_text() {
     for locale in tessera_i18n::shipped_locales() {
         let localizer = tessera_i18n::Localizer::with_locale(locale);
         let rendered = error.render(&localizer);
-        let unsupported = localizer.text(message_ids::BACKEND_UNSUPPORTED);
-        assert_eq!(rendered, format!("{unsupported}: focus-output"), "{locale}");
+        assert_eq!(
+            rendered,
+            localizer.text(message_ids::OUTPUT_WITHOUT_WINDOW),
+            "{locale}"
+        );
         assert!(
             !rendered.contains(&localizer.text(message_ids::BACKEND)),
             "{locale}: {rendered}"
         );
     }
+}
+
+#[test]
+fn screen_and_direction_keys_select_an_output_with_only_minimized_windows() {
+    for action in [ShortcutAction::FocusOutput(2), ShortcutAction::FocusRight] {
+        let mut inventory = snapshot();
+        inventory
+            .windows
+            .retain(|info| info.window != WindowId::new(2));
+        let target = inventory
+            .windows
+            .iter_mut()
+            .find(|info| info.output == Some(SCREEN_B))
+            .unwrap();
+        target.state.iconic = tessera_core::observed::Observed::Known(true);
+        let mut fx = fixture_with(CONFIG, Some(inventory));
+        fx.shared.take();
+
+        let handled = press(&mut fx, action);
+        handled.result.unwrap();
+        let calls = fx.shared.take();
+        assert!(
+            !calls.iter().any(|call| call.starts_with("focus:")),
+            "{calls:?}"
+        );
+        let selected = output_id(&fx.session, "B");
+        assert_eq!(fx.session.state().focused_output(), Some(selected));
+        fx.push_event(BackendEvent::OutputsChanged);
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(fx.session.state().focused_output(), Some(selected));
+        assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    }
+}
+
+fn selected_minimized_monitor() -> Fixture {
+    let mut inventory = snapshot();
+    inventory.screen = rect(0, 0, 3000, 800);
+    let mut empty = inventory.outputs[1].clone();
+    empty.output = tessera_backend::OutputId::new(3);
+    empty.name = "C".into();
+    empty.frame = Some(rect(2000, 0, 1000, 800));
+    inventory.outputs.push(empty);
+    inventory.windows[2].state.iconic = tessera_core::observed::Observed::Known(true);
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    press(&mut fx, ShortcutAction::FocusOutput(2))
+        .result
+        .unwrap();
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+    fx.shared.take();
+    fx
+}
+
+#[test]
+fn refused_direction_to_empty_c_keeps_b_selected() {
+    use tessera_core::commands::CardinalDirection;
+
+    let mut fx = selected_minimized_monitor();
+    let handled = press(&mut fx, ShortcutAction::FocusRight);
+    handled.result.unwrap();
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(shown, ["that monitor has no window to focus"]);
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+
+    let error = fx
+        .handle(Input::Command(Command::FocusCardinal(
+            CardinalDirection::Right,
+        )))
+        .map(drop)
+        .unwrap_err();
+    assert_eq!(error.message_id(), message_ids::OUTPUT_WITHOUT_WINDOW);
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|call| call.starts_with("focus:"))
+    );
+}
+
+#[test]
+fn only_a_click_on_the_still_active_window_ends_monitor_selection() {
+    let mut fx = selected_minimized_monitor();
+    let active = WindowId::new(1);
+    let b = output_id(&fx.session, "B");
+    for event in [
+        BackendEvent::ActiveWindowChanged(Some(active)),
+        BackendEvent::PointerEntered(active),
+        BackendEvent::WindowClicked(WindowId::new(2)),
+        BackendEvent::WindowClicked(WindowId::new(900)),
+    ] {
+        fx.push_event(event);
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(fx.session.state().focused_output(), Some(b));
+    }
+
+    fx.push_event(BackendEvent::WindowClicked(active));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "A"))
+    );
+    assert_eq!(fx.session.state().active_window(), Some(active));
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|call| call.starts_with("focus:"))
+    );
 }

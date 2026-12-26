@@ -116,7 +116,7 @@ fn session(
     serves_query: bool,
 ) -> Option<Pick> {
     let daemon = Daemon::start(QUICK)?;
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let (user, replies) = async_channel::unbounded();
     if serves_query {
         futures_lite::future::block_on(

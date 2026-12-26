@@ -9,18 +9,31 @@ use tessera_ui::Platform;
 #[cfg(unix)]
 use super::trust;
 
-/// The per-user runtime directory as the environment names it, for a socket of
-/// the user: the XDG one on Linux, `TMPDIR` on macOS (a private per-user directory;
-/// a listener checks the socket directory below it for owner and mode `0700` anyway).
-/// `None` without Unix sockets.
-pub fn runtime_dir_variable() -> Option<PathBuf> {
+/// The per-user runtime directory, for a socket of the user: the one of [`super::dirs`] on macOS,
+/// the XDG one on Linux. `None` without Unix sockets.
+///
+/// On Linux an application can start a client of that socket without the variable; the system
+/// then names the same directory.
+pub fn runtime_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
-    const NAME: Option<&str> = Some("TMPDIR");
+    return Some(super::dirs().ok()?.runtime_dir().ok()?.to_path_buf());
     #[cfg(all(unix, not(target_os = "macos")))]
-    const NAME: Option<&str> = Some("XDG_RUNTIME_DIR");
+    return Some(runtime_dir_from(
+        std::env::var_os("XDG_RUNTIME_DIR"),
+        || PathBuf::from(format!("/run/user/{}", rustix::process::geteuid().as_raw())),
+    ));
     #[cfg(not(unix))]
-    const NAME: Option<&str> = None;
-    std::env::var_os(NAME?).map(PathBuf::from)
+    None
+}
+
+/// The directory a variable `named`, or the one of the `system` when it is unset or empty.
+pub fn runtime_dir_from(
+    named: Option<std::ffi::OsString>,
+    system: impl FnOnce() -> PathBuf,
+) -> PathBuf {
+    named
+        .filter(|named| !named.is_empty())
+        .map_or_else(system, PathBuf::from)
 }
 
 /// The locale links of the process environment: `TESSERA_LANG` and the system's
@@ -53,6 +66,25 @@ pub fn operation_trace_request() -> Option<(PathBuf, Option<String>)> {
             std::env::var("TESSERA_OPERATION_TRACE_NAME").ok(),
         )
     })
+}
+
+/// The first word of the start Windows makes for a press on a notice whose Tessera quit: the
+/// Windows App SDK 2.4 registers `"<exe>" ----AppNotificationActivated:`, and COM adds `-Embedding`.
+const NOTICE_ACTIVATION: [&str; 2] = ["----AppNotificationActivated:", "-Embedding"];
+
+/// The words of the user in `arguments`, the command line `platform` started Tessera with. The
+/// words of a notice activation are not the user's: that start is one without words, and the
+/// action of the notice ended with its session.
+pub fn user_arguments(
+    platform: Option<Platform>,
+    arguments: impl IntoIterator<Item = String>,
+) -> Vec<String> {
+    let arguments: Vec<String> = arguments.into_iter().collect();
+    // Preserve the whole command for strict parsing if the user supplied any other word.
+    if platform == Some(Platform::Windows) && arguments == NOTICE_ACTIVATION {
+        return Vec::new();
+    }
+    arguments
 }
 
 /// The privilege markers of this process (`SUDO_UID` and the like).

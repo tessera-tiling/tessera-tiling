@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! A fold's header reads as a row of its list, at both widths and in both appearances: the title
 //! at the start in the weight the core gives a header's name, never the bold of a button, and the
 //! divider the core declares above each fold that follows another in one list.

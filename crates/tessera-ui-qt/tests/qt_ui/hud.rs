@@ -5,24 +5,23 @@
 //! checked by `hud_x11` on a private X server.
 
 use crate::support;
-use crate::support::fixtures::Probe;
+use crate::support::fixtures::{PinnedScheme, Probe};
 use std::rc::Rc;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HudColor, HudMessage, HudNotice, HudSurface, fit_card};
-use tessera_ui::toolkit::component::NodeKind;
+use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, fit_card};
+use tessera_ui::toolkit::component::{Level, NodeKind};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
-pub(crate) use tessera_ui_qt::hud::qml_color;
 use tessera_ui_qt::hud::{
-    CardContent, HUD_LAYER_URL, HUD_URL, card_content, card_style_json, layout_frames_json, load,
-    miniature_frames_json, show_card,
+    CardContent, HUD_LAYER_URL, HUD_URL, QtHud, card_content, card_style_json, layout_frames_json,
+    load, miniature_frames_json, show_card,
 };
 use tessera_ui_qt::palette;
 use tessera_ui_qt::peers::factory::QtFactory;
-use tessera_ui_qt::platform::shim::Root;
+use tessera_ui_qt::platform::shim::{self, Root};
 
 fn load_hud() -> Root {
     support::track(load(HUD_URL, &DrawnValues::DEFAULT))
@@ -71,6 +70,7 @@ fn content_json(message: &str, detail: &str, summary: &str, frames: &str) -> Str
         detail: detail.to_owned(),
         summary: summary.to_owned(),
         frames: frames.to_owned(),
+        ..CardContent::default()
     }
     .json()
 }
@@ -110,10 +110,9 @@ crate::support::qt_tests! {
         assert!(support::track(tessera_ui_qt::platform::shim::load(url)).is_some(), "{url} does not load");
     }
 
-    fn a_card_the_core_has_not_drawn_yet_holds_no_fade_and_valid_font_weights() {
+    fn a_card_the_core_has_not_drawn_yet_holds_valid_font_weights() {
         let root = support::track(tessera_ui_qt::platform::shim::load(HUD_URL))
             .unwrap_or_else(|| panic!("{HUD_URL} does not load"));
-        assert_eq!(root.number("fadeIn", "duration"), 0.0, "no motion declared, no fade");
         for weight in ["titleWeight", "detailWeight"] {
             assert!(
                 root.number("card", weight) >= 1.0,
@@ -134,6 +133,22 @@ crate::support::qt_tests! {
             title,
             tessera_i18n::Localizer::with_locale("en").text("hud-window-title")
         );
+    }
+
+    fn each_card_speaks_its_summary_once() {
+        let root = load_hud();
+        shim::record_announcements(true);
+        for summary in ["Columns, two windows", "Rows, three windows"] {
+            let content = content_json("Layout", "", summary, "");
+            assert!(root.invoke_text("present", &content, 5000));
+            support::settle();
+        }
+        let heard = shim::take_announcements();
+        shim::record_announcements(false);
+        assert_eq!(heard, vec![
+            (shim::Politeness::Polite, "Columns, two windows".to_owned()),
+            (shim::Politeness::Polite, "Rows, three windows".to_owned()),
+        ]);
     }
 
     fn present_shows_the_line_and_dismiss_takes_the_card_away() {
@@ -211,10 +226,6 @@ crate::support::qt_tests! {
             root.number("thumbnail", "width"),
             f64::from(DrawnValues::DEFAULT.hud.thumbnail_width)
         );
-        assert_eq!(
-            root.number("fadeIn", "duration"),
-            f64::from(DrawnValues::DEFAULT.hud.fade_in_ms)
-        );
         // Two lines with fonts of their own: the name larger and heavier than the detail.
         assert_eq!(
             font(root, "message"),
@@ -231,11 +242,6 @@ crate::support::qt_tests! {
             )
         );
         assert_ne!(font(root, "message"), font(root, "detail"));
-        // Faded in once its animation ends.
-        assert!(
-            support::until(|| root.number("card", "opacity") == 1.0),
-            "the card never faded in"
-        );
         if let Some(dir) = support::fixtures::kept_screenshot_dir() {
             let path = dir.join("hud-qt.png");
             assert!(root.grab_png(&path), "the card renders to {path:?}");
@@ -252,10 +258,6 @@ crate::support::qt_tests! {
         assert_eq!(root.text("message", "text"), "Main on left");
         assert_eq!(root.text("detail", "visible"), "false", "a title alone");
         assert_eq!(root.text("thumbnail", "visible"), "false", "no layout");
-        assert!(
-            support::until(|| root.number("card", "opacity") == 1.0),
-            "the card never faded in"
-        );
         if let Some(dir) = support::fixtures::kept_screenshot_dir() {
             let path = dir.join("hud-qt-compact.png");
             assert!(root.grab_png(&path), "the card renders to {path:?}");
@@ -288,10 +290,10 @@ crate::support::qt_tests! {
         }
     }
 
-    /// Every layout, visual, and timing value on the live HUD window and card comes from
+    /// Every layout and visual value on the live HUD window and card comes from
     /// `DrawnValues::hud`: loading with `tessera_ui_test_support::test_support::DRAWN_PROBE` changes every card property,
-    /// shadow room, text font, and fade-in motion parameter away from the defaults.
-    fn the_hud_reads_every_layout_visual_and_timing_value_from_drawn_values() {
+    /// shadow room and text font away from the defaults.
+    fn the_hud_reads_every_layout_and_visual_value_from_drawn_values() {
         let probe = tessera_ui_test_support::test_support::DRAWN_PROBE;
         let root = support::track(load(HUD_URL, &probe)).unwrap_or_else(|| panic!("{HUD_URL} does not load"));
 
@@ -316,23 +318,6 @@ crate::support::qt_tests! {
             }
         }
 
-        let motion: serde_json::Value =
-            serde_json::from_str(&root.text("hud", "motion")).expect("the motion is JSON");
-        assert_eq!(
-            motion["fadeInMs"].as_f64(),
-            Some(f64::from(probe.hud.fade_in_ms))
-        );
-        assert_eq!(
-            motion["fadeInScale"].as_f64(),
-            Some(f64::from(probe.hud.fade_in_scale_percent) / 100.0)
-        );
-        let curve: Vec<f64> = serde_json::from_value(motion["fadeInCurve"].clone())
-            .expect("the motion names the fade-in curve");
-        assert_eq!(curve, probe.hud.fade_in_points());
-        assert_eq!(
-            root.number("fadeIn", "duration"),
-            f64::from(probe.hud.fade_in_ms)
-        );
         assert_eq!(
             root.number("hud", "shadowRoom"),
             f64::from(probe.hud.shadow_blur + probe.hud.shadow_offset_y)
@@ -353,14 +338,81 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The fade-in's easing is the card's own curve, not one the QML picks.
-    fn the_fade_in_takes_its_curve_from_hud_card() {
+    /// The timeline of the core is the only clock of the card: the window changes neither its
+    /// opacity nor its size.
+    fn the_window_moves_no_card_by_itself() {
         let root = load_hud();
-        let motion: serde_json::Value =
-            serde_json::from_str(&root.text("hud", "motion")).expect("the motion is JSON");
-        let curve: Vec<f64> = serde_json::from_value(motion["fadeInCurve"].clone())
-            .expect("the motion names the fade-in curve");
-        assert_eq!(curve, DrawnValues::DEFAULT.hud.fade_in_points());
+        assert!(root.set_text("card", "opacity", "0.5"));
+        assert!(root.set_text("card", "scale", "0.5"));
+        assert!(root.invoke_text("present", &content_json("Tall", "", "Tall", ""), 5000));
+        support::settle();
+        support::settle();
+        assert_eq!(root.number("card", "opacity"), 0.5);
+        assert_eq!(root.number("card", "scale"), 0.5);
+    }
+
+    /// With less motion the first frame of the card is the last one: whole, at its own size.
+    /// Without it the card starts as the core's timeline does.
+    fn the_card_appears_at_once_when_the_system_asks_for_less_motion() {
+        let drawn = DrawnValues::DEFAULT;
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            drawn,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        let show = || hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
+        show();
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let first_frame = |less: bool| {
+            assert!(root.set_text("hud", "lessMotion", &less.to_string()));
+            show();
+            (root.number("card", "opacity"), root.number("card", "scale"))
+        };
+        assert_eq!(
+            first_frame(false),
+            (0.0, f64::from(drawn.hud.fade_in_scale_percent) / 100.0)
+        );
+        assert_eq!(first_frame(true), (1.0, 1.0));
+        hud.destroy();
+    }
+
+    /// The contrast hint of Qt gives the next card a solid ground and an outline; the card after it
+    /// is the one of before. A black colour scheme asks for nothing.
+    fn a_card_opens_with_the_contrast_that_is_asked_for() {
+        let _pinned = PinnedScheme::new(true);
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        let show = || hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
+        show();
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let card = || {
+            show();
+            (
+                root.text("card", "color"),
+                root.number("card", "border.width"),
+                root.text("card", "border.color"),
+                root.number("card", "width"),
+            )
+        };
+        let normal = card();
+        assert_eq!(normal.1, 0.0, "no request, no outline");
+
+        assert!(root.set_text("hud", "moreContrast", "true"));
+        let strong = card();
+        assert_eq!(strong, ("#1c1c1f".to_owned(), 1.0, "#ffffff".to_owned(), normal.3));
+        assert!(root.set_text("hud", "moreContrast", "false"));
+        assert_eq!(card(), normal, "the hint ended");
+
+        shim::set_window_background((0, 0, 0));
+        shim::set_window_text((255, 255, 255));
+        support::settle();
+        assert_eq!(card(), normal, "white on black is a choice of colours, not a request");
+        hud.destroy();
     }
 
     /// The card's own border is the core's `border_width`, 0 by default and the declared width
@@ -463,6 +515,7 @@ crate::support::qt_tests! {
             detail: "Work · 5 windows".to_owned(),
             summary: String::new(),
             frames: layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall),
+            ..CardContent::default()
         };
         show_card(root, &content, &DrawnValues::DEFAULT, Some(area), 5000);
         support::settle();
@@ -474,6 +527,56 @@ crate::support::qt_tests! {
         let room = root.number("hud", "shadowRoom");
         assert_eq!(root.number("hud", "placeLeft"), f64::from(card.x()) - room);
         assert_eq!(root.number("hud", "placeTop"), f64::from(card.y()) - room);
+    }
+
+    /// The card of a failure: the mark of Tessera at its left, at the top of a text that is taller,
+    /// and the sign in the middle of the first line, before its first word. The next card, news
+    /// that is good and short, has the mark beside its middle and no sign.
+    fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
+        let card = DrawnValues::DEFAULT.hud;
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(work_area());
+        let show = |text: &str, level| {
+            hud.show(&Hud::tree(&HudNotice::told(level, text.to_owned())));
+            support::settle();
+        };
+        show("Tall", Level::Info);
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        // The first frame of a card without motion is whole, so its colours are its own.
+        assert!(root.set_text("hud", "lessMotion", "true"));
+
+        show(&"word ".repeat(20), Level::Failure);
+        assert!(root.number("message", "lineCount") > 1.0, "the title wraps");
+        assert_eq!(root.number("mark", "y"), 0.0, "the text is taller than the mark");
+        let line = root.number("message", "firstLineHeight");
+        assert!(line > 0.0, "the first line has a height");
+        assert_eq!(root.number("card", "signTop"), card.sign_top(line));
+        assert!((root.number("sign", "y") - card.sign_top(line)).abs() <= 0.5);
+        let room = f64::from(card.sign + card.sign_gap);
+        assert!(root.number("message", "firstLineEnd") > room, "the first line holds a word");
+        assert!(root.number("message", "firstLineEnd") <= root.number("message", "width"));
+        let red = palette::resolve(card.failure, true);
+        assert_eq!(
+            root.items_painting("sign", [red.red, red.green, red.blue]),
+            Some(1)
+        );
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join("hud-qt-failure.png");
+            assert!(root.grab_png(&path), "the card renders to {path:?}");
+        }
+
+        show("Tall", Level::Info);
+        assert_eq!(root.text("sign", "visible"), "false");
+        let middle = |item: &str| root.number(item, "y") + root.number(item, "height") / 2.0;
+        assert!(
+            (middle("mark") - middle("lines")).abs() <= 1.0,
+            "the mark stands beside the middle of a short text"
+        );
+        hud.destroy();
     }
 
     /// The composition root names the area before every show: a card handed no area is not

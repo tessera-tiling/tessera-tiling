@@ -14,7 +14,10 @@ use crate::preferences::widgets::walk;
 
 /// Shows `text` as a plain notice: a finished string, whose tree has no thumbnail.
 fn show(hud: &tessera_ui_gtk_toolkit::GtkHud, text: &str) {
-    hud.show(&Hud::tree(&HudNotice::from(text.to_owned())));
+    hud.show(&Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        text.to_owned(),
+    )));
 }
 
 /// Turns [`hud_look_probe`] on, in the process that
@@ -187,7 +190,8 @@ fn hud_scheme_probe() {
                 .window()
                 .first_child()
                 .and_then(|card| card.last_child())
-                .and_then(|text| text.first_child());
+                .and_then(|text| text.first_child())
+                .and_then(|title| title.first_child());
             title.expect("the HUD card holds the title").color()
         };
         show(&hud, "light");

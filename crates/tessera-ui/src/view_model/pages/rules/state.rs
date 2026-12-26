@@ -231,10 +231,9 @@ impl RulesState {
         })
     }
 
-    /// Records the default for the windows no rule names, after the page sent
-    /// `SetFloatingIsBlacklist`: the verdicts and the rule sentences say the new default.
-    pub fn set_blacklist(&self, is_blacklist: bool) {
-        self.model.borrow_mut().floating.is_blacklist = is_blacklist;
+    /// The page shows the value `change` sets: the session took it, or could not write it.
+    pub fn show(&self, change: &PreferencesChange) {
+        capture::keep(&mut self.model.borrow_mut(), change);
     }
 
     /// Reads the confirmed model again: the rules the session holds now, whoever changed them.

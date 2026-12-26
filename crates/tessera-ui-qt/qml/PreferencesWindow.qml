@@ -17,9 +17,6 @@ QQC2.ApplicationWindow {
     // The section the page shows, an index into the sidebar's sections.
     property int section: 0
 
-    // The `panel` role of the rules section: an id, not text.
-    readonly property string rulesRole: "rules"
-
     // The rich panel open over the section page: the `panel` role of its section, "" when none.
     property string panel: ""
 
@@ -37,35 +34,28 @@ QQC2.ApplicationWindow {
 
     // The padding of a page (`Spacing::Page`, the compact inset when the window is compact): the
     // chrome above the rows draws it; a page drawn from its tree (`panel` "settings") pads itself.
-    readonly property real compactPageInset: Translation.measureCompactInset
+    readonly property real compactPageInset: Translation.values.measureCompactInset
+    // A band made by a Repeater would read its own `rows` property under that name.
+    readonly property var pageRows: rows
+    readonly property int leadingBands: JSON.parse(rows.bands || "[]").filter(b => b.beforeDescription).length
     // `.page-head p { margin-top: 4px }`: the gap between the stacked parts of a page head.
     readonly property real pageGap: Translation.spacingBand
-    readonly property real pageInset: compact ? compactPageInset : Translation.spacingPage
+    readonly property real pageInset: compact ? compactPageInset : Translation.values.spacingPage
     // The scroll bar overlays the page's inset, as the prototype's does: only the part of it that
     // is wider than the inset takes room off the rows (`scrollGutter`), the part of the inset the
     // bar does not fill stays at the page's right (`barFreeInset`), so both sides keep the inset.
     readonly property real scrollGutter: Math.max(0, gutterProbe.implicitWidth - pageInset)
     readonly property real barFreeInset: Math.max(0, pageInset - gutterProbe.implicitWidth)
     readonly property bool treeDrawn: panel === "settings"
-    // `.page { padding-bottom: 90px }` (DesignValues::PAGE_TAIL) past the 22 of the titled group that
-    // ends the page. The scroll runs that far past the last card, inside its range: a margin outside
-    // the scroll would shrink the viewport and clip the page above the window's edge.
-    readonly property real pageTail: compact ? compactPageInset : Translation.spacingGroup + 90
+    // The space under the last row of the page shown, the core's in both forms. The scroll runs that
+    // far past the last card, inside its range: a margin outside the scroll would shrink the
+    // viewport and clip the page above the window's edge.
+    property real pageTail: ShellActions.pageFoot()
 
     // The `panel` role of the section at `index`, "" when the section has no panel.
     function panelOf(index) {
         const item = sectionRoles.itemAt(index);
         return item ? item.panel : "";
-    }
-
-    // The position of the section whose `panel` role is `name`; the open section when none is.
-    function sectionOfPanel(name) {
-        for (let index = 0; index < sectionRoles.count; index++) {
-            if (panelOf(index) === name) {
-                return index;
-            }
-        }
-        return window.section;
     }
 
     // Whether the panel of the section at `index` is part of its page (no button opens it).
@@ -94,9 +84,9 @@ QQC2.ApplicationWindow {
 
     // The state was replaced: list the sections and show the open one again.
     function reload() {
-        sidebar.searchField.text = "";
         sidebar.reload();
         sectionModel.load();
+        window.section = ShellActions.initialSection();
         rows.showSection(section);
     }
 
@@ -119,9 +109,17 @@ QQC2.ApplicationWindow {
                     pageBox.list.positionViewAtIndex(row, ListView.Contain);
                 }
             }
+            window.resultOpened(index, anchor);
         } else {
             pageBox.list.positionViewAtBeginning();
         }
+    }
+
+    // A search result opened on a page whose panel reveals nothing: the core empties the
+    // query and focuses its control, the library only shows it.
+    function resultOpened(index, anchor) {
+        sidebar.dismissSearch();
+        ShellActions.openResult(index, anchor);
     }
 
     // `open` for a caller that passes text first (the shim calls `method(text, number)`).
@@ -181,75 +179,48 @@ QQC2.ApplicationWindow {
                 // The page root (ScrollView) reserves rightPadding for its scrollbar; its solved room is availableWidth.
                 const w = item === page ? (page.availableWidth ?? item.width) : item.width;
                 const h = item === page ? (page.availableHeight ?? item.height) : item.height;
-                found.push({ id: item.nodeId, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
+                found.push({ id: item.nodeId, whole: Ui.placesItself(item), wraps: !!item.wrapMode, step: item.numberStep, x: at.x, y: at.y, w: w, h: h, iw: item.implicitWidth, ih: item.implicitHeight });
             }
+            if (Ui.placesItself(item))
+                return;
             for (const child of item.children)
                 walk(child);
         };
         const anchor = page.mapToItem(null, 0, 0);
-        found.push({ id: "@anchor", x: anchor.x, y: anchor.y, w: page.availableWidth ?? page.width, h: page.availableHeight ?? page.height, iw: 0, ih: 0 });
+        found.push({ id: "@anchor", compact: window.compact, x: anchor.x, y: anchor.y, w: page.availableWidth ?? page.width, h: page.availableHeight ?? page.height, iw: 0, ih: 0 });
         walk(window.contentItem);
         frames = JSON.stringify(found);
-        const values = {};
-        // Qt6 QML singletons return {} for `for..in`, so list Translation's numeric keys explicitly.
-        const names = [
-            "spacingPage", "spacingSection", "spacingRelated", "spacingTight",
-            "spacingComfortable", "spacingGutter", "spacingNone", "spacingHairline",
-            "spacingBand", "spacingHead", "spacingBanner", "spacingGroup",
-            "spacingHeading", "spacingRow", "spacingHelp", "spacingHeadingIndent",
-            "spacingRowPadH", "spacingRowPadV", "spacingRuleRowPadH", "spacingCompactIndent",
-            "spacingControlPadV", "spacingControlPadH", "spacingSymbol", "spacingPanelInset",
-            "spacingTextInset", "spacingFloat", "spacingNavBand", "spacingListRowGap",
-            "spacingInlineOption", "spacingInlineOptionLine", "spacingSheet", "spacingSheetHead",
-            "spacingStacked", "spacingBelowPagePicture", "spacingFilterRow", "spacingCaption", "spacingOptionColumn", "spacingRowDescription", "spacingKeycap",
-            "controlRegular", "controlCompact",
-            "iconSmall", "iconRegular", "iconLarge",
-            "textTitle", "textBrand", "textHeading", "textBody", "textCaption", "textMono",
-            "textHint", "textNote", "textStatus", "textSubhead", "textCardTitle", "textSheetTitle",
-            "measureHeaderGap", "measureMinRowHeight", "measureSingleRowHeight", "measureAppTileSize", "measureSidebarWidth",
-            "measureFooterHeight", "measureValueWidth", "measureSwatchWidth", "measureEntryMinWidth", "measureFilterFieldMinWidth",
-            "measureNumberBoxWidth", "measureSelectorWidth",
-            "measureAgentCommandMinWidth", "measureSliderWidth", "measureSliderPreferredWidth",
-            "measurePopupMaxWidth", "measureCompactInset", "measureCardRadius",
-            "measureCardBorder", "measureGroupTitleBand", "measureCaptionWidthHold",
-            "measureKnobWidthPriority", "measureNavRowHeight", "measureNavIconSize",
-            "measureSearchHeight", "measureTitlebarHeight", "measureSearchResultRows",
-            "measureNavLabelChars", "measureSearchEntryChars", "measureSearchLabelChars", "measureSearchPlaceChars",
-            "measureDescriptionChars", "measureIntroChars", "measureRowDescriptionChars",
-            "measureStateTextChars", "measurePageFadeMillis", "measureHudFadeStepMillis",
-            "measureRowHeight", "measureCharPx", "measureRuleRowMinHeight",
-            "measureIdentityCardMinHeight", "measureLicenseSummaryMinHeight",
-            "measureMinTextWidth", "measureRowTextCompressionResistance",
-            "measureRowMinWidthPriority", "measureButtonCompressionResistance",
-            "measureSliderNarrowWidth", "measureCardMinWidth", "measureGalleryCardMinWidth",
-            "measureFormDialogWidth", "measureFormDialogMinHeight", "measureWideDialogWidth",
-            "measureMonitorNameMinWidth", "measureMinTarget", "measurePageColumnMaxWidth",
-            "measureHairline", "measureParagraphMaxWidth", "measureBannerBar", "measureDropLine",
-            "measureIconSide", "measureStatusItemSide", "measureControlHeight",
-            "measureSidebarMaxPercent", "measureFormLabelPercent",
-            "measureHeadingTitleMaxPercent", "measureMarkRadiusPercent",
-            "measureRadioTitleInset", "measureSidebarRowInset", "measureSidebarInset", "measureSidebarIconGap",
-            "measureBrandMarkSize", "measureControlRadius", "measureFieldWidth",
-            "measureFieldMinWidth", "measureFieldNarrowWidth", "measureAreaCardMinWidth",
-            "measureAreaGlyphSize", "measureSearchWidth", "measureCompactIndent",
-            "measureNavigationWidth", "measureHeaderStateMaxWidth", "measureNoticeMaxWidth",
-            "measureToastMaxWidth", "measureOrdinalWidth", "measureThumbWidth",
-            "measureThumbHeight", "measureWhereThumbHeight", "measureAddCardWidth",
-            "measureAddCardImageHeight", "measureNoMatchInset", "measureKeyHintRadius",
-            "measureSearchPopupExtra", "measureOrigin", "measureSharpRadius",
-            "measureNoMatchPadding", "measureBandBlockInset", "measureBandInlineInset",
-            "measureKeyHintInlineInset", "measureKeyHintBlockInset", "measureNoMatchLineInset",
-            "measureResultBlockInset", "measureResultInlineInset", "measureStatusBarWidth",
-            "measureStatusBarRadius", "measureDescriptionMaxWidth",
-            "opacityHint", "opacityOutline", "opacityOutlineSoft", "opacityOutlineMid",
-            "opacityHover", "opacitySelection",
-            "opacityDescription", "opacityPillOutline", "opacityCardOutline"
-        ];
-        for (const name of names) {
-            if (typeof Translation[name] === "number")
-                values[name] = Translation[name];
+        translation = JSON.stringify(Object.assign({}, Translation.values, { units: Translation.units }));
+    }
+
+    // The footer belongs to the scrolling page. PanelLayout measures and
+    // places both peers like the controls above them, including compact pages.
+    Item {
+        id: restoreFooter
+        parent: (panelHost.item?.scroller ?? panelHost.item?.contentItem)?.contentItem ?? null
+        readonly property var page: panelHost.item?.page ?? null
+        readonly property var help: Ui.part(page, "restore-help")
+        readonly property var action: Ui.part(page, "restore-page")
+        visible: !!action
+        QQC2.Label {
+            textFormat: Text.PlainText
+            readonly property string nodeId: restoreFooter.help?.id ?? ""
+            wrapMode: Text.Wrap
+            text: Ui.text(restoreFooter.help)
         }
-        translation = JSON.stringify(values);
+        QQC2.Button {
+            objectName: "restore-page"
+            readonly property string nodeId: restoreFooter.action?.id ?? ""
+            text: Ui.text(restoreFooter.action)
+            Accessible.name: text
+            enabled: !!restoreFooter.action?.enabled
+            onClicked: Bus.history("restore", nodeId, false)
+        }
+    }
+
+    PanelLayout {
+        panel: panelHost.item
+        compact: window.compact
     }
 
     objectName: "preferences"
@@ -306,13 +277,14 @@ QQC2.ApplicationWindow {
     header: QQC2.ToolBar {
         objectName: "title-bar"
         position: QQC2.ToolBar.Header
-        implicitHeight: Translation.measureTitlebarHeight
+        implicitHeight: Translation.values.measureTitlebarHeight
 
         RowLayout {
             anchors.fill: parent
-            spacing: Translation.spacingRelated
+            spacing: Translation.values.spacingRelated
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "titlebar.caption"
                 text: window.title
                 elide: Text.ElideRight
@@ -328,7 +300,7 @@ QQC2.ApplicationWindow {
             RowLayout {
                 objectName: "header.row"
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
             // The spacer before the line takes the room when the core trails the switch;
             // the one after it takes the room when the core packs the line at the start.
@@ -339,6 +311,7 @@ QQC2.ApplicationWindow {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: tilingState
 
                 objectName: "header.tiling-state"
@@ -470,8 +443,16 @@ QQC2.ApplicationWindow {
 
         // The controller drew a page: the notices may have changed with it.
         function onRendered() {
+            window.pageTail = ShellActions.pageFoot();
             rows.refresh();
+            const previousCount = sectionRoles.count;
             sectionModel.refreshNav();
+            if (sectionRoles.count !== previousCount) {
+                // Resolve the controller's page against the new rows without dismissing search.
+                window.section = ShellActions.initialSection();
+                const role = window.panelOf(window.section);
+                window.panel = ShellActions.inlinePanel(role) ? role : "";
+            }
         }
         // The controller closed the window: an Escape no page and no search took.
         function onCloseWindow() {
@@ -486,8 +467,14 @@ QQC2.ApplicationWindow {
     Connections {
         target: Bus
 
+        function onAlert(words) {
+            toast.Accessible.announce(words, Accessible.Assertive);
+        }
+
         function onToast(message, error) {
-            window.say({ text: message, undo: "", failure: error, undoId: "" }, null);
+            const info = JSON.parse(Bus.history("read", "", false) || "{}");
+ window.say({ text: message, spoken: info.spoken, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
+                       () => Bus.history("press", info.undoId, false));
         }
 
         // The controller's timer ended: the window's own toast goes.
@@ -510,21 +497,92 @@ QQC2.ApplicationWindow {
 
     // Reads the session's organization state into the switch of the title bar and its line.
     function readTiling() {
-        tiling.checked = ShellActions.tilingEnabled();
+        const reason = ShellActions.tilingReason();
+        tiling.enabled = reason.length === 0;
+        tiling.checked = tiling.enabled && ShellActions.tilingEnabled();
+        tiling.Accessible.description = reason;
         tilingState.text = ShellActions.tilingStateText();
     }
 
-    // Ctrl+K takes the reader to the search field, as in the other providers.
+    // Let the page finish placing its delegates. Read the current focus again in
+    // case a row was replaced or another key arrived before the layout settled.
+    onActiveFocusItemChanged: Qt.callLater(window.revealFocus)
+
+    function revealFocus() {
+        const item = window.activeFocusItem;
+        const page = panelHost.item;
+        const view = page ? (page.scroller ?? page.contentItem) : pageBox.list;
+        if (!view || !view.visible || view.height <= 0)
+            return;
+
+        // Only descendants of the scrolling content move with it. Leave the
+        // sidebar, scroll bars and overlays alone.
+        let ancestor = item;
+        while (ancestor && ancestor !== view.contentItem)
+            ancestor = ancestor.parent;
+        if (!ancestor)
+            return;
+
+        const top = item.mapToItem(view, 0, 0).y;
+        const overflow = top + item.height - view.height;
+        if (top >= 0 && overflow <= 0)
+            return;
+
+        // Move just the clipped edge into view, immediately even with reduced motion.
+        const first = view.originY - view.topMargin;
+        const last = view.originY + view.contentHeight + view.bottomMargin - view.height;
+        const delta = top < 0 ? top : overflow;
+        view.contentY = Math.max(first, Math.min(last, view.contentY + delta));
+    }
+
+    // A recorder can give focus to one of its internal buttons.
+    function recording(item) {
+        for (let current = item; current; current = current.parent) {
+            if (current.recording || current.helper?.isRecording)
+                return true;
+        }
+        return false;
+    }
+
+    // Leave the shortcut with the editor even when its text buffer is empty.
+    function editing(item) {
+        for (let current = item; current; current = current.parent) {
+            if (current instanceof TextInput || current instanceof TextEdit)
+                return true;
+        }
+        return window.recording(item);
+    }
+
+    Shortcut {
+        id: undoShortcut
+        objectName: "undo-shortcut"
+        sequence: "Ctrl+Z"
+        enabled: !window.editing(window.activeFocusItem)
+        onActivated: Bus.history("undo", "", toast.undoFocused)
+    }
+    // The core says which keys take the reader to the search field, and when.
     Shortcut {
         objectName: "search-shortcut"
-        sequence: "Ctrl+K"
-        onActivated: sidebar.searchField.forceActiveFocus()
+        sequence: ShellActions.searchSequence()
+        onActivated: {
+            if (ShellActions.searchListens(window.recording(window.activeFocusItem)))
+                sidebar.searchField.forceActiveFocus();
+        }
     }
 
     // The compact window has no sidebar and, as in the prototype, no search: Ctrl+K has no
     // field to reach there.
 
     ColumnLayout {
+        // A direct key event can reach the focus chain without passing
+        // through Qt's shortcut map. Only claim it after the child declined.
+        Keys.priority: Keys.AfterItem
+        Keys.onPressed: event => {
+            if (undoShortcut.enabled && event.key === Qt.Key_Z && event.modifiers === Qt.ControlModifier) {
+                event.accepted = true;
+                Bus.history("undo", "", toast.undoFocused);
+            }
+        }
         anchors.fill: parent
         spacing: Translation.spacingNone
 
@@ -597,8 +655,8 @@ QQC2.ApplicationWindow {
                 // column shrinks under a narrow window.
                 // The scroll-bar gutter the pages take off their rows (`PageList`, `SettingsPanel`)
                 // is added here, so the rows keep the 704 the core names.
-                Layout.preferredWidth: Translation.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
-                Layout.maximumWidth: Translation.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
+                Layout.preferredWidth: Translation.values.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
+                Layout.maximumWidth: Translation.values.measurePageColumnMaxWidth + 2 * window.pageInset + window.scrollGutter
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 // The page pads itself (`pageInset`): the chrome above the rows and the pages
@@ -619,7 +677,20 @@ QQC2.ApplicationWindow {
                     panelOpen: window.panelOpen
                 }
 
+                Repeater {
+                    model: window.leadingBands
+
+                    FailureBand {
+                        required property int index
+                        place: index
+                        rows: window.pageRows
+                        inset: window.pageInset
+                        panelOpen: window.panelOpen
+                    }
+                }
+
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "page-description"
                     Layout.fillWidth: true
                     Layout.maximumWidth: Translation.measureDescriptionMaxWidth
@@ -633,29 +704,18 @@ QQC2.ApplicationWindow {
                     color: Ui.mutedText
                 }
 
-                // A write that failed: the native error message, its text the write failure's line
-                // (title, then detail) and the retry its action.
-                Kirigami.InlineMessage {
-                    id: feedback
+                Repeater {
+                    model: 3 - window.leadingBands
 
-                    objectName: "feedback"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.leftMargin: window.pageInset
-                    Layout.rightMargin: window.pageInset
-                    visible: !window.panelOpen && rows.feedback !== ""
-                    type: Kirigami.MessageType.Error
-                    text: rows.feedback
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: rows.feedback
-                    actions: Kirigami.Action {
-                        objectName: "feedback-retry"
-                        text: rows.feedbackAction
-                        onTriggered: rows.retry()
+                    FailureBand {
+                        required property int index
+                        place: window.leadingBands + index
+                        rows: window.pageRows
+                        inset: window.pageInset
+                        panelOpen: window.panelOpen
                     }
                 }
 
-                // A changed look applies from the next start: say so, and offer the restart.
                 StyleRestart {
                     rows: rows
                     Layout.leftMargin: window.pageInset
@@ -707,8 +767,9 @@ QQC2.ApplicationWindow {
                     id: panelHost
 
                     objectName: "panel-host"
-                    Layout.leftMargin: window.treeDrawn ? 0 : window.pageInset
-                    Layout.rightMargin: window.treeDrawn ? 0 : window.pageInset
+                    // The solver includes the page inset in the panel viewport.
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
                     // The panel pads itself by its inset, so the margin is the lead's gap less the column's own gap and that inset.
                     Layout.topMargin: item && item.lead !== undefined ? item.lead + Ui.space("section") - window.pageGap - item.pageInset : 0
                     Layout.fillWidth: true
@@ -722,7 +783,8 @@ QQC2.ApplicationWindow {
                     sourceComponent: window.panel === "rules" ? rulesPanel : window.panel === "layouts" ? layoutsPanel : window.panel === "about" ? aboutPanel : window.panel === "areas" ? areasPanel : window.panel === "shortcuts" ? shortcutsPanel : window.panel === "settings" ? settingsPanel : null
                     onLoaded: item.objectName = "panel"
                 }
-                // Every panel is a ScrollView over a Flickable: the tail is that Flickable's bottom margin.
+                // Every panel is a ScrollView over a Flickable: the tail is that Flickable's bottom
+                // margin. A page drawn from its tree has a Flickable of its own, which keeps it.
                 Binding {
                     target: panelHost.item ? panelHost.item.contentItem : null
                     property: "bottomMargin"

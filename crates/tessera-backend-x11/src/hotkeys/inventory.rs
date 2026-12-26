@@ -23,15 +23,14 @@ where
 /// Upstream xfwm4-4.20.0 loads window manager bindings via `xfce_shortcuts_provider_new("xfwm4")`
 /// (`src/settings.c:1098`), which binds customized shortcuts under `/xfwm4/custom/`
 /// (`src/settings.c:567-570`, `:533`, `:405-410`, `:449-468`), while desktop application commands
-/// reside in `/commands/custom/`. A failed read is an error, never an empty inventory: an empty
-/// inventory would hide every occupied chord.
+/// reside in `/commands/custom/`. A failed read is an error, never an empty inventory: the worker
+/// logs it and leaves it to the X server to refuse the occupied chords.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct XfconfQueryInventory;
 
 impl ShortcutInventory for XfconfQueryInventory {
     fn read_inventory(&self, clock: &dyn Clock) -> Result<String, BackendError> {
-        let deadline = shortcut_query_deadline(clock.now());
-        let output = run_with_deadline(
+        read_with_deadline(
             "xfconf-query",
             &[
                 "--channel",
@@ -39,17 +38,27 @@ impl ShortcutInventory for XfconfQueryInventory {
                 "--list",
                 "--verbose",
             ],
-            deadline,
+            shortcut_query_deadline(clock.now()),
             clock,
-        )?;
-        if !output.status.success() {
-            return Err(BackendError::protocol(
-                tessera_backend::BackendOperation::GlobalHotkeyRegister,
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            ));
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        )
     }
+}
+
+/// The text `program` prints; an error when it is missing, fails or gives no answer by `deadline`.
+pub fn read_with_deadline(
+    program: &'static str,
+    args: &[&str],
+    deadline: Instant,
+    clock: &dyn Clock,
+) -> Result<String, BackendError> {
+    let output = run_with_deadline(program, args, deadline, clock)?;
+    if !output.status.success() {
+        return Err(BackendError::protocol(
+            tessera_backend::BackendOperation::GlobalHotkeyRegister,
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The deadline's own error: the child had `timeout` and gave no answer.

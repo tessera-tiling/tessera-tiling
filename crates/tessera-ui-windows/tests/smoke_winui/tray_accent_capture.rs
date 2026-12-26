@@ -42,6 +42,7 @@ fn the_tray_popup_stays_open_with_its_layout_tiles_for_a_capture() {
         );
         return;
     };
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let layouts = vec![LayoutId::Grid, LayoutId::Row, LayoutId::Column];

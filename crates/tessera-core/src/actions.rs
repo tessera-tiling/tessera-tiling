@@ -113,6 +113,8 @@ macro_rules! with_fixed_actions {
             ENABLE_TILING, "enable-tiling", Command::EnableTiling, None, ShortcutAction::EnableTiling;
             DISABLE_TILING, "disable-tiling", Command::DisableTiling, None, ShortcutAction::DisableTiling;
             REEVALUATE_WINDOWS, "reevaluate-windows", Command::ReevaluateWindows, Some("mod1+z"), ShortcutAction::ReevaluateWindows;
+            SHOW_SHORTCUTS, "show-shortcuts", Command::ShowShortcuts, Some("mod1+/"), ShortcutAction::ShowShortcuts;
+            RESTORE_WINDOW_POSITIONS, "restore-window-positions", Command::RestoreWindowPositions, None, ShortcutAction::RestoreWindowPositions;
             DISPLAY_CURRENT_LAYOUT, "display-current-layout", Command::DisplayLayoutHud, Some("mod1+i"), ShortcutAction::DisplayCurrentLayout;
             TOGGLE_FOCUS_FOLLOWS_MOUSE, "toggle-focus-follows-mouse", Command::ToggleFocusFollowsMouse, Some("mod2+x"), ShortcutAction::ToggleFocusFollowsMouse;
             TOGGLE_NEW_WINDOWS_TO_MAIN, "toggle-new-windows-to-main", Command::ToggleNewWindowsToMain, None, ShortcutAction::ToggleNewWindowsToMain;
@@ -284,7 +286,15 @@ pub fn action_command(id: &str) -> Option<Command> {
     action_command_for(id, None)
 }
 
-/// Every chord-bindable action id, in display order: the table with the layout
+/// Layout selection keys without a default chord, in layout order.
+pub fn unbound_layout_ids() -> impl Iterator<Item = String> {
+    crate::layout::LayoutId::ALL
+        .into_iter()
+        .map(|layout| ShortcutAction::SelectLayout(layout).as_str())
+        .filter(|id| layout_selection_definition_for_id(id).is_none())
+}
+
+/// The standard action list in display order: the table with the default layout
 /// selection family right after the layout cycle, then the numbered screen
 /// families for `1..=MAX_SCREEN_ACTION`, then the numbered space family for
 /// `1..=MAX_SPACE_ACTION`.

@@ -188,11 +188,11 @@ fn stepper_label_shows_the_value_of_the_number() {
             .find(|w| !before.contains(w))
             .and_downcast::<gtk4::Window>()
             .expect("realization created window");
-        fn find_value(widget: &gtk4::Widget) -> Option<gtk4::Label> {
-            if let Ok(label) = widget.clone().downcast::<gtk4::Label>()
-                && label.has_css_class("tessera-stepper-value")
+        fn find_value(widget: &gtk4::Widget) -> Option<gtk4::Entry> {
+            if let Ok(value_box) = widget.clone().downcast::<gtk4::Entry>()
+                && value_box.has_css_class("tessera-stepper-value")
             {
-                return Some(label);
+                return Some(value_box);
             }
             let mut child = widget.first_child();
             while let Some(c) = child {
@@ -203,8 +203,11 @@ fn stepper_label_shows_the_value_of_the_number() {
             }
             None
         }
-        let label = find_value(window.upcast_ref()).expect("stepper value label");
-        assert_eq!(label.text(), "4");
+        let value_box = find_value(window.upcast_ref()).expect("the box of the stepper");
+        assert_eq!(value_box.text(), "4");
         window.close();
     });
 }
+
+mod compact;
+mod search_focus;

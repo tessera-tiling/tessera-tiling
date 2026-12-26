@@ -15,6 +15,7 @@ _tessera() {
 
     local context curcontext="$curcontext" state line
     _arguments "${_arguments_options[@]}" : \
+'--page=[]:PAGE:_default' \
 '--window-max-count=[]:WINDOW_MAX_COUNT:' \
 '--window-margin-size=[]:WINDOW_MARGIN_SIZE:' \
 '-h[]' \

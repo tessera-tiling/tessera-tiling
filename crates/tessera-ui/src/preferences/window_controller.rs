@@ -30,16 +30,19 @@ use super::pages::shell_state::{ShellState, WindowPhase};
 use super::{ChangeFailure, ClickPickOutcome, PreferencesChange, SessionTerms};
 use super::{OrderArrow, Segment};
 use crate::SectionId;
-use crate::toolkit::component::{Level, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{Level, NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
 use crate::view_model::{RulesRequest, SettingsRequest};
-use crate::{Confirmed, IntegrationResult, OpenError, OpenTarget, PERMISSIONS_PAGE};
+use crate::{Confirmed, IntegrationResult, OpenError, OpenTarget};
 
 mod actions;
 mod dispatch;
+mod history;
 mod lifecycle;
+pub(crate) mod restore;
 mod timers;
+pub(super) mod values;
 
 /// The number that names one timer the controller armed; a timer that fires after a newer one
 /// was armed for the same purpose is ignored.
@@ -77,19 +80,32 @@ pub enum FolderChoice {
 /// What happened to the window, as the provider reports it.
 #[derive(Debug)]
 pub enum WindowInput {
+    Undo,
+    UndoKey {
+        button_focused: bool,
+    },
+    ToastHeld {
+        toast: NodeId,
+        held: bool,
+    },
     /// The reader (or the app) asked for the window, optionally on the page of `page` (a section
     /// slug or the permissions page).
-    Open { page: Option<String> },
-    /// The reader dropped the item at place `from` of the shown page's reorderable list onto
-    /// place `to`.
-    MoveItem { from: usize, to: usize },
+    Open {
+        page: Option<String>,
+    },
     /// The reader pressed Alt and `arrow` on the node `node` of the Layouts page: a cycle row
-    /// or the card of the layout shown. The controller turns it into a [`Self::MoveItem`].
-    Reorder { node: NodeId, arrow: OrderArrow },
-    /// The reader dropped the cycle row `node` onto the row `onto` of the Layouts page: the
-    /// dragged layout takes the place of the other. The controller turns it into a
-    /// [`Self::MoveItem`].
-    Drop { node: NodeId, onto: NodeId },
+    /// or the card of the layout shown.
+    Reorder {
+        node: NodeId,
+        arrow: OrderArrow,
+    },
+    /// The reader dropped the row `node` of a reorderable list onto its row `onto`: what the
+    /// dragged row shows takes the place of the other. Rows are named and never counted, because
+    /// one rule can have several rows.
+    Drop {
+        node: NodeId,
+        onto: NodeId,
+    },
     /// The window was closed by the system or the reader.
     Closed,
     /// The reader edited the node `0`: of the shell, of the page shown or of the open question.
@@ -109,12 +125,17 @@ pub enum WindowInput {
         request: DialogRequest,
         focus_return: Option<NodeId>,
     },
+    /// Ask for consent to install the currently absent integration.
+    AskIntegrationInstall,
     /// The open question was dismissed by the toolkit (its native surface closed).
     QuestionClosed,
     /// A timer the controller armed fired.
     Timer(TimerId),
     /// The current page notice's Undo control gained or lost focus or pointer hover.
-    PageToastHeld { toast: PageToastId, held: bool },
+    PageToastHeld {
+        toast: PageToastId,
+        held: bool,
+    },
     /// A part of the window asks to send `0` to the session.
     Submit(PreferencesChange),
     /// The session answered a change the window sent.
@@ -128,7 +149,10 @@ pub enum WindowInput {
     /// The pick by click a page started ended.
     PickEnded(ClickPickOutcome),
     /// The reader chose the search hit `anchor` in `section`.
-    SearchHit { section: SectionId, anchor: String },
+    SearchHit {
+        section: SectionId,
+        anchor: String,
+    },
     /// The integration change of [`WindowCommand::RunIntegration`] started running.
     IntegrationStarted,
     /// The integration change ended with this result.
@@ -150,6 +174,8 @@ pub enum WindowCommand {
     Show(SectionId),
     /// Show the permissions page.
     ShowPermissions,
+    /// Ask the system for the permission it withholds; the page shown stays.
+    AskPermission,
     /// Bring the peers of the shown page to its rebuilt tree.
     Render,
     /// Bring the control `0` back to the value its tree holds.
@@ -212,6 +238,13 @@ impl WindowHost for Vec<WindowCommand> {
 /// Opens the page state of a section and speaks to the session the pages share:
 /// [`PageSet`](super::pages::page_set::PageSet) is the one implementation.
 pub trait PageOpener {
+    /// Resolve a navigation request against the current snapshot.
+    fn resolve(&self, wanted: SectionId) -> SectionId {
+        wanted
+    }
+    fn snapshot(&self) -> Option<super::PreferencesModel> {
+        None
+    }
     /// The page of `section`.
     ///
     /// # Errors
@@ -257,6 +290,9 @@ pub struct WindowController {
     open: bool,
     narrow: Option<bool>,
     search: String,
+    history: history::History,
+    /// The session as the band last followed it.
+    seen: Option<super::PreferencesModel>,
     toast: Option<TimerId>,
     timers: u64,
     questions: VecDeque<(DialogRequest, Option<NodeId>)>,
@@ -266,6 +302,8 @@ pub struct WindowController {
     waiting: Vec<(TimerId, PreferencesChange)>,
     /// The changes whose wait ended; their late answers are dropped.
     expired: Vec<PreferencesChange>,
+    /// The changes the band asks again after the one that waits for its answer.
+    resend: VecDeque<PreferencesChange>,
     /// The control a page edit came from while the page handles it.
     editing: Option<NodeId>,
     /// The changes page edits asked for and not answered yet, with the control of each: a
@@ -283,6 +321,7 @@ pub struct WindowController {
     dialogs: Option<DialogsState>,
     /// The copy the clipboard has not answered yet.
     copying: Option<Copying>,
+    pending_integration: Option<crate::IntegrationAction>,
     open_sequence: u64,
     pending_open: Option<PageOpenId>,
     pending_folder: Option<(FolderChoiceId, Option<NodeId>)>,
@@ -316,12 +355,15 @@ impl WindowController {
             open: false,
             narrow: None,
             search: String::new(),
+            history: history::History::default(),
+            seen: None,
             toast: None,
             timers: 0,
             questions: VecDeque::new(),
             retext_pending: false,
             waiting: Vec::new(),
             expired: Vec::new(),
+            resend: VecDeque::new(),
             editing: None,
             edited: Vec::new(),
             restoring: None,
@@ -331,6 +373,7 @@ impl WindowController {
             left: Vec::new(),
             dialogs: None,
             copying: None,
+            pending_integration: None,
             open_sequence: 0,
             pending_open: None,
             pending_folder: None,
@@ -392,6 +435,21 @@ impl WindowController {
         self.page.as_deref()
     }
 
+    /// The shown page with the current window notices in its head.
+    #[must_use]
+    pub fn finished_page(&self) -> Option<Tree> {
+        let page = self.page()?;
+        let tree = super::pages::notices::with_band(page.tree(), &self.notices.borrow());
+        let Some(session) = self.snapshot() else {
+            return Some(tree);
+        };
+        // The restore changes what the session holds, which is not what the page shows while a
+        // change waits to be saved.
+        let mut root = tree.root().clone();
+        restore::foot(&mut root, page.section(), &session);
+        Some(Tree::of(root))
+    }
+
     /// How to change the order of the area rules, as words and key caps; empty when the page
     /// shown has none.
     #[must_use]
@@ -405,6 +463,19 @@ impl WindowController {
     #[must_use]
     pub fn question(&self) -> Option<&Tree> {
         self.dialogs.as_ref()?.tree()
+    }
+
+    /// Whether a shortcut recorder of the page is recording.
+    #[must_use]
+    pub fn recording(&self) -> bool {
+        self.page()
+            .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
+    }
+
+    /// Whether a question, of the window or of its page, stands over the page.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        super::pages::driver::active_sheet(self.question(), self.page()).is_some()
     }
 
     /// Identifies the active page notice to which an Undo hold event applies.
@@ -424,12 +495,12 @@ impl WindowController {
         }
     }
 
-    /// Lists the permissions page or not, as the composition root reads the grant.
-    pub fn set_permission_listed(&mut self, listed: bool, host: &mut dyn WindowHost) {
-        let was_open = self.shell.permission_open();
-        self.shell.set_permission_listed(listed);
-        if self.open && was_open && !self.shell.permission_open() {
-            self.show_current(host);
+    /// Lists the permissions page or not, as the host reads the grant. The page on the screen
+    /// stays listed after the grant arrives, until the reader leaves it: the host repeats its
+    /// answer with each read.
+    pub fn set_permission_listed(&mut self, listed: bool) {
+        if listed || !self.open || !self.shell.permission_open() {
+            self.shell.set_permission_listed(listed);
         }
     }
 }

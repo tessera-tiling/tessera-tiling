@@ -20,7 +20,7 @@ pub(crate) use wake::WindowsWake;
 pub(crate) mod version_resource;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 #[cfg(windows)]
@@ -85,10 +85,14 @@ pub struct WindowsUser32Session<C: Win32Client> {
     pub(crate) clock: Arc<dyn Clock>,
     /// The desktop GUIDs windows named, with the workspace ids the core gave them.
     desktops: RefCell<WorkspaceRegistry<DesktopGuid>>,
+    /// The desktops that have a window, and the one the user is on.
+    live_desktops: RefCell<BTreeMap<WorkspaceId, DesktopGuid>>,
     /// Workspace of the virtual desktop the user is on, as the last snapshot that could tell.
     active_workspace: Cell<WorkspaceId>,
     /// Window metadata cache.
     metadata_cache: RefCell<HashMap<WindowId, WindowMetadata>>,
+    /// The windows that were open at the last inventory, shown or not.
+    open: RefCell<BTreeSet<WindowId>>,
     /// Ordering, backlog, loss and epoch of the events the session reports.
     pipeline: EventPipeline,
     /// Hotkey ids Tessera registered, with the action each triggers.
@@ -96,7 +100,7 @@ pub struct WindowsUser32Session<C: Win32Client> {
     /// Cached monitor records, invalidated on `WinEvent::DisplayChanged` or `WinEvent::Lost`.
     monitors_cache: RefCell<Option<Vec<MonitorInfoRecord>>>,
     /// Windows the user's pointer holds in a move or resize loop (`DragStarted` to `DragEnded`).
-    held: RefCell<tessera_backend::HeldDrags>,
+    held: RefCell<tessera_backend::HeldDrags<events::MoveSize>>,
     /// Saved styles of windows Tessera placed in the real fullscreen mode.
     pub(crate) fullscreen_styles: RefCell<fullscreen::FullscreenStyles>,
     /// When the running pick by click gives up; `None` while none runs.
@@ -129,8 +133,10 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             client,
             clock,
             desktops: RefCell::new(WorkspaceRegistry::starting_at(WorkspaceId::FIRST)),
+            live_desktops: RefCell::default(),
             active_workspace: Cell::new(WorkspaceId::FIRST),
             metadata_cache: RefCell::new(HashMap::new()),
+            open: RefCell::default(),
             pipeline: EventPipeline::new(),
             hotkeys: RefCell::new(Vec::new()),
             monitors_cache: RefCell::new(None),
@@ -181,17 +187,16 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
         Some(self)
     }
 
-    /// The device name (`\\.\DISPLAY1`): the output's name now shows the display's own
-    /// name, and saved choices stay keyed by the device.
-    fn output_storage_key(
+    /// The device name (`\\.\DISPLAY1`), which every earlier build wrote as the key.
+    fn output_handle(
         &self,
         output: tessera_backend::facets::OutputId,
-    ) -> Option<tessera_backend::OutputStorageKey> {
+    ) -> Option<tessera_backend::OutputHandle> {
         let layout = self.desktop_layout().ok()?;
         let placed = layout.placed().iter().find(|p| p.output == output)?;
-        Some(tessera_backend::OutputStorageKey {
-            key: placed.monitor.name.clone(),
-            legacy: Vec::new(),
+        Some(tessera_backend::OutputHandle {
+            handle: placed.monitor.name.clone(),
+            older_keys: Vec::new(),
         })
     }
 
@@ -229,6 +234,19 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
             .as_ref()
             .map(|wake| WakeDescriptor::borrow(wake.as_ref()))
     }
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.restore_desktops(known, next);
+        true
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held.borrow().windows()
     }

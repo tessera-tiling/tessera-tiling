@@ -16,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
     WM_KEYDOWN, WM_SYSKEYDOWN,
 };
-use windows_reactor::ComponentCompletion;
+use windows_reactor::{ComponentCompletion, InputModifiers, KeyEventInfo};
 
 use super::Message;
 
@@ -114,4 +114,18 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
 fn held(vk: u16) -> bool {
     // SAFETY: a state query of one virtual key.
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
+}
+
+/// The WinUI key press as the core's translator reads it.
+pub(super) fn key_event(info: &KeyEventInfo, pressed: bool) -> Win32KeyEvent {
+    Win32KeyEvent {
+        virtual_key: info.key.0,
+        mods: ChordMods {
+            control: info.modifiers.contains(InputModifiers::CONTROL),
+            alt: info.modifiers.contains(InputModifiers::ALT),
+            shift: info.modifiers.contains(InputModifiers::SHIFT),
+            super_key: info.modifiers.contains(InputModifiers::WINDOWS),
+        },
+        pressed,
+    }
 }

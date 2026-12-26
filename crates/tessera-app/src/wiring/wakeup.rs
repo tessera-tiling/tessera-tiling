@@ -6,9 +6,18 @@ use tessera_backend::WakeDescriptor;
 use super::*;
 
 impl App {
-    /// The backend's readiness descriptor, when its adapter has one.
+    /// The backend's readiness descriptor, when its adapter has one; once stopped, only the
+    /// one that still has something to say ([`tessera_backend::BackendSession::surface_wake_fd`]).
     pub fn wake_fd(&self) -> Option<WakeDescriptor<'_>> {
+        if self.stopped() {
+            return self.backend.surface_wake_fd();
+        }
         self.backend.wake_fd()
+    }
+
+    /// What a stopped session still does with its connection.
+    pub(crate) fn deliver_surface_presses(&self) -> bool {
+        self.backend.deliver_surface_presses()
     }
 
     /// Whether the backend was re-opened since the last call. A re-opened
@@ -25,17 +34,34 @@ impl App {
     /// policy's waits and retries, the scheduled save of the remembered
     /// layouts, the end of the wait for the system's tiler after a drop, and the timeout
     /// of a window session restore. A pending
-    /// custom layout is polled at the fixed interval only when its evaluator has no waker.
+    /// custom layout, or a script being loaded, is polled at the fixed interval only when its
+    /// evaluator has no waker.
     pub fn next_deadline(&self) -> Option<Instant> {
-        let layouts = (self.layouts.pending_jobs() > 0 && !self.layouts.has_waker())
+        if self.stopped() {
+            return [self.store.save_due(), self.backend.surface_deadline()]
+                .into_iter()
+                .flatten()
+                .min();
+        }
+        let running = self.layouts.pending_jobs() > 0 || self.layouts.checking_scripts();
+        let layouts = (running && !self.layouts.has_waker())
             .then(|| self.clock.now() + tessera_core::timing::POLL_INTERVAL);
         [
             self.backend.next_deadline(),
-            self.frames.conciliator.next_deadline(),
+            self.monitors.wait_deadline(),
+            crate::platform::integration_deadline(),
+            if self.monitors.held() {
+                None
+            } else {
+                self.frames.conciliator.next_deadline()
+            },
             self.pending_workspace_return
                 .map(|pending| pending.deadline()),
             self.decorations_deadline(),
             self.store.save_due(),
+            self.recovery.due,
+            self.problems
+                .deadline(self.state.presentation_mode || self.first_page_shows()),
             self.sync_deadline(),
             self.drop_hold.deadline(),
             self.profiles.next_check(),

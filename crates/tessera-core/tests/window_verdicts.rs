@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_core::layout::WindowId;
+use tessera_core::observed::ParentRelation;
 use tessera_core::rules::{
     ManagedVerdict, UnmanagedReason, WindowKind, WindowTraits, WindowType, WindowVerdict,
-    managed_verdict, window_kind_for_types,
+    declared_parent, is_desktop_part, managed_verdict, window_kind_for_types,
 };
 
 #[test]
@@ -194,4 +196,45 @@ fn own_process_pick_candidate_is_rejected() {
         candidate(99, true),
         Some(candidate(98, false))
     ));
+}
+
+#[test]
+fn a_desktop_part_is_known_by_its_first_known_type_or_by_the_class_of_the_panel() {
+    use WindowType::*;
+    for part in [
+        Dock,
+        Desktop,
+        Splash,
+        Toolbar,
+        Notification,
+        Menu,
+        PopupMenu,
+        DropdownMenu,
+        Tooltip,
+    ] {
+        assert!(is_desktop_part(&[part], "App"), "{part:?}");
+        assert!(is_desktop_part(&[Unknown, part], "App"), "{part:?}");
+    }
+    for window in [Normal, Dialog, Utility, Unknown] {
+        assert!(!is_desktop_part(&[window], "App"), "{window:?}");
+    }
+    assert!(!is_desktop_part(&[], "App"));
+    assert!(is_desktop_part(&[Normal], "Xfce4-panel"));
+}
+
+#[test]
+fn a_dialog_or_a_palette_without_a_parent_is_transient_and_a_known_parent_stays() {
+    let orphan = |types: &[WindowType]| declared_parent(types, ParentRelation::KnownNone);
+    assert_eq!(
+        orphan(&[WindowType::Dialog]),
+        ParentRelation::TransientWithoutIdentity
+    );
+    assert_eq!(
+        orphan(&[WindowType::Utility]),
+        ParentRelation::TransientWithoutIdentity
+    );
+    assert_eq!(orphan(&[WindowType::Normal]), ParentRelation::KnownNone);
+    assert_eq!(orphan(&[]), ParentRelation::KnownNone);
+    let parent = ParentRelation::Parent(WindowId::new(7));
+    assert_eq!(declared_parent(&[WindowType::Dialog], parent), parent);
 }

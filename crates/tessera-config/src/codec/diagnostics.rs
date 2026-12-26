@@ -93,18 +93,23 @@ pub(super) fn entry_diagnostics(
         diagnostics.push(ConfigDiagnostic::new(
             "error-config-invalid-shortcut",
             key,
-            key,
+            format!(
+                "{key}: {}",
+                serde_json::to_string(value).unwrap_or_else(|_| format!("{value:?}"))
+            ),
         ));
     }
-    // A retired key is kept like an unknown one, without a warning.
     if !is_preference_key(key)
-        && !crate::is_retired_key(key)
         && !is_binding_key(key)
         && key != crate::OUTPUT_LAYOUTS_KEY
         && key != crate::WORKSPACE_LAYOUTS_KEY
+        && key != crate::DESKTOPS_KEY
+        && key != crate::SPANNING_OUTPUTS_KEY
+        && key != crate::TOPOLOGY_PROFILES_KEY
         && key != crate::LAYOUT_SUGGESTIONS_KEY
         && key != crate::WINDOW_WORKSPACES_KEY
         && key != crate::PRESETS_KEY
+        && key != "session-shortcuts"
         && key != crate::sync::SYNC_LOCAL_KEYS
         && key != crate::PROFILES_KEY
     {

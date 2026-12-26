@@ -24,11 +24,43 @@ pub enum IntegrationState {
 }
 
 /// What an install did beyond writing the files.
-#[derive(Debug, Eq, PartialEq)]
-pub struct InstallReport {
-    /// Why asking the compositor to enable the component failed; `None` when it was enabled
-    /// or needs no enabling.
-    pub enable_failure: Option<String>,
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InstallReport {
+    /// The desktop accepted activation in this session.
+    Enabled,
+    /// Activation is saved, but the desktop must reload the new files.
+    NextLogin,
+    /// The files were written, but activation failed.
+    NotEnabled(String),
+}
+
+impl InstallReport {
+    /// What an install reports once activation was asked for. A failed activation leaves the new
+    /// files in place; a desktop that `needs_reload` to see them says so.
+    #[must_use]
+    pub fn of_activation(activation: Result<(), String>, needs_reload: bool) -> Self {
+        match activation {
+            Err(detail) => Self::NotEnabled(detail),
+            Ok(()) if needs_reload => Self::NextLogin,
+            Ok(()) => Self::Enabled,
+        }
+    }
+}
+
+/// Activates a published component that the running desktop can reload: unload, enable, then
+/// reload, also after a failed enable, so that a component that was on before runs again.
+///
+/// # Errors
+/// The first failed step's detail.
+pub fn reactivate<E>(
+    unload: impl FnOnce() -> Result<(), E>,
+    enable: impl FnOnce() -> Result<(), E>,
+    reload: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
+    unload()?;
+    let enabled = enable();
+    let running = reload();
+    enabled.and(running)
 }
 
 /// What a removal did beyond deleting the files.
@@ -36,6 +68,43 @@ pub struct InstallReport {
 pub struct RemoveReport {
     /// The compositor-side cleanup steps that did not complete.
     pub cleanup_failures: Vec<String>,
+}
+
+/// Most looks each phase of [`settle_removal`] takes.
+pub const REMOVAL_SETTLE_POLLS: u32 = 40;
+
+/// Removes an entry that the compositor may write back. With `expected`, first waits for the
+/// compositor's own write to land; then removes the entry and reads back until it stays gone.
+/// `Ok(false)` when it is still listed after the last look.
+///
+/// # Errors
+/// The first failed read or write.
+pub fn settle_removal<L, E>(
+    expected: bool,
+    read: &mut dyn FnMut() -> Result<L, E>,
+    listed: impl Fn(&L) -> bool,
+    write_without: &mut dyn FnMut(L) -> Result<(), E>,
+    pause: &mut dyn FnMut(),
+) -> Result<bool, E> {
+    let mut list = read()?;
+    if expected {
+        for _ in 0..REMOVAL_SETTLE_POLLS {
+            if listed(&list) {
+                break;
+            }
+            pause();
+            list = read()?;
+        }
+    }
+    for _ in 0..REMOVAL_SETTLE_POLLS {
+        if !listed(&list) {
+            return Ok(true);
+        }
+        write_without(list)?;
+        pause();
+        list = read()?;
+    }
+    Ok(!listed(&list))
 }
 
 /// Read-only view of the installed component.
@@ -66,4 +135,92 @@ pub trait IntegrationInstaller: IntegrationProbe {
     /// # Errors
     /// The I/O failure that left the files in place.
     fn remove(&self) -> std::io::Result<RemoveReport>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn an_install_reports_a_failed_activation_before_a_needed_reload() {
+        let failed = || Err("off".to_owned());
+        assert_eq!(
+            InstallReport::of_activation(failed(), true),
+            InstallReport::NotEnabled("off".to_owned())
+        );
+        assert_eq!(
+            InstallReport::of_activation(Ok(()), true),
+            InstallReport::NextLogin
+        );
+        assert_eq!(
+            InstallReport::of_activation(Ok(()), false),
+            InstallReport::Enabled
+        );
+    }
+
+    #[test]
+    fn a_component_is_reloaded_even_after_a_failed_enable() {
+        let reloaded = Cell::new(false);
+        let result = reactivate(
+            || Ok(()),
+            || Err("enable"),
+            || {
+                reloaded.set(true);
+                Ok(())
+            },
+        );
+        assert_eq!((result, reloaded.get()), (Err("enable"), true));
+        assert_eq!(
+            reactivate(|| Err("unload"), || panic!(), || panic!()),
+            Err("unload")
+        );
+    }
+
+    #[test]
+    fn a_removal_waits_for_the_compositors_write_and_gives_up_after_its_looks() {
+        // Listed from the third read on, and written back after the first removal.
+        let (reads, writes) = (Cell::new(0), Cell::new(0));
+        let gone = settle_removal(
+            true,
+            &mut || {
+                reads.set(reads.get() + 1);
+                Ok::<_, ()>(reads.get() >= 3 && writes.get() < 2)
+            },
+            |listed| *listed,
+            &mut |_| {
+                writes.set(writes.get() + 1);
+                Ok(())
+            },
+            &mut || {},
+        );
+        assert_eq!((gone, writes.get()), (Ok(true), 2));
+
+        let mut writes = 0;
+        let gone = settle_removal(
+            false,
+            &mut || Ok::<_, ()>(true),
+            |listed| *listed,
+            &mut |_| {
+                writes += 1;
+                Ok(())
+            },
+            &mut || {},
+        );
+        assert_eq!((gone, writes), (Ok(false), REMOVAL_SETTLE_POLLS));
+
+        // A write that never lands: the first wait gives up, and nothing is left to remove.
+        let mut looks = 0;
+        let gone = settle_removal(
+            true,
+            &mut || {
+                looks += 1;
+                Ok::<_, ()>(false)
+            },
+            |listed| *listed,
+            &mut |_| Ok(()),
+            &mut || {},
+        );
+        assert_eq!((gone, looks), (Ok(true), REMOVAL_SETTLE_POLLS + 1));
+    }
 }

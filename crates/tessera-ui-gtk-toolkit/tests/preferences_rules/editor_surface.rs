@@ -102,3 +102,40 @@ fn the_xfce_rule_editor_paints_an_opaque_surface_its_title_reads_on() {
         window.close();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn hiding_before_the_first_frame_allows_the_same_window_to_reopen_the_editor() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let app = support::application("app.tesseratiling.test.hideBeforeFrame");
+        let model = PreferencesModel::new(&Localizer::with_locale("en"));
+        let window = present_preferences_with_services(
+            &app,
+            &PlainLook::xfce(),
+            &PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(()))),
+        );
+        window.present();
+        support::section_stack(window.upcast_ref()).set_visible_child_name("rules");
+        settle();
+        let new: gtk4::Button = support::named(window.upcast_ref(), &support::rules_node(&["new"]));
+        assert!(new.grab_focus());
+        new.emit_clicked();
+        let editor = || support::find_named_or_in_dialogs(window.upcast_ref(), "rules.editor");
+        assert!(editor().is_some());
+        window.set_visible(false);
+        window.present();
+        assert!(
+            support::wait_until(
+                || new.is_mapped() && !editor().is_some_and(|form| form.is_mapped())
+            ),
+            "the old editor is gone after the window returns"
+        );
+        new.emit_clicked();
+        assert!(
+            support::wait_until(|| editor().is_some_and(|form| form.is_mapped())),
+            "New rule reopens a mapped editor in the same window"
+        );
+        window.destroy();
+    });
+}

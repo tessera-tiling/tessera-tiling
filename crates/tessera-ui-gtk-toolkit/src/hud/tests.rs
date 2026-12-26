@@ -39,6 +39,20 @@ fn hud_stylesheet_with_compositor_has_transparent_window_margin() {
     );
 }
 
+/// The outline is an inner shadow: a CSS border would make the card larger.
+#[test]
+fn hud_stylesheet_draws_the_outline_of_the_stronger_card_inside_it() {
+    let strong = HUD_CARD.with_more_contrast();
+    let line = "inset 0 0 0 1px #ffffff";
+    for composited in [true, false] {
+        let css = hud_stylesheet(strong, composited);
+        assert!(css.contains(line), "composited {composited}: {css}");
+        assert!(css.contains("background-color: #1c1c1f;"), "solid: {css}");
+        assert!(css.contains("border: none;"), "no room is taken: {css}");
+        assert!(!hud_stylesheet(HUD_CARD, composited).contains("inset"));
+    }
+}
+
 struct HudStyleGuard {
     display: gtk4::gdk::Display,
     provider: gtk4::CssProvider,
@@ -246,9 +260,8 @@ fn assert_pixel_near(pixel: [u8; 4], rgb: [u8; 3], what: &str) {
     );
 }
 
-/// The middle of a thumbnail whose whole canvas is one main tile: the theme
-/// accent the tile reads.
-fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
+/// Sample the edge and centre of a thumbnail whose whole canvas is one main tile.
+fn thumbnail_pixels(drawn: &DrawnValues) -> ([u8; 4], [u8; 4]) {
     use gtk4::cairo::{Context, Format, ImageSurface};
 
     let (width, height) = (
@@ -275,8 +288,24 @@ fn thumbnail_centre(drawn: &DrawnValues) -> [u8; 4] {
     let data = surface.data().expect("the pixels").to_vec();
     let stride = surface.stride() as usize;
     let (x, y) = (width as usize / 2, height as usize / 2);
-    let at = y * stride + x * 4;
-    [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    let pixel = |x| {
+        let at = y * stride + x * 4;
+        [data[at], data[at + 1], data[at + 2], data[at + 3]]
+    };
+    (pixel(0), pixel(x))
+}
+
+#[test]
+fn the_main_thumbnail_tile_draws_its_declared_outline() {
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.hud.tile_border = ColorSpec::role(Color::Warning);
+    let (edge, centre) = thumbnail_pixels(&drawn);
+    for (pixel, spec) in [(edge, drawn.hud.tile_border), (centre, drawn.hud.main_tile)] {
+        let color = spec.resolve(true);
+        assert_pixel_near(pixel, [color.red, color.green, color.blue], "main tile");
+    }
 }
 
 #[test]
@@ -326,7 +355,7 @@ fn hud_thumbnail_follows_the_theme_accent() {
             },
         );
         assert_pixel_near(
-            thumbnail_centre(&DrawnValues::DEFAULT),
+            thumbnail_pixels(&DrawnValues::DEFAULT).1,
             [0x00, 0xaa, 0x55],
             "the thumbnail reads the theme accent under the first theme",
         );
@@ -343,7 +372,7 @@ fn hud_thumbnail_follows_the_theme_accent() {
             "the card text does not follow the theme"
         );
         assert_pixel_near(
-            thumbnail_centre(&DrawnValues::DEFAULT),
+            thumbnail_pixels(&DrawnValues::DEFAULT).1,
             [0xaa, 0x00, 0x55],
             "the thumbnail reads the theme accent under the second theme",
         );
@@ -509,7 +538,10 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
         );
         let work = Rect::new(0, 0, 1280, 720).expect("valid work area");
         hud.place_within(work);
-        let tree = Hud::tree(&HudNotice::from("Layout: Tall".to_owned()));
+        let tree = Hud::tree(&HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
+        ));
         hud.show(&tree);
         let context = gtk4::glib::MainContext::default();
         while context.pending() {
@@ -564,6 +596,33 @@ fn display_style_of(hud: &GtkHud) -> (gtk4::gdk::Display, gtk4::CssProvider) {
     let style = style.as_ref().expect("a HUD on a live display styles it");
 
     (style.display.clone(), style.provider.clone())
+}
+
+/// A notice reads the request for more contrast when it opens; the next one after the request
+/// ended has the card of before.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_notice_opens_with_the_contrast_that_is_asked_for() {
+    if !display_available("a_notice_opens_with_the_contrast_that_is_asked_for") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use crate::preferences::set_provider_high_contrast;
+        let hud = hud_on("contrast");
+        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
+        let outlined = |asked: bool| {
+            set_provider_high_contrast(asked);
+            hud.show(&Hud::tree(&HudNotice::told(
+                tessera_ui::toolkit::component::Level::Info,
+                "Layout: Tall",
+            )));
+            display_style_of(&hud).1.to_str().contains("inset")
+        };
+        assert!(!outlined(false), "no request, no outline");
+        assert!(outlined(true), "the request draws the outline");
+        assert!(!outlined(false), "the request ended");
+        hud.destroy();
+    });
 }
 
 /// The composition root builds a new HUD on every language switch, so what
@@ -649,8 +708,9 @@ fn a_show_with_no_area_named_shows_nothing() {
     }
     gtk4::test_synced(|| {
         let hud = hud_on("no_area");
-        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::from(
-            "Layout: Tall".to_owned(),
+        let tree = tessera_ui::hud::Hud::tree(&tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
         ));
 
         hud.show(&tree);
@@ -663,4 +723,225 @@ fn a_show_with_no_area_named_shows_nothing() {
         );
         hud.destroy();
     })
+}
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn working_set_native_buttons_dispatch_once() {
+    use tessera_ui::{
+        tray::TrayAction,
+        working_set::{Card, CardEvent},
+    };
+    fn buttons(widget: &gtk4::Widget, found: &mut Vec<gtk4::Button>) {
+        if let Some(button) = widget.downcast_ref::<gtk4::Button>() {
+            found.push(button.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(w) = child {
+            buttons(&w, found);
+            child = w.next_sibling();
+        }
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("buttons");
+        hud.place_within(Rect::new(0, 0, 1280, 720).unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        hud.input
+            .bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+        for (label, event) in [("Try again", CardEvent::Retry), ("Close", CardEvent::Close)] {
+            hud.show(
+                &Card {
+                    title: "Desk".into(),
+                    placed: 0,
+                    total: 1,
+                    lines: vec!["Mail".into()],
+                    action: Some("Try again".into()),
+                    close: Some("Close".into()),
+                    speak: true,
+                }
+                .tree(),
+            );
+            let mut found = vec![];
+            assert!(!hud.window.window.can_focus());
+            buttons(hud.window.card.upcast_ref(), &mut found);
+            assert_eq!(found.len(), 2);
+            assert!(
+                found.iter().all(
+                    |b| b.is_focusable() && b.accessible_role() == gtk4::AccessibleRole::Button
+                )
+            );
+            let button = found
+                .iter()
+                .find(|b| b.label().as_deref() == Some(label))
+                .unwrap();
+            button.emit_clicked();
+            assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+            for button in found {
+                button.emit_clicked();
+            }
+            assert!(rx.try_recv().is_err());
+        }
+        hud.destroy();
+    });
+}
+#[test]
+#[ignore = "live session: requires a display"]
+fn card_speaks_once_on_map_and_again_when_replaced() {
+    if !display_available("card_speaks_once_on_map_and_again_when_replaced") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let card = gtk4::Label::new(Some("Layout"));
+        window.set_child(Some(&card));
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let show = |text: &'static str| {
+            let heard = Rc::clone(&heard);
+            crate::platform::when_mapped(&card, move |widget| {
+                assert!(widget.is_mapped());
+                heard.borrow_mut().push(text);
+            });
+        };
+        show("Columns");
+        assert!(heard.borrow().is_empty());
+        window.present();
+        pump_until("the card to map", || card.is_mapped());
+        show("Rows");
+        assert_eq!(*heard.borrow(), ["Columns", "Rows"]);
+        window.set_visible(false);
+        window.present();
+        pump_until("the card to map", || card.is_mapped());
+        assert_eq!(heard.borrow().len(), 2);
+        window.destroy();
+    });
+}
+
+/// A length of the card as GTK measures it.
+fn px(length: u32) -> i32 {
+    i32::try_from(length).expect("a length of the card")
+}
+
+/// The card of a failure: the mark of Tessera stands at its left, the sign before the first word
+/// of the title, and the second line of the title starts at the edge. The next card has no sign.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
+    use tessera_ui::toolkit::component::Level;
+    if !display_available("a_failure_shows_the_mark_and_a_sign_before_its_first_word") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("sign");
+        hud.place_within(Rect::new(0, 0, 420, 720).expect("a work area"));
+        let text = "Tessera could not save the sizes of the windows of this workspace";
+        let show = |level| {
+            let tree = Hud::tree(&HudNotice::told(level, text.to_owned()));
+            hud.show(&tree);
+            pump_until("the card to have its size", || {
+                hud.window.card.is_mapped() && hud.window.card.width() > 1
+            });
+            let id = HudParts::of(&tree).expect("a card").title.id.clone();
+            let title = hud.realizer.borrow().factory().control_of(&id);
+            title.and_downcast::<gtk4::Label>().expect("the title")
+        };
+        let card = DrawnValues::DEFAULT.hud;
+
+        let title = show(Level::Failure);
+        let sign = title.next_sibling().expect("the area of the sign");
+        assert!(sign.is_visible());
+        assert_eq!(sign.accessible_role(), gtk4::AccessibleRole::Presentation);
+        assert_eq!(title.text().trim_start_matches('\u{2060}'), text);
+        let layout = title.layout();
+        assert!(layout.line_count() > 1, "the title wraps");
+        let first_word = layout.index_to_pos('\u{2060}'.len_utf8() as i32);
+        assert_eq!(
+            first_word.x(),
+            px(card.sign + card.sign_gap) * gtk4::pango::SCALE
+        );
+        let second = layout.line_readonly(1).expect("a second line");
+        assert_eq!(layout.index_to_pos(second.start_index()).x(), 0);
+
+        let mark = hud.window.card.first_child().expect("the mark");
+        assert_eq!(
+            (mark.width(), mark.height()),
+            (px(card.mark), px(card.mark))
+        );
+        assert_eq!(mark.valign(), gtk4::Align::Start, "the text is taller");
+        let painted = |level| {
+            let want = card.sign_color(level, &hud_color).expect("a sign");
+            let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
+            let (width, height) = (hud.window.card.width(), hud.window.card.height());
+            let mut node = None;
+            pump_until("the card to draw", || {
+                let snapshot = gtk4::Snapshot::new();
+                paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+                node = snapshot.to_node();
+                node.is_some()
+            });
+            let renderer = hud.window.window.renderer().expect("a renderer");
+            let texture = renderer.render_texture(node.expect("a node"), None);
+            let stride = texture.width() as usize * 4;
+            let mut pixels = vec![0; stride * texture.height() as usize];
+            texture.download(&mut pixels, stride);
+            pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| {
+                    p[2].abs_diff(want.red) <= 3
+                        && p[1].abs_diff(want.green) <= 3
+                        && p[0].abs_diff(want.blue) <= 3
+                })
+                .count()
+        };
+        // The entrance fades in: the colour is the card's own once it is over.
+        pump_until("the sign to show its colour", || {
+            painted(Level::Failure) > 60
+        });
+        assert_eq!(painted(Level::Warning), 0);
+
+        let title = show(Level::Info);
+        assert!(!title.next_sibling().expect("the area").is_visible());
+        assert_eq!(title.text(), text);
+        assert_eq!(title.layout().index_to_pos(0).x(), 0);
+        hud.destroy();
+    });
+}
+
+/// The mark on a layout card stands out of the top left corner of the thumbnail and takes no
+/// room: the thumbnail keeps the size and the place the core gives it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_layout_card_has_the_mark_on_the_corner_of_its_thumbnail() {
+    if !display_available("a_layout_card_has_the_mark_on_the_corner_of_its_thumbnail") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let hud = hud_on("corner");
+        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
+        let layout = tessera_core::layout::LayoutId::Tall;
+        let localizer = Localizer::with_locale("en");
+        hud.show(&Hud::tree(&HudNotice::layout_card(
+            layout,
+            None,
+            Some(3),
+            &localizer,
+        )));
+        let holder = hud.window.card.first_child().expect("the thumbnail");
+        let thumbnail = holder.first_child().expect("the drawing");
+        let mark = thumbnail.next_sibling().expect("the mark");
+        pump_until("the mark to have its size", || mark.width() > 1);
+        let card = DrawnValues::DEFAULT.hud;
+        let size = |widget: &gtk4::Widget| (widget.width(), widget.height());
+        assert_eq!(
+            size(&mark),
+            (px(card.thumbnail_mark), px(card.thumbnail_mark))
+        );
+        let whole = (px(card.thumbnail_width), px(card.thumbnail_height()));
+        assert_eq!((size(&holder), size(&thumbnail)), (whole, whole));
+        let out = card.thumbnail_mark_offset as f32;
+        let place = mark.compute_bounds(&thumbnail).expect("one card");
+        assert_eq!((place.x(), place.y()), (-out, -out));
+        hud.destroy();
+    });
 }

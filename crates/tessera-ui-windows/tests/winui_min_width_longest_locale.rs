@@ -263,3 +263,50 @@ fn page_faults(window: HWND) -> Option<(usize, Vec<String>)> {
         }
     })
 }
+
+/// Navigation items fill the open pane, with the same native margins in both locales.
+/// Keep Layouts active so the Session name only identifies the navigation row.
+#[test]
+fn the_open_pane_grows_for_the_german_session_name() {
+    let row_width = |locale: &str| {
+        let adapter = Win32RuntimeAdapter::new();
+        let localizer = Localizer::with_locale(locale);
+        let mut model = PreferencesModel::new(&localizer);
+        model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+        let snapshot = model.clone();
+        adapter.configure_preferences(
+            model,
+            Rc::new(move || snapshot.clone()),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        adapter.activate_action(&preferences_page_action(SectionId::Layouts));
+        let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+        size_window(window, WIDTH);
+        let name = SectionId::Session.title(&localizer);
+        let mut last = None;
+        let width = wait_until(APPEAR, || {
+            let rect = with_uia(window, |automation, root| {
+                // SAFETY: read the live navigation item's screen bounds.
+                unsafe { largest_live_named(automation, root, &name)?.CurrentBoundingRectangle() }
+            })?;
+            let settled = last == Some(rect) && rect.right > rect.left;
+            last = Some(rect);
+            settled.then_some(rect.right - rect.left)
+        })
+        .expect("the Session navigation row settles");
+        // SAFETY: only close the test's own live window.
+        unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+            .expect("the close is posted");
+        wait_until(APPEAR, || (process_window() != Some(window)).then_some(()))
+            .expect("the closed preferences window goes away");
+        width
+    };
+    let english = row_width("en");
+    let german = row_width("de");
+    assert!(
+        german > english,
+        "Session row in pixels: de={german}, en={english}"
+    );
+}

@@ -1,7 +1,7 @@
 # crates/tessera-config/src/layouts
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Layout data stored in the configuration: named presets, discovery of the user's custom layout scripts, and layouts remembered per output and per workspace.
@@ -11,6 +11,7 @@ Layout data stored in the configuration: named presets, discovery of the user's 
 |---|---|
 | `../layouts.rs` | Module root and `discover_custom_layouts`: safe discovery of custom layout script paths. |
 | `presets.rs` | Named layout preset persistence under the `PRESETS_KEY` key. |
+| `workspace_layouts.rs` | Root of `workspace_layouts/`: the errors for unreadable entries, which no writer replaces or removes. |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -24,7 +25,7 @@ Layout data stored in the configuration: named presets, discovery of the user's 
 - Malformed stored entries are reported and kept, not discarded.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test workspaces --test persistence`
+`cargo nextest run --locked -p tessera-config --test config_behavior workspaces::` and `cargo nextest run --locked -p tessera-config --test config_behavior persistence::`
 
 ## Dependencies
 

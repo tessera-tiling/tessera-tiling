@@ -20,14 +20,20 @@ fn check(style: &str, look: &Rc<dyn GtkLook>, width: i32, dark: bool) {
     force_scheme(&open.window, dark);
     let mut rows = 0;
     for section in SectionId::all().iter().copied() {
+        let case = format!("{style} {width}px dark={dark} {}", section.id());
         let page = open.page(section);
-        section_stack(open.window.upcast_ref()).set_visible_child_name(section.id());
-        settle_until("the page to be allocated", || page.width() > 0);
-        settle_layout();
-        rows += assert_row_padding(
-            &page,
-            &format!("{style} {width}px dark={dark} {}", section.id()),
+        let stack = section_stack(open.window.upcast_ref());
+        stack.set_visible_child_name(section.id());
+        let shown = stack.visible_child().expect("the stack shows a page");
+        assert!(
+            page == shown || page.is_ancestor(&shown),
+            "{case}: the page is the shown page or inside it"
         );
+        settle_until(&format!("the page of {case} to be allocated"), || {
+            page.width() > 0
+        });
+        settle_layout();
+        rows += assert_row_padding(&page, &case);
     }
     drop(open);
     assert!(

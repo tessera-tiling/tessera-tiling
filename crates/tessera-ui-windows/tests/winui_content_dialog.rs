@@ -28,7 +28,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
     VK_ESCAPE,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 const APPEAR: Duration = Duration::from_secs(30);
 
@@ -59,6 +59,21 @@ fn dialog_snapshot(title: &str) -> Option<Option<Vec<String>>> {
     })
 }
 
+/// The part of its template that only a `ContentDialog` has.
+const TEMPLATE_PART: &str = "ScrollViewer|ContentScrollViewer|";
+
+/// The elements once the dialog named `title` is whole: its popup comes into the tree before the
+/// parts of its template.
+fn whole_dialog(title: &str) -> Option<Vec<String>> {
+    let mut last = None;
+    wait_until(APPEAR, || {
+        last = dialog_snapshot(title).flatten().or(last.take());
+        let whole = last.as_ref()?.iter().any(|part| part == TEMPLATE_PART);
+        whole.then_some(())
+    });
+    last
+}
+
 /// Whether the keyboard focus is on one of the `ContentDialog`'s own buttons.
 fn dialog_has_focus(window: windows::Win32::Foundation::HWND) -> bool {
     with_uia(window, |automation, _| {
@@ -70,8 +85,31 @@ fn dialog_has_focus(window: windows::Win32::Foundation::HWND) -> bool {
     .unwrap_or(false)
 }
 
+/// Whether the keyboard focus is inside the sheet: an element under the popup named `title`.
+fn sheet_has_focus(window: windows::Win32::Foundation::HWND, title: &str) -> bool {
+    with_uia(window, |automation, _| {
+        // SAFETY: UI Automation reads the live focus element and walks up its ancestors.
+        unsafe {
+            let walker = automation.RawViewWalker()?;
+            let mut element = automation.GetFocusedElement()?;
+            for _ in 0..64 {
+                if String::from_utf16_lossy(&element.CurrentName()?) == title {
+                    return Ok(true);
+                }
+                match walker.GetParentElement(&element) {
+                    Ok(parent) => element = parent,
+                    Err(_) => break,
+                }
+            }
+            Ok(false)
+        }
+    })
+    .unwrap_or(false)
+}
+
 #[test]
 fn the_reset_layouts_question_is_a_content_dialog() {
+    let _live = crate::common::uia::live_window();
     let localizer = Rc::new(Localizer::with_locale("en"));
     let title = localizer.text("ui-reset-layouts-confirm-title");
     let confirm = localizer.text("ui-reset-layouts-confirm");
@@ -81,7 +119,7 @@ fn the_reset_layouts_question_is_a_content_dialog() {
     let reader = {
         let (title, cancel) = (title.clone(), cancel.clone());
         thread::spawn(move || {
-            let seen = wait_until(APPEAR, || dialog_snapshot(&title).flatten());
+            let seen = whole_dialog(&title);
             eprintln!("reader: dialog seen = {}", seen.is_some());
             // The question is modal through the ContentDialog alone: the window under it stays
             // enabled, or no click or Escape reaches the dialog.
@@ -138,7 +176,7 @@ fn the_reset_layouts_question_is_a_content_dialog() {
     let seen = seen.expect("the question appears in the preferences window");
     for part in [
         format!("Popup||{title}"),
-        "ScrollViewer|ContentScrollViewer|".to_owned(),
+        TEMPLATE_PART.to_owned(),
         format!("Button|PrimaryButton|{confirm}"),
         format!("Button|CloseButton|{cancel}"),
     ] {
@@ -152,6 +190,7 @@ fn the_reset_layouts_question_is_a_content_dialog() {
 
 #[test]
 fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let title = localizer.text("ui-layouts-add-title");
     let add = localizer.text("ui-layouts-add-layout");
@@ -174,20 +213,22 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
         .expect("the add row is on the Layouts page");
     assert!(invoke_named(window, &add), "the add row opens the sheet");
 
-    let seen = wait_until(APPEAR, || dialog_snapshot(&title).flatten())
-        .expect("the sheet appears in the preferences window");
+    let seen = whole_dialog(&title).expect("the sheet appears in the preferences window");
     // The sheet's own `Sheet` peer, hosted in an in-window `ContentDialog`: the popup named by
     // the sheet's title, and the template part only a `ContentDialog` has — never a Win32
     // window of its own.
-    for part in [
-        format!("Popup||{title}"),
-        "ScrollViewer|ContentScrollViewer|".to_owned(),
-    ] {
+    for part in [format!("Popup||{title}"), TEMPLATE_PART.to_owned()] {
         assert!(
             seen.contains(&part),
             "the sheet is a ContentDialog: no `{part}` in {seen:?}"
         );
     }
+    let close = format!("|{}", localizer.text("ui-button-close"));
+    assert!(
+        seen.iter()
+            .any(|part| part.starts_with("Button|") && part.ends_with(&close)),
+        "the sheet has its Close button: {seen:?}"
+    );
     // SAFETY: a plain query of a window handle of this process.
     let enabled = unsafe { IsWindowEnabled(window) };
     assert!(
@@ -195,10 +236,14 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
         "the window stays enabled under the in-window sheet"
     );
 
-    // SAFETY: brings `window` to the foreground, then sends Escape to dismiss the sheet.
-    unsafe {
-        let _ = SetForegroundWindow(window);
-    }
+    // Escape reaches the sheet only as keyboard input: the window must be in front (Windows'
+    // foreground lock may refuse a bare raise while another window holds the foreground) and
+    // the focus inside the sheet, which it takes only once the dialog has opened.
+    assert!(
+        bring_to_foreground(window)
+            && wait_until(APPEAR, || sheet_has_focus(window, &title).then_some(())).is_some(),
+        "the sheet holds the keyboard focus in the window in front"
+    );
     assert!(press_escape(), "the Escape key is sent");
     wait_until(Duration::from_secs(3), || {
         matches!(dialog_snapshot(&title), Some(None)).then_some(())
@@ -220,6 +265,9 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
         focus_restored.is_some(),
         "closing the sheet restores keyboard focus to the add row"
     );
+
+    assert!(invoke_named(window, &add), "the add row answers again");
+    wait_until(APPEAR, || dialog_snapshot(&title).flatten()).expect("the sheet opens again");
 }
 
 fn press_escape() -> bool {

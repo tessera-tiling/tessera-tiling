@@ -103,8 +103,6 @@ pub enum Win32NativeError {
     Native(#[from] NativeFailure),
     #[error(transparent)]
     ThreadSpawn(#[from] std::sync::Arc<std::io::Error>),
-    #[error(transparent)]
-    StartupChannel(#[from] std::sync::mpsc::RecvError),
 }
 
 impl Win32NativeError {

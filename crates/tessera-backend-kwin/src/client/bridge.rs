@@ -14,18 +14,21 @@ use crate::session::{DesktopsSeen, session_epoch};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tessera_backend::HeldDrags;
+use tessera_backend::IpcFault;
+use tessera_backend::Unanswered;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::facets::{Decorations, Snapshot};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SettlePolicy};
 use tessera_backend::registry::{BackendError, BackendEvent};
 use tessera_backend::timing::BackendTimings;
+use tessera_backend::timing::walk_overran;
 use tessera_backend::{
-    EnvironmentDebugInfo, InspectionRequest, SessionInvalidation, Slot, WindowDebugInfo,
+    EnvironmentDebugInfo, InspectionRequest, SessionInvalidation, WindowDebugInfo,
 };
 use tessera_backend_bridge::{
-    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient, Unanswered,
+    BridgeCommand, BridgeMutationTransport, BridgeSignal, CompositorBridgeClient,
 };
-use tessera_backend_bridge::{BridgeEventRouter, IpcFault, Page};
+use tessera_backend_bridge::{BridgeEventRouter, Page};
 use tessera_core::geometry::Rect;
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::WindowId;
@@ -35,6 +38,8 @@ pub struct KwinBridgeClient {
     pub(crate) ipc: Arc<KWinIpcClient>,
     pub(crate) desktops: Arc<Mutex<Option<DesktopsSeen>>>,
     pub(crate) held: Arc<Mutex<HeldDrags>>,
+    /// The session whose drags `held` names; the script counts its window ids anew in each.
+    pub(crate) held_epoch: u64,
     pub(crate) hotkeys: Arc<BridgeEventRouter>,
     pub(crate) inspect_pages: Option<Vec<KWinSnapshotPage>>,
     pub(crate) snapshot_walk_started: Option<(u64, Instant)>,
@@ -49,111 +54,127 @@ impl CompositorBridgeClient for KwinBridgeClient {
     }
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
+        // Read before the drain: every event drained now is of this session or a later one.
+        let current = self.ipc.epoch();
         let slots = self.ipc.drain_slots();
         let mut out = Vec::with_capacity(slots.len());
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if std::mem::replace(&mut self.held_epoch, current) != current {
+            held.clear();
+        }
         let epoch = session_epoch(self.ipc.epoch());
 
         for slot in slots {
-            match slot {
-                Slot::Lost { .. } => {
-                    held.clear();
-                    out.push(BackendEvent::SessionInvalidated {
-                        epoch,
-                        reason: SessionInvalidation::EventLoss,
+            let Some(ev) = tessera_backend_bridge::bridge_event(slot, epoch, &mut held, &mut out)
+            else {
+                continue;
+            };
+            match ev {
+                KWinEvent::WindowAppeared { window_type, .. }
+                | KWinEvent::WindowDisappeared { window_type, .. }
+                | KWinEvent::WindowFrameChanged { window_type, .. }
+                | KWinEvent::WindowStateChanged { window_type, .. }
+                | KWinEvent::PointerEntered { window_type, .. }
+                | KWinEvent::WindowResizeStarted { window_type, .. }
+                | KWinEvent::WindowResizeFinished { window_type, .. }
+                | KWinEvent::WindowDragStarted { window_type, .. }
+                | KWinEvent::WindowDragFinished { window_type, .. }
+                    if !crate::protocol::is_managed_window(window_type) => {}
+                KWinEvent::WindowAppeared { window_id, .. } => {
+                    out.push(BackendEvent::WindowAppeared(WindowId::new(window_id)));
+                }
+                KWinEvent::WindowDisappeared { window_id, .. } => {
+                    held.forget(WindowId::new(window_id));
+                    out.push(BackendEvent::WindowDisappeared(WindowId::new(window_id)));
+                }
+                KWinEvent::WindowFrameChanged {
+                    window_id, frame, ..
+                } => {
+                    if let Some(r) = frame.and_then(|frame| frame.to_rect()) {
+                        out.push(held.moved(WindowId::new(window_id), r));
+                    }
+                }
+                KWinEvent::WindowStateChanged {
+                    window_id, state, ..
+                } => {
+                    out.push(BackendEvent::WindowStateChanged {
+                        window: WindowId::new(window_id),
+                        state: state.into(),
                     });
                 }
-                Slot::Event(ev) => match ev {
-                    KWinEvent::WindowAppeared { window_type, .. }
-                    | KWinEvent::WindowDisappeared { window_type, .. }
-                    | KWinEvent::WindowFrameChanged { window_type, .. }
-                    | KWinEvent::WindowStateChanged { window_type, .. }
-                    | KWinEvent::PointerEntered { window_type, .. }
-                    | KWinEvent::WindowDragStarted { window_type, .. }
-                    | KWinEvent::WindowDragFinished { window_type, .. }
-                        if !crate::protocol::is_managed_window(window_type) => {}
-                    KWinEvent::WindowAppeared { window_id, .. } => {
-                        out.push(BackendEvent::WindowAppeared(WindowId::new(window_id)));
-                    }
-                    KWinEvent::WindowDisappeared { window_id, .. } => {
-                        held.forget(WindowId::new(window_id));
-                        out.push(BackendEvent::WindowDisappeared(WindowId::new(window_id)));
-                    }
-                    KWinEvent::WindowFrameChanged {
-                        window_id, frame, ..
-                    } => {
-                        if let Some(r) = frame.and_then(|frame| frame.to_rect()) {
-                            out.push(BackendEvent::WindowFrameChanged {
-                                window: WindowId::new(window_id),
-                                frame: r,
-                            });
+                KWinEvent::ActiveWindowChanged {
+                    window_id,
+                    window_type,
+                    ..
+                } => {
+                    out.push(BackendEvent::ActiveWindowChanged(
+                        window_id
+                            .filter(|_| crate::protocol::is_managed_window(window_type))
+                            .map(WindowId::new),
+                    ));
+                }
+                KWinEvent::WorkspaceChanged { workspace_id, .. } => {
+                    // Desktop 0 does not exist; a snapshot is the truth of the workspace anyway.
+                    if let Some(workspace) = workspace_from_wire(workspace_id) {
+                        if let Some(seen) = self
+                            .desktops
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .as_mut()
+                        {
+                            seen.active = workspace;
                         }
+                        out.push(BackendEvent::WorkspaceChanged(workspace));
                     }
-                    KWinEvent::WindowStateChanged {
-                        window_id, state, ..
-                    } => {
-                        out.push(BackendEvent::WindowStateChanged {
-                            window: WindowId::new(window_id),
-                            state: state.into(),
-                        });
-                    }
-                    KWinEvent::ActiveWindowChanged {
-                        window_id,
-                        window_type,
-                        ..
-                    } => {
-                        out.push(BackendEvent::ActiveWindowChanged(
-                            window_id
-                                .filter(|_| crate::protocol::is_managed_window(window_type))
-                                .map(WindowId::new),
-                        ));
-                    }
-                    KWinEvent::WorkspaceChanged { workspace_id, .. } => {
-                        // Desktop 0 does not exist; a snapshot is the truth of the workspace anyway.
-                        if let Some(workspace) = workspace_from_wire(workspace_id) {
-                            if let Some(seen) = self
-                                .desktops
-                                .lock()
-                                .unwrap_or_else(PoisonError::into_inner)
-                                .as_mut()
-                            {
-                                seen.active = workspace;
-                            }
-                            out.push(BackendEvent::WorkspaceChanged(workspace));
-                        }
-                    }
-                    KWinEvent::OutputsChanged { .. } => {
-                        out.push(BackendEvent::OutputsChanged);
-                    }
-                    KWinEvent::PointerEntered { window_id, .. } => {
-                        out.push(BackendEvent::PointerEntered(WindowId::new(window_id)));
-                    }
-                    KWinEvent::WindowDragStarted {
-                        window_id, frame, ..
-                    } => out.extend(held.began(
-                        WindowId::new(window_id),
-                        frame.and_then(|frame| frame.to_rect()),
-                    )),
-                    KWinEvent::WindowDragFinished { window_id, at, .. } => {
-                        out.extend(held.ended(WindowId::new(window_id), at.map(|p| (p.x, p.y))))
-                    }
-                    KWinEvent::HotkeyTriggered { hotkey_id, .. } => {
-                        out.extend(self.hotkeys.route_hotkey(hotkey_id));
-                    }
-                    // Read by the command it answers while that command settles; nothing for
-                    // the app.
-                    KWinEvent::OperationObserved { .. } => {}
-                    KWinEvent::SessionInvalidated { epoch, .. } => {
-                        held.clear();
-                        out.push(BackendEvent::SessionInvalidated {
-                            epoch: session_epoch(epoch),
-                            reason: SessionInvalidation::IntegrationLost,
-                        });
-                    }
-                },
+                }
+                KWinEvent::OutputsChanged { .. } => {
+                    out.push(BackendEvent::OutputsChanged);
+                }
+                KWinEvent::PointerEntered { window_id, .. } => {
+                    out.push(BackendEvent::PointerEntered(WindowId::new(window_id)));
+                }
+                KWinEvent::WindowResizeStarted {
+                    window_id, frame, ..
+                } => out.extend(held.resize_began(
+                    WindowId::new(window_id),
+                    frame.and_then(|frame| frame.to_rect()),
+                )),
+                KWinEvent::WindowResizeFinished {
+                    window_id, frame, ..
+                } => out.extend(held.resize_ended(
+                    WindowId::new(window_id),
+                    frame.and_then(|frame| frame.to_rect()),
+                )),
+                KWinEvent::WindowDragStarted {
+                    window_id, frame, ..
+                } => out.extend(held.began(
+                    WindowId::new(window_id),
+                    frame.and_then(|frame| frame.to_rect()),
+                )),
+                KWinEvent::WindowDragFinished { window_id, at, .. } => {
+                    out.extend(held.ended(WindowId::new(window_id), at.map(|p| (p.x, p.y))))
+                }
+                KWinEvent::HotkeyTriggered { hotkey_id, .. }
+                    if self.ipc.shared.state().woken.is_late(hotkey_id) => {}
+                KWinEvent::HotkeyTriggered { hotkey_id, .. } => {
+                    out.extend(self.hotkeys.route_hotkey(hotkey_id));
+                }
+                // Read by the command it answers while that command settles; nothing for
+                // the app.
+                KWinEvent::OperationObserved { .. } => {}
+                KWinEvent::SessionInvalidated { epoch, .. } => {
+                    held.clear();
+                    out.push(BackendEvent::SessionInvalidated {
+                        epoch: session_epoch(epoch),
+                        reason: SessionInvalidation::IntegrationLost,
+                    });
+                }
             }
         }
 
+        if std::mem::take(&mut self.ipc.shared.state().layout_changed) {
+            out.push(BackendEvent::KeyboardLayoutChanged);
+        }
         out.extend(self.ipc.drain_pick_events());
         Ok(out)
     }
@@ -201,7 +222,7 @@ impl CompositorBridgeClient for KwinBridgeClient {
         };
 
         if let Some((_, started)) = self.snapshot_walk_started
-            && started.elapsed() > self.ipc.snapshot_walk_budget()
+            && walk_overran(started.elapsed(), self.ipc.snapshot_walk_budget())
         {
             self.ipc.mark_resnapshot_required();
             return Err(KWinIpcError::Timeout);
@@ -212,6 +233,10 @@ impl CompositorBridgeClient for KwinBridgeClient {
             self.ipc.mark_resnapshot_required();
         }
         page
+    }
+
+    fn snapshot_fault(error: Self::Error) -> BackendError {
+        crate::error::snapshot_error(error)
     }
 
     fn assemble_snapshot(

@@ -211,7 +211,12 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 /// The layout suggestion notice and rows reach the mirror with the kind and the words the core
 /// resolves for each node.
 #[rstest::rstest]
+#[case::broken_configuration(tessera_ui_test_support::conformance::broken_configuration_tree())]
+#[case::welcome_window(tessera_ui_test_support::conformance::welcome_window_tree())]
+#[case::integration(tessera_ui_test_support::conformance::integration_page_tree())]
 #[case::layout_suggestion(layout_suggestion_page_tree::<IcedProfile>())]
+#[case::problems(tessera_ui_test_support::conformance::problem_trees()[0].clone())]
+#[case::file_sheet(tessera_ui_test_support::conformance::problem_trees()[1].clone())]
 #[case::contributed_page(contributed_page_tree())]
 fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
     let localizer = Localizer::with_locale("en");
@@ -266,4 +271,125 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
         "the tree holds words"
     );
     assert_eq!(mirror, core);
+    for node in tree
+        .nodes()
+        .filter(|n| n.id.key("level").is_some() && n.kind == NodeKind::Chip)
+    {
+        use tessera_ui::accent::AccentPaint;
+        use tessera_ui::toolkit::names::Color;
+        let (track, fill, _) = DrawnValues::DEFAULT.levels();
+        let selected = node.state == NodeState::Checked(true);
+        for dark in [false, true] {
+            let style = view::button_style_at(&store, &node.id, dark).expect("level button");
+            let (background, text_color) = if selected {
+                let [r, g, b, _] = view::role(fill, dark).into_rgba8();
+                let [cr, cg, cb, _] = view::role(track, dark).into_rgba8();
+                let (action_fill, action_ink) =
+                    AccentPaint::new([r, g, b], dark, [cr, cg, cb]).action(true);
+                (
+                    iced::Color::from_rgb8(action_fill[0], action_fill[1], action_fill[2]),
+                    iced::Color::from_rgb8(action_ink[0], action_ink[1], action_ink[2]),
+                )
+            } else {
+                (view::role(track, dark), view::role(Color::Text, dark))
+            };
+            assert_eq!(style.background, Some(iced::Background::Color(background)));
+            assert_eq!(style.text_color, text_color);
+        }
+    }
+}
+
+#[test]
+fn integration_band_asks_before_delivering_exactly_one_change() {
+    use tessera_ui::preferences::pages::dialogs::confirm_button_id;
+    let mut session = model(430);
+    tessera_ui::preferences::capture::missing_integration(&mut session);
+    let mut window = Window::new(session, Rc::new(|_| unreachable!()));
+    window.handle(WindowInput::Open {
+        page: Some(SectionId::Session.id().into()),
+    });
+    let id = window
+        .store
+        .nodes()
+        .into_iter()
+        .find(|n| n.id.key("action") == Some("install"))
+        .unwrap()
+        .id;
+    for yes in [false, true] {
+        window.handle(WindowInput::Edit(id.clone(), Edit::Press));
+        let q = &window.controller.question().unwrap().root().id;
+        let answer = if yes {
+            confirm_button_id(q)
+        } else {
+            q.child("cancel")
+        };
+        window.handle(WindowInput::Edit(answer, Edit::Press));
+        assert!(window.controller.question().is_none());
+        assert_eq!(
+            window
+                .commands
+                .iter()
+                .filter(|cmd| matches!(cmd, WindowCommand::RunIntegration(_)))
+                .count(),
+            usize::from(yes)
+        );
+    }
+}
+
+#[test]
+fn undo_notice_keyboard_and_long_question() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<IcedProfile>();
+}
+
+#[test]
+fn hud_notice_text_and_signs_have_contrast() {
+    let card = DrawnValues::DEFAULT.hud;
+    for card in [card, card.with_more_contrast()] {
+        tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(card, |spec| {
+            spec.resolve(true)
+        });
+    }
+}
+
+#[test]
+fn page_notice_looks_and_values() {
+    use tessera_ui::toolkit::{component::Level, names::Color};
+    let localizer = Localizer::with_locale("en");
+    let store = MirrorStore::new();
+    let mut realizer = Realizer::new(IcedFactory::new(store.clone()));
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &DrawnValues::DEFAULT,
+        0,
+        0,
+        |tree, level| {
+            view::draw(
+                &mut realizer,
+                tree,
+                &IcedTable,
+                Viewport {
+                    size: Size {
+                        width: 900,
+                        height: 800,
+                    },
+                    compact: false,
+                },
+                Direction::Ltr,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                |_, width| Size { width, height: 24 },
+            )
+            .expect("notice");
+            let id = &tree.root().id;
+            let (mark, ink, name) = view::notice_parts(&store, id);
+            let expected = match level {
+                Level::Info => ("ℹ", Color::Accent),
+                Level::Warning => ("⚠", Color::Warning),
+                Level::Failure => ("!", Color::Danger),
+                Level::Success => ("✓", Color::Success),
+            };
+            assert_eq!((mark.as_str(), ink), expected);
+            assert_eq!(store.len(), tree.nodes().count());
+            (id.clone(), name)
+        },
+    );
 }

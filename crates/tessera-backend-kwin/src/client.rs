@@ -6,22 +6,26 @@
 //! session and blocks the calling thread until the script pushes its response.
 
 pub(crate) mod bridge;
+mod layout;
 mod pick;
 mod settle;
 mod snapshot;
 mod submit;
+pub(crate) mod wake;
 
 pub use bridge::KwinBridgeClient;
 
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard};
+use tessera_backend::IpcFault;
+use tessera_backend::timing::SCRIPT_FAREWELL;
 
 use futures_lite::future;
 use tessera_backend::Slot;
+use tessera_backend::Unanswered;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::{OutputId, Snapshot, WindowMetadata};
 use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock};
-use tessera_backend_bridge::{IpcFault, Unanswered};
 use tessera_core::geometry::{RationalScale, Rect};
 use tessera_core::layout::WindowId;
 
@@ -43,6 +47,8 @@ pub struct KWinIpcClient {
     /// Set on a client that only inspects: the connection its `Inspect` calls go out on. Such a
     /// client never serves the endpoint and never has a script session of its own.
     inspect_bus: Option<zbus::Connection>,
+    /// Where the kernel lists the ports: KWin gives no EDID number.
+    kernel_ports: std::path::PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -82,6 +88,17 @@ impl KWinIpcClient {
             round_trip: Mutex::new(()),
             pick: PickState::default(),
             inspect_bus: None,
+            kernel_ports: tessera_backend_bridge::KERNEL_PORTS.into(),
+        }
+    }
+
+    /// The client with another folder in place of the one of the kernel, for a compositor whose
+    /// ports are not the ones of this computer.
+    #[must_use]
+    pub fn with_kernel_ports(self, folder: std::path::PathBuf) -> Self {
+        Self {
+            kernel_ports: folder,
+            ..self
         }
     }
 
@@ -143,12 +160,42 @@ impl KWinIpcClient {
         })
     }
 
+    /// Ends the script session for good and closes the `connection` of [`Self::serve`].
+    ///
+    /// The script hears nothing of a call that fails, and then keeps its session until the
+    /// liveness window ends. So the call it has open, or the next one it makes, is refused before
+    /// the connection closes. A script that makes none within [`SCRIPT_FAREWELL`] is not waited for.
+    pub fn leave(&self, connection: zbus::Connection) {
+        {
+            let mut state = self.shared.state();
+            state.leaving = true;
+            if state.session.is_some() {
+                close_session(&mut state);
+                let _ = self
+                    .shared
+                    .heard
+                    .wait_timeout_while(state, SCRIPT_FAREWELL, |state| !state.dismissed);
+            }
+        }
+        future::block_on(future::or(connection.graceful_shutdown(), async {
+            async_io::Timer::after(SCRIPT_FAREWELL).await;
+        }));
+    }
+
     /// Whether a script session is open. A script silent for longer than the liveness timeout
     /// is dropped here.
     pub fn is_connected(&self) -> bool {
         self.live().session.is_some()
     }
 
+    pub(crate) fn reports_mouse_resize(&self) -> bool {
+        self.live().reports_mouse_resize
+    }
+
+    /// Begin a new handshake after a confirmed repair.
+    pub fn reset_refusal(&self) {
+        self.shared.state().last_refused_hello = None;
+    }
     /// Why the last `Hello` was refused, if any.
     pub fn last_refused_hello(&self) -> Option<crate::service::HelloRefusal> {
         self.shared.state().last_refused_hello.clone()
@@ -159,6 +206,11 @@ impl KWinIpcClient {
     /// reported through [`Self::last_refused_hello`] when it applies.
     pub fn set_hello_refusal_sink(&self, sink: crate::service::HelloRefusalSink) {
         self.shared.set_hello_refusal_sink(sink);
+    }
+
+    /// What the keys type in the layout in use, once KWin has given its keymap.
+    pub(crate) fn layout(&self) -> Option<Arc<[tessera_backend::facets::LayoutKey]>> {
+        self.shared.state().layout.clone()
     }
 
     /// Epoch of the latest accepted `Hello`; `0` until the script first says hello.
@@ -213,7 +265,7 @@ impl KWinIpcClient {
     /// Takes the slots (including `Slot::Lost`) the script pushed since the last call, in order, draining the wake pipe.
     pub fn drain_slots(&self) -> Vec<Slot<KWinEvent>> {
         self.shared.drain_wake();
-        self.shared.state().events.drain().collect()
+        self.shared.state().gate.drain()
     }
 
     /// Takes the events the script pushed since the last call, in order, draining the wake pipe.
@@ -435,6 +487,7 @@ mod tests {
             KWinCommand::RequestSnapshotPage {
                 epoch: 1,
                 page_index: 0,
+                include_workspace_keys: true,
             },
         );
 

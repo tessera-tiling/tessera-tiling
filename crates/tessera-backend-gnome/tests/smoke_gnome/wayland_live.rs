@@ -11,21 +11,22 @@
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::process::Command;
-use tessera_backend_bridge::{submit_focus, submit_geometry};
+use tessera_backend_bridge::{submit_focus, submit_geometry, submit_maximize};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::facets::{
-    FocusOutcome, GeometryOutcome, GeometryStatus, WindowInfo, WindowMetadata,
+    FocusOutcome, GeometryOutcome, GeometryStatus, MinimumClientSize, WindowInfo, WindowMetadata,
 };
 use tessera_backend::operation::{Clock, OperationId};
-use tessera_backend::registry::BackendFactory;
-use tessera_backend_gnome::client::GnomeTraceClock;
+use tessera_backend::registry::{BackendEvent, BackendFactory};
+use tessera_backend_gnome::client::{GnomeIpcClient, GnomeTraceClock};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 use tessera_core::model::{OutputId, WorkspaceId};
-use tessera_core::observed::{ParentRelation, Window};
+use tessera_core::observed::{Observed, ParentRelation, Window};
 use tessera_core::rules::PlacementVerdict;
 
+use crate::support;
 use crate::test_env;
 use tessera_backend_gnome::doubles::gnome_live;
 
@@ -393,6 +394,67 @@ fn a_normal_type_transient_is_not_an_independent_tileable_window() {
     );
 }
 
+/// The window titled `title` once the Shell placed it: its frame is the same for a second.
+fn resting(client: &mut GnomeIpcClient, title: &str) -> WindowInfo {
+    let (mut last, mut same) = (None, 0);
+    wait_for(&format!("{title:?} at rest"), || {
+        let window = window_titled(client, title);
+        same = if last == Some(window.frame) {
+            same + 1
+        } else {
+            0
+        };
+        last = Some(window.frame);
+        (same == 5).then_some(window)
+    })
+}
+
+/// Asks for a size below the minimum of the window, 40 px right and 30 px below of where it is,
+/// and checks that it goes there with exactly the minimum that the Shell reports for its frame.
+fn goes_to_the_requested_place(
+    client: &mut GnomeIpcClient,
+    epoch: u64,
+    title: &str,
+) -> MinimumClientSize {
+    let window = resting(client, title);
+    let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
+    submitted(client, |t| {
+        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
+    })
+    .unwrap();
+    let frame = resting(client, title).frame;
+    assert_eq!((frame.x(), frame.y()), (asked.x(), asked.y()));
+    let minimum = client.window_metadata(window.window).unwrap().minimum_size;
+    let minimum = minimum.expect("the window declares a minimum");
+    eprintln!("{title}: {frame:?}, {minimum:?}");
+    assert_eq!(
+        (frame.width(), frame.height()),
+        (minimum.width, minimum.height)
+    );
+    minimum
+}
+
+/// A window that refuses the size asked for still goes to the place asked for.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_window_that_keeps_a_larger_size_goes_to_the_requested_place() {
+    if !test_env::require_profile("wayland_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _exclusive = crate::exclusive();
+    let (mut client, epoch) = connect(&socket());
+    let dir = tempfile::tempdir().unwrap();
+    let _x11 = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
+    goes_to_the_requested_place(&mut client, epoch, "tessera-x11-fitted");
+    let _wayland = Client::spawn(&[], dir.path(), "tessera-wayland-fitted");
+    // GTK draws the shadow of this window itself, outside the frame.
+    let minimum = goes_to_the_requested_place(&mut client, epoch, "tessera-wayland-fitted");
+    assert_eq!(
+        (minimum.width, minimum.height),
+        (gnome_live::MIN_WIDTH, gnome_live::MIN_HEIGHT)
+    );
+}
+
 /// An XWayland client (`GDK_BACKEND=x11` on the Shell's own Xwayland) is inventoried and moved
 /// by the same extension code as a native Wayland window: the move settles on the exact frame.
 #[test]
@@ -439,12 +501,29 @@ fn an_xwayland_window_is_listed_and_settles_a_move() {
     );
 }
 
-/// Dials `path` as UID+1 (the gnome container holds CAP_SETUID/CAP_SETGID and its uid map
-/// already holds 1001+) and returns what the
+/// Dials `path` as another UID and returns what the
 /// probe printed. `None` is UNRUN, reported on stderr, and only for the one failure that means
 /// "no second UID is possible" (`setresuid failed: Operation not permitted`); any other failing
 /// probe is a harness fault and panics with its stderr.
 fn dial_as_other_uid(test: &str, script: &str, path: &std::path::Path) -> Option<String> {
+    let launcher = std::path::PathBuf::from(std::env::var_os("HOME").expect("HOME"))
+        .join(".local/bin/tessera-cross-uid-probe");
+    if launcher.is_file() {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new(launcher)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("cross-UID probe");
+        writeln!(child.stdin.take().unwrap(), "{}", path.display()).unwrap();
+        let output = child.wait_with_output().expect("cross-UID probe result");
+        assert!(output.status.success(), "cross-UID probe failed");
+        let result = String::from_utf8(output.stdout).expect("probe output");
+        let (uid, outcome) = result.trim().split_once(' ').expect("probe UID and result");
+        assert_ne!(uid.parse::<u32>().expect("probe UID"), gnome_live::uid());
+        return Some(outcome.to_owned());
+    }
     let other = (gnome_live::uid() + 1).to_string();
     let output = Command::new("setpriv")
         .args([&format!("--reuid={other}"), &format!("--regid={other}")])
@@ -509,7 +588,7 @@ impl Drop for Relaxed {
 const DIAL_AND_WAIT: &str = "import socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.connect(sys.argv[1])\ns.settimeout(3)\ntry:\n d=s.recv(1)\n print('eof' if d==b'' else 'open')\nexcept ConnectionResetError:\n print('reset')\nexcept socket.timeout:\n print('timeout')\n";
 
 /// The extension's own peer check (`_handleIncoming`: `get_unix_user()` against the Shell's uid).
-/// The owner temporarily opens the way for UID+1 (home and runtime directory `o+x`, socket `0666`;
+/// The owner temporarily opens the way for another UID (home and runtime directory traversal, socket `0666`;
 /// a guard restores the modes), so the kernel accepts the connection and only the extension can
 /// turn it down: it must close the connection without a handshake, while the owner's own
 /// connection keeps working.
@@ -527,8 +606,8 @@ fn the_extension_closes_a_connection_of_another_uid() {
     let runtime = path.parent().expect("the socket is in the runtime dir");
     let printed = {
         let mut relaxed = Relaxed::new();
-        relaxed.set(&home, |m| m | 0o001);
-        relaxed.set(runtime, |m| m | 0o001);
+        relaxed.set(&home, |m| m | 0o011);
+        relaxed.set(runtime, |m| m | 0o011);
         relaxed.set(&path, |_| 0o666);
         dial_as_other_uid(TEST, DIAL_AND_WAIT, &path)
     };
@@ -537,7 +616,7 @@ fn the_extension_closes_a_connection_of_another_uid() {
     };
     assert!(
         printed == "eof" || printed == "reset",
-        "the extension must close a UID+1 connection that the kernel accepted, probe saw: {printed}"
+        "the extension must close a different-UID connection that the kernel accepted, probe saw: {printed}"
     );
     assert!(
         client.is_connected(),
@@ -590,4 +669,108 @@ fn work_area_excludes_the_top_bar_in_live_gnome_shell() {
         }),
         "at least the primary monitor must exclude the top bar"
     );
+}
+
+/// Live: maximizing then restoring a window announces the state the snapshot reads.
+/// The first harnessed GNOME state check: the extension emits `window_state_changed` on the
+/// Shell's state notifies, and the driver surfaces each as `BackendEvent::WindowStateChanged`.
+/// A maximize fires two notifies (horizontal then vertical); an intermediate event may carry
+/// the pre-flip state, so each direction waits for the settled event the snapshot agrees with.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_maximized_window_announces_the_state_the_snapshot_reads() {
+    if !test_env::require_profile("wayland_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _exclusive = crate::exclusive();
+    let (client, epoch) = connect(&socket());
+    let adapter = tessera_backend_gnome::adapter::GnomeWaylandAdapter::with_client(client);
+    let probe = adapter.probe();
+    let driver = adapter.open(&probe).expect("session driver");
+    let mut next = OperationId::FIRST.0;
+    let mut id = || {
+        let op = OperationId(next);
+        next += 1;
+        op
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let _window = Client::spawn(&[], dir.path(), "tessera-state-live");
+    let info = {
+        let locked = adapter.client();
+        let mut guard = locked.lock().unwrap();
+        window_titled(&mut guard, "tessera-state-live")
+    };
+    assert_eq!(
+        info.state.maximized,
+        Observed::Known(false),
+        "a fresh probe window starts unmaximized: {info:?}"
+    );
+    // Prime the off_space judge: it reads the last snapshot's membership, so the probe
+    // window must be in a snapshot the driver read before its state flips.
+    wait_for("the driver snapshot to list the probe window", || {
+        driver.snapshot().ok()?.window(info.window).map(|_| ())
+    });
+    for maximized in [true, false] {
+        {
+            let locked = adapter.client();
+            let mut guard = locked.lock().unwrap();
+            applied(
+                submitted(&mut guard, |t| {
+                    submit_maximize(t, epoch, id(), info.window, maximized)
+                })
+                .unwrap(),
+            );
+        }
+        let seen = support::tick::events_until(
+            &*driver,
+            "the announced window state",
+            gnome_live::DEADLINE,
+            std::time::Duration::from_millis(50),
+            |events| {
+                events.iter().any(|event| {
+                    matches!(
+                        event,
+                        BackendEvent::WindowStateChanged { window, state }
+                        if *window == info.window
+                            && state.maximized == Observed::Known(maximized)
+                    )
+                })
+            },
+        );
+        // The last state event for the window is the settled one: a maximize fires two
+        // notifies and an earlier one may still carry the pre-flip state.
+        let announced = seen
+            .iter()
+            .filter_map(|event| match event {
+                BackendEvent::WindowStateChanged { window, state } if *window == info.window => {
+                    Some(*state)
+                }
+                _ => None,
+            })
+            .next_back();
+        let snapshot = {
+            let locked = adapter.client();
+            let mut guard = locked.lock().unwrap();
+            guard
+                .fetch_snapshot()
+                .expect("the Shell answers a snapshot")
+                .window(info.window)
+                .expect("the probe window is listed")
+                .state
+        };
+        let trail: Vec<_> = seen
+            .iter()
+            .filter_map(|event| match event {
+                BackendEvent::WindowStateChanged { window, state } if *window == info.window => {
+                    Some(state.maximized)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            announced,
+            Some(snapshot),
+            "the announced state is what the snapshot reads (maximized={maximized}); state trail: {trail:?}"
+        );
+    }
 }

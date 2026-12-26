@@ -27,58 +27,15 @@ use common::test_env;
 use gnome_live::{
     Client, connect_observer, observed_frames, observed_windows, socket, wait_for, window_titled,
 };
-use live_harness::{Controller, any_overlap, tessera};
+use live_harness::{Controller, any_overlap, relayouts_while_held, tessera};
 use tessera_backend_gnome::doubles::gnome_live;
+use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 
 /// The drop must be handled within this budget; the acceptance line says one second.
 const RETILE_BUDGET: Duration = Duration::from_secs(1);
 /// How long a frame pair may take before the test calls it a failure (not a budget: a failure well
 /// past one second still prints the measured time).
 const GIVE_UP: Duration = Duration::from_secs(5);
-
-/// One RemoteDesktop pointer session for the whole test, as the user has one mouse: each stdin
-/// line `x1 y1 x2 y2` presses at (x1, y1), drags to (x2, y2) and releases, then prints `ok`.
-/// The same mechanism the backend's live drag test uses, so the compositor starts its own grab.
-/// Mutter ignores the drag of every second short-lived session, so the session must not be
-/// recreated between drags.
-const POINTER_PY: &str = r#"
-import sys, time, gi
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib
-D = "org.gnome.Mutter.RemoteDesktop"; S = D + ".Session"
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-def call(p, i, m, a=None):
-    r = bus.call_sync(D, p, i, m, a, None, Gio.DBusCallFlags.NONE, 20000, None)
-    return r.unpack() if r else ()
-s = call("/org/gnome/Mutter/RemoteDesktop", D, "CreateSession")[0]
-call(s, S, "Start")
-def rel(dx, dy):
-    call(s, S, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (float(dx), float(dy))))
-    time.sleep(0.02)
-def slide(dx, dy, steps=20):
-    for _ in range(steps):
-        rel(dx / steps, dy / steps)
-def btn(down): call(s, S, "NotifyPointerButton", GLib.Variant("(ib)", (272, down)))
-x = y = 0
-def walk(tx, ty):
-    global x, y
-    while x != tx or y != ty:
-        dx = max(-50, min(50, tx - x)); dy = max(-50, min(50, ty - y))
-        rel(dx, dy); x += dx; y += dy
-try:
-    # Clamp the pointer to the screen origin once.
-    for _ in range(80): rel(-300, -300)
-    for line in sys.stdin:
-        x1, y1, x2, y2 = map(int, line.split())
-        walk(x1, y1)
-        time.sleep(0.3)
-        btn(True); time.sleep(0.25)
-        slide(x2 - x1, y2 - y1); x, y = x2, y2
-        time.sleep(0.3); btn(False)
-        print("ok", flush=True)
-finally:
-    call(s, S, "Stop")
-"#;
 
 pub(crate) fn scratch() -> (PathBuf, PathBuf) {
     let dir =
@@ -113,6 +70,31 @@ pub(crate) fn assert_fixture_ready() {
         probe.status.success(),
         "python3 cannot import PyGObject GTK4+Gio, so no client window can appear: {}",
         String::from_utf8_lossy(&probe.stderr)
+    );
+    let windows = observed_windows(&socket()).expect("HARNESS: cannot read GNOME windows");
+    if let Some((id, _)) = windows.first() {
+        panic!("HARNESS: foreign GNOME window {id}");
+    }
+}
+
+#[test]
+#[ignore = "requires the private GNOME Shell session"]
+fn fixture_rejects_a_foreign_window() {
+    if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (dir, _) = scratch();
+    assert_fixture_ready();
+    let title = "tessera-foreign";
+    let _foreign = Client::spawn(&[], &dir, title);
+    let (mut observer, _) = connect_observer(&socket());
+    let id = window_titled(&mut observer, title).window.raw();
+    drop(observer);
+    let error = std::panic::catch_unwind(assert_fixture_ready)
+        .expect_err("GNOME fixture accepted a foreign client");
+    assert_eq!(
+        error.downcast_ref::<String>(),
+        Some(&format!("HARNESS: foreign GNOME window {id}"))
     );
 }
 
@@ -171,52 +153,6 @@ fn snapshot_dump() -> String {
     }
 }
 
-/// The one pointer session; dropping it stops the session.
-struct Pointer {
-    child: std::process::Child,
-    input: Option<std::process::ChildStdin>,
-    done: std::io::BufReader<std::process::ChildStdout>,
-}
-
-impl Pointer {
-    fn start(dir: &Path) -> Self {
-        let script = dir.join("pointer.py");
-        std::fs::write(&script, POINTER_PY).unwrap();
-        let mut child = Command::new("python3")
-            .arg(&script)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("python3 with PyGObject is part of the GNOME image");
-        let input = child.stdin.take();
-        let done = std::io::BufReader::new(child.stdout.take().unwrap());
-        Self { child, input, done }
-    }
-
-    /// Presses at `from`, drags to `to`, releases; returns when the release was delivered.
-    fn drag(&mut self, from: (i32, i32), to: (i32, i32)) {
-        use std::io::{BufRead, Write};
-        let input = self.input.as_mut().expect("the pointer session is open");
-        writeln!(input, "{} {} {} {}", from.0, from.1, to.0, to.1)
-            .and_then(|()| input.flush())
-            .expect("the pointer script is running");
-        let mut reply = String::new();
-        self.done.read_line(&mut reply).unwrap();
-        assert_eq!(
-            reply.trim(),
-            "ok",
-            "the pointer script failed (see its stderr)"
-        );
-    }
-}
-
-impl Drop for Pointer {
-    fn drop(&mut self) {
-        drop(self.input.take());
-        let _ = self.child.wait();
-    }
-}
-
 fn centre(frame: Rect) -> (i32, i32) {
     (
         frame.x() + i32::try_from(frame.width() / 2).unwrap(),
@@ -231,13 +167,37 @@ fn title_bar(frame: Rect) -> (i32, i32) {
     )
 }
 
+#[path = "../common/mouse_resize.rs"]
+mod mouse_resize;
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
+    exercise(None);
+}
+
+fn exercise(resize: Option<mouse_resize::Case>) {
     if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
         return;
     }
+    let _shell = gnome_live::ShellState::observe();
+    if resize.is_some() {
+        mouse_resize::Case::prepare(
+            &["python3"],
+            "import gi; gi.require_version('Gtk','4.0'); from gi.repository import Gtk, Gio",
+        );
+        if !socket().exists() {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "mouse_resize",
+                "extension",
+                "no Shell socket",
+            );
+        }
+    }
     let (dir, config) = scratch();
+    if let Some(case) = resize {
+        std::fs::write(config.join("tessera/tessera.yml"), case.config()).unwrap();
+    }
     assert_fixture_ready();
 
     // The named diagnosis of this run: the fixture windows, the controller binary the extension
@@ -250,6 +210,7 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
         dir.display()
     );
 
+    let mut pointer = Pointer::on_the_first_monitor(&dir);
     let titles = ["tessera-retile-a", "tessera-retile-b"];
     let _windows = [
         Client::spawn(&[], &dir, titles[0]),
@@ -268,6 +229,12 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
     // this, "apart" below would prove nothing.
     std::thread::sleep(Duration::from_millis(2000));
     let before = observed_frames(&socket(), &ids).expect("the Shell lists both windows");
+    assert!(
+        before
+            .iter()
+            .all(|frame| (0..SECOND_MONITOR_X).contains(&frame.x())),
+        "drag fixtures opened off the first monitor: {before:?}"
+    );
     assert!(
         any_overlap(&before),
         "control: the windows already sit apart without Tessera: {before:?}"
@@ -307,7 +274,23 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
 
     // 1) Drag A and release where no other window is under the pointer (inside A's own half, so
     // not over B): A must be back in its planned cell, and B must not move.
-    let mut pointer = Pointer::start(&dir);
+    if let Some(case) = resize {
+        let mut ids = ids;
+        let mut third = None;
+        case.check(&mut pointer, &cells, |open| {
+            if open {
+                let title = "tessera-retile-c";
+                third = Some(Client::spawn(&[], &dir, title));
+                let (mut observer, _) = connect_observer(&socket());
+                ids.push(window_titled(&mut observer, title).window.raw());
+            }
+            observed_frames(&socket(), &ids).unwrap()
+        });
+        drop(third);
+        return;
+    }
+    let log_path = dir.join("tessera.log");
+    let mark = std::fs::metadata(&log_path).unwrap().len();
     pointer.drag(
         title_bar(a),
         (a.x() + i32::try_from(a.width() / 4).unwrap(), centre(a).1),
@@ -325,10 +308,13 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
         taken <= RETILE_BUDGET,
         "the dragged window returned to its cell after {taken:?}, over the {RETILE_BUDGET:?} budget: {frames:?}"
     );
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(relayouts, 0, "relayouts while the window was held");
 
     // 2) Drag A over B: the two must exchange cells. Their cells differ (proven above), so an
     // unchanged layout cannot pass this.
     let expected = [b, a];
+    let mark = std::fs::metadata(&log_path).unwrap().len();
     pointer.drag(title_bar(cells[0]), centre(cells[1]));
     let (frames, taken) = poll(GIVE_UP, &ids, |frames| frames_are(frames, &expected));
     let taken = taken.unwrap_or_else(|| {
@@ -339,4 +325,83 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
         )
     });
     eprintln!("swap observed after {taken:?}: {frames:?}");
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(relayouts, 0, "relayouts while the window was held");
+}
+
+/// Left edge of the second virtual monitor of the live Shell.
+const SECOND_MONITOR_X: i32 = 1920;
+
+/// By default the windows of the second monitor are on every workspace of GNOME. A drag there is a
+/// drag like any other, and it can end on the first monitor.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_window_dragged_on_the_second_monitor_swaps_there_and_goes_to_the_first() {
+    if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _shell = gnome_live::ShellState::observe();
+    let (dir, config) = scratch();
+    assert_fixture_ready();
+    let (mut observer, _epoch) = connect_observer(&socket());
+    let mut pointer = Pointer::start(&dir);
+    let mut windows = Vec::new();
+    let mut ids = Vec::new();
+    for (title, x) in [
+        ("tessera-second-a", SECOND_MONITOR_X + 960),
+        ("tessera-second-b", SECOND_MONITOR_X + 960),
+        ("tessera-second-c", 960),
+    ] {
+        pointer.move_to(x, 540);
+        windows.push(Client::spawn(&[], &dir, title));
+        ids.push(window_titled(&mut observer, title).window.raw());
+    }
+    drop(observer);
+
+    let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
+    let _controller = Controller(
+        tessera(
+            env!("CARGO_BIN_EXE_tessera"),
+            env!("CARGO_TARGET_TMPDIR"),
+            &config,
+        )
+        .args(["--autostart", "--tiling-enabled", "--log"])
+        .stdout(Stdio::from(log.try_clone().unwrap()))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .expect("the tessera binary starts"),
+    );
+    let on_the_second = |frame: &Rect| frame.x() >= SECOND_MONITOR_X;
+    wait_for(
+        "two tiles on the second monitor and one on the first",
+        || {
+            let frames = observed_frames(&socket(), &ids)?;
+            let area: u32 = frames.iter().map(|f| f.width() * f.height()).sum();
+            let there: Vec<bool> = frames.iter().map(on_the_second).collect();
+            (there == [true, true, false] && !any_overlap(&frames) && area > 2 * 1900 * 1000)
+                .then_some(())
+        },
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    let cells = observed_frames(&socket(), &ids).expect("the Shell lists the windows");
+    eprintln!("cells: {cells:?}");
+
+    let expected = [cells[1], cells[0], cells[2]];
+    pointer.drag(title_bar(cells[0]), centre(cells[1]));
+    let (frames, taken) = poll(GIVE_UP, &ids, |frames| frames_are(frames, &expected));
+    assert!(
+        taken.is_some(),
+        "no swap on the second monitor: expected {expected:?}, observed {frames:?}\n--- tessera log ---\n{}",
+        log_of(&dir)
+    );
+
+    // Over the window of the first monitor: the two change places, as on one monitor.
+    let expected = [cells[2], cells[0], cells[1]];
+    pointer.drag(title_bar(cells[1]), centre(cells[2]));
+    let (frames, taken) = poll(GIVE_UP, &ids, |frames| frames_are(frames, &expected));
+    assert!(
+        taken.is_some(),
+        "no swap between the monitors: expected {expected:?}, observed {frames:?}\n--- tessera log ---\n{}",
+        log_of(&dir)
+    );
 }

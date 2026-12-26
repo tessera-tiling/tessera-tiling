@@ -36,6 +36,7 @@ use super::factory::AppKitFactory;
 use super::helpers::tinted;
 use super::native::Built;
 use super::peer::AppKitPeer;
+use crate::preferences::pages::shortcuts::recorder_press;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
@@ -58,6 +59,8 @@ pub(super) struct RecorderIvars {
     keycaps: RefCell<Vec<String>>,
     /// What the caps say while the shortcut is off.
     off_text: RefCell<Option<String>>,
+    /// What the button says in a row that shows the keys beside it.
+    action: RefCell<Option<String>>,
     /// What VoiceOver reads for the caps: the command and its combination.
     spoken: RefCell<Option<String>>,
     /// What the caps say while it records: the text of the node.
@@ -149,10 +152,12 @@ define_class!(
             path.stroke();
         }
 
-        // Pressing the button records nothing: the row draws what its node declares, and the
-        // recording starts on the sheet its "Change" button opens.
         #[unsafe(method(record:))]
-        fn record(&self, _sender: &AnyObject) {}
+        fn record(&self, _sender: &AnyObject) {
+            if let Some(input) = recorder_press(&self.ivars().id) {
+                self.report(input);
+            }
+        }
 
         // Command chords reach the views before the menu bar and the key view loop.
         #[unsafe(method(performKeyEquivalent:))]
@@ -216,6 +221,7 @@ impl Recorder {
             caps: caps.clone(),
             keycaps: RefCell::default(),
             off_text: RefCell::default(),
+            action: RefCell::default(),
             spoken: RefCell::default(),
             prompt: RefCell::default(),
             chip: RefCell::new(chip),
@@ -254,6 +260,10 @@ impl Recorder {
         ];
         pins[2].setPriority(NSLayoutPriorityRequired - 1.0);
         widgets::activate(&pins);
+        // Caps that let go of the leading edge still keep the control as wide as they are.
+        widgets::activate(&[caps
+            .leadingAnchor()
+            .constraintGreaterThanOrEqualToAnchor(&this.leadingAnchor())]);
         *this.ivars().pins.borrow_mut() = pins;
         this
     }

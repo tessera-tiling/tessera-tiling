@@ -11,6 +11,15 @@ pub(super) const fn axis_of(layout: &LayoutSpec, compact: bool) -> Axis {
     }
 }
 
+/// The space between the children in the form (`compact` or wide): the compact form brings the
+/// text of a row and its control closer.
+pub(super) const fn gap_of(layout: &LayoutSpec, compact: bool) -> Option<Spacing> {
+    match layout.gap {
+        Some(Spacing::Row) if compact => Some(Spacing::RowCompact),
+        gap => gap,
+    }
+}
+
 pub(super) const fn align_of(layout: &LayoutSpec, compact: bool) -> Align {
     if compact && matches!(layout.compact, Compact::Stack) {
         Align::Stretch
@@ -133,29 +142,43 @@ pub const fn shares_extent(layout: &LayoutSpec, compact: bool) -> bool {
 }
 
 /// Whether the child `id` of `kind` is a line the titled row `row` says under its title: its
-/// description, the collision of its shortcut, the reason its last edit was refused. They stand
+/// description, the reason one of its controls is off, the collision of its shortcut, the reason its last edit was refused. They stand
 /// under the title, one column with it, before the parts that trail. The one rule [`solve`] and
 /// a library that lays the row out natively read.
 pub fn describes_row(row: &NodeId, id: &NodeId, kind: NodeKind) -> bool {
     kind == NodeKind::Note
-        && ["description", "conflict", "refusal"]
+        && ["description", "reason", "conflict", "refusal"]
             .into_iter()
             .any(|name| *id == row.child(name))
 }
 
+/// The room before the words of a node of `kind` with `symbol` for the sign of its severity and the gap after it: a note
+/// with a level's symbol says why something was refused, and the sign stands before its first
+/// word. 0 for any other node. [`solve`] wraps the words in what is left.
+pub fn sign_room(kind: NodeKind, symbol: Option<Symbol>, table: &impl TranslationTable) -> u32 {
+    if kind == NodeKind::Note && matches!(symbol, Some(Symbol::Level(_))) {
+        table.metric(Measure::IconSide) + table.spacing(Spacing::Tight)
+    } else {
+        0
+    }
+}
+
 /// The size rule of `node` once it is known whether a description stands under its title: a
 /// `ListRow` with none is one line, [`Measure::SingleRowHeight`], where the rule of the kind
-/// holds the title and the description. A library reads it through [`placed_layout`] or the
-/// layout of its resolved node and never looks at the text of the row.
+/// holds the title and the description. A row that carries a description is as tall as the
+/// content the core resolved, [`Measure::DescribedRowHeight`], so the rule never overrides it
+/// and a note that takes more lines raises the row above it. A library reads it through
+/// [`placed_layout`] or the layout of its resolved node and never looks at the text of the row.
 pub fn row_size(node: &TreeNode) -> SizeRule {
     let described = node
         .children
         .iter()
         .any(|child| describes_row(&node.id, &child.id, child.kind));
     match node.layout.size {
-        SizeRule::AtLeast(Measure::MinRowHeight)
-            if node.kind == NodeKind::ListRow && !described =>
-        {
+        SizeRule::AtLeast(Measure::MinRowHeight) if node.kind == NodeKind::ListRow && described => {
+            SizeRule::AtLeast(Measure::DescribedRowHeight)
+        }
+        SizeRule::AtLeast(Measure::MinRowHeight) if node.kind == NodeKind::ListRow => {
             SizeRule::AtLeast(Measure::SingleRowHeight)
         }
         size => size,
@@ -218,7 +241,7 @@ pub const fn container_form(
     ContainerHint {
         axis,
         align: align_of(layout, compact),
-        gap: layout.gap,
+        gap: gap_of(layout, compact),
         drawn_gap: match boxed {
             // The gap of a status banner's look stands between its glyph, text and button along
             // the row; the lines of a stacked status banner stand the gap it declares.
@@ -292,6 +315,7 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         divider: 0,
         before_title: layout.before_title,
         keeps_with_previous: layout.keeps_with_previous,
+        inline_run: layout.inline_run,
         text_size: None,
         weight: layout.weight,
         anchor: layout.anchor,
@@ -319,8 +343,11 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         title_inset: layout.title_inset,
         buttons_beside: layout.buttons_beside,
         bar: layout.bar,
+        give_way: layout.give_way,
         keeps_widest: layout.keeps_widest,
         header: layout.header,
+        one_line: matches!(layout.lines, Some(NonZeroU8::MIN)),
+        shared_extent: layout.shared_extent,
     }
 }
 
@@ -418,12 +445,30 @@ pub fn solve(
     drawn: &DrawnValues,
     measure: impl Fn(&TreeNode, u32) -> Size,
 ) -> Vec<Frame> {
+    solve_with_last_lines(tree, table, viewport, direction, drawn, measure, &|_, _| {
+        None
+    })
+}
+
+/// [`solve`], with `last_line` giving the last line a wrapping text node takes at a width, as
+/// the library breaks it: a child that runs on in that line ([`LayoutSpec::inline_run`])
+/// stands after it ([`inline_run`]). Where it gives none, the child flows as any other.
+pub fn solve_with_last_lines(
+    tree: &Tree,
+    table: &impl TranslationTable,
+    viewport: Viewport,
+    direction: Direction,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> Size,
+    last_line: &dyn Fn(&TreeNode, u32) -> Option<Size>,
+) -> Vec<Frame> {
     let insets = note_insets(tree, table, viewport.compact);
-    let shared = shared_peers(tree);
+    let shared = shared_peers(tree, viewport.compact);
     let solver = Solver {
         table,
         drawn,
         measure: &measure,
+        last_line: &|node, width| node.text.as_ref().and_then(|_| last_line(node, width)),
         compact: viewport.compact,
         turned: None,
         insets: &insets,
@@ -453,27 +498,67 @@ pub fn solve(
     frames
 }
 
+/// The least width the core gives one column of the grid `grid` of `tree` in `room` px
+/// ([`grid_columns`] takes it as its `minimum`), or `None` when `grid` declares no grid. A
+/// library that lays the grid out with a native flow box asks it with its own `measure`, so its
+/// columns are the ones [`solve`] gives.
+pub fn grid_track(
+    tree: &Tree,
+    grid: &TreeNode,
+    table: &impl TranslationTable,
+    compact: bool,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> Size,
+    room: u32,
+) -> Option<u32> {
+    let insets = note_insets(tree, table, compact);
+    let shared = shared_peers(tree, compact);
+    let solver = Solver {
+        table,
+        drawn,
+        measure: &measure,
+        last_line: &|_, _| None,
+        compact,
+        turned: None,
+        insets: &insets,
+        shared: &shared,
+    };
+    let (minimum, _) = solver.flow(grid).grid?;
+    Some(solver.grid_track(&solver.sections(grid).content, minimum, room))
+}
+
 /// For each node that declares a [`SharedExtent`], the nodes at its place in the siblings of
-/// its parent that declare one too, itself among them.
-pub fn shared_peers(tree: &Tree) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
+/// its parent that declare one too, itself among them. Siblings the `compact` form stacks share
+/// nothing: they no longer stand beside each other.
+pub fn shared_peers(
+    tree: &Tree,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
     let mut peers = std::collections::HashMap::new();
-    for node in tree.nodes() {
-        let mut places: std::collections::BTreeMap<usize, Vec<&TreeNode>> =
-            std::collections::BTreeMap::new();
-        for sibling in &node.children {
-            for (place, part) in sibling.children.iter().enumerate() {
-                if part.layout.shared_extent.is_some() {
-                    places.entry(place).or_default().push(part);
-                }
-            }
-        }
-        for group in places.into_values().filter(|group| group.len() > 1) {
-            for part in &group {
-                peers.insert(part.id.clone(), group.clone());
-            }
+    for group in shared_groups(tree.root(), compact) {
+        for part in &group {
+            peers.insert(part.id.clone(), group.clone());
         }
     }
     peers
+}
+
+/// Each shared set once, for providers that paint a subtree and need one measurement per set.
+pub fn shared_groups(root: &TreeNode, compact: bool) -> impl Iterator<Item = Vec<&TreeNode>> {
+    root.nodes()
+        .filter(move |node| !(compact && node.layout.compact == Compact::Stack))
+        .flat_map(|node| {
+            let mut places: std::collections::BTreeMap<usize, Vec<&TreeNode>> =
+                std::collections::BTreeMap::new();
+            for sibling in &node.children {
+                for (place, part) in sibling.children.iter().enumerate() {
+                    if part.layout.shared_extent.is_some() {
+                        places.entry(place).or_default().push(part);
+                    }
+                }
+            }
+            places.into_values().filter(|group| group.len() > 1)
+        })
 }
 
 /// The inset of each note that stands in by one, in px: the line under the title of a radio

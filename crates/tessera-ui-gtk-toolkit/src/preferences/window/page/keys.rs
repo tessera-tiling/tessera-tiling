@@ -41,9 +41,9 @@ impl PageView {
         };
         let page = tree.root().id.clone();
         let detail = detail_id(&page);
-        let step = match key {
-            Key::Up | Key::Left if alt => Some(CycleMove::Earlier),
-            Key::Down | Key::Right if alt => Some(CycleMove::Later),
+        let arrow = match key {
+            Key::Up | Key::Left if alt => Some(OrderArrow::Up),
+            Key::Down | Key::Right if alt => Some(OrderArrow::Down),
             Key::Delete => None,
             _ => return false,
         };
@@ -74,30 +74,18 @@ impl PageView {
         let Some(held) = target else {
             return false;
         };
-        let Some(step) = step else {
+        let Some(arrow) = arrow else {
             if held.kind == NodeKind::ListRow && held.state != NodeState::Checked(true) {
                 (self.post)(WindowInput::Edit(held.id.clone(), Edit::Press));
             }
             (self.post)(WindowInput::Edit(remove_id(&page), Edit::Press));
             return true;
         };
-        // The card moves the layout it shows, the selected row.
-        let rows: Vec<&TreeNode> = tree
-            .nodes()
-            .filter(|node| node.kind == NodeKind::ListRow && node.look == Look::CycleRow)
-            .collect();
-        let place = rows.iter().position(|row| {
-            if held.kind == NodeKind::ListRow {
-                row.id == held.id
-            } else {
-                row.state == NodeState::Checked(true)
-            }
+        // The core moves the row, or the layout that the card shows.
+        (self.post)(WindowInput::Reorder {
+            node: held.id.clone(),
+            arrow,
         });
-        if let Some((from, to)) =
-            place.and_then(|from| Some((from, step.target(from, rows.len())?)))
-        {
-            (self.post)(WindowInput::MoveItem { from, to });
-        }
         true
     }
 
@@ -164,6 +152,9 @@ impl PageView {
         }
         let keys = gtk4::Box::new(gtk4::Orientation::Horizontal, self.order_key_gap);
         keys.set_widget_name(ORDER_KEYS);
+        // The core declares this phrase an inline run of the sentence before it: mark it so
+        // the wrapping layout runs it on in that sentence's last line when it fits there.
+        keys.add_css_class(crate::peers::INLINE_RUN);
         keys.set_valign(gtk4::Align::Center);
         for segment in &segments[lead..] {
             let (text, cap) = match segment {
@@ -178,7 +169,13 @@ impl PageView {
             keys.append(&part);
         }
         match (&slot, &flow) {
-            (Some(slot), Some(flow)) => flow.insert(&keys, slot.index() + 1),
+            (Some(slot), Some(flow)) => {
+                flow.insert(&keys, slot.index() + 1);
+                // The child that GTK puts around the keys has the padding of the theme.
+                if let Some(item) = keys.parent() {
+                    item.add_css_class("tessera-flow-child");
+                }
+            }
             _ => keys.insert_after(&parent, Some(&label)),
         }
     }

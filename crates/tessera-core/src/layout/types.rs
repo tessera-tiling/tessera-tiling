@@ -39,25 +39,34 @@ pub struct Placement {
 pub struct LayoutOptions {
     pub main_pane_count: usize,
     pub main_pane_ratio: f64,
+    /// The padding the layout is computed with. `Session::output_options` takes it from
+    /// the policy; the value in a stored slot is not read.
     pub margins: Insets,
 }
 
-/// Which outputs keep the configured screen padding.
+/// The configured screen padding and which outputs keep it.
 ///
-/// The `disable-padding-on-builtin-display` preference drops the padding on
+/// One value for every output: a layout remembers no padding of its own. The
+/// `disable-padding-on-builtin-display` preference drops the padding on
 /// the display built into the machine and on no other output. The core stays
 /// protocol-neutral: it only knows *which* output is the built-in one, never
 /// how the backend recognized it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ScreenPadding {
+    /// The space kept free at each edge of an output.
+    pub insets: Insets,
     /// Whether the built-in output keeps no padding at all.
     pub disabled_on_builtin: bool,
 }
 
 impl ScreenPadding {
-    /// Whether an output that is `builtin` drops the configured padding.
-    pub const fn drops_padding(&self, builtin: bool) -> bool {
-        self.disabled_on_builtin && builtin
+    /// The padding of an output, which is `builtin` or not.
+    pub fn on_output(&self, builtin: bool) -> Insets {
+        if self.disabled_on_builtin && builtin {
+            Insets::default()
+        } else {
+            self.insets
+        }
     }
 }
 

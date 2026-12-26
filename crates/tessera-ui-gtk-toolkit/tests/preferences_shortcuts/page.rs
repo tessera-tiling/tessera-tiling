@@ -402,7 +402,10 @@ fn a_bare_key_is_refused_by_the_core_and_escape_ends_the_recording() {
         assert!(press(&change, Key::a, ModifierType::empty()) > 0);
         assert!(changes.borrow().is_empty(), "the session is not asked");
         assert!(
-            texts(&root).contains(&localizer.text("ui-shortcut-needs-modifier")),
+            texts(&root).contains(
+                &tessera_ui::preferences::pages::recorder::modifier_hint(Default::default())
+                    .resolve(&localizer)
+            ),
             "the core's refusal is shown under the row: {:?}",
             texts(&root)
         );
@@ -418,7 +421,10 @@ fn a_bare_key_is_refused_by_the_core_and_escape_ends_the_recording() {
             "Escape ends the recording with the confirmed combination"
         );
         assert!(
-            !texts(&root).contains(&localizer.text("ui-shortcut-needs-modifier")),
+            !texts(&root).contains(
+                &tessera_ui::preferences::pages::recorder::modifier_hint(Default::default())
+                    .resolve(&localizer)
+            ),
             "the core drops the refusal with the recording: {:?}",
             texts(&root)
         );

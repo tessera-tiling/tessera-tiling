@@ -12,17 +12,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::window;
-use iced::{Element, Subscription, Task, time};
+use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
-use tessera_ui::toolkit::component::Miniature;
+use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
 use crate::hud_draw;
-use crate::platform;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::recorder::RawKeyStroke;
 
 /// The title of a pane window, and the name of its accessibility root when the core names none.
 pub(crate) const PANE_TITLE: &str = "Tessera";
@@ -33,7 +33,15 @@ pub(crate) const TICK: Duration = Duration::from_millis(30);
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
+    pub(crate) labels: Vec<String>,
+    pub(crate) speak: bool,
+    pub(crate) reduced_motion: bool,
+    pub(crate) press: tessera_ui::hud::HudPress,
+    /// The whole announcement, as a screen reader says it.
+    pub(crate) said: String,
     pub(crate) title: String,
+    /// The level whose sign stands before the title.
+    pub(crate) sign: Option<Level>,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
     pub(crate) card: HudCard,
@@ -62,6 +70,8 @@ pub(crate) enum PaneCommand {
         items: Vec<Item>,
     },
     Close(u64),
+    /// Move focus within an existing pane without activating its window.
+    Focus(u64, NodeId),
     /// Puts text on the system clipboard.
     Copy(String),
     /// Provider shutdown or a surface reconfigure: no window is left.
@@ -71,13 +81,17 @@ pub(crate) enum PaneCommand {
 /// What a painted window reported, for the main thread to hand to its page.
 #[derive(Clone, Debug)]
 pub(crate) enum PaneEvent {
+    Hover(NodeId, bool),
     Control(Msg),
     /// The reader dragged the cycle row `node` and dropped it onto the row `onto`.
     Drop {
         node: NodeId,
         onto: NodeId,
     },
+    Undo(Option<NodeId>),
     Escape,
+    /// A press with Control or Command.
+    Chord(RawKeyStroke),
     /// The reader closed the window of this pane key (title bar, window manager).
     Closed(u64),
     /// The system theme is dark.
@@ -88,6 +102,7 @@ pub(crate) enum PaneEvent {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Queued {
+    Guide(Option<Box<guide::Placed>>),
     Cmd(HudCommand),
     Pane(PaneCommand),
     /// An assistive technology's action on a node of a pane window.
@@ -97,43 +112,91 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
-    Tick,
+    Press(window::Id, tessera_ui::hud::HudPress, usize),
+    GuideKey(guide::GuideKey),
+    PaneKey(window::Id, iced::keyboard::key::Named, bool),
+    Focused(window::Id),
+    CheckEntry(window::Id, bool),
+    EntryFocus(window::Id, Option<NodeId>),
+    Held(iced::keyboard::Modifiers),
+    ChangeKeys,
+    Blur(window::Id),
+    Rescaled(window::Id, f32),
+    Tick(Instant),
     Opened(window::Id),
+    /// The accessibility adapter of a card's window is attached.
+    Attached(window::Id),
     Sink,
+    Hover(NodeId, bool),
     Control(window::Id, Msg),
+    /// The box of a stepper reads this text, which does not count yet.
+    Typing(window::Id, NodeId, String),
     Drag(window::Id, Drag),
     /// The primary button came up in the window.
     Released(window::Id),
     /// The pointer left the window.
     Left(window::Id),
+    CheckUndo,
+    Undo,
     Escape,
+    Chord(RawKeyStroke),
     Closed(window::Id),
     Moved(window::Id, iced::Point),
     Dark(bool),
     Resized(window::Id, iced::Size),
 }
 
+mod card_window;
 mod drag;
+mod events;
+mod focus;
+mod menu;
+#[cfg(test)]
+pub(crate) use focus::next_focus;
+pub(crate) mod guide;
+mod pane;
 mod shared;
+mod stepper;
+mod view;
+mod welcome;
+use card_window::apply;
+use events::{subscription, undo_target};
+use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
+use view::{view, window_theme};
 
 /// One HUD card on screen.
 struct Slot {
     view: HudView,
     area: Option<Rect>,
     window: Option<window::Id>,
+    /// The accessibility adapter is attached, so the window may show.
+    attached: bool,
     shown: Instant,
     deadline: Option<Instant>,
 }
 
 #[derive(Default)]
 struct State {
+    guide: Option<guide::GuideWindow>,
     slots: HashMap<u64, Slot>,
     windows: HashMap<window::Id, u64>,
     panes: Panes,
     /// The newest HUD window got its platform dress; a window the system had not named yet
     /// when it opened is dressed on a later tick.
     dressed: bool,
+}
+
+impl State {
+    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
+    /// that has a window must be ready to show.
+    fn may_dress(&self) -> bool {
+        !self.windows.is_empty()
+            && self
+                .slots
+                .values()
+                .all(|slot| slot.window.is_none() || slot.attached)
+    }
 }
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
@@ -144,6 +207,11 @@ struct Panes {
 }
 
 struct Scene {
+    menu: Option<usize>,
+    focus: Option<NodeId>,
+    /// The stepper whose box holds a text that does not count yet, and that text; a repaint
+    /// keeps it.
+    typed: Option<(NodeId, String)>,
     dark: bool,
     items: Vec<Item>,
     window: Option<window::Id>,
@@ -171,10 +239,13 @@ impl Panes {
         let window = open.and_then(|scene| scene.window);
         let origin = open.and_then(|scene| scene.origin);
         let drag = open.and_then(|scene| scene.drag.clone());
+        let typed = open.and_then(|scene| scene.typed.clone());
         let size = open.map_or(size, |scene| scene.size);
         self.scenes.insert(
             key,
             Scene {
+                menu: None,
+                focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
                 dark,
                 items,
                 window,
@@ -182,8 +253,10 @@ impl Panes {
                 size,
                 origin,
                 drag,
+                typed: None,
             },
         );
+        self.keep_typed(key, typed);
         window
     }
 
@@ -202,27 +275,6 @@ impl Panes {
         if let Some(scene) = self.scene_of(window) {
             scene.size = size;
         }
-    }
-
-    /// Where a new window of `key` opens: centred over its parent's last known frame, or
-    /// `None` (the screen's centre) without a parent or while that frame is unknown.
-    fn origin_for(&self, key: u64) -> Option<iced::Point> {
-        let scene = self.scenes.get(&key)?;
-        let parent = self.scenes.get(&scene.parent?)?;
-        let origin = parent.origin?;
-        Some(iced::Point::new(
-            origin.x + (parent.size.width - scene.size.width) / 2.0,
-            origin.y + (parent.size.height - scene.size.height) / 2.0,
-        ))
-    }
-
-    /// The open dialog that takes the input of `window` away, if any.
-    fn modal_over(&self, window: window::Id) -> Option<window::Id> {
-        let key = self.windows.get(&window)?;
-        self.scenes
-            .values()
-            .filter(|scene| scene.parent == Some(*key))
-            .find_map(|scene| scene.window)
     }
 
     fn opened(&mut self, key: u64, window: window::Id) {
@@ -260,62 +312,120 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
     )
     .default_font(crate::surface_draw::FONT)
     .title(|state: &State, window: window::Id| {
-        if state.panes.windows.contains_key(&window) {
+        if let Some(g) = state.guide.as_ref().filter(|g| g.id == window) {
+            g.title.clone()
+        } else if state.panes.windows.contains_key(&window) {
             PANE_TITLE.to_string()
         } else {
             "Tessera HUD".to_string()
         }
     })
     .theme(window_theme)
-    .subscription(|state: &State| subscription(state));
+    .subscription(|_: &State| subscription());
     match program.run() {
         Ok(()) => 0,
         Err(_) => 1,
     }
 }
 
-/// The theme of a pane window is its scene's, so the window behind the page follows the
-/// scheme; any other window keeps the daemon's.
-fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
-    let key = state.panes.windows.get(&window)?;
-    let scene = state.panes.scenes.get(key)?;
-    Some(surface_draw::theme(scene.dark))
-}
-
-fn subscription(state: &State) -> Subscription<Message> {
-    let _ = state;
-    Subscription::batch([
-        time::every(TICK).map(|_| Message::Tick),
-        window::open_events().map(Message::Opened),
-        window::close_events().map(Message::Closed),
-        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
-        window::events().filter_map(|(id, event)| match event {
-            window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
-            _ => None,
-        }),
-        iced::system::theme_changes().filter_map(theme_change),
-        iced::event::listen_with(drag::pointer),
-        iced::keyboard::listen().filter_map(|event| match event {
-            iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                ..
-            } => Some(Message::Escape),
-            _ => None,
-        }),
-    ])
-}
-
-/// The scheme a system theme change sets. A change without a preference sets none: an X11
-/// window reports one on opening, which would otherwise drop the dark the portal gave.
-fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
-    match mode {
-        iced::theme::Mode::Dark => Some(Message::Dark(true)),
-        iced::theme::Mode::Light => Some(Message::Dark(false)),
-        iced::theme::Mode::None => None,
-    }
-}
-
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Rescaled(id, scale) = message {
+        a11y::adapter::rescale(id, scale);
+        return Task::none();
+    }
+    if let Message::Tick(due) = message
+        && shared.stale(due)
+    {
+        return Task::none();
+    }
+    if let Message::Press(window, press, index) = message {
+        if let Some(id) = state.windows.get(&window).copied()
+            && press.activate_button(index)
+        {
+            return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
+        }
+        return Task::none();
+    }
+    if matches!(message, Message::CheckUndo) {
+        let mut checks = state
+            .panes
+            .scenes
+            .values()
+            .flat_map(|scene| scene.items.iter())
+            .filter(|item| item.widget.takes_text())
+            .map(|item| iced::widget::operation::is_focused(item.id.to_string()))
+            .peekable();
+        if checks.peek().is_none() {
+            return Task::done(undo_target(&[]));
+        }
+        return Task::batch(checks)
+            .collect()
+            .map(|focus| undo_target(&focus));
+    }
+    if let Message::Held(m) = message
+        && state.guide.is_some()
+    {
+        let held = tessera_ui::panel::Held {
+            ctrl: m.control(),
+            alt: m.alt(),
+            shift: m.shift(),
+            meta: m.logo(),
+        };
+        shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
+        return Task::none();
+    }
+    if let Message::Focused(window) = message {
+        a11y::adapter::window_focus(window, true);
+        return Task::none();
+    }
+    if let Message::Blur(window) = message {
+        a11y::adapter::window_focus(window, false);
+    }
+    if let Message::CheckEntry(window, _) | Message::EntryFocus(window, _) = &message {
+        state.panes.dismiss_menu(&message);
+        if state.guide.is_none()
+            && state.panes.modal_over(*window).is_none()
+            && let Some(scene) = state.panes.scene_of(*window)
+        {
+            if let Message::EntryFocus(_, id) = &message {
+                return scene.sync_entry(*window, id.as_ref());
+            } else {
+                return scene.check_entry(*window);
+            }
+        }
+        return Task::none();
+    }
+    if let Message::PaneKey(window, key, shift) = message {
+        if state.guide.is_none()
+            && state.panes.modal_over(window).is_none()
+            && let Some(scene) = state.panes.scene_of(window)
+        {
+            return scene.key(window, key, shift);
+        }
+        return Task::none();
+    }
+    if let Message::GuideKey(key) = message {
+        return state
+            .guide
+            .as_mut()
+            .map_or_else(Task::none, |g| g.key(key, Message::ChangeKeys));
+    }
+
+    if let Some(g) = &state.guide {
+        if matches!(message,Message::Opened(id) if id==g.id) {
+            return Task::none();
+        }
+        if matches!(message, Message::Escape | Message::ChangeKeys)
+            || matches!(message,Message::Blur(id)|Message::Closed(id) if id==g.id)
+        {
+            shared.guide_reports(if matches!(message, Message::ChangeKeys) {
+                tessera_ui::panel::PanelEvent::Change
+            } else {
+                tessera_ui::panel::PanelEvent::Closed
+            });
+            return guide::apply_guide(state, None, shared);
+        }
+    }
     if let Message::Closed(window) = message {
         a11y::adapter::detach(window);
         // A window the daemon closed itself (or a HUD) is no pane event.
@@ -336,7 +446,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             state.panes.resized(window, size);
         } else {
             // A resize can drop what the dress set, so it is applied again.
-            state.dressed = platform::dress_hud_window(None);
+            card_window::dress(state);
         }
         return Task::none();
     }
@@ -344,17 +454,27 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         state.panes.moved(window, origin);
         return Task::none();
     }
-    if let Message::Control(window, _) | Message::Drag(window, _) = &message
+    if let Message::Control(window, _) | Message::Typing(window, ..) | Message::Drag(window, _) =
+        &message
         && let Some(dialog) = state.panes.modal_over(*window)
     {
         // The window under an open dialog takes no input: the dialog comes forward instead.
         return window::gain_focus(dialog);
     }
-    if drag::route(state, &message, shared) {
+    if state.panes.dismiss_menu(&message)
+        || state.panes.typing(&message)
+        || drag::route(state, &message, shared)
+    {
         return Task::none();
     }
     let reported = match &message {
+        Message::Hover(node, held) => Some(PaneEvent::Hover(node.clone(), *held)),
+        Message::Undo => {
+            let scene = state.panes.scenes.get(&crate::runtime::PREFERENCES_PANE);
+            Some(PaneEvent::Undo(scene.and_then(|s| s.focus.clone())))
+        }
         Message::Escape => Some(PaneEvent::Escape),
+        Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
         Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
         _ => None,
@@ -363,27 +483,66 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         shared.events.lock().expect("events").push_back(event);
         return Task::none();
     }
+    if let Message::Attached(window) = message {
+        return card_window::show_attached(state, window);
+    }
     if let Message::Opened(window) = message {
-        // Only the HUD is dressed see-through and click-through; a painted window keeps its
-        // frame and its focus.
-        if !state.panes.windows.contains_key(&window) {
-            state.dressed = platform::dress_hud_window(None);
+        if let Some(slot) = state
+            .windows
+            .get(&window)
+            .and_then(|id| state.slots.get(id))
+        {
+            a11y::adapter::expect(window, slot.view.accessibility(card_window::own_rect(slot)));
+            return a11y::adapter::attach(window, Arc::clone(shared))
+                .map(move |_| Message::Attached(window));
         }
         return Task::none();
     }
-    if !state.dressed && !state.windows.is_empty() {
-        state.dressed = platform::dress_hud_window(None);
+    if !state.dressed {
+        card_window::dress(state);
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
-    if matches!(message, Message::Tick) {
+    if matches!(message, Message::Tick(_)) {
         shared.tick();
         batch.append(&mut shared.take_queue());
     }
     for queued in batch {
         match queued {
-            Queued::Quit => tasks.push(iced::exit()),
+            Queued::Guide(panel) => {
+                tasks.push(guide::apply_guide(state, panel.map(|p| *p), shared))
+            }
+            // Windows looks for the end of the loop only after its next message. Without a window
+            // none may come, so the request itself arrives as one: `done` yields once first.
+            Queued::Quit => tasks.push(Task::done(()).then(|()| iced::exit())),
             Queued::Pane(command) => tasks.push(apply_pane(&mut state.panes, command, shared)),
+            Queued::Action(window, request)
+                if state.guide.as_ref().is_some_and(|g| g.id == window) =>
+            {
+                if state.guide.as_ref().is_some_and(|g| {
+                    a11y::guide_press(&g.canvas, request.target_node, request.action)
+                }) {
+                    tasks.push(update(state, Message::ChangeKeys, shared));
+                }
+            }
+            Queued::Action(window, request) if state.windows.contains_key(&window) => {
+                let id = state.windows[&window];
+                if let Some(slot) = state.slots.get(&id)
+                    && slot.view.activate_requested_button(request)
+                {
+                    tasks.extend(apply(state, HudCommand::Destroy(id)));
+                }
+            }
+            Queued::Action(window, request) if request.action == accesskit::Action::Focus => {
+                if request.target_tree == accesskit::TreeId::ROOT
+                    && state.guide.is_none()
+                    && state.panes.modal_over(window).is_none()
+                    && let Some(scene) = state.panes.scene_of(window)
+                    && let Some(id) = a11y::focus_target(&scene.items, request.target_node).cloned()
+                {
+                    tasks.push(window::gain_focus(window).chain(scene.move_focus(window, id)));
+                }
+            }
             Queued::Action(window, request) => {
                 // Replayed as the control a pointer press sends, so the modal rule holds.
                 let msg = state.panes.scene_of(window).and_then(|scene| {
@@ -413,172 +572,6 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
     }
     Task::batch(tasks)
-}
-
-fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
-    match command {
-        HudCommand::Show(id, view) => {
-            let now = Instant::now();
-            let area = state.slots.get(&id).and_then(|slot| slot.area);
-            let slot = state.slots.entry(id).or_insert(Slot {
-                view: (*view).clone(),
-                area,
-                window: None,
-                shown: now,
-                deadline: None,
-            });
-            slot.view = *view;
-            slot.shown = now;
-            Some(place(state, id))
-        }
-        HudCommand::Destroy(id) => {
-            let slot = state.slots.remove(&id)?;
-            let window = slot.window?;
-            state.windows.remove(&window);
-            Some(window::close(window))
-        }
-        HudCommand::SetTimeout(id, timeout) => {
-            let slot = state.slots.get_mut(&id)?;
-            slot.deadline = Some(Instant::now() + timeout);
-            None
-        }
-        HudCommand::PlaceWithin(id, area) => {
-            let slot = state.slots.get_mut(&id)?;
-            slot.area = Some(area);
-            Some(place(state, id))
-        }
-    }
-}
-
-fn apply_pane(panes: &mut Panes, command: PaneCommand, shared: &Arc<Shared>) -> Task<Message> {
-    match command {
-        PaneCommand::Show {
-            key,
-            parent,
-            size,
-            dark,
-            items,
-        } => {
-            let size = iced::Size::new(size.0 as f32, size.1 as f32);
-            let tree = a11y::tree(&items, PANE_TITLE, parent.is_some());
-            // A repaint never resizes the window: the reader owns its size, and a stale size
-            // here fights the reader's drag.
-            if let Some(window) = panes.show(key, parent, size, dark, items) {
-                a11y::adapter::update(window, tree);
-                return Task::none();
-            }
-            let position = panes
-                .origin_for(key)
-                .map_or(window::Position::Centered, window::Position::Specific);
-            // Hidden until the accessibility adapter is attached: the Windows adapter refuses a
-            // window that was ever visible, the macOS one a view anything observed.
-            let (window, task) = window::open(window::Settings {
-                size,
-                position,
-                visible: false,
-                ..window::Settings::default()
-            });
-            panes.opened(key, window);
-            let shared = Arc::clone(shared);
-            task.then(move |window| {
-                let (tree, shared) = (tree.clone(), Arc::clone(&shared));
-                window::run(window, move |handle| {
-                    a11y::adapter::attach(handle, window, tree, shared);
-                })
-                .then(move |()| window::set_mode(window, window::Mode::Windowed))
-                // Where it landed, for a dialog that opens over it later.
-                .chain(window::position(window).map(move |origin| {
-                    origin.map_or(Message::Sink, |at| Message::Moved(window, at))
-                }))
-            })
-        }
-        PaneCommand::Copy(text) => iced::clipboard::write(text),
-        PaneCommand::Close(key) => panes.close(key).map_or_else(Task::none, close),
-        PaneCommand::CloseAll => Task::batch(panes.close_all().into_iter().map(close)),
-    }
-}
-
-/// Closes a pane window, its accessibility adapter first.
-fn close(window: window::Id) -> Task<Message> {
-    a11y::adapter::detach(window);
-    window::close(window)
-}
-
-/// Opens or moves the card's window to the rectangle the card fits in.
-fn place(state: &mut State, id: u64) -> Task<Message> {
-    let Some(slot) = state.slots.get(&id) else {
-        return Task::none();
-    };
-    let Some(area) = slot.area else {
-        return Task::none();
-    };
-    let Some(rect) = hud_draw::card_geometry(&slot.view, area) else {
-        return Task::none();
-    };
-    let size = iced::Size::new(rect.width() as f32, rect.height() as f32);
-    let origin = iced::Point::new(rect.x() as f32, rect.y() as f32);
-    match slot.window {
-        Some(window) => Task::batch([
-            window::resize(window, size),
-            window::move_to(window, origin),
-        ]),
-        None => {
-            let settings = hud_window_settings(origin, size);
-            let (window, task) = window::open(settings);
-            if let Some(slot) = state.slots.get_mut(&id) {
-                slot.window = Some(window);
-                state.windows.insert(window, id);
-            }
-            task.map(|_| Message::Sink)
-        }
-    }
-}
-
-/// The window a HUD card opens: frameless, see-through and above everything,
-/// so only the card's own pixels touch the desktop.
-fn hud_window_settings(origin: iced::Point, size: iced::Size) -> window::Settings {
-    window::Settings {
-        decorations: false,
-        transparent: true,
-        level: window::Level::AlwaysOnTop,
-        position: window::Position::Specific(origin),
-        size,
-        #[cfg(target_os = "linux")]
-        platform_specific: window::settings::PlatformSpecific {
-            // Set at creation: the X11 window manager neither frames, focuses nor stacks it.
-            override_redirect: true,
-            ..window::settings::PlatformSpecific::default()
-        },
-        ..window::Settings::default()
-    }
-}
-
-fn view(state: &State, window: window::Id) -> Element<'_, Message> {
-    if let Some(scene) = state
-        .panes
-        .windows
-        .get(&window)
-        .and_then(|key| state.panes.scenes.get(key))
-    {
-        return iced::widget::themer(
-            Some(surface_draw::theme(scene.dark)),
-            surface_draw::element(&scene.items, scene.dark, scene.drag.as_ref()).map(
-                move |report| match report {
-                    Report::Control(msg) => Message::Control(window, msg),
-                    Report::Drag(step) => Message::Drag(window, step),
-                },
-            ),
-        )
-        .into();
-    }
-    let Some(slot) = state
-        .windows
-        .get(&window)
-        .and_then(|id| state.slots.get(id))
-    else {
-        return iced::widget::text("").into();
-    };
-    hud_draw::card_element(&slot.view, slot.shown.elapsed())
 }
 
 #[cfg(test)]

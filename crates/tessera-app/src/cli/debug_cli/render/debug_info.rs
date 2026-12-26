@@ -175,16 +175,29 @@ fn push_identity_lines(lines: &mut Vec<String>, report: &DebugInfoReport, locali
     }
 }
 
+fn capability_codes<'a>(
+    report: &'a DebugInfoReport,
+    localizer: &'a Localizer,
+) -> impl Iterator<Item = (String, String)> + 'a {
+    let (name, code) =
+        tessera_ui::preferences::BackendFacts::mouse_resize_capability(report.reports_mouse_resize);
+    BackendOperation::ALL
+        .into_iter()
+        .map(move |operation| {
+            (
+                operation.to_string(),
+                availability_text(localizer, report.capabilities.availability(operation)),
+            )
+        })
+        .chain(std::iter::once((name, code.to_owned())))
+}
+
 fn push_capability_lines(lines: &mut Vec<String>, report: &DebugInfoReport, localizer: &Localizer) {
     lines.push(format!(
         "capabilities: {}",
         single_line(
-            &BackendOperation::ALL
-                .into_iter()
-                .map(|operation| format!(
-                    "{operation}={}",
-                    availability_text(localizer, report.capabilities.availability(operation))
-                ))
+            &capability_codes(report, localizer)
+                .map(|(name, code)| format!("{name}={code}"))
                 .collect::<Vec<_>>()
                 .join(" ")
         )
@@ -318,13 +331,15 @@ fn push_inventory_lines(lines: &mut Vec<String>, report: &DebugInfoReport) {
 }
 
 /// A rendered configuration error as the pasted report shows it: the home directory collapsed to
-/// `~` wherever the message embeds a path, like [`plugin_path_text`], and the Bidi, line-separator,
+/// `~` wherever the message embeds a path, like [`plugin_path_text`], a value of the file that the
+/// parser quotes left out, and the Bidi, line-separator,
 /// DEL and C1 characters neutralized without cutting the message. Only the C0 control characters
 /// stay: the text renderer folds them with `single_line` and the JSON renderer escapes every one
 /// of them, so a multi-line YAML error keeps its line breaks in JSON.
 fn config_error_text(error: &str) -> String {
     let home = crate::platform::dirs().ok().map(|dirs| dirs.home.as_path());
-    let redacted = tessera_ui::plugin::redact_home_in_text(error, home);
+    let redacted =
+        tessera_ui::redact::redact_quoted(&tessera_ui::plugin::redact_home_in_text(error, home));
     let clean = tessera_ui::redact::sanitize_chars(&redacted);
     redacted
         .chars()
@@ -361,8 +376,8 @@ fn debug_info_json(report: &DebugInfoReport) -> Value {
         "display": report.display,
         "backend_experimental": report.backend_experimental,
         "ui": ui_json(&localizer, &report.ui),
-        "capabilities": BackendOperation::ALL.into_iter()
-            .map(|operation| (operation.to_string(), Value::String(availability_text(&localizer, report.capabilities.availability(operation)))))
+        "capabilities": capability_codes(report, &localizer)
+            .map(|(name, code)| (name, Value::String(code)))
             .collect::<serde_json::Map<String, Value>>(),
         "unavailable_operations": report.capabilities.unavailable().iter().map(ToString::to_string).collect::<Vec<_>>(),
         "unavailable_reasons": unavailable_reason_texts(&localizer, &report.capabilities)

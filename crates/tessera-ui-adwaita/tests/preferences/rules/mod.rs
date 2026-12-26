@@ -245,17 +245,6 @@ fn named_like<T: IsA<gtk4::Widget>>(root: &gtk4::Widget, prefix: &str) -> Vec<T>
         .collect()
 }
 
-/// The start of the core's English name `id`, up to where its `app` argument goes.
-#[allow(dead_code)]
-pub(crate) fn name_prefix(id: &str) -> String {
-    const MARK: &str = "\u{1}";
-    let name = support::en_with(id, &[("app", MARK)]);
-    name.split_once(MARK)
-        .expect("the name carries the application")
-        .0
-        .to_string()
-}
-
 /// The list row of the rule whose sentence contains `part`, such as "Firefox" or "Inbox".
 fn rule_row(root: &gtk4::Widget, part: &str) -> gtk4::ListBoxRow {
     let label = support::find_widget(root, &|widget| {

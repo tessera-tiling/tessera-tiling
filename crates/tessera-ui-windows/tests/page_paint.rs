@@ -50,7 +50,9 @@ fn monitor_cards_tree() -> Tree {
 
 fn areas_tree_with(left_size: (u32, u32), adjust: impl FnOnce(&mut PreferencesModel)) -> Tree {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
     model.monitor_sizes.insert(1, left_size);
     model.monitor_sizes.insert(2, (3840, 1080));
@@ -67,7 +69,9 @@ fn areas_tree_with(left_size: (u32, u32), adjust: impl FnOnce(&mut PreferencesMo
 
 fn layouts_tree() -> Tree {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let mut ui = UiModel::for_locale("en");
     ui.preferences = model;
     let draft = PreferencesDraft::from_model(ui);
@@ -176,7 +180,9 @@ fn behavior_groups_are_groups_not_folds() {
 #[test]
 fn the_page_tree_carries_its_description_once() {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let id = tessera_ui::preferences::sections::page_description_id(SectionId::Layouts, &model);
     let shown = layouts_tree()
         .nodes()
@@ -308,14 +314,13 @@ fn the_open_bases_fold_hint_is_a_lone_part_that_wraps_in_the_page_width() {
     let localizer = Localizer::with_locale("pt-BR");
     let model = PreferencesModel::new(&localizer);
     let content = NodeId::root(Surface::Preferences).child("content");
-    let page = shortcuts::page_id(&content);
     let mut state = ShortcutsState::default();
     let closed = shortcuts::page(&content, &model, &[], &state);
     let fold = find(&closed, &|node| node.kind == NodeKind::Fold)
         .expect("the bases fold")
         .id
         .clone();
-    assert!(shortcuts::toggle_fold(&mut state.folds, &page, &fold));
+    assert!(state.folds.toggle(&fold, false));
     let open = shortcuts::page(&content, &model, &[], &state);
     let hint = find(&open, &|node| node.id == fold.child("hint")).expect("the open fold's hint");
 
@@ -331,4 +336,147 @@ fn the_open_bases_fold_hint_is_a_lone_part_that_wraps_in_the_page_width() {
         !paint::is_lone_part(base, base.layout.axis, false),
         "a titled row with several parts stays a line"
     );
+}
+
+/// The hint over the cycle stands beside its heading in the first of two columns: its room is
+/// that column less the heading, not the page column.
+#[test]
+fn a_flow_in_a_column_has_the_room_of_the_column() {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let sidebar = Win32Translation.metric(Measure::SidebarWidth);
+    let page = paint::page_room(
+        sidebar + 2 * drawn.page_padding + 796,
+        Some(sidebar),
+        &drawn,
+    );
+    assert_eq!(page, 796);
+    let wider = paint::page_room(
+        sidebar + 2 * drawn.page_padding + 796,
+        Some(sidebar + 92),
+        &drawn,
+    );
+    assert_eq!(
+        wider, 704,
+        "a sidebar with longer names takes its room from the page"
+    );
+    let column = paint::star_room(page, 14, &[None, None]);
+    assert_eq!(column, 391);
+    assert_eq!(paint::star_room(column, 8, &[Some(64), None]), 319);
+    assert_eq!(paint::star_room(60, 8, &[Some(64), None]), 0);
+
+    let narrow = paint::page_room(2 * drawn.page_padding_compact + 400, None, &drawn);
+    assert_eq!(narrow, 400, "the narrow page has no sidebar");
+    assert_eq!(
+        paint::page_room(4000, Some(sidebar), &drawn),
+        Win32Translation.metric(Measure::PageColumnMaxWidth)
+    );
+}
+
+#[test]
+fn shared_headings_follow_the_core_only_while_beside_each_other() {
+    use tessera_ui::toolkit::layout::shared_peers;
+    let tree = layouts_tree();
+    let split = tree
+        .get(&layouts::split_id(&layouts_page(&content())))
+        .expect("split");
+    for compact in [false, true] {
+        let peers = shared_peers(&tree, compact);
+        let first = &split.children[0].children[0];
+        assert_eq!(peers.contains_key(&first.id), !compact);
+        assert_eq!(paint::shared_heading_row(split, compact), !compact);
+    }
+    let mut independent = split.clone();
+    independent.children[1].children[0].layout.shared_extent = None;
+    assert!(!paint::shared_heading_row(&independent, false));
+}
+
+#[test]
+fn prominent_and_plain_chips_take_the_same_core_radius() {
+    let mut drawn = DrawnValues::for_design(Design::Windows);
+    let chip = TreeNode::new(content().child("example"), NodeKind::Chip);
+    for node in [chip.clone(), chip.with_prominent()] {
+        drawn.chip.radius = 99;
+        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(15.5));
+        drawn.chip.radius = 6;
+        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(6.0));
+        assert_eq!(paint::chip_radius(&node, true, &drawn, 31), None);
+    }
+    let button = TreeNode::new(content().child("action"), NodeKind::Button);
+    assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
+}
+
+#[test]
+fn shared_heights_follow_one_and_two_line_hints_at_the_column_width() {
+    let tree = layouts_tree();
+    let split = tree
+        .get(&layouts::split_id(&layouts_page(&content())))
+        .expect("layout columns");
+    let title = &split.children[0].children[0];
+    let hint = &split.children[1].children[0];
+    for (width, expected) in [(320_u32, 22), (160, 40)] {
+        let column = paint::star_room(width, 0, &[None, None]);
+        let measure = |part: &TreeNode| {
+            if part.id == hint.id {
+                20 * 150_u32.div_ceil(column)
+            } else {
+                22
+            }
+        };
+        let heights = paint::shared_heights(split, false, measure);
+        assert_eq!(heights[&title.id], expected);
+        assert_eq!(heights[&hint.id], expected);
+        assert!(paint::shared_heights(split, true, measure).is_empty());
+    }
+}
+
+#[test]
+fn shared_heights_keep_pictures_and_names_in_separate_rows() {
+    let tree = monitor_cards_tree();
+    let cards: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.look == Look::AreaCard)
+        .collect();
+    let heights = paint::shared_heights(tree.root(), false, |part| {
+        if part.id == cards[0].children[0].id {
+            90
+        } else if part.id == cards[1].children[0].id {
+            120
+        } else if part.id == cards[0].children[1].id {
+            24
+        } else {
+            18
+        }
+    });
+    for card in cards {
+        assert_eq!(heights[&card.children[0].id], 120);
+        assert_eq!(heights[&card.children[1].id], 24);
+        assert!(!heights.contains_key(&card.children[2].id));
+    }
+}
+
+#[test]
+fn crowded_rows_keep_a_readable_text_column_across_the_sidebar_transition() {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let sidebar = Win32Translation.metric(Measure::SidebarWidth);
+    let minimum = Win32Translation.metric(Measure::MinTextWidth);
+    for width in 640..=1400 {
+        for compact in [true, false] {
+            let room = paint::page_room(width, (!compact).then_some(sidebar), &drawn);
+            // A button group, a recorder with actions, and a long computer name.
+            for fixed in [260, 420, 540, 800] {
+                let stacked = compact || paint::needs_stack(room, fixed, 8);
+                let text = if stacked {
+                    room
+                } else {
+                    paint::star_room(room, 8, &[None, Some(fixed)])
+                };
+                assert!(text >= minimum, "{width}: {fixed} leaves {text}");
+                if !compact && room >= minimum + fixed + 8 {
+                    assert!(!stacked, "room for both at {width}");
+                }
+            }
+        }
+    }
+    assert!(paint::needs_stack(minimum + 107, 100, 8));
+    assert!(!paint::needs_stack(minimum + 108, 100, 8));
 }

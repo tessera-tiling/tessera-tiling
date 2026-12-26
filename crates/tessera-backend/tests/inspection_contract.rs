@@ -32,6 +32,10 @@ impl SessionDriver for Driver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn inspection(&self) -> Option<&dyn InspectionFacet> {
         self.inspection.then_some(self as &dyn InspectionFacet)
     }
@@ -56,6 +60,9 @@ impl InspectionFacet for Driver {
             frame_extents: None,
             is_managed: true,
             unmanaged_reason: None,
+            fullscreen: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             placement: tessera_core::rules::WindowPlacementClass::Tiled,
             pid: None,
         };

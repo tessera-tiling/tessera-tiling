@@ -22,7 +22,11 @@ mod components;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod escape;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod guide;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod icon_probe;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod installed_probe;
@@ -55,7 +59,12 @@ fn main() -> std::process::ExitCode {
     if !rerun::is_rerun() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let envs = [("QT_QPA_PLATFORMTHEME", "generic".as_ref())];
+        let envs = [
+            ("QT_QPA_PLATFORMTHEME", "generic".as_ref()),
+            // This program holds the Qt provider itself, and a session loads every installed UI
+            // plugin: a second copy of the provider in one process makes Qt abort.
+            ("TESSERA_UI_PLUGIN_DIR", "/nonexistent".as_ref()),
+        ];
         let status = rerun::rerun_with_env(&args, &envs, &[]);
         return status
             .code()
@@ -68,7 +77,9 @@ fn main() -> std::process::ExitCode {
     let all: Vec<(&str, fn())> = [
         components::tests(),
         escape::TESTS.to_vec(),
+        guide::TESTS.to_vec(),
         hud::TESTS.to_vec(),
+        icon_probe::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),
         provider::tests(),
@@ -82,6 +93,11 @@ fn main() -> std::process::ExitCode {
         locale::TESTS.to_vec(),
     ]
     .concat();
+    // An extension registers its icons before the application starts, which makes them files then.
+    tessera_ui::extension::register_icons(
+        tessera_ui_test_support::test_support::extension::FAKE_ICONS,
+    )
+    .expect("nothing registered icons before");
     support::run_binary("qt_ui", &all)
 }
 

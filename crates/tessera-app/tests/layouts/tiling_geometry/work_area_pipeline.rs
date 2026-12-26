@@ -227,14 +227,25 @@ fn a_screen_padding_edit_keeps_the_main_pane_ratio() {
     .unwrap();
     let a = output_id(&fx.session, "A");
     assert_eq!(
-        fx.session.state().output_options(a).main_pane_ratio,
+        fx.session
+            .state()
+            .effective(Some(a))
+            .options
+            .main_pane_ratio,
         0.7,
         "precondition: the ratio was set"
     );
 
     apply_change(&mut fx.session, PreferencesChange::SetPadding(0)).unwrap();
 
-    assert_eq!(fx.session.state().output_options(a).main_pane_ratio, 0.7);
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(a))
+            .options
+            .main_pane_ratio,
+        0.7
+    );
 }
 
 /// The screen padding is copied into every remembered LayoutOptions;
@@ -258,7 +269,8 @@ fn a_layout_restored_from_memory_uses_the_current_screen_padding() {
     assert_eq!(
         fx.session
             .state()
-            .output_options(output_id(&fx.session, "A"))
+            .effective(Some(output_id(&fx.session, "A")))
+            .options
             .margins,
         Insets {
             top: 20,

@@ -19,7 +19,7 @@ use tessera_core::WorkspaceId;
 use tessera_core::layout::LayoutId;
 use tessera_core::{ArrangementMode, Command};
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui::tray::TrayAction;
+use tessera_ui::tray::{TrayAction, TrayLayoutPlace};
 
 /// The window that lives on output A.
 const WINDOW_A: u64 = 1;
@@ -42,6 +42,7 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
         (0..3).map(WorkspaceId::new).collect(),
         vec![
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -53,6 +54,7 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
                 connected: true,
             },
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -69,6 +71,8 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
 
 struct Factory {
     active_window: Option<u64>,
+    /// macOS and Windows list none.
+    workspaces: bool,
 }
 
 impl BackendFactory for Factory {
@@ -77,7 +81,14 @@ impl BackendFactory for Factory {
     }
 
     fn probe(&self) -> Probe {
-        Probe::available(common::INTERACTIVE_WINDOW_OPERATIONS.with(BackendOperation::WindowSticky))
+        let operations = common::INTERACTIVE_WINDOW_OPERATIONS.with(BackendOperation::WindowSticky);
+        Probe::available(if self.workspaces {
+            operations
+        } else {
+            operations
+                .without(BackendOperation::WorkspaceEnumerate)
+                .without(BackendOperation::WorkspaceObserve)
+        })
     }
     fn open(&self, _probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
         let windows = snapshot(self.active_window)
@@ -86,13 +97,16 @@ impl BackendFactory for Factory {
             .map(|info| info.window)
             .collect::<Vec<_>>();
         let active_window = self.active_window;
-        Ok(Box::new(
-            common::StaticDriver::new(
-                move || snapshot(active_window),
-                common::OneWorkspace::new(windows, active_window.map(WindowId::new)),
-            )
-            .sticky(),
-        ))
+        let driver = common::StaticDriver::new(
+            move || snapshot(active_window),
+            common::OneWorkspace::new(windows, active_window.map(WindowId::new)),
+        )
+        .sticky();
+        Ok(Box::new(if self.workspaces {
+            driver
+        } else {
+            driver.without_workspaces()
+        }))
     }
 }
 
@@ -103,12 +117,22 @@ fn session(active_window: Option<u64>) -> (App, tempfile::TempDir) {
 
 /// Like [`session`], over the configuration text `config_text`.
 fn session_with(active_window: Option<u64>, config_text: &str) -> (App, tempfile::TempDir) {
+    session_over(
+        Factory {
+            active_window,
+            workspaces: true,
+        },
+        config_text,
+    )
+}
+
+fn session_over(factory: Factory, config_text: &str) -> (App, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("temporary config tree");
     let config = dir.path().join("tessera.yml");
     std::fs::write(&config, config_text).expect("write configuration");
     // Registries hold `'static` factories; leaking one tiny fake per test is
     // the documented shape of the compiled-in registry.
-    let factory: &'static Factory = Box::leak(Box::new(Factory { active_window }));
+    let factory: &'static Factory = Box::leak(Box::new(factory));
     let registry = BackendRegistry::new().register(factory);
     let session = App::load_with_registry(config, "en", &registry)
         .expect("load the session")
@@ -204,17 +228,17 @@ fn the_tray_shows_the_layout_of_the_focused_output() {
         .expect("A selects `column`");
 
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
     assert_eq!(
-        session.state().output_layout(b).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "the other output keeps the shared one"
     );
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Wide,
         "the shared layout is not the focused output's layout"
     );
@@ -244,12 +268,12 @@ fn the_tray_follows_the_focus_to_the_other_output() {
         .expect("B selects `column`");
 
     assert_eq!(
-        session.state().output_layout(b).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Wide,
         "the other output keeps the shared one"
     );
@@ -280,12 +304,12 @@ fn showing_the_focused_output_leaves_the_shared_layout_alone() {
     assert_eq!(model.active_layout, LayoutId::Column);
 
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Wide,
         "the shared layout is untouched by the projection"
     );
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
@@ -311,17 +335,17 @@ fn the_tray_activation_still_selects_the_focused_output_layout() {
     );
 
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the activation selects the layout of the focused output"
     );
     assert_eq!(
-        session.state().output_layout(b).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "the activation leaves the other output alone"
     );
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Wide,
         "the activation does not touch the shared layout"
     );
@@ -348,18 +372,37 @@ fn the_tray_shows_the_shared_layout_when_the_outputs_share_it() {
 }
 
 #[test]
-fn the_tray_shows_the_shared_layout_without_a_focused_output() {
-    // No window is focused, so no output is.
+fn the_tray_names_the_primary_output_before_any_focus() {
+    for independent in [false, true] {
+        let factory = Factory {
+            active_window: None,
+            workspaces: false,
+        };
+        let config = format!("{CONFIG}independent-layouts-per-output: {independent}\n");
+        let (session, _dir) = session_over(factory, &config);
+        assert_eq!(
+            tray_model(&session).layout_place,
+            Some(TrayLayoutPlace::Monitor("A".into())),
+            "independent: {independent}"
+        );
+    }
+}
+
+#[test]
+fn the_tray_acts_on_the_primary_output_before_any_focus() {
     let (mut session, _dir) = session(None);
+    let a = output_id(&session, "A");
+    let b = output_id(&session, "B");
 
     independent_with_wide(&mut session);
+    session
+        .handle(Input::Tray(TrayAction::SelectLayout(LayoutId::Column)))
+        .result
+        .expect("the menu activation applies");
 
-    let model = tray_model(&session);
-    assert_eq!(
-        model.active_layout,
-        LayoutId::Wide,
-        "without a focused output the menu shows the shared layout"
-    );
+    assert_eq!(tray_model(&session).active_layout, LayoutId::Column);
+    let layout = |output| session.state().effective(Some(output)).layout();
+    assert_eq!((layout(a), layout(b)), (LayoutId::Column, LayoutId::Wide));
 }
 
 #[test]
@@ -367,6 +410,7 @@ fn the_tray_fake_exposes_exactly_what_it_declares() {
     assert_eq!(
         tessera_backend_test_support::contract::factory_declaration_mismatches(&Factory {
             active_window: Some(1),
+            workspaces: true,
         })
         .expect("the fake opens"),
         Vec::<String>::new()
@@ -403,7 +447,7 @@ fn tray_menu_actions_operate_the_session() {
         reply,
         Reply::Announce(tessera_app::wiring::Announcement::Layout(LayoutId::Column))
     );
-    assert_eq!(sess.state().shared_layout().layout, LayoutId::Column);
+    assert_eq!(sess.state().effective(None).layout(), LayoutId::Column);
     // 3. OpenPreferences action
     let reply = sess
         .handle(Input::Tray(TrayAction::OpenPreferences))
@@ -417,7 +461,7 @@ fn tray_menu_actions_operate_the_session() {
         .result
         .expect("reset layouts asks");
     assert_eq!(reply, Reply::ConfirmResetLayouts);
-    assert_eq!(sess.state().shared_layout().layout, LayoutId::Column);
+    assert_eq!(sess.state().effective(None).layout(), LayoutId::Column);
 
     // 5. Quit action
     let reply = sess

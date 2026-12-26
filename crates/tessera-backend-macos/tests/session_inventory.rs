@@ -511,3 +511,98 @@ fn inventory_reports_fullscreen_known_and_maximized_unsupported() {
         Observed::Unknown(Unobserved::Unsupported)
     );
 }
+
+/// Listing is observation, not a managed-verdict projection: a modal window the core
+/// verdict leaves unmanaged is still listed, with its observed modal state.
+#[test]
+fn inventory_lists_a_modal_window_the_verdict_leaves_unmanaged() {
+    let client = Arc::new(MockAxClient::default());
+    client.add_window(AxWindowSnapshot {
+        modal: true,
+        ..window(1)
+    });
+    client.add_window(window(2));
+    let session = MacOsAxSession::new(client.clone());
+    let snapshot = session.snapshot().expect("inventory");
+    let ids: Vec<_> = snapshot.windows.iter().map(|w| w.window).collect();
+    assert!(ids.contains(&WindowId::new(1)), "{ids:?}");
+    assert!(ids.contains(&WindowId::new(2)), "{ids:?}");
+}
+
+/// The inspection carries the OS fullscreen fact to the Windows list: a listed
+/// fullscreen window reports it, so the badge reads fullscreen, never floating.
+#[test]
+fn inspection_carries_the_fullscreen_fact_of_a_listed_window() {
+    use tessera_core::observed::Observed;
+
+    let client = Arc::new(MockAxClient::default());
+    client.add_window(AxWindowSnapshot {
+        fullscreen: true,
+        ..window(1)
+    });
+    client.add_window(window(2));
+    let session = MacOsAxSession::new(client.clone());
+    let inspection = session.inspection().expect("inspection");
+    let windows = inspection
+        .windows(
+            InspectionRequest {
+                scope: InspectionScope::All,
+                titles: TitleVisibility::Visible,
+            },
+            &WindowRuleSet::default(),
+        )
+        .expect("read");
+    let fact_of = |id| {
+        windows
+            .iter()
+            .find(|w| w.id == id)
+            .expect("listed")
+            .fullscreen
+    };
+    assert_eq!(fact_of(1), Observed::Known(true));
+    assert_eq!(fact_of(2), Observed::Known(false));
+}
+
+/// The snapshot names each open window it leaves out, so a window in neither list is closed. A
+/// window of an app that never answered is open as far as anybody knows.
+#[test]
+fn a_closed_window_is_not_elsewhere_and_a_window_that_never_answered_is() {
+    let client = Arc::new(MockAxClient::default());
+    client.add_window(window(1));
+    client.add_window(window(2));
+    client.track_unread_window(WindowId::new(3));
+    let session = MacOsAxSession::new(client.clone());
+    let elsewhere = || session.snapshot().expect("snapshot").elsewhere;
+    assert_eq!(elsewhere().known(), Some(&vec![WindowId::new(3)]));
+    client.remove_window(WindowId::new(2));
+    assert_eq!(elsewhere().known(), Some(&vec![WindowId::new(3)]));
+    assert!(
+        !session.lists_every_window(),
+        "a new process has not met the windows of other Spaces"
+    );
+}
+
+/// Without the grant nothing is listed, and a remembered list is older than the newest window:
+/// neither says that a window is closed.
+#[test]
+fn an_inventory_that_was_not_read_now_does_not_say_which_windows_are_closed() {
+    let client = Arc::new(MockAxClient::observable());
+    client.add_window(window(1));
+    let session = MacOsAxSession::new(client.clone());
+    let reused = session.snapshot_reusing_inventory().expect("remembered");
+    assert_eq!(reused.elsewhere.known(), None);
+    client.set_trusted(false);
+    let untrusted = session.snapshot().expect("displays alone");
+    assert_eq!(untrusted.elsewhere.known(), None);
+}
+
+/// The list the worker reads and a tick publishes says the same as a direct snapshot.
+#[test]
+fn a_published_inventory_names_the_windows_it_leaves_out() {
+    let client = Arc::new(MockAxClient::observable());
+    client.add_window(window(1));
+    client.track_unread_window(WindowId::new(3));
+    let session = MacOsAxSession::new(client.clone());
+    let published = session.tick().expect("tick").snapshot.expect("inventory");
+    assert_eq!(published.elsewhere.known(), Some(&vec![WindowId::new(3)]));
+}

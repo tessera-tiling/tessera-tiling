@@ -236,18 +236,6 @@ pub struct RulesValues {
     pub form_actions_gap: u32,
 }
 
-impl RulesValues {
-    /// The weight of the title in the test card.
-    pub const fn tester_title_weight(&self) -> Weight {
-        Weight::Semibold
-    }
-
-    /// The weight of the label of each verdict line.
-    pub const fn verdict_label_weight(&self) -> Weight {
-        Weight::Semibold
-    }
-}
-
 /// The areas values every design starts from.
 pub(super) const DEFAULT_AREAS: AreasValues = AreasValues {
     card_padding: 10,
@@ -348,7 +336,7 @@ pub(super) const DEFAULT_RULES: RulesValues = RulesValues {
     verdict_gap: 10,
     verdict_line_gap: 3,
     verdict_line_height: 20,
-    row_min_height: 58,
+    row_min_height: crate::toolkit::design_values::DesignValues::RULE_ROW_MIN_HEIGHT,
     row_padding_block: 10,
     row_padding_inline: 14,
     row_gap: 12,

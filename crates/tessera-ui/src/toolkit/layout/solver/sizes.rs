@@ -4,6 +4,30 @@
 use super::*;
 
 impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
+    /// The least width of one column of a grid of `cards` in `room`: the named `minimum` with
+    /// the cards' margins, and never narrower than the widest card with its text on one line in
+    /// the library's own font. A title wider than the named minimum takes a column away, as a
+    /// native flow of cards lays them out at their natural width.
+    pub(in crate::toolkit::layout) fn grid_track(
+        &self,
+        cards: &[&TreeNode],
+        minimum: Measure,
+        room: u32,
+    ) -> u32 {
+        let margin = cards.first().map_or(0, |card| self.margin(card) * 2);
+        cards
+            .iter()
+            .map(|card| self.unfolded_text_width(card, room))
+            .fold(self.table.metric(minimum).saturating_add(margin), u32::max)
+    }
+
+    /// Whether `node` holds a part that shares its extent with a part of a sibling.
+    fn shares_a_part(&self, node: &TreeNode) -> bool {
+        node.children
+            .iter()
+            .any(|part| self.shared.contains_key(&part.id))
+    }
+
     /// The size of each child of a flow, in order.
     pub(in crate::toolkit::layout) fn flow_sizes(
         &self,
@@ -21,14 +45,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         } = flow;
         if let Some((minimum, max_columns)) = flow.grid.filter(|_| wrap && axis == Axis::Horizontal)
         {
-            let margin = children.first().map_or(0, |child| self.margin(child) * 2);
-            // A track is never narrower than the widest card with its text on one line in the
-            // library's own font: a title wider than the named minimum takes a column away, as a
-            // native flow of cards lays them out at their natural width.
-            let minimum = children
-                .iter()
-                .map(|child| self.unfolded_text_width(child, space.width))
-                .fold(self.table.metric(minimum).saturating_add(margin), u32::max);
+            let minimum = self.grid_track(children, minimum, space.width);
             let columns = grid_columns(space.width, gap, minimum, max_columns, children.len());
             let width = space.width.saturating_sub(gap.saturating_mul(columns - 1)) / columns;
             return children
@@ -122,10 +139,12 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .collect();
 
         let fixed = mains.iter().flatten().sum::<u32>() + self.gaps(children, gap);
-        let mut left = main_space.map_or(0, |space| space.saturating_sub(fixed));
-        let mut fills =
-            u32::try_from(mains.iter().filter(|main| main.is_none()).count()).unwrap_or(u32::MAX);
-        let each = left.checked_div(fills).unwrap_or(0);
+        let room = main_space.map_or(0, |space| space.saturating_sub(fixed));
+        let parts = mains.iter().filter(|main| main.is_none()).count() as u64;
+        // Where part `at` starts in the room: less than a pixel before its exact place, and the
+        // parts together are the whole room.
+        let start = |at: u64| (u64::from(room) * at / parts) as u32;
+        let mut done = 0;
 
         children
             .iter()
@@ -134,17 +153,20 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .map(|(index, (child, (natural, main)))| {
                 let mut part = None;
                 let main = main.unwrap_or_else(|| {
-                    fills -= 1;
-                    let take = if fills == 0 { left } else { each };
-                    left -= take;
+                    let take = start(done + 1) - start(done);
+                    done += 1;
                     part = Some(take);
                     take
                 });
                 // A part wraps its own children at the room it takes, not at the whole width:
-                // its height is the one it has once placed.
+                // its height is the one it has once placed. The part another child shares its
+                // height with can wrap at that room even when this one does not.
                 let wrapped;
                 let natural = match part {
-                    Some(room) if axis == Axis::Horizontal && natural.width > room => {
+                    Some(room)
+                        if axis == Axis::Horizontal
+                            && (natural.width > room || self.shares_a_part(child)) =>
+                    {
                         wrapped = self.natural(child, room);
                         &wrapped
                     }
@@ -160,7 +182,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 // width across a stack, as `realize` pins it.
                 let named = named_across(child, axis).map(|measure| self.table.metric(measure));
                 let stretches = space.height.is_some()
-                    && child.look != Look::Segmented
+                    && !matches!(child.look, Look::Segmented | Look::Levels)
                     && !beside
                     && named.is_none()
                     && stretches_across(align, axis, child.kind, self.child(child).span);

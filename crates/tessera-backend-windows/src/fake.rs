@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::Hwnd;
-use crate::client::Win32Client;
+use crate::client::{Win32Client, WindowDesktop};
 use crate::error::Win32CallError;
 use crate::types::{
     DesktopGuid, MonitorInfoRecord, RawRect, ShowState, Win32WindowRecord, WinEvent,
@@ -25,8 +25,15 @@ impl std::fmt::Debug for FakeWaker {
 /// Deterministic in-memory test double for `Win32Client`.
 #[derive(Clone, Debug, Default)]
 pub struct FakeWin32Client {
+    pub hidden: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
+    /// Open windows that neither `enum_windows` nor `window_desktops` lists at the moment, as one
+    /// that shows again between the two calls.
+    pub unlisted: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
+    pub desktop_read_failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub windows: std::sync::Arc<std::sync::Mutex<HashMap<Hwnd, Win32WindowRecord>>>,
     pub monitors: std::sync::Arc<std::sync::Mutex<Vec<MonitorInfoRecord>>>,
+    /// User32 remembers the previous placement separately from the current show state.
+    restore_maximized: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Hwnd>>>,
     pub foreground: std::sync::Arc<std::sync::Mutex<Option<Hwnd>>>,
     pub hotkeys: std::sync::Arc<std::sync::Mutex<HashMap<i32, (u32, u32)>>>,
     /// Windows `is_hung` reports as not responding.
@@ -36,6 +43,7 @@ pub struct FakeWin32Client {
     /// When set, the next `set_window_pos` lands with invisible margins this much larger, as a
     /// window whose DPI changed with the move.
     pub margin_shift: std::sync::Arc<std::sync::Mutex<Option<i32>>>,
+    button_down: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub events: std::sync::Arc<std::sync::Mutex<Vec<WinEvent>>>,
     /// When set, `set_window_pos` applies this rectangle instead of the requested one.
     pub clamp: std::sync::Arc<std::sync::Mutex<Option<RawRect>>>,
@@ -100,6 +108,15 @@ impl FakeWin32Client {
 
     /// Queues `event` and signals the installed waker, as the hook thread does for a real one.
     pub fn push_event(&self, event: WinEvent) {
+        match event {
+            WinEvent::DragStarted(_) | WinEvent::DragStartedAt(..) => self
+                .button_down
+                .store(true, std::sync::atomic::Ordering::SeqCst),
+            WinEvent::DragEnded(_) => self
+                .button_down
+                .store(false, std::sync::atomic::Ordering::SeqCst),
+            _ => {}
+        }
         self.events.lock().unwrap().push(event);
         let waker = self.waker.lock().unwrap().clone();
         if let Some(FakeWaker(wake)) = waker {
@@ -143,8 +160,17 @@ impl FakeWin32Client {
         {
             return Ok(());
         }
+        let mut saved = self.restore_maximized.lock().unwrap();
+        if minimized {
+            if win.is_maximized {
+                saved.insert(hwnd);
+            }
+            win.is_maximized = false;
+        } else {
+            let was_maximized = saved.remove(&hwnd);
+            win.is_maximized = maximized || (win.is_minimized && was_maximized);
+        }
         win.is_minimized = minimized;
-        win.is_maximized = maximized;
         Ok(())
     }
 }
@@ -169,22 +195,43 @@ impl Win32Client for FakeWin32Client {
         let elevated = self.elevated.lock().unwrap();
         let mut records: Vec<_> = windows
             .values()
-            .filter(|record| !elevated.contains(&record.hwnd))
+            .filter(|record| record.is_visible && !elevated.contains(&record.hwnd))
             .cloned()
             .collect();
         records.sort_by_key(|record| record.hwnd);
         Ok(records)
     }
 
-    fn window_desktops(&self) -> Result<Vec<DesktopGuid>, Win32CallError> {
+    fn window_desktops(&self) -> Result<Vec<WindowDesktop>, Win32CallError> {
         let windows = self.windows.lock().unwrap();
         let mut records: Vec<_> = windows.values().collect();
         records.sort_by_key(|record| record.hwnd);
-        let mut desktops: Vec<DesktopGuid> = records
+        if self
+            .desktop_read_failed
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(Win32CallError::AccessDenied);
+        }
+        let mut desktops: Vec<_> = records
             .into_iter()
-            .filter_map(|r| r.desktop_id.known().copied().flatten())
+            .filter(|r| !r.is_visible)
+            .map(|r| (r.hwnd, r.desktop_id))
             .collect();
-        desktops.extend(self.cloaked_desktops.lock().unwrap().iter().copied());
+        desktops.extend(
+            self.cloaked_desktops
+                .lock()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(i, g)| (Hwnd::new(9000 + i as u64), Observed::Known(Some(*g)))),
+        );
+        desktops.extend(
+            self.hidden
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|&h| (h, Observed::Known(None))),
+        );
         Ok(desktops)
     }
 
@@ -216,9 +263,16 @@ impl Win32Client for FakeWin32Client {
     }
 
     fn get_window_rect(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {
+        if self.unlisted.lock().unwrap().contains(&hwnd) {
+            return Ok(RawRect::default());
+        }
         let windows = self.windows.lock().unwrap();
         let win = windows.get(&hwnd).ok_or(Win32CallError::WindowGone(hwnd))?;
         Ok(win.window_rect)
+    }
+
+    fn mouse_button_down(&self) -> bool {
+        self.button_down.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn get_dwm_extended_frame_bounds(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {

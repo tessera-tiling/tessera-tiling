@@ -32,8 +32,8 @@ pub struct EntryPlan {
 ///
 /// A saved output that is gone falls back to the primary output, then to the
 /// first one, and is reported. A saved workspace is restored only when
-/// `workspace_moves` is true; otherwise it is reported and the other steps still
-/// apply.
+/// `workspace_moves` is true and the output has workspaces; otherwise it is
+/// reported and the other steps still apply.
 pub fn plan_entry(
     entry: &SessionEntry,
     window: &Window,
@@ -47,6 +47,8 @@ pub fn plan_entry(
     let target = saved_output
         .or_else(|| session.outputs.iter().find(|output| output.primary))
         .or_else(|| session.outputs.first());
+    let workspace_moves =
+        workspace_moves && !target.is_some_and(|output| session.spans_workspaces(output.id));
     let mut steps = Vec::new();
     let mut moved = false;
     if let Some(target) = target

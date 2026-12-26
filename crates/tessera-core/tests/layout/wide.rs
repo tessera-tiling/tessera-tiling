@@ -61,6 +61,33 @@ mod native_wide_layout {
     }
 
     #[test]
+    fn two_windows_change_from_rows_to_columns_when_main_count_increases() {
+        let area = rect(0, 0, 2560, 1320);
+        let one = LayoutOptions {
+            main_pane_count: 1,
+            main_pane_ratio: 0.4,
+            ..LayoutOptions::default()
+        };
+        let two = LayoutOptions {
+            main_pane_count: 2,
+            ..one
+        };
+        assert_eq!(
+            wide(area, &[1, 2], one),
+            vec![
+                placement(1, 0, 0, 2560, 528),
+                placement(2, 0, 528, 2560, 792),
+            ]
+        );
+        assert_eq!(
+            wide(area, &[1, 2], two),
+            vec![
+                placement(1, 0, 0, 1280, 1320),
+                placement(2, 1280, 0, 1280, 1320),
+            ]
+        );
+    }
+    #[test]
     fn secondary_windows_fill_equal_horizontal_columns() {
         assert_eq!(
             wide(

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The relayout the reconciler owes: who arms it, and when it is paid.
 
+use std::time::{Duration, Instant};
+
 use tessera_backend::{BackendEvent, WindowId};
 
 use super::FrameConciliation;
 use super::trace::RelayoutCause;
+
+/// The longest a relayout waits for a drop: the end of a drag can get lost.
+const DROP_WAIT_LIMIT: Duration = Duration::from_secs(10);
 
 impl FrameConciliation {
     /// Arms a relayout. The first cause stays until the debt is paid, so one
@@ -15,7 +20,24 @@ impl FrameConciliation {
 
     /// Pays the debt: the cause of the relayout owed, if any.
     pub(in crate::wiring) fn take_owed(&mut self) -> Option<RelayoutCause> {
+        self.waits_since = None;
         self.owed.take()
+    }
+
+    /// Pays the debt, unless the pointer is `moving` a window: then it waits for the drop, so
+    /// the other windows stay where the user sees them.
+    pub(in crate::wiring) fn take_owed_after_drop(
+        &mut self,
+        moving: bool,
+        now: Instant,
+    ) -> Option<RelayoutCause> {
+        if moving && self.owed.is_some() {
+            let since = *self.waits_since.get_or_insert(now);
+            if now.saturating_duration_since(since) < DROP_WAIT_LIMIT {
+                return None;
+            }
+        }
+        self.take_owed()
     }
 
     /// The relayout the events of one tick announce: the first event that
@@ -47,6 +69,7 @@ impl FrameConciliation {
             BackendEvent::WorkspaceChanged(_) => Some(RelayoutCause::WorkspaceChanged),
             BackendEvent::SnapshotReady { .. } => Some(RelayoutCause::Snapshot),
             BackendEvent::WindowMetadataChanged(_)
+            | BackendEvent::WindowClicked(_)
             | BackendEvent::PointerEntered(_)
             | BackendEvent::WindowDragged { .. }
             | BackendEvent::GeometryReconciled(_)

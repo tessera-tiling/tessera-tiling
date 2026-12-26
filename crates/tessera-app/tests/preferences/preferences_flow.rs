@@ -9,15 +9,12 @@
 //!
 //! Change handling and refusals are in `changes`.
 
-// The preferences flow runs through the composition wiring, which exists only
-// where the window-management backend does.
-#![cfg(target_os = "linux")]
-
 use std::path::PathBuf;
 
 mod changes;
 use tessera_app_test_support::harness as common;
 mod fresh_load;
+mod unsaved;
 
 use common::{Recorder, apply_change};
 use tessera_app::wiring::{Announcement, App, preferences_model};
@@ -64,6 +61,7 @@ fn headless_snapshot() -> Snapshot {
         vec![workspace],
         vec![
             OutputInfo {
+                identity: None,
                 output: BackendOutputId::new(1),
                 name: "left".into(),
                 frame: Some(left),
@@ -75,6 +73,7 @@ fn headless_snapshot() -> Snapshot {
                 connector: None,
             },
             OutputInfo {
+                identity: None,
                 output: BackendOutputId::new(2),
                 name: "right".into(),
                 frame: Some(right),
@@ -372,14 +371,16 @@ fn layout_hud_is_suppressed_when_disabled_in_preferences() {
 
     // The core does not even request the HUD.
     let mut state = session.state().clone();
-    let effects = tessera_core::apply_command(
+    let applied = tessera_core::apply_command(
         &mut state,
         tessera_core::Command::SelectLayout(LayoutId::Wide),
     )
     .unwrap();
     assert!(
-        !effects.contains(&tessera_core::Effect::ShowLayoutHud),
-        "the core must not request a layout HUD the user turned off: {effects:?}"
+        !applied
+            .effects
+            .contains(&tessera_core::Effect::ShowLayoutHud),
+        "the core must not request a layout HUD the user turned off: {applied:?}"
     );
 }
 

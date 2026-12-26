@@ -30,6 +30,7 @@ pub(in crate::preferences::window) fn pick(page: usize) {
         Some(
             prefs
                 .sections
+                .borrow()
                 .iter()
                 .find(|&&(_, index)| index == page)
                 .map(|&(section, _)| section),
@@ -60,18 +61,11 @@ pub(in crate::preferences::window) fn pick_from_picker() {
 }
 
 /// The reader opened the search hit `anchor` of `section`.
-pub(in crate::preferences::window) fn search_hit(
-    ctx: &controls::Context,
-    section: SectionId,
-    anchor: &str,
-    said: &str,
-) {
+pub(in crate::preferences::window) fn search_hit(section: SectionId, anchor: &str) {
     post(WindowInput::SearchHit {
         section,
         anchor: anchor.to_owned(),
     });
-    // The notice says where the hit landed; it is a live node, so VoiceOver hears it.
-    let _ = (ctx, said);
     // The switch of the title bar is no node of a page: the window focuses it itself.
     PREFS.with_borrow(|prefs| {
         let target = prefs.as_ref().and_then(|prefs| {
@@ -104,7 +98,7 @@ pub(in crate::preferences::window) fn release_closed_prefs() {
         tessera_core::timing::WINDOW_RELEASE_DELAY,
         Box::new(|| {
             let closed = PREFS.with_borrow_mut(|slot| {
-                if slot.as_ref().is_some_and(|open| !open.window.is_visible()) {
+                if slot.as_ref().is_some_and(|open| !open.window.is_open()) {
                     slot.take()
                 } else {
                     None

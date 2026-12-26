@@ -8,7 +8,7 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use serde_json::{Value, json};
+use serde_json::json;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::areas::{dragged_window, drop_edit};
@@ -74,30 +74,28 @@ impl qobject::AreasController {
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::Session)
+        let Some(tree) = controller
+            .finished_page()
+            .filter(|_| controller.shown() == SectionId::Session)
         else {
             return;
         };
         let factory = app.factory();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
-            "drawn": factory.drawn().map_or(Value::Null, |drawn| drawn_json(&drawn)),
+            "tree": node_json(&factory, tree.root()),
+            "drawn": drawn_json(&factory.picture_values()),
             "notice": app.page_notice(),
+            "dialog": app.question_json(),
         });
+        // QML answers new data at once and can call back.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 
     fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
         let Some(app) = bridge::app() else { return };
         let id = id.to_string();
-        let node = app
-            .controller()
-            .page()
-            .filter(|page| page.section() == SectionId::Session)
-            .and_then(|page| page.tree().nodes().find(|node| node.id.to_string() == id))
-            .map(|node| node.id.clone());
+        let node = crate::preferences::pages::settings::find(&app, &id);
         if let Some(node) = node {
             app.post(WindowInput::Edit(node, edit));
             self.render();

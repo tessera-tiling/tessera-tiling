@@ -27,7 +27,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::names::Color;
 
 use super::factory::AppKitFactory;
-use super::helpers::{dynamic_spec_color, system_color};
+use super::helpers::{declared_color, dynamic_spec_color, system_color};
 use super::native::{Built, Slot};
 use super::peer::AppKitPeer;
 use crate::preferences::widgets::stack;
@@ -41,6 +41,7 @@ pub(super) struct SegmentsIvars {
 /// What the control draws itself: the tray, the pill of the chosen segment, the room round a
 /// letter and the radius of the tray.
 struct Look {
+    selected_ink: Option<Retained<NSColor>>,
     tray: Retained<NSColor>,
     pill: Retained<NSColor>,
     padding: f64,
@@ -111,13 +112,28 @@ define_class!(
     }
 );
 
+pub(super) fn permission_colors(dark: bool, chosen: bool, text: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+    super::controls::accent_paint(dark, super::controls::card_rgb(dark)).permission(chosen, text)
+}
+
 impl Segments {
-    fn new(mtm: MainThreadMarker, drawn: &DrawnValues) -> Retained<Self> {
+    fn new(mtm: MainThreadMarker, drawn: &DrawnValues, levels: bool) -> Retained<Self> {
         let store = stack::stack(mtm, stack::Axis::Horizontal, 0.0);
         let fill = drawn.card.fill;
         let look = Look {
-            tray: system_color(Color::Inset),
-            pill: dynamic_spec_color(move |dark| if dark { fill.dark } else { fill.light }),
+            selected_ink: levels.then(|| {
+                declared_color(|dark| permission_colors(dark, true, Color::Text.srgb(dark)).1)
+            }),
+            tray: system_color(if levels {
+                drawn.levels().0
+            } else {
+                Color::Inset
+            }),
+            pill: if levels {
+                declared_color(|dark| permission_colors(dark, true, Color::Text.srgb(dark)).0)
+            } else {
+                dynamic_spec_color(move |dark| if dark { fill.dark } else { fill.light })
+            },
             padding: f64::from(drawn.chip.padding_inline),
             radius: f64::from(drawn.control_radius),
         };
@@ -255,7 +271,13 @@ impl Segments {
             };
             let font = if chosen { bold(self) } else { regular(self) };
             let ink = if self.isEnabledForSegment(at) {
-                NSColor::labelColor()
+                if chosen {
+                    look.selected_ink
+                        .clone()
+                        .unwrap_or_else(NSColor::labelColor)
+                } else {
+                    NSColor::labelColor()
+                }
             } else {
                 NSColor::disabledControlTextColor()
             };
@@ -373,7 +395,11 @@ impl AppKitFactory {
     /// The group of chips the core declares segmented: the control, whose stack takes the
     /// chips.
     pub(super) fn realize_segments(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        let segments = Segments::new(self.mtm, &node.drawn);
+        let segments = Segments::new(
+            self.mtm,
+            &node.drawn,
+            node.look == tessera_ui::toolkit::component::Look::Levels,
+        );
         let store = segments.ivars().store.clone();
         let built = Built::view(Retained::into_super(segments)).with_slot(Slot::Stack(store));
         self.peer(node, NodeKind::Group, built)
@@ -392,4 +418,16 @@ impl AppKitFactory {
         let chip = Segment::new(self.mtm, &owner);
         Some(self.reporting(node, NodeKind::Chip, Retained::into_super(chip)))
     }
+}
+
+/// The track, selection and selected text used by the native segment painter.
+#[doc(hidden)]
+pub fn segment_colors(peer: &super::PeerRecord) -> Option<[Retained<NSColor>; 3]> {
+    let control = peer.object.as_deref()?.downcast_ref::<Segments>()?;
+    let look = &control.ivars().look;
+    Some([
+        look.tray.clone(),
+        look.pill.clone(),
+        look.selected_ink.clone()?,
+    ])
 }

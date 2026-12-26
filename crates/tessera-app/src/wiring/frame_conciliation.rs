@@ -3,6 +3,7 @@
 //! latest observation and the answers still unobserved.
 
 use std::collections::{BTreeMap, HashSet};
+use std::time::Instant;
 
 use tessera_core::conciliation::{
     Correction, LayoutConciliator, ObservedWindow, Reconciliation, RetryPolicy, SettleOutcome,
@@ -33,7 +34,7 @@ pub(super) struct FrameConciliation {
     unobserved_outcomes: Vec<SettleOutcome>,
     /// The latest layout answer of each output on the active workspace.
     /// Together they are the frame plan the conciliator receives.
-    planned: BTreeMap<OutputId, Vec<Placement>>,
+    planned: BTreeMap<OutputId, OutputPlan>,
     /// Windows the window limit ordered iconified and that got no tile
     /// since. The limit orders each one once: the core asks again on every
     /// re-tile while the window is over the limit, and a window the user
@@ -48,6 +49,8 @@ pub(super) struct FrameConciliation {
     /// tick could not observe the change, and its events are gone, so the
     /// next observed tick pays the debt.
     owed: Option<trace::RelayoutCause>,
+    /// Since when the debt waits for the drop of a window the pointer moves.
+    waits_since: Option<Instant>,
     /// Windows Tessera itself placed in real OS fullscreen through the
     /// fullscreen facet. Only these are taken out of it when they lose the
     /// zoom slot: a fullscreen the user entered (macOS green button, F11) is
@@ -55,6 +58,13 @@ pub(super) struct FrameConciliation {
     pub(super) placed_fullscreen: HashSet<WindowId>,
     /// Debug evidence for suspected feedback loops.
     pub(super) feedback: feedback::FeedbackProbe,
+}
+
+/// The latest layout answer of one output.
+struct OutputPlan {
+    placements: Vec<Placement>,
+    /// Key of the custom layout whose script gave the placements; `None` for a built-in layout.
+    script: Option<String>,
 }
 
 impl Default for FrameConciliation {
@@ -68,6 +78,7 @@ impl Default for FrameConciliation {
             window_limit_iconified: LimitIconified::default(),
             membership: None,
             owed: None,
+            waits_since: None,
             placed_fullscreen: HashSet::new(),
             feedback: feedback::FeedbackProbe::default(),
         }

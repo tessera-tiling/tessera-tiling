@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/tests/qt_ui
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The `qt_ui` binary: every Qt test that runs on the offscreen platform, in one process. `main.rs` lists the modules and documents what the binary does not prove (Plasma styling, layer-shell on a live compositor, GNOME Shell extension, live Plasma fonts, Orca output).
@@ -11,14 +11,16 @@ The `qt_ui` binary: every Qt test that runs on the offscreen platform, in one pr
 |---|---|
 | `main.rs` | Binary entry, module list, `UNRUN` exit handling |
 | `escape.rs, hud.rs, locale.rs, question_dialog.rs, save_toast.rs, shim_load.rs, installed_probe.rs` | Single-topic modules: Escape handling, HUD, locale, question dialog, toast/failure band, shim loading, live-item probe of real pages |
+| `icon_probe.rs` | The Qt dump reports only the image load states QML exposes |
+| `window_contract.rs` | The Qt window host obeys the `WindowController` contract |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `components/` | QML controls, editors, gallery, About and diagnostics (see `components/AGENTS.md`) |
-| `pages/` | Pages with their own bridge (see `pages/AGENTS.md`) |
-| `provider/` | The plugin itself (see `provider/AGENTS.md`) |
-| `window/` | The Preferences window as a whole (see `window/AGENTS.md`) |
+| `components/` | The Qt binding of the Preferences components, each loaded by the real QML engine: rows and controls, rule and layout editors, the gallery, the About and diagnostics pages |
+| `pages/` | Pages of the Preferences window that own their own bridge: areas, layouts, shortcuts, save toast |
+| `provider/` | The Qt provider itself: its place in the provider registry, peer factory, the toast the bridge hands to QML, translators, wake trigger, chords and drawn-value probes |
+| `window/` | The Preferences window as a whole: sidebar, header, pages, shortcut rows and frame |
 
 ## For AI Agents
 

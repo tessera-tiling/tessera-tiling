@@ -51,6 +51,8 @@ pub struct Preferences {
     pub enables_window_count_hud: bool,
     pub debug_layout_info: bool,
     pub restore_layouts_on_launch: bool,
+    /// Whether each output has a layout of its own instead of the shared one.
+    pub independent_layouts_per_output: bool,
     /// Whether a layout is offered for an output whose shape suits one.
     pub layout_suggestions: bool,
     /// Layout key in use; empty means none. Read it through
@@ -60,12 +62,15 @@ pub struct Preferences {
     pub follow_space_thrown_windows: bool,
     /// Whether focus goes along with a window moved to another monitor.
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     pub disable_padding_on_builtin_display: bool,
     pub hide_menu_bar_icon: bool,
     pub ignore_menu_bar: bool,
     /// `auto` or a locale tag, stored verbatim; read it through
     /// `language()` in `tessera-config`.
     pub language: String,
+    /// Daily release checks on this machine require explicit consent.
+    pub notify_new_version: bool,
     pub notification_style: NotificationStyle,
     /// The look of the interface; applied at the next start.
     pub ui_style: UiStyle,
@@ -91,6 +96,8 @@ pub struct Preferences {
     pub mcp_mode: McpMode,
     /// MCP tool names to expose; empty means all the mode permits.
     pub mcp_allowed_tools: Vec<String>,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// When outer screen gaps collapse automatically.
     pub smart_gaps: SmartGapsMode,
     /// Whether selecting the active workspace toggles back to the previous workspace.
@@ -115,15 +122,18 @@ impl Default for Preferences {
             enables_window_count_hud: false,
             debug_layout_info: false,
             restore_layouts_on_launch: true,
+            independent_layouts_per_output: false,
             layout_suggestions: true,
             active_layout: String::new(),
             new_windows_to_main: false,
-            follow_space_thrown_windows: true,
+            follow_space_thrown_windows: tessera_core::Policy::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
+            return_windows_with_monitor: true,
             disable_padding_on_builtin_display: DISABLE_PADDING_ON_BUILTIN_DISPLAY_DEFAULT,
             hide_menu_bar_icon: false,
             ignore_menu_bar: false,
             language: LANGUAGE_AUTO.to_owned(),
+            notify_new_version: false,
             notification_style: NotificationStyle::System,
             ui_style: UiStyle::AUTO,
             theme: ThemePreference::Auto,
@@ -136,6 +146,7 @@ impl Default for Preferences {
             mcp_enabled: false,
             mcp_mode: McpMode::ReadOnly,
             mcp_allowed_tools: Vec::new(),
+            window_sessions_launch: true,
             smart_gaps: SmartGapsMode::Off,
             workspace_auto_back_and_forth: false,
             centered_max_width_percent: CENTERED_MAX_WIDTH_PERCENT_DEFAULT,

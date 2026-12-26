@@ -75,20 +75,3 @@ pub fn catalog_ids_with_prefix(prefix: &str) -> Vec<&'static str> {
         .filter(|id| id.starts_with(prefix))
         .collect()
 }
-
-/// Validates that all given IDs exist in the catalog manifest.
-///
-/// Returns `Ok(())` if every ID is present, or `Err(missing)` with the list of missing IDs.
-pub fn validate_ids<'a>(ids: &[&'a str]) -> Result<(), Vec<&'a str>> {
-    let manifest = catalog_ids();
-    let missing: Vec<&'a str> = ids
-        .iter()
-        .copied()
-        .filter(|id| !manifest.contains(*id))
-        .collect();
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(missing)
-    }
-}

@@ -8,8 +8,6 @@ use crate::origin;
 
 use crate::fake_script;
 
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -21,11 +19,12 @@ use tessera_backend::BackendFactory;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputId, OutputInfo,
-    SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, OperationSet,
+    OutputHandle, OutputId, OutputInfo, SessionDriver, SettlePolicy, SupportProfile,
+    TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{
-    OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
+    Observation, OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
 };
 use tessera_backend_kwin::adapter::KWIN_WAYLAND_SLUG;
 use tessera_backend_kwin::contracts::KwinSettlePolicy;
@@ -40,16 +39,22 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{
+    NativeMonitor, listed_monitors, write_kernel_ports,
+};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::model::WorkspaceId;
 use tessera_core::rules::ManageabilityFacts;
 
 /// The operations the fake script announces.
-const ANNOUNCED: &[&str] = &["request_snapshot_page", "move_resize_window"];
+const ANNOUNCED: &[&str] = &[
+    "request_snapshot_page",
+    "move_resize_window",
+    "focus_window",
+];
 
 /// The window of each role; the ordinary one is the window the cases move.
 const ROLES: [(Role, u64); 7] = [
@@ -61,34 +66,6 @@ const ROLES: [(Role, u64); 7] = [
     (Role::Sticky, 15),
     (Role::Transient, 16),
 ];
-
-/// A `dbus-daemon` serving a session bus of this test alone, stopped when dropped.
-struct PrivateBus(Child);
-
-impl PrivateBus {
-    fn start() -> Self {
-        let mut daemon = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon starts a private session bus");
-        let mut address = String::new();
-        BufReader::new(daemon.stdout.take().expect("the daemon's address"))
-            .read_line(&mut address)
-            .expect("the daemon prints its address");
-        // SAFETY: no other thread of this test process has started yet, so none reads the
-        // environment while it changes.
-        unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address.trim()) };
-        Self(daemon)
-    }
-}
-
-impl Drop for PrivateBus {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 /// One poll of the script's loop; `None` when the bus call timed out.
 fn poll(script: &Script, epoch: u64) -> Option<KWinReply> {
@@ -154,6 +131,7 @@ impl ScriptState {
 
     /// Answers the polls of `epoch` until a later `Hello` replaces it.
     fn serve(&self, epoch: u64) {
+        let mut focused = 7;
         loop {
             // An idle long poll can outlive the call timeout between two cases: ask again.
             let reply = poll(&self.script, epoch);
@@ -166,10 +144,38 @@ impl ScriptState {
                     listed.outputs = self.outputs.lock().unwrap().clone();
                     listed.active_workspace = 1;
                     listed.workspaces_count = 2;
-                    // The script focuses the first window it lists: a focus on a window it never
-                    // lists is not an application window's and reads as no focus.
-                    listed.focused_window = listed.windows.first().map(|window| window.id);
+                    listed.focused_window = listed
+                        .windows
+                        .iter()
+                        .any(|window| window.id == focused)
+                        .then_some(focused);
                     KWinResponse::SnapshotPage(listed)
+                }
+                Some(KWinReply::Command(KWinCommand::FocusWindow {
+                    operation_id,
+                    window_id,
+                    ..
+                })) => {
+                    let mut windows = self.windows.lock().unwrap();
+                    let reply = match windows.iter_mut().find(|window| window.id == window_id) {
+                        Some(window) => {
+                            window.state.iconic = Some(false);
+                            let unchanged = focused == window_id;
+                            focused = window_id;
+                            OperationReply::AppliedState {
+                                operation_id,
+                                observed: Observation::Focus {
+                                    window_id: Some(focused),
+                                },
+                                unchanged,
+                            }
+                        }
+                        None => OperationReply::Denied {
+                            operation_id,
+                            reason: "window-not-found".to_owned(),
+                        },
+                    };
+                    KWinResponse::OperationOutcome(reply)
                 }
                 Some(KWinReply::Command(KWinCommand::MoveResizeWindow {
                     operation_id,
@@ -274,22 +280,31 @@ struct KwinHarness {
     client: OnceLock<Arc<KWinIpcClient>>,
     /// The client's clock, which judges the script's silence.
     script_clock: FakeClock,
+    /// What the kernel lists on the computer of the script.
+    kernel_ports: OnceLock<tempfile::TempDir>,
 }
 
 impl KwinHarness {
+    fn kernel_ports(&self) -> &std::path::Path {
+        self.kernel_ports
+            .get_or_init(|| tempfile::tempdir().expect("a folder"))
+            .path()
+    }
+
     fn session(&self) -> (&'static dyn SessionDriver, &'static ScriptState) {
         *self.session.get_or_init(|| {
-            let client = Arc::new(KWinIpcClient::with_origin_and_clock(
+            let client = KWinIpcClient::with_origin_and_clock(
                 Timeouts::default(),
                 Arc::new(AdmitOwnerOrigin),
                 Arc::new(self.script_clock.clone()),
-            ));
+            );
+            let client = Arc::new(client.with_kernel_ports(self.kernel_ports().into()));
             let _ = self.client.set(Arc::clone(&client));
             let adapter: &'static KWinWaylandAdapter =
                 Box::leak(Box::new(KWinWaylandAdapter::with_client(client)));
             Box::leak(Box::new(claim_bus(|builder| adapter.serve(builder))));
             let state: &'static ScriptState = Box::leak(Box::new(ScriptState {
-                script: Script::connect(),
+                script: crate::fake_script::connect_script(),
                 outputs: Mutex::new(two_outputs()),
                 windows: Mutex::new(population_windows()),
                 epoch: AtomicU64::new(0),
@@ -328,7 +343,7 @@ impl ConformanceHarness for KwinHarness {
             check: Check::DerivedCapabilities,
             since: "2026-12-12",
             reason: "the fake script declares the tiling set while the session offers inspect, \
-                     pointer, size limits and workspace facets",
+                         pointer, size limits and workspace facets",
         }]
     }
 
@@ -338,16 +353,6 @@ impl ConformanceHarness for KwinHarness {
 
     fn timings(&self) -> BackendTimings {
         KwinSettlePolicy.timings()
-    }
-
-    // The script hello retries between the timings' backoff bounds.
-    fn backoff(&self) -> BackoffPolicy {
-        let timings = self.timings();
-        BackoffPolicy {
-            threshold: 1,
-            base: timings.hello_backoff_min,
-            max: timings.hello_backoff_max,
-        }
     }
 
     // The script lists one titled normal window of `org.example.app`.
@@ -368,6 +373,17 @@ impl ConformanceHarness for KwinHarness {
             geometry: driver.output_geometry().expect("output geometry"),
             native_rotation: None,
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = (1..)
+            .zip((0..).step_by(1920))
+            .zip(connected)
+            .map(|((id, x), monitor)| output(id, monitor.port, x))
+            .collect();
+        write_kernel_ports(self.kernel_ports(), connected);
+        self.outputs_after(outputs);
+        listed_monitors(self.session().0)
     }
 
     // The script reports the work area under a 44-pixel bottom panel; KWin lets a frame cover it.
@@ -432,7 +448,10 @@ impl ConformanceHarness for KwinHarness {
                 native: state.native(),
             },
             // What the fake script serves: the snapshot, the events and the frame placement.
-            declared: CapabilityReport::from_operations(OperationSet::from_slice(&TILING_REQUIRED)),
+            declared: CapabilityReport::from_operations(
+                OperationSet::from_slice(&TILING_REQUIRED)
+                    .with(BackendOperation::WindowFocusRequest),
+            ),
             population: Population {
                 outputs: outputs.iter().map(|output| output.output).collect(),
                 workspaces: vec![WorkspaceId::new(0), WorkspaceId::new(1)],
@@ -504,8 +523,30 @@ impl ConformanceHarness for KwinHarness {
 
 #[test]
 fn the_kwin_backend_passes_the_backend_contract() {
-    let bus = PrivateBus::start();
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
     let found = run(&KwinHarness::default());
-    drop(bus);
     assert!(found.is_empty(), "{found:#?}");
+}
+
+/// `callDBus` tells the script nothing about a call that failed, so a script whose `Poll` is open
+/// at the quit, or comes during it, gets its refusal before the connection closes.
+#[test]
+fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
+    let adapter = KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
+        Timeouts::default(),
+        Arc::new(AdmitOwnerOrigin),
+    )));
+    let service = adapter
+        .serve(zbus::connection::Builder::session())
+        .expect("the name is free on a private bus");
+    let script = crate::fake_script::connect_script();
+    let epoch = script.open();
+    let open = std::thread::spawn(move || poll(&script, epoch));
+    adapter.leave(service);
+    let answer = open.join().expect("the script thread ends");
+    assert!(
+        matches!(answer, Some(KWinReply::Refused { .. })),
+        "{answer:?}"
+    );
 }

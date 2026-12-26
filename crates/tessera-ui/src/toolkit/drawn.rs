@@ -37,6 +37,12 @@ pub use widgets::*;
 pub struct DrawnValues {
     /// Placement of sheets and attached questions relative to their owner.
     pub sheet_anchor: super::layout::Anchor,
+    /// Shade painted over the owner of an embedded sheet.
+    pub sheet_backdrop: PreviewColor,
+    /// Opacity of the shade in percent.
+    pub sheet_backdrop_percent: u8,
+    /// Surface of a detail card in the dark scheme.
+    pub dark_detail_fill: ColorSpec,
     /// The HUD card.
     pub hud: HudCard,
     /// The option diagram.
@@ -53,6 +59,8 @@ pub struct DrawnValues {
     pub card: CardValues,
     /// A row of a sidebar.
     pub sidebar_item: SidebarItemValues,
+    /// The line before the untitled last group of a sidebar (`.nav-sep`).
+    pub sidebar_separator: SidebarSeparatorValues,
     /// The selected row of a sidebar.
     pub sidebar_selection: SidebarSelectionValues,
     /// The toast.
@@ -64,9 +72,8 @@ pub struct DrawnValues {
     pub banner_icon_size: u32,
     /// Space between the status banner's glyph and text.
     pub banner_icon_gap: u32,
-    /// Width of the bar a failure banner keeps on its leading edge, beyond its outline
-    /// (`.banner.error`).
-    pub banner_bar_width: u32,
+    /// Level colour mixed into the card ground of a page notice, in percent.
+    pub notice_fill_percent: u8,
     /// Padding around the page of a preferences window, in logical pixels.
     pub page_padding: u32,
     /// Side padding of the page when the navigation is compact, in logical pixels.
@@ -82,11 +89,12 @@ pub struct DrawnValues {
     pub group_heading_gap: u32,
     /// Padding of the button of a chip, both sides together, in logical pixels.
     pub chip_padding: u32,
-    /// Opacity of the success or warning banner border, in percent.
-    pub banner_status_border_alpha_percent: u8,
-    /// A pill button (`.btn.pill`).
+    /// Level colour in the notice outline, in percent. Zero uses the neutral line.
+    pub notice_outline_percent: u8,
+    /// A pill button (`.btn.pill`), and a ratio preset of the layout card (`.chip-btn`).
     pub pill: SmallValues,
-    /// A chip (`.check.chip`).
+    /// A chip that stands alone (`.chip-btn`): a pill. A segment and a monitor of the map are
+    /// chips in the tree too, and round by [`Self::control_radius`].
     pub chip: SmallValues,
     /// The title bar of the window, when the library draws it.
     pub window_bar: WindowBarValues,
@@ -105,6 +113,8 @@ pub struct DrawnValues {
     /// The row of a shortcut (`.sc-row`): its own padding, gap and least height, on every
     /// platform.
     pub shortcut_row: LookBox,
+    /// The row of a short list that is read and never set: its own padding, on every platform.
+    pub read_row: LookBox,
     /// The gap between the tabs of a segmented control, where the platform glues them into one
     /// bordered block (Xfce, GtkBox `.linked`: none); `None` keeps the gap the layout names.
     pub segmented_gap: Option<u32>,
@@ -127,6 +137,8 @@ pub struct DrawnValues {
     pub choice_row_min_height: u32,
     /// The least height a button keeps (`.btn { min-height: 32px }`).
     pub button_min_height: u32,
+    /// Accent alpha (0–255) over the face of an enabled primary button. Zero uses native paint.
+    pub primary_button_fill_alpha: u8,
     /// Horizontal inset of a button (`.btn { padding: 5px 13px }`).
     pub button_padding_inline: u32,
     /// Space between a button's words and the arrow after them (`.btn { gap: 7px }`).
@@ -164,6 +176,8 @@ pub struct DrawnValues {
     pub sidebar_caption_percent: u32,
     /// The key cap of the navigation: the hint that focuses the search box (`.sidebar kbd`).
     pub sidebar_keycap: KeycapValues,
+    /// The pill at the end of a sidebar row ([`Look::NavBadge`], `.nav-badge`).
+    pub nav_badge: NavBadgeValues,
     /// Corner radius of a control, in logical pixels (`--r-ctl`): a field, a well and the
     /// verdict of the rules test.
     pub control_radius: u32,
@@ -197,8 +211,11 @@ impl DrawnValues {
     /// diagram that would otherwise paint the brand teal.
     #[must_use]
     pub fn with_accent(mut self, accent: PreviewColor) -> Self {
-        self.light.preview = self.light.preview.with_accent(accent);
-        self.dark.preview = self.dark.preview.with_accent(accent);
+        self.light.preview = self
+            .light
+            .preview
+            .on_canvas(accent, self.picture.canvas_ink);
+        self.dark.preview = self.dark.preview.on_canvas(accent, self.picture.canvas_ink);
         self
     }
 
@@ -209,10 +226,39 @@ impl DrawnValues {
         let painted =
             |dark| crate::accent::accent_in_force(dark).map(|[r, g, b]| PreviewColor(r, g, b));
         if let (Some(light), Some(dark)) = (painted(false), painted(true)) {
-            self.light.preview = self.light.preview.with_accent(light);
-            self.dark.preview = self.dark.preview.with_accent(dark);
+            self.light.preview = self.light.preview.on_canvas(light, self.picture.canvas_ink);
+            self.dark.preview = self.dark.preview.on_canvas(dark, self.picture.canvas_ink);
         }
         self
+    }
+
+    /// Resolve pictures again when a page replaces or drops its supplied drawing values.
+    #[must_use]
+    pub fn for_pictures(supplied: Option<&Self>) -> Self {
+        supplied
+            .copied()
+            .unwrap_or(Self::DEFAULT)
+            .with_accent_in_force()
+    }
+
+    /// The values a notice that opens now is drawn with, on a system that looks like
+    /// `appearance`: the provider says whether more contrast is asked for, never what changes.
+    #[must_use]
+    pub fn for_notice(mut self, appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
+        if appearance.prefers_high_contrast() {
+            self.hud = self.hud.with_more_contrast();
+        }
+        self.with_accent_in_force()
+    }
+
+    /// The role of the outline of a badge on the selected row: the text of that row. An
+    /// emphasized selection (the accent of the focused window) takes the text over it.
+    pub const fn badge_outline_ink(&self, emphasized: bool) -> Color {
+        if emphasized {
+            Color::OnSelection
+        } else {
+            self.sidebar_selection.text
+        }
     }
 
     /// Selector field of a menu button. A library paints this, not a pill.
@@ -413,6 +459,7 @@ impl DrawnValues {
                 min_height: None,
             }),
             Look::ShortcutRow => Some(self.shortcut_row),
+            Look::ReadRow => Some(self.read_row),
             // `.pad { padding: 14px 16px }` above, but inline it pads as the rows under it
             // (`--row-pad`) so their text starts on one edge.
             Look::Pad => Some(LookBox {
@@ -421,7 +468,7 @@ impl DrawnValues {
                 gap: None,
                 min_height: None,
             }),
-            Look::Segmented => match self.segmented_gap {
+            Look::Levels | Look::Segmented => match self.segmented_gap {
                 Some(gap) => Some(LookBox {
                     padding_inline: 0,
                     padding_block: 0,
@@ -464,9 +511,62 @@ impl DrawnValues {
     }
 }
 
+/// The leading symbol of a row, drawn over its card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconTileValues {
+    /// Side in logical pixels.
+    pub side: u32,
+    /// Control corner radius.
+    pub radius: u32,
+    /// Accent on the card.
+    pub fill: ColorSpec,
+    /// Accent text on a tinted ground.
+    pub ink: ColorSpec,
+    /// Outline for increased contrast.
+    pub edge: u32,
+}
+
+impl DrawnValues {
+    /// Geometry and colours of a leading icon tile.
+    pub const fn icon_tile(&self) -> IconTileValues {
+        IconTileValues {
+            side: super::design_values::DesignValues::ICON_TILE_SIDE,
+            radius: self.control_radius,
+            fill: ColorSpec::role(Color::Accent).mixed(Color::Card, 90),
+            ink: self.light.accent_soft_ink,
+            edge: self.card.border_width,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_tile_uses_the_control_radius_and_accent_on_card() {
+        use crate::toolkit::{design_values::DesignValues, names::Spacing};
+        assert_eq!(DesignValues::spacing(Spacing::IconTileGap), 12);
+        for design in [
+            Design::MacOs,
+            Design::Gnome,
+            Design::Windows,
+            Design::Kde,
+            Design::Xfce,
+        ] {
+            let drawn = DrawnValues::for_design(design);
+            let tile = drawn.icon_tile();
+            assert_eq!(tile.side, 32);
+            assert_eq!(tile.radius, drawn.control_radius);
+            assert_eq!(
+                tile.fill,
+                ColorSpec::role(Color::Accent).mixed(Color::Card, 90)
+            );
+            assert_eq!(tile.ink, drawn.light.accent_soft_ink);
+            assert_eq!(tile.ink, drawn.dark.accent_soft_ink);
+            assert!(tile.edge > 0);
+        }
+    }
 
     #[test]
     fn the_bar_of_the_selection_takes_the_box_its_values_name() {
@@ -475,5 +575,59 @@ mod tests {
         assert_eq!(bar.padding_inline, drawn.areas.bar_padding_start);
         assert_eq!(bar.padding_block, drawn.areas.bar_padding_block);
         assert_eq!(bar.gap, Some(drawn.areas.bar_gap));
+    }
+
+    #[test]
+    fn the_sidebar_separator_keeps_the_prototype_gap() {
+        let macos = DrawnValues::for_design(Design::MacOs).sidebar_separator;
+        assert_eq!(macos.thickness, 1);
+        assert_eq!(macos.gap_above, 10);
+        assert_eq!(macos.gap_below, 4);
+        let xfce = DrawnValues::for_design(Design::Xfce).sidebar_separator;
+        assert_eq!(xfce.thickness, 1);
+        assert_eq!(xfce.gap_above, 8);
+        assert_eq!(xfce.gap_below, 2);
+    }
+}
+
+#[test]
+fn level_contrast() {
+    for &design in Design::ALL {
+        for dark in [false, true] {
+            let (track, chosen, _) = DrawnValues::for_design(design).levels();
+            assert!(
+                crate::wcag::contrast_ratio(
+                    track.srgb(dark).map(f64::from),
+                    chosen.srgb(dark).map(f64::from)
+                ) >= 3.
+            );
+        }
+    }
+}
+
+impl DrawnValues {
+    /// Track, selected fill and selected text of permission levels.
+    pub const fn levels(&self) -> (Color, Color, Color) {
+        (Color::Card, Color::Accent, Color::OnAccent)
+    }
+}
+
+#[test]
+fn nav_badge_contrast() {
+    for &design in Design::ALL {
+        let badge = DrawnValues::for_design(design).nav_badge;
+        for dark in [false, true] {
+            for level in [Level::Info, Level::Success, Level::Warning, Level::Failure] {
+                for background in [Color::Card, Color::Selection] {
+                    let fill = badge.fill(level);
+                    assert_eq!(fill.alpha, 100, "{background:?}");
+                    let (ground, ink) = badge.colors(level, dark);
+                    assert!(
+                        crate::wcag::contrast_ratio(ground.map(f64::from), ink.map(f64::from))
+                            >= 4.5
+                    );
+                }
+            }
+        }
     }
 }

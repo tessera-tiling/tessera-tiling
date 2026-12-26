@@ -196,6 +196,7 @@ fn ui_application_carries_the_stable_id() {
 /// `main` selects the UI provider first and hands the selection to the
 /// startup, which claims the application name only on the provider that won:
 /// a provider that lost the selection never registers anything.
+// run_mode resolves native configuration directories and claims the platform instance.
 #[cfg(target_os = "linux")]
 mod ui_selection {
     use std::cell::RefCell;
@@ -306,6 +307,7 @@ mod ui_selection {
         fn create_notifier(
             &self,
             _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+            _callback: tessera_ui::tray::TrayActionCallback,
         ) -> Rc<dyn tessera_ui::NotificationStrategy> {
             unimplemented!("a remote instance delivers no notification")
         }
@@ -359,6 +361,12 @@ mod ui_selection {
 
     #[test]
     fn the_startup_registers_the_name_after_selecting() {
+        use super::test_env::{is_rerun, rerun_with_env};
+        if !is_rerun() {
+            let test = "commands_and_focus::startup::ui_selection::the_startup_registers_the_name_after_selecting";
+            assert!(rerun_with_env(&["--exact", test], &[], &[]).success());
+            return;
+        }
         let facts = UiSessionFacts::new(Platform::Linux)
             .with_desktop(Some("XFCE"))
             .with_session_type(Some("x11"))
@@ -433,7 +441,10 @@ fn a_backend_operation_failure_takes_its_id_from_the_error_code() {
 
 /// The compiled `tessera` binary with no display of any kind and the given `TESSERA_LANG`.
 fn headless(arguments: &[&str], locale: &str) -> std::process::Command {
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut command =
+        std::process::Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
+    let home = std::path::Path::new(concat!(env!("CARGO_TARGET_TMPDIR"), "/home"));
+    test_env::own_home(&mut command, home);
     command
         .args(arguments)
         .env("TESSERA_LANG", locale)
@@ -549,7 +560,7 @@ fn config_that_changes_between_reads_yields_one_value() {
     }
 
     let path = dirs()
-        .and_then(|dirs| dirs.config_file())
+        .map(|dirs| dirs.config_file())
         .expect("the configuration path resolves");
     std::fs::create_dir_all(path.parent().expect("the path has a parent"))
         .expect("the configuration directory");

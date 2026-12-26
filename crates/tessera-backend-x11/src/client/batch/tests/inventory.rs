@@ -2,6 +2,7 @@
 //! Which windows a tick reports, and what a bad reply drops.
 
 use super::*;
+use crate::session::inventory::ClientRead;
 
 /// `window_info` for a collected tick, with no outputs.
 fn info(
@@ -13,7 +14,7 @@ fn info(
     window_info(&tick.windows, &tick.metadata, id, active, &[], atoms)
 }
 
-/// Ids of the `clients` that the inventory keeps, in order.
+/// Ids of the `clients` that the inventory lists, in order.
 fn managed_ids(tick: &Collected, clients: &[u32], active: u32, atoms: &Atoms) -> Vec<WindowId> {
     clients
         .iter()
@@ -170,20 +171,27 @@ fn a_dropped_window_costs_only_itself() {
 }
 
 #[test]
-fn the_window_manager_panel_is_never_managed() {
+fn the_window_manager_panel_is_listed_but_never_managed() {
     let atoms = atoms();
     let mut transport = FakeTransport::new(atoms.clone());
     transport.normal_window(100, 0, ewmh::XFCE_PANEL_CLASS);
     let mut atom_names = HashMap::new();
     let collected =
         collect(&mut transport, &plan(vec![100], &atoms), &mut atom_names).expect("tick");
-    let info =
-        info(&collected, WindowId::new(100), WorkspaceId::new(1), &atoms).expect("inventory");
-    assert!(info.is_none(), "the panel must not be tiled");
+    let info = info(&collected, WindowId::new(100), WorkspaceId::new(1), &atoms)
+        .expect("inventory")
+        .expect("the panel is listed");
+    assert_eq!(info.window, WindowId::new(100));
+    let types = ewmh::read_window_types(&collected.windows, 100, &atoms).expect("types");
+    let state = ewmh::read_window_state(&collected.windows, 100, &atoms, Some(1)).expect("state");
+    assert!(
+        ewmh::unmanaged_reason_for(&types, &state, false, true).is_some(),
+        "the panel must not be tiled"
+    );
 }
 
 #[test]
-fn a_dialog_is_never_tiled() {
+fn a_dialog_is_listed_but_never_tiled() {
     let atoms = atoms();
     let mut transport = FakeTransport::new(atoms.clone());
     transport.normal_window(100, 0, "Firefox");
@@ -193,9 +201,52 @@ fn a_dialog_is_never_tiled() {
     let mut atom_names = HashMap::new();
     let collected =
         collect(&mut transport, &plan(vec![100], &atoms), &mut atom_names).expect("tick");
-    let info =
-        info(&collected, WindowId::new(100), WorkspaceId::new(1), &atoms).expect("inventory");
-    assert!(info.is_none(), "a dialog must not be tiled");
+    let info = info(&collected, WindowId::new(100), WorkspaceId::new(1), &atoms)
+        .expect("inventory")
+        .expect("a dialog is listed");
+    assert_eq!(info.window, WindowId::new(100));
+    let types = ewmh::read_window_types(&collected.windows, 100, &atoms).expect("types");
+    let state = ewmh::read_window_state(&collected.windows, 100, &atoms, Some(1)).expect("state");
+    assert!(
+        ewmh::unmanaged_reason_for(&types, &state, false, false).is_some(),
+        "a dialog must not be tiled"
+    );
+}
+
+#[test]
+fn a_modal_window_is_listed_and_holds_the_input() {
+    let atoms = atoms();
+    let mut transport = FakeTransport::new(atoms.clone());
+    transport.normal_window(100, 0, "Firefox");
+    transport.properties.insert(
+        (100, atoms.net_wm_state),
+        cardinals(&[atoms.net_wm_state_modal]),
+    );
+    let mut atom_names = HashMap::new();
+    let collected =
+        collect(&mut transport, &plan(vec![100], &atoms), &mut atom_names).expect("tick");
+    let id = WindowId::new(100);
+    let active = WorkspaceId::new(1);
+    match crate::session::inventory::read_client(
+        &collected.windows,
+        &collected.metadata,
+        id,
+        active,
+        &[],
+        &atoms,
+    )
+    .expect("inventory")
+    {
+        ClientRead::HoldsInput(listed) => assert_eq!(listed.window, id),
+        ClientRead::Listed(_) => panic!("a modal window must hold the input, not merely list"),
+        ClientRead::Skipped => panic!("a modal window must be listed"),
+    }
+    assert!(
+        info(&collected, id, active, &atoms)
+            .expect("inventory")
+            .is_some(),
+        "a modal window is listed"
+    );
 }
 
 /// Each row breaks one read with a protocol error; the whole inventory must fail.

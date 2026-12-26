@@ -208,6 +208,10 @@ impl WindowSticky for Xfwm4Session {
 }
 
 impl WindowAbove for Xfwm4Session {
+    fn prepare_no_focus(&self, window: WindowId) -> Result<(), BackendError> {
+        ewmh::refuse_focus(&self.connection, raw_window(window)?, &self.atoms)
+    }
+
     /// EWMH: `_NET_WM_STATE_ADD` of `_NET_WM_STATE_ABOVE`, then `_NET_WM_STATE` read back:
     /// applied only once the property lists ABOVE, unconfirmed otherwise.
     ///
@@ -215,6 +219,9 @@ impl WindowAbove for Xfwm4Session {
     /// a caller may be a GUI main loop. `Partial` (or `WindowGone` for a window the manager does
     /// not list yet) means "ask again later"; the request is idempotent, and the repeat finds
     /// the state and reports `Applied`.
+    ///
+    /// The window is marked first as one that takes no focus, which needs no manager. A toolkit
+    /// may write its own properties each time it shows the window, so every call marks it.
     fn keep_window_above(
         &self,
         window: WindowId,
@@ -222,6 +229,7 @@ impl WindowAbove for Xfwm4Session {
         self.drive_reread(|| {
             let mut op = TracedOp::begin(self);
             let raw = raw_window(window)?;
+            ewmh::refuse_focus(&self.connection, raw, &self.atoms)?;
             crate::client::ensure_client(&self.connection, self.root, &self.atoms, window)?;
             if ewmh::window_is_above(&self.connection, raw, &self.atoms)? {
                 return Ok(OperationResult::Applied {
@@ -256,6 +264,26 @@ impl WindowAbove for Xfwm4Session {
 }
 
 impl WindowBackground for Xfwm4Session {
+    fn set_background_image(
+        &self,
+        window: WindowId,
+        width: u16,
+        height: u16,
+        pixels: &[u8],
+    ) -> Result<OperationResult<WindowBackgroundOutcome>, BackendError> {
+        self.drive_reread(|| {
+            let _op = TracedOp::begin(self);
+            let installed = ewmh::install_background_image(
+                &self.connection,
+                raw_window(window)?,
+                width,
+                height,
+                pixels,
+            )?;
+            Ok(OperationResult::unobserved_write(installed))
+        })
+    }
+
     /// Core protocol `ChangeWindowAttributes` with `CWBackPixel`, which works before the window
     /// is mapped or managed (xfwm4 reparents it into a frame and shows black until the first
     /// paint, because GDK creates its windows without a background).
@@ -271,13 +299,8 @@ impl WindowBackground for Xfwm4Session {
         self.drive_reread(|| {
             let _op = TracedOp::begin(self);
             let raw = raw_window(window)?;
-            if ewmh::set_background_rgb(&self.connection, raw, rgb)? {
-                Ok(OperationResult::unconfirmed())
-            } else {
-                Ok(OperationResult::Unsupported {
-                    reason: tessera_backend::DiagnosticCode::CapabilityUnavailable,
-                })
-            }
+            let installed = ewmh::set_background_rgb(&self.connection, raw, rgb)?;
+            Ok(OperationResult::unobserved_write(installed))
         })
     }
 

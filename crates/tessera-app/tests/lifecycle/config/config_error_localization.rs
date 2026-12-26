@@ -16,6 +16,7 @@ fn user_visible_failures() -> Vec<ConfigError> {
             source: io(),
         },
         ConfigError::Parse {
+            line: None,
             path: PathBuf::from("/tmp/tessera/config.yaml"),
             message: "line 3, column 5: expected a mapping".to_owned(),
         },
@@ -111,6 +112,7 @@ fn config_failures_keep_their_cause_and_path() {
 #[test]
 fn pathless_config_failures_carry_no_path_part() {
     let parse = ConfigError::Parse {
+        line: None,
         path: PathBuf::new(),
         message: "line 3, column 5: expected a mapping".to_owned(),
     };

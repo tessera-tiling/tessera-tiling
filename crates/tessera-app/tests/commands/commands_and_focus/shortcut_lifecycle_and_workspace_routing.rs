@@ -334,11 +334,11 @@ fn cycle_layout_shortcut_changes_the_layout_and_records_a_trace() {
     let mut fx = fixture(CONFIG);
     let clock = FakeClock::new();
     fx.session.set_operation_clock(Arc::new(clock));
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
 
     press(&mut fx, ShortcutAction::CycleLayoutForward).unwrap();
 
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     let records = fx.session.operation_trace().records();
     assert!(
         records
@@ -353,12 +353,12 @@ fn master_ratio_shortcut_resizes_the_main_pane_and_records_a_trace() {
     let mut fx = fixture(CONFIG);
     fx.session.set_operation_clock(Arc::new(FakeClock::new()));
 
-    let before = fx.session.state().shared_layout().options.main_pane_ratio;
+    let before = fx.session.state().effective(None).options.main_pane_ratio;
 
     press(&mut fx, ShortcutAction::ExpandMain).unwrap();
 
     assert!(
-        fx.session.state().shared_layout().options.main_pane_ratio > before,
+        fx.session.state().effective(None).options.main_pane_ratio > before,
         "the main pane did not grow"
     );
     assert!(
@@ -372,14 +372,17 @@ fn master_ratio_shortcut_resizes_the_main_pane_and_records_a_trace() {
 
 #[test]
 fn layout_hud_after_a_cycle_is_localized() {
-    for locale in LOCALES {
+    // The cycle alone: a second key that shows the layout would hide a cycle that shows nothing.
+    let cards = LOCALES.map(|locale| {
         let mut fx = open(locale, None);
         press(&mut fx, ShortcutAction::CycleLayoutForward).unwrap();
-        press(&mut fx, ShortcutAction::DisplayCurrentLayout).unwrap();
-        let feedback = fx.take_feedback().join(" ");
+        let cards = fx.take_feedback();
         let wide = Localizer::with_locale(locale).text("ui-layout-wide");
-        assert!(feedback.contains(&wide), "{locale}: {feedback}");
-    }
+        assert_eq!(cards.len(), 1, "{locale}: {cards:?}");
+        assert!(cards[0].contains(&wide), "{locale}: {cards:?}");
+        cards
+    });
+    assert_ne!(cards[0], cards[1], "the two languages read the same");
 }
 
 // ── 3. Unsupported capability
@@ -388,17 +391,11 @@ fn layout_hud_after_a_cycle_is_localized() {
 fn throw_without_window_workspace_move_is_never_applied_and_is_localized() {
     for locale in LOCALES {
         let mut fx = open(locale, Some(BackendOperation::WindowWorkspaceMove));
-        let error = press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
-            .expect_err("an unavailable move cannot be applied");
-        assert!(
-            [
-                message_ids::BACKEND_UNSUPPORTED,
-                message_ids::BACKEND_CAPABILITY_UNAVAILABLE
-            ]
-            .contains(&error.message_id()),
-            "{locale}: {}",
-            error.message_id()
-        );
+        press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
+            .expect("a key the desktop cannot serve is not a backend failure");
+        let feedback = fx.take_feedback().join(" ");
+        let reason = Localizer::with_locale(locale).text(message_ids::BACKEND_UNSUPPORTED);
+        assert!(feedback.contains(&reason), "{locale}: {feedback}");
         assert!(
             !fx.shared
                 .take()
@@ -413,17 +410,11 @@ fn throw_without_window_workspace_move_is_never_applied_and_is_localized() {
 fn throw_without_workspace_activation_is_never_applied_and_is_localized() {
     for locale in LOCALES {
         let mut fx = open(locale, Some(BackendOperation::WorkspaceActivate));
-        let error = press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
-            .expect_err("an unavailable activation cannot be applied");
-        assert!(
-            [
-                message_ids::BACKEND_UNSUPPORTED,
-                message_ids::BACKEND_CAPABILITY_UNAVAILABLE
-            ]
-            .contains(&error.message_id()),
-            "{locale}: {}",
-            error.message_id()
-        );
+        press(&mut fx, ShortcutAction::ThrowToWorkspace(2))
+            .expect("a key the desktop cannot serve is not a backend failure");
+        let feedback = fx.take_feedback().join(" ");
+        let reason = Localizer::with_locale(locale).text(message_ids::BACKEND_UNSUPPORTED);
+        assert!(feedback.contains(&reason), "{locale}: {feedback}");
         assert!(
             !fx.shared
                 .take()

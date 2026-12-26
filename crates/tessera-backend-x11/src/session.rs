@@ -189,6 +189,7 @@ pub struct SessionInner {
     /// unlisted (it is unmanaged), yet it suspends pointer focus.
     pub modal_holds_input: bool,
     pub(crate) pressed_buttons: u16,
+    guide_key: drain::GuideKey,
     /// The output that drives the display built into the machine, as of the
     /// last output snapshot.
     ///
@@ -247,6 +248,7 @@ impl SessionInner {
             metadata: HashMap::new(),
             modal_holds_input: false,
             pressed_buttons: 0,
+            guide_key: Default::default(),
             builtin_output: None,
             outputs: randr::OutputCache::default(),
             read_cache: batch::ReadCache::with_refresh(refresh),
@@ -299,6 +301,7 @@ impl SessionInner {
             Ok(snapshot) => Ok(tessera_backend::BackendTick {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures,
             }),
             Err(error) => {
@@ -584,7 +587,9 @@ mod session_state_tests {
                     windows: Vec::new(),
                     workspace: WorkspaceId::new(0),
                     workspaces: vec![WorkspaceId::new(0)],
+                    elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
                     workspace_names: vec!["1".into()],
+                    workspace_keys: Vec::new(),
                     outputs: Vec::new(),
                 }),
             )

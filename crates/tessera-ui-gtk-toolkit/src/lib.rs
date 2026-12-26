@@ -19,7 +19,11 @@
 #![forbid(unsafe_code)]
 
 pub mod hud;
+mod panel;
+
 pub mod peers;
+/// The one name of the card's box, in the subclass and in the declared tables of the looks.
+pub const CARD_BOX_TYPE: &str = peers::card_box::TYPE_NAME;
 pub mod platform;
 pub mod preferences;
 pub mod profile;
@@ -131,6 +135,17 @@ pub fn configure_application_with_look(
         }
     });
     app.add_action(&reset_action);
+
+    let integration_action =
+        gio::SimpleAction::new(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION, None);
+    integration_action.connect_activate({
+        let launcher = launcher.clone();
+        move |_, _| {
+            launcher.open(Some(SectionId::Session));
+            launcher.ask_integration_install();
+        }
+    });
+    app.add_action(&integration_action);
 
     // Runtime language switch: the language is asked of the application's sink, as a choice
     // made in the window is. The sink records it, the snapshots it serves word the windows in

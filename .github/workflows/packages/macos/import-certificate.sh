@@ -6,7 +6,8 @@ keychain="${RUNNER_TEMP}/release.keychain-db"
 keychain_password="$(openssl rand -base64 24)"
 echo "${MACOS_CERTIFICATE}" | base64 --decode > "${RUNNER_TEMP}/certificate.p12"
 security create-keychain -p "${keychain_password}" "${keychain}"
-security set-keychain-settings -lut 3600 "${keychain}"
+# Open for six hours: the .dmg is signed after the wait for the notarization of the app.
+security set-keychain-settings -lut 21600 "${keychain}"
 security unlock-keychain -p "${keychain_password}" "${keychain}"
 security import "${RUNNER_TEMP}/certificate.p12" -k "${keychain}" \
   -P "${MACOS_CERTIFICATE_PASSWORD}" -T /usr/bin/codesign

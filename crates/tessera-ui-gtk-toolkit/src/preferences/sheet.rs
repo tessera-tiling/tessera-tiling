@@ -29,6 +29,9 @@ pub trait NativeDialog<W> {
     fn set_title(&self, title: &str);
     /// The widget Enter activates while the dialog is open.
     fn set_default_widget(&self, widget: &W);
+    /// Lets `message`, a text the dialog holds, describe the dialog to a screen reader. A dialog
+    /// whose texts a screen reader finds by itself needs nothing.
+    fn describe_by(&self, _message: &W) {}
     /// Shows a core close button when the host embeds the dialog instead of owning its chrome.
     fn show_transferred_close_button(&self, _button: &W) {}
     /// Shows the dialog over the window that holds `anchor`.
@@ -115,7 +118,7 @@ pub fn pin_footer_in(foot: &gtk4::Box, footer: &gtk4::Widget) {
 
 /// The work area of `monitor`: what the window manager leaves of it (panels excluded) on X11,
 /// else its whole geometry.
-pub(crate) fn work_area(monitor: &gtk4::gdk::Monitor) -> gtk4::gdk::Rectangle {
+pub fn work_area(monitor: &gtk4::gdk::Monitor) -> gtk4::gdk::Rectangle {
     match monitor.downcast_ref::<gdk4_x11::X11Monitor>() {
         Some(x11) => x11.workarea(),
         None => monitor.geometry(),

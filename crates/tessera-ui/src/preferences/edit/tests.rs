@@ -43,6 +43,10 @@ fn toggles_dispatch_the_change_the_linux_window_sends() {
         Some(Ok(PreferencesChange::SetPerWorkspaceLayouts(true)))
     );
     assert_eq!(
+        change("session.return-monitor", Edit::Toggle(false)),
+        Some(Ok(PreferencesChange::SetReturnMonitor(false)))
+    );
+    assert_eq!(
         change("workspaces.auto-back-and-forth", Edit::Toggle(true)),
         Some(Ok(PreferencesChange::SetWorkspaceAutoBackAndForth(true)))
     );
@@ -108,7 +112,9 @@ fn the_accent_rows_edit_follow_and_a_picked_hex_colour() {
     );
     assert_eq!(
         change("application.accent-color", Edit::Text("blue".into())),
-        None
+        Some(Err(FieldError::new(
+            tessera_i18n::ids::ERROR_UI_ACCENT_COLOR_INVALID
+        )))
     );
 }
 
@@ -268,7 +274,10 @@ fn read_only_and_mismatched_inputs_change_nothing() {
     // No floating rule is selected in the default model: nothing to attach titles to.
     assert_eq!(change(TITLES, Edit::Text("x".into())), None);
     assert_eq!(change("tiling.gap", Edit::Toggle(true)), None);
-    assert_eq!(slider_bounds("session.main-pane-ratio"), Some((1, 99)));
+    assert_eq!(
+        slider_bounds("session.main-pane-ratio"),
+        Some(tessera_settings::limits::MAIN_PANE_RATIO_BOUNDS)
+    );
     assert_eq!(slider_bounds("application.language"), None);
 }
 

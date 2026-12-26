@@ -11,16 +11,15 @@ pub use crate::view_model::pages::permission::PermissionPane;
 use std::time::Duration;
 
 use crate::preferences::edit::Edit;
-use crate::toolkit::component::{Level, Live, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode};
+use crate::toolkit::component::{
+    Level, Live, Look, NodeKind, Role, Symbol, TextArg, TextRef, TreeNode,
+};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
 use crate::toolkit::names::Spacing;
 
 /// Catalog id of the caption of the permissions group.
 pub const GROUP_TITLE: tessera_i18n::Message = tessera_i18n::ids::UI_PERMISSIONS_TITLE;
-/// Catalog id of the title of the Accessibility permission.
-pub const ACCESSIBILITY_TITLE: tessera_i18n::Message =
-    tessera_i18n::ids::UI_PERMISSION_ACCESSIBILITY_TITLE;
 
 /// How often the grant is read again while the window watches it.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -70,16 +69,6 @@ impl PermissionState {
             Self::Granted => Level::Success,
             Self::Denied => Level::Failure,
             Self::Revoked => Level::Warning,
-        }
-    }
-
-    /// The shape of the status, so the colour is not the only cue.
-    pub const fn symbol(self) -> Symbol {
-        match self {
-            Self::Unknown => Symbol::StatusUnknown,
-            Self::Granted => Symbol::StatusGranted,
-            Self::Denied => Symbol::StatusDenied,
-            Self::Revoked => Symbol::StatusRevoked,
         }
     }
 }
@@ -133,6 +122,28 @@ impl PermissionProbe for UnsupportedProbe {
     }
 }
 
+/// What one press of a "Give permission…" button does next, wherever the button stands.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AccessStep {
+    /// The grant stands: there is nothing to ask.
+    Nothing,
+    /// The host asks for the grant with its own prompt.
+    Prompt,
+    /// The host opens the settings pane that holds the grant.
+    SettingsPane,
+}
+
+/// The next step for a grant in `state`, where `asked` says that the host was already told to
+/// prompt. A host shows its prompt once and does not say whether it did, so a grant that is
+/// still missing after the prompt was asked for is given in the settings pane.
+pub const fn access_step(state: PermissionState, asked: bool) -> AccessStep {
+    match (state, asked) {
+        (PermissionState::Granted, _) => AccessStep::Nothing,
+        (_, false) => AccessStep::Prompt,
+        (_, true) => AccessStep::SettingsPane,
+    }
+}
+
 /// What the page asks the window to do.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PermissionRequest {
@@ -174,21 +185,35 @@ pub struct PermissionPageState {
     content: NodeId,
     state: PermissionState,
     pane: PermissionPane,
+    tiling: bool,
+    waiting: bool,
+    asked: bool,
 }
 
 impl PermissionPageState {
+    pub fn set_waiting(&mut self, waiting: bool) {
+        self.waiting = waiting;
+    }
     /// The page under `content`, before the grant was read.
     pub fn new(content: &NodeId) -> Self {
         Self {
             content: content.clone(),
             state: PermissionState::Unknown,
             pane: PermissionPane::Accessibility,
+            tiling: false,
+            waiting: false,
+            asked: false,
         }
     }
 
     /// Names `pane` in the checklist and the hint.
     pub fn set_pane(&mut self, pane: PermissionPane) {
         self.pane = pane;
+    }
+
+    /// Whether windows are organized, which the granted page says; `true` when it moved.
+    pub fn set_tiling(&mut self, tiling: bool) -> bool {
+        std::mem::replace(&mut self.tiling, tiling) != tiling
     }
 
     /// Where the grant stands.
@@ -210,7 +235,30 @@ impl PermissionPageState {
         };
         let moved = next != self.state;
         self.state = next;
+        // A grant withdrawn later is asked for from the start.
+        self.asked &= !trusted;
         moved
+    }
+
+    /// Whether the reader asked for the grant and it has not arrived yet.
+    pub const fn asked(&self) -> bool {
+        self.asked
+    }
+
+    /// One press of a "Give permission…" button: takes each [`access_step`] in turn, through
+    /// `probe` and `open_settings`, until the grant stands or its settings pane is open.
+    pub fn ask(&mut self, probe: &dyn PermissionProbe, open_settings: impl FnOnce()) {
+        self.observe(probe.is_trusted());
+        loop {
+            match access_step(self.state, self.asked) {
+                AccessStep::Nothing => return,
+                AccessStep::Prompt => {
+                    self.asked = true;
+                    self.observe(probe.is_trusted_prompting());
+                }
+                AccessStep::SettingsPane => return open_settings(),
+            }
+        }
     }
 
     /// The request the press of `node` means, or nothing for any other node or input.
@@ -224,7 +272,7 @@ impl PermissionPageState {
                 .can_request()
                 .then_some(PermissionRequest::RequestAccess);
         }
-        if *node == settings_id(&self.content) {
+        if *node == settings_id(&self.content) && self.state.can_request() {
             return Some(PermissionRequest::OpenSystemSettings);
         }
         None
@@ -247,23 +295,48 @@ impl PermissionPageState {
         })
     }
 
-    /// The page: what the permission is for, the status banner, live polling indicator,
-    /// 3-step guided checklist card, benefits card, and horizontal prominent CTA group.
+    /// The page: what the permission is for and the status banner; while the grant is missing,
+    /// also the live polling indicator, the 3-step guided checklist card, the benefits card and
+    /// the horizontal prominent CTA group.
     pub fn tree(&self) -> TreeNode {
         let id = page_id(&self.content);
         let purpose = TreeNode::new(id.child("purpose"), NodeKind::Note).with_text(TextRef::new(
             tessera_i18n::ids::UI_PERMISSION_ACCESSIBILITY_PURPOSE,
         ));
-        let status_text = TextRef::new(tessera_i18n::ids::UI_PERMISSION_STATUS).arg(
-            "state",
-            TextArg::Text(TextRef::new(self.state.message_id())),
-        );
+        let granted = !self.listed();
+        let (status_text, detail) = if granted {
+            let line = if self.waiting {
+                tessera_i18n::ids::UI_WELCOME_GRANTED
+            } else if self.tiling {
+                tessera_i18n::ids::UI_PERMISSION_GRANTED_TILING_ON
+            } else {
+                tessera_i18n::ids::UI_PERMISSION_GRANTED_TILING_OFF
+            };
+            (
+                TextRef::new(tessera_i18n::ids::UI_PERMISSION_GRANTED),
+                Some(line),
+            )
+        } else {
+            (
+                TextRef::new(tessera_i18n::ids::UI_PERMISSION_STATUS).arg(
+                    "state",
+                    TextArg::Text(TextRef::new(self.state.message_id())),
+                ),
+                self.state.hint_id(self.pane),
+            )
+        };
         let lines: Vec<TextRef> = std::iter::once(status_text.clone())
-            .chain(self.state.hint_id(self.pane).map(TextRef::new))
+            .chain(detail.map(TextRef::new))
             .collect();
         let mut status = super::notices::banner(&id, "status", self.state.level(), lines, None);
         status.accessible_name = Some(status_text.clone());
         status.live = None;
+        if granted {
+            status.role = Role::Status;
+            super::notices::band_shape(&mut status, true);
+            // The band stands in the body of the page, the gap of the page above it.
+            status.layout.lead = None;
+        }
         if let Some(line0) = status
             .children
             .first_mut()
@@ -273,15 +346,32 @@ impl PermissionPageState {
             line0.accessible_name = Some(status_text);
         }
 
-        let polling = (!matches!(self.state, PermissionState::Granted)).then(|| {
-            TreeNode::new(id.child("polling"), NodeKind::Info)
-                .with_look(Look::Muted)
-                .with_text(TextRef::new(tessera_i18n::ids::UI_PERMISSION_POLLING))
-        });
+        let page = TreeNode::new(id.clone(), NodeKind::Group)
+            .with_layout(LayoutSpec {
+                gap: Some(Spacing::Section),
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_text(TextRef::new(
+                tessera_i18n::ids::UI_PERMISSION_ACCESSIBILITY_TITLE,
+            ))
+            .with_child(purpose)
+            .with_child(status);
+        if granted && self.waiting {
+            return page.with_child(
+                TreeNode::new(id.child("arrange"), NodeKind::Button)
+                    .with_prominent()
+                    .with_text(TextRef::new(tessera_i18n::ids::UI_WELCOME_ARRANGE)),
+            );
+        }
+        if granted {
+            return page;
+        }
 
+        let polling = TreeNode::new(id.child("polling"), NodeKind::Info)
+            .with_look(Look::Muted)
+            .with_text(TextRef::new(tessera_i18n::ids::UI_PERMISSION_POLLING));
         let request = TreeNode::new(request_id(&self.content), NodeKind::Button)
             .with_prominent()
-            .with_enabled(self.state.can_request())
             .with_text(TextRef::new(tessera_i18n::ids::UI_PERMISSION_REQUEST));
         let settings = TreeNode::new(settings_id(&self.content), NodeKind::Button)
             .with_text(TextRef::new(tessera_i18n::ids::UI_PERMISSION_OPEN_SETTINGS));
@@ -297,17 +387,7 @@ impl PermissionPageState {
             .with_child(request)
             .with_child(settings);
 
-        TreeNode::new(id.clone(), NodeKind::Group)
-            .with_layout(LayoutSpec {
-                gap: Some(Spacing::Section),
-                ..LayoutSpec::of(NodeKind::Group)
-            })
-            .with_text(TextRef::new(
-                tessera_i18n::ids::UI_PERMISSION_ACCESSIBILITY_TITLE,
-            ))
-            .with_child(purpose)
-            .with_child(status)
-            .with_children(polling)
+        page.with_child(polling)
             .with_child(steps(&id, self.pane))
             .with_child(benefits(&id))
             .with_child(actions)

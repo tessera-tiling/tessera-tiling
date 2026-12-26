@@ -8,8 +8,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSColor, NSEvent, NSEventModifierFlags, NSTextField,
-    NSTitlePosition, NSView,
+    NSAccessibility, NSBox, NSBoxType, NSColor, NSControl, NSEvent, NSEventModifierFlags,
+    NSImageView, NSStackView, NSTextField, NSTitlePosition, NSView,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSObjectProtocol;
@@ -163,12 +163,13 @@ define_class!(
             // SAFETY: reading the view under the point on the main thread.
             let hit: Option<&NSView> = unsafe { msg_send![super(self), hitTest: point] };
             let me: &NSView = self;
-            let mut at: *const NSView = hit? as *const NSView;
+            let hit = hit?;
+            let mut at: *const NSView = hit;
             while !std::ptr::eq(at, me) {
                 // SAFETY: the pointer is a live view under the card on the main thread.
                 let view: &NSView = unsafe { &*at };
                 if takes_click(view) {
-                    return Some(view);
+                    return Some(if is_own_part(view, hit) { hit } else { view });
                 }
                 // SAFETY: reading the parent of a live view on the main thread.
                 at = match unsafe { view.superview() } {
@@ -207,6 +208,16 @@ fn takes_click(view: &NSView) -> bool {
         return field.isEditable() || field.isSelectable();
     }
     view.respondsToSelector(sel!(performClick:))
+}
+
+/// Whether `hit`, a view inside `view`, is a part AppKit made for that control: a stepper and a
+/// slider take the pointer in a view of their own, and do nothing with a click they get
+/// themselves. A label, a picture or a stack is what a button of ours shows.
+fn is_own_part(view: &NSView, hit: &NSView) -> bool {
+    view.downcast_ref::<NSControl>().is_some()
+        && hit.downcast_ref::<NSTextField>().is_none()
+        && hit.downcast_ref::<NSImageView>().is_none()
+        && hit.downcast_ref::<NSStackView>().is_none()
 }
 
 /// Configures a native custom NSBox with no inner margins, so callers pin children to its edges.

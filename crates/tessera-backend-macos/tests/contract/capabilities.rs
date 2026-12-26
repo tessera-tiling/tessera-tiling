@@ -172,8 +172,8 @@ fn a_destroyed_window_forgets_the_frame_it_was_asked_for() {
     client.add_window(make_test_window(id, tile, true, true));
     client.emit(AxNotification::WindowCreated(id));
     tick_until_listed(&session, id);
-    client.emit(AxNotification::LeftButtonDown(Some((100, 20))));
-    client.set_pointer(true, 100, 20);
+    client.emit(AxNotification::LeftButtonDown(Some((100, 2))));
+    client.set_pointer(true, 100, 2);
     client.emit(AxNotification::WindowMoved(id, placed));
     session.events().expect("drag");
     assert_eq!(session.held_windows(), HashSet::from([id]));

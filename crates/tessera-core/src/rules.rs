@@ -83,8 +83,9 @@ pub use float::{
 use float::{configured_float, named_rule_verdict};
 pub use kind::{
     AppWindowVerdict, ManagedVerdict, PickCandidate, UnmanagedReason, WindowKind, WindowTraits,
-    WindowType, WindowVerdict, effective_window_kind, is_app_window, never_decorated,
-    pick_candidate_eligible, transient_parent, window_kind_for_types,
+    WindowType, WindowVerdict, declared_parent, effective_window_kind, is_app_window,
+    is_desktop_part, never_decorated, pick_candidate_eligible, transient_parent,
+    window_kind_for_types,
 };
 use pattern::rule_decides;
 pub use pattern::{

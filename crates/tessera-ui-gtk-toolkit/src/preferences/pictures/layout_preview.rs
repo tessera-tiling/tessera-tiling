@@ -7,7 +7,6 @@
 use crate::hud::CairoVectorPainter;
 use crate::preferences::style::GtkThemePalette;
 use gtk4::cairo;
-use tessera_ui::ColorScheme;
 use tessera_ui::preferences::pages::previews::picture_plan;
 #[cfg(test)]
 use tessera_ui::preview::PicturePlan;
@@ -17,6 +16,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 #[cfg(test)]
 use tessera_ui::toolkit::paint::paint_layout_preview;
 use tessera_ui::toolkit::paint::{paint_area_miniature, paint_spacing_preview};
+use tessera_ui::{ColorScheme, EnvironmentAppearance};
 
 /// Helper function to draw a rounded rectangle in Cairo.
 pub(crate) fn draw_rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
@@ -122,7 +122,12 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
 /// Paints the declared frame on a surface at `time_ms` of its scene.
 pub(super) fn draw_preview(cr: &cairo::Context, paint: PreviewPaint<'_>) {
     let (width, height) = paint.size;
-    let palette = palette_for_scheme(paint.drawn, paint.dark);
+    let mut palette = *palette_for_scheme(paint.drawn, paint.dark);
+    if paint.frame.spacing.is_some()
+        && crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast()
+    {
+        palette.window.stroke = palette.ink;
+    }
     let scheme = if paint.dark {
         ColorScheme::Dark
     } else {
@@ -130,7 +135,7 @@ pub(super) fn draw_preview(cr: &cairo::Context, paint: PreviewPaint<'_>) {
     };
     if let Some(plan) = picture_plan(paint.frame, paint.drawn, width, height, paint.time_ms) {
         let mut painter = CairoVectorPainter::new(cr);
-        paint_spacing_preview(&mut painter, &plan, palette, &GtkThemePalette, scheme);
+        paint_spacing_preview(&mut painter, &plan, &palette, &GtkThemePalette, scheme);
     }
 }
 

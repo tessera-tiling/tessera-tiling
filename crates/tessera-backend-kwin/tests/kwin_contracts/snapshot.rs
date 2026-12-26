@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Snapshot paging, invalidation and cache contracts.
 
-use crate::fake_script::{Daemon, QUICK, Script, answer, page, rect, serve_on_bus, window};
+use crate::fake_script::{Daemon, QUICK, answer, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, appeared, connector, outcome, resync};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
+use tessera_backend::IpcFault;
 use tessera_backend::SessionInvalidation;
 use tessera_backend::facets::WindowMetadata;
 use tessera_backend::operation::OperationId;
@@ -13,7 +14,7 @@ use tessera_backend::registry::BackendFactory;
 use tessera_backend::registry::{BackendEvent, DropTarget};
 use tessera_backend_bridge::WireRect;
 use tessera_backend_bridge::submit_geometry;
-use tessera_backend_bridge::{IpcFault, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
+use tessera_backend_bridge::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 use tessera_backend_kwin::Timeouts;
 use tessera_backend_kwin::error::KWinIpcError;
 use tessera_backend_kwin::fake_script::transport;
@@ -28,7 +29,11 @@ use tessera_core::observed::{ParentRelation, WindowMembership};
 use tessera_core::rules::WindowType;
 
 fn request_page(epoch: u64, page_index: usize) -> KWinCommand {
-    KWinCommand::RequestSnapshotPage { epoch, page_index }
+    KWinCommand::RequestSnapshotPage {
+        epoch,
+        page_index,
+        include_workspace_keys: true,
+    }
 }
 
 fn invalidated(seq: u64, epoch: u64) -> KWinEvent {
@@ -45,7 +50,7 @@ fn snapshot_excludes_non_app_windows_and_their_focus() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let script_thread = answer(&script, epoch, 1, move |_| {
         let mut non_app = window(2);
@@ -67,7 +72,7 @@ fn a_snapshot_is_reassembled_from_pages_in_order() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
 
     // An answer nobody asked for is taken and dropped, never handed to the next command.
@@ -109,7 +114,7 @@ fn a_snapshot_is_reassembled_from_pages_in_order() {
     // The adapter words no workspace itself: the UI localizes the fallback.
     assert!(snapshot.workspace_names.is_empty());
     assert_eq!(snapshot.outputs.len(), 1);
-    assert_eq!(snapshot.outputs[0].name, "DP-1");
+    assert_eq!(snapshot.outputs[0].connector.as_deref(), Some("DP-1"));
     assert_eq!(snapshot.screen, rect(0, 0, 1920, 1080));
     assert_eq!(snapshot.windows[0].output, Some(connector("DP-1")));
     let facet = daemon
@@ -129,7 +134,7 @@ fn a_snapshot_keeps_the_owning_process_of_each_window_that_names_one() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let script_thread = answer(&script, epoch, 1, move |_| {
         let owned = KWinWindowDto {
@@ -150,7 +155,7 @@ fn a_page_with_the_wrong_page_index_is_rejected() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let wrong = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(page(epoch, 1, 2, vec![]))
@@ -168,7 +173,7 @@ fn a_page_over_the_window_limit_is_rejected_and_gates_mutations_until_a_clean_re
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let target = rect(0, 0, 800, 600);
 
@@ -261,7 +266,7 @@ fn window_metadata_is_the_latest_snapshots_app_id_and_title() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("the inspection session");
     let unnamed = KWinWindowDto {
@@ -351,7 +356,7 @@ fn the_snapshot_decodes_one_based_desktops_to_a_zero_based_membership() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     // The script reports an all-desktops window as sticky with no desktop listed.
     let on = |workspaces: &[u32]| {
@@ -398,7 +403,7 @@ fn a_snapshot_naming_desktop_zero_is_malformed() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     for (active, window_on) in [(0, &[1][..]), (1, &[0][..])] {
         let thread = answer(&script, epoch, 1, move |_| {
@@ -431,7 +436,7 @@ fn a_new_hello_demands_a_fresh_snapshot_before_any_mutation() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let target = rect(0, 0, 800, 600);
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
@@ -479,7 +484,7 @@ fn a_wire_invalidation_gates_mutations_until_a_snapshot_is_read() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let mutate = || {
@@ -527,7 +532,7 @@ fn a_wire_invalidation_is_settled_by_the_next_complete_snapshot() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("the inspection session");
     assert_eq!(
@@ -579,7 +584,7 @@ fn a_new_hello_is_settled_by_the_next_tick_without_an_invalidation() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.open();
     let driver = adapter.open_inspection().expect("the inspection session");
     let epoch = script.open();
@@ -619,7 +624,7 @@ fn a_snapshot_announcing_too_many_pages_is_rejected_after_the_first_page() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let announcing = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(page(epoch, 0, MAX_SNAPSHOT_PAGES + 1, vec![window(7)]))
@@ -647,7 +652,7 @@ fn a_snapshot_walk_past_its_time_budget_is_abandoned_without_asking_for_more_pag
     let Some(daemon) = Daemon::start_with_clock(budget, clock.clone()) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let slow = answer(&script, epoch, 1, move |_| {
         clock.advance(overdue);
@@ -685,7 +690,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -732,7 +737,7 @@ fn driver_tick_with_only_a_pointer_event_reuses_the_cached_snapshot() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -772,7 +777,7 @@ fn a_due_conciliator_deadline_bypasses_the_cached_snapshot() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -809,7 +814,7 @@ fn driver_tick_with_an_inventory_event_rereads_the_snapshot() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -837,7 +842,7 @@ fn a_snapshot_of_exactly_the_page_limit_is_read_whole() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let walk = answer(
         &script,
@@ -872,7 +877,7 @@ fn a_window_on_an_unlisted_output_has_none_and_zero_workspaces_still_means_one()
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let walk = answer(&script, epoch, 1, move |_| {
         let mut stray = window(7);
@@ -887,6 +892,42 @@ fn a_window_on_an_unlisted_output_has_none_and_zero_workspaces_still_means_one()
     assert_eq!(snapshot.workspaces, [WorkspaceId::new(0)]);
 }
 
+/// A script that starts again during a drag never reports its end, and gives the ids of its
+/// windows to others.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_script_that_starts_again_releases_the_window_a_drag_was_holding() {
+    let adapter = admitting_adapter();
+    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+        return;
+    };
+    let script = crate::fake_script::connect_script();
+    let driver = adapter.open_inspection().expect("inspection driver");
+    let tick = |epoch: u64| {
+        let reading = answer(&script, epoch, 1, move |_| {
+            KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(42)]))
+        });
+        driver.tick().expect("a connected tick");
+        reading.join().expect("script thread ends");
+    };
+    let epoch = script.open();
+    let started = KWinEvent::WindowDragStarted {
+        seq: 1,
+        epoch,
+        window_id: 42,
+        window_type: tessera_backend_bridge::WireWindowType::Normal,
+        frame: Some(WireRect::new(10, 20, 300, 200)),
+    };
+    assert_eq!(script.push(&KWinPush::Event(started)), KWinReply::Accepted);
+    tick(epoch);
+    assert_eq!(driver.held_windows(), HashSet::from([WindowId::new(42)]));
+
+    let again = script.open();
+    assert_ne!(again, epoch);
+    tick(again);
+    assert!(driver.held_windows().is_empty());
+}
+
 /// A move the user drives with the pointer is reported as a drag, and the window stays held from
 /// its start to its end, so a geometry request never fights the user's hand.
 #[test]
@@ -896,7 +937,7 @@ fn kwin_holds_a_window_under_pointer_drag() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
     let one_window =
@@ -928,8 +969,28 @@ fn kwin_holds_a_window_under_pointer_drag() {
     );
     assert_eq!(driver.held_windows(), HashSet::from([target]));
 
-    let finished = KWinEvent::WindowDragFinished {
+    let moved = KWinEvent::WindowFrameChanged {
         seq: 2,
+        epoch,
+        window_id: 42,
+        window_type: tessera_backend_bridge::WireWindowType::Normal,
+        frame: Some(WireRect::new(30, 40, 300, 200)),
+    };
+    assert_eq!(script.push(&KWinPush::Event(moved)), KWinReply::Accepted);
+    let step = answer(&script, epoch, 1, one_window);
+    let held = driver.tick().expect("the tick of a step succeeds");
+    step.join().expect("script thread ends");
+    assert_eq!(
+        held.events,
+        vec![BackendEvent::WindowDragged {
+            window: target,
+            frame: rect(30, 40, 300, 200),
+        }],
+        "a step of a held window is no change to arrange"
+    );
+
+    let finished = KWinEvent::WindowDragFinished {
+        seq: 3,
         epoch,
         window_id: 42,
         window_type: tessera_backend_bridge::WireWindowType::Normal,
@@ -947,4 +1008,53 @@ fn kwin_holds_a_window_under_pointer_drag() {
         }]
     );
     assert!(driver.held_windows().is_empty());
+}
+
+#[test]
+#[ignore = "private session bus"]
+fn mouse_resize_tracks_frames_and_releases_on_restart() {
+    let adapter = admitting_adapter();
+    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+        return;
+    };
+    let script = crate::fake_script::connect_script();
+    script.open();
+    let driver = adapter.open_inspection().unwrap();
+    assert!(!driver.reports_mouse_resize());
+    let epoch = script.hello_announcing(&["request_snapshot_page", "window_resize_started"]);
+    assert!(driver.reports_mouse_resize());
+    let tick = |epoch: u64| {
+        let reading = answer(&script, epoch, 1, move |_| {
+            KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(42)]))
+        });
+        let events = driver.tick().unwrap().events;
+        reading.join().unwrap();
+        events
+    };
+    tick(epoch);
+    let window = WindowId::new(42);
+    let push = |seq: u64, event: &str, width: u32| {
+        let wire = serde_json::json!({"event": event, "payload": {
+            "seq": seq, "epoch": epoch, "window_id":42, "window_type":"normal",
+            "frame":{"x":10,"y":20,"width":width,"height":200}
+        }});
+        let event = serde_json::from_value(wire).unwrap();
+        assert_eq!(script.push(&KWinPush::Event(event)), KWinReply::Accepted);
+        assert_eq!(
+            tick(epoch),
+            vec![BackendEvent::WindowResizedByMouse {
+                window,
+                frame: rect(10, 20, width, 200)
+            }]
+        );
+    };
+    push(1, "window_resize_started", 300);
+    push(2, "window_frame_changed", 350);
+    assert_eq!(driver.held_windows(), HashSet::from([window]));
+    push(3, "window_resize_finished", 400);
+    assert!(driver.held_windows().is_empty());
+    push(4, "window_resize_started", 400);
+    tick(script.open());
+    assert!(driver.held_windows().is_empty());
+    assert!(!driver.reports_mouse_resize());
 }

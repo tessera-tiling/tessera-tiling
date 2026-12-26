@@ -9,6 +9,8 @@ mod dependency;
 mod event_queue;
 mod events;
 mod images;
+#[cfg(feature = "test")]
+pub mod inspection;
 mod objects;
 mod relations;
 mod style;

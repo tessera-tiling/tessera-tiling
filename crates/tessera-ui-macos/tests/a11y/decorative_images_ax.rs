@@ -209,7 +209,7 @@ mod native {
         );
         let mut found = Vec::new();
         for notice in [
-            HudNotice::from("Wide".to_owned()),
+            HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Wide"),
             HudNotice::layout_card(LayoutId::Wide, None, None, &english),
         ] {
             hud.place_within(main_screen_area());
@@ -219,7 +219,7 @@ mod native {
                 .into_iter()
                 .find(|window| window.isVisible())
                 .expect("the HUD panel is on screen");
-            panel.setAlphaValue(0.0);
+            crate::common::make_invisible(&panel);
             spin();
             images(
                 &panel.contentView().expect("the panel has content"),

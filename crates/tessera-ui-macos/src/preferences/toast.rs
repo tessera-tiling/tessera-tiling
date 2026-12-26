@@ -21,18 +21,20 @@ use objc2::rc::{Retained, Weak as ObjcWeak};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSButton, NSFont, NSTextField, NSView,
-    NSViewFrameDidChangeNotification,
+    NSAppearanceCustomization, NSButton, NSFont, NSMutableAttributedStringAppKitAdditions,
+    NSTextField, NSView, NSViewFrameDidChangeNotification,
 };
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
-use objc2_quartz_core::{CAAutoresizingMask, CALayer};
+use objc2_core_foundation::CGSize;
+use objc2_foundation::{
+    NSMutableAttributedString, NSNotification, NSNotificationCenter, NSRange, NSString,
+};
+
 use tessera_ui::toolkit::component::{Level, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Anchor, SizeRule, TranslationTable};
-use tessera_ui::toolkit::names::Measure;
+
 use tessera_ui::toolkit::names::{Color, ColorSpec};
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 
@@ -68,33 +70,23 @@ fn view_of(realizer: &RefCell<Realizer<AppKitFactory>>, id: &NodeId) -> Option<R
 /// Brings `realizer` to the tree `root`, whose peers report nothing while they are brought to it.
 fn bring(
     realizer: &RefCell<Realizer<AppKitFactory>>,
-    guard: &Cell<bool>,
     root: TreeNode,
     drawn: &DrawnValues,
     ctx: &Context,
 ) {
-    let tree = Tree::new(root).expect("a notice hangs under its layer");
-    guard.set(true);
+    let tree = Tree::of(root);
     realizer
         .borrow_mut()
         .realize(&tree, drawn, &ctx.spoken(), Placement::Containers)
         .expect("the containers of AppKit need no frame");
-    guard.set(false);
 }
 
-/// Draws a toast's pill inverted: the label colour fills it and the window colour inks its
-/// text, in the scheme `view` is drawn in, with the shadow under it. A failure keeps the
-/// error fill so the level still reads. The only drawing of a toast: the peer of every toast
-/// node calls it, wherever the toast stands.
+/// Draws a toast's pill: the drawn fill of its level and the drawn ink on its text, with the
+/// shadow under it. The only drawing of a toast: the peer of every toast node calls it, wherever
+/// the toast stands.
 pub(crate) fn draw_pill(view: &NSView, drawn: &DrawnValues, level: Level) {
     let scheme = scheme(drawn, view);
-    let (fill, text) = match level {
-        Level::Failure => (scheme.toast_fill(level), scheme.toast.text),
-        _ => (
-            ColorSpec::role(Color::Text),
-            ColorSpec::role(Color::WindowBackground),
-        ),
-    };
+    let (fill, text) = (scheme.toast_fill(level), scheme.toast.text);
     let values = &drawn.toast;
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
@@ -138,8 +130,13 @@ pub(crate) fn draw_action(button: &NSButton, drawn: &DrawnValues) {
             .constraintGreaterThanOrEqualToConstant(f64::from(values.action_min_height))]);
     }
     button.setBordered(false);
-    // A borderless button draws its title from the left edge; the pill's width is label + padding.
-    button.setAlignment(objc2_app_kit::NSTextAlignment::Center);
+    // The title carries a paragraph style of its own, which wins over the alignment of the button.
+    let title = NSMutableAttributedString::from_attributed_nsstring(&button.attributedTitle());
+    title.setAlignment_range(
+        objc2_app_kit::NSTextAlignment::Center,
+        NSRange::new(0, title.length()),
+    );
+    button.setAttributedTitle(&title);
     button.setFont(Some(&weighted_font(
         NSFont::systemFontSize(),
         values.action_weight.css().into(),
@@ -273,78 +270,29 @@ fn pad_label(button: &NSButton, inline: f64) {
     activate(&[held]);
 }
 
-/// The frame of a band a page holds: the corners and the card fill of the drawn strip, an outline
-/// and the `bar` the band declares at its start, both in the colour of its `level` (the danger
-/// colour of the scheme the band is drawn in for a failure, the system's colour for the rest,
-/// the system accent for a band that only informs). The peer of the band calls it.
-pub(crate) fn draw_band(view: &NSView, bar: Option<Measure>, level: Level, drawn: &DrawnValues) {
-    // The layer keeps the colours it is given as they resolve now: resolve them in the appearance
-    // the band is shown in, not the one the application happens to be drawing in.
+/// Refresh the neutral frame when the effective appearance changes.
+pub(crate) fn draw_band(view: &NSView, boxed: bool, drawn: &DrawnValues) {
     view.effectiveAppearance()
         .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
-            paint_band(view, bar, level, drawn);
+            paint_band(view, boxed, drawn);
         }));
 }
 
-fn paint_band(view: &NSView, bar: Option<Measure>, level: Level, drawn: &DrawnValues) {
-    let border_alpha = f64::from(drawn.banner_status_border_alpha_percent) / 100.0;
-    let (ink, line) = match level {
-        Level::Failure => {
-            let danger = crate::peers::spec_color(scheme(drawn, view).danger).CGColor();
-            (danger.clone(), danger)
-        }
-        Level::Success => {
-            let color = crate::peers::spec_color(ColorSpec::role(Color::Success));
-            (
-                color.CGColor(),
-                color.colorWithAlphaComponent(border_alpha).CGColor(),
-            )
-        }
-        Level::Warning => {
-            let color = crate::peers::spec_color(ColorSpec::role(Color::Warning));
-            (
-                color.CGColor(),
-                color.colorWithAlphaComponent(border_alpha).CGColor(),
-            )
-        }
-        Level::Info => {
-            let accent = crate::peers::accent_color();
-            (
-                accent.CGColor(),
-                accent.colorWithAlphaComponent(border_alpha).CGColor(),
-            )
-        }
-    };
+fn paint_band(view: &NSView, boxed: bool, drawn: &DrawnValues) {
     view.setWantsLayer(true);
     let Some(layer) = view.layer() else { return };
+    if !boxed {
+        layer.setBorderWidth(0.0);
+        layer.setBackgroundColor(None);
+        return;
+    }
     layer.setCornerRadius(f64::from(drawn.banner.radius));
     layer.setMasksToBounds(true);
     layer.setBorderWidth(f64::from(drawn.banner.border_width));
-    layer.setBorderColor(Some(&line));
-    layer.setBackgroundColor(Some(&card_color(drawn).CGColor()));
-    let Some(width) = bar.map(|bar| f64::from(AppKitTable.metric(bar))) else {
-        return;
-    };
-    let name = NSString::from_str("bar");
-    // SAFETY: the sublayers of the band's own layer, read on the main thread.
-    let bar = unsafe { layer.sublayers() }
-        .and_then(|layers| {
-            layers
-                .iter()
-                .find(|sub| sub.name().is_some_and(|n| n.isEqualToString(&name)))
-        })
-        .unwrap_or_else(|| {
-            let bar = CALayer::new();
-            bar.setName(Some(&name));
-            bar.setAutoresizingMask(CAAutoresizingMask::LayerHeightSizable);
-            layer.addSublayer(&bar);
-            bar
-        });
-    bar.setFrame(CGRect::new(
-        CGPoint::new(0.0, 0.0),
-        CGSize::new(width, layer.bounds().size.height),
+    layer.setBorderColor(Some(
+        &crate::peers::spec_color(ColorSpec::role(Color::Outline)).CGColor(),
     ));
-    bar.setBackgroundColor(Some(&ink));
+    layer.setBackgroundColor(Some(&card_color(drawn).CGColor()));
 }
 
 /// The toast of one window: the layer it floats in over the pane. The core says when a toast
@@ -355,7 +303,6 @@ pub struct Toast {
     /// The pane the toast floats over.
     root: Retained<NSView>,
     toast: RefCell<Realizer<AppKitFactory>>,
-    realizing: Cell<bool>,
     /// The view of the toast on screen, in `root`.
     placed: RefCell<Option<Retained<NSView>>>,
     /// The node last shown, so the layer can be told again what the reader should hear.
@@ -367,8 +314,13 @@ pub struct Toast {
 impl Toast {
     /// The toast layer of a window whose notices are `ctx`'s, floated over `root`.
     pub fn new(mtm: MainThreadMarker, root: &Retained<NSView>, ctx: &Context) -> Rc<Self> {
-        // No toast answers an input: the sink has nothing to hear.
-        let sink: EventSink = Rc::new(|_| {});
+        let sink: EventSink = Rc::new(|event| {
+            if let tessera_ui::toolkit::event::UiEvent::Control { node, input } = event {
+                crate::preferences::window::history_input(
+                    tessera_ui::preferences::window_controller::WindowInput::Edit(node, input),
+                );
+            }
+        });
         let notices = Rc::new(Self {
             ctx: ctx.clone(),
             drawn: (ctx.snapshot_provider)().drawn,
@@ -378,7 +330,6 @@ impl Toast {
                 Arc::new(tessera_ui::UnsupportedOpener),
                 sink,
             ))),
-            realizing: Cell::new(false),
             placed: RefCell::default(),
             node: RefCell::default(),
             voice: RefCell::default(),
@@ -394,6 +345,19 @@ impl Toast {
         notices
     }
 
+    /// The view of the action `id`; `None` also while the toast changes, when AppKit can ask for it.
+    pub(crate) fn action(&self, id: &NodeId) -> Option<Retained<NSView>> {
+        self.toast.try_borrow().ok()?.factory().view_of(id)
+    }
+
+    pub(crate) fn contains_focus(&self, focus: &NSView) -> bool {
+        self.placed.try_borrow().is_ok_and(|placed| {
+            placed
+                .as_ref()
+                .is_some_and(|view| focus.isDescendantOf(view))
+        })
+    }
+
     /// Whether a toast is on screen.
     pub fn shown(&self) -> bool {
         self.placed.borrow().is_some()
@@ -407,7 +371,7 @@ impl Toast {
         let layer = TreeNode::new(layer_id(), NodeKind::Group)
             .with_children(toast.cloned())
             .with_children(self.ctx.voice());
-        bring(&self.toast, &self.realizing, layer, &self.drawn, &self.ctx);
+        bring(&self.toast, layer, &self.drawn, &self.ctx);
         let view = toast.and_then(|toast| view_of(&self.toast, &toast.id));
         let mut placed = self.placed.borrow_mut();
         let same = match (&*placed, &view) {

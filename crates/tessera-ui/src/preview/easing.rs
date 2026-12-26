@@ -53,55 +53,6 @@ fn change_progress(elapsed_ms: u32, duration_ms: u32) -> f64 {
     curve_progress(EASING, elapsed_ms, duration_ms)
 }
 
-/// How long the windows take to move from the old layout to the new one when the shown
-/// layout changes, in milliseconds (the `.lv i` transition of `left`, `top`,
-/// `width` and `height`).
-pub const SWAP_MS: u32 = 220;
-/// How long a window takes to fade in or out in the same change, in milliseconds.
-pub const SWAP_FADE_MS: u32 = 180;
-/// The `cubic-bezier(.2, .8, .2, 1)` of the move.
-const SWAP_EASING: [f64; 4] = [0.2, 0.8, 0.2, 1.0];
-/// The CSS `ease` that the `opacity .18s` falls back to.
-const SWAP_FADE_EASING: [f64; 4] = [0.25, 0.1, 0.25, 1.0];
-
-/// Whether a layout change that started `elapsed_ms` ago still moves windows.
-pub fn swapping(elapsed_ms: u32) -> bool {
-    elapsed_ms < SWAP_MS
-}
-
-/// A window `elapsed_ms` into the change from the pose it had in the old layout (`from`)
-/// to its pose in the new one (`to`, a moving target while the new loop runs). A window
-/// the old layout lacked fades in where it stands; one the new layout lacks yet fades out
-/// where it stood. Past `SWAP_MS` the window is just at `to`.
-pub fn swap_pose(
-    from: Option<WindowPose>,
-    to: Option<WindowPose>,
-    elapsed_ms: u32,
-) -> Option<WindowPose> {
-    if !swapping(elapsed_ms) {
-        return to;
-    }
-    let (start, end) = match (from, to) {
-        (None, None) => return None,
-        (Some(from), Some(to)) => (from.rect, to.rect),
-        (Some(pose), None) | (None, Some(pose)) => (pose.rect, pose.rect),
-    };
-    let opacity = |pose: Option<WindowPose>| pose.map_or(0.0, |pose| pose.opacity);
-    let fade = curve_progress(SWAP_FADE_EASING, elapsed_ms, SWAP_FADE_MS);
-    let (from_opacity, to_opacity) = (opacity(from), opacity(to));
-    Some(WindowPose {
-        rect: start.lerp(end, curve_progress(SWAP_EASING, elapsed_ms, SWAP_MS)),
-        opacity: from_opacity + (to_opacity - from_opacity) * fade,
-    })
-}
-
-/// Where every window of `scene` is at `t_ms`, in window order.
-pub fn scene_poses(scene: &PreviewScene, t_ms: u32) -> Vec<Option<WindowPose>> {
-    (0..scene.windows.len())
-        .map(|index| window_pose(scene, t_ms, index))
-        .collect()
-}
-
 /// Where window `index` is at `t_ms`, or `None` while it has not arrived.
 ///
 /// The timeline loops every `scene.loop_ms()`. A scene with no loop is a
@@ -166,7 +117,12 @@ mod tests {
                 continue;
             }
             let scene = build_scene(layout, &LayoutOptions::default()).expect("a scene");
-            let poses = scene_poses(&scene, scene.settled_ms());
+            let poses_at = |t_ms| -> Vec<_> {
+                (0..scene.windows.len())
+                    .map(|index| window_pose(&scene, t_ms, index))
+                    .collect()
+            };
+            let poses = poses_at(scene.settled_ms());
             let rects: Vec<_> = poses
                 .iter()
                 .map(|pose| pose.expect("every window has arrived"))
@@ -181,7 +137,7 @@ mod tests {
                 }
             }
             // Before the last arrival the picture holds fewer windows: the loop, not a fault.
-            let early = scene_poses(&scene, 1_500).iter().flatten().count();
+            let early = poses_at(1_500).iter().flatten().count();
             assert!(early < 4, "{layout:?}: {early} windows at 1.5 s");
         }
     }
@@ -223,69 +179,5 @@ mod tests {
             .map(|step| ease(f64::from(step) / 100.0))
             .collect();
         assert!(samples.windows(2).all(|pair| pair[0] <= pair[1]));
-    }
-}
-
-#[cfg(test)]
-mod swap_tests {
-    use super::*;
-    use crate::preview::PreviewRect;
-
-    fn pose(x: f64, opacity: f64) -> Option<WindowPose> {
-        Some(WindowPose {
-            rect: PreviewRect {
-                x,
-                y: 0.0,
-                width: 10.0,
-                height: 10.0,
-            },
-            opacity,
-        })
-    }
-
-    #[test]
-    fn the_swap_starts_on_the_old_pose_and_lands_on_the_new_one() {
-        let (from, to) = (pose(0.0, 1.0), pose(40.0, 1.0));
-        assert_eq!(swap_pose(from, to, 0), from);
-        assert_eq!(swap_pose(from, to, SWAP_MS), to);
-        assert_eq!(swap_pose(from, to, SWAP_MS + 500), to);
-        assert!(swapping(SWAP_MS - 1) && !swapping(SWAP_MS));
-    }
-
-    #[test]
-    fn the_move_eases_out_and_never_overshoots() {
-        let (from, to) = (pose(0.0, 1.0), pose(40.0, 1.0));
-        let at = |ms| swap_pose(from, to, ms).expect("a pose").rect.x;
-        // cubic-bezier(.2, .8, .2, 1) is steep at first: most of the way in the first half.
-        assert!(at(SWAP_MS / 2) > 30.0, "{}", at(SWAP_MS / 2));
-        let xs: Vec<f64> = (0..=SWAP_MS).step_by(10).map(at).collect();
-        assert!(
-            xs.windows(2)
-                .all(|pair| pair[0] <= pair[1] && pair[1] <= 40.0)
-        );
-    }
-
-    #[test]
-    fn a_window_only_one_side_has_fades_in_place() {
-        let shown = pose(12.0, 1.0);
-        let fading_in = swap_pose(None, shown, SWAP_FADE_MS / 2).expect("a pose");
-        assert_eq!(Some(fading_in.rect), shown.map(|pose| pose.rect));
-        assert!(0.0 < fading_in.opacity && fading_in.opacity < 1.0);
-        let fading_out = swap_pose(shown, None, SWAP_FADE_MS / 2).expect("a pose");
-        assert_eq!(Some(fading_out.rect), shown.map(|pose| pose.rect));
-        assert!(0.0 < fading_out.opacity && fading_out.opacity < 1.0);
-        assert_eq!(swap_pose(None, None, 10), None);
-        assert_eq!(swap_pose(shown, None, SWAP_MS), None);
-        // The fade (180 ms) ends before the move (220 ms): between them it is complete.
-        let faded = swap_pose(shown, None, SWAP_FADE_MS + 5).expect("a pose");
-        assert!(faded.opacity.abs() < 1e-9);
-    }
-
-    #[test]
-    fn the_opacity_blends_old_to_new() {
-        let mixed = swap_pose(pose(0.0, 0.2), pose(0.0, 1.0), SWAP_FADE_MS).expect("a pose");
-        assert!((mixed.opacity - 1.0).abs() < 1e-9);
-        let start = swap_pose(pose(0.0, 0.2), pose(0.0, 1.0), 0).expect("a pose");
-        assert!((start.opacity - 0.2).abs() < 1e-9);
     }
 }

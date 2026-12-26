@@ -39,12 +39,12 @@ impl Profile for GtkProfile {
             NodeKind::Header => "GtkHeaderBar",
             NodeKind::Footer | NodeKind::Note | NodeKind::Feedback | NodeKind::Info => "GtkLabel",
             NodeKind::Sidebar
-            | NodeKind::Card
             | NodeKind::ListRow
             | NodeKind::Banner
             | NodeKind::Sheet
             | NodeKind::Toast
             | NodeKind::AreaBoard => "GtkBox",
+            NodeKind::Card => crate::peers::card_box::TYPE_NAME,
             NodeKind::NavItem => "GtkListBoxRow",
             NodeKind::Separator => "GtkSeparator",
             NodeKind::Button

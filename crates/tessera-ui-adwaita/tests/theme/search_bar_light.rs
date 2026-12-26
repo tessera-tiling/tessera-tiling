@@ -52,7 +52,8 @@ fn the_search_bar_is_light_in_the_light_scheme() {
             .expect("the bar is inside the window");
 
         let bytes = support::painted_pixels(window.upcast_ref());
-        let stride = usize::try_from(window.width()).unwrap() * 4;
+        let frame = support::window_frame(&window).bounds;
+        let stride = frame.width() as usize * 4;
         let luminance_at = |x: f32, y: f32| {
             let (x, y) = (x as usize, y as usize);
             let px = &bytes[y * stride + x * 4..][..4];
@@ -62,8 +63,8 @@ fn the_search_bar_is_light_in_the_light_scheme() {
         };
         // The field's lower edge, below the text: the surface the reader types on.
         let (x, y) = (
-            origin.x() + bar.width() as f32 / 2.0,
-            origin.y() + bar.height() as f32 - 4.0,
+            origin.x() - frame.x() + bar.width() as f32 / 2.0,
+            origin.y() - frame.y() + bar.height() as f32 - 4.0,
         );
         let luminance = luminance_at(x, y);
         assert!(

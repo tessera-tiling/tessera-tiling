@@ -5,6 +5,8 @@ use std::os::fd::BorrowedFd;
 use std::sync::Mutex;
 use std::time::Instant;
 use std::{collections::HashSet, sync::Arc};
+use tessera_backend::IpcFault;
+use tessera_backend::Unanswered;
 use tessera_backend::operation::Clock;
 use tessera_backend::{
     BackendError, BackendEvent, BackendOperation, BackendTick, OperationId, OperationResult,
@@ -13,7 +15,7 @@ use tessera_backend::{
 use tessera_backend::{DecorationFacet, WindowFocusRequest, WindowMinimize};
 use tessera_backend_bridge::{
     BridgeCommand, BridgeMutationTransport, BridgeSessionCore, BridgeSessionDriver, BridgeSignal,
-    CompositorBridgeClient, CompositorPlatform, OperationReply, Unanswered,
+    CompositorBridgeClient, CompositorPlatform, OperationReply,
 };
 use tessera_core::{geometry::Rect, layout::WindowId};
 
@@ -21,16 +23,20 @@ use tessera_backend::facets::{
     ConflictDetection, DecorationRefusal, Decorations, HotkeyRegisterOutcome,
     HotkeyUnregisterOutcome, KeyBinding, OutputId, OutputInfo,
 };
-use tessera_backend::operation::{DiagnosticCode, SystemClock};
+use tessera_backend::operation::DiagnosticCode;
 use tessera_backend::{InspectionRequest, OperationSet, UnsupportedReason};
+use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::{Point, RationalScale, Rotation};
 use tessera_core::{SessionEpoch, WindowRuleSet, WorkspaceId};
 
-use tessera_backend_bridge::{IpcFault, Page};
+use tessera_backend_bridge::Page;
 
 /// What the fake peer answers and signals, and what it was sent.
 #[derive(Default)]
 pub(crate) struct Peer {
+    clock: FakeClock,
+    delay: std::time::Duration,
+    pub epoch: u64,
     pub sent: Vec<(BridgeCommand, u64, OperationId)>,
     /// Replies in order; once none is left the peer answers `Unsupported`.
     pub replies: VecDeque<Result<OperationReply, Unanswered>>,
@@ -54,7 +60,7 @@ impl CompositorBridgeClient for FakeClient {
     type Error = IpcFault;
 
     fn epoch(&self) -> u64 {
-        7
+        self.peer.lock().unwrap().epoch
     }
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
@@ -105,6 +111,7 @@ impl BridgeMutationTransport for FakeClient {
         command: BridgeCommand,
     ) -> Result<Result<OperationReply, Unanswered>, IpcFault> {
         let mut peer = self.peer.lock().unwrap();
+        peer.clock.advance(peer.delay);
         peer.sent.push((command, epoch, operation_id));
         Ok(peer
             .replies
@@ -132,7 +139,7 @@ impl BridgeMutationTransport for FakeClient {
     }
 
     fn clock(&self) -> Arc<dyn Clock> {
-        Arc::new(SystemClock)
+        Arc::new(self.peer.lock().unwrap().clock.clone())
     }
 
     fn previous_frame(&self, window: WindowId) -> Option<Rect> {
@@ -147,7 +154,7 @@ impl BridgeMutationTransport for FakeClient {
 pub(crate) struct FakePlatform {
     announced: OperationSet,
     peer: Shared,
-    clock: SystemClock,
+    clock: FakeClock,
 }
 
 fn unsupported<T>() -> Result<T, BackendError> {
@@ -247,10 +254,11 @@ impl CompositorPlatform for FakePlatform {
 /// A driver over a fake peer that announced `announced`.
 pub(crate) fn open(announced: &[BackendOperation]) -> (BridgeSessionDriver<FakePlatform>, Shared) {
     let peer = Shared::default();
+    peer.lock().unwrap().epoch = 7;
     let platform = FakePlatform {
         announced: OperationSet::from_slice(announced),
         peer: Arc::clone(&peer),
-        clock: SystemClock,
+        clock: peer.lock().unwrap().clock.clone(),
     };
     (BridgeSessionDriver::new(platform), peer)
 }
@@ -339,4 +347,30 @@ fn a_denied_border_change_becomes_the_refusal_the_caller_acts_on() {
             ..
         })
     ));
+}
+
+#[test]
+fn delayed_geometry_reply_keeps_the_pending_wire_operation() {
+    let (driver, peer) = open(&[BackendOperation::WindowMove]);
+    {
+        let mut state = peer.lock().unwrap();
+        state.delay = std::time::Duration::from_millis(2500);
+        state.replies.push_back(Ok(OperationReply::Applied {
+            operation_id: 0,
+            observed_frame: None,
+            signal_monotonic_us: None,
+        }));
+    }
+    let result = driver
+        .geometry_request()
+        .unwrap()
+        .request(WindowId::new(7), Rect::new(10, 20, 300, 200).unwrap())
+        .unwrap();
+    let state = peer.lock().unwrap();
+    assert_eq!(state.sent.len(), 1);
+    assert!(
+        matches!(result, OperationResult::PendingConfirmation { operation_id, .. }
+        if operation_id == state.sent[0].2),
+        "{result:?}"
+    );
 }

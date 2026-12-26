@@ -11,10 +11,6 @@
 //! [`show_card`] lets Qt wrap and measure the text, and sets the rectangle the core answers
 //! with. The QML places and wraps nothing, and the library picks no screen.
 
-/// Vector painter recording draw commands for Qt/QML rendering via the shared
-/// [`DisplayListPainter`](tessera_ui::toolkit::paint::DisplayListPainter).
-pub type QtVectorPainter = tessera_ui::toolkit::paint::DisplayListPainter;
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,7 +23,7 @@ use tessera_ui::HudSurface;
 use tessera_ui::hud::{HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card};
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::preview::tiles::hud_tiles;
-use tessera_ui::toolkit::component::{Miniature, Tree};
+use tessera_ui::toolkit::component::{Miniature, Symbol, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::names::{ColorSpec, DrawnText};
@@ -36,6 +32,7 @@ use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
 
 use crate::peers::factory::QtFactory;
 use crate::platform::shim::{self, Root};
+use crate::preferences::pictures::diagram::sign_json;
 use crate::runtime::Failures;
 
 mod card;
@@ -51,8 +48,6 @@ pub const HUD_LAYER_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/HudLa
 const OBJECT_NAME: &str = "hud";
 /// The card inside the window, which holds the card's style properties.
 const CARD_OBJECT_NAME: &str = "card";
-/// The properties of the card the window itself holds, not the card.
-const WINDOW_PROPERTIES: [&str; 2] = ["fadeInMs", "fadeInScale"];
 
 struct QtTimers;
 
@@ -75,7 +70,8 @@ impl Timers for QtTimers {
 
 /// The Qt HUD surface.
 pub struct QtHud {
-    root: Cell<Option<Root>>,
+    input: tessera_ui::hud::HudInput,
+    root: Rc<Cell<Option<Root>>>,
     /// The window failed to load once; the HUD stays silent after that, as the failure
     /// was recorded.
     broken: Cell<bool>,
@@ -101,7 +97,8 @@ impl QtHud {
         drawn: DrawnValues,
     ) -> Self {
         Self {
-            root: Cell::new(None),
+            input: Default::default(),
+            root: Rc::new(Cell::new(None)),
             broken: Cell::new(false),
             timeout: RefCell::new(timeout),
             driver: HudDriver::new(QtHudLayer::headless(), drawn.hud, timeout),
@@ -128,16 +125,14 @@ impl QtHud {
 
     /// The content of the card, as the factory realized the tree of the notice; `None` when the
     /// tree does not realize, which is recorded as a failure of the HUD.
-    fn content(&self, tree: &Tree) -> Option<CardContent> {
+    fn content(&self, tree: &Tree, drawn: &DrawnValues) -> Option<CardContent> {
         let mut realizer = self.realizer.borrow_mut();
-        if let Err(error) =
-            realizer.realize(tree, &self.drawn, &self.localizer, Placement::Containers)
-        {
+        if let Err(error) = realizer.realize(tree, drawn, &self.localizer, Placement::Containers) {
             self.failures
                 .record(tessera_i18n::ids::ERROR_UI_QT_HUD_OPEN, &error.to_string());
             return None;
         }
-        Some(card_content_of(realizer.factory(), tree, &self.drawn))
+        Some(card_content_of(realizer.factory(), tree, drawn))
     }
 
     /// The window, loaded on first use.
@@ -152,6 +147,15 @@ impl QtHud {
         match root {
             Some(root) => {
                 self.root.set(Some(root));
+                let window = Rc::downgrade(&self.root);
+                let card = self.drawn.hud;
+                tessera_ui::plugin::connect_accent_changed(move |_| {
+                    if let Some(root) = window.upgrade().and_then(|window| window.get()) {
+                        for (property, color) in tile_colors(card) {
+                            root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
+                        }
+                    }
+                });
                 self.driver.with_layer_mut(|layer| layer.attach(root));
             }
             None => {
@@ -169,21 +173,54 @@ impl HudSurface for QtHud {
     /// the peers, each line goes to the text its drawn style names, the root's text is what a
     /// screen reader hears, and the thumbnail draws the miniature the core declared. Its text is
     /// resolved here, so a language switch hands over no new tree.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(root) = self.window() else {
             return;
         };
-        let Some(content) = self.content(tree) else {
+        let asks = |property| root.text_of(OBJECT_NAME, property).as_deref() == Some("true");
+        let appearance = crate::platform::QtEnvironmentAppearance::new(
+            None,
+            None,
+            asks("lessMotion"),
+            asks("moreContrast"),
+        );
+        let drawn = self.drawn.for_notice(&appearance);
+        dress(root, &drawn);
+        let Some(content) = self.content(tree, &drawn) else {
             return;
         };
-        let milliseconds = i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX);
-        show_card(root, &content, &self.drawn, self.area.get(), milliseconds);
+        root.set_text(
+            "hud",
+            "pointerMode",
+            if press.enabled() { "button" } else { "" },
+        );
+        root.set_text(
+            "hud",
+            "buttonLabels",
+            &serde_json::json!(press.labels(&self.localizer)).to_string(),
+        );
+        root.set_text(
+            "hud",
+            "speak",
+            if tree.root().live.is_some() {
+                "true"
+            } else {
+                "false"
+            },
+        );
+        TARGET.with(|target| target.replace(press));
+        let milliseconds = if *self.timeout.borrow() == Duration::MAX {
+            -1
+        } else {
+            i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX)
+        };
+        show_card(root, &content, &drawn, self.area.get(), milliseconds);
         if let Some(bounds) = self.area.get() {
-            self.driver.trigger(
-                bounds,
-                &QtTimers,
-                &crate::platform::QtEnvironmentAppearance::default(),
-            );
+            self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {
             self.driver.hide();
         }
@@ -196,6 +233,7 @@ impl HudSurface for QtHud {
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         self.driver.destroy();
         if let Some(root) = self.root.get() {
             root.invoke("dismiss");
@@ -239,3 +277,13 @@ impl HudSurface for QtHud {
 
 #[cfg(test)]
 mod tests;
+
+thread_local! {
+    static TARGET: RefCell<tessera_ui::hud::HudPress>=RefCell::default();
+}
+
+pub(crate) fn activate_notice(index: u32) {
+    TARGET.with(|press| {
+        press.borrow().activate_button(index as usize);
+    });
+}

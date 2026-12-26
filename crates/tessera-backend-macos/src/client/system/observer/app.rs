@@ -5,9 +5,8 @@ use super::*;
 
 /// What the notification callback of one app needs; boxed so its address is the `refcon`.
 pub(super) struct AppCtx {
-    pub(super) registry: Arc<Mutex<TrackedWindows<Element>>>,
+    pub(super) shared: Shared,
     pub(super) subscribed: Mutex<Vec<CFRetained<AXUIElement>>>,
-    pub(super) sink: AxSink,
     pub(super) pid: i32,
     pub(super) app_id: String,
 }
@@ -18,7 +17,14 @@ impl AppCtx {
     }
 
     pub(super) fn lock(&self) -> std::sync::MutexGuard<'_, TrackedWindows<Element>> {
-        lock(&self.registry)
+        lock(&self.shared.registry)
+    }
+
+    /// The app was heard from: its next inventory read does not wait for the read backoff.
+    pub(super) fn answered(&self) {
+        if let Ok(pid) = u32::try_from(self.pid) {
+            lock(&self.shared.heard).insert(pid);
+        }
     }
 
     /// Registers a managed window and subscribes to its own notifications.
@@ -79,7 +85,7 @@ impl AppCtx {
             },
             |window| {
                 if let Some((id, true)) = self.track(observer, window) {
-                    (self.sink)(AxNotification::WindowCreated(id));
+                    (self.shared.sink)(AxNotification::WindowCreated(id));
                 }
             },
         );
@@ -94,10 +100,11 @@ impl AppCtx {
         let Some(kind) = Kind::from_name(name) else {
             return;
         };
+        self.answered();
         match kind {
             Kind::Created => {
                 if let Some((id, _)) = self.track(observer, element) {
-                    (self.sink)(AxNotification::WindowCreated(id));
+                    (self.shared.sink)(AxNotification::WindowCreated(id));
                 }
             }
             Kind::Destroyed => {
@@ -111,7 +118,7 @@ impl AppCtx {
                     reg.element_id(element).filter(|&id| reg.destroyed(id))
                 };
                 if let Some(id) = report {
-                    (self.sink)(AxNotification::WindowDestroyed(id));
+                    (self.shared.sink)(AxNotification::WindowDestroyed(id));
                 }
             }
             Kind::Moved | Kind::Resized => {
@@ -124,19 +131,19 @@ impl AppCtx {
                     } else {
                         AxNotification::WindowResized(entry.id, snap.frame)
                     };
-                    (self.sink)(n);
+                    (self.shared.sink)(n);
                 }
             }
             Kind::TitleChanged => {
                 if let Some(entry) = self.entry_of(element) {
-                    (self.sink)(AxNotification::WindowMetadataChanged(entry.id));
+                    (self.shared.sink)(AxNotification::WindowMetadataChanged(entry.id));
                 }
             }
             Kind::Miniaturized | Kind::Deminiaturized => {
                 if let Some(entry) = self.entry_of(element)
                     && let Ok(snap) = snapshot(&entry)
                 {
-                    (self.sink)(AxNotification::WindowStateChanged(
+                    (self.shared.sink)(AxNotification::WindowStateChanged(
                         entry.id,
                         AxWindowState::from(&snap),
                     ));
@@ -155,7 +162,7 @@ impl AppCtx {
                         .and_then(|v| v.downcast::<AXUIElement>().ok())
                         .and_then(|w| find(&w));
                 }
-                (self.sink)(AxNotification::FocusedWindowChanged(id));
+                (self.shared.sink)(AxNotification::FocusedWindowChanged(id));
             }
         }
     }

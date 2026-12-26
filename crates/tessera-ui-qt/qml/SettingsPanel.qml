@@ -27,6 +27,8 @@ QQC2.ScrollView {
     // The window the page floats its notices through, read from the root: an attached property
     // belongs to the scope object, and a handler's scope object is not an item.
     readonly property var host: QQC2.ApplicationWindow.window
+    // The Flickable of the page, which `PanelLayout` sizes.
+    readonly property alias scroller: scroller
     readonly property var page: model.tree
     readonly property var drawn: model.drawn
     // A page whose rows carry a picture (Mouse) draws them as cards.
@@ -35,8 +37,7 @@ QQC2.ScrollView {
     // The padding the tree gives its page (`Spacing::Page`, the compact inset when compact),
     // the margin it gives a card (the drawn values': outside the card's frame) and the padding
     // inside the card.
-    readonly property real pageInset: host && host.pageInset !== undefined ? host.pageInset : Translation.spacingPage
-    property bool conforms: false
+    readonly property real pageInset: host && host.pageInset !== undefined ? host.pageInset : Translation.values.spacingPage
     // The node that holds the page: the room the whole tree is solved in, read by the peer-frame test.
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
 
@@ -131,12 +132,12 @@ QQC2.ScrollView {
             if (node.kind === "Button")
                 return [];
             // A name with only notes and buttons under it is one row: the name, the notes under
-            // it and the buttons beside it.
+            // it and the buttons beside it. A row of a list is one without buttons too.
             const below = n => n.children.reduce((all, child) => all.concat([child], below(child)), []);
             const parts = below(node);
             const texts = parts.filter(part => part.kind === "Info" || part.kind === "Note");
             const title = Ui.text(node) !== "" ? node : (node.children.find(part => part.kind === "Info") ?? null);
-            if (title && parts.some(part => part.kind === "Button") && !texts.some(part => part.headingLevel)
+            if (title && (node.kind === "ListRow" || parts.some(part => part.kind === "Button")) && !texts.some(part => part.headingLevel)
                 && parts.every(part => ["Info", "Note", "Button", "Group"].includes(part.kind)))
                 return [{ type: "line", node: node, group: group, title: title,
                           notes: texts.filter(part => part !== title), buttons: parts.filter(part => part.kind === "Button") }];
@@ -147,7 +148,7 @@ QQC2.ScrollView {
         // The shell draws the page head (title line and description) above this list: it is no block.
         const head = Ui.part(tree, "page-head");
         for (const node of tree.children) {
-            if (node === head)
+            if (node === head || node.name === "restore-help" || node.name === "restore-page")
                 continue;
             if (node.kind === "Preview") {
                 items.push({ type: "spacing", node: node, group: tree, owner: "" });
@@ -160,7 +161,13 @@ QQC2.ScrollView {
                 // The core declares the frame: a framed group is a titled card under its heading,
                 // an untitled group of a card is the card alone (its heading draws nothing).
                 items.push({ type: "heading", node: node, group: tree, owner: node.id });
-                membersOf(node).forEach(child => add(child, node));
+                node.children.forEach(part => unfold(part).forEach(child => {
+                    const item = itemOf(child, node);
+                    if (item) {
+                        item.cardMember = part.kind === "Card" && part.boxed === true;
+                        items.push(item);
+                    }
+                }));
             } else if (node.kind === "Card") {
                 unfold(node).forEach(child => add(child, tree));
             } else if (node.kind === "Group" && node.name !== "actions" && Ui.part(node, "tool") === null) {
@@ -178,7 +185,26 @@ QQC2.ScrollView {
                 items.push(itemOf(node, tree) ?? { type: "tree", node: node, group: tree, owner: "" });
             }
         }
-        items.forEach(item => { item.key = item.type + "|" + item.node.id; });
+        // The rows of a list the core draws as one card (`rowList`) each paint their part of it.
+        const listed = {};
+        const lists = node => {
+            if (node.rowList) {
+                // Actions and notes interrupt the frame between two painted rows.
+                const rows = node.children;
+                rows.forEach((row, at) => {
+                    const before = rows[at - 1]?.kind === "ListRow" ? 1 : 0;
+                    const after = rows[at + 1]?.kind === "ListRow" ? 1 : 0;
+                    listed[row.id] = { position: before, count: before + 1 + after };
+                });
+            }
+            node.children.forEach(lists);
+        };
+        lists(tree);
+        items.forEach(item => {
+            item.key = item.type + "|" + item.node.id;
+            if (listed[item.node.id])
+                Object.assign(item, listed[item.node.id], { listed: true });
+        });
         return items;
     }
 
@@ -190,38 +216,10 @@ QQC2.ScrollView {
             || node.children.some(child => holdsForm(child));
     }
 
-    // Whether the row `item` is laid out as the tree declares it (a flow of text block, picture,
-    // control and unit): the kinds of control whose rows are, with no refusal line under them,
-    // and a picture only beside a help line the flow can measure it with.
-    function flows(item) {
-        // A page with no picture (Appearance, Application, AI agents) is Plasma form,
-        // not the card rows the tree declares: its rows are never laid out as the flow.
-        if (item.type !== "row" || !root.cards)
-            return false;
-        const control = Ui.part(item.node, "control");
-        if (!control || Ui.part(item.node, "error") !== null)
-            return false;
-        if (Ui.part(item.node, "diagram") !== null && Ui.part(item.node, "description") === null)
-            return false;
-        return ["Switch", "Number", "Choice", "Button"].includes(control.kind) || (control.kind === "Entry" && control.enabled);
-    }
-
-    // Whether the block of `items` is drawn as the tree solves it: a lone row in the flow, or a
-    // group whose card holds only such rows.
-    function blockFlows(group, items) {
-        if (group === "")
-            return items[0].type === "spacing" || flows(items[0]);
-        const node = items[0].node;
-        return items.length > 1 && node.children.every(card => card.kind === "Card" && card.children.every(row => row.kind === "ListRow")) && items.slice(1).every(item => flows(item));
-    }
-
-    // Shows `items`: the list keeps the delegates of the blocks that stay. A block is mapped to
-    // its nodes (the peer-frame test reads them) only when it and every block above it is laid
-    // out as the tree solves it, since a block's place is the sum of the ones before it.
+    // Keep the same delegates for blocks that stay on the page.
     function show(items) {
         const specs = {};
         items.forEach(item => { specs[item.key] = item; });
-        // Set first: `flows` reads `cards`, which reads the specs.
         root.specs = specs;
         const blocks = [];
         items.forEach(item => {
@@ -232,35 +230,41 @@ QQC2.ScrollView {
             else
                 blocks.push({ key: id, group: item.owner, items: [item] });
         });
-        let exact = true;
         const wanted = blocks.map(block => {
-            exact = exact && blockFlows(block.group, block.items);
-            block.items.forEach(item => { item.mapped = exact; });
             const card = block.group !== "" ? block.items[0].node.children.find(child => child.kind === "Card") : null;
-            return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)), mapped: exact, card: card ? card.id : "" };
+            const boxed = card?.boxed === true;
+            const first = boxed ? block.items.findIndex(item => item.cardMember) : 1;
+            const cardStart = first < 0 ? block.items.length : first;
+            const cardEnd = boxed ? cardStart + block.items.filter(item => item.cardMember).length : block.items.length;
+            return { key: block.key, group: block.group, members: JSON.stringify(block.items.map(item => item.key)),
+                     card: card ? card.id : "", boxed, cardStart, cardEnd };
         });
-        for (let at = blockModel.count - 1; at >= 0; at--) {
-            if (!wanted.some(block => block.key === blockModel.get(at).key))
-                blockModel.remove(at);
+        root.keep(blockModel, wanted);
+    }
+
+    // Makes the entries of `list` those of `wanted`: an entry whose `key` stays keeps its delegate.
+    function keep(list, wanted) {
+        for (let at = list.count - 1; at >= 0; at--) {
+            if (!wanted.some(entry => entry.key === list.get(at).key))
+                list.remove(at);
         }
-        wanted.forEach((block, at) => {
-            if (at >= blockModel.count || blockModel.get(at).key !== block.key) {
-                blockModel.insert(at, block);
+        wanted.forEach((entry, at) => {
+            if (at >= list.count || list.get(at).key !== entry.key) {
+                list.insert(at, entry);
                 return;
             }
-            for (const role of ["group", "members", "mapped", "card"]) {
-                if (blockModel.get(at)[role] !== block[role])
-                    blockModel.setProperty(at, role, block[role]);
+            for (const role of Object.keys(entry)) {
+                if (list.get(at)[role] !== entry[role])
+                    list.setProperty(at, role, entry[role]);
             }
         });
-        while (blockModel.count > wanted.length)
-            blockModel.remove(blockModel.count - 1);
-        root.conforms = exact;
+        while (list.count > wanted.length)
+            list.remove(list.count - 1);
     }
 
     // The item whose object name is `name`, `null` when the page has none.
     function find(item, name) {
-        if (item.objectName === name && item.visible)
+        if ((item.objectName === name || item.nodeId === name) && item.visible)
             return item;
         for (const child of item.children) {
             const found = root.find(child, name);
@@ -270,8 +274,8 @@ QQC2.ScrollView {
         return null;
     }
 
-    // Scrolls to the row of the control `anchor`, as a search answer asks; a tree node that
-    // carries the key also takes the focus. `scroller`, not `contentItem`: the ScrollView has
+    // Scrolls to the row of the control `anchor`, as a search answer asks, and gives the control
+    // the focus. `scroller`, not `contentItem`: the ScrollView has
     // more than one child, so `contentItem` is its own Flickable.
     // The core opens the folds above the row first (`SearchHit`): the row is drawn only then.
     function reveal(anchor) {
@@ -282,12 +286,31 @@ QQC2.ScrollView {
             const node = root.findAnchor(body, anchor);
             if (node)
                 node.focusControl();
+            else
+                root.focusRow(Ui.named(body, "settings-row-" + anchor));
         });
+    }
+
+    // `row` takes the focus and hands it to its field, as a click on it does. A row that keeps the
+    // focus and is no stop of its own gives it to its first control.
+    function focusRow(row) {
+        if (!row)
+            return;
+        row.forceActiveFocus();
+        const stop = row.activeFocus && !row.activeFocusOnTab ? row.nextItemInFocusChain(true) : null;
+        for (let at = stop; at; at = at.parent) {
+            if (at === row)
+                return stop.forceActiveFocus();
+        }
     }
 
     // The row a search answer named: the view follows it while the page lays out (the rows of a
     // fold it just opened grow the page), until the reader scrolls.
     property string revealAnchor: ""
+    // Whether `scrollToReveal` moves the view, and the sizes it saw: any other move is the reader's.
+    property bool following: false
+    property real seenHeight: 0
+    property real seenViewHeight: 0
 
     // The drawn tree node whose search key is `anchor`, `null` when the page has none.
     function findAnchor(item, anchor) {
@@ -303,9 +326,18 @@ QQC2.ScrollView {
 
     function scrollToReveal() {
         const anchor = root.revealAnchor;
-        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? root.find(body, "settings-row-" + anchor)) : null;
-        if (row)
-            scroller.contentY = Math.max(0, Math.min(row.mapToItem(body.parent, 0, 0).y - root.pageInset, scroller.contentHeight - scroller.height));
+        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? Ui.named(body, "settings-row-" + anchor)) : null;
+        if (!row)
+            return;
+        root.following = true;
+        scroller.contentY = Math.max(0, Math.min(row.mapToItem(body.parent, 0, 0).y - root.pageInset, scroller.contentHeight - scroller.height));
+        root.seenHeight = scroller.contentHeight;
+        root.seenViewHeight = scroller.height;
+        root.following = false;
+    }
+
+    function placed() {
+        root.scrollToReveal();
     }
 
     Connections {
@@ -316,8 +348,13 @@ QQC2.ScrollView {
                 Qt.callLater(root.scrollToReveal);
         }
 
-        function onMovementStarted() {
-            root.revealAnchor = "";
+        // A page or a view that changes its size can pull the view to the new end: that move is
+        // not the reader's. The scroll bar moves the view without `movementStarted`.
+        function onContentYChanged() {
+            const resized = scroller.contentHeight !== root.seenHeight || scroller.height !== root.seenViewHeight;
+            const atEnd = scroller.contentY === Math.max(0, scroller.contentHeight - scroller.height);
+            if (!root.following && !(resized && atEnd))
+                root.revealAnchor = "";
         }
     }
 
@@ -326,9 +363,26 @@ QQC2.ScrollView {
         objectName: "settings-controller"
         onDataChanged: {
             const next = data === "" ? root.model : JSON.parse(data);
-            root.model = next;
-            root.show(root.flatten(next.tree));
+            Ui.redraw(body, () => {
+                root.model = next;
+                root.show(root.flatten(next.tree));
+            });
             consent.visible = next.dialog !== null;
+            if (next.editor && !next.dialog) {
+                if (!editor.visible)
+                    editor.open();
+            } else {
+                editor.close();
+            }
+            if (next.focus)
+                Qt.callLater(() => {
+                    const target = next.editor ? (root.find(editor.header, next.focus) ?? root.find(editor.contentItem, next.focus)) : root.find(body, next.focus);
+                    // The view of a node carries the name of its control and is found first.
+                    if (target?.focusControl)
+                        target.focusControl();
+                    else if (target)
+                        target.forceActiveFocus();
+                });
         }
     }
 
@@ -340,8 +394,6 @@ QQC2.ScrollView {
     Connections {
         target: Bus
         function onRefresh() { root.reload(); }
-        // The listener starts on the tick after the switch, or fails later.
-        function onSession() { root.reload(); }
         // The controller drew the page again (an edit, an answer, the follow of the session).
         function onRendered() { settings.render(); }
     }
@@ -354,7 +406,7 @@ QQC2.ScrollView {
             specs: root.specs
             drawn: root.drawn
             model: root.model
-            cards: root.cards
+            pageCards: root.cards
             dark: root.dark
             controller: settings
         }
@@ -368,16 +420,18 @@ QQC2.ScrollView {
         interactive: root.page && root.page.scrolls
         contentWidth: width
         contentHeight: body.implicitHeight + 2 * root.pageInset
+        // The space the core keeps under the last row, less the padding that is already there.
+        bottomMargin: root.host && root.host.pageTail !== undefined ? root.host.pageTail - root.pageInset : 0
         clip: true
 
     ColumnLayout {
         id: body
         // The page names its node only when every block above is drawn as the tree solves it.
-        property string nodeId: root.page && root.conforms ? root.page.id : ""
+        property string nodeId: root.page ? root.page.id : ""
         x: root.pageInset
         y: root.pageInset
         width: root.availableWidth - 2 * root.pageInset
-        spacing: Translation.spacingSection
+        spacing: Translation.values.spacingSection
 
         Repeater {
             model: blockModel
@@ -390,19 +444,21 @@ QQC2.ScrollView {
                 required property int index
                 required property string group
                 required property string members
-                required property bool mapped
                 required property string card
+                required property bool boxed
+                required property int cardStart
+                required property int cardEnd
                 readonly property var keys: JSON.parse(members)
                 readonly property bool grouped: group !== ""
                 // The node this block draws, read by the peer-frame test.
-                readonly property string nodeId: grouped && mapped ? group : ""
+                readonly property string nodeId: grouped ? group : ""
 
                 objectName: "settings-block-" + index
                 Layout.fillWidth: true
                 spacing: Translation.spacingNone
 
                 Repeater {
-                    model: block.grouped ? block.keys.slice(0, 1) : block.keys
+                    model: block.grouped ? block.keys.slice(0, block.cardStart) : block.keys
                     delegate: cellComponent
                 }
 
@@ -410,44 +466,154 @@ QQC2.ScrollView {
                     id: cardFrame
 
                     // The node this card draws, read by the peer-frame test.
-                    readonly property string nodeId: block.mapped ? block.card : ""
+                    readonly property string nodeId: block.card
+                    objectName: block.boxed ? block.card : ""
 
-                    visible: block.grouped
+                    visible: block.grouped && block.cardStart < block.cardEnd
                     Layout.fillWidth: true
                     // `.group>h3` leaves the heading gap above a flush list.
-                    Layout.topMargin: root.cards && Ui.text(root.specs[block.keys[0]] ? root.specs[block.keys[0]].node : null) !== "" ? Translation.spacingHeading : 0
+                    Layout.topMargin: root.cards && Ui.text(root.specs[block.keys[0]] ? root.specs[block.keys[0]].node : null) !== "" ? Translation.values.spacingHeading : 0
                     implicitHeight: rows.implicitHeight
 
                     CardSegment {
                         position: "only"
                         card: root.drawn ? root.drawn.card : null
-                        visible: root.cards
+                        visible: root.cards || block.boxed
                     }
 
-                    ColumnLayout {
+                    // The card of the rows, without the heading the block puts above it.
+                    FormListCard {
                         id: rows
                         width: cardFrame.width
-                        spacing: root.cards ? Translation.measureHairline : Translation.spacingNone
+                        spacing: root.cards ? Translation.values.measureHairline : Translation.spacingNone
 
                         Repeater {
-                            model: block.grouped ? block.keys.slice(1) : []
+                            model: block.grouped ? block.keys.slice(block.cardStart, block.cardEnd) : []
                             delegate: cellComponent
                         }
                     }
                 }
+
+                Repeater {
+                    model: block.grouped ? block.keys.slice(block.cardEnd) : []
+                    delegate: cellComponent
+                }
             }
+        }
+
+        // The room of the restore under the blocks: the layout does not spread it between them.
+        Item {
+            Layout.fillHeight: true
         }
     }
     }
 
     // The question before an integration change: a button of the group only opens it, the
     // change starts from its confirm button.
+    QQC2.Dialog {
+        id: pageSheet
+        parent: QQC2.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        visible: !!root.model.sheet
+        title: Ui.text(root.model.sheet)
+        width: Math.min(parent.width, Kirigami.Units.gridUnit * 32)
+        height: Math.min(parent.height, implicitHeight)
+        closePolicy: QQC2.Popup.CloseOnEscape
+        onRejected: settings.escape()
+        contentItem: QQC2.ScrollView {
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: pageSheet.availableWidth
+                Repeater {
+                    model: root.model.sheet?.children.length ?? 0
+                    TreeNodeView {
+                        required property int index
+                        node: root.model.sheet?.children[index] ?? null
+                        controller: settings
+                    }
+                }
+            }
+        }
+    }
+
     QuestionPrompt {
         id: consent
         objectName: "integration-consent"
         question: root.model.dialog
         actionPrefix: "integration-consent"
         onAnswered: name => root.answer(name)
+    }
+
+    OverlaySheet {
+        id: editor
+        node: root.model.editor ?? null
+        focus: true
+        onPressed: id => settings.press(id)
+        // Escape can replace a confirmation with its editor.
+        onClosed: {
+            if (root.model.editor && !root.model.dialog)
+                Qt.callLater(() => { if (editor.node && !root.model.dialog) editor.open(); });
+        }
+
+        readonly property var fields: node ? node.children.filter(child => child.kind !== "Button") : []
+        onFieldsChanged: root.keep(fieldModel, fields.map(field => ({ key: field.id })))
+        Repeater {
+            // Updating a draft keeps the field and its caret, also when lines come or go.
+            model: ListModel {
+                id: fieldModel
+            }
+            delegate: ColumnLayout {
+                required property string key
+                readonly property var part: editor.fields.find(field => field.id === key) ?? null
+                Layout.fillWidth: true
+                QQC2.Label {
+                    textFormat: Text.PlainText
+                    visible: parent.part?.kind === "TextField"
+                    text: Ui.text(parent.part)
+                }
+                TreeNodeView {
+                    node: parent.part
+                    controller: settings
+                }
+                Item {
+                    id: editorPreview
+                    readonly property var colors: root.drawn?.palette?.[root.dark ? "dark" : "light"]
+                    readonly property var picture: parent.part?.preview
+                    visible: parent.part?.kind === "Preview" && !!picture?.frames
+                    implicitWidth: picture?.width ?? 0
+                    implicitHeight: picture?.height ?? 0
+                    Accessible.name: parent.part?.accessibleName ?? ""
+                    Repeater {
+                        model: editorPreview.colors && parent.picture?.frames ? JSON.parse(parent.picture.frames) : []
+                        Rectangle {
+                            required property var modelData
+                            x: modelData.x
+                            y: modelData.y
+                            width: modelData.w
+                            height: modelData.h
+                            color: modelData.main ? editorPreview.colors.accent : editorPreview.colors.window
+                            border.color: editorPreview.colors.windowStroke
+                        }
+                    }
+                }
+                QQC2.Button {
+                    visible: parent.part?.kind === "Fold"
+                    text: Ui.text(parent.part)
+                    checked: parent.part?.checked === true
+                    enabled: parent.part?.enabled ?? false
+                    onClicked: settings.press(parent.part.id)
+                }
+                Repeater {
+                    model: parent.part?.kind === "Fold" && parent.part.checked ? parent.part.children : []
+                    TreeNodeView {
+                        required property var modelData
+                        node: modelData
+                        controller: settings
+                    }
+                }
+            }
+        }
     }
 
     // The reader pressed the button `name` of the open question; with none open it is a stray call.

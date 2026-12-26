@@ -9,10 +9,13 @@ use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HudCard, HudColor};
+use tessera_ui::hud::HudCard;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
-use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec};
+use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::names::Measure;
+use tessera_ui_tables::windows::{ContrastTheme, Win32Translation};
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -21,27 +24,63 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 use windows_reactor::{
-    Border, Color, Component, ComponentContext, ComponentTimer, CornerRadius, EncodedImage,
-    FontWeight, HorizontalAlignment, Image, KeyedView, Orientation, StackPanel, Stretch, TextBlock,
-    Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    AutomationLiveSetting, Border, Button, Component, ComponentContext, ComponentTimer,
+    CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
+    Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
+    ViewContext, WindowVisuals,
 };
 
+use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
+use super::overlay::{card_style, card_window, set_opacity};
 use super::stage::{Monitor, Stage};
 use crate::render::miniature_svg;
+use crate::render::text::text_size;
+use crate::util::{scale_dpi, to_logical};
+
+/// The spaces that start a title with a sign, as wide as the sign and its gap: only the first line
+/// of the title moves aside.
+fn sign_room(card: &HudCard) -> String {
+    let mut left = f64::from(card.sign + card.sign_gap) / f64::from(card.title_font_size);
+    let mut room = String::new();
+    // Each space is a fixed part of the font size, whatever the face.
+    for (space, parts) in [('\u{2003}', 1.0), ('\u{2002}', 2.0), ('\u{2006}', 6.0)] {
+        while left * parts >= 0.99 {
+            room.push(space);
+            left -= 1.0 / parts;
+        }
+    }
+    room
+}
 
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
+    pub(crate) press: tessera_ui::hud::HudPress,
     name: String,
     title: String,
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
+    /// The icon of Tessera: on the corner of the thumbnail, or beside the text without one.
+    mark: Option<&'static [u8]>,
+    /// Whether the icon beside the text stands at its top.
+    mark_at_top: bool,
+    /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
+    /// stands below the top of the title: in the middle of its first line.
+    sign: Option<(Level, String, f64)>,
+    /// What starts the title: the room of the sign, if there is one.
+    lead: String,
+    /// The width the text wraps at, in logical pixels.
+    text_width: u32,
     card: HudCard,
+    /// The contrast theme that was on when the card opened.
+    contrast: Option<ContrastTheme>,
     /// The card on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
+    buttons: Vec<String>,
+    speak: bool,
     timeout: Duration,
-    /// Tells two cards apart: a window compares inputs by it.
-    seq: u64,
+    /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
+    pub(crate) seq: u64,
     /// The layered alpha of the card's latest frame, applied once the window exists.
     pub(crate) alpha: Arc<std::sync::atomic::AtomicU8>,
 }
@@ -60,13 +99,14 @@ impl PartialEq for HudInput {
 /// area (the surface picks no screen of its own) or the core finds the card does not fit.
 pub(crate) fn plan_show(
     parts: &HudParts<'_>,
-    name: String,
+    content: (String, Vec<String>, bool),
     localizer: &Localizer,
     drawn: &DrawnValues,
+    contrast: Option<ContrastTheme>,
     area: Option<Rect>,
     timeout: Duration,
-    seq: u64,
 ) -> Option<HudShow> {
+    let (name, buttons, speak) = content;
     let card = drawn.hud;
     let say = |node: &tessera_ui::toolkit::component::TreeNode| {
         node.text
@@ -84,37 +124,76 @@ pub(crate) fn plan_show(
             miniature_svg(
                 miniature,
                 drawn,
-                ColorScheme::Dark,
+                picture_scheme(contrast),
                 f64::from(card.thumbnail_width),
                 f64::from(card.thumbnail_height()),
             )
         });
-    // The text is measured by an estimate of the average glyph: the window wraps what the
-    // estimate leaves out, and the core's room is the longest a line may get.
-    let room = stage.text_room(&card, thumbnail.is_some());
-    let estimate = |text: &str, size: u32| {
-        let wide = (text.chars().count() as f32 * size as f32 * 0.56).ceil() as i32;
-        let lines = (wide + room.max(1) - 1) / room.max(1);
-        (
-            wide.min(room),
-            lines.max(1) * (size as f32 * 1.4).ceil() as i32,
-        )
+    let sign = parts
+        .sign()
+        .map(|level| (level, sign_picture(level, &card, contrast)));
+    // Lengths of the text are logical, as its font sizes are.
+    let device = |logical: u32| scale_dpi(logical, stage.dpi);
+    let room = to_logical(
+        u32::try_from(stage.text_room(&card, thumbnail.is_some())).unwrap_or(0),
+        stage.dpi,
+    );
+    let block = |text: &str, size: u32, weight: u16| {
+        text.split('\n').fold((0, 0), |(wide, high), line| {
+            let (width, height) = text_size(line, size, weight.into(), room);
+            // WinUI may give a glyph a fraction more than GDI does.
+            let width = (width + width / 50 + 2).min(room);
+            (wide.max(width), high + height)
+        })
     };
-    let (title_w, title_h) = estimate(&title, card.title_font_size);
-    let (detail_w, detail_h) = detail
-        .as_deref()
-        .map_or((0, 0), |text| estimate(text, card.detail_font_size));
+    let title_weight = card.title_font_weight.css();
+    let lead = sign.as_ref().map_or_else(String::new, |_| sign_room(&card));
+    let sign = sign.map(|(level, picture)| {
+        let line = text_size(&lead, card.title_font_size, title_weight.into(), room).1;
+        (level, picture, card.sign_top(f64::from(line)))
+    });
+    let (title_w, title_h) = block(
+        &format!("{lead}{title}"),
+        card.title_font_size,
+        title_weight,
+    );
+    let (detail_w, detail_h) = detail.as_deref().map_or((0, 0), |text| {
+        block(text, card.detail_font_size, card.detail_font_weight.css())
+    });
+    let button_width = buttons
+        .iter()
+        .map(|label| block(label, card.title_font_size, title_weight).0 + 40)
+        .max()
+        .unwrap_or(0);
+    let button_height = buttons.len() as u32 * 40;
+    let text_width = title_w.max(detail_w).max(button_width);
     let frame = stage.card(
         &card,
         thumbnail.is_some(),
-        (title_w.max(detail_w), title_h + detail_h),
+        (
+            device(text_width),
+            device(title_h + detail_h + button_height),
+        ),
     )?;
+    let mark = if thumbnail.is_some() {
+        card.thumbnail_mark
+    } else {
+        card.mark
+    };
     Some(HudShow {
         name,
         title,
         detail,
         thumbnail,
+        mark: crate::app_icon::frame_for(device(mark).unsigned_abs()),
+        mark_at_top: card.mark_at_top(title_h + detail_h + button_height),
+        sign,
+        lead,
+        text_width,
         card,
+        contrast,
+        buttons,
+        speak,
         bounds: (
             frame.left,
             frame.top,
@@ -122,76 +201,19 @@ pub(crate) fn plan_show(
             frame.bottom - frame.top,
         ),
         timeout,
-        seq,
+        seq: 0,
+        press: Default::default(),
         alpha: Arc::new(std::sync::atomic::AtomicU8::new(u8::MAX)),
     })
 }
 
-/// Composes the shown card window titled `title` at `opacity` (`0.0..=1.0`) through its layered
-/// alpha. Nothing happens while no such window is on screen.
-pub(crate) fn set_opacity(title: &str, opacity: f64) {
-    use windows::Win32::Foundation::COLORREF;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW,
-        WS_EX_LAYERED,
-    };
-    let Some(hwnd) = card_window(title) else {
-        return;
-    };
-    let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
-    // SAFETY: `hwnd` is this process's card window; the style and alpha calls only change how
-    // the desktop composes it.
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        if style & WS_EX_LAYERED.0 as isize == 0 {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
-        }
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
-    }
-}
-
-/// The visible window of this process titled `title`: the card on screen.
-fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::Threading::GetCurrentProcessId;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
-    };
-    struct Search<'a> {
-        title: &'a str,
-        found: Option<HWND>,
-    }
-    unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
-        // SAFETY: `param` carries the `Search` of `card_window`, alive through the call.
-        let search = unsafe { &mut *(param.0 as *mut Search<'_>) };
-        // SAFETY: plain queries about the window being enumerated.
-        let matches = unsafe {
-            let mut process = 0u32;
-            GetWindowThreadProcessId(hwnd, Some(&raw mut process));
-            let mut text = [0u16; 512];
-            // Read without a message: `GetWindowTextW` waits on the thread of a window of this
-            // process, which may itself be waiting on this one.
-            let len = InternalGetWindowText(hwnd, &mut text).max(0) as usize;
-            process == GetCurrentProcessId()
-                && IsWindowVisible(hwnd).as_bool()
-                && String::from_utf16_lossy(&text[..len]) == search.title
-        };
-        if matches {
-            search.found = Some(hwnd);
-            false.into()
-        } else {
-            true.into()
-        }
-    }
-    if title.is_empty() {
-        return None;
-    }
-    let mut search = Search { title, found: None };
-    // SAFETY: `visit` only touches the `Search` behind `lparam`, which outlives the enumeration.
-    unsafe {
-        let _ = EnumWindows(Some(visit), LPARAM((&raw mut search) as isize));
-    }
-    search.found
+/// The corner in device pixels and the frame in 96-dpi lengths of a toolkit window that `fit`
+/// places on the work `area` the root hands over. `None` when no monitor holds the area.
+pub fn window_within(
+    area: Rect,
+    fit: impl FnOnce(Rect) -> Option<Rect>,
+) -> Option<(tessera_core::geometry::Point, Rect)> {
+    pick_stage(area)?.window(fit)
 }
 
 /// The monitor stage of the work `area`.
@@ -248,42 +270,32 @@ fn report(monitor: HMONITOR) -> Option<Monitor> {
     })
 }
 
-/// The colour a role of the card names, in the HUD's dark palette.
-fn hud_color(spec: ColorSpec) -> HudColor {
-    if !matches!(
-        spec.role,
-        Role::Overlay | Role::OnOverlay | Role::OverlayAccent | Role::Accent
-    ) {
-        unreachable!("the HUD does not name {:?}", spec.role);
-    }
-    let bgr = tessera_ui_tables::windows::Win32Translation::role(spec.role, true);
-    HudColor {
-        red: (bgr & 0xff) as u8,
-        green: (bgr >> 8 & 0xff) as u8,
-        blue: (bgr >> 16 & 0xff) as u8,
-        alpha_percent: spec.alpha,
-    }
-}
-
-fn brush(color: HudColor) -> Color {
-    let alpha = (u32::from(color.alpha_percent.min(100)) * 255 + 50) / 100;
-    Color::argb(alpha as u8, color.red, color.green, color.blue)
+/// The icon of Tessera in a square of `side`.
+fn mark_image(frame: &'static [u8], side: u32) -> Image {
+    Image::new()
+        .automation_id("BrandMark")
+        .source_data(EncodedImage::from_static(frame))
+        .width(f64::from(side))
+        .height(f64::from(side))
+        .stretch(Stretch::Uniform)
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .vertical_alignment(VerticalAlignment::Top)
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.
-fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> ComponentTimer {
+fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> Option<ComponentTimer> {
     let timeout = input
         .0
         .as_ref()
         .map_or(Duration::from_millis(1), |show| show.timeout);
-    context.set_timeout(timeout, Message::Expired)
+    (timeout != Duration::MAX).then(|| context.set_timeout(timeout, Message::Expired))
 }
 
 /// The window of one card.
 pub(crate) struct HudWindow {
     shown: Option<Arc<HudShow>>,
     /// The time left on the card; dropping it cancels the close.
-    _timer: ComponentTimer,
+    _timer: Option<ComponentTimer>,
     /// Applies the card's alpha right after the window opens.
     _present: ComponentTimer,
 }
@@ -293,6 +305,7 @@ pub(crate) enum Message {
     Expired,
     /// The card's window is open: compose it with the latest alpha.
     Present,
+    Press(u64, usize),
 }
 
 impl Component for HudWindow {
@@ -319,12 +332,52 @@ impl Component for HudWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
+            Message::Press(seq, index) => {
+                if let Some(show) = &self.shown
+                    && show.seq == seq
+                    && show.press.activate_button(index)
+                {
+                    let _ = context.close_window();
+                }
+            }
             Message::Expired => {
                 let _ = context.close_window();
             }
             // The window now exists: compose it with the frame the fade reached meanwhile.
             Message::Present => {
                 if let Some(show) = &self.shown {
+                    if let Some(hwnd) = card_window(&show.name) {
+                        super::focus_guard::keep_inactive_under_pointer(hwnd);
+                        use windows::Win32::UI::WindowsAndMessaging::{
+                            GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
+                            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                            SetWindowLongPtrW, SetWindowPos,
+                        };
+                        // SAFETY: the handle belongs to this process's overlay.
+                        unsafe {
+                            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                            SetWindowLongPtrW(
+                                hwnd,
+                                GWL_EXSTYLE,
+                                card_style(style, show.press.enabled()),
+                            );
+                            // Windows can put the window of a process in the background under the
+                            // one in use. There it answers a request for the topmost place with
+                            // success and does nothing, so the card first goes above the windows
+                            // that are not topmost.
+                            for place in [HWND_NOTOPMOST, HWND_TOPMOST] {
+                                let _ = SetWindowPos(
+                                    hwnd,
+                                    Some(place),
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                                );
+                            }
+                        }
+                    }
                     let alpha = show.alpha.load(std::sync::atomic::Ordering::SeqCst);
                     set_opacity(&show.name, f64::from(alpha) / 255.0);
                 }
@@ -344,23 +397,57 @@ impl Component for HudWindow {
                 .always_on_top(true)
                 .minimizable(false),
         );
-        let text = hud_color(card.text);
-        let detail = hud_color(card.detail);
-        let mut lines = vec![KeyedView::new(
-            "title",
+        let text = ink(card.text, show.contrast);
+        let detail = ink(card.detail, show.contrast);
+        // The outline lies inside the card: the padding gives it its room.
+        let border = f64::from(card.border_width);
+        let title_size = f64::from(card.title_font_size);
+        let mut title = vec![KeyedView::new(
+            "words",
             TextBlock::new()
-                .text(show.title.clone())
-                .font_size(f64::from(card.title_font_size))
+                // The spaces that make room for the sign are not read.
+                .automation_name(&show.title)
+                .text(format!("{}{}", show.lead, show.title))
+                .text_wrapping(TextWrapping::Wrap)
+                .font_size(title_size)
                 .font_weight(
                     FontWeight::new(card.title_font_weight.css()).unwrap_or(FontWeight::NORMAL),
                 )
                 .foreground(brush(text)),
+        )];
+        if let Some((level, svg, above)) = &show.sign {
+            let side = f64::from(card.sign);
+            title.push(KeyedView::new(
+                "sign",
+                Image::new()
+                    .automation_id(format!("{level:?}"))
+                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .width(side)
+                    .height(side)
+                    .stretch(Stretch::Uniform)
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .margin(Thickness::new(0.0, *above, 0.0, 0.0)),
+            ));
+        }
+        // A reader hears who speaks and how bad the news is with the text.
+        let mut lines = vec![KeyedView::new(
+            "title",
+            Border::new()
+                .automation_name(&show.name)
+                .automation_live_setting(if show.speak {
+                    AutomationLiveSetting::Polite
+                } else {
+                    AutomationLiveSetting::Off
+                })
+                .content(Grid::new().keyed_children(title)),
         )];
         if let Some(line) = &show.detail {
             lines.push(KeyedView::new(
                 "detail",
                 TextBlock::new()
                     .text(line.clone())
+                    .text_wrapping(TextWrapping::Wrap)
                     .font_size(f64::from(card.detail_font_size))
                     .font_weight(
                         FontWeight::new(card.detail_font_weight.css())
@@ -369,21 +456,58 @@ impl Component for HudWindow {
                     .foreground(brush(detail)),
             ));
         }
+        let seq = show.seq;
+        let least = f64::from(Win32Translation.metric(Measure::MinTarget));
+        for (index, label) in show.buttons.iter().enumerate() {
+            lines.push(KeyedView::new(
+                format!("action-{index}"),
+                Button::new()
+                    .min_width(least)
+                    .min_height(least)
+                    .automation_name(label)
+                    .content(TextBlock::new().text(label.clone()))
+                    .on_click(context.callback(move |()| Message::Press(seq, index))),
+            ));
+        }
         let mut row = vec![];
         if let Some(svg) = &show.thumbnail {
-            row.push(KeyedView::new(
-                "thumbnail",
+            let mut picture = vec![KeyedView::new(
+                "layout",
                 Image::new()
                     .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .stretch(Stretch::Uniform),
+            )];
+            if let Some(frame) = show.mark {
+                let out = -f64::from(card.thumbnail_mark_offset);
+                picture.push(KeyedView::new(
+                    "mark",
+                    mark_image(frame, card.thumbnail_mark)
+                        .margin(Thickness::new(out, out, 0.0, 0.0)),
+                ));
+            }
+            row.push(KeyedView::new(
+                "thumbnail",
+                Grid::new()
                     .width(f64::from(card.thumbnail_width))
                     .height(f64::from(card.thumbnail_height()))
-                    .stretch(Stretch::Uniform)
-                    .vertical_alignment(VerticalAlignment::Center),
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .keyed_children(picture),
+            ));
+        } else if let Some(frame) = show.mark {
+            let place = if show.mark_at_top {
+                VerticalAlignment::Top
+            } else {
+                VerticalAlignment::Center
+            };
+            row.push(KeyedView::new(
+                "mark",
+                mark_image(frame, card.mark).vertical_alignment(place),
             ));
         }
         row.push(KeyedView::new(
             "lines",
             StackPanel::new()
+                .max_width(f64::from(show.text_width))
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));
@@ -391,16 +515,19 @@ impl Component for HudWindow {
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
-            .background(brush(hud_color(card.background)))
+            .background(brush(ground(card.background, show.contrast)))
+            .border_brush(brush(text))
+            .border_thickness(Thickness::uniform(border))
             .padding(Thickness::new(
-                f64::from(card.padding_left),
-                f64::from(card.padding_top),
-                f64::from(card.padding_right),
-                f64::from(card.padding_bottom),
+                f64::from(card.padding_left) - border,
+                f64::from(card.padding_top) - border,
+                f64::from(card.padding_right) - border,
+                f64::from(card.padding_bottom) - border,
             ))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
+                    .vertical_alignment(VerticalAlignment::Center)
                     .spacing(f64::from(card.spacing))
                     .keyed_children(row),
             )
@@ -410,59 +537,11 @@ impl Component for HudWindow {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
-        WS_OVERLAPPED,
-    };
-    use windows::core::w;
-
     #[test]
-    fn finding_the_card_waits_on_no_thread_of_this_process() {
-        let (made, window_made) = mpsc::channel();
-        let (release, released) = mpsc::channel::<()>();
-        // A top-level window whose thread waits without pumping messages.
-        let owner = std::thread::spawn(move || {
-            // SAFETY: a plain top-level `STATIC` window owned by this thread.
-            let window = unsafe {
-                CreateWindowExW(
-                    WINDOW_EX_STYLE(0),
-                    w!("STATIC"),
-                    w!("busy"),
-                    WS_OVERLAPPED,
-                    0,
-                    0,
-                    10,
-                    10,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            }
-            .expect("a window of this thread");
-            made.send(()).expect("the test waits");
-            let _ = released.recv();
-            let mut message = MSG::default();
-            // SAFETY: drains this thread's queue (and a message another thread sent) into `message`.
-            while unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {}
-            // SAFETY: the window belongs to this thread.
-            let _ = unsafe { DestroyWindow(window) };
-        });
-        window_made.recv().expect("the window is made");
-
-        let (done, finished) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = done.send(super::card_window("card").is_some());
-        });
-        let answered = finished.recv_timeout(Duration::from_secs(5));
-        release.send(()).expect("the owner waits");
-        owner.join().expect("the owner ends");
-        assert!(
-            answered.is_ok(),
-            "the search waited on the thread of a window it read"
-        );
+    fn the_title_starts_where_the_sign_and_its_gap_end() {
+        let card = tessera_ui::hud::HUD_CARD;
+        let (size, weight) = (card.title_font_size, card.title_font_weight.css().into());
+        let room = crate::render::text::text_width(&super::sign_room(&card), size, weight);
+        assert!(room.abs_diff(card.sign + card.sign_gap) <= 1, "{room}");
     }
 }

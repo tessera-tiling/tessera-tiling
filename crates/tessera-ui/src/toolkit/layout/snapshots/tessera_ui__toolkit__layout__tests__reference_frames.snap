@@ -9,7 +9,7 @@ false preferences/window/sidebar/search 12 54 0 12
 false preferences/window/sidebar/search/popup 12 54 0 12
 false preferences/window/sidebar/list 12 87 0 589
 false preferences/window/sidebar/list/nav-item:layout 12 87 0 12
-false preferences/window/sidebar/list/nav-item-separator 12 104 0 16
+false preferences/window/sidebar/list/nav-item-separator 12 109 0 16
 false preferences/window/page:arrangement 24 30 876 670
 false preferences/window/page:arrangement/group:scope 28 57 868 313
 false preferences/window/page:arrangement/group:scope/switch:decorations 28 92 868 12

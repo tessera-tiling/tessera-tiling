@@ -23,7 +23,7 @@ mod native {
     use tessera_ui_macos::{AppKitHudSurface, AppKitRuntimeAdapter};
 
     fn notice(text: &str) -> HudNotice {
-        HudNotice::from(text.to_owned())
+        HudNotice::told(tessera_ui::toolkit::component::Level::Info, text.to_owned())
     }
 
     fn surface(timeout: Duration) -> AppKitHudSurface {
@@ -43,21 +43,24 @@ mod native {
 
     /// Shows `notice` on the main screen. The core hands the area over; the library picks none.
     fn show(hud: &dyn HudSurface, notice: &HudNotice) {
+        hud.place_within(main_area());
+        hud.show(&Hud::tree(notice));
+    }
+
+    fn main_area() -> Area {
         let mtm = MainThreadMarker::new().expect("the test owns the main thread");
         let primary = NSScreen::screens(mtm).iter().next().expect("a screen");
         let view = NSScreen::mainScreen(mtm)
             .expect("a main screen")
             .visibleFrame();
         // Screen-root space: origin at the top-left of the primary screen, y down.
-        let area = Area::new(
+        Area::new(
             view.origin.x.round() as i32,
             (primary.frame().size.height - view.origin.y - view.size.height).round() as i32,
             view.size.width.round() as u32,
             view.size.height.round() as u32,
         )
-        .expect("a screen has an area");
-        hud.place_within(area);
-        hud.show(&Hud::tree(notice));
+        .expect("a screen has an area")
     }
 
     /// VoiceOver reads the summary once, and the panel never becomes key, so the
@@ -145,6 +148,90 @@ mod native {
         assert!(panels(app).is_empty());
     }
 
+    /// A pressed card runs its action, goes away and stays away, for as long as it had left. No
+    /// other window becomes key.
+    fn a_pressed_card_stays_away(app: &NSApplication) {
+        // Without motion the driver shows the card once, and no frame brings it back.
+        tessera_ui_macos::set_reduce_motion_for_test(Some(false));
+        let hud = surface(Duration::from_secs(8));
+        hud.place_within(main_area());
+        let mtm = MainThreadMarker::new().expect("the test owns the main thread");
+        crate::common::assert_notice_press(mtm, &hud);
+        assert!(!app.isActive(), "the press activated the application");
+        assert!(app.keyWindow().is_none(), "the press took the key focus");
+        hud.destroy();
+        tessera_ui_macos::set_reduce_motion_for_test(None);
+    }
+
+    /// The label of the button reads at 4.5:1 on the lightest card: the fill over a white desktop.
+    fn the_label_of_the_button_reads_on_the_card(app: &NSApplication) {
+        use objc2_app_kit::{NSButton, NSColorSpace, NSView};
+        use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction};
+        fn button_of(view: &NSView) -> Option<objc2::rc::Retained<NSButton>> {
+            view.subviews()
+                .iter()
+                .find_map(|child| button_of(&child).or_else(|| child.downcast::<NSButton>().ok()))
+        }
+        let hud = surface(Duration::from_secs(8));
+        let told = notice("One setting was not used\nThe reason").with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("View issues"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &Localizer::with_locale("en"),
+        );
+        show(&hud, &told);
+        let button = button_of(&panels(app)[0].contentView().expect("the card")).expect("a button");
+        assert!(
+            !button.isBordered(),
+            "the bezel dims its label in the material"
+        );
+        let srgb = |color: &objc2_app_kit::NSColor| {
+            let color = color
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .expect("an sRGB colour");
+            [
+                color.redComponent(),
+                color.greenComponent(),
+                color.blueComponent(),
+                color.alphaComponent(),
+            ]
+        };
+        let ink = srgb(&button.contentTintColor().expect("an ink"));
+        let fill = button.layer().and_then(|layer| layer.backgroundColor());
+        let fill = srgb(&objc2_app_kit::NSColor::colorWithCGColor(&fill.expect("a fill")).unwrap());
+        let card = tessera_ui::hud::HUD_CARD_MATERIAL_FILL.resolve(true);
+        let alpha = f64::from(card.alpha_percent) / 100.0;
+        let light = |parts: [f64; 3]| {
+            let [r, g, b] = parts.map(|c| {
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let mut under =
+            [card.red, card.green, card.blue].map(|c| f64::from(c) / 255.0 * alpha + 1.0 - alpha);
+        for (under, over) in under.iter_mut().zip(fill) {
+            *under = *under * (1.0 - fill[3]) + over * fill[3];
+        }
+        let ratio = (light([ink[0], ink[1], ink[2]]) + 0.05) / (light(under) + 0.05);
+        assert!(ratio >= 4.5, "{ratio:.2}:1");
+        hud.destroy();
+    }
+
+    pub fn press() {
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        the_label_of_the_button_reads_on_the_card(&app);
+        println!("test the_label_of_the_button_reads_on_the_card ... ok");
+        a_pressed_card_stays_away(&app);
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
@@ -163,4 +250,9 @@ mod native {
 #[cfg(target_os = "macos")]
 pub fn run() {
     native::main();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_press() {
+    native::press();
 }

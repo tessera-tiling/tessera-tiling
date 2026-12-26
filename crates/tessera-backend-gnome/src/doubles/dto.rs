@@ -35,6 +35,7 @@ pub fn output_dto(connector: &str) -> GnomeOutputDto {
         work_area: WireRect::new(0, 0, 1920, 1080),
         scale: WireScale(1.0),
         primary: true,
+        spans_workspaces: false,
         size_mm: None,
     }
 }

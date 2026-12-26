@@ -140,6 +140,21 @@ fn a_corner_drag_moves_one_split_per_axis() {
     assert_eq!(moved, 2, "{:?}", ratios(&state));
 }
 
+/// A window that took the whole work area (a zoom) is a frame no split gives.
+#[test]
+fn a_window_as_large_as_the_work_area_moves_no_split() {
+    for (count, id) in [(2, 0), (3, 1), (4, 2)] {
+        let mut state = state(count);
+        let before = frame_of(&state, id);
+        assert!(
+            !state.resize_bsp_split(WindowId::new(id), rect(0, 0, 2000, 1000)),
+            "{count} windows, window {id}: {:?}",
+            ratios(&state)
+        );
+        assert_eq!(frame_of(&state, id), before);
+    }
+}
+
 #[test]
 fn a_drag_that_reproduces_the_current_frame_changes_nothing() {
     let mut state = state(3);
@@ -280,7 +295,7 @@ fn resize_guard_rejects_disabled_tiling_out_of_scope_and_floating() {
                 .window_mut(WindowId::new(0))
                 .unwrap()
                 .model
-                .floating_by_user = Some(true);
+                .set_user_float(true);
         }),
         [false; 3],
         "floating window"

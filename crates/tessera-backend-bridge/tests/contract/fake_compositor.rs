@@ -9,7 +9,9 @@ use std::collections::HashSet;
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
+use tessera_backend::IpcFault;
 
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     ConflictDetection, FrameExtents, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
     OutputId, OutputInfo, Snapshot, WindowInfo, WindowMetadata,
@@ -23,10 +25,9 @@ use tessera_backend::{
 };
 use tessera_backend_bridge::{
     BridgeCommand, BridgeMutationTransport, BridgeSessionCore, BridgeSignal,
-    CompositorBridgeClient, CompositorPlatform, IpcFault, Observation, OperationReply, Page,
-    Unanswered, WireRect,
+    CompositorBridgeClient, CompositorPlatform, Observation, OperationReply, Page, WireRect,
 };
-use tessera_backend_test_support::contract::conformance::{Fault, Population};
+use tessera_backend_test_support::contract::conformance::{Fault, Population, Role};
 use tessera_backend_test_support::contract::fakes::{fault_events, populated};
 use tessera_backend_test_support::contract::{NativeFacts, rect};
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
@@ -86,9 +87,11 @@ pub fn work_area() -> Rect {
 struct World {
     frame: Rect,
     focused: Option<WindowId>,
+    restored: bool,
     /// Whether the managed window is gone from the compositor.
     removed: bool,
     events: Vec<BackendEvent>,
+    outputs: Vec<OutputInfo>,
 }
 
 type Shared = Arc<Mutex<World>>;
@@ -109,11 +112,20 @@ impl FakeCompositor {
             world: Arc::new(Mutex::new(World {
                 frame: rect(0, 0, 800, 600),
                 focused: None,
+                restored: false,
                 removed: false,
                 events: Vec::new(),
+                outputs: population().0.outputs,
             })),
             clock: SystemClock,
         }
+    }
+
+    /// The compositor with these outputs in place of the ones of the population.
+    pub fn with_outputs(outputs: Vec<OutputInfo>) -> Self {
+        let compositor = Self::new();
+        lock(&compositor.world).outputs = outputs;
+        compositor
     }
 
     /// A handle that removes the managed window from the compositor, as a client closing it does.
@@ -203,7 +215,16 @@ impl CompositorBridgeClient for FakeClient {
             membership: WindowMembership::One(WORKSPACE),
             output: Some(output()),
         };
-        let (populated, _) = population();
+        let (mut populated, roles) = population();
+        if let Some(target) = roles.window(Role::Minimized)
+            && world.restored
+            && let Some(info) = populated
+                .windows
+                .iter_mut()
+                .find(|info| info.window == target)
+        {
+            info.state.iconic = tessera_core::observed::Observed::Known(false);
+        }
         let mut windows = if world.removed {
             Vec::new()
         } else {
@@ -221,8 +242,10 @@ impl CompositorBridgeClient for FakeClient {
                 windows,
                 workspace: WORKSPACE,
                 workspaces: vec![WORKSPACE],
+                elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
                 workspace_names: vec![String::new()],
-                outputs: populated.outputs,
+                workspace_keys: Vec::new(),
+                outputs: world.outputs.clone(),
             },
         })
     }
@@ -272,10 +295,14 @@ impl BridgeMutationTransport for FakeClient {
                     signal_monotonic_us: None,
                 }
             }
-            BridgeCommand::Focus { window } if window == MANAGED => {
+            BridgeCommand::Focus { window }
+                if window == MANAGED
+                    || FakeCompositor::population().window(Role::Minimized) == Some(window) =>
+            {
                 let mut world = lock(&self.world);
                 let unchanged = world.focused == Some(window);
                 world.focused = Some(window);
+                world.restored |= window != MANAGED;
                 if !unchanged {
                     world
                         .events
@@ -370,7 +397,7 @@ impl CompositorPlatform for FakeCompositor {
     }
 
     fn outputs(&self, _: &BridgeSessionCore<FakeClient>) -> Result<Vec<OutputInfo>, BackendError> {
-        Ok(population().0.outputs)
+        Ok(lock(&self.world).outputs.clone())
     }
 
     // The top bar is on the first output only.

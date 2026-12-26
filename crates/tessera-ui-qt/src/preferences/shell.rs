@@ -5,12 +5,79 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
-use tessera_ui::preferences::pages::shell::{section_badges, shell};
+use tessera_ui::preferences::pages::shell::{ShellOptions, section_badges, shell_with};
 use tessera_ui::preferences::sections::page_description_id;
-use tessera_ui::toolkit::component::{HeadingLevel, NodeKind, Tree};
+use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::container_hints;
+use tessera_ui::toolkit::layout::{LayoutSpec, container_hints};
 use tessera_ui::{SectionId, build_search_index};
+use tessera_ui_platform_freedesktop::icon_dir::registered_icon_file;
+
+/// The panel viewport surrounds the finished page. Its Flickable scrolls
+/// with the page, including the inset around the first and last row. A node `whole` answers for
+/// is drawn by an item that places its own parts, so it is a leaf as tall as that item. The picture
+/// of a row is as tall as the realization draws it.
+pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool) -> Option<Tree> {
+    use tessera_ui::toolkit::component::TreeNode;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    fn as_drawn(node: &mut TreeNode, drawn: &DrawnValues, whole: &impl Fn(&str) -> bool) {
+        if let Some(diagram) = &mut node.diagram {
+            diagram.height = drawn.diagram.height;
+        }
+        if whole(&node.id.to_string()) {
+            node.children.clear();
+            node.layout = LayoutSpec {
+                min_height: None,
+                ..node.layout
+            };
+        }
+        for child in &mut node.children {
+            as_drawn(child, drawn, whole);
+        }
+    }
+
+    let mut root = page.root().clone();
+    // The window draws the head of the page above this panel, and the panel the suggestion in it
+    // or, in the compact form, the buttons of the page.
+    for head in &mut root.children {
+        if head.id.name() != Some("page-head") {
+            continue;
+        }
+        let band = head
+            .children
+            .iter()
+            .position(|part| part.id.key("banner") == Some("layout-suggestion"))
+            .map(|at| head.children.remove(at));
+        if band.is_some() || whole(&head.id.to_string()) {
+            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_children(band);
+        }
+    }
+    // What a panel draws beside the nodes of the core: what the last input said, at the top of the
+    // page, and the rule editor, under the test of the rules.
+    for (name, above) in [("said", "page-head"), ("editor", "test")] {
+        let id = root.id.child(name);
+        if whole(&id.to_string()) {
+            let at = root
+                .children
+                .iter()
+                .position(|part| part.id.name() == Some(above))
+                .map_or(0, |at| at + 1);
+            root.children.insert(at, TreeNode::new(id, NodeKind::Group));
+        }
+    }
+    as_drawn(&mut root, drawn, &whole);
+    // The outer ScrollView contains the whole page, including its padding.
+    let viewport = LayoutSpec {
+        scrolls: true,
+        ..LayoutSpec::of(NodeKind::Page)
+    };
+    let panel = TreeNode::new(content, NodeKind::Page).with_layout(viewport);
+    Tree::new(panel.with_child(root)).ok()
+}
 
 /// One row of the sidebar.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -28,6 +95,10 @@ pub struct NavEntry {
     pub icon: String,
     /// The text of the badge at the end of the row; empty when the row has none.
     pub badge: String,
+    /// The level the badge is drawn in; `None` when the row has none.
+    pub badge_level: Option<Level>,
+    /// What a screen reader says for the badge; empty for none.
+    pub badge_spoken: String,
 }
 
 /// One answer of the search: the position of the section in [`nav`], the control and the
@@ -53,6 +124,19 @@ pub fn sections(model: &PreferencesModel) -> Vec<SectionId> {
         .collect()
 }
 
+/// What Qt loads the icon of `section` from: the file of an icon that an extension registered,
+/// else the name in the icon theme. KDE's icon loader reads no theme path of Qt, and before the
+/// fallback paths it cuts the name at each `-`: `app.tesseratiling.Tessera-sync-symbolic` gives the
+/// application icon.
+#[must_use]
+pub fn section_icon(section: SectionId) -> String {
+    let name = section.icon_name();
+    registered_icon_file(name).map_or_else(
+        || name.to_owned(),
+        |file| file.to_string_lossy().into_owned(),
+    )
+}
+
 /// The rows of the sidebar.
 #[must_use]
 pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
@@ -68,10 +152,14 @@ pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
                 title,
                 choice,
                 description: localizer.text(page_description_id(section, model).as_str()),
-                icon: section.icon_name().to_owned(),
+                icon: section_icon(section),
                 badge: badges
                     .get(&section)
                     .map_or_else(String::new, |badge| badge.text.resolve(localizer)),
+                badge_level: badges.get(&section).map(|badge| badge.level),
+                badge_spoken: badges
+                    .get(&section)
+                    .map_or_else(String::new, |badge| badge.spoken.resolve(localizer)),
             }
         })
         .collect()
@@ -111,7 +199,17 @@ pub fn search(model: &PreferencesModel, localizer: &Localizer, query: &str) -> V
 
 /// The shell tree of the window for the session `model` says.
 fn tree(model: &PreferencesModel) -> Tree {
-    shell(|_| true, SectionId::all()[0], Some(model.tiling_enabled))
+    shell_with(
+        |_| true,
+        SectionId::all()[0],
+        Some(model.tiling_enabled),
+        &ShellOptions {
+            pause_reason: model.pause_reason(),
+            waiting_for_answer: model.welcome.is_some(),
+            integration_reason: model.debug.integration_reason(),
+            ..ShellOptions::default()
+        },
+    )
 }
 
 /// The line beside the header's switch, in the shell's wording.
@@ -168,6 +266,7 @@ pub(crate) fn split_cells_json(stacked: bool) -> String {
         "maxWidth": cells.max_width,
         "title": cell(cells.title),
         "gallery": cell(cells.gallery),
+        "hint": cell(cells.hint),
         "detail": cell(cells.detail),
     })
     .to_string()
@@ -214,6 +313,72 @@ mod tests {
 
     fn model(localizer: &Localizer) -> PreferencesModel {
         PreferencesModel::new(localizer)
+    }
+
+    #[test]
+    fn the_suggestion_in_the_page_head_keeps_its_place_in_the_panel() {
+        use tessera_ui::toolkit::component::TreeNode;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+
+        let page = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content")
+            .child("page");
+        let head = page.child("page-head");
+        let band = head.keyed("banner", "layout-suggestion");
+        let node = |id: &NodeId| TreeNode::new(id.clone(), NodeKind::Group);
+        let tree = Tree::new(
+            node(&page).with_child(
+                node(&head)
+                    .with_child(node(&head.child("title")))
+                    .with_child(node(&band)),
+            ),
+        )
+        .unwrap();
+
+        let panel = panel_tree(tree, &DrawnValues::DEFAULT, |_| false).expect("a panel");
+
+        assert!(panel.get(&band).is_some());
+        assert!(panel.get(&head.child("title")).is_none());
+    }
+
+    #[test]
+    fn the_page_head_has_room_in_the_panel_that_draws_its_button() {
+        let localizer = Localizer::with_locale("en");
+        let content =
+            tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+                .child("window")
+                .child("content");
+        let page = content.child("page");
+        let head = page.child("page-head");
+        let button = head.child("line").child("new");
+        let node = |id: &tessera_ui::toolkit::id::NodeId| {
+            tessera_ui::toolkit::component::TreeNode::new(id.clone(), NodeKind::Group)
+        };
+        let action =
+            tessera_ui::toolkit::component::TreeNode::new(button.clone(), NodeKind::Button);
+        let tree = Tree::new(tessera_ui::preferences::pages::shell::headed(
+            node(&page),
+            SectionId::Rules,
+            &model(&localizer),
+            Some(action),
+        ))
+        .unwrap();
+        let id = head.to_string();
+
+        let drawn = panel_tree(tree.clone(), &DrawnValues::DEFAULT, |part| part == id);
+        let drawn = drawn.expect("a panel");
+        assert!(!drawn.get(&head).expect("the head").layout.page_head);
+        assert!(drawn.get(&button).is_none());
+        let beside_the_title = panel_tree(tree, &DrawnValues::DEFAULT, |_| false);
+        let beside_the_title = beside_the_title.expect("a panel");
+        assert!(
+            beside_the_title
+                .get(&head)
+                .expect("the head")
+                .layout
+                .page_head
+        );
     }
 
     #[test]
@@ -276,4 +441,42 @@ mod columns {
         assert_eq!(grid_columns_at(900, 8, 292, 4, 6), 3);
         assert_eq!(grid_columns_at(900, 8, 292, u32::MAX, 2), 2);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        for (section, visible) in expected {
+            assert_eq!(
+                nav(&model, &words)
+                    .iter()
+                    .any(|row| row.section == section && !row.choice.is_empty()),
+                visible
+            );
+            assert_eq!(
+                search(&model, &words, &section.title(&words))
+                    .iter()
+                    .any(|hit| hit.section == section),
+                visible
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn losing_sync_focuses_activate_without_presenting_the_window() {
+    let mut host = crate::preferences::QtHost::default();
+    let row = tessera_ui_test_support::test_support::extension::navigation_fixture::background_loss(
+        &mut host,
+    );
+    assert_eq!(host.focused(), Some(&row));
+    assert!(!host.visible());
 }

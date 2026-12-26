@@ -7,5 +7,6 @@ mod license_gate;
 mod profile_saves;
 mod profiles_pro_gate;
 mod sync_folder_choice;
+mod sync_older_version;
 mod sync_state;
 mod wiring_profiles;

@@ -113,11 +113,6 @@ impl WinUiChangePort {
         self.snapshot.borrow().model.clone()
     }
 
-    /// Latest confirmed open-windows snapshot.
-    #[must_use]
-    pub fn open_windows(&self) -> OpenWindows {
-        self.snapshot.borrow().open_windows.clone()
-    }
     /// Current owner channel (updated on reopen/reload).
     #[must_use]
     pub fn channel(&self) -> OwnerChannel {

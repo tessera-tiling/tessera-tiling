@@ -10,4 +10,5 @@ mod session_output_cache;
 mod session_randr;
 mod session_settle;
 mod session_sticky;
+mod unread_shortcut_list;
 mod worker;

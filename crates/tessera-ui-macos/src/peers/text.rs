@@ -17,7 +17,7 @@ use objc2_foundation::{
     NSAttributedString, NSDictionary, NSInteger, NSMutableAttributedString, NSNumber, NSRect,
     NSSize, NSString,
 };
-use tessera_ui::toolkit::component::{HeadingLevel, Level, Look, NodeKind, TagTone};
+use tessera_ui::toolkit::component::{HeadingLevel, Look, NodeKind, TagTone};
 use tessera_ui::toolkit::drawn::TagValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{Align, SizeRule, TranslationTable, Weight};
@@ -25,7 +25,7 @@ use tessera_ui::toolkit::names::{Color, Text, Tint};
 
 use super::chip::{PillLook, pill, scheme_color};
 use super::factory::AppKitFactory;
-use super::helpers::tinted;
+use super::helpers::{declared_color, tinted};
 use super::native::{Built, Native};
 use super::peer::AppKitPeer;
 use crate::peers::helpers::{child, container};
@@ -202,6 +202,12 @@ fn system(color: Color) -> objc2::rc::Retained<objc2_app_kit::NSColor> {
     })
 }
 
+/// The ink of a muted tag and of the key of the search (`--muted`): at their size the secondary
+/// label of the system reads too faint on a light card.
+pub(crate) fn tag_ink() -> objc2::rc::Retained<objc2_app_kit::NSColor> {
+    declared_color(AppKitTable::muted)
+}
+
 /// The pill a fact is drawn in, as its look declares: the effect of a rule, an expression
 /// written as code, or a tag. `None` for a fact drawn as plain text.
 fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
@@ -239,14 +245,18 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.tag,
             fill: None,
             outline: system(Color::Separator),
-            ink: system(Color::SecondaryText),
+            // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+            ink: match child(node).ink {
+                Some(Color::Text) => system(Color::Text),
+                _ => tag_ink(),
+            },
             role,
         },
         Look::Tag(TagTone::Brand) => PillLook {
             values: &drawn.areas.tag,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // The mark of the card the user is on: the accent's outline and ink on the card.
@@ -254,13 +264,20 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             values: &drawn.areas.here,
             fill: None,
             outline: accent(),
-            ink: accent(),
+            ink: super::helpers::text_color(Color::Accent),
             role,
         },
         // A key cap is drawn as the recorder draws its caps (`keycap_peer`), not as a pill.
-        Look::Plain | Look::Checkbox | Look::CaptionedCheckbox | Look::AreaCard | Look::Keycap => {
+        Look::Plain
+        | Look::IconTile
+        | Look::Checkbox
+        | Look::CaptionedCheckbox
+        | Look::AreaCard
+        | Look::Keycap => {
             return None;
         }
+        // The badge at the end of a sidebar row: filled in its level's colour, no outline.
+        Look::NavBadge(level) => super::chip::nav_badge_look(drawn, level, role),
         Look::RowList
         | Look::WindowRow
         | Look::MonitorScope
@@ -275,15 +292,18 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         | Look::RuleRow
         | Look::Reach
         | Look::Segmented
+        | Look::Levels
         | Look::Carded
         | Look::FormRow
         | Look::ShortcutRow
+        | Look::ReadRow
         | Look::Pad
         | Look::Identity
         | Look::Help
         | Look::BannerDetail
         | Look::BannerTitle
         | Look::StatusBanner
+        | Look::StatusLine
         | Look::Boxed
         | Look::CycleRow
         | Look::MatrixRow
@@ -360,18 +380,24 @@ impl AppKitFactory {
                 label
             }
         };
-        // A text the core gives a width by name (the place number of a cycle row) is that wide,
-        // centred in it when the core says so. The alignment is set before the text: `show_text`
+        // A text the core gives a width by name (the place number of a cycle row) is that wide.
+        // A text is centred in its width when the core says so. The alignment is set before the text: `show_text`
         // keeps the one the field has.
         if let SizeRule::Metric(width) = child(node).size {
             label
                 .widthAnchor()
                 .constraintEqualToConstant(f64::from(self.table.metric(width)))
                 .setActive(true);
-            if child_form(&node.layout, false).text_align == Align::Center {
-                label.setAlignment(NSTextAlignment::Center);
-            }
         }
+        if child_form(&node.layout, false).text_align == Align::Center {
+            label.setAlignment(NSTextAlignment::Center);
+        }
+        // A text is as high as its lines: the room a taller row leaves stays under it, past the 751
+        // at which a row holds its foot.
+        label.setContentHuggingPriority_forOrientation(
+            752.0,
+            NSLayoutConstraintOrientation::Vertical,
+        );
         // A unit after a number, or the words of a verdict line (`what`, before its cause), keep
         // their whole text: the text beside them gives way first.
         if self.row_part(node, kind) || (kind == NodeKind::Info && heading_level(node).is_none()) {
@@ -483,22 +509,6 @@ impl AppKitFactory {
             return peer;
         }
         let peer = self.label_of(node, NodeKind::Info);
-        // A fact that is true now (where a layout is in use) is drawn in the accent's ink.
-        if node.level == Level::Success
-            && let Some(label) = peer
-                .native
-                .view()
-                .and_then(|view| view.downcast_ref::<NSTextField>())
-        {
-            label.setTextColor(Some(&system(Color::Accent)));
-            // The shown text carries the colour it was set in; set it again in the accent's.
-            // Text and empty from the node the core delivered (no control readback).
-            let text = node
-                .text
-                .as_deref()
-                .map_or_else(NSString::new, NSString::from_str);
-            show_text(label, &text);
-        }
         // A text that only pictures what its row says (an arrow, the place of a rule beside
         // its handle) is no element of its own.
         if node.decorative

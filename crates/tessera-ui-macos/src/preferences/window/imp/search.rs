@@ -3,7 +3,10 @@
 
 use super::*;
 use crate::peers::EscapeHook;
-use tessera_ui::preferences::navigation::{NavigationSearch, SearchIndex, search_node};
+use tessera_ui::Design;
+use tessera_ui::preferences::navigation::{
+    NavigationSearch, SearchIndex, search_listens, search_node, search_shortcut,
+};
 use tessera_ui::preferences::pages::shell::ShellSearch;
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::toolkit::component::{NodeKind, TreeNode};
@@ -11,7 +14,7 @@ use tessera_ui::tray::TrayShortcut;
 
 /// The shortcut and displayed hint both come from this core shortcut.
 fn focus_shortcut() -> TrayShortcut {
-    TrayShortcut::parse("<Super>k").expect("the search shortcut is valid")
+    search_shortcut(Design::MacOs).expect("the search shortcut is valid")
 }
 
 /// The key combination the search field shows as a hint.
@@ -32,8 +35,8 @@ fn focus_hint() -> String {
     hint
 }
 
-/// The keys the search box hands the list: Return opens the first hit, the down arrow enters
-/// the list, and leaving the box takes the list away unless the list took the keys.
+/// The keys the search box hands the list: Return opens the hit the core names, the down arrow
+/// enters the list, and leaving the box takes the list away unless the list took the keys.
 fn search_keys() -> SearchKeys {
     SearchKeys {
         submit: Box::new(|| {
@@ -73,30 +76,20 @@ fn escape_hook() -> EscapeHook {
 }
 
 /// Shows the hits of the core's popup (or its message) under the box.
-fn show_popup(
-    prefs: &Prefs,
-    mtm: MainThreadMarker,
-    popup: &TreeNode,
-    positions: &[(SectionId, usize)],
-    hit_ctx: &controls::Context,
-    texts: &Localizer,
-) {
+fn show_popup(prefs: &Prefs, mtm: MainThreadMarker, popup: &TreeNode, texts: &Localizer) {
     let say = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(texts));
     let items: Vec<Item> = popup
         .children
         .iter()
         .filter(|node| node.kind == NodeKind::ListRow)
         .filter_map(|hit| {
-            let (section, _) = positions
-                .iter()
-                .find(|(section, _)| Some(*section) == hit.opens)?;
-            let section = *section;
-            let said = hit.children.first().and_then(say)?;
-            let (ctx, anchor) = (hit_ctx.clone(), hit.anchor.clone()?);
+            let section = hit.opens?;
+            let _ = hit.children.first()?.text.as_ref()?;
+            let anchor = hit.anchor.clone()?;
             Some(Item {
                 label: say(hit)?,
                 page: hit.summary.as_ref()?.resolve(texts),
-                run: Rc::new(move || open_hit(&ctx, section, &anchor, &said)),
+                run: Rc::new(move || open_hit(section, &anchor)),
             })
         })
         .collect();
@@ -121,7 +114,6 @@ pub(super) fn search_bar(
     ctx: &controls::Context,
     localizer: &Localizer,
     model: &PreferencesModel,
-    positions: Vec<(SectionId, usize)>,
     mtm: MainThreadMarker,
     root: &Retained<NSView>,
 ) -> (
@@ -155,52 +147,23 @@ pub(super) fn search_bar(
             super::post(WindowInput::Search(query.to_owned()));
             PREFS.with_borrow(|prefs| {
                 let Some(prefs) = prefs else { return };
-                let (hint, popup) = {
-                    let query = typed.borrow();
-                    let tree = super::with_shell(|shell| {
-                        // Only the hint and the popup of this tree are read, not the sidebar.
-                        shell_tree(
-                            shell,
-                            |_| true,
-                            None,
-                            Some(ShellSearch {
-                                query: &query,
-                                index: &searched.borrow(),
-                                shortcut: focus_shortcut(),
-                            }),
-                        )
-                    });
-                    let Some(tree) = tree else { return };
-                    let search = search_node();
-                    (
-                        tree.get(&search.child("hint")).is_some(),
-                        tree.get(&search.child("popup")).cloned(),
-                    )
-                };
-                prefs.search.set_hint_visible(hint);
-                let Some(popup) = popup.filter(|popup| !popup.children.is_empty()) else {
-                    prefs.results.hide();
-                    return;
-                };
-                show_popup(prefs, mtm, &popup, &positions, &hit_ctx, &hit_ctx.spoken());
-                // What the core declares live in the popup (the count, the message) is told by
-                // the realizer, once for each change.
-                prefs.results.tell(
-                    popup
-                        .children
-                        .iter()
-                        .filter(|node| node.live.is_some())
-                        .cloned()
-                        .collect(),
-                    &hit_ctx.spoken(),
-                );
+                refresh_results(prefs, mtm, &hit_ctx);
             });
         },
         model.drawn,
     );
     // The box starts blank: the core says whether the hint shows then.
     search.set_hint_visible(state.borrow().hint_visible());
-    let focus_search = shortcut_button(mtm, "k", || {
+    let focus_search = shortcut_button(mtm, &focus_shortcut().key, || {
+        let listens = APP.with_borrow(|app| {
+            app.as_ref().is_some_and(|app| {
+                let window = app.controller.borrow();
+                search_listens(window.recording(), window.asks())
+            })
+        });
+        if !listens {
+            return;
+        }
         PREFS.with_borrow(|prefs| {
             if let Some(prefs) = prefs.as_ref().filter(|prefs| !prefs.compact) {
                 focus_view(prefs.search.field());
@@ -226,13 +189,54 @@ pub(super) fn search_bar(
     (search, results, focus_search, index, state)
 }
 
-/// Opens the page of a search hit, focuses its control and says where it landed in the floating
-/// notice: the notice is a live node, so VoiceOver hears it from there.
-fn open_hit(ctx: &controls::Context, section: SectionId, anchor: &str, said: &str) {
+/// Opens the page of a search hit and focuses its control.
+fn open_hit(section: SectionId, anchor: &str) {
     PREFS.with_borrow(|prefs| {
         if let Some(prefs) = prefs {
             prefs.results.hide();
         }
     });
-    super::search_hit(ctx, section, anchor, said);
+    super::search_hit(section, anchor);
+}
+
+pub(super) fn refresh_results(prefs: &Prefs, mtm: MainThreadMarker, hit_ctx: &controls::Context) {
+    let (hint, popup) = {
+        let query = prefs.search_state.borrow();
+        let tree = super::with_shell(|shell| {
+            // Only the hint and the popup of this tree are read, not the sidebar.
+            shell_tree(
+                shell,
+                |_| true,
+                None,
+                Some(ShellSearch {
+                    query: &query,
+                    index: &prefs.search_index.borrow(),
+                    shortcut: focus_shortcut(),
+                }),
+            )
+        });
+        let Some(tree) = tree else { return };
+        let search = search_node();
+        (
+            tree.get(&search.child("hint")).is_some(),
+            tree.get(&search.child("popup")).cloned(),
+        )
+    };
+    prefs.search.set_hint_visible(hint);
+    let Some(popup) = popup.filter(|popup| !popup.children.is_empty()) else {
+        prefs.results.hide();
+        return;
+    };
+    show_popup(prefs, mtm, &popup, &hit_ctx.spoken());
+    // What the core declares live in the popup (the count, the message) is told by
+    // the realizer, once for each change.
+    prefs.results.tell(
+        popup
+            .children
+            .iter()
+            .filter(|node| node.live.is_some())
+            .cloned()
+            .collect(),
+        &hit_ctx.spoken(),
+    );
 }

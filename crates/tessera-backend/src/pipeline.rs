@@ -5,11 +5,6 @@
 //! [`EventPipeline::push_sequenced`] for a numbered stream) and returns [`EventPipeline::drain`]
 //! from its tick. It never stamps an epoch itself: the pipeline owns it, bumps it on
 //! [`EventPipeline::restart`], and puts it on every event that carries one.
-//!
-//! One rule, stated once: after any invalidation (a restart, a lost integration, a permission
-//! change, a lost event) nothing mutates until a snapshot was read after it
-//! ([`EventPipeline::mutations_allowed`], [`EventPipeline::snapshot_read`]).
-
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tessera_core::handle::SessionEpoch;
@@ -25,18 +20,6 @@ struct State {
     epoch: SessionEpoch,
     /// The next number a numbered stream must deliver; the first of a stream is `1`.
     expected_seq: u64,
-    /// An invalidation happened and no snapshot has been read since.
-    awaiting_snapshot: bool,
-    /// The invalidation behind `awaiting_snapshot` is still queued: a snapshot read now predates
-    /// what the consumer was told, so it releases nothing.
-    undelivered: bool,
-}
-
-impl State {
-    fn invalidated(&mut self) {
-        self.awaiting_snapshot = true;
-        self.undelivered = true;
-    }
 }
 
 /// Composes the backlog, the resync rule and the epoch of one session.
@@ -61,8 +44,6 @@ impl EventPipeline {
                 backlog: EventQueue::new(BackendEvent::eviction),
                 epoch: SessionEpoch::initial(),
                 expected_seq: 1,
-                awaiting_snapshot: false,
-                undelivered: false,
             }),
             resync: ResyncTracker::default(),
         }
@@ -79,12 +60,10 @@ impl EventPipeline {
     }
 
     /// Takes one event in. A full backlog drops what it can give up, and a loss is an
-    /// invalidation: nothing mutates until a snapshot is read.
+    /// invalidation.
     pub fn push(&self, event: BackendEvent) {
         let mut state = self.lock();
-        if state.backlog.push(event) {
-            state.invalidated();
-        }
+        state.backlog.push(event);
     }
 
     /// Takes one event of a numbered stream in. An event out of order is dropped and reported:
@@ -104,13 +83,10 @@ impl EventPipeline {
                 state.expected_seq = seq.saturating_add(1);
             }
             state.backlog.mark_lost();
-            state.invalidated();
             return Err(gap);
         }
         state.expected_seq = seq.saturating_add(1);
-        if state.backlog.push(event) {
-            state.invalidated();
-        }
+        state.backlog.push(event);
         Ok(())
     }
 
@@ -119,7 +95,6 @@ impl EventPipeline {
     pub fn invalidate(&self, reason: SessionInvalidation) {
         let mut state = self.lock();
         let epoch = state.epoch;
-        state.invalidated();
         state
             .backlog
             .push(BackendEvent::SessionInvalidated { epoch, reason });
@@ -136,7 +111,6 @@ impl EventPipeline {
             .expect("the epoch space is not exhausted");
         state.expected_seq = 1;
         state.backlog.clear();
-        state.invalidated();
         let epoch = state.epoch;
         state.backlog.push(BackendEvent::SessionInvalidated {
             epoch,
@@ -147,17 +121,6 @@ impl EventPipeline {
     /// A complete snapshot was read. A failed read validates nothing: never call this for one.
     pub fn snapshot_read(&self) {
         self.resync.snapshot_read();
-        let mut state = self.lock();
-        if !state.undelivered {
-            state.awaiting_snapshot = false;
-        }
-    }
-
-    /// Whether the session may mutate a window: false from an invalidation until a snapshot is
-    /// read after it.
-    #[must_use]
-    pub fn mutations_allowed(&self) -> bool {
-        !self.lock().awaiting_snapshot
     }
 
     /// The events to return from a tick, oldest first: a loss leads as an invalidation, and the
@@ -181,16 +144,7 @@ impl EventPipeline {
     /// invalidation among them is owed the next snapshot.
     #[must_use]
     pub fn deliver(&self, events: Vec<BackendEvent>) -> Vec<BackendEvent> {
-        let mut state = self.lock();
-        let epoch = state.epoch;
-        state.undelivered = false;
-        if events
-            .iter()
-            .any(|event| matches!(event, BackendEvent::SessionInvalidated { .. }))
-        {
-            state.awaiting_snapshot = true;
-        }
-        drop(state);
+        let epoch = self.epoch();
         self.resync.drained(epoch, events)
     }
 }
@@ -219,16 +173,14 @@ mod tests {
         pipeline.push(appeared(2));
         assert_eq!(pipeline.drain(), [appeared(1), appeared(2)]);
         assert!(pipeline.drain().is_empty());
-        assert!(pipeline.mutations_allowed());
     }
 
     #[test]
-    fn a_gap_drops_the_event_leads_a_loss_and_gates_mutations() {
+    fn a_gap_drops_the_event_leads_a_loss() {
         let pipeline = EventPipeline::new();
         pipeline.push_sequenced(1, appeared(1)).unwrap();
         let gap = pipeline.push_sequenced(3, appeared(3)).unwrap_err();
         assert_eq!((gap.expected_seq, gap.observed_seq), (2, 3));
-        assert!(!pipeline.mutations_allowed());
         let drained = pipeline.drain();
         assert_eq!(invalidation(&drained), Some(SessionInvalidation::EventLoss));
         assert!(
@@ -242,12 +194,11 @@ mod tests {
     }
 
     #[test]
-    fn an_overflowing_backlog_is_a_loss_that_gates_mutations() {
+    fn an_overflowing_backlog_is_a_loss() {
         let pipeline = EventPipeline::new();
         for id in 0..=EVENT_QUEUE_LIMIT as u64 {
             pipeline.push(appeared(id));
         }
-        assert!(!pipeline.mutations_allowed());
         assert_eq!(
             invalidation(&pipeline.drain()),
             Some(SessionInvalidation::EventLoss)
@@ -261,7 +212,6 @@ mod tests {
         pipeline.push(appeared(1));
         pipeline.restart();
         assert!(pipeline.epoch() > before);
-        assert!(!pipeline.mutations_allowed());
         let drained = pipeline.drain();
         assert_eq!(
             drained,
@@ -276,22 +226,18 @@ mod tests {
     }
 
     #[test]
-    fn mutations_wait_for_a_snapshot_read_after_the_invalidation() {
+    fn snapshot_release_follows_delivery_of_the_invalidation() {
         let pipeline = EventPipeline::new();
         pipeline.invalidate(SessionInvalidation::IntegrationLost);
-        assert!(!pipeline.mutations_allowed());
         // A snapshot read before the invalidation reached the consumer releases nothing...
         pipeline.snapshot_read();
-        assert!(!pipeline.mutations_allowed());
         let first = pipeline.drain();
         assert_eq!(
             invalidation(&first),
             Some(SessionInvalidation::IntegrationLost)
         );
-        assert!(!pipeline.mutations_allowed());
         // ...one read after the delivery does, and the release leads the next drain.
         pipeline.snapshot_read();
-        assert!(pipeline.mutations_allowed());
         let epoch = pipeline.epoch();
         assert_eq!(
             pipeline.drain(),

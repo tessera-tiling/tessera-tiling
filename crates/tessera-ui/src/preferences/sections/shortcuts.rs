@@ -28,7 +28,7 @@ pub struct ShortcutRowDescription {
 /// Which rows of the Shortcuts page a filter keeps.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShortcutFilter {
-    /// The six main actions.
+    /// The main commands.
     Primary,
     /// Every row.
     All,
@@ -118,7 +118,7 @@ pub fn describe_shortcuts(localizer: &Localizer) -> Vec<ShortcutRowDescription> 
 /// configurable actions.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CommandShortcutRow {
-    /// Id of the command, as `tessera_core::actions::action_ids` lists it.
+    /// Id of the command, as [`command_ids`] lists it.
     pub command: String,
     /// The command named in the active language.
     pub label: String,
@@ -126,7 +126,7 @@ pub struct CommandShortcutRow {
     pub accelerator: String,
     /// The group of the row.
     pub subject: ShortcutSubject,
-    /// Whether the command is one of the six main actions (`ShortcutAction::ALL`).
+    /// Whether the command is a main one: `ShortcutAction::ALL` or `show-shortcuts`.
     pub primary: bool,
     /// Who holds this row's combination, when the display server refused it.
     pub conflict: Option<String>,
@@ -138,6 +138,7 @@ pub struct CommandShortcutRow {
 pub fn command_ids() -> Vec<String> {
     tessera_core::actions::action_ids()
         .into_iter()
+        .chain(tessera_core::actions::unbound_layout_ids())
         .filter(|id| {
             !matches!(
                 tessera_core::actions::parse_indexed(id),
@@ -155,14 +156,15 @@ pub fn command_ids() -> Vec<String> {
 fn page_command_ids() -> Vec<String> {
     use tessera_core::actions::ids;
     let named = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
-    let mut out = named(&[
-        ids::CYCLE_LAYOUT,
-        ids::CYCLE_LAYOUT_BACKWARD,
-        ids::SELECT_TALL_LAYOUT,
-        ids::SELECT_WIDE_LAYOUT,
-        ids::SELECT_MAXIMIZED_LAYOUT,
-        ids::SELECT_COLUMN_LAYOUT,
-        ids::DISPLAY_CURRENT_LAYOUT,
+    let mut out = named(&[ids::CYCLE_LAYOUT, ids::CYCLE_LAYOUT_BACKWARD]);
+    out.extend(
+        tessera_core::actions::layout_selection_definitions()
+            .iter()
+            .map(|row| row.id.to_owned()),
+    );
+    out.push(ids::DISPLAY_CURRENT_LAYOUT.to_owned());
+    out.extend(tessera_core::actions::unbound_layout_ids());
+    out.extend(named(&[
         ids::SHRINK_MAIN,
         ids::EXPAND_MAIN,
         ids::INCREASE_MAIN,
@@ -190,7 +192,7 @@ fn page_command_ids() -> Vec<String> {
         ids::FOCUS_SCREEN_CCW,
         ids::SWAP_SCREEN_CW,
         ids::SWAP_SCREEN_CCW,
-    ]);
+    ]));
     for index in 1..=tessera_core::actions::MAX_SCREEN_ACTION {
         out.push(format!("focus-screen-{index}"));
         out.push(format!("throw-screen-{index}"));
@@ -209,6 +211,8 @@ fn page_command_ids() -> Vec<String> {
         ids::DISABLE_TILING,
         ids::TOGGLE_PRESENTATION_MODE,
         ids::REEVALUATE_WINDOWS,
+        ids::SHOW_SHORTCUTS,
+        ids::RESTORE_WINDOW_POSITIONS,
         ids::TOGGLE_FOCUS_FOLLOWS_MOUSE,
         ids::RELAUNCH_CONTROLLER,
     ]));
@@ -238,9 +242,10 @@ pub fn describe_command_shortcuts(
                 .map(|collision| collision.owner.clone());
             CommandShortcutRow {
                 label: crate::preferences::command_label(id, localizer),
-                primary: ShortcutAction::ALL
-                    .iter()
-                    .any(|action| action.action_id() == id),
+                primary: id == tessera_core::actions::ids::SHOW_SHORTCUTS
+                    || ShortcutAction::ALL
+                        .iter()
+                        .any(|action| action.action_id() == id),
                 command: id.clone(),
                 accelerator,
                 subject,

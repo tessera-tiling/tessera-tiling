@@ -317,3 +317,66 @@ fn an_undo_toast_keeps_focus_on_a_mounted_control_and_tab_reaches_undo() {
         );
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn undo_of_a_setting_is_held_and_pressed_on_the_real_adwaita_button() {
+    if !require_adwaita_display("undo_of_a_setting_is_held_and_pressed_on_the_real_adwaita_button")
+    {
+        return;
+    }
+    support::synced(|| {
+        gtk4::init().unwrap();
+        let look = adwaita_look();
+        let log = support::WriteLog::default();
+        let changes = log.changes.clone();
+        let services = log.services(move || {
+            let mut model = tessera_ui::PreferencesModel::new(&Localizer::with_locale("en"));
+            model.general.hide_menu_bar_icon = matches!(
+                changes.borrow().last(),
+                Some(PreferencesChange::SetHideMenuBarIcon(true))
+            );
+            model
+        });
+        let (_app, window) = support::open_with_services(
+            "app.tesseratiling.test.undo.adw",
+            look.as_ref(),
+            &services,
+        );
+        tessera_ui_gtk_toolkit::preferences::show_section(
+            &window,
+            tessera_ui::SectionId::Application,
+        );
+        support::settle();
+        find_named(window.upcast_ref(), "application.show-tray-icon")
+            .unwrap()
+            .set_property("active", false);
+        let label = support::en("ui-toast-undo");
+        let undo = || {
+            support::find_widget(window.upcast_ref(), &|w| {
+                w.is_mapped()
+                    && w.downcast_ref::<gtk4::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some(label.as_str()))
+            })
+            .and_downcast::<gtk4::Button>()
+        };
+        assert!(wait_until_within(Duration::from_secs(5), || undo().is_some()));
+        let button = undo().unwrap();
+        assert!(button.grab_focus());
+        assert!(!wait_until_within(
+            tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME + SLACK,
+            || !button.is_mapped()
+        ));
+        button.emit_clicked();
+        assert!(wait_until_within(Duration::from_secs(5), || log
+            .changes
+            .borrow()
+            .len()
+            == 2));
+        assert_eq!(
+            log.changes.borrow()[1],
+            PreferencesChange::SetHideMenuBarIcon(false)
+        );
+        window.destroy();
+    });
+}

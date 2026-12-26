@@ -40,7 +40,9 @@ fn open(
     let recorded = Rc::clone(&changes);
     let mut model =
         PreferencesModel::from_config(Settings::default(), &Localizer::with_locale(locale));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let window = present_preferences(
         &app,
         &PlainLook,
@@ -94,7 +96,9 @@ fn keyboard_traversal_across_all_sections_in_en_and_pt_br() {
                 open(&format!("traversal-{}", locale.replace('-', "_")), locale);
             let localizer = Localizer::with_locale(locale);
             let mut model = PreferencesModel::from_config(Settings::default(), &localizer);
-            model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+            model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect();
             let root = window.clone().upcast::<gtk4::Widget>();
             let stack = find_stack(&root).expect("the preferences window holds a stack");
             let rows = sidebar_rows(&sidebar(&root));

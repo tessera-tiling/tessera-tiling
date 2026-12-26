@@ -32,18 +32,6 @@ pub(super) fn model_check(
             subject.geometry_request,
             &session.fixture,
         ),
-        Check::FocusNoop => match (subject.window_focus_request, subject.window_focus_read) {
-            (Some(request), Some(read)) => contract::model::focus_noop_violations_on(
-                subject.timeline(),
-                request,
-                read,
-                &session.fixture,
-            ),
-            _ => vec!["focus.noop.focus-not-observed: no focus read".to_owned()],
-        },
-        Check::SessionReconnect => {
-            contract::session_reconnect_violations(&harness.clock(), harness.backoff())
-        }
         Check::Confirm => contract::confirm_violations(&harness.clock(), harness.timings()),
         Check::ConfirmationBinding => {
             contract::confirmation_violations(subject, &session.fixture, &session.declared)
@@ -59,6 +47,9 @@ pub(super) fn model_check(
             let transition = harness.output_transition();
             contract::output_identity_violations(&transition.before, &transition.after)
         }
+        Check::MonitorKeys => contract::monitors::monitor_key_violations(|connected| {
+            harness.listed_monitors(connected)
+        }),
         Check::OutputRotation => {
             let transition = harness.output_transition();
             contract::rotation_violations(
@@ -92,6 +83,7 @@ pub(super) fn model_check(
         | Check::PlacementConfirmation
         | Check::FocusRead
         | Check::FocusRequest
+        | Check::FocusNoop
         | Check::WorkspaceList
         | Check::WorkspaceActivate
         | Check::WorkspaceMove
@@ -107,6 +99,7 @@ pub(super) fn model_check(
         | Check::Decorations
         | Check::Picker
         | Check::Maximize
+        | Check::FocusMinimized
         | Check::Minimize => unreachable!("{check:?} is a facet case run per scenario"),
         Check::EventsOrder
         | Check::EventsLoss
@@ -142,11 +135,7 @@ pub(super) fn population_check(
     let driver = session.subject.driver;
     match before {
         Some(Ok(snapshot)) => match check {
-            Check::Population => fixture_violations(
-                &session.population,
-                snapshot,
-                &inspected(session.subject.inspection),
-            ),
+            Check::Population => fixture_violations(&session.population, snapshot),
             Check::StateFacts => state_violations(
                 &session.population,
                 snapshot,
@@ -180,4 +169,22 @@ pub(super) fn profile_violations(
         .chain(forbidden.map(|op| format!("capabilities.profile: {} is forbidden", op.as_str())))
         .map(|detail| violation(Scenario::Steady, detail))
         .collect()
+}
+
+/// `YYYY-MM-DD` with a plausible month and day.
+pub(super) fn valid_date(date: &str) -> bool {
+    let parts: Vec<&str> = date.split('-').collect();
+    let number = |part: &str, len: usize| {
+        (part.len() == len && part.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| part.parse::<u32>().ok())
+            .flatten()
+    };
+    match parts.as_slice() {
+        [year, month, day] => {
+            number(year, 4).is_some()
+                && number(month, 2).is_some_and(|month| (1..=12).contains(&month))
+                && number(day, 2).is_some_and(|day| (1..=31).contains(&day))
+        }
+        _ => false,
+    }
 }

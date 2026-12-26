@@ -7,6 +7,7 @@ mod preferences_offer;
 
 fn fake_output(raw: u64, x: i32, connected: bool) -> tessera_backend::OutputInfo {
     tessera_backend::OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),
@@ -163,12 +164,7 @@ fn structured_wm_class_rule_matches_window_instance() {
         ..Default::default()
     };
 
-    assert!(should_float_with_instance_identity(
-        &window,
-        &rules,
-        "Main",
-        (800, 600)
-    ));
+    assert!(should_float_with_instance_identity(&window, &rules, "Main", (800, 600)).floats());
 }
 
 /// The order a duplicated id holds is its first place, not its last.
@@ -204,7 +200,7 @@ fn small_windows_float_only_when_both_dimensions_are_below_the_threshold() {
         window.observed.frame =
             Some(tessera_core::geometry::Rect::new(0, 0, size.0, size.1).unwrap());
         assert_eq!(
-            should_float_with_instance_identity(&window, &rules, "Main", size),
+            should_float_with_instance_identity(&window, &rules, "Main", size).floats(),
             floats,
             "a window of {size:?}"
         );
@@ -229,18 +225,16 @@ fn an_unlisted_instance_does_not_float_a_listed_class_in_whitelist_mode() {
         window.observed.frame = Some(tessera_core::geometry::Rect::new(0, 0, 800, 600).unwrap());
         window
     };
-    assert!(!should_float_with_instance_identity(
-        &window("terminal-instance"),
-        &rules,
-        "Main",
-        (800, 600)
-    ));
-    assert!(!should_float_with_instance_identity(
-        &window(""),
-        &rules,
-        "Main",
-        (800, 600)
-    ));
+    assert!(
+        !should_float_with_instance_identity(
+            &window("terminal-instance"),
+            &rules,
+            "Main",
+            (800, 600)
+        )
+        .floats()
+    );
+    assert!(!should_float_with_instance_identity(&window(""), &rules, "Main", (800, 600)).floats());
 }
 
 /// The class a backend reports lands in the field its own backend names, so a
@@ -394,6 +388,39 @@ fn hotplug_topology_capture_schedules_config_save() {
 
     session.persist_topology_profiles();
     assert!(session.store.save_due().is_some());
+}
+
+/// The file as an earlier start left it, after a monitor was unplugged and came back.
+#[test]
+fn the_saved_monitor_profiles_survive_a_start_and_a_save_without_a_diagnostic() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let written = r"topology-profiles:
+  DP-0:
+    gap: 4
+    layout-memory: global
+    main-pane-ratio: 0.62
+    scope: all-outputs
+  DP-0+DP-2:
+    gap: 12
+    layout-memory: per-workspace
+    main-pane-ratio: 0.55
+    scope: all-outputs
+";
+    std::fs::write(&path, written).unwrap();
+    let (before, diagnostics) = tessera_config::load_config(&path).unwrap();
+    assert_eq!(diagnostics, [], "at the start");
+
+    let mut session = crate::wiring::session_helpers::isolated_session(path.clone());
+    assert_eq!(session.topology_profiles.len(), 2);
+    session.persist_topology_profiles();
+    session
+        .store
+        .flush_scheduled_save(std::time::Instant::now(), true)
+        .unwrap();
+    let (after, diagnostics) = tessera_config::load_config(&path).unwrap();
+    assert_eq!(diagnostics, [], "after the save");
+    assert_eq!(after.extra, before.extra);
 }
 
 fn listed_output(raw: u32, primary: bool) -> tessera_core::observed::Output {
@@ -580,6 +607,7 @@ fn a_resolution_change_tells_an_open_page_to_read_the_session_again() {
         let factory: &dyn BackendFactory = &NO_WORKSPACE_MOVE_FACTORY;
         let mut snapshot = factory.open(&factory.probe()).unwrap().snapshot().unwrap();
         snapshot.outputs = vec![tessera_backend::OutputInfo {
+            identity: None,
             frame: Some(Rect::new(0, 0, width, 1082).unwrap()),
             ..fake_output(1, 0, true)
         }];
@@ -593,5 +621,116 @@ fn a_resolution_change_tells_an_open_page_to_read_the_session_again() {
     assert_eq!(
         tessera_ui::preferences_refresh(session.take_preferences_changes()),
         tessera_ui::PreferencesRefresh::Reread
+    );
+}
+
+mod paused;
+
+#[test]
+fn workspace_ratios_follow_new_numbers_even_after_the_active_workspace_is_removed() {
+    use tessera_config::RawValue;
+    use tessera_core::WorkspaceId;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, r#"topology-profiles:
+  dock: { workspace: 0, main-pane-ratio: 0.7, workspace-ratios: { "1": 0.55, "2": 0.62, "3": 0.48 } }
+"#).unwrap();
+    let mut session = crate::wiring::session_helpers::isolated_session(path);
+    for pairs in [[(1, 0), (2, 1), (3, 2)], [(1, 0), (2, 1), (3, 3)]] {
+        let moved = pairs.map(|(from, to)| (WorkspaceId::new(from), WorkspaceId::new(to)));
+        assert!(session.topology_profiles.renumber_workspaces(&moved.into()));
+    }
+    session.persist_topology_profiles();
+    let RawValue::Mapping(profiles) = &session.store.config.extra["topology-profiles"] else {
+        panic!()
+    };
+    let RawValue::Mapping(profile) = &profiles["dock"] else {
+        panic!()
+    };
+    assert!(!profile.contains_key("main-pane-ratio"));
+    assert!(!profile.contains_key("workspace"));
+    assert_eq!(
+        profile["workspace-ratios"],
+        RawValue::Mapping(BTreeMap::from([
+            ("0".into(), RawValue::Float(0.62)),
+            ("1".into(), RawValue::Float(0.48))
+        ]))
+    );
+}
+
+fn dock_without_workspace_layout(
+    output: Option<ArrangementMode>,
+) -> tessera_core::layout::LayoutId {
+    use tessera_core::layout::LayoutId;
+    use tessera_core::model::{OutputKey, TopologyKey};
+    use tessera_core::{LayoutMemory, WorkspaceId};
+
+    let (_dir, mut session) = crate::wiring::session_helpers::session_with_config(
+        r#"per-workspace-layouts: false
+topology-profiles:
+  dock: { layout-memory: per-workspace, workspace: 0, main-pane-ratio: 0.7, workspace-ratios: { "1": 0.55 } }
+"#,
+    );
+    let active = WorkspaceId::new(0);
+    assert_eq!(session.state.workspace, active);
+    assert_eq!(session.state.policy.layout_memory, LayoutMemory::Global);
+    session.state.slot_mut(None).pick(LayoutId::Wide);
+    let monitor = OutputId::new(1);
+    if let Some(arrangement) = output {
+        session.state.update_policy(|policy| {
+            policy.arrangement = arrangement;
+            if arrangement == ArrangementMode::IndependentPerOutput {
+                // Live outputs get their own slots. The shared one is still absent.
+                policy.layout_memory = LayoutMemory::PerWorkspace;
+            }
+        });
+        session
+            .state
+            .set_work_area(monitor, Rect::new(0, 0, 800, 600).unwrap());
+        session.state.slot_mut(Some(monitor)).pick(LayoutId::Wide);
+    }
+    assert!(session.state.stored_layout(Some(active), None).is_none());
+    let key = |name| TopologyKey::from_outputs([OutputKey::new(name)]);
+    session.observed_once = true;
+    session.current_topology_key = Some(key("laptop"));
+    session.apply_topology(key("dock")).unwrap();
+    if output.is_some() {
+        assert_eq!(
+            session.state.effective(Some(monitor)).layout(),
+            LayoutId::Wide
+        );
+    }
+    assert!(
+        session
+            .state
+            .stored_layout(Some(WorkspaceId::new(1)), None)
+            .is_none()
+    );
+    let entry = session
+        .state
+        .stored_layout(Some(active), None)
+        .expect("active dock size");
+    assert!((entry.options.main_pane_ratio - 0.7).abs() < 1e-9);
+    entry.layout()
+}
+
+#[test]
+fn dock_seeds_only_the_active_workspace_ratio() {
+    let _ = dock_without_workspace_layout(Some(ArrangementMode::IndependentPerOutput));
+}
+
+#[test]
+fn dock_size_preserves_the_global_layout_on_the_active_workspace() {
+    assert_eq!(
+        dock_without_workspace_layout(None),
+        tessera_core::layout::LayoutId::Wide
+    );
+}
+
+#[test]
+fn dock_preserves_the_layout_when_policy_creates_the_live_slot() {
+    assert_eq!(
+        dock_without_workspace_layout(Some(ArrangementMode::Shared)),
+        tessera_core::layout::LayoutId::Wide
     );
 }

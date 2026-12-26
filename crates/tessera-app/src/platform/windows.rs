@@ -60,9 +60,14 @@ impl NativePlatform for Native {
 
     /// The `Local\` named mutex: the Win32 UI has no `GApplication` bus name.
     fn claim_single_instance() -> Result<bool, AppError> {
-        tessera_ui_platform_windows::claim_single_instance(crate::APPLICATION_ID).map_err(|error| {
+        // Local already uses this session. Keep the mutex name stable across upgrades.
+        session_scope().map_err(|error| {
             AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
-        })
+        })?;
+        claim_controller(
+            crate::APPLICATION_ID,
+            std::env::current_exe().ok().as_deref(),
+        )
     }
 
     fn autostart(
@@ -97,46 +102,99 @@ impl NativePlatform for Native {
     }
 }
 
-/// Polls of [`RESTART_POLL`] a relaunching instance gets to exit before it is terminated.
-const RESTART_POLLS: u32 = 50;
+fn claim_controller(name: &str, image: Option<&std::path::Path>) -> Result<bool, AppError> {
+    use windows::Win32::System::Recovery::{
+        RESTART_NO_CRASH, RESTART_NO_HANG, RESTART_NO_REBOOT, RegisterApplicationRestart,
+    };
+    use windows::core::w;
+
+    let claimed = tessera_ui_platform_windows::claim_single_instance(name)
+        .map_err(|error| AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string()))?;
+    // Restart Manager always launches this same image. Never register a console or a duplicate.
+    if claimed && image.is_some_and(|path| super::relaunch_target(path.to_owned()) == path) {
+        let flags = RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT;
+        // SAFETY: the argument is a static NUL-terminated wide string without the executable.
+        #[allow(unsafe_code)]
+        if let Err(error) = unsafe { RegisterApplicationRestart(w!("--autostart"), flags) } {
+            tracing::warn!(%error, "could not register for restart after an update");
+        }
+    }
+    Ok(claimed)
+}
+
 const RESTART_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Asks the running instance to relaunch itself (the `relaunch-controller` action it already
 /// honours: graceful, new process, old one exits). If that exact process outlives the wait
 /// it is terminated, and only when it belongs to this session; with none running, one starts.
 fn restart_gui() -> Result<(), AppError> {
-    use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
-    let failed = |error: std::io::Error| {
-        AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
-    };
-    let asked = super::send_control_request(tessera_control::Request::RunAction(
-        tessera_core::actions::ids::RELAUNCH_CONTROLLER.to_owned(),
+    let asked = super::send_control_request(tessera_control::Request::Local(
+        tessera_control::LocalRequest::RunAction(
+            tessera_core::actions::ids::RELAUNCH_CONTROLLER.to_owned(),
+        ),
     ))
     .ok()
     .map(|reply| (reply.ok, reply.pid));
-    let forced = match restart_plan(asked) {
-        RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
-            RESTART_POLLS,
-            || process_alive(pid),
-            || std::thread::sleep(RESTART_POLL),
-            || terminate_in_session(pid),
-        ),
-        RestartPlan::StartFresh => true,
-    };
-    if !forced {
-        return Ok(());
+    super::relaunch::finish_restart(
+        asked,
+        process_alive,
+        || std::thread::sleep(RESTART_POLL),
+        terminate_in_session,
+        start_gui,
+        controller_present,
+        responding_controller,
+    )
+}
+
+/// A silent controller still owns the session mutex. Never try to terminate an unknown PID.
+#[allow(unsafe_code)]
+pub(super) fn controller_present() -> bool {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND};
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    use windows::core::HSTRING;
+
+    let name = HSTRING::from(tessera_ui_platform_windows::util::instance_mutex_name(
+        crate::APPLICATION_ID,
+    ));
+    // SAFETY: the name outlives the call. Close the temporary handle before any launch.
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) {
+            Ok(handle) => {
+                let _ = CloseHandle(handle);
+                true
+            }
+            Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+        }
     }
+}
+
+fn responding_controller() -> Option<u32> {
+    // Only the holder of the mutex opens the port, so any answer after the start proves that it
+    // runs, also the refusal of one that is paused.
+    super::send_control_request(tessera_control::Request::Read(
+        tessera_control::ReadRequest::ReadReconciliation,
+    ))
+    .ok()
+    .filter(|reply| !reply.is_starting())?
+    .pid
+}
+
+fn start_gui() -> Result<u32, AppError> {
+    let failed = |error: std::io::Error| {
+        AppError::with_detail(crate::message_ids::SERVICE_COMMAND_ERROR, error.to_string())
+    };
     let target = super::relaunch_target(std::env::current_exe().map_err(failed)?);
     std::process::Command::new(target)
+        .arg("--autostart")
         .env(super::relaunch::RELAUNCH_ENV, "1")
         .spawn()
-        .map(|_| ())
+        .map(|child| child.id())
         .map_err(failed)
 }
 
 #[allow(unsafe_code)]
 fn process_alive(pid: u32) -> bool {
-    use windows::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{
         OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
     };
@@ -144,38 +202,128 @@ fn process_alive(pid: u32) -> bool {
     unsafe {
         match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             Ok(handle) => {
-                let alive = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+                let alive = WaitForSingleObject(handle, 0) != WAIT_OBJECT_0;
                 let _ = CloseHandle(handle);
                 alive
             }
-            Err(_) => false,
+            // Access denied is not evidence of exit.
+            Err(error) => error.code() != ERROR_INVALID_PARAMETER.to_hresult(),
         }
     }
 }
 
-/// Ends `pid` only when it runs in this process's session (never another user's).
+pub(super) fn session_scope() -> std::io::Result<u32> {
+    process_session(std::process::id())
+}
+
 #[allow(unsafe_code)]
-fn terminate_in_session(pid: u32) {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+fn process_session(pid: u32) -> std::io::Result<u32> {
+    let mut id = 0;
+    // SAFETY: id is writable for the duration of the call.
+    unsafe { windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(pid, &mut id) }
+        .map_err(std::io::Error::other)?;
+    Ok(id)
+}
+
+/// Ends `pid` only when it is a Tessera of this installation in this process's session (never
+/// another user's, never another program).
+#[allow(unsafe_code)]
+fn terminate_in_session(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     };
-    let session = |pid| {
-        let mut id = 0;
-        // SAFETY: `id` is a valid out pointer for the call.
-        unsafe { ProcessIdToSessionId(pid, &mut id) }
-            .ok()
-            .map(|()| id)
+    use windows::core::PWSTR;
+
+    let Ok(current) = std::env::current_exe().and_then(std::fs::canonicalize) else {
+        return false;
     };
-    // SAFETY: the opened handle is used for one TerminateProcess and closed.
+    // SAFETY: the opened handle is asked for its image, used for at most one TerminateProcess
+    // and closed; `image` is valid for the `length` units that the call may write.
     unsafe {
-        if session(pid).is_none() || session(pid) != session(GetCurrentProcessId()) {
-            return;
+        if !matches!((process_session(pid), session_scope()), (Ok(target), Ok(current)) if target == current)
+        {
+            return false;
         }
-        if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-            let _ = TerminateProcess(handle, 1);
-            let _ = CloseHandle(handle);
+        let rights = PROCESS_SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let Ok(handle) = OpenProcess(rights, false, pid) else {
+            return false;
+        };
+        let mut image = [0u16; 1024];
+        let mut length = image.len() as u32;
+        let named = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(image.as_mut_ptr()),
+            &mut length,
+        );
+        let ended = named.is_ok()
+            && std::fs::canonicalize(String::from_utf16_lossy(&image[..length as usize]))
+                .is_ok_and(|image| super::relaunch::is_tessera(&image, &current))
+            && TerminateProcess(handle, 1).is_ok()
+            // Termination is asynchronous. Wait on the same process handle.
+            && WaitForSingleObject(handle, 500) == WAIT_OBJECT_0;
+        let _ = CloseHandle(handle);
+        ended
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::process::CommandExt;
+
+    use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::WaitForSingleObject;
+
+    #[test]
+    fn the_gui_controller_registers_only_for_updates() {
+        use windows::Win32::System::Recovery::GetApplicationRestartSettings;
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        use windows::core::PWSTR;
+
+        let name = format!("tessera-update-test-{}", std::process::id());
+        let image = std::path::Path::new("tessera-gui.exe");
+        assert!(super::claim_controller(&name, Some(image)).unwrap());
+        let mut command = [0u16; 256];
+        let mut size = 256;
+        let mut flags = 0;
+        // SAFETY: the pseudo-handle names this process and the buffer holds size UTF-16 units.
+        #[allow(unsafe_code)]
+        unsafe {
+            GetApplicationRestartSettings(
+                GetCurrentProcess(),
+                Some(PWSTR(command.as_mut_ptr())),
+                &raw mut size,
+                Some(&raw mut flags),
+            )
         }
+        .expect("the running controller registered for updates");
+        let end = command.iter().position(|unit| *unit == 0).unwrap();
+        assert_eq!(String::from_utf16_lossy(&command[..end]), "--autostart");
+        assert_eq!(flags, 1 | 2 | 8);
+    }
+
+    /// The process id comes from an answer on the control port: a restart ends only Tessera.
+    #[rstest::rstest]
+    #[case::tessera(std::env::current_exe().expect("this program"), true)]
+    #[case::another_program("cmd.exe".into(), false)]
+    fn a_restart_ends_only_tessera(#[case] program: std::path::PathBuf, #[case] ended: bool) {
+        const CREATE_SUSPENDED: u32 = 0x4;
+        let mut child = std::process::Command::new(program)
+            .creation_flags(CREATE_SUSPENDED)
+            .spawn()
+            .expect("a process that waits");
+
+        let reported = super::terminate_in_session(child.id());
+
+        // SAFETY: `child` keeps its handle open for the whole wait.
+        #[allow(unsafe_code)]
+        let gone = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), 500) };
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(reported, ended);
+        assert_eq!(gone == WAIT_OBJECT_0, ended);
     }
 }

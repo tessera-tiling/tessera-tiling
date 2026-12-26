@@ -38,6 +38,7 @@ fn projected(session: &App) -> impl std::fmt::Debug + PartialEq + use<> {
 #[case::focus_follows_mouse(PreferencesChange::SetFocusFollowsMouse(true))]
 #[case::new_windows_to_main(PreferencesChange::SetNewWindowsToMain(true))]
 #[case::follow_space_thrown_windows(PreferencesChange::SetFollowSpaceThrownWindows(true))]
+#[case::return_monitor(PreferencesChange::SetReturnMonitor(false))]
 #[case::workspace_auto_back_and_forth(PreferencesChange::SetWorkspaceAutoBackAndForth(true))]
 #[case::window_max_count(PreferencesChange::SetWindowMaxCount(3))]
 #[case::tiling_enabled(PreferencesChange::SetTilingEnabled(false))]

@@ -58,7 +58,7 @@ fn application_icon(id: &str) -> Option<Retained<NSImage>> {
 
 /// The real Tessera icon: the bundle's icon when the process runs bundled, else the shipped
 /// SVG (`tessera_ui::ICON_SVG`). Never the system's generic application icon.
-fn tessera_icon(mtm: MainThreadMarker) -> Option<Retained<NSImage>> {
+pub(crate) fn tessera_icon(mtm: MainThreadMarker) -> Option<Retained<NSImage>> {
     let bundled = NSBundle::mainBundle()
         .bundleIdentifier()
         .is_some_and(|id| id.to_string() == tessera_ui::APPLICATION_ID);
@@ -139,21 +139,34 @@ impl AppKitFactory {
                     ColorSpec::role(Color::Accent)
                 })));
             }
-            if matches!(node.symbol, Some(Symbol::Application(_))) {
+            let leading = node.look == tessera_ui::toolkit::component::Look::IconTile;
+            if leading || matches!(node.symbol, Some(Symbol::Application(_))) {
                 // An application with no bundle keeps its glyph, in the brand tile the core
                 // sizes for the icon of an application (`.app-ic`), as the bundle's icon stands.
                 let tile = NSBox::new(self.mtm);
-                widgets::style_surface(
-                    &tile,
-                    Some(&scheme_color(&node.drawn, |scheme| scheme.accent_soft)),
-                    None,
-                    Some(f64::from(node.drawn.areas.tile_radius)),
-                );
-                image.setContentTintColor(Some(&scheme_color(&node.drawn, |_| {
-                    ColorSpec::role(Color::Accent)
-                })));
+                let values = node.drawn.icon_tile();
+                let (fill, ink, radius, side) = if leading {
+                    (
+                        super::helpers::dynamic_spec_color(move |_| values.fill),
+                        super::helpers::dynamic_spec_color(move |_| values.ink),
+                        values.radius,
+                        values.side,
+                    )
+                } else {
+                    (
+                        scheme_color(&node.drawn, |scheme| scheme.accent_soft),
+                        scheme_color(&node.drawn, |_| ColorSpec::role(Color::Accent)),
+                        node.drawn.areas.tile_radius,
+                        self.table.metric(Measure::AppTileSize),
+                    )
+                };
+                let edge = (leading
+                    && NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast())
+                .then_some((f64::from(values.edge), &*ink));
+                widgets::style_surface(&tile, Some(&fill), edge, Some(f64::from(radius)));
+                image.setContentTintColor(Some(&ink));
                 tile.setContentView(Some(&image));
-                let side = f64::from(self.table.metric(Measure::AppTileSize));
+                let side = f64::from(side);
                 tile.setTranslatesAutoresizingMaskIntoConstraints(false);
                 widgets::activate(&[
                     tile.widthAnchor().constraintEqualToConstant(side),

@@ -27,6 +27,8 @@ fn the_main_area_label_is_one_line_and_the_steps_take_the_core_knob_gap() {
     gtk4::test_synced(|| {
         let open = support::OpenPreferences::builder(Rc::new(PlainLook))
             .id("gtkLayouts.main-area-one-line")
+            // Away from its limits the count has no line of its own between the two rows.
+            .model(|model| model.main_pane_count = 2)
             .size(1120, 780)
             .open();
         let page = open.page(tessera_ui::preferences::navigation::SectionId::Layouts);

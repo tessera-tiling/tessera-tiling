@@ -64,8 +64,10 @@ pub enum ScreenSpace {
 /// One output as the backend sees it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputInfo {
+    /// What the EDID says about the monitor; `None` where the adapter cannot read one.
+    pub identity: Option<crate::EdidIdentity>,
     pub output: OutputId,
-    /// Connector name (`HDMI-1`, `eDP-1`); presentation only.
+    /// The name for the screen; never a key.
     pub name: String,
     /// The physical connector (`DP-2`, `eDP-1`) as the backend observes it; `None` where the
     /// platform exposes none. Never the storage key.
@@ -113,12 +115,22 @@ pub fn assign_output(
 /// How one output is keyed in files that outlive the session.
 ///
 /// The backend output id is not kept across sessions on every platform, and the display name is
-/// presentation. `key` is the adapter's own stable identity; `legacy` lists the keys earlier
-/// builds wrote for the same output, so their entries are read, not discarded.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// presentation. `key` is written. `names` has every name of the output, `key` first, and the first
+/// one with an entry is read: entries of earlier builds stay in the file and in effect. A name can
+/// hold the serial number of the monitor, so a log line shows none.
+#[derive(Clone, Eq, PartialEq)]
 pub struct OutputStorageKey {
     pub key: String,
-    pub legacy: Vec<String>,
+    pub names: Vec<String>,
+    /// `key` with the handle of the output, when `key` has none. The output reads this name first
+    /// once an equal one is connected.
+    pub with_handle: Option<String>,
+}
+
+impl std::fmt::Debug for OutputStorageKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OutputStorageKey([redacted])")
+    }
 }
 
 /// Window-manager decoration sizes around the client area.
@@ -375,6 +387,9 @@ pub struct WindowInfo {
 /// Complete observation of one session moment.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
+    /// The open windows the adapter knows and `windows` leaves out. A window it listed before
+    /// that is in neither is closed.
+    pub elsewhere: Observed<Vec<WindowId>>,
     /// Root window geometry.
     pub screen: Rect,
     pub active_window: Option<WindowId>,
@@ -387,10 +402,23 @@ pub struct Snapshot {
     /// user chose, so the application words the fallback. Names are
     /// presentation-only; the workspace identity remains the opaque index.
     pub workspace_names: Vec<String>,
+    /// What tells a workspace from every other one while the session runs, in the order of
+    /// `workspaces`: a number can pass to another workspace when one is removed. Empty where the
+    /// system gives a workspace no identity, or never gives a number twice.
+    pub workspace_keys: Vec<String>,
     pub outputs: Vec<OutputInfo>,
 }
 
 impl Snapshot {
+    pub fn set_elsewhere(&mut self, ids: Option<Vec<WindowId>>) {
+        self.elsewhere = match ids {
+            Some(mut ids) => {
+                ids.retain(|id| self.window(*id).is_none());
+                Observed::Known(ids)
+            }
+            None => Observed::Unknown(Unobserved::Unread),
+        };
+    }
     pub fn window(&self, window: WindowId) -> Option<&WindowInfo> {
         self.windows.iter().find(|info| info.window == window)
     }
@@ -571,6 +599,7 @@ mod assign_output_tests {
 
     fn output(id: u64, x: i32, primary: bool) -> OutputInfo {
         OutputInfo {
+            identity: None,
             output: OutputId::new(id),
             name: String::new(),
             connector: None,
@@ -602,6 +631,7 @@ mod assign_output_tests {
     #[test]
     fn assign_output_without_framed_outputs_is_none() {
         let unframed = OutputInfo {
+            identity: None,
             frame: None,
             ..output(1, 0, true)
         };

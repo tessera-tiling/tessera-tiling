@@ -24,7 +24,9 @@ fn a_page_switch_starts_at_the_top_and_takes_the_height_of_the_shown_page() {
         let app = support::application("app.tesseratiling.test.page_switch_scroll");
         let mut model =
             PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         let window = present_preferences(&app, &PlainLook, &model, Rc::new(|_| {}));
         window.present();
         assert!(wait_until(|| window.is_visible()));

@@ -14,16 +14,14 @@ pub(super) fn focus_target(row: &gtk4::ListBoxRow) -> Option<gtk4::Widget> {
 
 /// Highlights the row of `section` in the section list.
 pub(super) fn select_section(list: &gtk4::ListBox, section: SectionId) {
-    let mut child = list.first_child();
-
-    while let Some(widget) = child {
-        if let Some(row) = widget.downcast_ref::<gtk4::ListBoxRow>()
-            && row.widget_name().as_str() == section.id()
-        {
-            list.select_row(Some(row));
-            return;
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        let selected = row.widget_name().as_str() == section.id();
+        if selected {
+            list.select_row(Some(&row));
         }
-        child = widget.next_sibling();
+        row.update_state(&[gtk4::accessible::State::Selected(Some(selected))]);
+        index += 1;
     }
 }
 
@@ -50,8 +48,6 @@ pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, activ
     // One Tab stop for the whole list: the arrows move between the rows.
     list.set_tab_behavior(gtk4::ListTabBehavior::Item);
 
-    let mut active_row: Option<gtk4::ListBoxRow> = None;
-
     for section in SectionId::all().iter().copied() {
         let row = gtk4::ListBoxRow::builder()
             .activatable(true)
@@ -65,23 +61,20 @@ pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, activ
         // name does not depend on how GTK derives a row's name from its content.
         row.update_property(&[gtk4::accessible::Property::Label(&section.title(localizer))]);
 
-        if section == active {
-            active_row = Some(row.clone());
-        }
-
         list.append(&row);
     }
-
-    if let Some(row) = active_row {
-        list.select_row(Some(&row));
-    }
+    select_section(list, active);
 }
 
 /// Gives each row the header the shared navigation rows put before it: the title of the group
 /// it opens, or the line that sets the untitled last group apart. `set_header` only takes
 /// effect from the list's header function: set anywhere else the label is never parented and
 /// the group titles render blank. A row that names no section (a search result) gets none.
-pub(super) fn install_group_headers(list: &gtk4::ListBox, localizer: &Rc<Localizer>) {
+pub(super) fn install_group_headers(
+    list: &gtk4::ListBox,
+    localizer: &Rc<Localizer>,
+    design: tessera_ui::Design,
+) {
     let section_of = |row: &gtk4::ListBoxRow| SectionId::from_id(&row.widget_name());
     let localizer = Rc::clone(localizer);
     list.set_header_func(move |row, before| {
@@ -105,11 +98,23 @@ pub(super) fn install_group_headers(list: &gtk4::ListBox, localizer: &Rc<Localiz
                 }
             }
             Some(NavRow::Separator) => {
-                if row.header().and_downcast::<gtk4::Separator>().is_none() {
-                    let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
-                    line.set_accessible_role(gtk4::AccessibleRole::Presentation);
-                    row.set_header(Some(&line));
-                }
+                let rule =
+                    tessera_ui::toolkit::drawn::DrawnValues::for_design(design).sidebar_separator;
+                let line = row
+                    .header()
+                    .and_downcast::<gtk4::Separator>()
+                    .unwrap_or_else(|| {
+                        let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
+                        line.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                        row.set_header(Some(&line));
+                        line
+                    });
+                // The core measures both gaps from the line to the rows. They belong to the line:
+                // a gap put inside the row under it makes that row's name taller than the others.
+                line.set_margin_top(i32::try_from(rule.gap_above).unwrap_or(0));
+                line.set_margin_bottom(i32::try_from(rule.gap_below).unwrap_or(0));
+                line.set_margin_start(i32::try_from(rule.inset).unwrap_or(0));
+                line.set_margin_end(i32::try_from(rule.inset).unwrap_or(0));
             }
             Some(NavRow::Item(_)) | None => row.set_header(gtk4::Widget::NONE),
         }
@@ -159,10 +164,11 @@ pub(super) fn nav_row_content(section: SectionId, localizer: &Localizer) -> gtk4
     text.set_hexpand(true);
     text.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     row_box.append(&text);
-    // The count pill of the row, hidden until `NavigationShell::set_badges` gives it a text. The
-    // class is the tag pill the peers draw for `Look::Tag(TagTone::Brand)`.
+    // The count pill of the row, hidden until `NavigationShell::set_badges` gives it a text and
+    // the class of its level. The title expands, so the pill ends the row.
     let badge = gtk4::Label::new(None);
-    badge.add_css_class("tessera-pill-brand");
+    // The selected row inks its name, not the badge, which keeps the colour of its level.
+    badge.add_css_class("tessera-nav-badge");
     badge.set_visible(false);
     row_box.append(&badge);
     row_box

@@ -2,7 +2,11 @@
 //! Colours, glyphs and pictures: how a node is painted from the core's drawn values.
 
 use super::*;
+use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::drawn::NavBadgeValues;
+use tessera_ui::toolkit::names::ColorSpec;
+use tessera_ui_tables::windows::ContrastTheme;
 
 /// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
 pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
@@ -46,7 +50,7 @@ pub(super) fn fold_chevron_size() -> f64 {
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
 pub(super) fn is_dark() -> bool {
-    match crate::platform::theme::current() {
+    match theme::current() {
         SchemeChoice::Dark => true,
         SchemeChoice::Light => false,
         SchemeChoice::System => {
@@ -76,7 +80,12 @@ pub(super) fn picked_fill(node: &TreeNode) -> Option<Color> {
     if node.state != NodeState::Checked(true) {
         return None;
     }
-    let bgr = Win32Translation::role(tint.color, is_dark());
+    // In a contrast theme the highlight stays a tint here: it marks the row, and the text on it
+    // is still the text of the window.
+    let bgr = theme::contrast().map_or_else(
+        || Win32Translation::role(tint.color, is_dark()),
+        |contrast| contrast.fill(ColorSpec::role(tint.color)),
+    );
     let alpha = (u32::from(tint.percent.min(100)) * 255 + 50) / 100;
     Some(Color::argb(
         alpha as u8,
@@ -89,36 +98,125 @@ pub(super) fn picked_fill(node: &TreeNode) -> Option<Color> {
 /// The underline a focused text box draws: the system accent, kept at 3:1 on the surface of the
 /// scheme in force (the stock one measured 2.74:1 under a dark dialog).
 pub(super) fn focus_underline() -> ResourceOverrides {
-    let accent = tessera_ui_platform_windows::system_accent();
+    let accent = accent();
     ResourceOverrides::new().set(
         "TextControlBorderBrushFocused",
         Color::rgb(accent.0, accent.1, accent.2),
     )
 }
 
-/// The pointer-over and pressed fills of a primary button: Fluent's 90% and 80% of the accent
-/// in force, where the stock accent button paints the system accent. The rest fill is the
-/// button's own background, a local value that wins over the style's setter.
-pub(super) fn accent_fill() -> ResourceOverrides {
-    let accent = tessera_ui_platform_windows::system_accent();
+/// Opaque state brushes keep the label readable over either card.
+pub(super) fn primary_resources() -> ResourceOverrides {
+    let fill = primary_pair(true).0;
     ResourceOverrides::new()
-        .set(
-            "AccentButtonBackgroundPointerOver",
-            Color::argb(0xe6, accent.0, accent.1, accent.2),
-        )
-        .set(
-            "AccentButtonBackgroundPressed",
-            Color::argb(0xcc, accent.0, accent.1, accent.2),
-        )
+        .set("AccentButtonBackgroundPointerOver", fill)
+        .set("AccentButtonBackgroundPressed", fill)
+        .set("AccentButtonBackgroundDisabled", primary_pair(false).0)
 }
 
 pub(super) fn rgb(bgr: u32) -> Color {
     Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
 }
 
-/// The colour of a system role in the current theme.
+/// The colour of a text, a glyph or a line of `role` in the theme in force.
 pub(super) fn role(role: Role) -> Color {
-    rgb(Win32Translation::role(role, is_dark()))
+    ink(ColorSpec::role(role), is_dark())
+}
+
+/// The colour of a text, a glyph or a line of `spec`: that of the contrast theme when one is
+/// on, else of the light or the dark table.
+pub(crate) fn ink(spec: ColorSpec, dark: bool) -> Color {
+    ink_with(spec, dark, theme::contrast().as_ref())
+}
+
+/// [`ink`] with the contrast theme as an argument: a test drives a plain machine and one with a
+/// contrast theme without the setting of the machine taking part.
+pub(crate) fn ink_with(spec: ColorSpec, dark: bool, contrast: Option<&ContrastTheme>) -> Color {
+    let bytes = |value: u32| {
+        let [r, g, b, _] = value.to_le_bytes();
+        [r, g, b]
+    };
+    let value = contrast.map_or_else(
+        || Win32Translation::color(spec, dark),
+        |theme| theme.ink(spec.role),
+    );
+    native_color(tessera_ui::wcag::PreferencesPalette::Windows.ink(
+        spec.role,
+        bytes(value),
+        contrast.is_some(),
+        |role| {
+            bytes(contrast.map_or_else(
+                || Win32Translation::role(role, dark),
+                |theme| theme.fill(ColorSpec::role(role)),
+            ))
+        },
+    ))
+}
+
+/// The colour of a surface painted with `spec`, as [`ink`] picks it.
+pub(super) fn fill(spec: ColorSpec, dark: bool) -> Color {
+    rgb(fill_bgr(spec, dark))
+}
+
+fn fill_bgr(spec: ColorSpec, dark: bool) -> u32 {
+    theme::contrast().map_or_else(
+        || Win32Translation::color(spec, dark),
+        |contrast| contrast.fill(spec),
+    )
+}
+
+/// The accent the window paints with: the highlight of a contrast theme, which also stands in for
+/// an accent the user chose here, else the accent in force.
+pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
+    theme::contrast().map_or_else(tessera_ui_platform_windows::system_accent, |contrast| {
+        preview(contrast.highlight)
+    })
+}
+
+/// The ink of a text or a glyph in the accent. A highlight is a ground, so in a contrast theme
+/// the ink is that of the window.
+pub(super) fn accent_ink() -> Color {
+    theme::contrast().map_or_else(
+        || native_color(accent_paint(is_dark(), Role::WindowBackground).text()),
+        |contrast| rgb(contrast.window_text),
+    )
+}
+
+fn native_color([r, g, b]: [u8; 3]) -> Color {
+    Color::rgb(r, g, b)
+}
+
+fn accent_paint(dark: bool, role: Role) -> tessera_ui::accent::AccentPaint {
+    let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
+    tessera_ui::accent::AccentPaint::new(accent_bytes(dark), dark, [r, g, b])
+}
+
+pub(super) fn primary_pair(enabled: bool) -> (Color, Color) {
+    primary_pair_in(enabled, is_dark(), theme::contrast().as_ref())
+}
+
+/// [`primary_pair`] with the scheme and the contrast theme as arguments ([`ink_with`]).
+pub(super) fn primary_pair_in(
+    enabled: bool,
+    dark: bool,
+    contrast: Option<&ContrastTheme>,
+) -> (Color, Color) {
+    if let Some(contrast) = contrast {
+        return (rgb(contrast.highlight), rgb(contrast.highlight_text));
+    }
+    let (fill, ink) = accent_paint(dark, Role::Card).action(enabled);
+    (native_color(fill), native_color(ink))
+}
+
+fn accent_bytes(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
+        let colour = tessera_ui_platform_windows::system_accent();
+        [colour.0, colour.1, colour.2]
+    })
+}
+
+const fn preview(bgr: u32) -> tessera_ui::preview::PreviewColor {
+    tessera_ui::preview::PreviewColor(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
 }
 
 pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
@@ -127,13 +225,13 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
 
 /// The layout mark in the title bar (`.brand-mark`): a layout glyph in the system accent, never
 /// the brand teal, so a change of the user's accent recolors it.
-pub(super) fn title_bar_mark(accent: tessera_ui::preview::PreviewColor) -> (&'static str, Color) {
-    ("\u{E80A}", brand_color(accent))
+pub(super) fn title_bar_mark(ink: Color) -> (&'static str, Color) {
+    ("\u{E80A}", ink)
 }
 
 /// The title bar's layout mark, drawn in the live system accent.
 pub(crate) fn title_bar_mark_icon() -> FontIcon {
-    let (glyph, ink) = title_bar_mark(tessera_ui_platform_windows::system_accent());
+    let (glyph, ink) = title_bar_mark(accent_ink());
     FontIcon::new()
         .glyph(glyph)
         .font_size(16.0)
@@ -146,12 +244,54 @@ pub(super) fn weight(weight: Weight) -> FontWeight {
     FontWeight::new(weight.css()).unwrap_or(FontWeight::NORMAL)
 }
 
+/// One pressed or free segment of a permission level.
+pub(super) fn level_segment(text: String, checked: bool) -> Border {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    crate::preferences::WinUiThemePalette::level_label(text, checked)
+        .padding(Thickness::xy(
+            f64::from(drawn.chip.padding_inline),
+            f64::from(drawn.chip.padding_block),
+        ))
+        .corner_radius(f64::from(drawn.control_radius))
+}
+
+/// The filled frame of a verdict on a rule.
+pub(super) fn verdict_frame(level: Level, dark: bool) -> Border {
+    let rules = DrawnValues::for_design(Design::Windows).rules;
+    Border::new()
+        .background(rgb(verdict_fill(level, dark)))
+        .padding(Thickness::xy(
+            f64::from(rules.verdict_padding_inline),
+            f64::from(rules.verdict_padding_block),
+        ))
+}
+
 /// The picture a Preview or Diagram node declares, painted by the core's plan as an SVG image;
 /// the label of its badge is a text block over it, because an SVG image source draws no text.
 pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
     let drawn = DrawnValues::for_design(Design::Windows);
     let scheme = if dark { drawn.dark } else { drawn.light };
-    Win32Translation::color(scheme.verdict_fill(level), dark)
+    fill_bgr(scheme.verdict_fill(level), dark)
+}
+
+/// The fill of a notice in a box: a share of the ink of its level over the plain fill of a notice.
+/// A contrast theme takes no blend, so there the box has the colour of the window.
+pub(super) fn notice_fill(level_ink: Color, dark: bool) -> Color {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let plain = drawn.banner.fill;
+    let base = fill(if dark { plain.dark } else { plain.light }, dark);
+    if theme::contrast().is_some() {
+        return base;
+    }
+    let strength = u32::from(drawn.notice_fill_percent);
+    let mix = |under: u8, over: u8| {
+        ((u32::from(under) * (100 - strength) + u32::from(over) * strength) / 100) as u8
+    };
+    Color::rgb(
+        mix(base.r, level_ink.r),
+        mix(base.g, level_ink.g),
+        mix(base.b, level_ink.b),
+    )
 }
 
 /// What paints a pill: its drawn values, the width of its border and its fill, outline and
@@ -159,7 +299,7 @@ pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
 pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let drawn = DrawnValues::for_design(Design::Windows);
-    let brand = brand_color(tessera_ui_platform_windows::system_accent());
+    let brand = native_color(accent_paint(dark, Role::Card).text());
     let (values, outline, ink, fill) = match look {
         Look::Tag(TagTone::Muted) => (
             drawn.areas.tag,
@@ -168,18 +308,50 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
             None,
         ),
         Look::Tag(TagTone::Brand) => (drawn.areas.tag, brand, brand, None),
+        // The nav badge (`.nav-badge`): its level's colour as ink, the same colour at a share as
+        // fill over whatever the item paints, and no border.
+        Look::NavBadge(level) => {
+            let ([r, g, b], [ir, ig, ib]) = drawn.nav_badge.colors(level, dark);
+            // The core names the roles of a contrast theme.
+            let (ground, text) = NavBadgeValues::theme_roles(theme::contrast().is_some())
+                .map_or_else(
+                    || (Color::argb(255, r, g, b), Color::argb(255, ir, ig, ib)),
+                    |(ground, text)| {
+                        (
+                            self::fill(ColorSpec::role(ground), dark),
+                            self::ink(ColorSpec::role(text), dark),
+                        )
+                    },
+                );
+            (drawn.nav_badge.pill, text, text, Some(ground))
+        }
         Look::Effect => {
             let scheme = if dark { drawn.dark } else { drawn.light };
+            let ground = rgb(Win32Translation::color(scheme.accent_soft, dark));
+            let paint = tessera_ui::accent::AccentPaint::new(
+                accent_bytes(dark),
+                dark,
+                [ground.r, ground.g, ground.b],
+            );
             (
                 drawn.areas.tag,
                 brand,
-                // The accent drawn to 4.5:1 on its own soft fill (`accent_soft_ink`).
-                rgb(Win32Translation::color(scheme.accent_soft_ink, dark)),
-                Some(rgb(Win32Translation::color(scheme.accent_soft, dark))),
+                native_color(paint.text()),
+                Some(ground),
             )
         }
         _ => (drawn.areas.here, brand, brand, None),
     };
+    if let Some(contrast) = theme::contrast() {
+        // The pill brings its ground: it also stands on a chosen entry, which has the highlight.
+        return TagPaint {
+            values,
+            border_width: values.border_width.max(1),
+            fill: Some(rgb(contrast.window)),
+            outline: rgb(contrast.window_text),
+            ink: rgb(contrast.window_text),
+        };
+    }
     TagPaint {
         values,
         border_width: if fill.is_some() {
@@ -203,35 +375,32 @@ pub(super) struct TagPaint {
     pub(super) ink: Color,
 }
 
-/// The ink of the text on the accent fill: black or white, whichever the fill contrasts
-/// more. The better of the two always reaches the 4.5:1 the accent button text needs.
-pub(super) fn on_accent_ink(
-    accent: tessera_ui::preview::PreviewColor,
-) -> tessera_ui::preview::PreviewColor {
-    let fill = [
-        f64::from(accent.0),
-        f64::from(accent.1),
-        f64::from(accent.2),
-    ];
-    let white = tessera_ui::wcag::contrast_ratio([255.0; 3], fill);
-    let black = tessera_ui::wcag::contrast_ratio([0.0; 3], fill);
-    if white >= black {
-        tessera_ui::preview::PreviewColor(0xff, 0xff, 0xff)
-    } else {
-        tessera_ui::preview::PreviewColor(0x00, 0x00, 0x00)
+/// The scheme a picture is drawn in: that of the ground under it.
+pub(super) fn picture_scheme() -> ColorScheme {
+    match theme::contrast() {
+        Some(contrast) if contrast.is_dark() => ColorScheme::Dark,
+        Some(_) => ColorScheme::Light,
+        None => WindowsEnvironmentAppearance::default().color_scheme(),
     }
 }
 
+pub(super) fn preview_width(
+    node: &TreeNode,
+    frame: &tessera_ui::toolkit::component::PreviewFrame,
+) -> f64 {
+    let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
+    frame
+        .cap_width
+        .or_else(|| node.miniature.as_ref().and(card))
+        .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)))
+}
+
 pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
-    let drawn = DrawnValues::DEFAULT.with_accent(tessera_ui_platform_windows::system_accent());
-    let scheme = WindowsEnvironmentAppearance::default().color_scheme();
+    let drawn = DrawnValues::DEFAULT.with_accent(accent());
+    let scheme = picture_scheme();
     let mut badge = None;
     let (svg, width) = if let Some(frame) = &node.preview {
-        let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
-        let width = frame
-            .cap_width
-            .or_else(|| node.miniature.as_ref().and(card))
-            .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)));
+        let width = preview_width(node, frame);
         let height = width * frame.aspect;
         let svg = match &node.miniature {
             Some(miniature) => miniature_svg(miniature, &drawn, scheme, width, height)?,
@@ -261,37 +430,40 @@ pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<V
     } else {
         image
     };
+    Some(badged(image, badge))
+}
+
+/// `image` with the label of its badge over it: `SvgImageSource` draws no text.
+pub(crate) fn badged(image: Image, badge: Option<BadgeLabel>) -> View {
     let Some(label) = badge else {
-        return Some(image.into());
+        return image.into();
     };
     let ink = label.ink;
-    Some(
-        Grid::new()
-            .keyed_children([
-                KeyedView::new("picture", image),
-                KeyedView::new(
-                    "badge",
-                    Border::new()
-                        .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
-                        .width(label.width)
-                        .height(label.height)
-                        .horizontal_alignment(HorizontalAlignment::Left)
-                        .vertical_alignment(VerticalAlignment::Top)
-                        .content(
-                            TextBlock::new()
-                                .text(label.text)
-                                .font_size(label.size)
-                                .font_weight(if label.bold {
-                                    FontWeight::BOLD
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .foreground(Color::rgb(ink.red, ink.green, ink.blue))
-                                .text_alignment(TextAlignment::Center)
-                                .vertical_alignment(VerticalAlignment::Center),
-                        ),
-                ),
-            ])
-            .into(),
-    )
+    Grid::new()
+        .keyed_children([
+            KeyedView::new("picture", image),
+            KeyedView::new(
+                "badge",
+                Border::new()
+                    .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
+                    .width(label.width)
+                    .height(label.height)
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .content(
+                        TextBlock::new()
+                            .text(label.text)
+                            .font_size(label.size)
+                            .font_weight(if label.bold {
+                                FontWeight::BOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .foreground(Color::rgb(ink.red, ink.green, ink.blue))
+                            .text_alignment(TextAlignment::Center)
+                            .vertical_alignment(VerticalAlignment::Center),
+                    ),
+            ),
+        ])
+        .into()
 }

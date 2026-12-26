@@ -138,39 +138,3 @@ mod tests {
         assert_eq!(preview_color_scheme(Some("banana")), None);
     }
 }
-
-/// The colours of a dark native palette, as `(red, green, blue)`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct NativePalette {
-    /// Window background.
-    pub window: (u8, u8, u8),
-    /// Background of views and fields.
-    pub view: (u8, u8, u8),
-    /// Background of buttons and tooltips.
-    pub button: (u8, u8, u8),
-    /// Text.
-    pub text: (u8, u8, u8),
-    /// Secondary text.
-    pub muted: (u8, u8, u8),
-    /// Accent.
-    pub accent: (u8, u8, u8),
-    /// The middle tone of the base colours: what a toolkit paints between window and view.
-    pub mid: (u8, u8, u8),
-    /// The lighter tone of the base colours: what a toolkit paints as a raised surface.
-    pub light: (u8, u8, u8),
-    /// The brightest text tone: what a toolkit paints on a bright surface.
-    pub bright: (u8, u8, u8),
-}
-
-/// The dark palette a provider applies when the dark scheme is forced.
-pub const DARK_NATIVE_PALETTE: NativePalette = NativePalette {
-    window: (0x23, 0x26, 0x29),
-    view: (0x1b, 0x1e, 0x20),
-    button: (0x31, 0x36, 0x3b),
-    text: (0xef, 0xf0, 0xf1),
-    muted: (0xa1, 0xa9, 0xb1),
-    accent: (0x3d, 0xae, 0xe9),
-    mid: (0x3c, 0x42, 0x48),
-    light: (0x3c, 0x42, 0x48),
-    bright: (0xff, 0xff, 0xff),
-};

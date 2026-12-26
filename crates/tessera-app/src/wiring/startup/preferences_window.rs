@@ -12,15 +12,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::remote::{Link, Push, RemoteIntegration, RemoteSession};
 use tessera_ui::preferences::{
     ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
     WindowPicker,
 };
-use tessera_ui::{ApplicationHandle, ChangeFailure};
+use tessera_ui::{ActionBus, ApplicationHandle, ChangeFailure};
 
 use crate::platform::control::{
-    PreferencesLink, connect_preferences_link, connect_preferences_session,
+    PreferencesLink, START_WAIT, connect_preferences_link, connect_preferences_session,
 };
 use crate::wiring::PREFERENCES_ACTION;
 use crate::{AppError, message_ids};
@@ -103,17 +104,36 @@ fn connect(runtime_dir: &Path) -> Result<RemoteSession<PreferencesLink>, AppErro
     loop {
         match connect_preferences_session(runtime_dir) {
             Ok(session) => return Ok(session),
-            Err(error) if started.elapsed() >= CONNECT_WAIT => return Err(error),
-            Err(_) => std::thread::sleep(CONNECT_RETRY),
+            Err(error) => {
+                let wait = if error.message_id() == message_ids::STARTING {
+                    START_WAIT
+                } else {
+                    CONNECT_WAIT
+                };
+                if started.elapsed() >= wait {
+                    return Err(error);
+                }
+                std::thread::sleep(CONNECT_RETRY);
+            }
         }
     }
 }
 
-/// Runs the preferences window of `application` over the controller of `runtime_dir`.
+/// Presents the window of `actions` on `page`, or as the application opens it when none is named.
+fn present(actions: &dyn ActionBus, page: Option<SectionId>) {
+    match page {
+        Some(section) => actions.activate_action(&preferences_page_action(section)),
+        None => actions.activate_action(PREFERENCES_ACTION),
+    }
+}
+
+/// Runs the preferences window of `application` over the controller of `runtime_dir`, opened on
+/// `page` when one is named.
 pub(crate) fn run(
     application: &ApplicationHandle,
     runtime_dir: &Path,
     extensions: &crate::Extensions,
+    page: Option<SectionId>,
 ) -> Result<(), AppError> {
     let mut remote = connect(runtime_dir)?;
     // A change to the integration may take long: it runs on a connection of its own.
@@ -174,7 +194,10 @@ pub(crate) fn run(
                                 .activate_action(tessera_ui::SESSION_CHANGED_ACTION);
                         }
                     }
-                    Push::Activate => ticking.actions().activate_action(PREFERENCES_ACTION),
+                    Push::Activate(page) => present(ticking.actions(), page),
+                    Push::ActivateIntegrationInstall => ticking
+                        .actions()
+                        .activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION),
                     Push::Picked(outcome) => picker.finish(outcome),
                 }
             }
@@ -183,7 +206,7 @@ pub(crate) fn run(
     );
     let opening = application.clone();
     application.lifecycle().connect_activate(Rc::new(move || {
-        opening.actions().activate_action(PREFERENCES_ACTION)
+        present(opening.actions(), page);
     }));
     let code = application.lifecycle().run(&["tessera"]);
     if code == 0 {
@@ -256,6 +279,34 @@ mod tests {
             "the refused value never reaches the window's model"
         );
         assert_eq!(model.borrow().main_pane_count, 4);
+    }
+
+    #[test]
+    fn the_window_waits_for_a_controller_that_is_starting() {
+        let dir = tempfile::tempdir().expect("runtime directory");
+        let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+        let port = ControlPort::open(dir.path(), waker, true);
+        let (_, service) = controller();
+        let runtime = dir.path().to_path_buf();
+        let (answer, answered) = std::sync::mpsc::channel();
+        let window = std::thread::spawn(move || {
+            let connected = connect(&runtime).map(|_| ());
+            answer.send(connected).expect("the test listens");
+        });
+
+        let early = answered.recv_timeout(Duration::from_millis(250));
+        assert!(early.is_err(), "the window did not wait: {early:?}");
+
+        port.starting
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let connected = loop {
+            port.run_preferences(&service);
+            if let Ok(connected) = answered.recv_timeout(Duration::from_millis(2)) {
+                break connected;
+            }
+        };
+        connected.expect("the window connects after the start");
+        window.join().expect("the window thread");
     }
 
     #[test]

@@ -6,7 +6,11 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 
+use std::time::Instant;
+
 use tessera_backend::{ReadFailure, WindowId};
+use tessera_core::backoff::{Backoff, BackoffPolicy};
+use tessera_core::ops::{ATTACH_RETRY_BASE, RESYNC_PERIOD};
 
 /// What one inventory read of a tracked window settled on.
 #[derive(Debug, PartialEq, Eq)]
@@ -120,39 +124,74 @@ impl<S: Clone> LastKnown<S> {
     }
 }
 
-/// Bounded retry budget per key (e.g. observer attach retries on permanent refusal).
+/// Bounded retry budget per key (e.g. observer attach retries on permanent refusal),
+/// spaced by the core backoff.
 #[derive(Debug)]
 pub struct RetryBudget<K> {
-    max_attempts: u32,
-    attempts: HashMap<K, u32>,
+    max_refusals: u32,
+    failed: HashMap<K, Failed>,
+}
+
+#[derive(Debug)]
+struct Failed {
+    refusals: u32,
+    backoff: Backoff,
 }
 
 impl<K: Eq + Hash> RetryBudget<K> {
-    /// A retry budget allowing up to `max_attempts` recorded failures per key.
+    /// A retry budget allowing up to `max_refusals` refusals per key.
     #[must_use]
-    pub fn new(max_attempts: u32) -> Self {
+    pub fn new(max_refusals: u32) -> Self {
         Self {
-            max_attempts,
-            attempts: HashMap::new(),
+            max_refusals,
+            failed: HashMap::new(),
         }
     }
 
-    /// Whether `key` has remaining retry budget.
-    #[must_use]
-    pub fn should_try(&self, key: &K) -> bool {
-        self.attempts
-            .get(key)
-            .is_none_or(|n| *n < self.max_attempts)
+    fn admits(&self, failed: &Failed, now: Instant) -> bool {
+        failed.refusals < self.max_refusals && failed.backoff.admit(now)
     }
 
-    /// Records one failure against `key`'s budget.
-    pub fn record_failure(&mut self, key: K) {
-        *self.attempts.entry(key).or_default() += 1;
+    /// Whether `key` has budget left and its delay is over.
+    #[must_use]
+    pub fn should_try(&self, key: &K, now: Instant) -> bool {
+        self.failed
+            .get(key)
+            .is_none_or(|failed| self.admits(failed, now))
+    }
+
+    /// Whether a key that failed may be tried again.
+    #[must_use]
+    pub fn due(&self, now: Instant) -> bool {
+        self.failed.values().any(|failed| self.admits(failed, now))
+    }
+
+    /// Records one failure of `key`. A `refused` one spends its budget and waits a whole
+    /// [`RESYNC_PERIOD`]; any other (the app is not ready) only waits, from [`ATTACH_RETRY_BASE`].
+    pub fn record_failure(&mut self, key: K, refused: bool, now: Instant) {
+        let failed = self.failed.entry(key).or_insert_with(|| Failed {
+            refusals: 0,
+            backoff: Backoff::with_policy(BackoffPolicy {
+                threshold: 1,
+                base: ATTACH_RETRY_BASE,
+                max: RESYNC_PERIOD,
+            }),
+        });
+        if refused {
+            failed.refusals += 1;
+            failed.backoff = Backoff::with_policy(BackoffPolicy::fixed(RESYNC_PERIOD));
+        }
+        failed.backoff.record_failure(now);
+    }
+
+    /// Forgets the failures of `key`.
+    pub fn record_success(&mut self, key: &K) {
+        self.failed.remove(key);
     }
 
     /// Keeps only the keys `keep` accepts (e.g. still-running pids).
     pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
-        self.attempts.retain(|key, _| keep(key));
+        self.failed.retain(|key, _| keep(key));
     }
 }
 
@@ -182,15 +221,39 @@ mod tests {
     #[test]
     fn retry_budget_stops_after_max_attempts_and_resets_when_pruned() {
         let mut budget = RetryBudget::new(3);
+        let mut now = Instant::now();
         for _ in 0..3 {
-            assert!(budget.should_try(&7));
-            budget.record_failure(7);
+            assert!(budget.should_try(&7, now));
+            budget.record_failure(7, true, now);
+            assert!(
+                !budget.should_try(&7, now),
+                "a refusal waits for the resync"
+            );
+            now += RESYNC_PERIOD;
         }
-        assert!(!budget.should_try(&7));
-        assert!(budget.should_try(&8));
+        assert!(!budget.should_try(&7, now));
+        assert!(!budget.due(now), "a spent budget asks for no retry");
+        assert!(budget.should_try(&8, now));
 
         budget.retain(|&pid| pid != 7);
-        assert!(budget.should_try(&7));
+        assert!(budget.should_try(&7, now));
+    }
+
+    #[test]
+    fn an_app_that_is_not_ready_is_tried_again_after_a_short_doubling_delay() {
+        let mut budget = RetryBudget::new(3);
+        let mut now = Instant::now();
+        let mut delay = ATTACH_RETRY_BASE;
+        for _ in 0..8 {
+            budget.record_failure(7, false, now);
+            assert!(!budget.due(now + delay - std::time::Duration::from_millis(1)));
+            now += delay;
+            assert!(budget.due(now) && budget.should_try(&7, now));
+            delay = (delay * 2).min(RESYNC_PERIOD);
+        }
+        assert_eq!(delay, RESYNC_PERIOD, "no slower than the resync");
+        budget.record_success(&7);
+        assert!(!budget.due(now));
     }
 
     #[test]

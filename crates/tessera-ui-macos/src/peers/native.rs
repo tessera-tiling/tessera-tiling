@@ -3,14 +3,15 @@
 
 use std::any::Any;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use objc2::Message;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControl, NSLayoutConstraint, NSMenuItem, NSMutableParagraphStyle,
-    NSPopUpButton, NSScrollView, NSSlider, NSStackView, NSStepper, NSSwitch, NSTableCellView,
-    NSTableView, NSTextField, NSTextView, NSView,
+    NSPopUpButton, NSScrollView, NSSlider, NSStackView, NSSwitch, NSTableCellView, NSTableView,
+    NSTextField, NSTextView, NSView,
 };
 use objc2_foundation::{NSAttributedString, NSDictionary, NSString};
 use tessera_ui::toolkit::component::NodeKind;
@@ -21,6 +22,7 @@ use tessera_ui::toolkit::names::{Measure, Text};
 use super::add_row::AddRowButton;
 use super::board::WrapBoard;
 use super::chip::ChipButton;
+use super::number::Stepper;
 use super::recorder::Recorder;
 use super::sidebar::NavSource;
 use super::text::show_text;
@@ -150,6 +152,8 @@ pub(super) struct Scene {
     pub(super) chip_columns: HashMap<NodeId, Retained<NSStackView>>,
     /// A note that joins the column of the chip that names it, instead of sitting beside it.
     pub(super) chip_notes: HashMap<NodeId, NodeId>,
+    /// The parts that share a height, as the last tree declared them (`LayoutSpec::shared_extent`).
+    pub(super) shared: Vec<Retained<NSLayoutConstraint>>,
 }
 
 /// How a peer floats over the window that holds it, as the anchor of its node says.
@@ -215,8 +219,8 @@ pub(super) enum Native {
         outer: Retained<NSStackView>,
         knob: Option<Knob>,
         field: Retained<NSTextField>,
-        /// The arrows beside the box of a number the core declares a stepper.
-        stepper: Option<Retained<NSStepper>>,
+        /// Minus and plus beside the box of a number the core declares a stepper.
+        stepper: Option<Rc<Stepper>>,
         /// The title of the number, when no row of the page draws it.
         caption: Option<Retained<NSTextField>>,
         /// How hard the title holds its width against the title of the number above.
@@ -263,19 +267,13 @@ pub(super) fn number_object<'a>(knob: Option<&'a Knob>, field: &'a NSTextField) 
 
 impl Native {
     /// The controls of a number that carry its name, its help and the reason it is off: the
-    /// knob, when it has one, and the box. None for any other object.
+    /// knob, when it has one, and the box. Minus and plus keep their signs as names. None for any other object.
     pub(super) fn number_controls(&self) -> Vec<&NSControl> {
         match self {
-            Self::Number {
-                knob,
-                field,
-                stepper,
-                ..
-            } => knob
+            Self::Number { knob, field, .. } => knob
                 .iter()
                 .map(|knob| -> &NSControl { &knob.slider })
                 .chain([&**field as &NSControl])
-                .chain(stepper.iter().map(|stepper| -> &NSControl { stepper }))
                 .collect(),
             _ => Vec::new(),
         }
@@ -376,6 +374,7 @@ impl Native {
                     let paragraph = NSMutableParagraphStyle::new();
                     paragraph.setMinimumLineHeight(line);
                     paragraph.setMaximumLineHeight(line);
+                    paragraph.setAlignment(button.alignment());
                     let style: Retained<AnyObject> = paragraph.into();
                     let attributes = NSDictionary::from_retained_objects(
                         &[&*NSString::from_str("NSParagraphStyle")],

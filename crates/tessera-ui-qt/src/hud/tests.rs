@@ -86,8 +86,8 @@ fn hud_driver_drives_qt_hud_window_layer() {
 }
 
 #[test]
-fn qt_vector_painter_records_ops_headlessly() {
-    let mut painter = QtVectorPainter::new();
+fn the_shared_painter_records_ops_headlessly() {
+    let mut painter = tessera_ui::toolkit::paint::DisplayListPainter::new();
     painter.save();
     painter.fill_rounded_rect(
         RectF {

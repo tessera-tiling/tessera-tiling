@@ -95,6 +95,22 @@ pub fn round_rect_json(r: RoundRect) -> serde_json::Value {
     })
 }
 
+/// The "+N" badge of a picture plan as a JSON object (`HiddenBadge.qml` draws it).
+pub(crate) fn badge_json(b: &Badge) -> serde_json::Value {
+    serde_json::json!({
+        "label": b.label,
+        "textSize": b.text_size,
+        "padding": b.padding,
+        "height": b.height,
+        "radius": b.radius,
+        "right": b.right,
+        "bottom": b.bottom,
+        "corner": [b.corner.0, b.corner.1],
+        "fill": format!("{:?}", b.fill).to_lowercase(),
+        "ink": format!("{:?}", b.ink).to_lowercase(),
+    })
+}
+
 /// A settled preview plan as a JSON object that QML preview delegates can draw from.
 pub fn picture_plan_json(plan: &PicturePlan) -> serde_json::Value {
     serde_json::json!({
@@ -140,18 +156,7 @@ pub fn picture_plan_json(plan: &PicturePlan) -> serde_json::Value {
             "letterSize": cp.letter_size,
             "ink": format!("{:?}", cp.ink).to_lowercase(),
         })).collect::<Vec<_>>(),
-        "badge": plan.badge.as_ref().map(|b| serde_json::json!({
-            "label": b.label,
-            "textSize": b.text_size,
-            "padding": b.padding,
-            "height": b.height,
-            "radius": b.radius,
-            "right": b.right,
-            "bottom": b.bottom,
-            "corner": [b.corner.0, b.corner.1],
-            "fill": format!("{:?}", b.fill).to_lowercase(),
-            "ink": format!("{:?}", b.ink).to_lowercase(),
-        })),
+        "badge": plan.badge.as_ref().map(badge_json),
         "sceneSize": [plan.scene_size.0, plan.scene_size.1],
         "clock": plan.clock.map(|c| serde_json::json!({
             "loopMs": c.loop_ms,

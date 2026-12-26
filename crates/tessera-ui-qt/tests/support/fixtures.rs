@@ -40,6 +40,7 @@ pub const KEYPAD: i32 = 0x2000_0000;
 pub const KEY_ESCAPE: i32 = 0x0100_0000;
 pub const KEY_TAB: i32 = 0x0100_0001;
 pub const KEY_BACKTAB: i32 = 0x0100_0002;
+pub const KEY_BACKSPACE: i32 = 0x0100_0003;
 pub const KEY_RETURN: i32 = 0x0100_0004;
 pub const KEY_UP: i32 = 0x0100_0013;
 pub const KEY_DOWN: i32 = 0x0100_0015;
@@ -48,6 +49,8 @@ pub const KEY_CONTROL: i32 = 0x0100_0021;
 pub const KEY_F5: i32 = 0x0100_0034;
 pub const KEY_SPACE: i32 = 0x20;
 pub const KEY_A: i32 = 0x41;
+pub const KEY_K: i32 = 0x4b;
+pub const KEY_U: i32 = 0x55;
 
 /// The control of a section page that opens the panel of the section.
 pub const OPEN_PANEL: &str = "open-panel";
@@ -55,6 +58,22 @@ pub const OPEN_PANEL: &str = "open-panel";
 pub const BACK: &str = "panel-back";
 /// The name the window gives the panel it shows.
 pub const PANEL: &str = "panel";
+
+/// Waits until nothing in the window moves: the page draws its parts at the places of their QML
+/// containers first, and `PanelLayout.qml` moves them a moment later. A test that reads a place
+/// too early reads the first one. A window that never stands still is read after three seconds, so
+/// a fault on every page of a sweep is reported before the test runs out of time.
+pub fn wait_until_still(root: shim::Root) {
+    let mut last = None;
+    for _ in 0..20 {
+        super::settle();
+        let now = root.tree_dump();
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+}
 /// The view the About page scrolls in (the ScrollView's own Flickable).
 pub const ABOUT_VIEW: &str = "about-view";
 
@@ -80,6 +99,27 @@ impl OpenWindow {
     }
 }
 
+/// The runtime rebuilds the window state in `locale` over the session's `model`, as it does
+/// after the language changed, and announces the language before the refresh.
+pub fn change_language(services: &Services, model: &PreferencesModel, locale: &str) {
+    bridge::open_window(
+        services,
+        &tessera_i18n::Localizer::with_locale(locale),
+        model,
+    );
+    // The window controller speaks the new language first, as `set_localizer` of the runtime does.
+    if let Some(app) = bridge::app() {
+        app.post(
+            tessera_ui::preferences::window_controller::WindowInput::LanguageChanged(
+                std::rc::Rc::new(tessera_i18n::Localizer::with_locale(locale)),
+            ),
+        );
+    }
+    bridge::announce(bridge::Announcement::Language);
+    bridge::announce(bridge::Announcement::Refresh);
+    super::settle();
+}
+
 /// A window the test reads QML properties of: one definition of the waiting read, shared.
 pub trait Probe {
     fn root(&self) -> &Root;
@@ -96,6 +136,15 @@ pub trait Probe {
         self.text(object, property)
             .parse()
             .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
+    }
+
+    /// The corner of `object` in the window: comparable between items of different groups, whose
+    /// own `x` and `y` count from their group.
+    fn corner(&self, object: &str) -> [f64; 2] {
+        let [x, y, ..] = super::wait_for(&format!("{object} in the window"), || {
+            self.root().item_rect(object)
+        });
+        [x, y]
     }
 }
 
@@ -266,21 +315,24 @@ impl OpenWindow {
         self.root.type_of(PANEL)
     }
 
-    /// Where the top of `item` sits on the About page: its own place, plus the help card's when
-    /// it is one of the card's folds.
+    /// The window-coordinate bounds `[x, y, width, height]` of the item named `object`.
+    pub fn item_bounds(&self, object: &str) -> [f64; 4] {
+        assert!(self.root.invoke_text("measureItem", object, 0));
+        let text = self.text("preferences", "itemBounds");
+        let parts: Vec<f64> = text
+            .split(',')
+            .map(|part| {
+                part.parse()
+                    .unwrap_or_else(|_| panic!("no item `{object}` ({text:?})"))
+            })
+            .collect();
+        [parts[0], parts[1], parts[2], parts[3]]
+    }
+
+    /// Top of a card or fold in the scrolling About content.
     pub fn about_top(&self, item: &str) -> f64 {
-        let fold = [
-            "diag-details",
-            "diag-recovery",
-            "diag-log",
-            "about-license-toggle",
-        ];
-        self.number(item, "y")
-            + if fold.contains(&item) {
-                self.number("diag-help-card", "y")
-            } else {
-                0.0
-            }
+        self.item_bounds(item)[1] - self.item_bounds(ABOUT_VIEW)[1]
+            + self.number(ABOUT_VIEW, "contentY")
     }
 
     /// Where the top of `card` (a card or a fold) sits in the About page's view, and the view's
@@ -383,12 +435,14 @@ impl Shortcut {
         self.open.text(&object, property)
     }
 
-    /// What the key sequence control reports after a recording: it holds `sequence`, then says
-    /// so.
-    pub fn record(&self, sequence: &str) {
+    /// Records the press of `key` with `modifiers`, as a person does.
+    pub fn record(&self, key: i32, modifiers: i32) {
         let recorder = self.part("recorder");
-        assert!(self.open.root.set_text(&recorder, "keySequence", sequence));
-        assert!(self.open.root.emit(&recorder, "keySequenceModified"));
+        assert!(self.open.root.emit(&recorder, "startCapturing"));
+        assert!(super::until(
+            || self.open.text(&recorder, "recording") == "true"
+        ));
+        self.open.root.press_key("", key, modifiers, "");
         super::settle();
     }
 }
@@ -696,7 +750,9 @@ impl OpenWindowBuilder {
         // free or locked state sets its own access.
         let mut model = self.model.unwrap_or_else(|| {
             let mut model = UiModel::for_locale(locale).preferences;
-            model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+            model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect();
             model
         });
         if let Some(edit) = self.edit {
@@ -936,6 +992,21 @@ pub fn screenshot_dir() -> (PathBuf, Option<tempfile::TempDir>) {
     }
     let scratch = tempfile::tempdir().expect("a temporary screenshot directory");
     (scratch.path().to_path_buf(), Some(scratch))
+}
+
+/// With `TESSERA_QML_SCREENSHOT_DIR` set, keeps the picture of `root` in both appearances:
+/// `<name>-light.png` and `<name>-dark.png`.
+pub fn keep_both_schemes(root: Root, name: &str) {
+    let Some(dir) = kept_screenshot_dir() else {
+        return;
+    };
+    for (dark, scheme) in [(false, "light"), (true, "dark")] {
+        let _pinned = PinnedScheme::new(dark);
+        // An inline message fades in: the picture is taken after it ends.
+        shim::process_events(std::time::Duration::from_millis(600));
+        let path = dir.join(format!("{name}-{scheme}.png"));
+        assert!(root.grab_png(&path), "the window renders to {path:?}");
+    }
 }
 
 unsafe extern "C" {

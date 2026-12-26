@@ -85,18 +85,6 @@ impl ShortcutCaptureMachine {
         self.preview_mods
     }
 
-    /// Updates the live modifier preview while capture is active.
-    pub fn update_modifiers(&mut self, mods: ChordMods) -> CaptureTransition {
-        if !self.active {
-            return CaptureTransition::Ignored;
-        }
-        if self.preview_mods == mods {
-            return CaptureTransition::Ignored;
-        }
-        self.preview_mods = mods;
-        CaptureTransition::PreviewModifiers(mods)
-    }
-
     /// Translates and processes a native toolkit event `event` using `translator`.
     pub fn handle_native<E, T: KeyCaptureTranslator<E>>(
         &mut self,
@@ -260,11 +248,6 @@ mod tests {
             alt: true,
             ..ChordMods::default()
         };
-        assert_eq!(
-            machine.update_modifiers(ctrl_alt),
-            CaptureTransition::PreviewModifiers(ctrl_alt)
-        );
-
         let committed =
             machine.handle_native(&FakeTranslator, &FakeNativeEvent::Key("j", ctrl_alt, true));
         assert_eq!(

@@ -9,8 +9,8 @@ use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendFactory};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendSlug, CapabilityReport, OutputId, SessionDriver, SupportProfile, WindowId,
-    WindowSizeLimits,
+    BackendSlug, CapabilityReport, OutputHandle, OutputId, OutputInfo, SessionDriver,
+    SupportProfile, WindowId, WindowSizeLimits,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
@@ -18,6 +18,7 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -30,7 +31,6 @@ use tessera_backend_windows::types::{
 };
 use tessera_backend_windows::{WindowsUser32Factory, WindowsUser32Session};
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::Rect;
 
 /// Whether the session's wake event is signaled right now (it auto-resets, so the probe
@@ -100,6 +100,7 @@ fn role_window(role: Role, hwnd: u64) -> Win32WindowRecord {
 
 fn monitor(id: u64, name: &str, rect: RawRect, primary: bool) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        edid: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,
@@ -240,12 +241,6 @@ impl ConformanceHarness for WindowsHarness {
         BackendTimings::DEFAULT
     }
 
-    // The adapter talks to User32 in process: no link of its own to back off, so the shared
-    // default policy.
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::default()
-    }
-
     // The fixture lists one visible, titled, unowned application window.
     fn listing_facts(&self, _window: WindowId) -> tessera_core::rules::ManageabilityFacts {
         ordinary_window_facts()
@@ -268,10 +263,27 @@ impl ConformanceHarness for WindowsHarness {
         }
     }
 
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let monitors = (0_i32..)
+            .zip(connected)
+            .map(|(at, native)| MonitorInfoRecord {
+                edid: native.edid.clone().map(tessera_backend::Redacted),
+                ..monitor(
+                    u64::from(at.cast_unsigned()) + 1,
+                    &format!(r"\\.\DISPLAY{}", at + 1),
+                    RawRect::new(at * 1920, 0, (at + 1) * 1920, 1080),
+                    at == 0,
+                )
+            })
+            .collect();
+        listed_monitors(session_with(monitors, FakeClock::new()).1)
+    }
+
     /// A monitor over a 40-pixel taskbar at its bottom edge; Windows lets a frame cover it.
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let (_, session) = session_with(
             vec![MonitorInfoRecord {
+                edid: None,
                 work_area: RawRect::new(0, 0, 1920, 1040),
                 ..monitor(1, "DISPLAY1", RawRect::new(0, 0, 1920, 1080), true)
             }],
@@ -305,6 +317,7 @@ impl ConformanceHarness for WindowsHarness {
     fn open(&self, _scenario: Scenario) -> Result<OpenedSession<'_>, Unsupported> {
         let client = Arc::new(FakeWin32Client::new());
         client.insert_monitor(MonitorInfoRecord {
+            edid: None,
             monitor_id: 1,
             name: "DISPLAY1".into(),
             friendly_name: None,

@@ -6,7 +6,7 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    ALT, KEY_DOWN, KEY_UP, OpenWindow, Probe, QmlProbe, logged_on_stderr,
+    ALT, KEY_DOWN, KEY_UP, OpenWindow, Probe, QmlProbe, keep_both_schemes, logged_on_stderr,
 };
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, RuleCondition, RuleEffect};
 use tessera_ui_qt::platform::bridge;
@@ -334,6 +334,44 @@ crate::support::qt_tests! {
             heard.contains('3') && heard.to_lowercase().contains('c'),
             "and the drop names the place it took: {heard}"
         );
+    }
+
+    /// A rule with two titles has two rows, so the place of a row is not the place of its rule.
+    fn a_rule_dragged_above_a_rule_with_two_titles_moves_itself() {
+        let probe = QmlProbe::write_file(
+            "RulesDrag.qml",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/qml/RulesDrag.qml"
+            )),
+        );
+        let page = Session::with(&[])
+            .assigned(&[("a", 0), ("b", 1), ("c", 2)])
+            .first_area_titles(&["Docs", "Mail"])
+            .open_at(&probe.url);
+        assert_eq!(page.rules().area_rows().len(), 4, "one row for each title");
+        assert!(
+            page.root.invoke_text("dragRow", "2", 0),
+            "the grip of the second rule or the first row is not found"
+        );
+        support::settle();
+        let moves: Vec<_> = page
+            .sent()
+            .iter()
+            .filter_map(|change| match change {
+                PreferencesChange::MoveWorkspaceAssignment { index, to } => Some((*index, *to)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moves, [(1, 0)], "only the second rule moves, to the top");
+        let saved: Vec<_> = page
+            .held
+            .borrow()
+            .workspace_assignment_rows
+            .iter()
+            .map(|rule| rule.id.clone())
+            .collect();
+        assert_eq!(saved, ["b", "a", "c"]);
     }
 
     /// The rows and the tester are built before the core has realized its drawn values, while
@@ -702,6 +740,32 @@ crate::support::qt_tests! {
             "the editor shows the expression and keeps it"
         );
     }
+
+    /// The rule that decides the verdict: the page draws the way from the window to the
+    /// outcome over the lines, and its button opens that rule in the editor.
+    fn the_rule_tester_chain_is_drawn_and_its_button_opens_the_rule() {
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let trail = "rules-verdict-trail";
+        assert_eq!(page.text(trail, "visible"), "true");
+        assert_eq!(
+            plain(&page.text(trail, "text")),
+            page.node_text("/test/verdict/lines/chain/trail")
+        );
+        let edit = "rules-verdict-edit-rule";
+        assert_eq!(page.text(edit, "visible"), "true");
+        assert_eq!(page.text(edit, "text"), page.state.text("ui-rules-verdict-edit"));
+        keep_both_schemes(page.root, "rules-verdict-chain");
+        page.click(edit);
+        assert!(page.visible("rules-editor"), "the button opens the rule");
+
+        let without = firefox_session(&[]).open();
+        assert_eq!(
+            without.text(trail, "visible"),
+            "false",
+            "no rule decides, so there is no way to show"
+        );
+    }
+
     fn a_failure_verdict_keeps_the_accent_soft_fill_and_takes_the_danger_role_on_its_glyph() {
         let failure_role = match tessera_ui::toolkit::component::Level::Failure {
             tessera_ui::toolkit::component::Level::Success => "success",

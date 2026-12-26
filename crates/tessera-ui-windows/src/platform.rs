@@ -9,6 +9,8 @@
 pub(crate) mod accent;
 pub(crate) mod folder;
 pub(crate) mod theme;
+#[doc(hidden)]
+pub use theme::notice_test_scheme;
 pub(crate) mod window;
 
 use std::sync::mpsc::Sender;
@@ -34,7 +36,6 @@ const PREFERENCES: &str = "preferences";
 ///
 /// `page` is the section the window turns to, whether it starts now or is already up.
 pub(crate) fn open(
-    localizer: &Localizer,
     model: &PreferencesModel,
     open_windows: OpenWindows,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
@@ -42,13 +43,14 @@ pub(crate) fn open(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) -> Result<(), WinUiBootstrapError> {
-    let _ = localizer;
+    let welcome = model.welcome.is_some();
+    let key = if welcome { "welcome" } else { PREFERENCES };
     let model = model.clone();
     let channel = OwnerChannel::new(requests, trigger);
     tessera_ui_platform_windows::shell::open_window(
-        PREFERENCES,
+        key,
         Box::new(move || {
-            if crate::preferences::window::is_live() {
+            if crate::preferences::window::mounted(welcome) {
                 crate::preferences::window::request_open(
                     page,
                     model.clone(),
@@ -60,14 +62,37 @@ pub(crate) fn open(
                 crate::preferences::window::WinUiInit::new(model, open_windows, channel, page)
                     .with_sections(sections);
             Box::new(move |view| {
-                view.window::<crate::preferences::window::PreferencesWindow>(
-                    PREFERENCES,
-                    init.clone(),
-                )
+                view.window::<crate::preferences::window::PreferencesWindow>(key, init.clone())
             })
         }),
     )
 }
+/// The same inspectable preferences component as `open_trees`, for a recording host.
+#[doc(hidden)]
+pub fn recorded_tree(tree: tessera_ui::toolkit::component::Tree) -> windows_reactor::View {
+    use crate::preferences::window::{PreferencesWindow, WinUiInit};
+    let (channel, _owner) = OwnerChannel::detached();
+    let model = PreferencesModel::new(&Localizer::with_locale("en"));
+    windows_reactor::View::component::<PreferencesWindow>(
+        WinUiInit::new(
+            model,
+            OpenWindows::Unsupported,
+            channel,
+            SectionId::Application,
+        )
+        .with_trees(vec![tree]),
+    )
+}
+
+/// Resolve a declared colour against the same system contrast settings as the painter.
+#[doc(hidden)]
+pub fn recorded_ink(
+    spec: tessera_ui::toolkit::names::ColorSpec,
+    dark: bool,
+) -> windows_reactor::Color {
+    crate::peers::tree::ink(spec, dark)
+}
+
 /// Opens the preferences window painting `trees` directly with node automation IDs exposed,
 /// bypassing the normal section chrome. Returns the [`DetachedOwner`](crate::preferences::window::DetachedOwner)
 /// guard that keeps the window's owner channel open while the caller inspects the live UIA tree.
@@ -119,7 +144,7 @@ pub(crate) fn reload(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) {
-    if crate::preferences::window::is_live() {
+    if crate::preferences::window::is_live() || crate::preferences::window::mounted(true) {
         crate::preferences::window::request_reload(
             model.clone(),
             open_windows,
@@ -135,7 +160,7 @@ pub(crate) fn follow(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) {
-    if crate::preferences::window::is_live() {
+    if crate::preferences::window::is_live() || crate::preferences::window::mounted(true) {
         crate::preferences::window::request_follow(
             model.clone(),
             open_windows,
@@ -163,9 +188,10 @@ pub(crate) fn ask(
     let question = crate::preferences::window::ConfirmDialog::of(question, localizer)
         .ok_or_else(|| WinUiBootstrapError::Run("not a question".to_owned()))?;
     let answer = crate::preferences::window::ask(question);
+    let mut page_model = model.clone();
+    page_model.welcome = None;
     open(
-        localizer,
-        model,
+        &page_model,
         open_windows,
         sections,
         SectionId::Application,

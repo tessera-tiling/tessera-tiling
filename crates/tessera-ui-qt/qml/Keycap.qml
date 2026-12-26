@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // A single shortcut key, with the core's keycap values.
 import QtQuick
 import QtQuick.Controls as QQC2

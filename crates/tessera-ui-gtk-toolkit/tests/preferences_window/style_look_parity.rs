@@ -853,7 +853,10 @@ fn a_changed_system_accent_reaches_the_chips_and_the_add_row_buttons() {
                 PreviewColor(channel(c.red()), channel(c.green()), channel(c.blue()))
             });
         let dark = win.window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
-        let legible = tessera_ui::accent::painted_accent([accent.0, accent.1, accent.2], dark);
+        let effective = tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
+            tessera_ui::accent::painted_accent([accent.0, accent.1, accent.2], dark)
+        });
+        let legible = label_paint(effective, dark).text();
         let near = |color: gtk4::gdk::RGBA, accent: PreviewColor, what: &str| {
             let channel = |c: f32| (c * 255.0).round() as i32;
             let got = (
@@ -879,5 +882,62 @@ fn a_changed_system_accent_reaches_the_chips_and_the_add_row_buttons() {
             PreviewColor(legible[0], legible[1], legible[2]),
             "an add-row button",
         );
+    });
+}
+
+fn label_paint(accent: [u8; 3], dark: bool) -> tessera_ui::accent::AccentPaint {
+    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+    use tessera_ui_gtk_toolkit::preferences::GtkThemePalette;
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let card = GtkThemePalette.color(Color::Card, scheme);
+    tessera_ui::accent::AccentPaint::new(accent, dark, [card.red, card.green, card.blue])
+}
+
+#[test]
+#[ignore = "live session: reads the colours GTK draws"]
+fn accent_labels_follow_a_free_colour_in_both_looks() {
+    gtk4::test_synced(|| {
+        let _exclusive = support::exclusive();
+        let previous = tessera_ui::accent::user_accent();
+        for (name, look) in looks() {
+            let win = open(&format!("labels.{name}"), look);
+            let root = win.window.upcast_ref::<gtk4::Widget>();
+            let host = find_widget(root, &|w| w.has_css_class("tessera-sidebar"))
+                .unwrap()
+                .downcast::<gtk4::Box>()
+                .unwrap();
+            let action = gtk4::Button::with_label("Apply");
+            action.add_css_class("suggested-action");
+            let tag = gtk4::Label::new(Some("Tag"));
+            tag.add_css_class("tessera-tag-brand");
+            let link = gtk4::Button::with_label("Link");
+            link.add_css_class("link");
+            host.append(&action);
+            host.append(&tag);
+            host.append(&link);
+            for pick in [[205, 77, 32], [175, 255, 0], [53, 132, 228]] {
+                tessera_ui::plugin::notify_accent(Some(pick));
+                settle_frames(&win.window);
+                let dark = win.window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+                let roles = label_paint(tessera_ui::accent::accent_in_force(dark).unwrap(), dark);
+                let ([r, g, b], ink) = roles.action(true);
+                let (pixels, _, _) = paint("action", &win.window, &action);
+                assert!(any_pixel_near(&pixels, PreviewColor(r, g, b), 2));
+                for (color, expected) in [
+                    (action.first_child().unwrap().color(), ink),
+                    (tag.color(), roles.tag().1),
+                    (link.first_child().unwrap().color(), roles.text()),
+                ] {
+                    let actual = [color.red(), color.green(), color.blue()]
+                        .map(|c| (c * 255.).round() as u8);
+                    assert_eq!(actual, expected, "{name} {pick:?}");
+                }
+            }
+        }
+        tessera_ui::plugin::notify_accent(previous);
     });
 }

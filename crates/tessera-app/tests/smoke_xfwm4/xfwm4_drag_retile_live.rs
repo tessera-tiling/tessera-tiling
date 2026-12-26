@@ -63,6 +63,7 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
             common::x11_session::map_titled_window(&display, title).expect("managed window")
         })
         .collect();
+    common::x11_session::assert_only_windows(&conn, root, windows.iter().map(|w| w.id()));
     let read = || -> Vec<Rect> {
         windows
             .iter()

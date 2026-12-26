@@ -2,7 +2,7 @@
 //! Monitor enumeration, monitor records and per-monitor DPI awareness.
 use std::mem::size_of;
 
-use windows::Devices::Display::DisplayMonitor;
+use windows::Devices::Display::{DisplayMonitor, DisplayMonitorDescriptorKind};
 use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
     DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
@@ -70,7 +70,10 @@ pub(super) fn monitor_record(monitor: HMONITOR) -> Result<MonitorInfoRecord, Win
         .position(|&c| c == 0)
         .unwrap_or(info.szDevice.len());
     let target = display_target(&info.szDevice[..name_len]);
+    let display = target.as_ref().and_then(open_display);
+    let display = display.as_ref();
     Ok(MonitorInfoRecord {
+        edid: display.and_then(edid),
         monitor_id: monitor.0 as usize as u64,
         name: String::from_utf16_lossy(&info.szDevice[..name_len]),
         friendly_name: target.as_ref().and_then(friendly_name),
@@ -79,7 +82,7 @@ pub(super) fn monitor_record(monitor: HMONITOR) -> Result<MonitorInfoRecord, Win
         is_primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
         dpi_x,
         dpi_y,
-        size_mm: target.as_ref().and_then(physical_size_mm),
+        size_mm: display.and_then(physical_size_mm),
     })
 }
 
@@ -91,19 +94,25 @@ fn friendly_name(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<String> {
     .filter(|name| !name.is_empty())
 }
 
-/// The monitor's size from `DisplayMonitor.PhysicalSizeInInches`, in whole millimetres.
-///
-/// The target's device interface path opens the monitor; any failure on the way, or a
-/// monitor with no reported size, is `None`.
-fn physical_size_mm(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<(u32, u32)> {
+/// Open once for both descriptor and physical size. Either property may be unavailable.
+fn open_display(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<DisplayMonitor> {
     let path = until_nul(&target.monitorDevicePath);
     if path.is_empty() {
         return None;
     }
-    let monitor = DisplayMonitor::FromInterfaceIdAsync(&HSTRING::from_wide(path))
+    DisplayMonitor::FromInterfaceIdAsync(&HSTRING::from_wide(path))
         .ok()?
         .join()
-        .ok()?;
+        .ok()
+}
+
+fn edid(monitor: &DisplayMonitor) -> Option<tessera_backend::Redacted<Vec<u8>>> {
+    let bytes = monitor.GetDescriptor(DisplayMonitorDescriptorKind::Edid);
+    Some(tessera_backend::Redacted(bytes.ok()?.to_vec()))
+}
+
+/// The monitor's physical size in whole millimetres.
+fn physical_size_mm(monitor: &DisplayMonitor) -> Option<(u32, u32)> {
     let inches = monitor.PhysicalSizeInInches().ok()?.Value().ok()?;
     let mm = |v: f32| (f64::from(v) * 25.4).round();
     let (w, h) = (mm(inches.Width), mm(inches.Height));

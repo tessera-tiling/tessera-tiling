@@ -42,6 +42,20 @@ impl std::fmt::Display for WindowBackgroundOutcome {
 /// the default [`crate::SessionDriver::window_background`], never as a success that changed
 /// nothing.
 pub trait WindowBackground {
+    /// Installs tightly packed, opaque BGRA pixels as the initial image.
+    /// An accepted request is unconfirmed on servers without image read-back.
+    fn set_background_image(
+        &self,
+        _window: WindowId,
+        _width: u16,
+        _height: u16,
+        _pixels: &[u8],
+    ) -> Result<OperationResult<WindowBackgroundOutcome>, BackendError> {
+        Ok(OperationResult::Unsupported {
+            reason: crate::DiagnosticCode::CapabilityUnavailable,
+        })
+    }
+
     /// Sets the background of `window` to the opaque colour `rgb` (red, green, blue).
     ///
     /// `window` may still be unmapped and unknown to the window manager. A peer that cannot

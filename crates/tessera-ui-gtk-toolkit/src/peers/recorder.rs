@@ -28,6 +28,7 @@ use super::{Core, RECORDING_CLASS, px};
 use tessera_ui_tables::gtk::GnomeHig;
 
 mod keys;
+pub(crate) use keys::press_of;
 use keys::*;
 
 /// Whether the system granted the request to leave every key to the window.
@@ -105,8 +106,10 @@ pub(super) struct Recording {
     send: Rc<dyn Fn(Edit)>,
     /// The combination the tree holds, in GTK syntax; empty when the shortcut is off.
     accelerator: RefCell<String>,
-    /// What the button asks for while it listens: the text of its node.
+    /// What the button asks for while it listens.
     prompt: RefCell<String>,
+    off_text: RefCell<String>,
+    action: Cell<bool>,
     listening: Cell<Listening>,
     machine: RefCell<ShortcutCaptureMachine>,
     /// The last press or release that reached the button: the system shortcut inhibition names
@@ -122,22 +125,30 @@ impl Recording {
         out
     }
 
-    /// The combination as a person reads it ("Ctrl+Alt+Space"); the word for "off" when empty.
+    /// The readable combination or the idle caption supplied by the page.
     fn combination_text(&self) -> String {
         let accelerator = self.accelerator.borrow();
         if accelerator.is_empty() {
-            return self.localizer.text("ui-shortcut-disabled");
+            return self.off_text.borrow().clone();
         }
         tessera_ui::combination_label(&accelerator, &self.localizer)
             .unwrap_or_else(|| accelerator.clone())
     }
 
-    /// Keeps what the node declares now: the prompt is its text, empty when it has none.
+    /// Refresh both captions when the page or locale changes.
     fn take(&self, node: &ResolvedNode) {
         if let NodeState::Text(accelerator) = &node.state {
             self.accelerator.replace(accelerator.clone());
         }
-        self.prompt.replace(node.text.clone().unwrap_or_default());
+        self.prompt
+            .replace(node.shortcut_prompt.clone().unwrap_or_default());
+        self.action.set(node.shortcut_action);
+        let idle = if node.shortcut_action {
+            &node.text
+        } else {
+            &node.off_text
+        };
+        self.off_text.replace(idle.clone().unwrap_or_default());
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
@@ -153,6 +164,13 @@ impl Recording {
             let prompt = self.prompt.borrow().clone();
             if button.label().as_deref() != Some(prompt.as_str()) {
                 button.set_label(&prompt);
+                changed = true;
+            }
+        } else if self.action.get() {
+            button.remove_css_class("flat");
+            let caption = self.off_text.borrow();
+            if button.label().as_deref() != Some(caption.as_str()) {
+                button.set_label(&caption);
                 changed = true;
             }
         } else {
@@ -259,7 +277,6 @@ impl Recording {
             keyval,
             keycode,
             state,
-            pressed: true,
         };
         let transition = self
             .machine
@@ -322,6 +339,8 @@ impl GtkRecorder {
             send,
             accelerator: RefCell::default(),
             prompt: RefCell::default(),
+            off_text: RefCell::default(),
+            action: Cell::new(false),
             listening: Cell::new(Listening::Idle),
             machine: RefCell::new(ShortcutCaptureMachine::new()),
             last_input: RefCell::default(),

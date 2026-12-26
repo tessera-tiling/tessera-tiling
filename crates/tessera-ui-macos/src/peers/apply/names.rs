@@ -33,12 +33,23 @@ impl AppKitPeer {
                 for control in self.native.number_controls() {
                     control.setAccessibilityLabel(Some(&name));
                 }
+                // A button of a stepper is named by its sign; its help says which number.
+                if let Native::Number {
+                    stepper: Some(stepper),
+                    ..
+                } = &self.native
+                {
+                    for button in [&stepper.less, &stepper.more] {
+                        button.setAccessibilityHelp(Some(&name));
+                    }
+                }
             } else {
                 self.native.name(name);
             }
         }
         // A view that the core marks as chosen says so to the system.
-        if let Some(view) = self.native.outer()
+        if node.kind != NodeKind::Fold
+            && let Some(view) = self.native.outer()
             && let NodeState::Checked(on) = node.state
         {
             view.setAccessibilitySelected(on);
@@ -56,8 +67,9 @@ impl AppKitPeer {
         // NSAccessibility has no description relation: the description the core resolved (a
         // box's unit, then the text of the notes that explain the control) is its accessibility
         // help, which a screen reader reads after the name. Nothing is read back from the notes'
-        // views.
-        if node.description.is_some() || !node.described_by.is_empty() {
+        // views. Once the node has none, the help this peer gave goes.
+        let described = self.described.replace(node.description.is_some());
+        if described || node.description.is_some() {
             let help = node.description.as_deref().map(NSString::from_str);
             let help = help.as_deref();
             match &self.native {

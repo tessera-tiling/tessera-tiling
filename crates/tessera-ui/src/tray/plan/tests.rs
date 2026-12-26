@@ -175,7 +175,7 @@ fn a_layout_entry_carries_its_layout_and_the_others_none() {
 
 #[test]
 fn an_attention_reason_reaches_the_entry_and_only_that_entry() {
-    let mut organize = TrayMenuItem::action("Organize", TrayAction::OpenPermissions);
+    let mut organize = TrayMenuItem::action("Organize", TrayAction::AskPermission);
     organize.attention = Some("Permission required".to_owned());
     let items = [organize, TrayMenuItem::action("Go", TrayAction::Reevaluate)];
     let (entries, actions) = plan_menu(&items);
@@ -187,7 +187,7 @@ fn an_attention_reason_reaches_the_entry_and_only_that_entry() {
     }
     assert_eq!(attention(&entries[0]), Some("Permission required"));
     assert_eq!(attention(&entries[1]), None);
-    assert_eq!(actions[0], TrayAction::OpenPermissions);
+    assert_eq!(actions[0], TrayAction::AskPermission);
 }
 
 /// The shared model builds "Restart Tessera"; the menu shows it, with a
@@ -229,4 +229,15 @@ fn the_relaunch_entry_and_its_action_are_offered() {
         reachable,
         "the Shortcuts row follows the menu bar"
     );
+}
+
+#[test]
+fn shortcuts_entry_spells_punctuation_for_each_host() {
+    let s = crate::tray::TrayShortcut::parse("<Alt><Shift>slash").unwrap();
+    assert_eq!(
+        super::key_equivalent(&s).unwrap().key,
+        super::PlanKey::Char('/')
+    );
+    assert_eq!(s.dbusmenu_keys(), ["Alt", "Shift", "slash"]);
+    assert_eq!(s.qt_menu_keys(), ["Alt", "Shift", "/"]);
 }

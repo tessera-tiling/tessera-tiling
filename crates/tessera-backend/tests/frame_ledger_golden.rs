@@ -586,7 +586,7 @@ fn settle_a_configure_applying_our_own_request_is_not_the_users_drag() {
     // Both windows lie under the press.
     let frames = HashMap::from([(tiled, client()), (grabbed, client())]);
     let mut drag = DragTracker::default();
-    drag.press(Some((100, 100)), &frames);
+    drag.press(Some((399, 100)), &frames);
     let heard = |drag: &mut DragTracker, window: WindowId, previous: Rect, frame: Rect| {
         // What an adapter does with a frame change it hears of: only a frame nobody asked for
         // is a candidate for what the pointer drags.
@@ -609,7 +609,7 @@ fn settle_a_configure_applying_our_own_request_is_not_the_users_drag() {
 
     // The same change heard without the attribution is what the ledger prevents.
     let mut unfiltered = DragTracker::default();
-    unfiltered.press(Some((100, 100)), &frames);
+    unfiltered.press(Some((399, 100)), &frames);
     unfiltered.external_change(tiled, Some(client()), tile());
     unfiltered.poll(true, || Some((100, 100)), &frames, Instant::now());
     assert_eq!(unfiltered.held_window(), Some(tiled));
@@ -1228,7 +1228,7 @@ fn clamped_answer_to_own_request_with_button_down_is_not_a_drag() {
     let mut rig = Rig::new();
     let frames = HashMap::from([(window, client())]);
     let mut drag = DragTracker::default();
-    drag.press(Some((100, 100)), &frames);
+    drag.press(Some((399, 100)), &frames);
     assert_eq!(rig.submit(window, tile()), Submission::Send);
 
     // The clamped answer arrives while the request is in flight.

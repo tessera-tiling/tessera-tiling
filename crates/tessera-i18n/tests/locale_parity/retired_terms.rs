@@ -273,41 +273,23 @@ fn the_pt_br_search_synonyms_keep_the_other_retired_terms() {
     }
 }
 
-/// What each locale must keep saying, as a lowercase term: the refusals name
-/// the backend requirement (not an XFCE-only claim) and the daemon refusal
-/// names the listener. Reverting a translation to the old claim fails here.
-const MCP_REQUIRED_TERMS: &[(&str, &str, &str, &str)] = &[
-    // (locale, backend term, listener term, platform term)
-    ("de", "backend", "listener", "betriebssystem"),
-    ("en", "backend", "listener", "operating system"),
-    ("es", "backend", "oyente", "sistema operativo"),
-    ("fr", "backend", "écouteur", "système d'exploitation"),
-    ("it", "backend", "listener", "sistema operativo"),
-    ("ja", "バックエンド", "リスナー", "オペレーティングシステム"),
-    ("ko", "백엔드", "리스너", "운영 체제"),
-    ("pt-BR", "backend", "ouvinte", "sistema operacional"),
-    ("ru", "бэкенд", "слушател", "операционной системе"),
-    ("zh-CN", "后端", "监听器", "操作系统"),
+/// Localized listener terms in the daemon diagnostic.
+const MCP_REQUIRED_TERMS: &[(&str, &str)] = &[
+    ("de", "listener"),
+    ("en", "listener"),
+    ("es", "oyente"),
+    ("fr", "écouteur"),
+    ("it", "listener"),
+    ("ja", "リスナー"),
+    ("ko", "리스너"),
+    ("pt-BR", "ouvinte"),
+    ("ru", "слушател"),
+    ("zh-CN", "监听器"),
 ];
 
-/// The bridge refuses when no backend serves the session (or on a platform
-/// without the bridge), and the daemon listener can fail to start: each text
-/// must say so, in every locale, and must not claim XFCE/X11 is the only
-/// session where MCP works.
 #[test]
-fn the_mcp_refusal_messages_exist_everywhere_and_describe_the_backend_requirement() {
+fn the_mcp_refusal_messages_exist_everywhere_and_name_their_cause() {
     let english = text_by_id(manifest::catalog_source("en").expect("English catalog is shipped"));
-    let unsupported = &english["cli-mcp-unsupported-profile"];
-    assert!(
-        unsupported.contains("backend") && !unsupported.contains("experimental"),
-        "en: {unsupported}"
-    );
-    assert!(!unsupported.contains("only available"), "en: {unsupported}");
-    let platform = &english["cli-mcp-unsupported-platform"];
-    assert!(
-        !platform.contains("backend") && !platform.contains("XFCE"),
-        "en: {platform}"
-    );
     let not_running = &english["cli-mcp-daemon-not-running"];
     assert!(not_running.contains("listener"), "en: {not_running}");
     let locales: Vec<_> = shipped_locales().into_iter().collect();
@@ -325,22 +307,14 @@ fn the_mcp_refusal_messages_exist_everywhere_and_describe_the_backend_requiremen
             "cli-mcp-daemon-not-running",
             "cli-mcp-daemon-closed",
             "cli-mcp-daemon-untrusted",
-            "cli-mcp-unsupported-profile",
-            "cli-mcp-unsupported-platform",
+            "ui-preferences-mcp-status-unsupported",
         ] {
             assert!(text.contains_key(id), "{locale}: {id} is missing");
         }
-        let (_, backend, listener, platform_term) = MCP_REQUIRED_TERMS
+        let (_, listener) = MCP_REQUIRED_TERMS
             .iter()
             .find(|row| row.0 == locale)
             .unwrap_or_else(|| panic!("{locale}: no required-terms row"));
-        assert!(
-            text["cli-mcp-unsupported-profile"]
-                .to_lowercase()
-                .contains(backend),
-            "{locale}: cli-mcp-unsupported-profile must name the backend term {backend:?}: {}",
-            text["cli-mcp-unsupported-profile"]
-        );
         assert!(
             text["cli-mcp-daemon-not-running"]
                 .to_lowercase()
@@ -348,24 +322,16 @@ fn the_mcp_refusal_messages_exist_everywhere_and_describe_the_backend_requiremen
             "{locale}: cli-mcp-daemon-not-running must name the listener term {listener:?}: {}",
             text["cli-mcp-daemon-not-running"]
         );
-        assert!(
-            text["cli-mcp-unsupported-platform"]
-                .to_lowercase()
-                .contains(platform_term),
-            "{locale}: cli-mcp-unsupported-platform must name the platform term {platform_term:?}: {}",
-            text["cli-mcp-unsupported-platform"]
-        );
-        assert!(
-            !text["cli-mcp-unsupported-platform"]
-                .to_lowercase()
-                .contains(backend),
-            "{locale}: the platform refusal must not talk about a backend"
-        );
+        for system in ["Linux", "macOS", "Windows"] {
+            assert!(
+                text["ui-preferences-mcp-status-unsupported"].contains(system),
+                "{locale}: missing {system}"
+            );
+        }
         if locale != "en" {
             for id in [
                 "cli-mcp-daemon-not-running",
-                "cli-mcp-unsupported-profile",
-                "cli-mcp-unsupported-platform",
+                "ui-preferences-mcp-status-unsupported",
             ] {
                 assert_ne!(text[id], english[id], "{locale}: {id} is not translated");
             }

@@ -20,16 +20,19 @@ use super::super::{
     ArrangementChoice, LAYOUT_ENTRIES, PreferencesChange, PreferencesModel, layout_entry,
     layout_message,
 };
+use super::rows::LINE_ROW;
 use super::rows::refusal;
 
 use super::{cards, previews};
 use crate::toolkit::component::{
-    ChoiceOption, HeadingLevel, Level, Look, NodeKind, NodeState, NumberState, Symbol, TagTone,
-    TextArg, TextRef, TreeNode,
+    ChoiceOption, HeadingLevel, Level, Look, NodeKind, NodeState, NumberState, PreviewSpacing,
+    Symbol, TagTone, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::{Align, Axis, Columns, Compact, LayoutSpec, SizeRule, Span, Weight};
-use crate::toolkit::names::{Measure, Spacing, Text};
+use crate::toolkit::layout::{
+    Align, Axis, Columns, Compact, LayoutSpec, SharedExtent, SizeRule, Span, Weight,
+};
+use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use crate::view_model::LAYOUTS_WHERE_TITLE;
 
 mod behavior;
@@ -46,17 +49,23 @@ pub use ids::*;
 pub use table::*;
 
 /// The reason the last input was refused, under the part of the page it changed: the line
-/// under the gallery (the cycle, the main pane), `error` under the page, the one under the
+/// under the gallery (the cycle, the main pane), `error` under the page, the one in the row of the
+/// number of main windows, `error` under that number, the one under the
 /// table ("Where to use"), `error` under the `where` group, or the one under the folder button,
 /// `error` under the `custom` group. Each is a failure feedback node that exists only while the
 /// refusal stands.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Refusals {
     pub gallery: Option<TextRef>,
+    pub count: Option<TextRef>,
     pub table: Option<TextRef>,
     pub folder: Option<TextRef>,
-    pub custom_layout_error: Option<TextRef>,
     pub cli_command: CustomCliCommand,
+}
+
+pub(super) fn custom_visible(model: &PreferencesModel) -> bool {
+    crate::preferences::navigation::anchor_of_key(custom::FOLDER)
+        .is_some_and(|anchor| model.features.shows(anchor.requires))
 }
 
 /// The structure of a field of the page: one value column wide ([`Measure::ValueWidth`]), the
@@ -109,6 +118,41 @@ pub fn page(
     refusals: &Refusals,
     settings: Vec<TreeNode>,
 ) -> TreeNode {
+    bound_page(
+        content,
+        state,
+        model,
+        refusals,
+        settings,
+        &mut Bindings::default(),
+    )
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Message {
+    Show(usize),
+    Sample,
+    Add,
+    Use,
+    Remove,
+    Move,
+    Cell(usize, usize),
+    Folder,
+    Cli(CustomCliCommand),
+    Copy,
+    Control,
+}
+
+pub(super) type Bindings = super::state::Bindings<Message>;
+
+pub(super) fn bound_page(
+    content: &NodeId,
+    state: &CycleState,
+    model: &PreferencesModel,
+    refusals: &Refusals,
+    settings: Vec<TreeNode>,
+    bindings: &mut Bindings,
+) -> TreeNode {
     let id = page_id(content);
     let (mut grouped, mut rows): (Vec<_>, Vec<_>) = settings.into_iter().partition(|group| {
         BEHAVIOR_GROUPS
@@ -117,8 +161,16 @@ pub fn page(
     });
     rows.iter_mut().for_each(behavior::number_fields);
     let main_pane = main_pane_step(&id, &mut grouped);
-    let mut folder = (model.custom_layouts != crate::extension::FeatureGate::Unsupported)
-        .then(|| custom(&id, model, refusals.folder.as_ref(), refusals.cli_command));
+    let visible = custom_visible(model);
+    let mut folder = visible.then(|| {
+        custom(
+            bindings,
+            &id,
+            model,
+            refusals.folder.as_ref(),
+            refusals.cli_command,
+        )
+    });
     let groups = behavior_groups(&id)
         .into_iter()
         .filter_map(|group_id| {
@@ -135,20 +187,35 @@ pub fn page(
         })
         .collect();
     let children = [
-        refusals.custom_layout_error.clone().map(|reason| {
-            super::notices::banner(
+        failed_scripts(model).filter(|_| visible).map(|failures| {
+            bindings
+                .0
+                .insert(custom_layout_error_action(&id), Message::Folder);
+            let mut banner = super::notices::banner(
                 &id,
                 "custom-layout-error",
                 Level::Failure,
-                [reason],
+                failures,
                 Some(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 )),
-            )
+            );
+            if let Some(open) = banner.children.last_mut() {
+                open.read_only = true;
+            }
+            banner
         }),
-        Some(split(&id, state, model, main_pane)),
+        Some(split(
+            bindings,
+            &id,
+            state,
+            model,
+            refusals.count.as_ref(),
+            main_pane,
+        )),
         refusals.gallery.clone().map(|reason| refusal(&id, reason)),
         Some(where_to_use(
+            bindings,
             &id,
             model,
             state.cycle(),
@@ -206,10 +273,11 @@ fn suggestions(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
             };
             TreeNode::new(row_id.clone(), NodeKind::ListRow)
                 .with_look(Look::FormRow)
+                .with_layout(LINE_ROW)
                 .with_child(
                     TreeNode::new(copy.clone(), NodeKind::Group)
                         .with_layout(LayoutSpec {
-                            gap: None,
+                            gap: Some(Spacing::RowDescription),
                             size: SizeRule::Fill,
                             ..LayoutSpec::of(NodeKind::Group)
                         })

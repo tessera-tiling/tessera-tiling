@@ -93,6 +93,15 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
         session.handle(common::Input::Tick).result.unwrap();
     }
     assert!(claims_nothing(&session));
+    let refused = session
+        .handle(common::Input::Action("enable-tiling".into()))
+        .result
+        .unwrap_err();
+    assert_eq!(
+        refused.message_id(),
+        tessera_app::message_ids::AWAITING_DESKTOP,
+        "a command says that the connection is still to come"
+    );
     assert!(shared.take().is_empty(), "no operation reached the backend");
 
     // The script connects: the observer sees it, the normal selection accepts it.
@@ -106,10 +115,14 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
             .is_available(BackendOperation::WindowMove),
         "after the reconnect the operations are real"
     );
+    session
+        .handle(common::Input::Action("enable-tiling".into()))
+        .result
+        .expect("the same command runs once the script is there");
 }
 
 #[test]
-fn a_script_that_is_incompatible_still_ends_the_daemon() {
+fn a_script_that_is_incompatible_waits_for_the_daemon() {
     let shared = Arc::new(common::Shared::default());
     let present = Arc::new(AtomicBool::new(false));
     static FACTORY: OnceLock<ScriptLater> = OnceLock::new();
@@ -124,7 +137,113 @@ fn a_script_that_is_incompatible_still_ends_the_daemon() {
             "en",
             &registry(&FACTORY, &shared, &present, refusal)
         )
-        .is_err(),
-        "only a script that is absent keeps the daemon waiting"
+        .is_ok(),
+        "an incompatible script keeps the daemon waiting"
     );
+}
+
+/// Without any desktop the start fails, and the log file says what the terminal says. Only Linux
+/// can take the desktop away: on macOS this would start Tessera for the logged-in person, so the
+/// parent declares this module for Linux only.
+#[test]
+fn log_file_and_stderr_share_the_start_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new("timeout")
+        .args(["--kill-after=5", "30", env!("CARGO_BIN_EXE_tessera")])
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("TESSERA_LANG", "xx-test")
+        .env("RUST_LOG", "debug")
+        .env("HOME", home.path())
+        .env("XDG_STATE_HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path())
+        .env("XDG_RUNTIME_DIR", home.path())
+        .arg("--autostart")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        !matches!(output.status.code(), Some(124 | 137) | None),
+        "the start did not end within 30 seconds"
+    );
+    let log = home.path().join("tessera/logs/tessera.log");
+    assert!(
+        log.exists(),
+        "missing log, stderr {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(log.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let text = std::fs::read_to_string(log).unwrap();
+    assert!(
+        text.lines()
+            .any(|line| !line.is_empty() && String::from_utf8_lossy(&output.stderr).contains(line))
+    );
+}
+
+fn waiting_fixture() -> (common::Fixture, Arc<AtomicBool>) {
+    let shared = Arc::new(common::Shared::default());
+    *shared.faults.fail_snapshot.lock().unwrap() = true;
+    let present = Arc::new(AtomicBool::new(false));
+    let factory = Box::leak(Box::new(ScriptLater {
+        shared: shared.clone(),
+        present: present.clone(),
+        refusal: absent(),
+    }));
+    let fixture = common::load_fixture_in(
+        tempfile::tempdir().unwrap(),
+        "layouts:\n  - tall\n  - wide\nrestore-layouts-on-launch: true\nindependent-layouts-per-output: true\nper-workspace-layouts: false\ntessera-output-layouts:\n  A: grid\n  B: wide\n",
+        None,
+        shared,
+        factory,
+        "en",
+    );
+    (fixture, present)
+}
+
+#[test]
+fn waiting_integration_retains_the_observer_wake_and_deadline() {
+    let (mut fixture, present) = waiting_fixture();
+    let (_server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+    client.set_nonblocking(true).unwrap();
+    fixture.shared.socket.set(client).unwrap();
+    let due = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    *fixture.shared.next_deadline.lock().unwrap() = Some(due);
+    assert!(fixture.session.wake_fd().is_some());
+    assert_eq!(fixture.session.backend().next_deadline(), Some(due));
+    present.store(true, Ordering::SeqCst);
+    *fixture.shared.faults.fail_snapshot.lock().unwrap() = false;
+    fixture.tick();
+    assert!(fixture.session.wake_fd().is_some());
+}
+
+#[test]
+fn integration_reconnect_restores_output_layouts_before_the_first_save() {
+    use tessera_core::{Command, layout::LayoutId};
+    let (mut fixture, present) = waiting_fixture();
+    assert!(claims_nothing(&fixture.session));
+    present.store(true, Ordering::SeqCst);
+    *fixture.shared.faults.fail_snapshot.lock().unwrap() = false;
+    fixture.tick();
+    fixture.tick();
+    for (name, layout) in [("A", LayoutId::Grid), ("B", LayoutId::Wide)] {
+        let output = common::output_id(&fixture.session, name);
+        assert_eq!(
+            fixture.session.state().effective(Some(output)).layout(),
+            layout
+        );
+    }
+    fixture
+        .handle(common::Input::Command(Command::SelectLayout(
+            LayoutId::Column,
+        )))
+        .unwrap();
+    fixture.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fixture.config).unwrap();
+    assert_eq!(
+        saved.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
+    assert_eq!(saved.output_layouts().get("port-b"), Some(&LayoutId::Wide));
 }

@@ -48,10 +48,7 @@ pub(crate) fn platform_tray(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
 
 /// The platform notification backend of a runtime off Linux.
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn platform_notifier(
-    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
-) -> PlatformNotifier {
-    let _ = drawn;
+pub(crate) fn platform_notifier() -> PlatformNotifier {
     #[cfg(target_os = "macos")]
     return UserNotificationCenterBackend::new(Arc::new(UnsupportedOpener));
     #[cfg(target_os = "windows")]
@@ -180,8 +177,13 @@ impl NativeNotificationBackend for IcedNotifier {
         NativeNotificationBackend::availability(&self.backend)
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
-        self.backend.post(tree, localizer)
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
+        self.backend.post(tree, localizer, callback)
     }
 
     fn access(&self) -> NotificationAccess {

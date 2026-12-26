@@ -260,33 +260,6 @@ impl Picture {
             let held = Rc::clone(&held);
             area.connect_resize(move |area, width, _| {
                 let held = held.borrow();
-                let panel = held
-                    .frame
-                    .as_ref()
-                    .and_then(|frame| frame.spacing.as_ref())
-                    .map(|spacing| spacing.menu_bar);
-                // The frame of the spacing is as tall as its width asks.
-                if let (Some(panel), Some(drawn)) = (panel, held.drawn.as_deref()) {
-                    let effective_width = if !held.compact {
-                        held.frame
-                            .as_ref()
-                            .and_then(|f| f.cap_width)
-                            .map_or(width, |cap| width.min(cap.round() as i32))
-                    } else {
-                        width
-                    };
-                    let wanted = screen_frame_height(effective_width, panel, drawn);
-                    if area.content_height() != wanted {
-                        // Set during the allocation, the new height is lost to a parent
-                        // that already measured the stacked (compact) column.
-                        let weak = area.downgrade();
-                        glib::idle_add_local_once(move || {
-                            if let Some(area) = weak.upgrade() {
-                                area.set_content_height(wanted);
-                            }
-                        });
-                    }
-                }
                 // Keep the picture's aspect as its allocated width changes.
                 if let Some(frame) = held.frame.as_ref().filter(|f| f.spacing.is_none()) {
                     let wanted = (f64::from(width) * frame.aspect).round() as i32;
@@ -357,8 +330,12 @@ impl Picture {
 
     /// Moves the picture to the compact form of its window, or back to the wide one.
     pub fn set_compact(&self, compact: bool) {
+        let changed = self.held.borrow().compact != compact;
         self.held.borrow_mut().compact = compact;
         cap_width(&self.area, &self.held.borrow());
+        if changed {
+            self.area.queue_resize();
+        }
     }
 
     /// A handle that does not keep the picture alive.
@@ -403,24 +380,14 @@ impl Picture {
             .and_then(|frame| frame.spacing.as_ref())
         {
             self.area.add_css_class("spacing-preview");
-            // Before the first allocation the width is 0; the width the core caps the picture
-            // at is the one it will take.
-            let cap = if self.held.borrow().compact {
-                None
-            } else {
-                node.preview
-                    .as_ref()
-                    .and_then(|frame| frame.cap_width)
-                    .map(|cap| cap.round() as i32)
-            };
-            let width = match (self.area.width(), cap) {
-                (0, Some(cap)) => cap,
-                (0, None) => 0,
-                (width, Some(cap)) => width.min(cap),
-                (width, None) => width,
-            };
-            self.area
-                .set_content_height(screen_frame_height(width, spacing.menu_bar, &node.drawn));
+            spacing_layout::install(&self.area, spacing.menu_bar, &node.drawn);
+        } else if self
+            .area
+            .layout_manager()
+            .is_some_and(|layout| layout.is::<spacing_layout::SpacingLayout>())
+        {
+            self.area.set_layout_manager(None::<gtk4::LayoutManager>);
+            self.area.remove_css_class("spacing-preview");
         }
         if let Some(frame) = node.preview.as_ref().filter(|f| f.spacing.is_none()) {
             // GtkDiagram::update resets height, and unchanged allocations do not resize.
@@ -444,5 +411,75 @@ impl Picture {
             stop_tick(&self.held);
         }
         self.area.queue_draw();
+    }
+}
+
+/// Measure the screen before the column places the following heading. Changing
+/// content height on idle after allocation exposes an intermediate frame whose
+/// text can survive GTK's incremental repaint. ColumnLayout already caps width.
+mod spacing_layout {
+    use super::*;
+    use gtk4::subclass::prelude::*;
+
+    mod imp {
+        use super::*;
+
+        #[derive(Default)]
+        pub struct SpacingLayout {
+            pub(super) screen: std::cell::OnceCell<(bool, Rc<DrawnValues>)>,
+        }
+
+        #[glib::object_subclass]
+        impl ObjectSubclass for SpacingLayout {
+            const NAME: &'static str = "TesseraSpacingLayout";
+            type Type = super::SpacingLayout;
+            type ParentType = gtk4::LayoutManager;
+        }
+
+        impl ObjectImpl for SpacingLayout {}
+
+        impl LayoutManagerImpl for SpacingLayout {
+            fn request_mode(&self, _: &gtk4::Widget) -> gtk4::SizeRequestMode {
+                gtk4::SizeRequestMode::HeightForWidth
+            }
+
+            fn measure(
+                &self,
+                _: &gtk4::Widget,
+                orientation: gtk4::Orientation,
+                for_size: i32,
+            ) -> (i32, i32, i32, i32) {
+                let height = if orientation == gtk4::Orientation::Vertical && for_size > 0 {
+                    let (panel, drawn) = self.screen.get().expect("installed screen");
+                    screen_frame_height(for_size, *panel, drawn)
+                } else {
+                    0
+                };
+                (height, height, -1, -1)
+            }
+
+            // A drawing area has no children to allocate.
+            fn allocate(&self, _: &gtk4::Widget, _: i32, _: i32, _: i32) {}
+        }
+    }
+
+    glib::wrapper! {
+        pub struct SpacingLayout(ObjectSubclass<imp::SpacingLayout>) @extends gtk4::LayoutManager;
+    }
+
+    pub(super) fn install(area: &gtk4::DrawingArea, panel: bool, drawn: &Rc<DrawnValues>) {
+        if let Some(current) = area.layout_manager().and_downcast::<SpacingLayout>()
+            && let Some((previous, values)) = current.imp().screen.get()
+            && *previous == panel
+            && Rc::ptr_eq(values, drawn)
+        {
+            return;
+        }
+        let layout: SpacingLayout = glib::Object::new();
+        layout
+            .imp()
+            .screen
+            .get_or_init(|| (panel, Rc::clone(drawn)));
+        area.set_layout_manager(Some(layout));
     }
 }

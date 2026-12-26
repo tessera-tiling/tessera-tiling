@@ -2,7 +2,6 @@
 //! The `CompositorPlatform` KWin realizes for the bridge session driver, and its picker.
 
 use super::*;
-use crate::adapter::{KWIN_WAYLAND_SLUG, script_absent};
 use crate::client::bridge::KwinBridgeClient;
 use crate::error::{hotkey_error, protocol_error};
 
@@ -14,6 +13,7 @@ impl CompositorPlatform for KwinPlatform {
             ipc: Arc::clone(&self.client),
             desktops: Arc::clone(&self.desktops),
             held: Arc::clone(&self.held),
+            held_epoch: self.client.epoch(),
             hotkeys: Arc::clone(&self.hotkeys),
             inspect_pages: None,
             snapshot_walk_started: None,
@@ -30,6 +30,10 @@ impl CompositorPlatform for KwinPlatform {
 
     fn work_area_source(&self) -> tessera_backend::facets::WorkAreaSource {
         KWIN_WORK_AREA_SOURCE
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        self.client.reports_mouse_resize()
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {
@@ -139,13 +143,7 @@ impl CompositorPlatform for KwinPlatform {
                 operation: BackendOperation::PointerRead,
                 detail: "KWin reported no cursor position".to_owned(),
             }),
-            Err(KWinIpcError::Fault(IpcFault::Disconnected)) => {
-                Err(BackendError::UnavailableBackend {
-                    id: KWIN_WAYLAND_SLUG,
-                    reason: script_absent(),
-                })
-            }
-            Err(KWinIpcError::Fault(fault)) => Err(fault.into()),
+            Err(error @ KWinIpcError::Fault(_)) => Err(error.into()),
             Err(other) => Err(protocol_error(other)),
         }
     }
@@ -170,7 +168,7 @@ impl CompositorPlatform for KwinPlatform {
         bindings: &[KeyBinding],
     ) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
         let base = self.hotkeys.next_hotkey_base();
-        let plan = plan_registration(bindings, base);
+        let plan = plan_registration(bindings, base, self.client.layout());
         let epoch = self.client.epoch();
         let result = self
             .client
@@ -200,6 +198,7 @@ impl CompositorPlatform for KwinPlatform {
             .filter(|id| registered.contains(id))
             .collect();
         let grabbed: Vec<u32> = grabbed.into_iter().collect();
+        self.client.tidy_shortcut_list(plan.stale, plan.unspelled);
         let known = self.hotkeys.record_hotkeys(base, bindings, &grabbed);
         // Every sequence sent is grabbed once: anything else is an answer that does not account
         // for what was asked.

@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 QQC2.ItemDelegate {
+    readonly property string nodeId: modelData?.id ?? ""
     id: card
 
     required property var modelData
@@ -34,7 +35,7 @@ QQC2.ItemDelegate {
 
     objectName: "areas-card-" + modelData.key
     Layout.fillWidth: true
-    Layout.preferredWidth: Translation.measureAreaCardMinWidth
+    Layout.preferredWidth: Translation.values.measureAreaCardMinWidth
     // The cards of a row stand as tall as the tallest of them (`.board` grid, `align-items: stretch`).
     Layout.fillHeight: true
     // The card is drawn with the values of the realization: the chosen one with
@@ -54,19 +55,13 @@ QQC2.ItemDelegate {
         return node ? (node.children.find(child => child.name === name) ?? null) : null;
     }
 
-    // Every child of `node` the tree calls `name`, in tree order.
-    function parts(node, name) {
-        return node ? node.children.filter(child => child.name === name) : [];
-    }
-
-
     // one card node, drawn with the card values of tessera-ui.
     background: Rectangle {
         readonly property bool activeOutline: card.checked || drop.containsDrag || card.activeFocus || card.visualFocus
-        radius: Translation.measureCardRadius
+        radius: Translation.values.measureCardRadius
         color: Kirigami.Theme.backgroundColor
         // The card takes the live theme surface and ink; the pane chooses the roles.
-        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.measureCardBorder)
+        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.values.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.values.measureCardBorder)
         border.color: activeOutline ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineMid)
     }
     DropArea {
@@ -79,12 +74,17 @@ QQC2.ItemDelegate {
         Kirigami.Theme.colorSet: Kirigami.Theme.View
         spacing: Ui.space(card.modelData.gap)
         Canvas {
+            readonly property string nodeId: card.part(card.modelData, "thumbnail")?.id ?? ""
             id: canvas
             objectName: "areas-card-preview-" + card.modelData.key
             Layout.fillWidth: true
             // The canvas is the screen plus the padding the core names on every side.
             readonly property real pad: card.drawn.canvasPadding ?? 0
-            Layout.preferredHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
+            // The picture keeps the shape the core gives it, as tall as its area and in its middle.
+            readonly property real aspect: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.pictureAspect ?? 0 : 0
+            readonly property real pictureWidth: aspect > 0 ? Math.min(width, height / aspect) : width
+            readonly property real pictureLeft: (width - pictureWidth) / 2
+            implicitHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
             Accessible.ignored: true
             readonly property color cell: card.scheme ? card.scheme.window.stroke : "transparent"
             onWidthChanged: requestPaint()
@@ -101,7 +101,8 @@ QQC2.ItemDelegate {
                 if (!miniature || !card.scheme) {
                     return;
                 }
-                const kx = width / (card.drawn.area[0] + 2 * pad);
+                ctx.translate(pictureLeft, 0);
+                const kx = pictureWidth / (card.drawn.area[0] + 2 * pad);
                 const ky = height / (card.drawn.area[1] + 2 * pad);
                 const k = Math.min(kx, ky);
                 const r = (card.drawn.windowRadius ?? card.drawn.card.radius) * k;
@@ -115,13 +116,13 @@ QQC2.ItemDelegate {
                     ctx.stroke();
                 };
                 const letter = piece => {
-                    ctx.fillStyle = piece.main ? card.scheme.window.fill : cell;
+                    ctx.fillStyle = piece.main ? card.scheme.accent.dots : card.scheme.palette.ink;
                     centre(piece);
                 };
                 // The grey canvas the windows lie on.
                 ctx.fillStyle = Qt.alpha(Ui.textColor, Translation.opacityHover).toString();
                 ctx.beginPath();
-                ctx.roundedRect(0, 0, width, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
+                ctx.roundedRect(0, 0, pictureWidth, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
                 ctx.fill();
                 ctx.font = "600 " + Math.round(Translation.measureAreaGlyphSize) + "px sans-serif";
                 ctx.textAlign = "center";
@@ -155,29 +156,33 @@ QQC2.ItemDelegate {
                     centre(piece);
                 });
             }
+
+            // The count of the windows the layout covers lies over the picture, as far from its
+            // lower right corner as the core says.
+            HiddenBadge {
+                objectName: "areas-card-badge-" + card.modelData.key
+                badge: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.badge : null
+                palette: card.scheme ? card.scheme.palette : null
+                x: badge ? canvas.pictureLeft + canvas.pictureWidth - badge.right - width : 0
+                y: badge ? canvas.height - badge.bottom - height : 0
+            }
         }
-        GridLayout {
+        RowLayout {
+            readonly property string nodeId: card.head?.id ?? ""
             objectName: "areas-card-head-" + card.modelData.key
             Layout.fillWidth: true
-            // The mark moves under the name when the longest word of the name does not fit
-            // beside it, so the name never breaks inside a word.
-            columns: !headMark.visible || width >= longestWord() + columnSpacing + headMark.implicitWidth ? 2 : 1
-            columnSpacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
-            rowSpacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
-            Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.lead)
-            function longestWord() {
-                return Math.max(0, ...headName.text.split(/\s+/).map(word => nameMetrics.advanceWidth(word)));
-            }
-            FontMetrics {
-                id: nameMetrics
-                font: headName.font
-            }
+            // As tall with the mark as without it: the cards of a row keep their lines level.
+            Layout.preferredHeight: Math.max(Ui.groupTitleLine, headMark.implicitHeight)
+            spacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
+            // The gap over the name and over the choice is the one the solver leaves.
+            Layout.topMargin: Ui.space(card.head?.lead)
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: headName
                 objectName: "areas-card-name-" + card.modelData.key
                 Layout.fillWidth: true
-                // `.nm` does not clip: a name that does not fit beside the mark wraps.
-                wrapMode: Text.Wrap
+                // The name stays on its line; the card speaks it whole.
+                elide: Text.ElideRight
                 font.pointSize: Translation.fontPointSizeBody
                 font.weight: Font.DemiBold
                 lineHeightMode: Text.FixedHeight
@@ -187,16 +192,23 @@ QQC2.ItemDelegate {
                 Accessible.ignored: true
             }
             Pill {
+                readonly property string nodeId: card.here?.id ?? ""
                 id: headMark
                 objectName: "areas-card-here-" + card.modelData.key
                 visible: card.here !== null
                 tone: card.scheme ? card.scheme.window.stroke : Ui.accentColor
+                maximumRadius: card.drawn.hereRadius
                 text: Ui.text(card.here)
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
+            readonly property string nodeId: card.caption?.id ?? ""
             objectName: "areas-card-caption-" + card.modelData.key
             Layout.fillWidth: true
+            // The caption takes what a taller card of the row leaves: the selectors stand level.
+            Layout.fillHeight: true
+            verticalAlignment: Text.AlignTop
             visible: card.caption !== null
             wrapMode: Text.Wrap
             text: Ui.text(card.caption)
@@ -205,23 +217,24 @@ QQC2.ItemDelegate {
             Accessible.ignored: true
         }
         ChoiceBox {
+            readonly property string nodeId: card.layoutChoice?.id ?? ""
             id: layoutBox
             objectName: "areas-card-layout-" + card.modelData.key
             font.pointSize: Translation.fontPointSizeBody
             background: Rectangle {
                 implicitWidth: Translation.measureFieldWidth
-                implicitHeight: Translation.measureControlHeight
+                implicitHeight: Translation.values.measureControlHeight
                 radius: Translation.measureControlRadius
                 color: Ui.surfaceBackground
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: layoutBox.activeFocus || layoutBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
             }
             Layout.fillWidth: true
-            Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.layoutChoice ? card.layoutChoice.lead : null)
+            Layout.topMargin: Ui.space(card.layoutChoice?.lead)
             visible: card.layoutChoice !== null
             Accessible.name: card.layoutChoice ? card.layoutChoice.text : ""
             model: card.layoutChoice ? card.layoutChoice.options.map(option => option.text) : []
-            currentIndex: card.layoutChoice ? (card.layoutChoice.selected ?? -1) : -1
+            selected: card.layoutChoice ? (card.layoutChoice.selected ?? -1) : -1
             onActivated: index => card.controller.choose(card.layoutChoice.id, index)
         }
     }

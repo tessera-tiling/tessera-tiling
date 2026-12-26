@@ -5,8 +5,9 @@
 //! they are plain questions with plain answers, checked for epoch, shape and consistency here, so
 //! a reply that contradicts itself is a protocol error and never an available workspace.
 
+use tessera_backend::IpcFault;
 use tessera_backend::facets::OutputInfo;
-use tessera_backend_bridge::{IpcFault, Page, read_pages};
+use tessera_backend_bridge::{Page, read_pages};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::Point;
 
@@ -152,7 +153,10 @@ impl GnomeIpcClient {
         }
         let (shell, workspaces, focused_window, listed_outputs) =
             first.ok_or_else(|| malformed("the extension sent no inspection page"))?;
-        let outputs = listed_outputs.iter().filter_map(output_info).collect();
+        let outputs = listed_outputs
+            .iter()
+            .filter_map(|output| output_info(output, &self.kernel_ports))
+            .collect();
         Ok(InspectionRead {
             shell,
             workspaces,
@@ -208,9 +212,13 @@ mod tests {
             work_area: rect(0, 0),
             scale: WireScale(0.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: None,
         };
-        let listed: Vec<_> = [output].iter().filter_map(output_info).collect();
+        let listed: Vec<_> = [output]
+            .iter()
+            .filter_map(|output| output_info(output, std::path::Path::new("/no/ports")))
+            .collect();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].name, "DP-1");
     }

@@ -6,7 +6,6 @@ use super::*;
 impl App {
     /// Opens the question the controller holds as a sheet of the window.
     pub(super) fn open_question(&self) {
-        self.question_open.set(true);
         let mtm = self.mtm();
         let tree = {
             let controller = self.controller.borrow();
@@ -16,12 +15,15 @@ impl App {
             let root = question.root().clone();
             let mut window = TreeNode::new(dialogs::window_id(), NodeKind::Group);
             window.children.push(root.clone());
-            (
-                root,
-                Tree::new(window).expect("the question is nested under the window"),
-            )
+            let Some(tree) = Tree::whole(window) else {
+                drop(controller);
+                self.post(WindowInput::QuestionClosed);
+                return;
+            };
+            (root, tree)
         };
         let (root, tree) = tree;
+        self.question_open.set(true);
         let post = self.poster();
         let events: EventSink = Rc::new(move |event| {
             if let UiEvent::Control { node, input } = event {
@@ -68,6 +70,53 @@ impl App {
         }
     }
 
+    pub(super) fn update_listing(prefs: &Prefs, words: &Localizer, listing: Listing) {
+        prefs.sections.replace(listing.positions());
+        let permission = words.text("ui-permissions-title");
+        *prefs.heads.borrow_mut() = listing
+            .sections
+            .iter()
+            .map(|section| section.heading.clone())
+            .chain([permission.clone()])
+            .collect();
+        *prefs.titles.borrow_mut() = listing
+            .sections
+            .iter()
+            .map(|section| section.title.clone())
+            .chain([permission.clone()])
+            .collect();
+        *prefs.picker_titles.borrow_mut() = listing
+            .sections
+            .iter()
+            .map(|section| section.picker.clone())
+            .chain([permission])
+            .collect();
+        // The new names can be wider: the column is measured again for them.
+        size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
+        let shown = prefs.shown_index();
+        prefs
+            .sidebar
+            .speak(&words.text("ui-preferences-title"), listing.rows, shown);
+        if let Some(title) = prefs.titles.borrow().get(shown) {
+            prefs.window.set_title(title);
+        }
+        if let Some(head) = prefs.heads.borrow().get(shown) {
+            set_text(&prefs.head_title, head);
+        }
+        let sections = words.text("ui-nav-section");
+        if let Some(picker) = &prefs.section_picker {
+            crate::preferences::widgets::fill_popup(
+                picker.view(),
+                &prefs.picker_titles.borrow(),
+                shown,
+            );
+            set_accessibility_label(picker.view(), &sections);
+        }
+        if let Some(label) = &prefs.picker_label {
+            set_text(label, &sections);
+        }
+    }
+
     /// Moves the keyboard focus to the node `node`: a row of the sidebar, or a control of
     /// the page shown.
     pub(super) fn focus(&self, node: &NodeId) {
@@ -79,7 +128,11 @@ impl App {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
             if nav_row {
-                focus_view(prefs.sidebar.table());
+                if let Some(picker) = &prefs.section_picker {
+                    focus_view(picker.view());
+                } else {
+                    focus_view(prefs.sidebar.table());
+                }
                 return;
             }
             let target = prefs
@@ -115,49 +168,7 @@ impl App {
             listing_of_model(controller.shell(), &model, &words)
         };
         self.with_prefs(|prefs| {
-            let permission = words.text("ui-permissions-title");
-            *prefs.heads.borrow_mut() = listing
-                .sections
-                .iter()
-                .map(|section| section.heading.clone())
-                .chain([permission.clone()])
-                .collect();
-            *prefs.titles.borrow_mut() = listing
-                .sections
-                .iter()
-                .map(|section| section.title.clone())
-                .chain([permission.clone()])
-                .collect();
-            *prefs.picker_titles.borrow_mut() = listing
-                .sections
-                .iter()
-                .map(|section| section.picker.clone())
-                .chain([permission])
-                .collect();
-            // The new names can be wider: the column is measured again for them.
-            size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
-            prefs
-                .sidebar
-                .speak(&words.text("ui-preferences-title"), listing.rows);
-            let shown = prefs.shown_index();
-            if let Some(title) = prefs.titles.borrow().get(shown) {
-                prefs.window.set_title(title);
-            }
-            if let Some(head) = prefs.heads.borrow().get(shown) {
-                set_text(&prefs.head_title, head);
-            }
-            let sections = words.text("ui-nav-section");
-            if let Some(picker) = &prefs.section_picker {
-                crate::preferences::widgets::fill_popup(
-                    picker.view(),
-                    &prefs.picker_titles.borrow(),
-                    shown,
-                );
-                set_accessibility_label(picker.view(), &sections);
-            }
-            if let Some(label) = &prefs.picker_label {
-                set_text(label, &sections);
-            }
+            Self::update_listing(prefs, &words, listing);
             prefs
                 .search
                 .field()
@@ -183,20 +194,15 @@ impl App {
             let controller = self.controller.borrow();
             listing_of_model(controller.shell(), &model, &words)
         };
-        self.with_prefs(|prefs| {
-            size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
-            prefs
-                .sidebar
-                .speak(&words.text("ui-preferences-title"), listing.rows);
-            prefs.sidebar.select_page(prefs.shown_index());
-        });
+        self.with_prefs(|prefs| Self::update_listing(prefs, &words, listing));
     }
 
-    /// The poll found the grant moved: the shell lists the permissions page again or not.
+    /// What the poll read: the shell lists the permissions page or not, and the sidebar follows
+    /// when the listing moved.
     pub(in crate::preferences::window) fn set_permission_listed(&self, listed: bool) {
-        let was = self.controller.borrow().shell().permission_row().is_some();
+        let was = self.permission_listed();
         self.run_task(Task::Listed(listed));
-        if was != listed {
+        if was != self.permission_listed() {
             self.relist();
         }
     }

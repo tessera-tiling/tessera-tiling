@@ -1,7 +1,7 @@
 # tessera-backend-kwin
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -9,10 +9,13 @@
 
 Integration is strictly opt-in. The user explicitly installs and enables the KWin script, or approves the consent flow in `tessera-app`. While the script is absent, disabled, unverified, or disconnected, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
 
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
+
 ## Main files
 
 |File|Responsibility|
 |---|---|
+|`Cargo.toml`|Package manifest: the `test-doubles` feature and the test targets.|
 |`src/lib.rs`|Crate entry. Declares the modules below.|
 |`src/protocol.rs`|Versioned wire DTOs and the closed command enum.|
 |`src/error.rs`|`KWinIpcError` and its `BackendError` mapping (`snapshot_error`, `hotkey_error`, `protocol_error`).|
@@ -28,7 +31,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 |`script/body.js`|KWin script logic (observation, mutations, long poll).|
 |`tests/kwin_contracts/`|Contract tests of handshake, probe, snapshot, events, geometry, operations.|
 |`tests/js/`, `tests/script_contract.rs`|Node tests of the script against a fake KWin.|
-|`tests/smoke_kwin.rs`, `tests/smoke_kwin_restart.rs`, `tests/support/kwin_live.rs`|Live tests on a KDE Plasma session.|
+|`tests/smoke_kwin.rs`, `tests/smoke_kwin_restart.rs`, `tests/smoke_kwin/kwin_live.rs`|Live tests on a KDE Plasma session.|
 
 ## Subdirectories
 
@@ -40,7 +43,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Owns
 
-- `src/protocol.rs`: versioned wire DTOs (`PROTOCOL_VERSION`, `BUS_NAME`, `OBJECT_PATH`, `SCRIPT_PLUGIN_ID`), 1-based wire desktop conversion (`workspace_from_wire`, `workspace_to_wire`), closed command enum (`KWinCommand`, `CommandKind`), `KWinResponse`, `KWinSnapshotPage`, and `KWinIpcError`. Arbitrary JavaScript evaluation, shell commands, and filesystem paths do not exist in the protocol.
+- `src/protocol.rs`: versioned wire DTOs (`PROTOCOL_VERSION`, `BUS_NAME`, `OBJECT_PATH`, `SCRIPT_PLUGIN_ID`), 1-based wire desktop conversion (`workspace_from_wire`, `workspace_to_wire`), closed command enum (`KWinCommand`, `CommandKind`), `KWinResponse`, and `KWinSnapshotPage`; `src/error.rs` holds `KWinIpcError`. Arbitrary JavaScript evaluation, shell commands, and filesystem paths do not exist in the protocol.
 - `src/origin.rs`: compositor peer attestation (`OwnerProcessOrigin`, `PeerOrigin`, `PeerProcess`, `PidResolver`, `ExeStatter`). It verifies that the D-Bus caller owns `org.kde.KWin`.
 - `src/service.rs` and `src/service/`: D-Bus interface server (`Hello`, `Poll`, `Push`), session epoch rotation, 1 MiB frame size enforcement, in-band `HelloRefusal` notices (`HelloRefusalNotice`, `HelloRefusalSink`), and long-poll command dispatch.
 - `src/client/`: `KWinIpcClient`, snapshot page assembly (capped at 256 windows per page), sequence-gap gating, output geometry records (`KWinOutputGeometry`), and interactive window pick state.
@@ -50,7 +53,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Must not
 
-- Install, enable, unload, or write the KWin script, or modify KDE compositor configuration (`kwinrc`, `kwriteconfig6`, `qdbus`). Consent and installation belong to `tessera-app`.
+- Install, enable, disable or remove the integration without an explicit request confirmed in the application or command line. Only the installer may change desktop settings.
 - Evaluate arbitrary JavaScript strings, run shell commands, or accept filesystem paths over D-Bus.
 - Admit a `Hello`, `Poll`, or `Push` from a D-Bus peer that is not proven to own `org.kde.KWin`.
 - Claim `OperationResult::Applied` without a confirmed `Observation` from the active session epoch, or replay a timed-out command.
@@ -59,7 +62,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Error model
 
-- `KWinIpcError` (`src/error.rs`, `#[derive(thiserror::Error)]`): the one error enum of the adapter. It wraps shared `tessera_backend_bridge::IpcFault` (`#[from]`). It reports `Timeout`, `Bus`, `NameTaken`, and `WakePipe`. It also reports pre-session and frame validation failures (`UnverifiableOrigin`, `PeerNotOwner`, `ProcessLookup`, `ProcessAttestation`, `OwnerQuery`, `StaleOwnerQuery`, `NoOwner`, `FrameTooLarge`, `MalformedFrame`).
+- `KWinIpcError` (`src/error.rs`, `#[derive(thiserror::Error)]`): the one error enum of the adapter. It wraps shared `tessera_backend::IpcFault` (`#[from]`). It reports `Timeout`, `Bus`, `NameTaken`, and `WakePipe`. It also reports pre-session and frame validation failures (`UnverifiableOrigin`, `PeerNotOwner`, `ProcessLookup`, `ProcessAttestation`, `OwnerQuery`, `StaleOwnerQuery`, `NoOwner`, `FrameTooLarge`, `MalformedFrame`).
 - Domain refusal and integrity types: `HelloRefusal` (`Incompatible`, `Unverified` in `src/service.rs`) and `ScriptInstall` (`Matches`, `Missing`, `Drifted`, `Unreadable` in `src/integrity.rs`).
 - Adapter boundary: maps `KWinIpcError` into `tessera_backend::BackendError` and `OperationResult`. Never name `AppError` or return `Result<_, String>`. `tessera-app` converts `BackendError` into `AppError` and logs `HelloRefusalNotice` through `tessera-i18n`.
 
@@ -67,7 +70,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 - KWin D-Bus service methods, compositor origin attestation, wire DTOs, `ScriptInstall` integrity, the package renderer, and `script/body.js`: here. A wire constant of the script is added to `src/package.rs`, never typed into `script/body.js`.
 - Node behavioral tests for `main.js` (`tests/script_settle.rs` and `tests/script_contract.rs` driving `tests/js/*.js`): here.
-- KWin script installation and user consent flow: `tessera-app`.
+- Writing, enabling and removing the KWin script: `src/install.rs`, here. User consent flow: `tessera-app`.
 - Shared confirmation driver, pick state machine, and capability contracts: `tessera-backend`.
 - Window eligibility verdicts and tiling policy: `tessera-core`.
 
@@ -88,7 +91,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Known deviations
 
-- `src/client/pick.rs` and `src/service.rs` keep adapter-owned poll/snapshot-walk budgets; `PICK_TICK`, `INTROSPECT_LIMIT`, script liveness, and Hello backoff are declared in `tessera_backend::timing`.
+- `src/client/bridge.rs`, `src/client/wake.rs` and `src/session/platform.rs` still judge a slow snapshot walk, a late key press and a lost link. These rules belong in `tessera-backend`. Their durations come from `tessera_backend::timing`; `src/client.rs` still holds its own `FAREWELL` duration.
 
 ## Manual Notes
 

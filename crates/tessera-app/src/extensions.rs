@@ -14,12 +14,14 @@ use tessera_core::commands::runs_in_extension;
 use tessera_core::gate::{AllowAll, CommandGate, GateDecision};
 use tessera_core::saved_session::{Launcher, UnsupportedLauncher};
 use tessera_core::sync::folder::SyncFolder;
-use tessera_core::{Command, CoreError, Effect, Session};
-use tessera_ui::Platform;
-use tessera_ui::extension::{
-    FeatureGate, IconBundle, SectionContribution, TrayContribution, register_icons,
+use tessera_core::{
+    Command, CoreError, Effect, Session,
+    commands::{Applied, apply_command},
 };
+use tessera_ui::Platform;
+use tessera_ui::extension::{IconBundle, SectionContribution, register_icons};
 use tessera_ui::preferences::McpToolRow;
+use tessera_ui::preferences::ProgramLicense;
 use tessera_ui::preferences::navigation::{SectionDescriptor, register_sections};
 
 use crate::platform::LoopWaker;
@@ -37,8 +39,11 @@ pub use custom_layouts::{
 };
 
 pub use context_profiles::{ContextProfilePort, NoContextProfiles, ObservedContext};
-pub use mcp_listener::{McpListenerPort, McpUnavailable, NoMcpListener};
-pub use pages::{NoPages, PageHost, PagePort, SyncFacts, WindowSessionFacts};
+pub use mcp_listener::{McpListenerPort, NoMcpListener};
+pub use pages::{
+    NoPages, PageHost, PagePort, ProfileFacts, SyncComputer, SyncConflict, SyncFacts,
+    TrayContribution, WindowSessionFacts,
+};
 
 /// Makes the custom-layout engine of one session.
 pub type CustomLayoutsFactory = Rc<dyn Fn() -> Box<dyn CustomLayoutPort>>;
@@ -102,6 +107,8 @@ pub trait CliContribution {
 pub enum LicenseChange<'a> {
     /// Verify this key, take a seat for it and store it; an empty text activates the stored key.
     Activate(&'a str),
+    /// Activate after the user confirmed a new installation.
+    ConfirmInstallation(&'a str),
     /// Release this installation's seat; the key stays.
     Deactivate,
     /// Delete the stored key.
@@ -112,16 +119,19 @@ pub enum LicenseChange<'a> {
 /// hands it back to the port that wrote it.
 pub type LicenseState = serde_json::Value;
 
-/// A feature the core asks the licence port about, by the name the port knows it under.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub struct Feature(pub &'static str);
-
-impl Feature {
-    pub const CUSTOM_LAYOUTS: Self = Self("custom-layouts");
-    pub const WINDOW_SESSIONS: Self = Self("window-sessions");
-    pub const CONTEXT_PROFILES: Self = Self("context-profiles");
-    pub const CONFIG_SYNC: Self = Self("config-sync");
+/// Whether a feature an extension grants can be used in this session.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum FeatureGate {
+    /// The feature can be used.
+    Available,
+    /// The feature is supported but the current licence does not grant it.
+    Locked,
+    /// The feature is not offered: it is not shown.
+    #[default]
+    Unsupported,
 }
+
+pub use tessera_ui::extension::{Feature, FeatureSet};
 
 /// What the licence asks of the session it follows.
 pub trait LicenseHost {
@@ -131,6 +141,8 @@ pub trait LicenseHost {
     fn reload_license(&mut self);
     /// Reports a failure the user does not wait for.
     fn report(&self, error: &AppError);
+    /// `error` in the language of the session, for an answer the licence keeps in its access.
+    fn text(&self, error: &AppError) -> String;
 }
 
 /// The licence port: the Pro access a build resolves, and what refuses a feature
@@ -138,6 +150,10 @@ pub trait LicenseHost {
 ///
 /// Pattern: Strategy, with a Null Object for the core build.
 pub trait LicensePort {
+    /// The features granted by this snapshot.
+    fn granted(&self, _access: &LicenseState) -> FeatureSet {
+        FeatureSet::default()
+    }
     /// The access the licence gives on `platform` now; an error when the licence file
     /// cannot be located.
     fn access(&self, platform: Option<Platform>) -> Result<LicenseState, AppError>;
@@ -145,7 +161,8 @@ pub trait LicensePort {
     fn gate(&self, access: &LicenseState, feature: Feature) -> FeatureGate;
     /// Refuses `feature` unless `access` allows it, with the exit status the licence chose.
     fn require(&self, access: &LicenseState, feature: Feature) -> Result<(), AppError>;
-    /// Applies `change` to the stored key on `platform`.
+    /// Applies `change` to the stored key on `platform`. It never waits for a server: a change
+    /// that asks one answers `Ok` once the request started, and [`Self::access`] tells the rest.
     fn change(&self, platform: Option<Platform>, change: LicenseChange<'_>)
     -> Result<(), AppError>;
     /// What a `ReloadAccess` control request answers about `access`; `None` without a licence.
@@ -169,7 +186,19 @@ pub struct NoLicense;
 
 impl LicensePort for NoLicense {
     fn access(&self, _platform: Option<Platform>) -> Result<LicenseState, AppError> {
-        Ok(uniform_state(tessera_ui::extension::FeatureGate::Locked))
+        Ok(uniform_state(crate::extensions::FeatureGate::Locked))
+    }
+
+    fn granted(&self, access: &LicenseState) -> FeatureSet {
+        [
+            Feature::CUSTOM_LAYOUTS,
+            Feature::CONTEXT_PROFILES,
+            Feature::WINDOW_SESSIONS,
+            Feature::CONFIG_SYNC,
+        ]
+        .into_iter()
+        .filter(|feature| self.gate(access, *feature) == FeatureGate::Available)
+        .collect()
     }
 
     fn gate(&self, access: &LicenseState, _feature: Feature) -> FeatureGate {
@@ -243,6 +272,7 @@ pub struct Extensions {
     pub(crate) tray: Vec<Rc<dyn TrayContribution>>,
     /// The icons of the added sections and entries.
     pub(crate) icons: IconBundle,
+    program_license: ProgramLicense,
 }
 
 impl Extensions {
@@ -255,7 +285,7 @@ impl Extensions {
             cli: Vec::new(),
             license: Rc::new(NoLicense),
             custom_layouts: Rc::new(|| Box::new(NoCustomLayouts)),
-            mcp_listener: Rc::new(|_| Box::new(NoMcpListener::new(McpUnavailable::NotInBuild))),
+            mcp_listener: Rc::new(|_| Box::new(NoMcpListener::new())),
             context_profiles: Rc::new(|_| Box::new(NoContextProfiles)),
             session_launcher: Rc::new(|| Rc::new(UnsupportedLauncher)),
             sync_folder: Rc::new(|_, _| None),
@@ -265,6 +295,7 @@ impl Extensions {
             pages: Rc::new(NoPages),
             tray: Vec::new(),
             icons: IconBundle::default(),
+            program_license: ProgramLicense::default(),
         }
     }
 
@@ -460,6 +491,19 @@ impl Extensions {
         &self.mcp_tools
     }
 
+    /// Sets the notice for this build regardless of feature access.
+    pub fn with_program_license(self, program_license: ProgramLicense) -> Self {
+        Self {
+            program_license,
+            ..self
+        }
+    }
+
+    /// The program license shown in preferences.
+    pub fn program_license(&self) -> ProgramLicense {
+        self.program_license
+    }
+
     /// The licence of this build.
     pub fn license(&self) -> &dyn LicensePort {
         self.license.as_ref()
@@ -477,6 +521,23 @@ impl Extensions {
             .iter()
             .find(|handler| handler.handles(command))
             .map(|handler| handler.as_ref())
+    }
+
+    /// Runs `command` on `state` by the one route every input takes: the handler of this build
+    /// that runs it, else the reducer.
+    pub(crate) fn run_command(
+        &self,
+        state: &mut Session,
+        command: Command,
+    ) -> Result<Applied, CoreError> {
+        match self.handler(&command) {
+            Some(handler) => {
+                let before = state.clone();
+                let effects = handler.run(state, command)?;
+                Ok(Applied::between(&before, state, effects))
+            }
+            None => apply_command(state, command),
+        }
     }
 
     /// The contribution that runs the subcommand `name`, if one does.
@@ -525,46 +586,4 @@ impl Extensions {
 }
 
 #[cfg(test)]
-mod tests {
-
-    use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui_test_support::assert_eq;
-    use tessera_ui_test_support::test_support::extension::{
-        CLASHING_SECTIONS, FAKE_ICONS, FAKE_SECTION, FAKE_SECTIONS, FakeSection,
-    };
-
-    use super::Extensions;
-    use crate::message_ids;
-
-    #[test]
-    fn the_added_sections_are_registered_with_their_pages() {
-        let extensions = Extensions::none().with_sections(
-            &FAKE_SECTIONS,
-            [std::sync::Arc::new(FakeSection)
-                as std::sync::Arc<
-                    dyn tessera_ui::extension::SectionContribution,
-                >],
-        );
-        extensions.register_ui().expect("the slug is free");
-        assert!(SectionId::all().contains(&FAKE_SECTION));
-        assert_eq!(extensions.section_pages().len(), 1);
-    }
-
-    #[test]
-    fn the_added_icons_are_registered() {
-        Extensions::none()
-            .with_icons(FAKE_ICONS)
-            .register_ui()
-            .expect("the icons register once");
-        assert_eq!(tessera_ui::extension::registered_icons(), FAKE_ICONS);
-    }
-
-    #[test]
-    fn a_clashing_section_stops_the_start() {
-        let error = Extensions::none()
-            .with_sections(&CLASHING_SECTIONS, [])
-            .register_ui()
-            .expect_err("the slug is a core slug");
-        assert_eq!(error.message_id(), message_ids::LIFECYCLE);
-    }
-}
+mod tests;

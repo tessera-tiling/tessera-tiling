@@ -65,6 +65,17 @@ impl TrayShortcut {
         .filter_map(|(on, name)| on.then_some(name))
     }
 
+    /// Punctuation in a Qt key sequence uses the character.
+    pub fn qt_menu_keys(&self) -> Vec<String> {
+        let mut keys = self.dbusmenu_keys();
+        if let Some(c) =
+            tessera_core::actions::keys::key_of_accelerator(&self.key).and_then(|k| k.character())
+            && let Some(last) = keys.last_mut()
+        {
+            *last = c.to_string();
+        }
+        keys
+    }
     /// The modifier names followed by the key, in reading order.
     pub fn dbusmenu_keys(&self) -> Vec<String> {
         self.modifier_names()

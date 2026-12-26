@@ -19,8 +19,17 @@ const SCRIPT: &str = "tessera-kwin-wayland";
 const HOLD: Duration = Duration::from_secs(300);
 
 /// One `gdbus call` to KWin; its stdout.
-fn kwin(path: &str, method: &str, args: &[&str]) -> String {
-    let out = Command::new("gdbus")
+pub(super) fn kwin(path: &str, method: &str, args: &[&str]) -> String {
+    let out = try_kwin(path, method, args).expect("gdbus runs");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+pub(super) fn try_kwin(
+    path: &str,
+    method: &str,
+    args: &[&str],
+) -> std::io::Result<std::process::Output> {
+    Command::new("gdbus")
         .args([
             "call",
             "--session",
@@ -32,13 +41,11 @@ fn kwin(path: &str, method: &str, args: &[&str]) -> String {
         .args(["--method", method])
         .args(args)
         .output()
-        .expect("gdbus runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 /// What the daemon says its connected script announces, through its read-only
 /// `InspectOperations`; `None` while no daemon serves the endpoint.
-fn announced(connection: &zbus::Connection) -> Option<Vec<String>> {
+pub(super) fn announced(connection: &zbus::Connection) -> Option<Vec<String>> {
     let reply = futures_lite::future::block_on(connection.call_method(
         Some(BUS_NAME),
         OBJECT_PATH,
@@ -61,11 +68,8 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     let config = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").expect("the profile"));
     // Not enabled in `kwinrc` any more (as for a user who never installed it), so KWin does not
     // load it again by itself; then removed from the running KWin.
-    std::fs::write(
-        config.join("kwinrc"),
-        format!("[Plugins]\n{SCRIPT}Enabled=false\n"),
-    )
-    .expect("kwinrc is writable");
+    let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
+    setting.set(false);
     kwin("/KWin", "org.kde.KWin.reconfigure", &[]);
     kwin(
         "/Scripting",
@@ -143,15 +147,27 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     );
 
     // The script comes back: the daemon, still running, sees what it announces.
+    setting.set(true);
+    kwin("/KWin", "org.kde.KWin.reconfigure", &[]);
     let script = data
         .join("kwin/scripts")
         .join(SCRIPT)
         .join("contents/code/main.js");
-    kwin(
+    if !kwin(
         "/Scripting",
-        "org.kde.kwin.Scripting.loadScript",
-        &[script.to_str().expect("utf-8 path"), SCRIPT],
-    );
+        "org.kde.kwin.Scripting.isScriptLoaded",
+        &[SCRIPT],
+    )
+    .contains("true")
+    {
+        kwin(
+            "/Scripting",
+            "org.kde.kwin.Scripting.loadScript",
+            &[script.to_str().expect("utf-8 path"), SCRIPT],
+        );
+    } else {
+        eprintln!("KWin loaded the script on reconfigure");
+    }
     // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
     // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
     kwin("/Scripting", "org.kde.kwin.Scripting.start", &[]);

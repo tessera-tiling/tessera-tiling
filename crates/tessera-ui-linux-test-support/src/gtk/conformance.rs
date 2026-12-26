@@ -19,6 +19,8 @@ use tessera_ui_test_support::conformance::{
     PeerFacts, PeerInventory, Realized, realized_from_inventory,
 };
 
+pub use super::line_sizes::{title_run, wrapped_last_line};
+pub use super::notice_parts::notice_parts;
 use super::{
     accessible_has_state, accessible_property_text, accessible_relation_targets,
     accessible_state_is, find_widget, settle_layout,
@@ -246,31 +248,16 @@ impl PeerInventory for Shown {
 
     fn measure(&self, node: &TreeNode, width: u32) -> Size {
         let Some(widget) = self.native(&node.id) else {
-            // The title of a titled row or group has no peer of its own: it is the first
-            // label the peer of its parent draws.
-            if node.id.name() == Some("title")
-                && let Some(label) = self
-                    .records
-                    .keys()
-                    .find(|parent| node.id.is_child_of(parent))
-                    .and_then(|parent| self.native(parent))
-                    .and_then(|parent| {
-                        super::descendants(&parent)
-                            .into_iter()
-                            .find_map(|widget| widget.downcast::<gtk4::Label>().ok())
-                    })
-            {
-                let for_width = i32::try_from(width).unwrap_or(i32::MAX);
-                let natural = |orientation, for_size| label.measure(orientation, for_size).1.max(0);
-                return Size {
-                    width: natural(gtk4::Orientation::Horizontal, -1).min(for_width) as u32,
-                    height: natural(gtk4::Orientation::Vertical, for_width) as u32,
-                };
-            }
-            return Size {
-                width: 0,
-                height: 0,
-            };
+            return self
+                .records
+                .keys()
+                .find(|parent| node.id.is_child_of(parent))
+                .and_then(|parent| self.native(parent))
+                .and_then(|parent| title_run(node, &parent, width))
+                .unwrap_or(Size {
+                    width: 0,
+                    height: 0,
+                });
         };
         let (across, down) = margins(&widget);
         let natural = |orientation, for_size: i32| widget.measure(orientation, for_size).1.max(0);
@@ -291,6 +278,10 @@ impl PeerInventory for Shown {
 
     fn tolerance(&self) -> u32 {
         2
+    }
+
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        wrapped_last_line(self.native(&node.id)?, width)
     }
 
     fn nests(&self, outer: &NodeId, inner: &NodeId) -> bool {
@@ -343,11 +334,16 @@ fn text_prop(w: &gtk4::Widget) -> Option<String> {
 }
 
 fn labelled_text(widget: &gtk4::Widget) -> Option<String> {
+    // The title of a row stands beside its control, and a tree can be realized without a window.
+    let mut top = widget.clone();
+    while let Some(parent) = top.parent() {
+        top = parent;
+    }
     accessible_relation_targets(widget, gtk4::AccessibleRelation::LabelledBy)
         .unwrap_or_default()
         .iter()
         .find_map(|address| {
-            within(widget, |w| w.as_ptr() as usize == *address).and_then(|w| text_prop(&w))
+            within(&top, |w| w.as_ptr() as usize == *address).and_then(|w| text_prop(&w))
         })
 }
 
@@ -388,6 +384,12 @@ pub fn text_of(widget: &gtk4::Widget, kind: NodeKind) -> String {
         if let Some(own) = text_prop(widget) {
             return own;
         }
+        // An empty field shows its placeholder; its name is only heard.
+        if widget.find_property("placeholder-text").is_some()
+            && let Some(shown) = widget.property::<Option<String>>("placeholder-text")
+        {
+            return shown;
+        }
         if let Some(name) = accessible_property_text(widget, gtk4::AccessibleProperty::Label) {
             return name;
         }
@@ -401,31 +403,6 @@ pub fn text_of(widget: &gtk4::Widget, kind: NodeKind) -> String {
         .or_else(|| accessible_property_text(widget, gtk4::AccessibleProperty::Label))
         .or_else(|| labelled_text(widget))
         .unwrap_or_default()
-}
-
-/// The option a choice widget shows chosen, as an index into the node's `options`. A choice
-/// with none chosen leads its list with the entry that names the control: that entry is no
-/// option, so it reads as none. Reads a drop-down, or a combo row by its properties.
-pub fn chosen_of(widget: &gtk4::Widget, options: usize) -> Option<usize> {
-    let (model, selected) = if let Some(dropdown) = widget.downcast_ref::<gtk4::DropDown>() {
-        (dropdown.model(), dropdown.selected())
-    } else if widget.find_property("selected").is_some() && widget.find_property("model").is_some()
-    {
-        (
-            widget.property::<Option<gio::ListModel>>("model"),
-            widget.property::<u32>("selected"),
-        )
-    } else {
-        return None;
-    };
-    let lead = usize::try_from(model?.n_items())
-        .ok()?
-        .checked_sub(options)?;
-    if selected == gtk4::INVALID_LIST_POSITION {
-        return None;
-    }
-    let at = usize::try_from(selected).ok()?;
-    (at >= lead).then(|| at - lead)
 }
 
 /// Shows `text` on a live HUD and reads back what its card draws: the HUD keeps no content
@@ -541,6 +518,10 @@ impl PeerInventory for Named<'_> {
 
     fn tolerance(&self) -> u32 {
         self.shown.tolerance()
+    }
+
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        self.shown.last_line(node, width)
     }
 
     fn nests(&self, outer: &NodeId, inner: &NodeId) -> bool {

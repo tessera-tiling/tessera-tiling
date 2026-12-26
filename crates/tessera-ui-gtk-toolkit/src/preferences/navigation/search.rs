@@ -60,14 +60,14 @@ pub(super) fn build_search_bar(
     hint.set_margin_end(gap(Spacing::Tight));
     // The clicks reach the field under it.
     hint.set_can_target(false);
+    hint.set_visible(state.borrow().overlay_hint_visible());
     // The typed text is an edit of the core query; a typed query shows the field's own clear
     // icon where the hint sits, and the core says when.
     search.connect_changed({
         let hint = hint.clone();
         let state = Rc::clone(state);
         move |entry| {
-            state.borrow_mut().set_query(&entry.text());
-            hint.set_visible(state.borrow().hint_visible());
+            update_query(&state, &hint, &entry.text());
         }
     });
     let overlay = gtk4::Overlay::new();
@@ -126,6 +126,12 @@ pub(super) fn build_search_bar(
         }
     });
     (bar, hint)
+}
+
+pub(super) fn update_query(state: &RefCell<NavigationSearch>, hint: &gtk4::Label, query: &str) {
+    state.borrow_mut().set_query(query);
+    let visible = state.borrow().overlay_hint_visible();
+    hint.set_visible(visible);
 }
 
 /// The `max_width_chars` of a label whose cap the table names.

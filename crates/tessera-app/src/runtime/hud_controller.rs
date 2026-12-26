@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Presentation, HUD and diagnostic reporting for `tessera-app`.
 
-use tessera_backend::{BindingCollision, BindingOwner};
+use tessera_backend::{BindingCollision, BindingOwner, hide_serial_numbers};
 use tessera_config::ConfigDiagnostic;
 use tessera_i18n::{LocaleChoice, Localizer};
 use tessera_ui::APP_NAME;
 use tessera_ui::hud::{HudMessage, HudNotice};
 use tessera_ui::notification::{NotificationError, Notifier};
 use tessera_ui::preferences::{ArrangementChoice, scope_output_label};
+use tessera_ui::toolkit::component::Level;
 
 use crate::wiring::{Announcement, App};
 use crate::{AppError, message_ids};
@@ -49,7 +50,9 @@ pub fn announce(
             });
             HudNotice::new(HudMessage::ArrangementChanged(&name), localizer)
         }
-        Announcement::TestNotice => localizer.text("ui-test-notification-message").into(),
+        Announcement::TestNotice => {
+            HudNotice::told(Level::Info, localizer.text("ui-test-notification-message"))
+        }
     };
     report_delivery(
         localizer,
@@ -85,14 +88,16 @@ pub fn report_delivery(
     }
 }
 
-/// Logs one localized configuration diagnostic at `warn` level.
+/// Logs one localized configuration diagnostic at `warn` level, without the serial number of a
+/// monitor that its path names and without what [`ConfigDiagnostic::for_log`] hides.
 pub fn report_diagnostic(localizer: &Localizer, diagnostic: &ConfigDiagnostic) {
+    let diagnostic = diagnostic.for_log();
     tracing::warn!(
         code = %diagnostic.code,
         field = diagnostic.field.as_deref(),
-        detail = %diagnostic.detail,
+        detail = %hide_serial_numbers(&diagnostic.detail),
         "{}",
-        diagnostic.text(localizer)
+        hide_serial_numbers(&diagnostic.text(localizer))
     );
 }
 

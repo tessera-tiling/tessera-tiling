@@ -146,7 +146,7 @@ pub fn per_output_layouts(
         .filter(|(slot, _)| slot.workspace == memory)
         .filter_map(|(slot, entry)| {
             let layout = tessera_core::OutputLayout {
-                layout: entry.layout,
+                layout: entry.layout(),
                 options: entry.options,
             };
             slot.output.map(|output| (output, layout))

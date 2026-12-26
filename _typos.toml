@@ -19,8 +19,10 @@ extend-exclude = [
   # The translated message catalogs: every language but English.
   "crates/tessera-i18n/i18n/*/",
   "!crates/tessera-i18n/i18n/en/",
-  "pro/**/i18n/*/",
-  "!pro/**/i18n/en/",
+  "crates/tessera-pro/**/i18n/*/",
+  "!crates/tessera-pro/**/i18n/en/",
+  # Expected texts of the catalogs, in ten languages.
+  "crates/tessera-i18n/tests/layout_copy.rs",
   # AppStream metainfo contains localized descriptions (fr, de, es, it).
   "crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml",
   # Out-of-tree Linux builder output (mirror of /target/); fingerprints and
@@ -67,6 +69,8 @@ termnal = "termnal"
 workspce = "workspce"
 # Prototype `tessera.medida` extension key for measured-token metadata (pt-BR).
 seletor = "seletor"
+# Prototype `comparativo.json` key (pt-BR) queried by `drawn_kde_look.rs`.
+itens = "itens"
 # Technical tokens, identifiers, and non-English words in comments/tests.
 PN = "PN"
 nd = "nd"
@@ -86,10 +90,16 @@ sur = "sur"
 controle = "controle"
 controles = "controles"
 Alle = "Alle"
+Aktion = "Aktion"
 operacional = "operacional"
 gir = "gir"
 erro = "erro"
 Ein = "Ein"
+# German and French words of address in the tests of the translated catalogs.
+Sie = "Sie"
+deine = "deine"
+deines = "deines"
+toi = "toi"
 criticals = "criticals"
 CRITICALS = "CRITICALS"
 unparented = "unparented"

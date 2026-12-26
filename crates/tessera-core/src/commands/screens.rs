@@ -40,7 +40,7 @@ pub(super) fn focus_screen(
         return Ok(effects);
     }
     if state.focused_output() == Some(output) && state.active_window.is_some() {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let remembered = state
         .focus_history_on(output)
@@ -101,13 +101,49 @@ pub(super) fn neighbor_output_in_direction(
     best.map(|(_, _, id)| id)
 }
 
+/// Observed frames are for navigation only. Layout placements can be written back.
+pub(super) fn focus_candidates(
+    state: &Session,
+    output: OutputId,
+) -> Result<Vec<Placement>, CoreError> {
+    if state.policy.tiling_enabled {
+        return state.placements_for_output(output);
+    }
+    Ok(state
+        .windows
+        .values()
+        .filter(|window| {
+            window.output() == output
+                && state.is_window_visible(window)
+                && !window.observed.own_process.is_known_true()
+        })
+        .filter_map(|window| {
+            Some(Placement {
+                window: window.id(),
+                frame: window.observed.frame?,
+            })
+        })
+        .collect())
+}
+
 pub(super) fn focus_window_on_output(
     state: &mut Session,
     output: OutputId,
     reference_center: (i64, i64),
 ) -> Result<Vec<Effect>, CoreError> {
-    let placements = state.placements_for_output(output)?;
-    let closest_tiled = placements
+    let placements = focus_candidates(state, output)?;
+    // Preserve FocusOutput for an empty desktop, but never fall back to an
+    // ineligible visible window when navigating observed frames.
+    if !state.policy.tiling_enabled
+        && placements.is_empty()
+        && state
+            .windows
+            .values()
+            .any(|w| w.output() == output && state.is_window_visible(w))
+    {
+        return Ok(Vec::new());
+    }
+    let closest = placements
         .iter()
         .min_by_key(|placement| {
             let (px, py) = placement.frame.center();
@@ -116,7 +152,7 @@ pub(super) fn focus_window_on_output(
             dx * dx + dy * dy
         })
         .map(|placement| placement.window);
-    let target = closest_tiled
+    let target = closest
         .or_else(|| {
             state
                 .focus_history_on(output)
@@ -134,6 +170,17 @@ pub(super) fn focus_window_on_output(
                 .find(|w| w.output() == output && state.is_window_visible(w))
                 .map(crate::observed::Window::id)
         });
+    // A refused direction must preserve a minimized monitor selection.
+    // With no selection, an empty desktop still needs an initial focus choice.
+    if target.is_none()
+        && state.selected_minimized_output().is_some()
+        && !state
+            .windows
+            .values()
+            .any(|window| window.output() == output)
+    {
+        return Ok(vec![Effect::FocusOutput { output }]);
+    }
     state.request_focus(target)?;
     state.focus_choice = Some(output);
     Ok(vec![

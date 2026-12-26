@@ -48,7 +48,7 @@ mod native {
         let alert = window
             .attachedSheet()
             .expect("the confirmation takes the window once the editor is gone");
-        alert.setAlphaValue(0.0);
+        crate::common::make_invisible(&alert);
         let during = window
             .contentViewController()
             .expect("the window has content");

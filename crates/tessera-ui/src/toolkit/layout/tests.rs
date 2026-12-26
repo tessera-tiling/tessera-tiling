@@ -4,7 +4,7 @@ use crate::toolkit::component::{NodeKind, TreeNode};
 use crate::toolkit::id::Surface;
 use crate::toolkit::names::{ControlSize, Measure, Spacing, Text};
 
-/// The table supplies Section, Related, Heading, Tight and ListRowGap spacing; every control
+/// The table supplies Section, Related, Row, Heading, Tight and ListRowGap spacing; every control
 /// size and text role; and GroupTitleBand, ParagraphMaxWidth, MinTextWidth and RadioTitleInset
 /// metrics. Other names resolve to zero.
 struct Table;
@@ -13,7 +13,7 @@ impl TranslationTable for Table {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
             Spacing::Section => 20,
-            Spacing::Related => 8,
+            Spacing::Related | Spacing::Row => 8,
             Spacing::Heading => 6,
             Spacing::Tight => 4,
             Spacing::ListRowGap => 3,
@@ -121,6 +121,51 @@ fn origin(frames: &[Frame], name: &'static str) -> (u32, u32) {
     (frame.rect.x, frame.rect.y)
 }
 
+/// The words of a reason wrap in the room after the sign of its severity, on every system.
+#[test]
+fn the_words_of_a_reason_stand_after_the_sign_of_its_severity() {
+    use crate::toolkit::component::{Level, Symbol};
+    let sign = Table.metric(Measure::IconSide) + Table.spacing(Spacing::Tight);
+    assert!(sign > 0);
+    let words_in = |symbol: Option<Symbol>| {
+        let id = NodeId::root(Surface::Preferences);
+        let mut line = TreeNode::new(id.child("reason"), NodeKind::Note);
+        line.symbol = symbol;
+        let tree = Tree::new(TreeNode::new(id, NodeKind::Group).with_child(line)).expect("a tree");
+        let room = std::cell::Cell::new(0);
+        solve(
+            &tree,
+            &Table,
+            Viewport {
+                size: Size {
+                    width: 200,
+                    height: 200,
+                },
+                compact: false,
+            },
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |node, width| {
+                if node.kind == NodeKind::Note {
+                    room.set(room.get().max(width.min(200)));
+                }
+                Size {
+                    width: width.min(200),
+                    height: 10,
+                }
+            },
+        );
+        room.get()
+    };
+    let plain = words_in(None);
+    assert_eq!(
+        words_in(Some(Symbol::Warning)),
+        plain,
+        "no severity, no sign"
+    );
+    assert_eq!(words_in(Some(Symbol::Level(Level::Failure))) + sign, plain);
+}
+
 #[test]
 fn lead_replaces_the_gap_before_its_child_vertically() {
     let frames = flow(
@@ -192,6 +237,37 @@ fn a_button_keeps_its_own_width_in_a_stretching_flow() {
             .map(|frame| frame.rect.width)
     };
     assert_eq!((width("a"), width("b")), (Some(10), Some(200)));
+}
+
+/// The numbers under a slider stand under its steps, so equal parts of a room that does not divide
+/// evenly start where an exact share would put them, and the last child ends at the edge.
+#[test]
+fn equal_parts_stay_in_place_when_the_room_does_not_divide_evenly() {
+    let root_id = NodeId::root(Surface::Preferences);
+    let names = ["a", "b", "c", "d", "e", "f", "last"];
+    let mut root =
+        TreeNode::new(root_id.clone(), NodeKind::Group).with_children(names.map(|name| {
+            let mut node = TreeNode::new(root_id.child(name), NodeKind::Info);
+            node.layout.size = if name == "last" {
+                SizeRule::Intrinsic
+            } else {
+                SizeRule::Fill
+            };
+            node
+        }));
+    root.layout.axis = Axis::Horizontal;
+    root.layout.gap = None;
+    let frames = solve_tree(root);
+    for (index, name) in names.into_iter().enumerate() {
+        let (x, exact) = (
+            f64::from(origin(&frames, name).0),
+            index as f64 * 190.0 / 6.0,
+        );
+        assert!(
+            (x - exact).abs() < 1.0,
+            "{name} starts at {x}, not at {exact}"
+        );
+    }
 }
 
 #[test]
@@ -702,6 +778,7 @@ fn a_preview_is_never_wider_than_the_width_it_is_capped_at() {
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     };
     let root = TreeNode::new(page, NodeKind::Window)
         .with_child(TreeNode::new(picture.clone(), NodeKind::Preview).with_preview(frame));
@@ -899,13 +976,6 @@ fn a_chain_of_children_that_keep_together_shares_the_line_of_the_compact_stack()
 fn flow_lines_keep_a_child_wider_than_the_room_alone_on_its_line() {
     assert_eq!(flow_lines(&[150, 20], 100, |_| 0, |_| false), [0..1, 1..2]);
     assert!(flow_lines(&[], 100, |_| 0, |_| false).is_empty());
-}
-
-#[test]
-fn a_slot_is_the_content_and_both_margins_between_the_least_and_the_room() {
-    assert_eq!(slot_width(50, 4, 30, 100), 58);
-    assert_eq!(slot_width(10, 4, 30, 100), 30);
-    assert_eq!(slot_width(200, 4, 30, 100), 100);
 }
 
 #[test]
@@ -1136,12 +1206,12 @@ fn compact_stack_declares_full_span() {
 }
 
 #[test]
-fn a_row_title_is_one_medium_line_and_other_text_wraps_regular() {
+fn a_row_title_is_medium_other_text_is_regular_and_both_wrap() {
     for kind in [NodeKind::ListRow, NodeKind::Header] {
         assert_eq!(LayoutSpec::of(kind).weight, Weight::Medium, "{kind:?}");
     }
     let row = LayoutSpec::of(NodeKind::ListRow);
-    assert_eq!(row.lines, Some(NonZeroU8::MIN));
+    assert_eq!(row.lines, None);
     let note = LayoutSpec::of(NodeKind::Note);
     assert_eq!((note.weight, note.lines), (Weight::Regular, None));
 }
@@ -1255,7 +1325,59 @@ fn a_row_with_no_description_is_one_line_high() {
     );
     assert_eq!(
         row_size(&described),
-        SizeRule::AtLeast(Measure::MinRowHeight)
+        SizeRule::AtLeast(Measure::DescribedRowHeight)
+    );
+}
+
+/// The frame of a row that carries a description note of `lines` lines: the library measures
+/// the note as a line per line of text, and the core measures the row from that content.
+fn described_row(lines: usize) -> u32 {
+    let id = NodeId::root(Surface::Preferences).child("row");
+    let note = TreeNode::new(id.child("description"), NodeKind::Note).with_text(
+        crate::toolkit::component::TextRef::verbatim("a".repeat(lines * 40)),
+    );
+    let mut row = TreeNode::new(id, NodeKind::ListRow).with_child(note);
+    row.layout.size = SizeRule::AtLeast(Measure::DescribedRowHeight);
+    let root = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Group).with_child(row);
+    let tree = Tree::new(root).expect("tree of unique ids");
+    let frames = solve(
+        &tree,
+        &Table,
+        Viewport {
+            size: Size {
+                width: 200,
+                height: 200,
+            },
+            compact: false,
+        },
+        Direction::Ltr,
+        &DrawnValues::DEFAULT,
+        |node, _| {
+            let lines = node.text.as_ref().map_or(1, |text| {
+                let text = text.resolve(&tessera_i18n::Localizer::with_locale("en"));
+                text.len() / 40
+            });
+            Size {
+                width: 10,
+                height: 10 * u32::try_from(lines.max(1)).unwrap_or(1),
+            }
+        },
+    );
+    frames
+        .iter()
+        .find(|frame| frame.id == NodeId::root(Surface::Preferences).child("row"))
+        .expect("a frame for the row")
+        .rect
+        .height
+}
+
+#[test]
+fn a_described_row_is_taller_with_a_longer_note() {
+    let one = described_row(1);
+    let two = described_row(2);
+    assert!(
+        two > one,
+        "a note of two lines is taller than a note of one: {two} against {one}"
     );
 }
 
@@ -1534,6 +1656,7 @@ impl TranslationTable for RowTable {
     fn metric(&self, name: Measure) -> u32 {
         match name {
             Measure::MinRowHeight => 70,
+            Measure::DescribedRowHeight => 60,
             Measure::SingleRowHeight => 50,
             _ => Table.metric(name),
         }
@@ -1606,7 +1729,9 @@ fn the_solver_sizes_a_row_by_whether_a_description_stands_under_it() {
             .height
     };
     assert_eq!(height("plain"), 50);
-    assert_eq!(height("described"), 70);
+    // The row that carries a description is as tall as the height the core declares for it:
+    // the title's line and the note's line, with the row's insets.
+    assert_eq!(height("described"), 60);
 }
 
 #[test]
@@ -1643,27 +1768,28 @@ fn a_chrome_child_keeps_its_own_width_rule_in_a_vertical_parent() {
 }
 
 /// The compact split is one column, in the order list, hint, card, with no cap on a column;
-/// side by side it is two columns: the title, the list and the hint under it in the first, the
-/// card beside the list in the second, no two parts on one cell.
+/// side by side it is two columns: the title and the list in the first, the hint and the card in
+/// the second, no two parts on one cell.
 #[test]
 fn the_split_stacks_in_one_column_and_stands_in_two_beside() {
     let stacked = split_cells(true);
     assert_eq!(stacked.columns, 1);
     assert_eq!(stacked.max_width, None);
-    let rows: Vec<u32> = [stacked.title, stacked.gallery, stacked.detail]
+    let rows: Vec<u32> = [stacked.title, stacked.gallery, stacked.hint, stacked.detail]
         .iter()
         .map(|cell| {
             assert_eq!(cell.column, 0);
             cell.row
         })
         .collect();
-    assert_eq!(rows, [0, 1, 2]);
+    assert_eq!(rows, [0, 1, 2, 3]);
 
     let beside = split_cells(false);
     assert_eq!(beside.columns, 2);
     assert_eq!(beside.max_width, Some(SPLIT_COLUMN_WIDTH));
     assert_eq!((beside.title.column, beside.gallery.column), (0, 0));
-    assert_eq!(beside.detail.column, 1);
+    assert_eq!((beside.hint.column, beside.detail.column), (1, 1));
+    assert_eq!(beside.title.row, beside.hint.row);
     assert!(beside.title.row < beside.gallery.row);
     assert_eq!(beside.gallery.row, beside.detail.row);
 }
@@ -1785,6 +1911,50 @@ fn parts_that_share_a_height_take_the_tallest_across_sibling_cards() {
     let tall = rect(&frames, &board_id.child("tall").child("picture"));
     assert_eq!((wide.height, tall.height), (60, 60));
     assert_eq!(wide.width, 40, "the width is not shared");
+}
+
+/// The height a part shares is the one of the column it stands in: the row that holds a short
+/// list beside a hint that wraps is as tall as the list under the wrapped hint.
+#[test]
+fn a_shared_height_is_measured_at_the_width_of_the_column() {
+    let page = NodeId::root(Surface::Preferences);
+    let row_id = page.child("row");
+    let mut row = TreeNode::new(row_id.clone(), NodeKind::Group);
+    row.layout.axis = Axis::Horizontal;
+    row.layout.gap = None;
+    let column = |name: &'static str| {
+        let id = row_id.child(name);
+        let mut head = TreeNode::new(id.child("head"), NodeKind::Preview);
+        head.layout.shared_extent = Some(SharedExtent::Height);
+        let mut column = TreeNode::new(id.clone(), NodeKind::Group)
+            .with_child(head)
+            .with_child(TreeNode::new(id.child("body"), NodeKind::Preview));
+        column.layout.size = SizeRule::Fill;
+        column.layout.gap = None;
+        column
+    };
+    row.children = vec![column("list"), column("card")];
+    let body = row_id.child("list").child("body");
+    let hint = row_id.child("card").child("head");
+    let column_of_rows = TreeNode::new(page, NodeKind::Group).with_child(row);
+    let frames = solve_measured(column_of_rows, |node, limit| {
+        // The hint is 150 wide: one line in the row, two in its column of 100.
+        let run = if node.id == hint { 150_u32 } else { 40 };
+        Size {
+            width: run.min(limit),
+            height: if node.id == body {
+                50
+            } else {
+                10 * run.div_ceil(limit.max(1))
+            },
+        }
+    });
+    assert_eq!(
+        rect(&frames, &row_id.child("list").child("head")).height,
+        20
+    );
+    assert_eq!(rect(&frames, &body).y, 20);
+    assert_eq!(rect(&frames, &row_id).height, 70, "{frames:?}");
 }
 
 /// The columns of the Layouts matrix in miniature: a title of at least 200 and three equal
@@ -1956,6 +2126,7 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         divider: divider_space(node, &Distinct, &drawn),
                         before_title: layout.before_title,
                         keeps_with_previous: layout.keeps_with_previous,
+                        inline_run: layout.inline_run,
                         text_size: layout.text.map(|name| Distinct.text(name)),
                         weight: layout.weight,
                         anchor: layout.anchor,
@@ -1983,8 +2154,11 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         title_inset: layout.title_inset,
                         buttons_beside: layout.buttons_beside,
                         bar: layout.bar,
+                        give_way: layout.give_way,
                         keeps_widest: layout.keeps_widest,
                         header: layout.header,
+                        one_line: layout.lines == Some(NonZeroU8::MIN),
+                        shared_extent: layout.shared_extent,
                     },
                     "{}",
                     node.id
@@ -1993,4 +2167,70 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
         }
     }
     insta::assert_snapshot!("reference_frames", reference_frames());
+}
+
+#[test]
+fn a_row_parts_its_text_from_its_control_by_the_row_gap_in_both_forms() {
+    let row = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("row"),
+        NodeKind::ListRow,
+    );
+    let gap = |compact| {
+        container_hints(&row, compact, &DrawnValues::DEFAULT)
+            .gap
+            .map(DesignValues::spacing)
+    };
+
+    assert_eq!(gap(false), Some(16), "the gap of `.row`");
+    assert_eq!(
+        gap(true),
+        Some(10),
+        "the gap of `.row` in the narrow window"
+    );
+}
+
+#[test]
+fn answer_lines_include_padding_and_lead_and_keep_each_line_at_the_end() {
+    let id = NodeId::root(Surface::Preferences);
+    let question = TreeNode::new(id.clone(), NodeKind::Question)
+        .with_layout(LayoutSpec {
+            pad: Some(Spacing::Section),
+            gap: Some(Spacing::Tight),
+            ..LayoutSpec::of(NodeKind::Question)
+        })
+        .with_child(TreeNode::new(id.child("cancel"), NodeKind::Button))
+        .with_child(
+            TreeNode::new(id.child("confirm"), NodeKind::Button).with_layout(LayoutSpec {
+                lead: Some(Spacing::Related),
+                ..LayoutSpec::of(NodeKind::Button)
+            }),
+        );
+    for (width, count) in [(148, 1), (147, 2)] {
+        let mut root = question.clone();
+        answer_lines(
+            &mut root,
+            width,
+            &Table,
+            &DrawnValues::DEFAULT,
+            |_, room| {
+                assert_eq!(room, width - 40);
+                50
+            },
+        );
+        assert_eq!(root.children.len(), count);
+        for row in &root.children {
+            assert_eq!(row.layout.axis, Axis::Horizontal);
+            assert_eq!(row.layout.buttons, Some(Align::End));
+        }
+        let ids: Vec<_> = root
+            .children
+            .iter()
+            .flat_map(|row| {
+                row.children
+                    .iter()
+                    .map(|answer| answer.id.moved(&row.id, &id).unwrap())
+            })
+            .collect();
+        assert_eq!(ids, [id.child("cancel"), id.child("confirm")]);
+    }
 }

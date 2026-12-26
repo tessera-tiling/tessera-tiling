@@ -53,7 +53,10 @@ pub fn page_foot(page: &TreeNode) -> u32 {
 pub fn divider_space(child: &TreeNode, table: &impl TranslationTable, drawn: &DrawnValues) -> u32 {
     if drawn.look_top(child.look) > 0 {
         0
-    } else if child.layout.divider && child.look == Look::FormRow && table.row_cards() {
+    } else if child.layout.divider
+        && matches!(child.look, Look::FormRow | Look::ReadRow)
+        && table.row_cards()
+    {
         table.spacing(Spacing::Tight)
     } else if child.layout.divider {
         table.metric(Measure::Hairline)
@@ -91,16 +94,6 @@ pub fn board_space(
         between: gap + 2 * inset,
         inset,
     }
-}
-
-/// The width a card takes on a line of a flow that wraps, margin included: what its content
-/// needs (`natural`) and the margin on both sides, never under `least`, never over `room`, the
-/// width of the flow. A library reads the content width from its native card and sets the card
-/// as wide as this less its margin.
-pub const fn slot_width(natural: u32, margin: u32, least: u32, room: u32) -> u32 {
-    let wanted = natural.saturating_add(margin.saturating_mul(2));
-    let wanted = if wanted > least { wanted } else { least };
-    if wanted < room { wanted } else { room }
 }
 
 /// The runs of children that share a line in a flow that wraps `room` wide: `widths` is the
@@ -143,6 +136,20 @@ pub fn flow_lines(
     lines
 }
 
+/// Where a child `child` big stands when it runs on in the last line of a wrapping `text`, the
+/// last line `last` big and `lead` before the child: its offset from the start of the text's
+/// frame. None when the text keeps to one line or the child does not fit after its last line;
+/// the child then flows as any other. [`solve`] runs a child on with this rule, and a library
+/// that lays the flow out natively calls it.
+pub const fn inline_run(text: Size, last: Size, lead: u32, child: Size) -> Option<(u32, u32)> {
+    let x = last.width + lead;
+    if last.height >= text.height || x + child.width > text.width {
+        return None;
+    }
+    let top = text.height - last.height;
+    Some((x, top + last.height.saturating_sub(child.height) / 2))
+}
+
 /// One child of a flow as its node declares it: its kind and the layout it asks for.
 #[derive(Clone, Copy, Debug)]
 pub struct FlowCard {
@@ -175,6 +182,19 @@ pub fn flow_frames(
     width: u32,
     measure: impl Fn(usize, u32) -> Size,
 ) -> Vec<Rect> {
+    flow_frames_with_last_lines(spec, table, drawn, width, measure, |_, _| None)
+}
+
+/// Like [`flow_frames`], with the final line of a wrapping label measured at its
+/// assigned width. Return `None` for a child without text.
+pub fn flow_frames_with_last_lines(
+    spec: FlowCards<'_>,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    width: u32,
+    measure: impl Fn(usize, u32) -> Size,
+    last_line: impl Fn(usize, u32) -> Option<Size>,
+) -> Vec<Rect> {
     let FlowCards {
         hint,
         cards: declared,
@@ -205,6 +225,10 @@ pub fn flow_frames(
         table,
         drawn: &drawn,
         measure: &by_index,
+        last_line: &|node, width| {
+            let index = cards.iter().position(|card| std::ptr::eq(card, node))?;
+            last_line(index, width)
+        },
         compact: false,
         turned: None,
         insets: &std::collections::HashMap::new(),
@@ -310,7 +334,7 @@ pub fn space_before(
         None if parent.kind == NodeKind::Fold => divider_space(child, table, drawn),
         None => 0,
         Some(previous) => {
-            let lead = child.layout.lead.or(parent.layout.gap);
+            let lead = child.layout.lead.or(gap_of(&parent.layout, compact));
             child.layout.lead_frame.map_or_else(
                 || lead.map_or(0, |name| table.spacing(name)),
                 |role| table.shell_frame(role),
@@ -398,4 +422,54 @@ pub(super) fn previous_shown(parent: &TreeNode, index: usize, compact: bool) -> 
         .iter()
         .rev()
         .find(|sibling| shown(sibling, compact) && sibling.layout.region == region)
+}
+
+/// Key of a generated answer row. Painters restore declared ids after placing the rows.
+pub const ANSWERS_KEY: &str = "answers";
+
+/// Group the direct answer buttons of a dialog after its close button has moved
+/// into the header. Each row keeps the declared button alignment, even the last.
+pub fn answer_lines(
+    root: &mut TreeNode,
+    width: u32,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> u32,
+) {
+    let hints = container_hints(root, false, drawn);
+    if hints.buttons.is_some() {
+        let (answers, parts): (Vec<_>, Vec<_>) = std::mem::take(&mut root.children)
+            .into_iter()
+            .partition(|child| child.kind == NodeKind::Button);
+        root.children = parts;
+        let spacing = |gap: Option<Spacing>| gap.map_or(0, |name| table.spacing(name));
+        let room = width.saturating_sub(2 * spacing(hints.pad_name));
+        let widths: Vec<_> = answers.iter().map(|node| measure(node, room)).collect();
+        // Each run gets the core's button alignment, including a short final line.
+        let lines = flow_lines(
+            &widths,
+            room,
+            |i| spacing(child_form(&answers[i].layout, false).lead.or(hints.gap)),
+            |i| answers[i].layout.keeps_with_previous,
+        );
+        let mut answers = answers.into_iter();
+        for line in lines {
+            let id = root.id.keyed(ANSWERS_KEY, line.start.to_string());
+            let mut row: Vec<_> = answers.by_ref().take(line.len()).collect();
+            for answer in &mut row {
+                answer.id = answer.id.moved(&root.id, &id).expect("a child of the root");
+            }
+            root.children.push(
+                TreeNode::new(id, NodeKind::Group)
+                    .with_layout(LayoutSpec {
+                        axis: Axis::Horizontal,
+                        align: Align::Center,
+                        gap: hints.gap,
+                        buttons: hints.buttons,
+                        ..LayoutSpec::of(NodeKind::Group)
+                    })
+                    .with_children(row),
+            );
+        }
+    }
 }

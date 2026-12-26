@@ -4,16 +4,10 @@
 use std::process::Command;
 
 use tessera_ui::application::catalog::{ApplicationCatalog, RgbaIcon};
-use tessera_ui::autostart::service::{
-    DesktopServiceManager, ServiceStatusReport, ServiceUnitAction, ServiceUnitError,
-    ServiceUnitStatus,
-};
 use tessera_ui::{
     FatalAlert, FatalAlertError, InstanceClaim, SingleInstanceError, SingleInstanceGuard,
     SingleInstancePort,
 };
-
-use crate::autostart::{ServiceManager, Systemctl, UNIT};
 
 /// FreeDesktop `.desktop` application catalog backed by `freedesktop-desktop-entry`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -22,56 +16,6 @@ pub struct FreedesktopApplicationCatalog;
 impl ApplicationCatalog for FreedesktopApplicationCatalog {
     fn load_icon(&self, _app_id: &str, _size: u32) -> Option<RgbaIcon> {
         None
-    }
-}
-
-/// `systemd --user` implementation of [`DesktopServiceManager`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SystemdServiceManager;
-
-impl DesktopServiceManager for SystemdServiceManager {
-    fn unit_name(&self) -> &str {
-        UNIT
-    }
-
-    fn status(&self) -> Result<ServiceStatusReport, ServiceUnitError> {
-        let installed = Systemctl
-            .unit_exists(UNIT)
-            .map_err(|e| ServiceUnitError::CommandFailed(e.to_string()))?;
-        if !installed {
-            return Ok(ServiceStatusReport::new(
-                UNIT,
-                ServiceUnitStatus::NotInstalled,
-                false,
-            ));
-        }
-        let active = Systemctl
-            .query(&["is-active", UNIT])
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-        let enabled = Systemctl
-            .query(&["is-enabled", UNIT])
-            .is_ok_and(|out| out.trim() == "enabled");
-        let status = match active.as_str() {
-            "active" => ServiceUnitStatus::Active,
-            "failed" => ServiceUnitStatus::Failed(active),
-            _ => ServiceUnitStatus::Inactive,
-        };
-        Ok(ServiceStatusReport::new(UNIT, status, enabled))
-    }
-
-    fn apply(&self, action: ServiceUnitAction) -> Result<(), ServiceUnitError> {
-        let args: &[&str] = match action {
-            ServiceUnitAction::Install => &["daemon-reload"],
-            ServiceUnitAction::EnableNow => &["enable", "--now", UNIT],
-            ServiceUnitAction::DisableNow => &["disable", "--now", UNIT],
-            ServiceUnitAction::Restart => &["restart", UNIT],
-            ServiceUnitAction::Uninstall => &["disable", "--now", UNIT],
-        };
-        Systemctl
-            .run(args)
-            .map_err(|e| ServiceUnitError::CommandFailed(e.to_string()))
     }
 }
 
@@ -142,14 +86,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn single_instance_and_unit_name_are_exposed() {
+    fn this_process_is_the_primary_instance_and_the_catalog_has_no_icons() {
         let guard = UnixSingleInstanceGuard::new(true);
         assert!(guard.is_primary());
         assert!(matches!(
             LinuxSingleInstancePort.acquire(),
             Ok(InstanceClaim::Primary(g)) if g.is_primary()
         ));
-        assert_eq!(SystemdServiceManager.unit_name(), UNIT);
         let catalog = FreedesktopApplicationCatalog;
         assert_eq!(catalog.load_icon("org.example.Missing", 32), None);
     }

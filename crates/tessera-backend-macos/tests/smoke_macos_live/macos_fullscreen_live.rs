@@ -42,11 +42,6 @@ mod native {
         static HOST_STATE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
     }
 
-    /// The window of this process the test opened, as the Accessibility API lists it.
-    fn ours(client: &SystemAxClient) -> Option<AxWindowSnapshot> {
-        hosted_by(client, HOST.load(Ordering::SeqCst))
-    }
-
     /// The test window of the host process `me`.
     fn hosted_by(client: &SystemAxClient, me: u32) -> Option<AxWindowSnapshot> {
         client
@@ -173,6 +168,48 @@ mod native {
             home.output_id
         );
         assert_eq!(reported, Some(Some(home.output_id)));
+        // The inspection carries the OS fullscreen fact the Windows-list badge reads
+        // first: a live fullscreen window reports it, and never reports floating.
+        // The inspection serves the last inventory, so it can lag the entering
+        // Space by one refresh; poll until it carries the live AX fact.
+        let end = Instant::now() + STEP;
+        let inspected = loop {
+            let found = session
+                .inspection()
+                .expect("inspection")
+                .windows(
+                    tessera_backend::InspectionRequest {
+                        scope: tessera_backend::InspectionScope::All,
+                        titles: tessera_backend::TitleVisibility::Visible,
+                    },
+                    &tessera_core::rules::WindowRuleSet::default(),
+                )
+                .expect("windows")
+                .into_iter()
+                .find(|w| w.id == before.window_id.raw());
+            match found {
+                Some(w) if w.fullscreen == tessera_core::observed::Observed::Known(true) => {
+                    break w;
+                }
+                _ => {
+                    assert!(
+                        Instant::now() < end,
+                        "inspection never reported AXFullScreen true: {found:?}"
+                    );
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        };
+        assert_eq!(
+            inspected.fullscreen,
+            tessera_core::observed::Observed::Known(true),
+            "the inspection fact follows AXFullScreen"
+        );
+        assert_ne!(
+            inspected.placement,
+            tessera_core::rules::WindowPlacementClass::Floating,
+            "a fullscreen window is never floating"
+        );
         std::thread::sleep(Duration::from_secs(2));
         if let Some(dir) = &capture_dir {
             capture(dir, displays.len());

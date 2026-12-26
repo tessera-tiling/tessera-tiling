@@ -39,7 +39,10 @@ use super::{ShortcutAction, ShortcutActionExt};
 
 pub use self::anchors::{Caption, Presence, SearchAnchor, show_icon_ids_on};
 pub use self::page_memory::{PageMemory, last_preference_page};
-pub use self::query::{NavigationSearch, search_clear_node, search_node};
+pub use self::query::{
+    NavigationSearch, result_to_open, search_accelerator, search_clear_node, search_listens,
+    search_node, search_shortcut, starts_search,
+};
 pub(in crate::preferences) use self::search::normalize;
 pub use self::search::{
     SEARCH_RESULT_LIMIT, SearchEntry, SearchIndex, SearchMatch, build_search_index,
@@ -77,7 +80,7 @@ impl SectionId {
     /// Whether the page of this section is offered: its row's [`SectionDescriptor::offered`].
     #[must_use]
     pub fn offered(self, model: &super::PreferencesModel) -> bool {
-        (self.descriptor().offered)(model)
+        model.features.shows(self.descriptor().requires) && (self.descriptor().offered)(model)
     }
 
     /// The section whose slug is `slug` among [`Self::all`].
@@ -114,6 +117,14 @@ impl SectionId {
         self.descriptor().title_id
     }
 
+    /// Catalog id of the heading of the page: its own, or the section name.
+    pub const fn heading_id(self) -> tessera_i18n::Message {
+        match self.descriptor().heading_id {
+            Some(id) => id,
+            None => self.message_id(),
+        }
+    }
+
     /// Localized section name: the title of its stack page, its entry in the
     /// navigation, and its name in the search.
     pub fn title(self, localizer: &Localizer) -> String {
@@ -125,8 +136,8 @@ impl SectionId {
         self.descriptor().icon_name
     }
 
-    /// Proposal A Unicode glyph for the section.
-    pub const fn glyph(self) -> &'static str {
+    /// Unicode glyph for the section, or `None` to draw the registered SVG.
+    pub const fn glyph(self) -> Option<&'static str> {
         self.descriptor().glyph
     }
 
@@ -180,23 +191,28 @@ pub struct SectionDescriptor {
     /// Catalog id of the section name: the stack page title, the navigation
     /// entry, the search and the debug report headings.
     pub title_id: tessera_i18n::Message,
+    /// Catalog id of the heading of the page, for a page whose heading says more than the
+    /// section name; `None` heads the page with the name.
+    pub heading_id: Option<tessera_i18n::Message>,
     /// Catalog id of the supporting description under the heading.
     pub header_description_id: tessera_i18n::Message,
     /// Symbolic theme icon name, including application-shipped pictograms.
     pub icon_name: &'static str,
-    /// Proposal A Unicode glyph for the section.
-    pub glyph: &'static str,
+    /// Unicode glyph for the section, or `None` to draw the registered SVG.
+    pub glyph: Option<&'static str>,
     /// Navigation group the section belongs to.
     pub group: NavGroup,
     /// The controls the local search reaches in this section.
     pub anchors: SectionAnchors,
+    /// The grant needed before building this page.
+    pub requires: Option<crate::extension::Feature>,
     /// Whether the page is offered to the session `model` describes. A feature the platform
-    /// does not support is absent, never explained; a locked section is still offered.
+    /// does not support is absent, never explained.
     pub offered: fn(&super::PreferencesModel) -> bool,
 }
 
 impl SectionDescriptor {
-    /// Every catalog id the row names.
+    /// The catalog ids of the section name and of its description.
     pub const fn catalog_ids(&self) -> [&'static str; 2] {
         [self.title_id.as_str(), self.header_description_id.as_str()]
     }
@@ -304,90 +320,106 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         id: SectionId::Application,
         slug: "application",
         title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
         icon_name: APPLICATION_ICON,
-        glyph: "◫",
+        glyph: Some("◫"),
         group: NavGroup::General,
         anchors: SectionAnchors::Controls(APPLICATION_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::Session,
         slug: "session",
         title_id: tessera_i18n::ids::UI_TAB_SESSION,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SESSION,
         icon_name: "app.tesseratiling.Tessera-areas-symbolic",
-        glyph: "▣",
+        glyph: Some("▣"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(SESSION_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::Layouts,
         slug: "layouts",
         title_id: tessera_i18n::ids::UI_TAB_LAYOUTS,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_LAYOUTS,
         icon_name: "app.tesseratiling.Tessera-layouts-symbolic",
-        glyph: "▦",
+        glyph: Some("▦"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(LAYOUTS_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::Rules,
         slug: "rules",
         title_id: tessera_i18n::ids::UI_TAB_RULES,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_RULES,
         icon_name: "app.tesseratiling.Tessera-rules-symbolic",
-        glyph: "≡",
+        glyph: Some("≡"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(RULES_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::Spacing,
         slug: "spacing",
         title_id: tessera_i18n::ids::UI_TAB_SPACING,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SPACING,
         icon_name: "app.tesseratiling.Tessera-spacing-symbolic",
-        glyph: "↔",
+        glyph: Some("↔"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(SPACING_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::Shortcuts,
         slug: "shortcuts",
         title_id: tessera_i18n::ids::UI_TAB_SHORTCUTS,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SHORTCUTS,
         icon_name: "app.tesseratiling.Tessera-shortcuts-symbolic",
-        glyph: "⌘",
+        glyph: Some("⌘"),
         group: NavGroup::Input,
         anchors: SectionAnchors::Shortcuts {
             synonym_ids: &[SHORTCUTS],
         },
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::Mouse,
         slug: "mouse",
         title_id: tessera_i18n::ids::UI_TAB_MOUSE,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_MOUSE,
         icon_name: "app.tesseratiling.Tessera-mouse-symbolic",
-        glyph: "↗",
+        glyph: Some("↗"),
         group: NavGroup::Input,
         anchors: SectionAnchors::Controls(MOUSE_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
         id: SectionId::About,
         slug: "about",
         title_id: tessera_i18n::ids::UI_TAB_ABOUT_DIAGNOSTICS,
+        heading_id: None,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_ABOUT,
         icon_name: "app.tesseratiling.Tessera-about-symbolic",
-        glyph: "ⓘ",
+        glyph: Some("ⓘ"),
         group: NavGroup::Footer,
         anchors: SectionAnchors::Controls(ABOUT_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
 ];
@@ -503,4 +535,20 @@ pub fn navigation_result_count(localizer: &Localizer, count: usize) -> String {
 
 fn always_offered(_: &super::PreferencesModel) -> bool {
     true
+}
+
+/// The page a new Preferences window opens on: Areas and windows, whatever row it is in the
+/// sidebar.
+pub const OPENING_PAGE: SectionId = SectionId::Session;
+
+/// Keep the selected page whenever possible, otherwise stay in its group.
+pub(super) fn resolve(wanted: SectionId, model: &super::PreferencesModel) -> SectionId {
+    if wanted.offered(model) {
+        return wanted;
+    }
+    SectionId::all()
+        .iter()
+        .copied()
+        .find(|section| section.group() == wanted.group() && section.offered(model))
+        .unwrap_or(OPENING_PAGE)
 }

@@ -1,5 +1,5 @@
 name: Install the pinned cargo-nextest
-description: Installs the cargo-nextest version pinned in mise.toml. Run it after setup-rust, so the cargo cache keeps the binary.
+description: Installs the published cargo-nextest of the version pinned in mise.toml, checked against SHA256SUMS beside this file. Run it after setup-rust.
 
 runs:
   using: composite
@@ -11,4 +11,18 @@ runs:
         set -euo pipefail
         version=$(sed -n 's/^"cargo:cargo-nextest" *= *"\(.*\)"/\1/p' mise.toml)
         [ -n "$version" ] || { echo "no cargo-nextest pin in mise.toml" >&2; exit 1; }
-        cargo install --locked --version "$version" cargo-nextest
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) triple=x86_64-unknown-linux-musl ;;
+          Linux-ARM64) triple=aarch64-unknown-linux-musl ;;
+          macOS-*) triple=universal-apple-darwin ;;
+          Windows-X64) triple=x86_64-pc-windows-msvc ;;
+          *) echo "no cargo-nextest for $RUNNER_OS $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        file=cargo-nextest-$version-$triple.tar.gz
+        sums=$(grep "  $file\$" "$GITHUB_ACTION_PATH/SHA256SUMS") || { echo "no checksum of $file in SHA256SUMS" >&2; exit 1; }
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 3 -o "$file" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$version/$file"
+        if command -v sha256sum >/dev/null; then sha256sum -c - <<<"$sums"; else shasum -a 256 -c - <<<"$sums"; fi
+        # A folder that is on PATH on every system.
+        tar -xzf "$file" -C "$(dirname "$(command -v cargo)")"
+        cargo nextest --version

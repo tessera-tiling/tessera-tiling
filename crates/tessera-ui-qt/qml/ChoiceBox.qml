@@ -10,8 +10,14 @@ import app.tesseratiling.tessera
 
 QQC2.ComboBox {
     id: box
+    // The option the session holds. Qt shows the picked option, and goes to the first one when the
+    // texts change: the box returns to this one after both.
+    property int selected: -1
+    currentIndex: selected
+    onActivated: currentIndex = Qt.binding(() => selected)
+    onModelChanged: currentIndex = Qt.binding(() => selected)
     // Field height; the style's own box is shorter.
-    implicitHeight: Translation.measureControlHeight
+    implicitHeight: Translation.values.measureControlHeight
     Kirigami.Theme.inherit: false
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     // The prototype's dark field (`--field`): the face below, and the ring around the box. The

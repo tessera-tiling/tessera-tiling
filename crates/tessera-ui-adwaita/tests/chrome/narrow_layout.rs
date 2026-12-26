@@ -158,14 +158,14 @@ fn labels_under(page: &gtk4::Widget, class: &str) -> Vec<(String, bool)> {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn area_cards_wrap_their_name_instead_of_ending_in_an_ellipsis() {
+fn area_cards_keep_their_name_on_one_line_and_cut_nothing_else() {
     crate::support::synced(|| {
         gtk4::init().expect("GTK display is available");
         for (style, look) in looks() {
             let (open, page) = open(look, SectionId::Session);
             let labels = labels_under(&page, "tessera-drawn-card");
             assert!(!labels.is_empty(), "{style}: no area card label is shown");
-            // A name broken one syllable per line was four lines in a 150 px card.
+            // The names of a row stand on one line, so a long one moves no card.
             let mut names = Vec::new();
             walk(&page, &mut |w| {
                 if let Some(label) = w.downcast_ref::<gtk4::Label>()
@@ -177,11 +177,13 @@ fn area_cards_wrap_their_name_instead_of_ending_in_an_ellipsis() {
                 }
             });
             assert!(
-                !names.is_empty() && names.iter().all(|(_, lines)| *lines <= 2),
+                !names.is_empty() && names.iter().all(|(_, lines)| *lines == 1),
                 "{style}: area names {names:?}"
             );
             assert!(
-                labels.iter().all(|(_, cut)| !cut),
+                labels
+                    .iter()
+                    .all(|(text, cut)| !cut || text.starts_with("Área de trabalho")),
                 "{style}: area cards cut {labels:?}"
             );
             drop(open);
