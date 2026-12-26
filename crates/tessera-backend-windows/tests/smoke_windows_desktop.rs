@@ -57,8 +57,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
     GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow,
     LSFW_LOCK, LockSetForegroundWindow, MSG, PostMessageW, RegisterClassW, SetCursorPos,
-    SetForegroundWindow, TranslateMessage, WINDOW_STYLE, WM_CLOSE, WM_GETTEXTLENGTH,
-    WM_LBUTTONDOWN, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    SetForegroundWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
+    WM_GETTEXTLENGTH, WM_LBUTTONDOWN, WNDCLASSW, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -130,6 +130,19 @@ struct Fixture {
 impl Fixture {
     /// `at` is physical pixels `(x, y, width, height)`.
     fn open(title: &str, at: (i32, i32, i32, i32)) -> Self {
+        Self::open_with_ex_style(title, at, WINDOW_EX_STYLE(0))
+    }
+
+    /// Topmost fixture so an interactive session window cannot cover the click target.
+    fn open_topmost(title: &str, at: (i32, i32, i32, i32)) -> Self {
+        Self::open_with_ex_style(title, at, WS_EX_TOPMOST)
+    }
+
+    fn open_with_ex_style(
+        title: &str,
+        at: (i32, i32, i32, i32),
+        ex_style: WINDOW_EX_STYLE,
+    ) -> Self {
         register_fixture_class();
         let title = HSTRING::from(title);
         let (sent, received) = mpsc::channel();
@@ -137,7 +150,7 @@ impl Fixture {
             // SAFETY: the class is registered; every other argument is plain data.
             let hwnd = unsafe {
                 CreateWindowExW(
-                    Default::default(),
+                    ex_style,
                     w!("TesseraNativeDesktopFixture"),
                     &title,
                     WINDOW_STYLE(WS_OVERLAPPEDWINDOW.0 | WS_VISIBLE.0),
@@ -826,7 +839,7 @@ fn a_reload_keeps_the_kept_chords_and_stops_the_removed_one() {
 #[ignore = "needs an interactive Windows desktop"]
 fn a_pick_without_an_answer_times_out_and_releases_its_hooks() {
     let (_client, session) = live();
-    let fixture = Fixture::open("tessera-pick-timeout", (200, 200, 400, 300));
+    let fixture = Fixture::open_topmost("tessera-pick-timeout", (200, 200, 400, 300));
     session.events().expect("the pending events drain");
     session
         .picker()

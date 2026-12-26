@@ -258,8 +258,10 @@ pub(super) fn pump_thread(
             }
         }
     }
+    // End an active pick only after its hooks are released, before reporting loss.
+    finish_pick(None);
     for id in state.hotkeys.drain(..) {
-        // SAFETY: the id was registered on this thread with a null window.
+        // SAFETY: the id was registered on the hook thread with a null window.
         let _ = unsafe { UnregisterHotKey(None, id) };
     }
     tessera_backend::trace::log_lost_integration(
