@@ -57,7 +57,7 @@ fn command_starts_below_the_tabs_and_copy_stays_inside_the_window() {
                         bottom = bottom.max(element.CurrentBoundingRectangle()?.bottom);
                     }
                 }
-                (bottom > 0).then_some((command, copy, bottom))
+                Ok((bottom > 0).then_some((command, copy, bottom)))
             }
         })
         .flatten()
