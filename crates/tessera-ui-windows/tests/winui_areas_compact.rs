@@ -193,3 +193,73 @@ fn work_area_recovers_compact_width_left_by_a_killed_run() {
     assert_eq!(work_area(), stale);
     drop(narrowed);
 }
+
+#[test]
+fn area_card_is_invokable_and_keeps_its_layout_choice() {
+    use std::time::Duration;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern, TreeScope_Descendants,
+        UIA_ButtonControlTypeId, UIA_ComboBoxControlTypeId, UIA_ExpandCollapsePatternId,
+        UIA_InvokePatternId,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    use windows::core::Interface;
+
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+    model.monitor_sizes.insert(1, (1920, 1080));
+    model.monitor_sizes.insert(2, (3840, 1080));
+    model.focused_output = Some(1);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Session));
+    let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
+        .expect("areas window appears");
+    common::uia::wait_until(Duration::from_secs(30), || {
+        common::uia::with_uia(window, |automation, root| {
+            // SAFETY: the UIA calls only read the live tree and invoke the named card.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut card = None;
+                let mut choice = None;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    let name = String::from_utf16_lossy(&element.CurrentName()?);
+                    match element.CurrentControlType()? {
+                        UIA_ButtonControlTypeId if name.contains("Right") => card = Some(element),
+                        UIA_ComboBoxControlTypeId if name.contains("Right") => {
+                            choice = Some(element)
+                        }
+                        _ => {}
+                    }
+                }
+                let (Some(card), Some(choice)) = (card, choice) else {
+                    return Err(windows::core::Error::empty());
+                };
+                card.GetCurrentPattern(UIA_InvokePatternId)?
+                    .cast::<IUIAutomationInvokePattern>()?
+                    .Invoke()?;
+                choice
+                    .GetCurrentPattern(UIA_ExpandCollapsePatternId)?
+                    .cast::<IUIAutomationExpandCollapsePattern>()?
+                    .Expand()?;
+                Ok(())
+            }
+        })
+    })
+    .expect("the Right card and its layout choice remain invokable");
+    // SAFETY: only close the Preferences window opened by this test.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+}
