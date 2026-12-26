@@ -142,10 +142,9 @@ mod imp {
                 } else {
                     child.natural
                 };
-                let wide = ask.min(width.max(child.min));
                 let apart = row && (child.full || at > 0 && children[at - 1].full);
-                // A key, its join and the next key start together when the chord fits.
-                let chord = chord_width(&children[at..], column).filter(|&w| w <= width);
+                // An oversized chord starts on its own line; each join stays with its preceding key.
+                let chord = chord_width(&children[at..], column);
                 let run = match lines.last() {
                     Some(line)
                         if !row
@@ -161,7 +160,9 @@ mod imp {
                 match lines.last_mut() {
                     Some(line)
                         if !wrapping
-                            || !apart && used + column + chord.unwrap_or(wide) <= width =>
+                            || !apart
+                                && (child.keep
+                                    || used + column + chord.unwrap_or(wide) <= width) =>
                     {
                         line.to = at + 1;
                         used += column + wide;
@@ -597,6 +598,82 @@ mod compact_keys {
                 let first = slot(&keys[0]);
                 assert!(first.y() >= slot(&text).y() + slot(&text).height());
                 assert!(keys.iter().all(|key| slot(key).y() == first.y()));
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn an_oversized_chord_starts_on_its_own_line_without_a_leading_sign() {
+        gtk4::test_synced(|| {
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let prefix = gtk4::Label::new(Some("prefix"));
+            prefix.set_size_request(20, 20);
+            flow.append(&prefix);
+            let parts = ["Alt", "+", "Shift"].map(|text| gtk4::Label::new(Some(text)));
+            for (index, part) in parts.iter().enumerate() {
+                part.set_size_request(32, 20);
+                if index % 2 == 1 {
+                    part.add_css_class(KEEP_WITH_PREVIOUS);
+                }
+                flow.append(part);
+            }
+
+            let width = 55;
+            let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+            let y = |part: &gtk4::Label| part.compute_bounds(&flow).expect("allocated").y();
+            assert!(
+                y(&parts[0]) > y(&prefix),
+                "the chord did not start on its own line"
+            );
+            assert_eq!(
+                y(&parts[1]),
+                y(&parts[0]),
+                "the join starts a line by itself"
+            );
+            assert!(
+                y(&parts[2]) > y(&parts[1]),
+                "the next key did not start a new line"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn four_key_chord_breaks_only_between_keys() {
+        gtk4::test_synced(|| {
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let parts = ["Ctrl", "+", "Alt", "+", "Shift", "+", "Super"]
+                .map(|text| gtk4::Label::new(Some(text)));
+            for (index, part) in parts.iter().enumerate() {
+                part.set_size_request(30, 20);
+                if index % 2 == 1 {
+                    part.add_css_class(KEEP_WITH_PREVIOUS);
+                }
+                flow.append(part);
+            }
+
+            let width = 65;
+            let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+            let y = |part: &gtk4::Label| part.compute_bounds(&flow).expect("allocated").y();
+            for key in [0, 2, 4, 6] {
+                if key > 0 {
+                    assert!(
+                        y(&parts[key]) > y(&parts[key - 1]),
+                        "key {key} did not wrap"
+                    );
+                }
+                if key < 6 {
+                    assert_eq!(
+                        y(&parts[key]),
+                        y(&parts[key + 1]),
+                        "join after key {key} wrapped alone"
+                    );
+                }
             }
         });
     }
