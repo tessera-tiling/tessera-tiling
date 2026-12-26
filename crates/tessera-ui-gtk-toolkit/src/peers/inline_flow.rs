@@ -233,9 +233,13 @@ mod imp {
                     let mut order = [GiveWay::Late, GiveWay::Early];
                     order.sort_by_key(|give_way| give_way_priority(*give_way));
                     for give_way in order {
-                        for at in growing.iter().filter(|at| part[**at].give_way == give_way) {
-                            let give = (part[*at].natural - widths[*at]).max(0).min(left);
-                            widths[*at] += give;
+                        for (at, child) in part
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, child)| child.give_way == give_way)
+                        {
+                            let give = (child.natural - widths[at]).max(0).min(left);
+                            widths[at] += give;
                             left -= give;
                         }
                     }
@@ -529,8 +533,8 @@ mod tests {
             flow.size_allocate(&gtk4::Allocation::new(0, 0, 300, height), -1);
             let bounds = child.compute_bounds(&flow).expect("child bounds");
             assert!(
-                bounds.width() <= natural as f32 + 1.0,
-                "early child width {} exceeds natural width {natural}",
+                (bounds.width() - natural as f32).abs() <= 1.0,
+                "early child width {} differs from natural width {natural}",
                 bounds.width()
             );
         });
