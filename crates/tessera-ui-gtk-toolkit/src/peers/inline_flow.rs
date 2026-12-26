@@ -14,7 +14,7 @@
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
-use tessera_ui::toolkit::layout::GiveWay;
+use tessera_ui::toolkit::layout::{GiveWay, give_way_priority};
 
 /// Set on a row that wraps now (the compact form of a `Compact::Wrap` row).
 pub const FLOWING: &str = "tessera-flowing";
@@ -152,13 +152,14 @@ mod imp {
             let mut lines: Vec<Line> = Vec::new();
             let mut used = 0;
             for (at, child) in children.iter().enumerate() {
-                // An expanding child gives up its natural width before the group wraps.
-                let ask = if child.grow && wrapping && child.give_way != GiveWay::Never {
+                let wide = if wrapping
+                    && (child.grow && child.give_way != GiveWay::Never
+                        || give_way_priority(child.give_way) > give_way_priority(GiveWay::Late))
+                {
                     child.min
                 } else {
-                    child.natural
+                    child.natural.min(width.max(child.min))
                 };
-                let wide = ask.min(width.max(child.min));
                 let apart = row && (child.full || at > 0 && children[at - 1].full);
                 // A key, its join and the next key start together when the chord fits.
                 let chord = chord_width(&children[at..], column).filter(|&w| w <= width);
@@ -212,6 +213,9 @@ mod imp {
                             width
                         } else if child.grow
                             && (row && !wrapping || wrapping && child.give_way != GiveWay::Never)
+                            || wrapping
+                                && give_way_priority(child.give_way)
+                                    > give_way_priority(GiveWay::Late)
                         {
                             child.min
                         } else {
@@ -223,10 +227,15 @@ mod imp {
                 let growing: Vec<usize> = (0..part.len())
                     .filter(|at| {
                         part[*at].grow && (!wrapping || part[*at].give_way != GiveWay::Never)
+                            || wrapping
+                                && give_way_priority(part[*at].give_way)
+                                    > give_way_priority(GiveWay::Late)
                     })
                     .collect();
                 if wrapping {
-                    for give_way in [GiveWay::Late, GiveWay::Early] {
+                    let mut order = [GiveWay::Late, GiveWay::Early];
+                    order.sort_by_key(|give_way| give_way_priority(*give_way));
+                    for give_way in order {
                         for at in growing.iter().filter(|at| part[**at].give_way == give_way) {
                             let give = (part[*at].natural - widths[*at]).max(0).min(left);
                             widths[*at] += give;
@@ -475,6 +484,36 @@ mod tests {
     use crate::preferences::display_available;
 
     const FIRST_LINE: &str = "Reorder the layouts with";
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn non_expanding_early_child_yields_before_wrapping() {
+        gtk4::test_synced(|| {
+            gtk4::init().expect("GTK display required");
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let early = gtk4::Label::new(Some("a long early child with several words"));
+            early.set_wrap(true);
+            early.set_size_request(20, -1);
+            mark_give_way(early.upcast_ref(), GiveWay::Early);
+            let late = gtk4::Label::new(Some("a late child with several words"));
+            late.set_wrap(true);
+            late.set_size_request(20, -1);
+            let width = early.measure(gtk4::Orientation::Horizontal, -1).0
+                + late.measure(gtk4::Orientation::Horizontal, -1).1
+                + 12;
+            flow.append(&early);
+            flow.append(&late);
+            let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+            let early = early.compute_bounds(&flow).expect("early bounds");
+            let late = late.compute_bounds(&flow).expect("late bounds");
+            assert!(
+                (early.y() - late.y()).abs() <= 1.0,
+                "early {early:?}, late {late:?}"
+            );
+        });
+    }
 
     /// The frames of a wrapping sentence and the short phrase after it in a wrapping group as
     /// wide as the first line of the sentence, with the phrase declared an inline run or not and
