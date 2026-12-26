@@ -554,3 +554,25 @@ fn a_reply_that_observes_something_else_confirms_nothing() {
         OperationResult::unconfirmed()
     );
 }
+
+#[test]
+fn retrying_the_same_pending_frame_does_not_send_a_second_command() {
+    use std::time::Duration;
+
+    let (driver, peer) = open(&[]);
+    let target = rect(10, 10, 300, 300);
+    let changed = rect(20, 20, 250, 250);
+    let initial = rect(0, 0, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
+    script(&peer, [applied_frame(None), applied_frame(None)]);
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(Duration::from_millis(500));
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    assert_eq!(peer.lock().unwrap().sent.len(), 1);
+    assert!(driver.request(WINDOW, changed).unwrap().is_pending());
+    assert_eq!(peer.lock().unwrap().sent.len(), 2);
+}
