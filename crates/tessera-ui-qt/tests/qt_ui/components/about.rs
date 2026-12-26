@@ -91,6 +91,18 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
+    fn an_available_update_appears_above_the_identity() {
+        let mut model = UiModel::for_locale("en").preferences;
+        model.general.updates.available = Some("1.1".into());
+        let (_probe, panel) = open_about(model);
+        assert!(support::until(|| panel.visible("about-banner-new-version")));
+        assert!(panel.text("about-banner-new-version", "text").contains("1.1"));
+        assert!(panel.visible("about-banner-new-version-action"));
+        let banner = panel.root.item_rect("about-banner-new-version").expect("banner");
+        let identity = panel.root.item_rect("about-identity").expect("identity");
+        assert!(banner[1] + banner[3] <= identity[1]);
+    }
+
     fn the_about_mark_is_the_real_tessera_icon_not_the_layouts_stand_in() {
         let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
         assert_eq!(
