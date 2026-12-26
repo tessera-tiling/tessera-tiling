@@ -227,9 +227,6 @@ mod imp {
                 let growing: Vec<usize> = (0..part.len())
                     .filter(|at| {
                         part[*at].grow && (!wrapping || part[*at].give_way != GiveWay::Never)
-                            || wrapping
-                                && give_way_priority(part[*at].give_way)
-                                    > give_way_priority(GiveWay::Late)
                     })
                     .collect();
                 if wrapping {
@@ -511,6 +508,30 @@ mod tests {
             assert!(
                 (early.y() - late.y()).abs() <= 1.0,
                 "early {early:?}, late {late:?}"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
+    fn non_expanding_early_child_keeps_its_natural_width_with_spare_room() {
+        gtk4::test_synced(|| {
+            gtk4::init().expect("GTK display required");
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let child = gtk4::Label::new(Some("a child with natural width"));
+            child.set_wrap(true);
+            child.set_size_request(20, -1);
+            mark_give_way(child.upcast_ref(), GiveWay::Early);
+            let natural = child.measure(gtk4::Orientation::Horizontal, -1).1;
+            flow.append(&child);
+            let height = flow.measure(gtk4::Orientation::Vertical, 300).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, 300, height), -1);
+            let bounds = child.compute_bounds(&flow).expect("child bounds");
+            assert!(
+                bounds.width() <= natural as f32 + 1.0,
+                "early child width {} exceeds natural width {natural}",
+                bounds.width()
             );
         });
     }
