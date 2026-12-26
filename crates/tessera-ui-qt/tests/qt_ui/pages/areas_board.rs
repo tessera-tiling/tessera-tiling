@@ -1039,8 +1039,16 @@ crate::support::qt_tests! {
     }
 
     fn area_tags_have_semicircular_ends() {
-        let (open, _) = open_at(PANEL_URL, model, windows(), &[]);
+        let probe = QmlProbe::write_file(
+            "AreasCreateRule.qml",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/AreasCreateRule.qml")),
+        );
+        let (open, _) = open_at(&probe.url, model, windows(), &[]);
         let tag = "areas-state-1";
+        assert!(
+            support::until(|| open.item_rect(tag).is_some()),
+            "the window state tag is drawn"
+        );
         let [_, _, width, height] = open.item_rect(tag).expect("the window state tag is drawn");
         let radius: f64 = open.text(tag, "radius").parse().expect("the radius is numeric");
         assert!(radius >= height.min(width) / 2.0, "{width}×{height} tag has radius {radius}");
