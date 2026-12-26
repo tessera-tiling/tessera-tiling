@@ -197,6 +197,9 @@ fn work_area_recovers_compact_width_left_by_a_killed_run() {
 #[test]
 fn area_card_is_invokable_and_keeps_its_layout_choice() {
     use std::time::Duration;
+    use tessera_core::ApplicationIdentity;
+    use tessera_core::layout::{LayoutId, WindowId};
+    use tessera_ui::preferences::{OpenWindowRow, WindowPlacement, WorkspaceLayoutRow};
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::Accessibility::{
         IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern, TreeScope_Descendants,
@@ -210,55 +213,112 @@ fn area_card_is_invokable_and_keeps_its_layout_choice() {
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
-    model.monitor_sizes.insert(1, (1920, 1080));
-    model.monitor_sizes.insert(2, (3840, 1080));
-    model.focused_output = Some(1);
+    model.per_workspace_layouts = true;
+    model.workspace_layout_rows = vec![
+        WorkspaceLayoutRow {
+            workspace: 0,
+            name: "Left".into(),
+            layout: LayoutId::Tall,
+        },
+        WorkspaceLayoutRow {
+            workspace: 1,
+            name: "Right".into(),
+            layout: LayoutId::Wide,
+        },
+    ];
     let snapshot = model.clone();
+    let windows = vec![
+        OpenWindowRow {
+            app: "left-app".into(),
+            app_name: Some("Left App".into()),
+            instance: String::new(),
+            title: Some("Left Window".into()),
+            size: Some((800, 600)),
+            placement: Some(WindowPlacement::new(WindowId::new(1), 0)),
+            workspace: Some(0),
+            identity: ApplicationIdentity::new().with_app_id("left-app"),
+        },
+        OpenWindowRow {
+            app: "right-app".into(),
+            app_name: Some("Right App".into()),
+            instance: String::new(),
+            title: Some("Right Window".into()),
+            size: Some((800, 600)),
+            placement: Some(WindowPlacement::new(WindowId::new(2), 1)),
+            workspace: Some(1),
+            identity: ApplicationIdentity::new().with_app_id("right-app"),
+        },
+    ];
     adapter.configure_preferences(
         model,
         Rc::new(move || snapshot.clone()),
-        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        Rc::new(move || OpenWindows::Listed(windows.clone())),
         None,
         Rc::new(|_| Ok(())),
     );
     adapter.activate_action(&preferences_page_action(SectionId::Session));
     let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
         .expect("areas window appears");
-    common::uia::wait_until(Duration::from_secs(30), || {
+    let card = common::uia::wait_until(Duration::from_secs(30), || {
         common::uia::with_uia(window, |automation, root| {
-            // SAFETY: the UIA calls only read the live tree and invoke the named card.
+            // SAFETY: the UIA calls read the live tree and locate the named area card.
             unsafe {
                 let all =
                     root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut card = None;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentControlType()? == UIA_ButtonControlTypeId
+                        && String::from_utf16_lossy(&element.CurrentName()?).contains("Right")
+                    {
+                        return Ok(Some(element));
+                    }
+                }
+                Ok(None)
+            }
+        })
+        .flatten()
+    })
+    .expect("the Right area card is an invokable button");
+    common::uia::with_uia(window, |_, _| {
+        // SAFETY: `card` is the live UIA button found in this test's Preferences window.
+        unsafe {
+            card.GetCurrentPattern(UIA_InvokePatternId)?
+                .cast::<IUIAutomationInvokePattern>()?
+                .Invoke()
+        }
+    })
+    .expect("the Right area card invocation succeeds");
+    common::uia::wait_until(Duration::from_secs(30), || {
+        common::uia::with_uia(window, |automation, root| {
+            // SAFETY: the UIA calls read the live tree after the card press.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut right_window = false;
                 let mut choice = None;
                 for index in 0..all.Length()? {
                     let element = all.GetElement(index)?;
                     let name = String::from_utf16_lossy(&element.CurrentName()?);
-                    match element.CurrentControlType()? {
-                        UIA_ButtonControlTypeId if name.contains("Right") => card = Some(element),
-                        UIA_ComboBoxControlTypeId if name.contains("Right") => {
-                            choice = Some(element)
-                        }
-                        _ => {}
+                    right_window |= name.contains("Right Window");
+                    if element.CurrentControlType()? == UIA_ComboBoxControlTypeId
+                        && name.contains("Right")
+                    {
+                        choice = Some(element);
                     }
                 }
-                let (Some(card), Some(choice)) = (card, choice) else {
-                    return Err(windows::core::Error::empty());
+                let Some(choice) = choice.filter(|_| right_window) else {
+                    return Ok(None);
                 };
-                card.GetCurrentPattern(UIA_InvokePatternId)?
-                    .cast::<IUIAutomationInvokePattern>()?
-                    .Invoke()?;
                 choice
                     .GetCurrentPattern(UIA_ExpandCollapsePatternId)?
                     .cast::<IUIAutomationExpandCollapsePattern>()?
                     .Expand()?;
-                Ok(())
+                Ok(Some(()))
             }
         })
+        .flatten()
     })
-    .expect("the Right card and its layout choice remain invokable");
+    .expect("the press shows Right Window and its layout choice remains invokable");
     // SAFETY: only close the Preferences window opened by this test.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .expect("the close is posted");
