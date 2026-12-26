@@ -118,6 +118,7 @@ error-app-config-save = impossibile salvare il file di configurazione
 error-app-config-save-open = Impossibile salvare. La modifica vale ora e Tessera riprova. Se ricarichi la configurazione prima, la modifica va persa.
 log-info-app-config-defaults = nessun file di configurazione trovato. Vengono usati i valori predefiniti integrati
 log-info-app-config-migrated = configurazione spostata da { $from } a { $to }
+log-info-app-config-linked = configurazione collegata da { $from } a { $to }
 log-warning-app-config-duplicate = configurazione trovata in { $former } e in { $current }: si usa quella in { $current }
 log-warning-app-language-override = la lingua richiesta non è supportata. Viene usato l'inglese
 error-app-backend = impossibile inizializzare il backend di gestione delle finestre

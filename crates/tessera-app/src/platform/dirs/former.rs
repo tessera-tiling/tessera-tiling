@@ -17,6 +17,8 @@ pub enum ConfigMigration {
     KeptCurrent,
     /// These entries now live in the current folder.
     Moved(Vec<PathBuf>),
+    /// The configuration file is linked in the current folder.
+    Linked(Vec<PathBuf>),
 }
 
 /// Held in the current folder while a migration runs, so two processes starting together
@@ -123,6 +125,8 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
     }
     Ok(if moved.is_empty() {
         ConfigMigration::NotNeeded
+    } else if current.join(CONFIG_FILE).is_symlink() {
+        ConfigMigration::Linked(moved)
     } else {
         ConfigMigration::Moved(moved)
     })
