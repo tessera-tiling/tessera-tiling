@@ -8,6 +8,16 @@ use tessera_ui_qt::platform::{bridge, shim};
 
 use super::common::{ABOUT_URL, ACCESSIBLE_HEADING, Panel, a_summary, open_panel};
 
+#[derive(Default)]
+struct RecordingOpener(std::sync::Mutex<Vec<tessera_ui::OpenRequest>>);
+
+impl tessera_ui::Opener for RecordingOpener {
+    fn open(&self, request: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
+        self.0.lock().expect("opener lock").push(request);
+        Ok(())
+    }
+}
+
 /// The lines of the warnings card of the tree the page draws, in the order the core gives them.
 fn banner_lines(panel: &Panel) -> Vec<String> {
     let data: serde_json::Value =
@@ -91,6 +101,26 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
+    fn the_update_notice_opens_release_notes() {
+        use crate::support::fixtures::OpenWindow;
+        use std::rc::Rc;
+        let mut model = UiModel::for_locale("en").preferences;
+        model.general.updates.available = Some("1.1".into());
+        let opener = Rc::new(RecordingOpener::default());
+        let mut session = OpenWindow::builder().model(model).locale("en").session();
+        session.services.opener = opener.clone();
+        let state = session.state();
+        session.register(&state);
+        let root = support::load(ABOUT_URL).expect("About panel loads");
+        support::settle();
+        assert!(support::until(|| root.text_of("about-banner-new-version-action", "visible").as_deref() == Some("true")));
+        assert!(root.emit("about-banner-new-version-action", "clicked"));
+        support::settle();
+        assert_eq!(opener.0.lock().unwrap().as_slice(), &[tessera_ui::OpenRequest {
+            target: tessera_ui::OpenTarget::Url(tessera_ui::preferences::Updates::release_url("1.1").unwrap()),
+        }]);
+    }
+
     fn an_available_update_appears_above_the_identity() {
         let mut model = UiModel::for_locale("en").preferences;
         model.general.updates.available = Some("1.1".into());
