@@ -289,3 +289,106 @@ fn a_manifest_with_the_largest_number_of_files_is_read() {
         Ok(Vec::new())
     );
 }
+fn backdate(path: &Path) -> std::time::SystemTime {
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(earlier)
+        .unwrap();
+    std::fs::metadata(path).unwrap().modified().unwrap()
+}
+
+#[test]
+fn an_unchanged_file_keeps_its_time_of_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = FolderSync::new(dir.path(), OWN);
+    let mut files = snapshot();
+    folder.publish(&files, b"first").unwrap();
+    let script = machine_dir(dir.path(), OWN).join("layouts/grid.js");
+    let before = backdate(&script);
+
+    files.insert("shared.yml".to_owned(), b"theme: light\n".to_vec());
+    folder.publish(&files, b"second").unwrap();
+
+    assert_eq!(
+        std::fs::metadata(&script).unwrap().modified().unwrap(),
+        before
+    );
+    assert_eq!(
+        folder.read(OWN, "shared.yml").unwrap(),
+        Some(b"theme: light\n".to_vec())
+    );
+    assert_eq!(
+        folder.read(OWN, MANIFEST_FILE).unwrap(),
+        Some(b"second".to_vec())
+    );
+}
+
+#[test]
+fn a_changed_file_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = FolderSync::new(dir.path(), OWN);
+    let mut files = snapshot();
+    folder.publish(&files, b"first").unwrap();
+    let script = machine_dir(dir.path(), OWN).join("layouts/grid.js");
+    std::fs::write(&script, b"altered outside").unwrap();
+
+    files.insert("shared.yml".to_owned(), b"theme: light\n".to_vec());
+    folder.publish(&files, b"second").unwrap();
+
+    assert_eq!(
+        folder.read(OWN, "shared.yml").unwrap(),
+        Some(b"theme: light\n".to_vec())
+    );
+    assert_eq!(
+        folder.read(OWN, "layouts/grid.js").unwrap(),
+        Some(b"export default 1;".to_vec())
+    );
+}
+
+#[test]
+fn a_name_that_differs_in_case_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = FolderSync::new(dir.path(), OWN);
+    let content = b"export default 1;".to_vec();
+    let upper = BTreeMap::from([("layouts/Grid.js".to_owned(), content.clone())]);
+    folder.publish(&upper, b"first").unwrap();
+
+    let lower = BTreeMap::from([("layouts/grid.js".to_owned(), content.clone())]);
+    folder.publish(&lower, b"second").unwrap();
+
+    let layouts = machine_dir(dir.path(), OWN).join("layouts");
+    let listed: Vec<_> = std::fs::read_dir(&layouts)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(
+        listed.iter().any(|name| name == "grid.js"),
+        "expected grid.js in {listed:?}"
+    );
+    assert_eq!(folder.read(OWN, "layouts/grid.js").unwrap(), Some(content));
+}
+
+#[test]
+fn a_failed_write_keeps_the_previous_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = FolderSync::new(dir.path(), OWN);
+    folder.publish(&snapshot(), b"first").unwrap();
+    let blocker = machine_dir(dir.path(), OWN).join("sessions");
+    std::fs::write(&blocker, b"not a directory").unwrap();
+
+    let mut files = snapshot();
+    files.insert("sessions/work.json".to_owned(), b"{}".to_vec());
+    let failed = folder.publish(&files, b"second");
+
+    assert!(
+        matches!(failed, Err(SyncFolderError::Io { .. })),
+        "{failed:?}"
+    );
+    assert_eq!(
+        folder.read(OWN, MANIFEST_FILE).unwrap(),
+        Some(b"first".to_vec())
+    );
+}
