@@ -315,10 +315,10 @@ pub const HUD_CARD: HudCard = HudCard {
 mod tests {
     use super::*;
 
-    /// The worst ground is the thinnest fill over a white page: what stands on the card reads
-    /// there too, text at 4.5:1 and a sign at 3:1.
+    /// The page behind shows through the fill: what stands on the card reads over a white and a
+    /// black one, text at 4.5:1 and a sign at 3:1.
     #[test]
-    fn what_the_card_draws_reads_over_a_white_page() {
+    fn what_the_card_draws_reads_over_a_white_and_a_black_page() {
         let over = |top: HudColor, under: [f64; 3]| {
             let alpha = f64::from(top.alpha_percent) / 100.0;
             let top = [top.red, top.green, top.blue].map(|part| f64::from(part) / 255.0);
@@ -334,8 +334,12 @@ mod tests {
             });
             0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
         };
-        for fill in [HUD_CARD.background, HUD_CARD_MATERIAL_FILL] {
-            let ground = over(fill.resolve(true), [1.0; 3]);
+        let fills = [HUD_CARD.background, HUD_CARD_MATERIAL_FILL];
+        for (fill, page) in fills
+            .into_iter()
+            .flat_map(|fill| [(fill, 1.0), (fill, 0.0)])
+        {
+            let ground = over(fill.resolve(true), [page; 3]);
             for (name, ink, least) in [
                 ("title", HUD_CARD.text.resolve(true), 4.5),
                 ("detail", HUD_CARD.detail.resolve(true), 4.5),
@@ -343,12 +347,12 @@ mod tests {
                 ("failure", HUD_CARD.failure.resolve(true), 3.0),
             ] {
                 let ratio = light(over(ink, ground)) / light(ground);
-                assert!(ratio >= least, "{name}: {ratio:.2}:1");
+                assert!(ratio >= least, "{name} over {page}: {ratio:.2}:1");
             }
             for fill in [HUD_BUTTON.fill, HUD_BUTTON.hover] {
                 let button = over(fill.resolve(true), ground);
                 let ratio = light(over(HUD_BUTTON.text.resolve(true), button)) / light(button);
-                assert!(ratio >= 4.5, "button: {ratio:.2}:1");
+                assert!(ratio >= 4.5, "button over {page}: {ratio:.2}:1");
             }
         }
     }
