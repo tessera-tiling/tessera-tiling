@@ -65,7 +65,7 @@ fn four_drag_modifier_keys_remain_visible_at_430_pixels() {
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Win;
     model.shortcuts.modifier_groups[0] = Some(
-        ["control", "alt", "shift", "super"]
+        ["control", "option", "shift", "command"]
             .map(str::to_owned)
             .into(),
     );
