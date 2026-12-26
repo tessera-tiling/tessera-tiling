@@ -183,6 +183,130 @@ fn a_pressed_shortcut_triggers_the_action_it_was_grabbed_for() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_lost_registration_reply_drops_the_session_and_allows_reregistration() {
+    let Some((daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    let binding = binding("k", ShortcutAction::ToggleFloat);
+    let first = answer(&script, epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    driver
+        .hotkey_register()
+        .unwrap()
+        .register(std::slice::from_ref(&binding))
+        .unwrap();
+    let first_commands = first.join().unwrap();
+    let KWinCommand::RegisterHotkeys { hotkeys, .. } = &first_commands[0] else {
+        panic!("expected registration")
+    };
+    let previous_id = hotkeys[0].id;
+    let polling = script.clone();
+    let lost = std::thread::spawn(move || {
+        loop {
+            match polling.poll(epoch) {
+                KWinReply::Command(KWinCommand::RegisterHotkeys { hotkeys, .. }) => break hotkeys,
+                KWinReply::Idle => {}
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+    });
+    let result = driver
+        .hotkey_register()
+        .unwrap()
+        .register(std::slice::from_ref(&binding))
+        .unwrap();
+    assert!(matches!(
+        result,
+        OperationResult::Partial {
+            detail: tessera_backend::DiagnosticCode::ConfirmationTimeout,
+            ..
+        }
+    ));
+    assert!(!lost.join().unwrap().is_empty());
+    let old_id = previous_id;
+    // The first timeout is the only unanswered request.
+    assert!(!daemon.client.is_connected());
+    assert!(matches!(
+        script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+            seq: 1,
+            epoch,
+            hotkey_id: old_id,
+        })),
+        KWinReply::Refused { .. }
+    ));
+    driver
+        .tick()
+        .expect("disconnected tick suspends the session");
+    let next_epoch = script.open();
+    resync(&daemon.client, &script, next_epoch);
+    assert_eq!(
+        script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+            seq: 1,
+            epoch: next_epoch,
+            hotkey_id: old_id,
+        })),
+        KWinReply::Accepted
+    );
+    assert!(
+        !driver
+            .events()
+            .unwrap()
+            .contains(&BackendEvent::ShortcutTriggered(
+                ShortcutAction::ToggleFloat
+            ))
+    );
+    let answer_thread = answer(&script, next_epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    assert!(matches!(
+        driver
+            .hotkey_register()
+            .unwrap()
+            .register(&[binding])
+            .unwrap(),
+        OperationResult::Applied { .. }
+    ));
+    let commands = answer_thread.join().unwrap();
+    let KWinCommand::RegisterHotkeys { hotkeys, .. } = &commands[0] else {
+        panic!("expected registration")
+    };
+    assert_eq!(
+        script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+            seq: 2,
+            epoch: next_epoch,
+            hotkey_id: hotkeys[0].id,
+        })),
+        KWinReply::Accepted
+    );
+    assert!(
+        driver
+            .events()
+            .unwrap()
+            .contains(&BackendEvent::ShortcutTriggered(
+                ShortcutAction::ToggleFloat
+            ))
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn unregistering_releases_the_grabs_and_a_later_press_triggers_nothing() {
     let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
         return;
