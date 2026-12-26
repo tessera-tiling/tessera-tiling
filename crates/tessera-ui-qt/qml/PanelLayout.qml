@@ -14,15 +14,6 @@ QtObject {
 
     property int measurePasses: 0
     property int placePasses: 0
-    property bool traceChanges: false
-    property string recordedChanges: ""
-    property var traceLines: []
-
-    function beginTrace() {
-        traceChanges = true;
-        traceLines = [];
-        recordedChanges = "";
-    }
     readonly property int width: Math.round(panel?.availableWidth ?? 0)
     readonly property int height: Math.round(panel?.availableHeight ?? 0)
     readonly property var page: panel?.page ?? null
@@ -82,10 +73,6 @@ QtObject {
         if (!page || !body || width <= 0 || height <= 0)
             return;
         measurePasses += 1;
-        if (traceChanges && traceLines.length < 200) {
-            traceLines.push("measure #" + measurePasses);
-            recordedChanges = traceLines.join("\n");
-        }
         // A new width can wrap a label. Re-measure the polished items until
         // the native hints settle, stopping on any repeated set of hints.
         watch();
@@ -200,21 +187,6 @@ QtObject {
             // The title of a group stands at the top of its frame, in the band the group keeps.
             const h = title ? item.implicitHeight : rect[3];
             const at = item.parent.mapFromItem(origin, x, y);
-            if (traceChanges && traceLines.length < 200) {
-                const diffs = [];
-                if (item.width !== w)
-                    diffs.push("w:" + item.width + "->" + w);
-                if (item.height !== h)
-                    diffs.push("h:" + item.height + "->" + h);
-                if (item.x !== at.x)
-                    diffs.push("x:" + item.x + "->" + at.x);
-                if (item.y !== at.y)
-                    diffs.push("y:" + item.y + "->" + at.y);
-                if (diffs.length > 0) {
-                    traceLines.push("place #" + placePasses + " " + id + " [" + (item.objectName || "") + "] parent=" + item.parent + " " + diffs.join(" "));
-                    recordedChanges = traceLines.join("\n");
-                }
-            }
             if (item.width !== w)
                 item.width = w;
             if (item.height !== h)
@@ -224,6 +196,7 @@ QtObject {
             if (item.y !== at.y)
                 item.y = at.y;
         }
+        // A panel that follows a revealed control hears where it stands now.
         if (panel.placed)
             panel.placed();
     }

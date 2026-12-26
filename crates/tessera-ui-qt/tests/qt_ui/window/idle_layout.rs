@@ -9,16 +9,18 @@ use tessera_ui::{Platform, SectionId};
 use tessera_ui_test_support::conformance::{SessionState, swept_session};
 
 fn assert_rests(open: &OpenWindow, label: &str) {
-    assert!(open.root.emit("panel-layout", "beginTrace"));
     let measure_before = open.number("panel-layout", "measurePasses");
     let place_before = open.number("panel-layout", "placePasses");
     support::settle();
     let measure_after = open.number("panel-layout", "measurePasses");
     let place_after = open.number("panel-layout", "placePasses");
-    let changes = open.text("panel-layout", "recordedChanges");
-    assert!(
-        measure_after == measure_before && place_after == place_before,
-        "{label}: PanelLayout kept running while idle (measure {measure_before}->{measure_after}, place {place_before}->{place_after}):\n{changes}"
+    assert_eq!(
+        measure_after, measure_before,
+        "{label}: PanelLayout measured again while idle"
+    );
+    assert_eq!(
+        place_after, place_before,
+        "{label}: PanelLayout placed again while idle"
     );
 }
 
