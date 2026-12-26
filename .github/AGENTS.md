@@ -25,7 +25,7 @@ GitHub configuration of the repository: CI and release workflows, composite acti
 ## For AI Agents
 
 ### Working In This Directory
-- Workflows pin third-party actions by commit SHA with a version comment (for example `actions/checkout@<sha> # v7.0.1`); keep that form when adding or updating an action.
+- Workflows name third-party actions by the moving tag of the latest major version (for example `actions/checkout@v7`), never by a commit SHA, so each run takes the latest release. An action without such a tag uses its default branch. Dependabot raises the major version.
 - Workflows call the local actions as `./.github/actions/<name>` and mark them with `# zizmor: ignore[self-repository]`.
 - Do not add tests for workflows, scripts or packaging; the repository's test rules exclude them.
 
