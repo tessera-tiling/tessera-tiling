@@ -50,6 +50,64 @@ fn drag_modifier_keys_share_a_line_at_430_pixels() {
 fn german_drag_modifier_keys_share_a_line_at_430_pixels() {
     drag_modifier_keys_share_a_line("de");
 }
+#[test]
+fn four_drag_modifier_keys_remain_visible_at_430_pixels() {
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let names = [
+        localizer.text(tessera_i18n::ids::UI_KEY_CTRL),
+        localizer.text(tessera_i18n::ids::UI_KEY_ALT),
+        localizer.text(tessera_i18n::ids::UI_KEY_SHIFT),
+        localizer.text(tessera_i18n::ids::UI_KEY_WIN),
+    ];
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.shortcuts.modifier_groups[0] = Some(
+        ["control", "alt", "shift", "super"]
+            .map(str::to_owned)
+            .into(),
+    );
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    size_window(window, 430);
+    let rects = wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: UI Automation reads this test's live window.
+            unsafe {
+                let mut rects = Vec::new();
+                for name in &names {
+                    let rect =
+                        largest_live_named(automation, root, name)?.CurrentBoundingRectangle()?;
+                    if rect.right <= rect.left {
+                        return Ok(None);
+                    }
+                    rects.push(rect);
+                }
+                Ok(Some(rects))
+            }
+        })
+        .flatten()
+    })
+    .expect("all four modifier keys are visible");
+    eprintln!("four modifier key bounds: {rects:?}");
+    assert!(
+        rects
+            .windows(2)
+            .all(|pair| pair[1].top + TOLERANCE >= pair[0].top)
+    );
+    // SAFETY: this asks the test's own window to close.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+}
 
 fn drag_modifier_keys_share_a_line(locale: &str) {
     let _restore = common::work_area::narrow_work_area();
