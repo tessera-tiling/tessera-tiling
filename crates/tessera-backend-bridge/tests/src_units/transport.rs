@@ -613,12 +613,18 @@ fn retrying_the_same_pending_frame_does_not_send_a_second_command() {
     peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
     driver.snapshot().unwrap();
     script(&peer, [applied_frame(None), applied_frame(None)]);
-    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    let OperationResult::PendingConfirmation { deadline, .. } =
+        driver.request(WINDOW, target).unwrap()
+    else {
+        panic!("the peer did not report a frame");
+    };
     peer.lock()
         .unwrap()
         .clock
         .advance(Duration::from_millis(500));
-    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    assert!(
+        matches!(driver.request(WINDOW, target).unwrap(), OperationResult::PendingConfirmation { deadline: retry, .. } if retry == deadline)
+    );
     assert_eq!(peer.lock().unwrap().sent.len(), 1);
     assert!(driver.request(WINDOW, changed).unwrap().is_pending());
     assert_eq!(peer.lock().unwrap().sent.len(), 2);

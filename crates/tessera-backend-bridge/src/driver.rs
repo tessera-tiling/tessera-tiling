@@ -106,7 +106,7 @@ impl<P: CompositorPlatform> SessionDriver for BridgeSessionDriver<P> {
         self.platform
             .next_deadline()
             .into_iter()
-            .chain(self.core.frame_deadline(self.platform.clock().now()))
+            .chain(self.core.frame_deadline())
             .min()
     }
 

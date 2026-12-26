@@ -438,16 +438,26 @@ impl FrameRequestLedger {
         Submission::Send
     }
 
-    /// Tracks an admitted request. The one it replaces is answered when it was owed an answer.
+    /// The deadline of a dispatched request, independent of its quiet period or retries.
+    #[must_use]
+    pub fn frame_deadline(&self, window: WindowId) -> Option<Instant> {
+        match self.entries.get(&window)?.phase {
+            Phase::Sent { sent_at, .. } => Some(sent_at + self.deadline),
+            Phase::Held { .. } => None,
+        }
+    }
+
+    /// Tracks an admitted request. The one it replaces is answered when it had a baseline.
     pub(super) fn track(&mut self, window: WindowId, entry: Entry, seen: Option<Rect>) {
         if let Phase::Sent { sent_at, .. } = entry.phase {
             self.sent.insert(window, (entry.target, sent_at));
         }
         if let Some(old) = self.entries.insert(window, entry)
             && old.on_replace == OnReplace::Confirm
-            && let Some(seen) = seen.or(old.before)
+            && let Some(before) = old.before
         {
-            self.outbox.push(old.outcome(window, seen));
+            self.outbox
+                .push(old.outcome(window, seen.unwrap_or(before)));
         }
     }
 

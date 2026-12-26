@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use tessera_backend::IpcFault;
 use tessera_backend::confirm::{
@@ -22,6 +22,7 @@ use crate::transport::{BridgeMutationTransport, FrameIo};
 use crate::{Page, read_pages};
 use tessera_backend::facets::off_space;
 use tessera_backend::link::SessionWatch;
+use tessera_backend::operation::Clock;
 use tessera_backend::{
     AppDebugInfo, BackendError, BackendEvent, BackendTick, EnvironmentDebugInfo, InspectionFacet,
     InspectionRequest, InspectionScope, OperationId, OperationResult, ResyncTracker,
@@ -102,9 +103,9 @@ impl FrameSettlement {
         }
     }
 
-    fn rebind<C: BridgeMutationTransport>(&mut self, client: &C) {
-        if self.epoch != client.epoch() {
-            *self = Self::new(client);
+    fn rebind(&mut self, epoch: u64) {
+        if std::mem::replace(&mut self.epoch, epoch) != epoch {
+            self.ledger.clear();
         }
     }
 }
@@ -120,6 +121,7 @@ pub struct BridgeSessionCore<C> {
     active_workspace: AtomicU32,
     watch: SessionWatch,
     frames: Mutex<FrameSettlement>,
+    frame_clock: Arc<dyn Clock>,
 }
 
 impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
@@ -128,6 +130,7 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
     pub fn new(client: C) -> Self {
         Self {
             frames: Mutex::new(FrameSettlement::new(&client)),
+            frame_clock: client.clock(),
             client: Mutex::new(client),
             resync: ResyncTracker::default(),
             snapshot_cache: SnapshotCache::new(),
@@ -212,12 +215,12 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
             .get(&window)
             .map(|info| (windows.epoch, info.clone()))
     }
-    pub(crate) fn frame_deadline(&self, now: Instant) -> Option<Instant> {
+    pub(crate) fn frame_deadline(&self) -> Option<Instant> {
         self.frames
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .ledger
-            .next_deadline(now)
+            .next_deadline(self.frame_clock.now())
     }
 
     pub(crate) fn request_geometry(
@@ -235,14 +238,14 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
                 .frames
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            frames.rebind(&*client);
-            let clock = client.clock();
+            frames.rebind(client.epoch());
+            let clock = &*self.frame_clock;
             let operation_id = self.next_operation();
             let sent_epoch = epoch.unwrap_or(frames.epoch);
             let same_epoch = sent_epoch == frames.epoch;
             let io = FrameIo {
                 client: RefCell::new(&mut *client),
-                clock: &*clock,
+                clock,
                 epoch: sent_epoch,
                 next_operation: &|| operation_id,
             };
@@ -265,12 +268,14 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
                 on_replace: OnReplace::Confirm,
             };
             let result = match submit_frame(ledger, &io, window, request, clock.now())? {
-                Submission::Answered(outcome) => GeometryOutcome::confirm_with(&*clock, outcome),
+                Submission::Answered(outcome) => GeometryOutcome::confirm_with(clock, outcome),
                 Submission::Unanswered(why) => why.into_result(),
                 Submission::Send | Submission::Held | Submission::Pending => {
                     OperationResult::PendingConfirmation {
                         operation_id,
-                        deadline: clock.now() + io.client.borrow().timings().frame_settle,
+                        deadline: ledger.frame_deadline(window).unwrap_or_else(|| {
+                            clock.now() + io.client.borrow().timings().frame_settle
+                        }),
                     }
                 }
             };
@@ -295,8 +300,8 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
             frames.ledger.clear();
             return Ok(());
         }
-        frames.rebind(client);
-        let clock = client.clock();
+        frames.rebind(client.epoch());
+        let clock = &*self.frame_clock;
         let now = clock.now();
         let mut signalled = Vec::new();
         for event in &*events {
@@ -314,7 +319,7 @@ impl<C: BridgeMutationTransport> BridgeSessionCore<C> {
         }
         let io = FrameIo {
             client: RefCell::new(client),
-            clock: &*clock,
+            clock,
             epoch: frames.epoch,
             next_operation: &|| self.next_operation(),
         };
