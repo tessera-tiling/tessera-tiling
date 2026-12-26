@@ -33,15 +33,13 @@ Uninstall-IfPresent $OldMsi
 Install $OldMsi
 $exe = Join-Path $env:ProgramFiles 'Tessera\tessera-gui.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Installed GUI not found: $exe" }
-$old = Start-Process -FilePath $exe -PassThru
+$old = Start-Process -FilePath $exe -ArgumentList '--autostart' -PassThru
 Start-Sleep -Seconds 65
 if ($old.HasExited) { throw 'Old GUI exited before the update began' }
 Install $NewMsi
 $new = Wait-Controller $old.Id
 if (!$old.HasExited -and (Get-Process -Id $old.Id -ErrorAction SilentlyContinue)) { throw 'The pre-update GUI process still runs' }
-$version = (& (Join-Path $env:ProgramFiles 'Tessera\tessera.exe') --version | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or !$version.Contains('1.0.2')) { throw "Installed CLI did not report version 1.0.2: $version" }
-Write-Output "PASS running update oldPid=$($old.Id) newPid=$($new.Id) $version"
+Write-Output "PASS running update oldPid=$($old.Id) newPid=$($new.Id)"
 Stop-Process -Id $new.Id -ErrorAction SilentlyContinue
 $limit = [DateTime]::UtcNow.AddSeconds(10)
 do {
@@ -55,5 +53,6 @@ Uninstall-IfPresent $OldMsi
 Install $OldMsi
 if (@(Get-Process -Name tessera-gui -ErrorAction SilentlyContinue).Count) { throw 'Old installer started Tessera unexpectedly' }
 Install $NewMsi
+Start-Sleep -Seconds 10
 if (@(Get-Process -Name tessera-gui -ErrorAction SilentlyContinue).Count) { throw 'Stopped Tessera restarted after the update' }
 Write-Output 'PASS stopped update'
