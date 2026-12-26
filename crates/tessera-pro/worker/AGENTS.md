@@ -1,7 +1,7 @@
 # tessera-worker
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -49,7 +49,7 @@
   - Enforces `#![deny(unsafe_code)]` and `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]`.
   - The only crate in the workspace allowed to depend on `rquickjs` (`sidecar` feature).
   - Never executes user JavaScript inside the main `tessera` process.
-  - Establishes mandatory OS sandboxing (`apply_sandbox`) before reading requests: zero filesystem access, zero network access, and scrubbed environment variables. If sandboxing fails, the worker refuses to evaluate scripts (`LayoutErrorCode::SandboxUnavailable`).
+  - On Linux and macOS establishes mandatory OS sandboxing (`apply_sandbox`) before reading requests (Windows has no sandbox yet: `apply_sandbox` returns `Ok` without confining): zero filesystem access, zero network access, and scrubbed environment variables. If sandboxing fails, the worker refuses to evaluate scripts (`LayoutErrorCode::SandboxUnavailable`).
   - Kills and replaces any worker subprocess that misses its wall-clock deadline so a runaway script cannot block the daemon loop.
 - **Allowed dependencies:**
   - Workspace: `tessera-core`, `tessera-logfile` (the sidecar log), `tessera-protocol`.
@@ -73,7 +73,7 @@
 - **Conversion rules:**
   - The sidecar maps `SandboxRefusal` and script or validation failures into `tessera_protocol::LayoutProblem` (`LayoutErrorCode`).
   - `CustomLayoutService` maps wire problems and I/O failures into `CustomLayoutError`.
-  - `tessera-app` converts `CustomLayoutError` into `AppError` and localizes it through `tessera-i18n`.
+  - `tessera-pro` converts `CustomLayoutError` into `CustomLayoutFailure` and then into `AppError`, with a Pro catalog message.
 - **Bans:** Never define or return `AppError`, never return `Result<_, String>`, and never hand-write `Display` or `std::error::Error` for an error type; the reviewer checks this in the diff.
 
 ## 5. Where new code goes

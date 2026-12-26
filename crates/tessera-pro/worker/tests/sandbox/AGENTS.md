@@ -1,7 +1,7 @@
 # crates/tessera-pro/worker/tests/sandbox
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Test target `sandbox`: the OS sandbox around the sidecar and the environment it receives. Modules are gated by the platform that can run them.
@@ -18,13 +18,15 @@ Test target `sandbox`: the OS sandbox around the sidecar and the environment it 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `environment/` | `worker_command` and daemon environment scrubbing (see `environment/AGENTS.md`) |
-| `process_sandbox/` | Child-process body and syscall probes for `process_sandbox.rs` (see `process_sandbox/AGENTS.md`) |
+| `environment/` | Submodules of `environment.rs` proving the sidecar never inherits the daemon's environment |
+| `process_sandbox/` | Submodules of `process_sandbox.rs`: the body that runs in the isolated child process and the raw syscall probes |
 
 ## For AI Agents
 
 ### Working In This Directory
-Platform `cfg` here is a test gate. A probe never relaxes a sandbox rule to pass; fix the rule in `src/hardening/`.
+- Platform `cfg` here is a test gate. A probe never relaxes a sandbox rule to pass; fix the rule in `src/hardening/`.
+- `environment/`: Tests set environment on the child they spawn only; never mutate this process's environment.
+- `process_sandbox/`: Keep the pre-hardening baseline so a probe cannot pass vacuously. Add a probe here when a syscall is added to `src/hardening/seccomp.rs`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-worker --test sandbox`. Linux and macOS cases only run on their OS.

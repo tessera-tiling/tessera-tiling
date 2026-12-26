@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/src/peers
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 `AppKitFactory`: the realizer that makes one native peer (`AppKitPeer`) per node of a `tessera-ui` tree, and keeps what the tree cannot hold (focus, scroll, an open sheet) while it updates, moves and removes peers.
@@ -35,6 +35,8 @@
 | `card.rs, containers.rs, board.rs, band.rs, pill.rs` | Cards, folds, stacks, flow board, banner band, toast pill. |
 | `board/turning.rs`, `containers/configure.rs`, `recorder/display.rs` | `TurningStack`; stack configuration; what the recorder shows. |
 | `add_row.rs, picture.rs, recorder.rs, search.rs` | Add row, pictures, shortcut recorder, search field. |
+| `board/chord.rs` | Keeps the first key combination of the reorder hint on one line |
+| `containers/switch_hint.rs` | Compares the solved Layouts row with the padding of the AppKit stacks |
 
 ## For AI Agents
 

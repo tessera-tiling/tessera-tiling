@@ -1,7 +1,7 @@
 # crates/tessera-backend-macos/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Tests of the macOS adapter. Most run on any host against `MockAxClient`; `smoke_macos` touches real Accessibility and runs only in the signed smoke bundle.
@@ -13,28 +13,25 @@ Tests of the macOS adapter. Most run on any host against `MockAxClient`; `smoke_
 | `macos_ax_events.rs`, `macos_ax_unreadable_apps.rs`, `macos_event_wake.rs`, `macos_hotkeys.rs`, `macos_rules_and_pick.rs` | Mock-client event, wake, hotkey and rules tests |
 | `session_inventory.rs`, `macos_inventory_off_main.rs`, `trust_cache.rs`, `ax_window_kind.rs` | Inventory sharing, off-main reads, trust revocation, window kind classification |
 | `smoke_macos.rs` | Live smokes needing Accessibility |
-| `common/` | Observed-session helpers (see `common/AGENTS.md`) |
-| `contract/` | One `contract` test target (see `contract/AGENTS.md`) |
+| `common/` | Helpers for observed sessions, whose inventory a worker reads off the ticking thread |
+| `contract/` | Contract tests of the macOS Accessibility adapter over the mock client. `contract.rs` is the root of the one `contract` test target |
 | `smoke_macos_live/` | One `macos_live` runner binary, `harness = false`, `test = false` (see `smoke_macos_live/AGENTS.md`) |
 | `macos_behavior.rs` | Target that gathers the hermetic behaviour suites through `#[path]` modules |
 | `ax_errors.rs` | `AxError` codes, messages and mapping to shared failures |
 | `session_facets.rs` | Which optional facets the session offers for a client and a trust grant |
-| `src_units/` | The `src_units` target (see `src_units/AGENTS.md`) |
+| `src_units/` | Behaviour of the crate modules through its public API, built as the `src_units` test target |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `common/` | Shared helpers (see `common/AGENTS.md`) |
-| `contract/` | Contract tests behind `contract.rs` (see `contract/AGENTS.md`) |
-| `smoke_macos_live/` | Live smokes of the `macos_live` runner (see `smoke_macos_live/AGENTS.md`) |
 | `smoke_macos/` | Submodules of the `smoke_macos` Tier 4 test target |
-| `src_units/` | Module behaviour through the public API (see `src_units/AGENTS.md`) |
 
 ## For AI Agents
 
 ### Working In This Directory
 - Never run a live target from a terminal or with another bundle id; use the signed `app.tesseratiling.Smoke` bundle under `lockf -k /tmp/tessera-mac-ax.lock`.
 - Do not assert host macOS version or hardware strings.
+- `contract/`: Add a new module to `contract.rs`; run against `MockAxClient` only.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-macos`. Live: `--test macos_live` in a logged-in session, packaged as the charter describes.

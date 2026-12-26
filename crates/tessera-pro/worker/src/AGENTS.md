@@ -1,7 +1,7 @@
 # crates/tessera-pro/worker/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Source of the `tessera-worker` library and of the `tessera-layout-worker` sidecar binary (`main.rs`, built with the `sidecar` feature). The library side holds the parent-process client (`CustomLayoutService`), the wire-to-`Placement` mapping and the sandbox entry points; the sidecar side holds the QuickJS engine and the OS hardening it applies before reading any request.
@@ -34,7 +34,7 @@ Source of the `tessera-worker` library and of the `tessera-layout-worker` sideca
 - Wire types come from `tessera-protocol`; do not redefine them here.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-worker` runs the unit tests in `client/tests.rs`, `client/tests_stderr.rs` and the `#[cfg(test)]` modules in `engine.rs`, plus the integration binaries in `../tests/`.
+`cargo nextest run --locked -p tessera-worker` runs the unit tests in `client/tests.rs`, `client/tests_stderr.rs` and the `#[cfg(test)]` modules beside the code (`lib.rs`, `main.rs`, `evaluator.rs` and others), plus the integration binaries in `../tests/`.
 
 ### Common Patterns
 - Modules start with a `//!` doc stating their boundary.
@@ -43,7 +43,7 @@ Source of the `tessera-worker` library and of the `tessera-layout-worker` sideca
 ## Dependencies
 
 ### Internal
-`tessera-logfile` (`LogTee`, the sidecar log), `tessera-core` (`geometry::Rect`, `layout::Placement`, `model::IdentityField`, `backoff`), `tessera-protocol` (request, response and sidecar frame helpers).
+`tessera-logfile` (`LogTee`, the sidecar log), `tessera-core` (`geometry::Rect`, `layout::Placement`, `model::IdentityField`, `backoff`, `text::sanitize_text`), `tessera-protocol` (request, response and sidecar frame helpers).
 
 ### External
 `rquickjs`, `serde`, `serde_json`, `thiserror`, `tracing`, `tracing-subscriber`; on Linux `landlock`, `libc`, `seccompiler`.

@@ -1,7 +1,7 @@
 # crates/tessera-i18n/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Contract tests of the catalogs and negotiation. `Cargo.toml` sets `autotests = false` and declares exactly four test targets; every other file is a module of one of them.
@@ -44,16 +44,20 @@ Contract tests of the catalogs and negotiation. `Cargo.toml` sets `autotests = f
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `locale_parity/` | Test target `locale_parity` (see `locale_parity/AGENTS.md`) |
-| `localization/` | Module of `catalogs`: lookups, plurals, negotiation (see `localization/AGENTS.md`) |
-| `common/` | Shared helpers (see `common/AGENTS.md`) |
-| `support/` | Shared borrowed-text list (see `support/AGENTS.md`) |
+| `locale_parity/` | Test target `locale_parity` (`path = "tests/locale_parity/main.rs"`): every shipped catalog exposes the Fluent messages and variables of the English one |
+| `localization/` | Module tree of the `catalogs` test target (declared in `catalogs.rs` with `#[path = "localization/main.rs"]`): message lookup, formatting and locale negotiation |
+| `common/` | Shared test helpers for the i18n test binaries. Each binary includes `mod.rs` and uses only part of it (`#![allow(dead_code)]`) |
+| `support/` | Data shared by parity tests |
 
 ## For AI Agents
 
 ### Working In This Directory
 - A new top-level test file must be added to `catalogs.rs` as `#[path = "<file>.rs"] mod <file>;`, otherwise it never runs (`autotests = false`).
 - Build localizers with `Localizer::with_locale` or explicit `LocaleSources`; never mutate the process environment.
+- `common/`: Keep helpers surface-neutral; `catalogs.rs` allows `clippy::duplicate_mod` because each suite owns its copy.
+- `locale_parity/`: A loanword equal to its English text must be listed in `support/borrowed_text.rs`, not special-cased in a test.
+- `localization/`: This is not its own test target; run it through `catalogs`.
+- `support/`: Add an id here only when the locale genuinely uses the English word; untranslated text is a catalog fix, not a list entry.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-i18n --test locale_parity --test catalogs --test catalog_bundles --test locale_negotiation_contract`.

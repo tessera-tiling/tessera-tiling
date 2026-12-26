@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/config_store
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Parts of `../config_store.rs`, the session's configuration file, the configuration in effect and the next write time, and its unit tests.
@@ -26,7 +26,7 @@ Keep tests on the store's behavior (reads, writes, deferral), not on file layout
 ## Dependencies
 
 ### Internal
-`super` (config store), `tessera_config`.
+`tessera_config`, `tessera_core`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `super` (config store), .
 
 ## Manual Notes
 

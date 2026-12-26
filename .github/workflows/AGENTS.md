@@ -1,10 +1,10 @@
 # .github/workflows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-GitHub Actions workflows, plus the CI container image recipes (`containers/`) and the packaging recipes and scripts (`packages/`) that the workflows run. The repository-root `packages` is a symlink to `.github/workflows/packages`.
+GitHub Actions workflows, plus the CI container image recipes (`containers/`) and the packaging recipes and scripts (`packages/`) that the workflows run.
 
 ## Key Files
 | File | Description |

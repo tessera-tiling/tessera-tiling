@@ -1,7 +1,7 @@
 # crates/tessera-backend/src/wake
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Wake channels that let a background thread interrupt the session loop.
@@ -20,7 +20,7 @@ Wake channels that let a background thread interrupt the session loop.
 - Drain bounds (`MAX_DRAIN_READS`, `WAKE_DRAIN_BUFFER_BYTES`) are defined in `../limits.rs` and re-exported by `pipe.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-backend --test contract`
+`cargo nextest run --locked -p tessera-backend --lib wake`
 
 ### Common Patterns
 One owner for the non-blocking pipe and drain loop.

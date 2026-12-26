@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/peers
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The GTK realizer of the neutral node tree. `GtkFactory` makes one native peer per node; peers keep only what the tree cannot hold (focus, scroll, an open dialog, a chord in progress). Containers take axis, alignment, gap and padding from their hints, and `GnomeHig` from `tessera-ui-tables` turns each semantic name into a native value.
@@ -28,9 +28,8 @@ The GTK realizer of the neutral node tree. `GtkFactory` makes one native peer pe
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `factory/` | The parts of `GtkFactory` (see `factory/AGENTS.md`) |
 | `host/` | `layout.rs`: how a host lays out its children |
-| `recorder/` | Key translation and recorder tests (see `recorder/AGENTS.md`) |
+| `recorder/` | Parts of the shortcut recorder peer (`recorder.rs`) |
 
 ## For AI Agents
 
@@ -38,6 +37,7 @@ The GTK realizer of the neutral node tree. `GtkFactory` makes one native peer pe
 - No number of design lives here: sizes, spacing and colours come from the node hints and the drawn values of `tessera-ui`.
 - A peer holds only widget-local state; the core decides what a change means.
 - A new custom layout or drawn widget needs a `Native-Check`/`Repo-Check` record in its `//!` header, as in `inline_flow.rs` and `least_width.rs`.
+- `recorder/`: The display tests are `#[ignore]`d. Run the unit tests under a private X server: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --lib --run-ignored all`.
 
 ### Testing Requirements
 - `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --test peer_factory`

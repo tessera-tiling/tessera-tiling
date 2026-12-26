@@ -1,7 +1,7 @@
 # crates/tessera-backend-windows/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The Windows 11 adapter over documented User32, DWM and `IVirtualDesktopManager`. Everything except `system/` compiles on every host and runs over the `Win32Client` trait seam; `system/` (`#[cfg(windows)]`) is the only code with live Win32 FFI.
@@ -50,7 +50,7 @@ Trait seam with a fake for tests; pure decision modules free of Win32 types.
 `tessera-backend`, `tessera-core`.
 
 ### External
-`windows` (only here and in `tessera-ui-windows`), `thiserror`.
+`windows`, `thiserror`.
 
 ## Manual Notes
 

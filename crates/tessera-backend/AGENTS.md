@@ -1,7 +1,7 @@
 # tessera-backend
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
@@ -23,8 +23,8 @@
 | `src/session.rs` | `SessionDriver`, the contract an adapter implements. |
 | `src/session/facets.rs` | The facet table that maps each `Facet` to its operations. |
 | `src/session/lifecycle.rs` | `BackendSession`: the observation tick, failures. |
-| `src/registry.rs` | Selection traits and types (`BackendFactory`, `BackendSlug`, `SessionFacts`, `Probe`); the compiled-in `BackendRegistry` and the session opening live in `src/registry/backend_registry.rs`; aliases live in `tessera-app`. |
-| `src/operation.rs` | `OperationResult`, `OperationId`, `DiagnosticCode`, the `Clock` trait, and `FakeClock`. |
+| `src/registry.rs` | Selection traits and types (`BackendFactory`, `BackendSlug`, `SessionFacts`, `Probe`); the compiled-in `BackendRegistry` and the session opening live in `src/registry/backend_registry.rs`; each factory declares its aliases. |
+| `src/operation.rs` | `OperationResult`, `OperationId`, `DiagnosticCode`, the `Clock` trait and `SystemClock`. |
 | `src/driver.rs` | `drive`: the request, observe and judge template for synchronous mutating operations (one write, one reread). |
 | `src/confirm.rs` | The confirmation engine for asynchronous in-flight frame requests: the frame ports, the `Observation` policies, and the `request_frame`/`settle_pending` cycle; `src/confirm/ledger.rs` holds `FrameRequestLedger` and the hold and refusal rules. |
 | `src/error.rs` | `BackendError`, the reason enums, and the helpers adapters use to build them. |
@@ -45,7 +45,6 @@
 | Directory | Purpose |
 |---|---|
 | `src/` | The port: facets, capabilities, driver, confirmation engine, events, session contract (see `src/AGENTS.md`) |
-| `tests/` | Behaviour and contract tests of the port, plus `dependency_rules` (see `tests/AGENTS.md`) |
 
 ## 2. Owns
 
@@ -54,7 +53,7 @@
   - `facets`: atomic capability traits and outcomes (`WindowFocusRead`, `WindowFocusRequest`, `GeometrySubmit`, `OutputEnumeration`, `OutputGeometry`, `WorkspaceEnumeration`, `WorkspaceActivation`, `WindowWorkspaceMove`, `WindowMinimize`, `WindowMaximize`, `DecorationFacet`, `WindowAbove`, `WindowBackground`, `WindowSticky`, `PickerFacet`, `GlobalHotkeyRegister`, `GlobalHotkeyUnregister`, `InspectionFacet`, `ScreenSpace`, `PointerPosition`, the optional atomic pointer read behind `BackendOperation::PointerRead`; a backend that cannot answer reports unsupported, never a fake point).
   - Selection primitives (`src/registry.rs`): `BackendFactory` (slug, aliases, `SupportTier`), `BackendSlug`, `SessionFacts`, `Probe`, and the generic `BackendRegistry` (`src/registry/backend_registry.rs`); the compiled-in set lives in `tessera-app`.
   - `session`: `SessionDriver`, `BackendSession`, `Facet`, `FACET_OPERATIONS`, and `WakeDescriptor`.
-  - `operation`: `OperationId`, `OperationResult` (`Applied`, `Clamped`, `Partial`, `Rejected`, `Unconfirmed`, `Unsupported`, `Denied`), `DiagnosticCode`, `DEFAULT_CONFIRMATION_TIMEOUT`, and `FakeClock`.
+  - `operation`: `OperationId`, `OperationResult` (`Applied`, `PendingConfirmation`, `Denied`, `Unsupported`, `Partial`), `DiagnosticCode`, `Clock` and `SystemClock`. `DEFAULT_CONFIRMATION_TIMEOUT` is in `timing`; `FakeClock` is in `tessera-backend-test-support`.
   - `events` (`events::queue`, `events::gate`): `BackendEvent`, `DropTarget`, `SessionInvalidation`, `EventQueue`, `Eviction`, `ResyncTracker`, `EventGate`, and `SequencedEvent`.
   - `events::drop_hold`: `DropHold`, the drop held while the system's tiler places the window.
   - `inventory`, `snapshot_cache`: `SnapshotCache` and `inventory_events`; `Snapshot` itself is in `facets/inventory.rs`.
@@ -69,13 +68,13 @@
 - **Allowed dependencies:**
   - Workspace: `tessera-core`.
 - External: `freedesktop-desktop-entry` (Linux only), `strum`, `thiserror`, `tracing`.
-  - Dev-dependencies: `tessera-backend-test-support`, `tempfile`, `serde_json`, `tracing-subscriber`.
+  - Dev-dependencies: `tessera-backend-test-support`, `rstest`, `tempfile`, `serde_json`, `tracing-subscriber`.
 
 ## 3. Must not
 
 - List the compiled-in backends, name a concrete adapter (`Xfwm4`, `Gnome`, `KWin`, `Macos`, `Windows`), or depend on `tessera-backend-*`, `tessera-config`, `tessera-settings`, `tessera-i18n`, `tessera-ui*`, or `tessera-app`.
 - Expose OS, display-server, or toolkit handles (`x11rb::*`, `zbus::*`, `HWND`, `AXUIElement`, `gtk::*`) in facet signatures.
-- Add platform `cfg` attributes only in the `WakeDescriptor`, `WakePipe` and Linux `desktop_name` exceptions recorded in this charter (`src/lib.rs`, `src/desktop_name.rs`, `src/session.rs`, `src/wake/pipe.rs`, `src/wake/descriptor.rs`).
+- Add platform `cfg` attributes outside the `WakeDescriptor`, `WakePipe` and Linux `desktop_name` exceptions recorded in this charter (`src/lib.rs`, `src/desktop_name.rs`, `src/session.rs`, `src/wake/pipe.rs`, `src/wake/descriptor.rs`).
 - Declare a backend's operation set by hand: derive it from the facets it serves (`OperationSet::serving`, or `OperationSet::announced` for a peer's names). `clippy.toml` bans `OperationSet::from_slice` outside tests in every backend crate.
 - Read process environment variables (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`). `tessera-app` reads the environment and passes `SessionFacts` down as values.
 
@@ -104,14 +103,14 @@
 
 ## 6. Testing & Focal Command
 
-- Write behavioural tests in `crates/tessera-backend/tests/` using `FakeClock` and reference drivers to verify outcome classification (`Applied`, `Clamped`, `Partial`, `Rejected`, `Unconfirmed`, `Unsupported`), queue overflow (`Eviction`), and capability gating.
+- Write behavioural tests in `crates/tessera-backend/tests/` using `FakeClock` and reference drivers to verify outcome classification (`Applied`, `PendingConfirmation`, `Denied`, `Unsupported`, `Partial`), queue overflow (`Eviction`), and capability gating.
 - Do not write unit tests that only check that a mock returns what the test told it to return. Do not call `thread::sleep` in tests. Advance `FakeClock` instead.
 - Never test live window managers, host packages, shell scripts, or source text here.
 - **Focal command:** `cargo nextest run --locked -p tessera-backend --all-targets`.
 
 ## 7. Known deviations
 
-- Top-level window seed/tombstone tracking lives in `tessera-backend::TopLevelTracker` (`src/tracker.rs`) and only `tessera-backend-macos` uses it so far.
+- Top-level window seed/tombstone tracking lives in `tessera-backend::TopLevelTracker` (`src/tracker.rs`) and `tessera-backend-macos` and `tessera-backend-windows` (through `EventSink`) use it.
 
 ## Manual Notes
 
