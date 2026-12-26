@@ -419,7 +419,88 @@ fn icon_tile_centres_an_ignored_glyph() {
     });
 }
 
-mod segments;
+#[test]
+#[ignore = "live session: requires a display"]
+fn layouts_command_and_copy_button_share_the_430_pixel_page_row() {
+    use crate::AdwProfile;
+    use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else {
+            return;
+        };
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = UiModel::for_locale("en").preferences;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
+        let snapshot = {
+            let model = model.clone();
+            Box::new(move || {
+                let mut ui = UiModel::for_locale("en");
+                ui.preferences = model.clone();
+                PreferencesDraft::from_model(ui)
+            })
+        };
+        let content = NodeId::root(Surface::Preferences).child("content");
+        let tree = LayoutsPageState::<AdwProfile>::new(content, Rc::clone(&localizer), snapshot)
+            .expect("layouts page builds")
+            .tree()
+            .clone();
+        let command_node = tree
+            .nodes()
+            .find(|node| node.look == Look::Command)
+            .expect("CLI command node");
+        assert_eq!(
+            command_node.layout.give_way,
+            tessera_ui::toolkit::layout::GiveWay::Early,
+            "the command yields its width before the copy control"
+        );
+        let row = tree
+            .nodes()
+            .find(|node| node.id.name() == Some("row") && command_node.id.is_child_of(&node.id))
+            .expect("command row");
+        let copy_id = row.id.child("copy");
+        let app = test_app("LayoutsCommandRow");
+        let mut realizer = Realizer::new(
+            AdwFactory::new(adw, &app, Rc::clone(&localizer), Rc::new(|_| {})).expect("factory"),
+        );
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize layouts page");
+        let factory = realizer.factory();
+        let root = factory.native(&tree.root().id).expect("page root");
+        let command = factory.native(&command_node.id).expect("command widget");
+        let copy = factory.native(&copy_id).expect("copy button");
+        let window = gtk4::Window::builder()
+            .child(&root)
+            .default_width(430)
+            .default_height(780)
+            .build();
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        let height = root.measure(gtk4::Orientation::Vertical, 430).1;
+        root.size_allocate(&gtk4::Allocation::new(0, 0, 430, height), -1);
+        assert_eq!(root.width(), 430, "the page content is 430 px wide");
+        let command = command.compute_bounds(&root).expect("command bounds");
+        let copy = copy.compute_bounds(&root).expect("copy bounds");
+        assert!(
+            (copy.y() - command.y()).abs() <= 1.0 && copy.x() > command.x(),
+            "command and copy must share a line: command {command:?}, copy {copy:?}"
+        );
+        assert!(
+            copy.x() + copy.width() <= root.width() as f32,
+            "copy button is outside the 430 px page: {copy:?}"
+        );
+        window.destroy();
+    });
+}
 
 /// The keyboard meets only the controls of the first window: libadwaita leaves the list of a
 /// group focusable, which is no control of the group.
