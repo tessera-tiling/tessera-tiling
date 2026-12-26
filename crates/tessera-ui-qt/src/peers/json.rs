@@ -119,7 +119,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             Look::Tag(tone) => {
                 let mut tag = tag_json(&record.drawn);
                 tag["brand"] = json!(tone == TagTone::Brand);
-                tag["textInk"] = json!(node.layout.ink == Some(Color::Text));
+                tag["textInk"] = json!(child.ink == Some(Color::Text));
                 Some(tag)
             }
             _ => None,

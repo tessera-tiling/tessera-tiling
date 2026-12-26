@@ -285,8 +285,7 @@ impl<A: Application> ApplicationState<A> {
         }
         if self.menu_host.is_none() {
             self.menu_host = Some(
-                TransientMenuHost::new(self.application.state.borrow().dispatcher.clone())
-                    .unwrap(),
+                TransientMenuHost::new(self.application.state.borrow().dispatcher.clone()).unwrap(),
             );
         }
         self.menu_host
@@ -317,11 +316,7 @@ impl<A: Application> ApplicationState<A> {
                     return;
                 };
                 let menu = menu.clone();
-                self.open_menu(
-                    event.key,
-                    ScreenPoint::new(position.x, position.y),
-                    menu,
-                );
+                self.open_menu(event.key, ScreenPoint::new(position.x, position.y), menu);
             }
             NotifyIconEvent::Recover => icon.native.recover().unwrap(),
         }

@@ -1535,13 +1535,12 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
             value: ValueType::I32,
         }),
         // Tessera patch: see `RepeatButton::allow_focus_on_interaction`.
-        (
-            ObjectType::RepeatButton,
-            PropertyId::IsTabStop | PropertyId::AllowFocusOnInteraction,
-        ) => Some(PropertyContract {
-            id,
-            value: ValueType::Bool,
-        }),
+        (ObjectType::RepeatButton, PropertyId::IsTabStop | PropertyId::AllowFocusOnInteraction) => {
+            Some(PropertyContract {
+                id,
+                value: ValueType::Bool,
+            })
+        }
         (ObjectType::BreadcrumbBar, PropertyId::ItemsSource) => Some(PropertyContract {
             id,
             value: ValueType::StringList,

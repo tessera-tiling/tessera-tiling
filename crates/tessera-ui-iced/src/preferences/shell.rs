@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What stands around the page of the iced window.
 
+use super::search::SEARCH_KEYS;
 use super::*;
-use tessera_ui::preferences::navigation::search_shortcut;
+use tessera_ui::preferences::navigation::{NavigationSearch, build_search_index, search_shortcut};
 use tessera_ui::preferences::pages::shell::{
     ShellOptions, ShellSearch, section_badges, shell_with,
 };

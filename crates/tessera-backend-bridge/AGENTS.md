@@ -20,7 +20,6 @@ This crate must obey `tessera-backend`: it must decide nothing and hold no rule 
 |---|---|
 | `src/lib.rs` | Module list and the public re-exports (including `gate`) |
 | `Cargo.toml` | Manifest; the conformance kit (`tessera-backend-test-support`) is a dev-dependency only |
-| `src/preapply.rs` | Known deviation (the rules belong in `tessera-backend`): geometry rules decided from the last snapshot before a request is sent |
 | `src/kernel_edid.rs` | `kernel_edid`: the EDID of a port from `/sys/class/drm`, for both compositors |
 | `src/wire.rs` | Wire types, `OperationReply`, `WireRect` conversions |
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |

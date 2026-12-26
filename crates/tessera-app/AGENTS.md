@@ -64,7 +64,7 @@ Paths are relative to `crates/tessera-app/`.
 
 ## Error model
 
-- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/legacy.rs`) `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`), `SyncError` (`src/wiring/sync/error.rs`) and `ProfileChoiceError` (`src/wiring/profiles.rs`).
+- Every error type derives `thiserror::Error`: `AppError` (`src/error/app_error.rs`), `UiRefusal` (`src/cli/debug_cli.rs`), `WakeUnavailable` (`src/runtime/wakeup.rs`), `PlatformDirError` (`src/platform/dirs.rs`), `LinkIntoReplaced` (`src/platform/dirs/former.rs`) `OutputIdentitySpaceExhausted` (`src/wiring/observe/outputs.rs`), `SyncError` (`src/wiring/sync/error.rs`) and `ProfileChoiceError` (`src/wiring/profiles.rs`).
 - Lower-level crates return their own `thiserror` enums and never name `AppError`. `tessera-app` converts them (constructors in `src/error/conversions.rs`, or `impl From<...> for AppError` beside the caller) and binds each variant to a `tessera-i18n` catalog id in `src/error/`.
 - Never return `Result<_, String>` or hand-write `Display` or `Error` impls (the reviewer checks this in the diff; no test reads source code as text).
 

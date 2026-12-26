@@ -396,7 +396,7 @@ mod tests {
                 },
                 Cell {
                     height: 36,
-                    ink: [10, 132, 255],
+                    ink: [75, 165, 255],
                     edit: true,
                     ..label(643, 58, 153, &panel.change)
                 },

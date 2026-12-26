@@ -39,7 +39,7 @@ const TEALS: [PreviewColor; 5] = [
 /// Under a synthetic non-teal accent the mark beside the name and the picture below it draw
 /// the live accent: the mark fills with the accent-soft fill that follows the accent of the
 /// scheme, and the picture's selected window, its strokes and the ink of the hidden badge all
-/// take the accent, with no teal in either.
+/// take the outline, with no teal in either.
 #[test]
 fn the_mark_and_the_preview_draw_the_live_accent_not_teal() {
     // Maximized puts every window in the same frame: the picture hides all but the last
@@ -97,21 +97,28 @@ fn the_mark_and_the_preview_draw_the_live_accent_not_teal() {
         .badge
         .as_ref()
         .expect("the picture hides windows behind its badge");
-    for palette in [&drawn.dark.preview, &drawn.light.preview] {
+    // On the dark canvas the outline is lifted until it holds 3:1; on the light one it is the accent.
+    let lifted = PreviewColor(203, 94, 51);
+    for (palette, outline) in [
+        (&drawn.dark.preview, lifted),
+        (&drawn.light.preview, accent),
+    ] {
         assert_eq!(
             palette.color(PaletteRole::AccentFill),
             accent,
             "the palette draws the accent"
         );
         for window in &plan.windows {
-            assert!(
-                !TEALS.contains(&palette.color(window.stroke)),
-                "the stroke avoids teal"
+            assert_eq!(
+                palette.color(window.stroke),
+                outline,
+                "every stroke draws the accent"
             );
         }
-        assert!(
-            !TEALS.contains(&palette.color(badge.ink)),
-            "the badge ink avoids teal"
+        assert_eq!(
+            palette.color(badge.ink),
+            outline,
+            "the badge draws the accent"
         );
         let roles = plan
             .windows
