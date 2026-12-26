@@ -344,7 +344,7 @@ mod tests {
     use tessera_backend_test_support::FakeClock;
     use windows::Win32::UI::WindowsAndMessaging::HHOOK;
 
-    use super::{PICK, PickRun, cancel_pick_at};
+    use super::{PICK, PickRun, SINK, cancel_pick_at, release_pick_hooks};
     use crate::client::Win32Client;
     use crate::events::EventSink;
     use crate::system::SystemWin32Client;

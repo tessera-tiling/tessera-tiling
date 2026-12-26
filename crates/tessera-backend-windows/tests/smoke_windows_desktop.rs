@@ -57,8 +57,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
     GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId, IsHungAppWindow,
     LSFW_LOCK, LockSetForegroundWindow, MSG, PostMessageW, RegisterClassW, SetCursorPos,
-    SetForegroundWindow, TranslateMessage, WINDOW_STYLE, WM_CLOSE, WM_GETTEXTLENGTH,
-    WM_LBUTTONDOWN, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    SetForegroundWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
+    WM_GETTEXTLENGTH, WM_LBUTTONDOWN, WNDCLASSW, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
