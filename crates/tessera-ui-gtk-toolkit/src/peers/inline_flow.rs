@@ -22,6 +22,7 @@ pub const FULL: &str = "tessera-flow-full";
 /// Set on a child the core declares an inline run of the text before it
 /// (`LayoutSpec::inline_run`): only such a child runs on in the last line of that text.
 pub const INLINE_RUN: &str = "tessera-inline-run";
+pub const KEEP_WITH_PREVIOUS: &str = "tessera-keep-with-previous";
 
 mod imp {
     use super::*;
@@ -298,6 +299,7 @@ struct Child {
     full: bool,
     /// The core declares the child an inline run of the text before it ([`INLINE_RUN`]).
     inline: bool,
+    keep: bool,
 }
 
 struct Line {
@@ -358,17 +360,14 @@ fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -
 }
 
 fn chord_width(children: &[Child], column: i32) -> Option<i32> {
-    let [first, join, last, ..] = children else {
-        return None;
-    };
-    let held = |child: &Child| child.widget.downcast_ref::<gtk4::FlowBoxChild>()?.child();
-    if !held(first)?.has_css_class("keycap")
-        || !held(last)?.has_css_class("keycap")
-        || held(join)?.downcast::<gtk4::Label>().ok()?.text().trim() != "+"
-    {
-        return None;
+    let first = children.first()?;
+    let mut width = first.natural;
+    let mut count = 0;
+    for child in children.iter().skip(1).take_while(|child| child.keep) {
+        width += column + child.natural;
+        count += 1;
     }
-    Some(first.natural + join.natural + last.natural + 2 * column)
+    (count > 0).then_some(width)
 }
 
 /// The children that take part in the layout, with the column and row gaps of the box.
@@ -386,11 +385,18 @@ fn read(widget: &gtk4::Widget) -> (Vec<Child>, i32, i32) {
                 .and_then(gtk4::FlowBoxChild::child);
             let grow = widget.hexpands() || held.as_ref().is_some_and(WidgetExt::hexpands);
             let inline = widget.has_css_class(INLINE_RUN)
-                || held.is_some_and(|child| child.has_css_class(INLINE_RUN));
+                || held
+                    .as_ref()
+                    .is_some_and(|child| child.has_css_class(INLINE_RUN));
+            let keep = widget.has_css_class(KEEP_WITH_PREVIOUS)
+                || held
+                    .as_ref()
+                    .is_some_and(|child| child.has_css_class(KEEP_WITH_PREVIOUS));
             children.push(Child {
                 grow,
                 full: widget.has_css_class(FULL),
                 inline,
+                keep,
                 widget,
                 min,
                 natural: natural.max(min),
@@ -520,6 +526,47 @@ mod compact_keys {
 
     #[test]
     #[ignore = "live session: requires a GTK display"]
+    fn a_long_declared_chord_stays_together_when_it_fits() {
+        gtk4::test_synced(|| {
+            let flow = gtk4::FlowBox::new();
+            InlineFlow::apply(&flow);
+            let prefix = gtk4::Label::new(Some("prefix"));
+            prefix.set_size_request(80, 20);
+            flow.append(&prefix);
+            let parts = ["Ctrl", "+", "Alt", "+", "Shift"].map(|text| gtk4::Label::new(Some(text)));
+            for (index, part) in parts.iter().enumerate() {
+                part.set_size_request(40, 20);
+                if index > 0 {
+                    part.add_css_class("tessera-keep-with-previous");
+                }
+                flow.append(part);
+            }
+            let width = parts
+                .iter()
+                .map(|part| {
+                    part.parent()
+                        .expect("slot")
+                        .measure(gtk4::Orientation::Horizontal, -1)
+                        .1
+                })
+                .sum::<i32>()
+                + i32::try_from(flow.column_spacing()).unwrap() * 4;
+            let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+            let y = |part: &gtk4::Label| {
+                part.parent()
+                    .expect("slot")
+                    .compute_bounds(&flow)
+                    .expect("bounds")
+                    .y()
+            };
+            assert!(parts.iter().all(|part| y(part) == y(&parts[0])));
+            assert!(y(&parts[0]) > y(&prefix));
+        });
+    }
+
+    #[test]
+    #[ignore = "live session: requires a GTK display"]
     fn compact_chord_moves_as_one_after_wrapped_text() {
         gtk4::test_synced(|| {
             let flow = gtk4::FlowBox::new();
@@ -532,6 +579,8 @@ mod compact_keys {
             keys[0].add_css_class(INLINE_RUN);
             keys[0].add_css_class("keycap");
             keys[2].add_css_class("keycap");
+            keys[1].add_css_class(KEEP_WITH_PREVIOUS);
+            keys[2].add_css_class(KEEP_WITH_PREVIOUS);
             for key in &keys {
                 key.set_size_request(-1, 40);
                 flow.append(key);

@@ -144,6 +144,7 @@ impl Host {
             return;
         }
         mark_inline_run(widget, hint.inline_run);
+        mark_keep_with_previous(widget, hint.keeps_with_previous);
         let slot = placed.then(|| {
             self.slots
                 .slot_for(hint.region, node.kind, hint.before_title)
@@ -257,6 +258,8 @@ impl Host {
         let Some(mut entry) = self.take_entry(id) else {
             return false;
         };
+        mark_inline_run(widget, entry.hint.inline_run);
+        mark_keep_with_previous(widget, entry.hint.keeps_with_previous);
         entry.widget = widget.clone();
         self.insert(entry, at);
         true
@@ -290,6 +293,7 @@ impl Host {
         if let Some(at) = entries.iter().position(|entry| entry.id == node.id) {
             entries[at].hint = hint;
             mark_inline_run(&entries[at].widget, hint.inline_run);
+            mark_keep_with_previous(&entries[at].widget, hint.keeps_with_previous);
             entries[at].own_line = child_form(&node.layout, true).own_line;
             entries[at].indent = Self::indent_name(node, &entries[at].hint);
             self.ensure_fraction_flow(&entries);
@@ -305,6 +309,14 @@ fn mark_inline_run(widget: &gtk4::Widget, inline_run: bool) {
         widget.add_css_class(inline_flow::INLINE_RUN);
     } else {
         widget.remove_css_class(inline_flow::INLINE_RUN);
+    }
+}
+
+fn mark_keep_with_previous(widget: &gtk4::Widget, keep: bool) {
+    if keep {
+        widget.add_css_class(inline_flow::KEEP_WITH_PREVIOUS);
+    } else {
+        widget.remove_css_class(inline_flow::KEEP_WITH_PREVIOUS);
     }
 }
 

@@ -111,6 +111,29 @@ fn drag_modifier_keys_share_a_line(locale: &str) {
         });
         panic!("the drag modifier keys do not settle: {names:?}");
     });
+    with_uia(window, |automation, root| {
+        // SAFETY: UI Automation only reads this test window's live elements.
+        unsafe {
+            let walker = automation.RawViewWalker()?;
+            for name in &names {
+                let mut element = largest_live_named(automation, root, name)?;
+                for depth in 0..4 {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    eprintln!(
+                        "{locale} {name:?} depth={depth} class={:?} bounds={rect:?} width={}",
+                        element.CurrentClassName()?,
+                        rect.right - rect.left
+                    );
+                    match walker.GetParentElement(&element) {
+                        Ok(parent) => element = parent,
+                        Err(_) => break,
+                    }
+                }
+            }
+            Ok(())
+        }
+    })
+    .expect("read key cap ancestors");
     // SAFETY: this asks the test's own window to close.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .expect("the close is posted");
