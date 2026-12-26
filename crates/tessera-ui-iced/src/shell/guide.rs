@@ -194,12 +194,12 @@ pub(super) fn apply_guide(
     let shared = Arc::clone(shared);
     let shown = task.then(move |window| {
         let canvas = canvas.clone();
-        
+
         a11y::adapter::attach(window, Arc::clone(&shared))
             .then(move |scale| place(window, &canvas, area, &look, scale))
             .chain(window::set_mode(window, window::Mode::Windowed))
             .chain(window::gain_focus(window))
-        .chain(Task::done(Message::Hold(window)))
+            .chain(Task::done(Message::Hold(window)))
     });
     Task::batch([badge_opens, shown])
 }
