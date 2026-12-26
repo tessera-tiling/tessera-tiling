@@ -419,10 +419,20 @@ pub fn focus_button(
     root: &gtk4::Widget,
     label: &str,
 ) -> Result<(), StepError> {
-    let needle = Needle(vec![label.to_owned()]);
-    let button = named::<gtk4::Button>(root, &needle, true)
+    let all = descendants(root);
+    let titles: Vec<gtk4::Label> = all
+        .iter()
+        .filter_map(|widget| widget.clone().downcast().ok())
+        .collect();
+    let button = all
         .into_iter()
-        .next()
+        .filter(|widget| widget.is_mapped())
+        .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
+        .find(|button| {
+            names(button.upcast_ref(), &titles)
+                .iter()
+                .any(|name| name.contains(label))
+        })
         .ok_or_else(|| format!("focus button {label:?} not found"))?;
     window.set_focus_visible(true);
     if !button.grab_focus() {
@@ -467,7 +477,7 @@ mod focus_tests {
         focus_button(&window, window.upcast_ref(), "Add layout").expect("the named button focuses");
 
         assert!(button.is_focus());
-        assert!(window.is_focus_visible());
+        assert!(window.property::<bool>("focus-visible"));
         assert_eq!(activations.get(), 0);
         window.close();
     }
