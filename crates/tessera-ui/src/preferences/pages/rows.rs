@@ -23,7 +23,7 @@ use crate::toolkit::component::{
     HeadingLevel, Level, Live, Look, NodeKind, NumberState, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::{Align, Axis, Compact, GiveWay, LayoutSpec, SizeRule};
+use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
 use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use crate::toolkit::profile::Profile;
 
@@ -157,7 +157,6 @@ pub fn form_row(
         .with_layout(LayoutSpec {
             gap: Some(Spacing::RowDescription),
             size: SizeRule::Fill,
-            give_way: GiveWay::Early,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(copy);
@@ -490,6 +489,15 @@ mod tests {
         let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
         let row = form_row(id, [], []);
         assert_eq!(row.children[0].layout.gap, Some(Spacing::RowDescription));
+    }
+    #[test]
+    fn ordinary_form_row_keeps_default_copy_layout_hints() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let row = form_row(id, [], []);
+        let copy = &row.children[0].layout;
+        assert_eq!(copy.give_way, crate::toolkit::layout::GiveWay::Late);
+        assert_eq!(copy.size, SizeRule::Fill);
+        assert_eq!(copy.gap, Some(Spacing::RowDescription));
     }
 
     /// `.ctl { gap: 8px }` on every system, where the related gap is wider on some.
