@@ -228,7 +228,6 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     };
     fx.handle(Input::Tick).unwrap();
     let initial_status = status(&fx.session);
-    let initial_calls = fx.shared.take();
     let initial_window_three_output = fx
         .shared
         .inventory
@@ -252,11 +251,8 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     )
     .unwrap();
     let change_status = status(&fx.session);
-    let change_calls = fx.shared.take();
     fx.handle(Input::Tick).unwrap();
     let final_status = status(&fx.session);
-    let final_calls = fx.shared.take();
-    let feedback = fx.take_feedback();
     let final_window_three_output = fx
         .shared
         .inventory
@@ -285,7 +281,7 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     assert_eq!(window_three.output(), output_b, "delay={delay:?}");
     assert!(
         session.is_window_tiled(window_three),
-        "delay={delay:?}, output={}, placement={:?}, float={:?}, initial={initial_status:?}, after_change={change_status:?}, final={final_status:?}, initial_calls={initial_calls:?}, change_calls={change_calls:?}, final_calls={final_calls:?}, feedback={feedback:?}",
+        "delay={delay:?}, output={}, placement={:?}, float={:?}, initial={initial_status:?}, after_change={change_status:?}, final={final_status:?}",
         window_three.output().raw(),
         session.window_placement(window_three),
         window_three.float_cause(),
