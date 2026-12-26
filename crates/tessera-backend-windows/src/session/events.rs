@@ -55,27 +55,38 @@ fn keeps_a_corner(start: LogicalFrame, now: LogicalFrame) -> bool {
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     pub(super) fn read_events(&self) -> Result<Vec<BackendEvent>, BackendError> {
-        let client_gone = self.end_expired_pick();
         let drained = self
             .client
             .drain_events()
             .map_err(|e| e.backend_error(BackendOperation::WindowObserve))?;
+        let lost = self.map_client_events(drained);
+        let end_requested = if lost && self.pick.get().is_some() {
+            self.client
+                .cancel_pick()
+                .map_err(|error| error.backend_error(BackendOperation::WindowPick))?;
+            true
+        } else {
+            self.end_expired_pick()?
+        };
+        if end_requested {
+            let drained = self
+                .client
+                .drain_events()
+                .map_err(|error| error.backend_error(BackendOperation::WindowObserve))?;
+            self.map_client_events(drained);
+        }
+        Ok(self.pipeline.drain())
+    }
+
+    fn map_client_events(&self, drained: Vec<WinEvent>) -> bool {
+        let mut lost = false;
         for event in drained {
-            let lost = matches!(event, WinEvent::Lost);
+            lost |= matches!(event, WinEvent::Lost);
             if let Some(mapped) = self.map_event(event) {
                 self.pipeline.push(mapped);
             }
-            if lost && self.pick_lost_with_its_client() {
-                self.pipeline.push(BackendEvent::PickCancelled);
-            }
         }
-        // The drained queue came first: a click in it already ended the pick.
-        if client_gone && self.pick.take().is_some() {
-            self.pipeline.push(BackendEvent::PickCancelled);
-        }
-        // Whether the loss came from the system (`WinEvent::Lost`) or from the backlog
-        // overflowing, the pipeline owes the app a snapshot after it.
-        Ok(self.pipeline.drain())
+        lost
     }
 
     fn motion(&self, h: Hwnd) -> Option<BackendEvent> {
@@ -268,22 +279,16 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         }
     }
 
-    /// Asks the client to end a pick whose deadline passed; the client's `PickEnded` then reports
-    /// the cancel. A click that already happened is in the queue ahead of it and wins. Returns
-    /// whether the client could not be asked (its pump died without `WinEvent::Lost`), which then
-    /// never reports the end.
-    fn end_expired_pick(&self) -> bool {
-        self.pick
+    fn end_expired_pick(&self) -> Result<bool, BackendError> {
+        let expired = self
+            .pick
             .get()
-            .is_some_and(|deadline| deadline.has_passed(self.clock.now()))
-            && self.client.cancel_pick().is_err()
-    }
-
-    /// After `WinEvent::Lost`: whether the running pick ended with its client, which then never
-    /// reports it. A client that still answers ends the pick itself with `PickEnded(None)`.
-    fn pick_lost_with_its_client(&self) -> bool {
-        self.pick.get().is_some()
-            && self.client.cancel_pick().is_err()
-            && self.pick.take().is_some()
+            .is_some_and(|deadline| deadline.has_passed(self.clock.now()));
+        if expired {
+            self.client
+                .cancel_pick()
+                .map_err(|error| error.backend_error(BackendOperation::WindowPick))?;
+        }
+        Ok(expired)
     }
 }
