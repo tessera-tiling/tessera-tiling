@@ -46,9 +46,14 @@ inherits = "default"
 retries = 2
 status-level = "retry"
 final-status-level = "flaky"
+
 # Live tests share one display, keyboard focus and pointer, and nextest runs each test in its
 # own process, so an in-process lock cannot keep two of them apart: they run one at a time.
 test-threads = 1
+
+[[profile.tier4.overrides]]
+filter = 'package(=tessera-ui-windows) and kind(lib)'
+retries = 0
 
 # The same holds under every profile: a plain `cargo nextest run --test smoke_*` would otherwise
 # start the live tests side by side, and one test's pick click lands on another's window.
