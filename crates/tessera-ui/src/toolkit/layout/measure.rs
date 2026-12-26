@@ -315,6 +315,7 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         divider: 0,
         before_title: layout.before_title,
         keeps_with_previous: layout.keeps_with_previous,
+        can_break_before: layout.can_break_before,
         inline_run: layout.inline_run,
         text_size: None,
         weight: layout.weight,

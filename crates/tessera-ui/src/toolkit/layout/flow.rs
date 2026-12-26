@@ -96,29 +96,111 @@ pub fn board_space(
     }
 }
 
-/// The runs of children that share a line in a flow that wraps `room` wide: `widths` is the
+/// The indices at which a kept run wider than `room` may start another line. `joined(index)`
+/// identifies children kept with their predecessor; `can_break_before(index)` grants an
+/// exception for an oversized run only.
+pub fn flow_break_points(
+    widths: &[u32],
+    room: u32,
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+    can_break_before: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut points = Vec::new();
+    let mut start = 0;
+    while start < widths.len() {
+        let end = (start + 1..widths.len())
+            .find(|index| !joined(*index))
+            .unwrap_or(widths.len());
+        let kept_width = kept_run_width(widths, start, &lead, &joined);
+        if kept_width > room {
+            points.extend((start + 1..end).filter(|index| can_break_before(*index)));
+        }
+        start = end;
+    }
+    points
+}
+
+fn kept_run_width(
+    widths: &[u32],
+    start: usize,
+    lead: &impl Fn(usize) -> u32,
+    joined: &impl Fn(usize) -> bool,
+) -> u32 {
+    let end = (start + 1..widths.len())
+        .find(|index| !joined(*index))
+        .unwrap_or(widths.len());
+    width_between(widths, start, end, lead)
+}
+fn width_between(widths: &[u32], start: usize, end: usize, lead: &impl Fn(usize) -> u32) -> u32 {
+    widths[start..end].iter().sum::<u32>() + (start + 1..end).map(|index| lead(index)).sum::<u32>()
+}
+
+/// The runs of children that share a line in a flow that wraps `room` wide. `widths` is the
 /// width of each child, `lead(index)` the space before the child at `index` when it does not
 /// open a line, and `joined(index)` whether that child keeps with the one before it. A child goes
-/// on the next line when it does not fit, and takes with it the children that keep with it
-/// (the unit of a number goes where the number goes); a run of children that keep together and
-/// are wider than `room` stands alone. [`solve`] breaks its flows with this rule, and a library
-/// that lays a flow out natively calls it and breaks no line of its own.
+/// on the next line when it does not fit, and takes with it the children that keep with it.
 pub fn flow_lines(
     widths: &[u32],
     room: u32,
     lead: impl Fn(usize) -> u32,
     joined: impl Fn(usize) -> bool,
 ) -> Vec<Range<usize>> {
+    flow_lines_with_breaks(widths, room, lead, joined, |_| false)
+}
+
+/// Like [`flow_lines`], allowing `can_break_before(index)` only inside kept runs wider than the
+/// full line. A kept run that fits on a line still moves together when it does not fit in the
+/// remaining room.
+pub fn flow_lines_with_breaks(
+    widths: &[u32],
+    room: u32,
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+    can_break_before: impl Fn(usize) -> bool,
+) -> Vec<Range<usize>> {
+    let breaks = flow_break_points(widths, room, &lead, &joined, &can_break_before);
     let mut lines = Vec::new();
     let (mut start, mut used) = (0, 0);
     for (index, width) in widths.iter().enumerate() {
         let before = if index > start { lead(index) } else { 0 };
-        if index > start && used + before + width > room {
+        let break_before = breaks.binary_search(&index).is_ok();
+        let starts_kept_run = !joined(index) || break_before;
+        let kept_width = if break_before {
+            let run_end = (index + 1..widths.len())
+                .find(|at| !joined(*at))
+                .unwrap_or(widths.len());
+            let end = breaks
+                .iter()
+                .copied()
+                .find(|point| *point > index && *point < run_end)
+                .unwrap_or(run_end);
+            width_between(widths, index, end, &lead)
+        } else {
+            kept_run_width(widths, index, &lead, &joined)
+        };
+        let kept_does_not_fit = starts_kept_run && used + before + kept_width > room;
+        if index > start && (used + before + width > room || kept_does_not_fit) {
             let mut cut = index;
             while cut > start && joined(cut) {
                 cut -= 1;
             }
             if cut > start {
+                lines.push(start..cut);
+                start = cut;
+                used = widths[cut]
+                    + (cut + 1..=index)
+                        .map(|at| lead(at) + widths[at])
+                        .sum::<u32>();
+                continue;
+            }
+            if let Some(cut) = breaks
+                .iter()
+                .copied()
+                .take_while(|point| *point <= index)
+                .filter(|point| *point > start)
+                .last()
+            {
                 lines.push(start..cut);
                 start = cut;
                 used = widths[cut]

@@ -118,6 +118,7 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
     }
     for part in caps.iter_mut().skip(1) {
         part.layout.keeps_with_previous = true;
+        part.layout.can_break_before = part.look == Look::Keycap;
     }
     keycaps.children.extend(caps);
     let link = TreeNode::new(header_id.child("shortcuts"), NodeKind::Link)
@@ -284,6 +285,13 @@ mod tests {
             keys.children[2..]
                 .iter()
                 .all(|part| part.layout.keeps_with_previous)
+        );
+        assert_eq!(
+            keys.children
+                .iter()
+                .map(|part| part.layout.can_break_before)
+                .collect::<Vec<_>>(),
+            [false, false, false, true]
         );
         // `.mouse-drag-head .copy { gap: 10px }`: the lines of a wrapped combination stand apart.
         assert_eq!(keys.layout.line_gap, Some(Spacing::Stacked));
