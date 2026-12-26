@@ -24,6 +24,13 @@ pub trait Win32Client: Send + Sync {
         Win32WindowMetadata::default()
     }
 
+    /// The full path of the image `pid` runs. The adapter's executable and display names read
+    /// this one seam, never the raw API: what the system refuses reads as absent, never an error.
+    fn executable_path(&self, pid: u32) -> Option<String> {
+        let _ = pid;
+        None
+    }
+
     /// The virtual desktop of every top-level window the system lists as an application window,
     /// the ones another desktop cloaked included (`enum_windows` leaves those out); pinned
     /// windows name none.
