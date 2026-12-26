@@ -576,3 +576,33 @@ fn retrying_the_same_pending_frame_does_not_send_a_second_command() {
     assert!(driver.request(WINDOW, changed).unwrap().is_pending());
     assert_eq!(peer.lock().unwrap().sent.len(), 2);
 }
+
+#[test]
+fn an_unobserved_frame_expires_without_a_geometry_event_or_another_wake() {
+    use tessera_backend::{BackendEvent, operation::Clock, timing::BackendTimings};
+
+    let (driver, peer) = open(&[]);
+    let initial = rect(0, 0, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
+    let clock = peer.lock().unwrap().clock.clone();
+    script(&peer, [applied_frame(None)]);
+    assert!(
+        driver
+            .request(WINDOW, rect(10, 10, 300, 300))
+            .unwrap()
+            .is_pending()
+    );
+    assert_eq!(
+        driver.next_deadline(),
+        Some(clock.now() + BackendTimings::DEFAULT.frame_settle)
+    );
+    clock.advance(BackendTimings::DEFAULT.frame_settle);
+    let tick = driver.tick().unwrap();
+    assert!(
+        tick.events
+            .iter()
+            .all(|event| !matches!(event, BackendEvent::GeometryReconciled(_)))
+    );
+    assert_eq!(driver.next_deadline(), None);
+}
