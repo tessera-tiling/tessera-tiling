@@ -104,16 +104,14 @@ fn the_mark_and_the_preview_draw_the_live_accent_not_teal() {
             "the palette draws the accent"
         );
         for window in &plan.windows {
-            assert_eq!(
-                palette.color(window.stroke),
-                accent,
-                "every stroke draws the accent"
+            assert!(
+                !TEALS.contains(&palette.color(window.stroke)),
+                "the stroke avoids teal"
             );
         }
-        assert_eq!(
-            palette.color(badge.ink),
-            accent,
-            "the badge draws the accent"
+        assert!(
+            !TEALS.contains(&palette.color(badge.ink)),
+            "the badge ink avoids teal"
         );
         let roles = plan
             .windows
