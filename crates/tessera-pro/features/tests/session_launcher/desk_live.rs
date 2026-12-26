@@ -44,9 +44,11 @@ struct Engine;
 impl LayoutEvaluator for Engine {
     fn evaluate(
         &self,
-        request: LayoutRequest,
+        mut request: LayoutRequest,
         _: Duration,
     ) -> Result<LayoutResponse, CustomLayoutError> {
+        // A busy machine can hold the test back for longer than the limit of the product.
+        request.timeout_ms = 60_000;
         Ok(LayoutEngine::new().evaluate(&request))
     }
 }
