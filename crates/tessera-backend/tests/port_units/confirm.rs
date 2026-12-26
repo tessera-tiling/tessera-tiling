@@ -882,3 +882,19 @@ fn a_matching_signal_without_a_first_reply_settles_immediately() {
     assert_eq!(outcomes.len(), 1);
     assert_eq!(outcomes[0].status, GeometryStatus::Applied);
 }
+
+#[test]
+fn a_matching_first_reply_to_a_move_is_available_without_another_signal() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(10, 100);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    ledger.observe_first_reply(WINDOW, target, clock.now());
+    let outcomes = settle(&mut ledger, &transport, &reader, &Signal, &[], clock.now());
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].status, GeometryStatus::Applied);
+}

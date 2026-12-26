@@ -199,18 +199,25 @@ impl FrameRequestLedger {
         if self.first_read != FirstRead::Provisional {
             return;
         }
-        let Some(entry) = self.entries.get_mut(&window) else {
+        let Some(entry) = self.entries.get(&window).copied() else {
             return;
         };
         let resize = (entry.before.width(), entry.before.height())
             != (entry.target.width(), entry.target.height());
-        if frame == entry.target
-            && resize
-            && let Phase::Sent {
-                last_look,
-                quiet_until,
-                ..
-            } = &mut entry.phase
+        if frame != entry.target {
+            return;
+        }
+        if !resize {
+            self.observe(window, entry, frame, now);
+        } else if let Some(Entry {
+            phase:
+                Phase::Sent {
+                    last_look,
+                    quiet_until,
+                    ..
+                },
+            ..
+        }) = self.entries.get_mut(&window)
         {
             *last_look = Some(now);
             *quiet_until = Some(now + self.timings.settle);
