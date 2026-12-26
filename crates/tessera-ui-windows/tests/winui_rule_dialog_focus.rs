@@ -343,11 +343,19 @@ fn press_enter(window: windows::Win32::Foundation::HWND) {
 fn rule_editor_keeps_window_choice_and_pick_action_on_separate_lines() {
     let _live = common::uia::live_window();
     for compact in [false, true] {
-        picker_action(compact);
+        let short = picker_action(compact, "Notes");
+        let long = picker_action(
+            compact,
+            "A very long window title that must not grow the closed picker or push the action beyond the edge of the dialog",
+        );
+        assert!(
+            (short - long).abs() <= 2.0,
+            "picker width changed from {short} to {long}"
+        );
     }
 }
 
-fn picker_action(compact: bool) {
+fn picker_action(compact: bool, title: &str) -> f64 {
     use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
     use windows::Win32::UI::Accessibility::{
         IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
@@ -363,14 +371,14 @@ fn picker_action(compact: bool) {
     let choice = localizer.text("ui-rules-dialog-pick");
     let field = localizer.text("ui-label-assignment-id");
     let title_field = localizer.text("ui-rules-edit-title");
-    let title = "A very long window title that must not grow the closed picker or push the action beyond the edge of the dialog";
+    let title = title.to_owned();
     let picker = Rc::new(FakePicker::default());
     let adapter = Win32RuntimeAdapter::new();
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let snapshot = model.clone();
     let mut long_window = common::window(7, "example-application", 1);
-    long_window.title = Some(title.into());
+    long_window.title = Some(title.clone());
     adapter.configure_preferences(
         model,
         Rc::new(move || snapshot.clone()),
@@ -415,10 +423,8 @@ fn picker_action(compact: bool) {
     // SAFETY: `window` is live and `frame` is writable.
     unsafe { GetWindowRect(window, &raw mut frame) }.expect("window bounds");
     let prompt_width = tessera_ui_platform_windows::render::text::text_width(&choice, 14, 400);
-    assert!(
-        common::uia::dip(window, choice_bounds.right - choice_bounds.left)
-            >= f64::from(prompt_width)
-    );
+    let choice_width = common::uia::dip(window, choice_bounds.right - choice_bounds.left);
+    assert!(choice_width >= f64::from(prompt_width));
     assert!(pick_bounds.left >= frame.left && pick_bounds.right <= frame.right);
     with_uia(window, |automation, root| {
         // SAFETY: the live combo box is expanded through its UI Automation pattern.
@@ -440,6 +446,11 @@ fn picker_action(compact: bool) {
                     root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
                 for i in 0..all.Length()? {
                     let item = all.GetElement(i)?;
+                    if item.CurrentProcessId()? as u32
+                        != windows::Win32::System::Threading::GetCurrentProcessId()
+                    {
+                        continue;
+                    }
                     if String::from_utf16_lossy(&item.CurrentName()?)
                         .contains("example-application")
                     {
@@ -477,11 +488,12 @@ fn picker_action(compact: bool) {
     })
     .expect("select title matching");
     wait_until(timeout, || {
-        (application_value(window, &title_field).as_deref() == Some(title)).then_some(())
+        (application_value(window, &title_field).as_deref() == Some(title.as_str())).then_some(())
     })
     .expect("the selected window title fills the title field");
     // SAFETY: close only the window this test opened.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }.expect("close posted");
     wait_until(timeout, || (process_window() != Some(window)).then_some(()))
         .expect("window closes");
+    choice_width
 }
