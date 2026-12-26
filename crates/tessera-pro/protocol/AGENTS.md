@@ -1,11 +1,11 @@
 # tessera-protocol
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
-`tessera-protocol` is the wire contract between `tessera-app` and the `tessera-layout-worker` subprocess. It defines the versioned JSON request and response types (`PROTOCOL_VERSION = 4`) and the sidecar framing both sides use, over the `tessera-frame` codec. It holds data shapes only. It does not validate values against domain bounds, convert wire types to `tessera-core` types, run scripts, or depend on any `tessera-*` crate except `tessera-frame`.
+`tessera-protocol` is the wire contract between the `tessera-worker` client of the official build and the `tessera-layout-worker` subprocess. It defines the versioned JSON request and response types (`PROTOCOL_VERSION = 4`) and the sidecar framing both sides use, over the `tessera-frame` codec. It holds data shapes only. It does not validate values against domain bounds, convert wire types to `tessera-core` types, run scripts, or depend on any `tessera-*` crate except `tessera-frame`.
 
 ## Main files
 
@@ -53,7 +53,7 @@
   - `FrameError` (`tessera-frame`, variants `TooLarge`, `Empty`, `Header`, `Io`); the sidecar helpers map it to `io::Error`.
   - `LayoutProblem` and `LayoutErrorCode` (`src/response.rs`, serialized inside `LayoutResponse::error`).
 - **Conversion rules:**
-  - `tessera-worker` and IPC callers map `FrameError` and `LayoutProblem` into their own typed errors (`CustomLayoutError`, `BackendError`), which `tessera-app` converts into `AppError`.
+  - `tessera-worker` and IPC callers map `FrameError` and `LayoutProblem` into their own typed errors (`CustomLayoutError`, `BackendError`), which `tessera-pro` converts into `AppError`.
 - **Bans:** Never define or return `AppError`, never return `Result<_, String>`, and never hand-write `Display` or `std::error::Error` for an error type; the reviewer checks this in the diff.
 
 ## 5. Where new code goes

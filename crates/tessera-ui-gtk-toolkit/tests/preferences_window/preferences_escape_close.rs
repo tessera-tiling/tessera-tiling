@@ -113,6 +113,44 @@ fn ctrl_k_focuses_the_search_entry_through_its_key_controller() {
             );
         }
 
+        other.grab_focus();
+        settle();
+        let more = gtk4::gdk::ModifierType::CONTROL_MASK | gtk4::gdk::ModifierType::SHIFT_MASK;
+        assert_eq!(
+            support::press_key(&window, gtk4::gdk::Key::K, more),
+            0,
+            "Ctrl+Shift+K belongs to no control of the window"
+        );
+        assert!(!focus_is_inside(&window, &search));
+
+        window.destroy();
+    });
+}
+
+/// Return in the search entry opens the first result, also before the list is drawn, and opens
+/// nothing without a result.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn return_in_the_search_entry_opens_the_first_result() {
+    gtk4::test_synced(|| {
+        let (_app, window) = preferences_window("search_return");
+        let search: gtk4::SearchEntry = find_typed(window.upcast_ref())
+            .expect("the preferences window contains a search entry");
+
+        for (query, opens) in [("", false), ("qqqq", false), ("gap", true)] {
+            search.grab_focus();
+            settle();
+            search.set_text(query);
+            search.emit_by_name::<()>("activate", &[]);
+            settle();
+            assert_eq!(
+                focus_is_inside(&window, &search),
+                !opens,
+                "{query:?}: the focus is on {:?}",
+                RootExt::focus(&window)
+            );
+        }
+
         window.destroy();
     });
 }

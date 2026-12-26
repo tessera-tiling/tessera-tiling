@@ -9,10 +9,10 @@ use tessera_core::layout::{LayoutOptions, Placement, WindowId};
 use tessera_protocol::request::{Frame, LayoutChange, LayoutOperation, LayoutRequest};
 use tessera_worker::{CustomLayoutError, ValidatedResponse};
 
-use super::CUSTOM_LAYOUT_DEADLINE;
 use super::evaluator::*;
 use super::failure::*;
 use super::inputs::*;
+use super::{CUSTOM_LAYOUT_CHECK_DEADLINE, CUSTOM_LAYOUT_DEADLINE};
 use tessera_app::{ActiveCustomLayout, Description, EvaluationOutcome, source_hash};
 
 type EvaluationResult = Result<ValidatedResponse, CustomLayoutError>;
@@ -122,8 +122,16 @@ impl PendingEvaluation {
         evaluator: &Arc<dyn LayoutEvaluator>,
         request: LayoutRequest,
     ) -> Result<JoinHandle<EvaluationResult>, CustomLayoutFailure> {
+        Self::submit_with(evaluator, request, CUSTOM_LAYOUT_DEADLINE)
+    }
+
+    fn submit_with(
+        evaluator: &Arc<dyn LayoutEvaluator>,
+        request: LayoutRequest,
+        deadline: std::time::Duration,
+    ) -> Result<JoinHandle<EvaluationResult>, CustomLayoutFailure> {
         Arc::clone(evaluator)
-            .evaluate_async(request, CUSTOM_LAYOUT_DEADLINE)
+            .evaluate_async(request, deadline)
             .map_err(|error| CustomLayoutError::WorkerFailed(error.to_string()).into())
     }
 
@@ -299,8 +307,14 @@ impl LoadCheck {
             screen: Frame::new(0.0, 0.0, 1920.0, 1080.0),
             native_options: LayoutOptions::default(),
         };
-        let request = request(script, LayoutOperation::Describe, &inputs, None);
-        Self(PendingEvaluation::submit(evaluator, request))
+        let mut request = request(script, LayoutOperation::Describe, &inputs, None);
+        request.timeout_ms =
+            u64::try_from(CUSTOM_LAYOUT_CHECK_DEADLINE.as_millis()).unwrap_or(u64::MAX);
+        Self(PendingEvaluation::submit_with(
+            evaluator,
+            request,
+            CUSTOM_LAYOUT_CHECK_DEADLINE,
+        ))
     }
 
     pub(super) fn is_finished(&self) -> bool {

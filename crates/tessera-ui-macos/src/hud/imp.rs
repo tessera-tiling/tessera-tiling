@@ -440,7 +440,7 @@ impl Realized {
         )
         .with_localizer(Rc::clone(&localizer));
         let mut realizer = Realizer::new(factory);
-        let empty = Hud::tree(&HudNotice::from(String::new()));
+        let empty = Hud::tree(&HudNotice::told(Level::Info, String::new()));
         realize(&mut realizer, &empty, &drawn, &localizer, mtm);
         let driver = MADE
             .with(|made| made.borrow_mut().take())

@@ -190,7 +190,10 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
             && (pressable
                 || matches!(
                     item.widget,
-                    Widget::Entry { .. } | Widget::Slider { .. } | Widget::Choice { .. }
+                    Widget::Entry { .. }
+                        | Widget::Slider { .. }
+                        | Widget::Stepper { .. }
+                        | Widget::Choice { .. }
                 ));
         assert_eq!(
             node.supports_action(Action::Focus),
@@ -402,6 +405,7 @@ fn a_control_that_is_off_says_why() {
             {
                 Role::CheckBox
             }
+            NodeKind::Number if control.stepper => Role::SpinButton,
             NodeKind::Number => Role::Slider,
             _ => super::role(control.role, &Widget::Container),
         },

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/preferences/model
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Parts of the preferences model snapshot: the About and Debug facts, controls the session cannot back, and the reasons a row is unavailable.
@@ -25,7 +25,7 @@ The availability matrix and macOS shortcut withholding are charter known deviati
 ## Dependencies
 
 ### Internal
-`tessera_ui`, `tessera_backend`, `tessera_i18n`, `super`.
+`tessera_backend`, `tessera_i18n`, `tessera_ui`, `super`.
 
 ## Manual Notes
 

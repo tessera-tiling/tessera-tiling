@@ -138,6 +138,7 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
             }),
         )
         .with("card_application_id", tessera_core::shell::CARD_APPLICATION_ID)
+        .with("panel_application_id", tessera_core::shell::PANEL_APPLICATION_ID)
         .with("system_peer_executables", tessera_core::shell::SYSTEM_EXECUTABLES)
         .with("snapshot_window_types", snapshot_window_types)
         .with("hotkeys", hotkeys)
@@ -151,7 +152,7 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
                 "max_items": tessera_backend::limits::MAX_INDICATOR_ITEMS,
                 "max_depth": tessera_backend::limits::MAX_INDICATOR_DEPTH,
                 "max_text": tessera_backend::limits::MAX_INDICATOR_TEXT,
-                "image_width": tessera_backend::limits::INDICATOR_IMAGE_WIDTH,
+                "image_width": tessera_core::shell::INDICATOR_IMAGE_WIDTH,
                 "organizing_opacity": {
                     "false": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[0],
                     "true": tessera_backend::limits::INDICATOR_ORGANIZING_OPACITY[1],
@@ -160,7 +161,7 @@ pub(super) fn policy() -> tessera_backend_bridge::ExtensionPolicy {
                 "hint_opacity": tessera_backend::limits::INDICATOR_HINT_OPACITY,
                 "hint_padding_px": tessera_backend::limits::INDICATOR_HINT_PADDING_PX,
                 "kinds": crate::indicator::INDICATOR_KINDS,
-                "image_height": tessera_backend::limits::INDICATOR_IMAGE_HEIGHT,
+                "image_height": tessera_core::shell::INDICATOR_IMAGE_HEIGHT,
                 "image_bytes": tessera_backend::limits::INDICATOR_IMAGE_BYTES,
             }),
         )

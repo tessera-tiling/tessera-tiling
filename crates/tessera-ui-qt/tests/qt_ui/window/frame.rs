@@ -415,9 +415,9 @@ crate::support::qt_tests! {
             open.text("preferences", "section"),
             hits[1].page.to_string()
         );
-        // Opening a page closes the popup; the text stays.
+        // Opening a result closes the popup and empties the field.
         assert_eq!(open.text("search-popup", "visible"), "false");
-        assert_eq!(open.text("search", "text"), "shortcut");
+        assert_eq!(open.text("search", "text"), "");
 
         assert!(open.root.set_text("search", "text", "zzzzqqqq"));
         support::settle();

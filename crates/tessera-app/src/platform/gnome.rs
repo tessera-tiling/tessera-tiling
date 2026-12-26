@@ -49,8 +49,8 @@ impl ShellIndicatorChannel for GnomeShellIndicator {
             max_items: tessera_backend::limits::MAX_INDICATOR_ITEMS,
             max_depth: tessera_backend::limits::MAX_INDICATOR_DEPTH,
             max_text: tessera_backend::limits::MAX_INDICATOR_TEXT,
-            image_width: tessera_backend::limits::INDICATOR_IMAGE_WIDTH,
-            image_height: tessera_backend::limits::INDICATOR_IMAGE_HEIGHT,
+            image_width: tessera_core::shell::INDICATOR_IMAGE_WIDTH,
+            image_height: tessera_core::shell::INDICATOR_IMAGE_HEIGHT,
         }
     }
     fn set_sink(&self, sink: ActivationSink) {

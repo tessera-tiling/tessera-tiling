@@ -10,6 +10,7 @@ use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::hud::texts;
 use tessera_ui::hud::{HudMessage, HudNotice};
 use tessera_ui::preview::tiles::hud_tiles;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::component::{NodeKind, Role, TextArg, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::{HudParts, hud};
@@ -173,7 +174,7 @@ fn the_hud_golden_covers_a_card_with_its_detail_without_one_and_without_a_count(
 
 #[test]
 fn a_plain_notice_has_its_own_golden() {
-    let plain = hud(&HudNotice::from("Could not save the rule".to_owned()));
+    let plain = hud(&HudNotice::told(Level::Info, "Could not save the rule"));
     let permission = hud(&HudNotice::new(HudMessage::PermissionRevoked, &english()));
     insta::assert_snapshot!(
         "hud_plain",
@@ -249,7 +250,7 @@ fn the_place_is_the_users_own_data_and_the_count_a_number() {
 /// message that is only that data; no other id echoes its argument.
 #[test]
 fn a_finished_string_is_carried_verbatim_by_the_echo_message() {
-    let tree = hud(&HudNotice::from("Could not save the rule".to_owned()));
+    let tree = hud(&HudNotice::told(Level::Info, "Could not save the rule"));
     for id in ["hud/hud", "hud/hud/lines/title"] {
         let text = node(&tree, id).text.as_ref().unwrap();
         assert_eq!(text.id, "ui-verbatim", "{id}");
@@ -295,7 +296,7 @@ fn only_a_notice_that_names_a_layout_has_a_thumbnail() {
             true,
         ),
         (HudNotice::new(HudMessage::ScopeChanged("Mail"), &en), false),
-        (HudNotice::from("failed".to_owned()), false),
+        (HudNotice::told(Level::Info, "failed"), false),
     ] {
         let tree = hud(&notice);
         assert_eq!(
@@ -502,7 +503,7 @@ fn the_root_reads_as_the_summary_and_a_language_switch_needs_no_new_tree() {
     for (notice, translated) in [
         (card(&en), true),
         (HudNotice::new(HudMessage::PermissionRevoked, &en), true),
-        (HudNotice::from("Finished text".to_owned()), false),
+        (HudNotice::told(Level::Info, "Finished text"), false),
     ] {
         let tree = hud(&notice);
         let before = tree.clone();
@@ -539,7 +540,7 @@ fn the_parts_a_surface_paints_are_the_title_the_detail_and_the_thumbnail() {
         .expect("a layout card has a miniature");
     assert_eq!(miniature.layout, LayoutId::Grid);
 
-    let plain = hud(&HudNotice::from("failed".to_owned()));
+    let plain = hud(&HudNotice::told(Level::Info, "failed"));
     let parts = HudParts::of(&plain).expect("a plain notice has parts");
     assert_eq!(parts.title.drawn_text, Some(DrawnText::HudTitle));
     assert!(parts.detail.is_none() && parts.thumbnail.is_none());

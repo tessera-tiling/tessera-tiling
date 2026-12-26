@@ -46,9 +46,9 @@ function fakeTimers() {
 }
 
 // The daemon as `callDBus` reaches it: `Hello` is acknowledged with `epoch()` at the daemon's
-// version, `Push` is accepted unless `refusePush()`, `Hello` is never answered while `absent()`, `Poll` stays parked. `calls` has every call,
+// version unless `refuseHello()`, `Push` is accepted unless `refusePush()`, `Hello` is never answered while `absent()`, `Poll` stays parked. `calls` has every call,
 // `pushed` the Push frames, `dbus[method]` the callback of the latest call of that method.
-function fakeBus({ epoch = () => 7, refusePush = () => false, absent = () => false } = {}) {
+function fakeBus({ epoch = () => 7, refusePush = () => false, absent = () => false, refuseHello = () => false } = {}) {
     const calls = [];
     const pushed = [];
     const dbus = {};
@@ -63,7 +63,9 @@ function fakeBus({ epoch = () => 7, refusePush = () => false, absent = () => fal
         }
         if (method === 'Hello') {
             assert.equal(frame.protocol_version, PROTOCOL_VERSION, 'the script speaks the daemon protocol version');
-            cb(JSON.stringify({ type: 'hello_ack', payload: { protocol_version: PROTOCOL_VERSION, session_epoch: epoch() } }));
+            cb(JSON.stringify(refuseHello()
+                ? { type: 'refused', payload: { reason: 'busy' } }
+                : { type: 'hello_ack', payload: { protocol_version: PROTOCOL_VERSION, session_epoch: epoch() } }));
         } else if (method === 'Push') {
             cb(JSON.stringify(refusePush() ? { type: 'refused', payload: { reason: 'stale' } } : { type: 'accepted' }));
         }

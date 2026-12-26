@@ -82,7 +82,7 @@ fn a_uuid_that_will_not_go_away_is_reported() {
         result.unwrap_err(),
         ShellError::NotSettled {
             uuid: EXTENSION_UUID,
-            attempts: SETTLE_POLLS
+            attempts: tessera_backend::integration::REMOVAL_SETTLE_POLLS
         }
     );
 }

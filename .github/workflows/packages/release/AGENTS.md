@@ -1,7 +1,7 @@
 # .github/workflows/packages/release
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 Scripts that the release workflow runs as steps, and their tests.
@@ -10,7 +10,7 @@ Scripts that the release workflow runs as steps, and their tests.
 | File | Description |
 |---|---|
 | `assert-binary-versions.sh` | Fails when a binary from the built `.deb` or `.rpm` reports another version or is not the official edition |
-| `base-images.sh` | Reads the `FROM` line of each `containers/base-*` file into the step output |
+| `base-images.sh` | Reads the `FROM` line of each `containers/base-*/Containerfile` into the step output |
 | `check-release-text.mjs` | Renders `releaseBodyTemplate` after the dry run and stops the release before the tag when GitHub would refuse the text as too long |
 | `check-test-doubles.sh` | Refuses an extracted package or an archive that holds the text of a test double of the gate; a new double adds its text there |
 | `core-source.sh` | Builds the GPL core source archive from the committed tree and checks it |
@@ -27,6 +27,7 @@ Scripts that the release workflow runs as steps, and their tests.
 | `write-checksums.sh` | Writes the checksum manifest; renames `~` to `.` in asset names first |
 | `test-one-tree.py` | Offline release contract tests; can also inspect a source archive |
 | `test_write_checksums.py` | Tests the asset names that `write-checksums.sh` writes |
+| `check-notices.sh` | Compares the notices in a package or archive with the checkout |
 
 ## Subdirectories
 | Directory | Purpose |

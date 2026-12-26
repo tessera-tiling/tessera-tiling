@@ -10,6 +10,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
+use tessera_backend::integration::reactivate;
 
 use tessera_backend::IntegrationKind;
 use tessera_backend::integration::{
@@ -162,16 +163,12 @@ impl KwinScript {
         rename: impl FnMut(NamedTempFile, &Path) -> io::Result<()>,
     ) -> io::Result<InstallReport> {
         install_files_with_publish(&self.data_home, rename)?;
-        let enabled = control.unload().and_then(|()| {
-            let written = control.enable();
-            // Also after a failed write: a script that was on before runs again.
-            let running = control.reload();
-            written.and(running)
-        });
-        Ok(match enabled {
-            Ok(()) => InstallReport::Enabled,
-            Err(detail) => InstallReport::NotEnabled(detail),
-        })
+        let activation = reactivate(
+            || control.unload(),
+            || control.enable(),
+            || control.reload(),
+        );
+        Ok(InstallReport::of_activation(activation, false))
     }
 
     /// Turns the script off and removes its files.
@@ -636,6 +633,31 @@ mod control_tests {
                 "unload", "enable", "reload", "unload", "enable", "reload", "unload", "disable"
             ]
         );
+    }
+    struct ReloadFails;
+    impl Control for ReloadFails {
+        fn unload(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn enable(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn reload(&self) -> Result<(), String> {
+            Err("reload failed".into())
+        }
+        fn disable(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    #[test]
+    fn a_failed_reload_is_reported_and_keeps_the_published_files() {
+        let home = tempfile::tempdir().unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        assert_eq!(
+            script.install_using(&ReloadFails).unwrap(),
+            InstallReport::NotEnabled("reload failed".into())
+        );
+        assert_eq!(script.state(), IntegrationState::Current);
     }
     #[test]
     fn failed_install_leaves_the_running_script_alone() {

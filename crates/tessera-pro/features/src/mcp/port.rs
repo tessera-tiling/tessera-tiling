@@ -100,7 +100,7 @@ impl McpListenerPort for McpPort {
             });
         let presentation_mode = session.borrow().state().presentation_mode;
         if !presentation_mode {
-            feedback.extend(error.map(|error| error.render(localizer).into()));
+            feedback.extend(error.map(|error| HudNotice::listener_failed(error.render(localizer))));
         }
         if had_host && self.follower.host().is_none() {
             pending.borrow_mut().fail_all(

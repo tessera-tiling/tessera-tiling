@@ -40,6 +40,7 @@ pub mod facets;
 pub mod inspection;
 pub mod integration;
 pub mod inventory;
+mod ipc_fault;
 pub mod ipc_trust;
 pub mod limits;
 pub mod link;
@@ -98,8 +99,11 @@ pub use inspection::{
     UNKNOWN_APP, WindowDebugInfo, evaluate_inspected_window,
 };
 pub use inventory::inventory_events;
+pub use ipc_fault::{IpcFault, fault_error};
 pub use ipc_trust::{PeerAttestor, PeerRefusal};
-pub use operation::{DiagnosticCode, OperationId, OperationResult, SettleBudgets, SettlePolicy};
+pub use operation::{
+    DiagnosticCode, OperationId, OperationResult, SettleBudgets, SettlePolicy, Unanswered,
+};
 pub use package::{
     CompositorPackage, PackageDescriptor, PackageError, PackageInstallOutcome,
     PackageRemoveOutcome, PackageStatus,

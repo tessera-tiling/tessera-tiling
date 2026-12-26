@@ -5,3 +5,10 @@ self-hosted-runner:
   labels:
     - xcode-27
     - xcode-27-xlarge
+
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      # actionlint 1.7.12 knows create-github-app-token@v3 from before `client-id` replaced `app-id`.
+      - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+      - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'

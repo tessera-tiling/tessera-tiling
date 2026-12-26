@@ -201,6 +201,9 @@ impl WindowController {
                 self.page_feedback(host);
             }
             WindowInput::SearchHit { section, anchor } => {
+                // An opened result empties the query: the next search is not typed after the old one.
+                self.search.clear();
+                host.apply(WindowCommand::ClearSearch);
                 self.navigate(section, host);
                 let effects = self.with_page(|page| page.reveal(&anchor));
                 self.run(effects, host);

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/cli
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Handlers behind the `tessera` command line. `../cli.rs` turns the `clap` grammar from `args.rs` into a `Cli` value; the other files are headless handlers that never start GTK.
@@ -33,12 +33,12 @@ Handlers behind the `tessera` command line. `../cli.rs` turns the `clap` grammar
 `cargo nextest run --locked -p tessera-app --test cli cli::`, `--test cli cli_debug::`, `--test windows_and_platform` (service). The `mcp` subcommand and its suite are in the Pro extension.
 
 ### Common Patterns
-Each handler has a `run_x` and a `run_x_at`/`run_with` variant taking explicit paths or sinks so tests do not touch the real configuration.
+Handlers in `config_cli.rs` and `layout_cli.rs` have variants (`run_x_at`, `run_x_with`) that take explicit paths or ports, so tests do not touch the real configuration.
 
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `tessera_config`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `tessera_ui_platform_freedesktop`, `crate::platform`, `crate::error`.
+`tessera_core`, `tessera_backend`, `tessera_backend_kwin`, `tessera_control`, `tessera_config`, `tessera_i18n`, `tessera_settings`, `tessera_ui`, `tessera_ui_platform_freedesktop`, `crate::platform`, `crate::error`.
 
 ### External
 `clap`, `serde_json`.

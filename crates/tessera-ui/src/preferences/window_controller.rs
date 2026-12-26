@@ -465,6 +465,19 @@ impl WindowController {
         self.dialogs.as_ref()?.tree()
     }
 
+    /// Whether a shortcut recorder of the page is recording.
+    #[must_use]
+    pub fn recording(&self) -> bool {
+        self.page()
+            .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
+    }
+
+    /// Whether a question, of the window or of its page, stands over the page.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        super::pages::driver::active_sheet(self.question(), self.page()).is_some()
+    }
+
     /// Identifies the active page notice to which an Undo hold event applies.
     #[must_use]
     pub fn page_toast_id(&self) -> Option<PageToastId> {

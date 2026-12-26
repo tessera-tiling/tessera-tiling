@@ -73,7 +73,7 @@ pub enum CustomLayoutError {
     InvalidRequest(String),
     #[error("layout worker transport failed: {0}")]
     Transport(String),
-    #[error("layout worker exceeded {deadline:?}")]
+    #[error("{}", format_deadline(*deadline))]
     DeadlineExceeded { deadline: Duration },
     #[error("custom layout failed: {message}")]
     Js { message: String },
@@ -85,6 +85,14 @@ pub enum CustomLayoutError {
     Unsupported(String),
     #[error("worker sandbox unavailable: {0}")]
     SandboxUnavailable(String),
+}
+
+fn format_deadline(deadline: Duration) -> String {
+    if deadline.is_zero() {
+        "layout worker was given no execution time".to_owned()
+    } else {
+        format!("layout worker exceeded {deadline:?}")
+    }
 }
 
 /// `diagnostic` without hostile control or bidi characters, cut to 240
@@ -108,5 +116,21 @@ mod tests {
             sanitize_diagnostic(&"x".repeat(1000)),
             format!("{}…", "x".repeat(240))
         );
+    }
+
+    #[test]
+    fn a_zero_deadline_reports_missing_time_not_an_overrun() {
+        let zero = CustomLayoutError::DeadlineExceeded {
+            deadline: Duration::ZERO,
+        }
+        .to_string();
+        assert_eq!(zero, "layout worker was given no execution time");
+        assert!(!zero.contains("exceeded"));
+
+        let timed = CustomLayoutError::DeadlineExceeded {
+            deadline: Duration::from_millis(250),
+        }
+        .to_string();
+        assert_eq!(timed, "layout worker exceeded 250ms");
     }
 }

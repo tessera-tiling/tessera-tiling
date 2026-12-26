@@ -15,6 +15,7 @@ use tessera_i18n::Localizer;
 use crate::toolkit::component::{TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 
+mod bad_news;
 mod card;
 mod message;
 mod notice;

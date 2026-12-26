@@ -441,11 +441,22 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
                 .expect("add button")
                 .id
                 .clone();
+            let search_key = || {
+                super::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    gtk4::gdk::Key::k,
+                    0,
+                    gtk4::gdk::ModifierType::CONTROL_MASK,
+                )
+            };
+            assert!(search_key(), "Ctrl+K starts the search over the bare page");
             shown.input(&add, Edit::Press);
             assert!(shown.app.question_open.get());
 
             let sheet = crate::preferences::sheet::open_layer(window.upcast_ref())
                 .expect("AddToCycle sheet opened");
+            assert!(!search_key(), "Ctrl+K stays with the open question");
             let mut cards = Vec::new();
             fn collect_cards(root: &gtk4::Widget, out: &mut Vec<gtk4::Widget>) {
                 if root.has_css_class("tessera-catalog-card") {
@@ -1309,4 +1320,47 @@ fn question_gives_cancel_the_focus_after_presentation_and_mount() {
         assert_eq!(*events.borrow(), ["present", "mounted", "focus"]);
         window.destroy();
     });
+}
+
+/// The search key stays with a recording: the window asks the page whether a shortcut recorder
+/// records, so Ctrl+K keeps its chord with the recorder and the search never takes the focus.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn ctrl_k_while_a_shortcut_records_stays_with_the_recorder() {
+    live(
+        "ctrl_k_while_a_shortcut_records_stays_with_the_recorder",
+        || {
+            use tessera_ui::toolkit::component::NodeKind;
+            let shown = Shown::new(
+                SectionId::Shortcuts,
+                model_of(default_model()),
+                accept_all(),
+            );
+            let window = shown.window.clone();
+            let recorder = shown
+                .tree()
+                .nodes()
+                .find(|node| node.kind == NodeKind::ShortcutRecorder)
+                .expect("the shortcuts page has a recorder")
+                .id
+                .clone();
+            let search_key = || {
+                super::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    gtk4::gdk::Key::k,
+                    0,
+                    gtk4::gdk::ModifierType::CONTROL_MASK,
+                )
+            };
+            assert!(
+                search_key(),
+                "Ctrl+K starts the search before the recording"
+            );
+            shown.input(&recorder, Edit::Toggle(true));
+            assert!(!search_key(), "Ctrl+K stays with the recording");
+            shown.input(&recorder, Edit::Toggle(false));
+            assert!(search_key(), "Ctrl+K starts the search again after it");
+        },
+    );
 }

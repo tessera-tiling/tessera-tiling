@@ -47,7 +47,7 @@ Item {
             if (view.container)
                 return groupPart;
             switch (view.kind) {
-            case "Info": return view.node.headingLevel ? headingPart : labelPart;
+            case "Info": return view.node.headingLevel ? headingPart : (view.node.tag ? tagPart : labelPart);
             case "Note":
             case "Banner": return labelPart;
             case "Chip":
@@ -126,9 +126,32 @@ Item {
     }
 
     Component {
+        id: tagPart
+
+        Item {
+            implicitWidth: pill.implicitWidth
+            implicitHeight: pill.implicitHeight
+
+            Pill {
+                id: pill
+                width: Math.min(parent.width, implicitWidth)
+                objectName: view.node.id
+                values: view.node.tag
+                text: view.label
+                tone: values.brand ? Ui.tagInk : Ui.mutedText
+                ink: values.textInk ? Ui.textColor : tone
+                Accessible.ignored: false
+                Accessible.name: text
+                Accessible.role: view.node.live === "polite" ? Accessible.StatusBar : view.node.live === "assertive" ? Accessible.AlertMessage : Accessible.StaticText
+            }
+        }
+    }
+
+    Component {
         id: buttonPart
 
-        QQC2.Button {
+        ActionButton {
+            primaryFill: view.node.primaryFill ?? 0
             objectName: view.node.id
             text: view.label
             checkable: view.kind === "Radio" || view.kind === "Chip"

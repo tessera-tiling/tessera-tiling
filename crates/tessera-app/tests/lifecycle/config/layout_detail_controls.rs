@@ -96,8 +96,14 @@ fn knobs() -> NodeId {
     detail_id(&page()).child("main-area")
 }
 
+/// The number control of `control`: the count stands in a row that also holds its refusal.
 fn control(control: ControlId) -> NodeId {
-    knobs().keyed("row", control.id())
+    let row = knobs().keyed("row", control.id());
+    if control == ControlId::MainPaneCount {
+        row.child("control")
+    } else {
+        row
+    }
 }
 
 /// The number control of the resize step under `node`.

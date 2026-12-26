@@ -3,6 +3,7 @@
 
 use std::os::unix::net::UnixStream;
 use std::thread;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::{submit_focus, submit_geometry};
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -10,7 +11,6 @@ use tessera_backend::EVENT_QUEUE_LIMIT;
 use tessera_backend::SessionInvalidation;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::{BackendEvent, BackendFactory};
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::WireRect;
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::WindowId;

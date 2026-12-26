@@ -92,9 +92,9 @@ impl GnomeIndicatorChannel {
 
     /// Takes the indicator off the panel. Nothing to remove is not an error.
     pub fn remove(&self) -> Result<(), IndicatorChannelError> {
-        match self.client().remove_indicator() {
-            Err(IndicatorChannelError::Unsupported) => Ok(()),
-            other => other,
-        }
+        tessera_backend::operation::removal_of_optional_feature(
+            self.client().remove_indicator(),
+            |error| matches!(error, IndicatorChannelError::Unsupported),
+        )
     }
 }

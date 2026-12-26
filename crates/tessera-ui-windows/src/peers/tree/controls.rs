@@ -123,6 +123,9 @@ impl Painter<'_, '_> {
                 let NodeState::Number(number) = &node.state else {
                     return self.note(node);
                 };
+                if node.stepper {
+                    return self.stepper(node, number);
+                }
                 let slider = |id: NodeId| {
                     // `windows-reactor` gives a slider no text for its value: the help carries it.
                     let value = node.value_text.as_ref().map(|text| self.resolve(text));
@@ -159,19 +162,11 @@ impl Painter<'_, '_> {
                             )
                         })
                     });
-                // `.stepper`: the buttons that take one off and add one stand beside the value.
-                let number_box = if node.stepper {
-                    number_box
-                        .small_change(f64::from(number.step))
-                        .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Inline)
-                } else {
-                    number_box
-                };
                 let target_is_self = matches!(
                     &self.focus_button,
                     Some((target, _)) if *target == node.id
                 );
-                let number_box = if (node.box_only || node.stepper)
+                let number_box = if node.box_only
                     && let Some((_, reference)) = self
                         .focus_button
                         .as_ref()
@@ -191,9 +186,9 @@ impl Painter<'_, '_> {
                         )
                     })
                 };
-                // A box alone and a stepper have no knob; every other number is a knob and
-                // its box side by side (the prototype's `.knob` and GTK's pair).
-                if node.box_only || node.stepper {
+                // A box alone has no knob; every other number is a knob and its box side by side
+                // (the prototype's `.knob` and GTK's pair).
+                if node.box_only {
                     return number_box.into();
                 }
                 // `.knob-line`: the value stands as text above the row's slider, which fills the

@@ -328,6 +328,7 @@ QQC2.ScrollView {
                         Pill {
                             objectName: "areas-monitor-resolution"
                             tone: Ui.mutedText
+                            maximumRadius: root.drawn?.tagRadius ?? Translation.measureControlRadius
                             text: root.monitorScopeResolution ? root.monitorScopeResolution.text : ""
                         }
                     }

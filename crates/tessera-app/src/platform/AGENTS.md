@@ -1,7 +1,7 @@
 # crates/tessera-app/src/platform
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The one place for platform `cfg`, process-environment reads and OS seams of the composition root: backend registry and selection, UI provider choice and plugin loading, desktop services, signals, wake channel, single-instance claim and one file per OS.
@@ -33,6 +33,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | `sync_folder.rs` | `validate_sync_folder` (the folder the user chose: absolute, an existing writable directory, outside Tessera's own folders) and `machine_id_bits` (128 random bits for the machine id). The folder mechanism on disk is in the Pro extension. |
 | `gnome.rs` | GNOME Shell glue: `DesktopIntegration` (desktop installers behind `IntegrationProvider`) and `GnomeShellIndicator` (the extension's indicator channel). |
 | `linux.rs, macos.rs, windows.rs, other.rs` | One file per OS: backend, UI and autostart choice. |
+| `releases.rs` | One anonymous request to the public release feed |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -54,7 +55,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 ## Dependencies
 
 ### Internal
-`tessera_backend`, `tessera_backend_gnome`, `tessera_backend_kwin`, `tessera_backend_macos`, `tessera_backend_windows`, `tessera_backend_x11`, `tessera_ui`, `tessera_ui_platform_freedesktop`, `tessera_ui_platform_macos`, `tessera_ui_platform_windows`, `tessera_i18n`.
+`tessera_backend`, `tessera_backend_gnome`, `tessera_backend_kwin`, `tessera_backend_macos`, `tessera_backend_windows`, `tessera_backend_x11`, `tessera_config`, `tessera_control`, `tessera_core`, `tessera_settings`, `tessera_ui_iced`, `tessera_ui_macos`, `tessera_ui_windows`, `tessera_ui`, `tessera_ui_platform_freedesktop`, `tessera_ui_platform_macos`, `tessera_ui_platform_windows`, `tessera_i18n`.
 
 ### External
 `rustix`, `signal-hook`, `ctrlc`, `sd-notify`, `libloading`, `open`, `tempfile`, `windows` (Windows only), `zbus` (Linux).

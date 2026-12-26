@@ -22,6 +22,8 @@ pub mod hud;
 mod panel;
 
 pub mod peers;
+/// The one name of the card's box, in the subclass and in the declared tables of the looks.
+pub const CARD_BOX_TYPE: &str = peers::card_box::TYPE_NAME;
 pub mod platform;
 pub mod preferences;
 pub mod profile;

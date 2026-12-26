@@ -234,7 +234,7 @@ pub(crate) fn paint_thumbnail(
         draw_rounded_rect(cr, x, y, w, h, radius);
         set_source(cr, if main { card.main_tile } else { card.tile_fill });
         let _ = cr.fill();
-        if !main && border > 0.0 {
+        if border > 0.0 {
             // A CSS border lies inside the box: stroke half a width in.
             let inset = border / 2.0;
             draw_rounded_rect(

@@ -275,6 +275,29 @@ Window {
         });
     }
 
+    fn a_visible_notice_repaints_without_a_layout_change() {
+        use tessera_ui::hud::{Hud, HudNotice};
+        use tessera_ui::plugin::notify_accent;
+        let mut hud = LiveHud::new();
+        let en = Localizer::with_locale("en");
+        notify_accent(Some([53, 132, 228]));
+        hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
+        // The mark of Tessera stands on the corner of the picture and is named after it too.
+        let painted = |color: tessera_ui::preview::PreviewColor| {
+            LiveHud::window()
+                .items_painting("thumbnail", [color.0, color.1, color.2])
+                .is_some_and(|pictures| pictures > 0)
+        };
+        let gallery = || DrawnValues::DEFAULT.with_accent_in_force().dark.preview.accent.fill;
+        let before = gallery();
+        assert!(support::until(|| painted(before)));
+        notify_accent(Some([255, 128, 0]));
+        let after = gallery();
+        assert_ne!(before, after);
+        assert!(support::until(|| painted(after) && !painted(before)));
+        notify_accent(None);
+    }
+
     /// The live HUD draws and speaks the core's card, with the window count only when the model
     /// holds it.
     fn the_hud_shows_and_speaks_what_the_core_built() {
@@ -327,8 +350,6 @@ Window {
         progress.action = Some("Stop".into());
         hud.show(&progress.tree());
         assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
-        support::track(Some(LiveHud::window()));
-        hud.hud.destroy();
     }
 
     /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
@@ -506,7 +527,7 @@ Window {
         );
         hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
         // The layer shows a card an announcement filled: announce one first.
-        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
         let window = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
         assert_eq!(
             window.number("card", "scale"),
@@ -742,6 +763,7 @@ Window {
     /// The production HUD surface; its card is read back from the live HUD window.
     struct LiveHud {
         hud: QtHud,
+        tracked: bool,
     }
 
     impl LiveHud {
@@ -752,17 +774,29 @@ Window {
                 DrawnValues::DEFAULT,
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-            Self { hud }
+            Self {
+                hud,
+                tracked: false,
+            }
         }
 
         fn window() -> shim::Root {
             shim::top_window("hud").expect("the HUD window is loaded")
         }
     }
+    impl Drop for LiveHud {
+        fn drop(&mut self) {
+            self.hud.destroy();
+        }
+    }
 
     impl RealizedHud for LiveHud {
         fn show(&mut self, tree: &Tree) {
             self.hud.show(tree);
+            if !self.tracked {
+                support::track(Some(Self::window()));
+                self.tracked = true;
+            }
             support::settle();
         }
         fn drawn_texts(&self) -> Vec<String> {

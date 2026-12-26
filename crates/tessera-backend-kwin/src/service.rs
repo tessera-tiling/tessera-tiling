@@ -75,18 +75,7 @@ fn announced_operations(commands: &[String]) -> OperationSet {
         .copied()
         .filter(|operation| implemented.contains(*operation))
         .fold(OperationSet::empty(), OperationSet::with);
-    // The snapshot page carries `workspaces_count`, `active_workspace` and pointer; announcing
-    // the page also announces workspace reads, inspection and pointer position.
-    if from_commands.contains(BackendOperation::WindowEnumerate) {
-        from_commands
-            .with(BackendOperation::WorkspaceEnumerate)
-            .with(BackendOperation::WorkspaceObserve)
-            .with(BackendOperation::WindowInspect)
-            .with(BackendOperation::PointerRead)
-            .with(BackendOperation::WindowSizeLimitsRead)
-    } else {
-        from_commands
-    }
+    tessera_backend::registry::kwin_script_operations(from_commands)
 }
 
 /// Timing budgets for the poll/command handshake and script liveness.

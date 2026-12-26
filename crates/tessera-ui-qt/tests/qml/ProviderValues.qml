@@ -133,12 +133,11 @@ Window {
                 Instantiator {
                     model: cell.nodeKind === "Dialog" ? 1 : 0
                     delegate: RuleEditor {
-                        parent: QQC2.Overlay.overlay
+                        parent: probe.contentItem
                         node: cell.given
                         controller: ({ choose() {}, edit() {}, escape() {}, press() {}, toggle() {} })
-                        Component.onCompleted: open()
                         function highlightedId() {
-                            const button = footer.children.find(child => child instanceof QQC2.Button && child.highlighted);
+                            const button = Ui.named(this, "rules-save");
                             return button && button.actionNode ? button.actionNode.id : "";
                         }
                     }

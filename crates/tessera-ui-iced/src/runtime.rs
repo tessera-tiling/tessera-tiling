@@ -476,6 +476,7 @@ impl PreferencesHost for IcedRuntime {
                         shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
                         shell::PaneEvent::Undo(focus) => host.undo(focus),
                         shell::PaneEvent::Escape => host.escape(),
+                        shell::PaneEvent::Chord(stroke) => host.chord(&stroke),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
                         shell::PaneEvent::Closed(_) => {}
@@ -563,7 +564,10 @@ pub(crate) fn check_card_motion(
         DrawnValues::DEFAULT,
     );
     hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
-    let notice = Hud::tree(&HudNotice::from("Layout".to_owned()));
+    let notice = Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Info,
+        "Layout",
+    ));
     for enabled in [false, true, false] {
         reduced.set(enabled);
         let before = std::time::Instant::now();

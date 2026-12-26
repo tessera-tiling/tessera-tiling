@@ -1,7 +1,7 @@
 # crates/tessera-backend-windows/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-23
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Contract tests over `FakeWin32Client` that run on any host, plus native scenarios that need an interactive Windows desktop.
@@ -18,12 +18,13 @@ Contract tests over `FakeWin32Client` that run on any host, plus native scenario
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `smoke_windows/` | The native scenarios of the `smoke_windows` target (see `smoke_windows/AGENTS.md`) |
+| `smoke_windows/` | Native scenarios of the `smoke_windows` target (`smoke_windows.rs`). They need an interactive Windows session |
 
 ## For AI Agents
 
 ### Working In This Directory
-Do not assert host registry build or edition strings. Native targets run only on Windows.
+- Do not assert host registry build or edition strings. Native targets run only on Windows.
+- `smoke_windows/`: Run one test at a time: the scenarios share the cursor and the client's window class. One scenario kills and restarts the shell, and one needs a registered scheduled task that opens an elevated window. Read the `#[ignore]` reason before you run a test. `cargo nextest run --locked -p tessera-backend-windows --test smoke_windows --run-ignored only --test-threads 1` on Windows.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-windows`; Tier 4: `cargo nextest run --locked -p tessera-backend-windows --test smoke_windows --run-ignored only --test-threads 1` and `--test smoke_windows_desktop -- --ignored --test-threads=1` on Windows.

@@ -332,3 +332,74 @@ fn restoring_many_windows_defaults_to_one_restore_each_in_order() {
     );
     assert!(facet.restore_all(&[]).is_empty());
 }
+
+#[test]
+fn a_hide_needs_the_border_gone_and_a_restore_no_border_tessera_removed() {
+    let window = tessera_backend::WindowId::new(3);
+    let confirm = |decorations, hidden, ours| {
+        DecorationOutcome::confirm(window, decorations, hidden, ours, false).is_some()
+    };
+    assert!(confirm(Decorations::Hidden, true, false));
+    assert!(!confirm(Decorations::Hidden, false, true));
+    assert!(!confirm(Decorations::Restored, true, true));
+    // A border someone else removed is not Tessera's to give back.
+    assert!(confirm(Decorations::Restored, true, false));
+    assert!(confirm(Decorations::Restored, false, true));
+    assert_eq!(
+        DecorationOutcome::confirm(window, Decorations::Hidden, true, true, true)
+            .map(|outcome| outcome.is_noop()),
+        Some(true)
+    );
+}
+
+#[test]
+fn a_border_that_stays_after_a_hide_is_a_client_side_refusal() {
+    let unconfirmed = OperationResult::<DecorationOutcome>::unconfirmed;
+    assert_eq!(
+        DecorationOutcome::settled(unconfirmed(), true),
+        OperationResult::Denied {
+            reason: tessera_backend::DiagnosticCode::ClientSideDecoratedRefused
+        }
+    );
+    assert_eq!(
+        DecorationOutcome::settled(unconfirmed(), false),
+        unconfirmed()
+    );
+}
+
+#[test]
+fn a_refusal_depends_on_the_direction_asked_for() {
+    use tessera_backend::DiagnosticCode;
+    let window = tessera_backend::WindowId::new(3);
+    let denied = |decorations, reason| {
+        DecorationOutcome::answer(window, decorations, OperationResult::Denied { reason })
+    };
+    let refused = |result| match result {
+        Err(BackendError::DecorationsRefused { reason, .. }) => Some(reason),
+        _ => None,
+    };
+    for decorations in [Decorations::Hidden, Decorations::Restored] {
+        assert_eq!(
+            refused(denied(
+                decorations,
+                DiagnosticCode::ClientSideDecoratedRefused
+            )),
+            Some(DecorationRefusal::ClientSide)
+        );
+    }
+    assert_eq!(
+        refused(denied(
+            Decorations::Hidden,
+            DiagnosticCode::WindowFullscreen
+        )),
+        Some(DecorationRefusal::Fullscreen)
+    );
+    assert!(matches!(
+        denied(Decorations::Restored, DiagnosticCode::WindowFullscreen),
+        Ok(result) if result == OperationResult::unconfirmed()
+    ));
+    assert!(matches!(
+        denied(Decorations::Hidden, DiagnosticCode::WindowNotFound),
+        Ok(OperationResult::Denied { .. })
+    ));
+}

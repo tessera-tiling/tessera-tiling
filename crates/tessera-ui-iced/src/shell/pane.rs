@@ -1,5 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+impl Panes {
+    /// Where a new window of `key` opens: centred over its parent's last known frame, or
+    /// `None` (the screen's centre) without a parent or while that frame is unknown.
+    pub(super) fn origin_for(&self, key: u64) -> Option<iced::Point> {
+        let scene = self.scenes.get(&key)?;
+        let parent = self.scenes.get(&scene.parent?)?;
+        let origin = parent.origin?;
+        Some(iced::Point::new(
+            origin.x + (parent.size.width - scene.size.width) / 2.0,
+            origin.y + (parent.size.height - scene.size.height) / 2.0,
+        ))
+    }
+
+    /// The open dialog that takes the input of `window` away, if any.
+    pub(super) fn modal_over(&self, window: window::Id) -> Option<window::Id> {
+        let key = self.windows.get(&window)?;
+        self.scenes
+            .values()
+            .filter(|scene| scene.parent == Some(*key))
+            .find_map(|scene| scene.window)
+    }
+}
+
 pub(super) fn apply_pane(
     panes: &mut Panes,
     command: PaneCommand,

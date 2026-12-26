@@ -461,7 +461,10 @@ mod native {
         let en = Localizer::with_locale("en");
         let long = "wide ".repeat(600);
         for (notice, thumbnail) in [
-            (HudNotice::from(long.clone()), false),
+            (
+                HudNotice::told(tessera_ui::toolkit::component::Level::Info, long.clone()),
+                false,
+            ),
             (
                 HudNotice::layout_card(LayoutId::Tall, Some(&long), Some(6), &en),
                 true,

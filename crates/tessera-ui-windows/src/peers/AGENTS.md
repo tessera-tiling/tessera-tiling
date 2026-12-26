@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/src/peers
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The parts of `../peers.rs`, the WinUI 3 realization of a neutral tree.
@@ -10,7 +10,7 @@ The parts of `../peers.rs`, the WinUI 3 realization of a neutral tree.
 | File | Description |
 |---|---|
 | `dialog.rs` | `WinUiSheetPeer` and `WinUiDialogPeer`: the sheet and confirmation dialog peers |
-| `services.rs` | Tray and notification backends that delegate to `tessera-ui-platform-windows` |
+| `services.rs` | The tray and notification backends of a peer: both answer as unavailable; the Win32 loop of `tessera-ui-platform-windows` serves the tray and the notices |
 | `tests.rs` | Unit tests of the peers |
 
 ## Subdirectories

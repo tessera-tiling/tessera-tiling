@@ -230,6 +230,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchText"]
         fn search_text(self: &SectionsModel) -> QString;
+        /// The row Return opens when the arrows marked row `marked` (-1: none); -1 without rows.
+        #[qinvokable]
+        #[cxx_name = "answerToOpen"]
+        fn answer_to_open(self: &SectionsModel, marked: i32) -> i32;
         /// Shows the rows of section `section`.
         #[qinvokable]
         #[cxx_name = "showSection"]
@@ -303,6 +307,15 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "tilingEnabled"]
         fn tiling_enabled(self: &ShellActions) -> bool;
+        /// The keys that start the search, as a `Shortcut` reads them.
+        #[qinvokable]
+        #[cxx_name = "searchSequence"]
+        fn search_sequence(self: &ShellActions) -> QString;
+        /// Whether the search key is live, asked at the press; `recording`: a recorder holds
+        /// the keyboard.
+        #[qinvokable]
+        #[cxx_name = "searchListens"]
+        fn search_listens(self: &ShellActions, recording: bool) -> bool;
         #[qinvokable]
         #[cxx_name = "tilingReason"]
         fn tiling_reason(self: &ShellActions) -> QString;
@@ -339,6 +352,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "activateNotice"]
         fn activate_notice(self: &ShellActions, index: u32);
+        /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
+        #[qinvokable]
+        #[cxx_name = "openResult"]
+        fn open_result(self: &ShellActions, section: i32, anchor: &QString);
         /// The window went off the screen: the controller closes it too.
         #[qinvokable]
         #[cxx_name = "windowClosed"]
@@ -386,11 +403,26 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
+        /// The ink of a brand tag read on `ground` (both as `#rrggbb`): the core's small coloured
+        /// text rule, kept at 4.5:1 in every mode.
+        #[qinvokable]
+        #[cxx_name = "tagInk"]
+        fn tag_ink(self: &StyleCatalog, accent: &QString, dark: bool, ground: &QString) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
-        /// `#rrggbb`), where the frames of the desktop have the share `frame`.
+        /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
+        /// asks for more contrast or not. The outline paints on every ground it is read on too
+        /// (`grounds`, each `#rrggbb`): the card, the inset and the selection tint, so the
+        /// share keeps the ratio on each.
         #[qinvokable]
         #[cxx_name = "outlineFloor"]
-        fn outline_floor(self: &StyleCatalog, ink: &QString, ground: &QString, frame: f64) -> f64;
+        fn outline_floor(
+            self: &StyleCatalog,
+            ink: &QString,
+            ground: &QString,
+            grounds: &QStringList,
+            frame: f64,
+            asked: bool,
+        ) -> f64;
         /// The least share of the text colour `ink` that secondary text keeps on the window
         /// ground `window` and on the ground `tinted` with the accent (all as `#rrggbb`).
         #[qinvokable]
@@ -400,6 +432,7 @@ pub mod qobject {
             ink: &QString,
             window: &QString,
             tinted: &QString,
+            asked: bool,
         ) -> f64;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
@@ -410,10 +443,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "rowRingCorner"]
         fn row_ring_corner(self: &StyleCatalog, height: f64, box_radius: f64, to_end: f64) -> f64;
-        /// The width of the focus ring.
+        /// The width of the focus ring, wider when the desktop asks for more contrast.
         #[qinvokable]
         #[cxx_name = "ringWidth"]
-        fn ring_width(self: &StyleCatalog) -> f64;
+        fn ring_width(self: &StyleCatalog, increased_contrast: bool) -> f64;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).
@@ -454,6 +487,10 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "toastHidden"]
         fn toast_hidden(self: Pin<&mut Bus>);
+        /// The core emptied the search query (an opened result).
+        #[qsignal]
+        #[cxx_name = "clearSearch"]
+        fn clear_search(self: Pin<&mut Bus>);
         /// The controller closed the window (Escape that nothing took).
         #[qsignal]
         #[cxx_name = "closeWindow"]

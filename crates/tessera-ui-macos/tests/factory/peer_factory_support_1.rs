@@ -13,7 +13,7 @@ use objc2_app_kit::NSWindowStyleMask;
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBox, NSButton,
     NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSImage, NSImageView,
-    NSSlider, NSSplitViewController, NSSplitViewItemBehavior, NSStackView, NSStepper, NSSwitch,
+    NSSlider, NSSplitViewController, NSSplitViewItemBehavior, NSStackView, NSSwitch,
     NSTableCellView, NSTableView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow,
 };
 #[allow(unused_imports)]
@@ -210,8 +210,9 @@ fn native_state(view: &NSView, outer: &NSView, node: &TreeNode, row: Option<isiz
                     value: value.unwrap_or_default(),
                     low,
                     high,
-                    step: crate::common::first_of::<NSStepper>(outer)
-                        .map_or(0, |stepper| stepper.increment().round() as u32),
+                    // A button of a stepper carries its step in its tag, minus below zero.
+                    step: crate::common::first_of::<NSButton>(outer)
+                        .map_or(0, |button| button.tag().unsigned_abs() as u32),
                     draft: value.is_none().then_some(text),
                 });
             };

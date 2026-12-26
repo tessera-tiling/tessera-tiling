@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/preferences/chrome
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+**Generated:** 2026-12-23 · **Updated:** 2026-12-24
 
 ## Purpose
 The window frame of Preferences and the seams a look plugs into (module root `../chrome.rs`).
@@ -11,7 +11,7 @@ The window frame of Preferences and the seams a look plugs into (module root `..
 |---|---|
 | `look.rs` | `PlainLook`, the Xfce look used under xfwm4, and the plain page with its column. |
 | `seams.rs` | `GtkLook`, `PageFrame`, `DialogHost`, `present_window` and the other seams of a look. |
-| `sizing.rs` | Window size rules: sidebar width, held width and height, forbidden states and the section list. |
+| `sizing.rs` | Applies the window values of the core: sidebar width, held width and height, forbidden states and the section list. |
 | `tiling.rs` | The tiling state the chrome shows, its header end and how it follows the tiling nodes of the core. |
 | `tests.rs` | Unit tests of the Xfce title bar, held sizes and the plain look. |
 

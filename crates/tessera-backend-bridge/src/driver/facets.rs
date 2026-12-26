@@ -4,22 +4,20 @@
 #[cfg(target_os = "linux")]
 use tessera_backend::facets::ApplicationName;
 use tessera_backend::facets::{
-    ConflictDetection, DecorationFacet, DecorationOutcome, DecorationRefusal, Decorations,
-    FocusOutcome, GeometryOutcome, GeometryRequest, GlobalHotkeyRegister, GlobalHotkeyUnregister,
+    ConflictDetection, DecorationFacet, DecorationOutcome, Decorations, FocusOutcome,
+    GeometryOutcome, GeometryRequest, GlobalHotkeyRegister, GlobalHotkeyUnregister,
     HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, OutputEnumeration, OutputGeometry,
     OutputId, OutputInfo, WindowFocusRead, WindowFocusRequest, WindowFullscreen, WindowMaximize,
     WindowMinimize, WindowStateOutcome, WindowSticky, WindowStickyOutcome, WindowWorkspaceMove,
     WindowWorkspaceMoveOutcome, WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome,
     WorkspaceEnumeration,
 };
-use tessera_backend::operation::{DiagnosticCode, OperationResult};
+use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendError, SessionDriver};
 use tessera_backend::{InspectionFacet, PointerPosition, WindowSizeLimits, WindowSizeLimitsRead};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
 use tessera_core::layout::WindowId;
-
-use crate::preapply::preapply;
 
 use super::{BridgeSessionDriver, CompositorPlatform};
 use crate::transport::{
@@ -158,7 +156,7 @@ impl<P: CompositorPlatform> GeometryRequest for BridgeSessionDriver<P> {
         target: Rect,
     ) -> Result<OperationResult<GeometryOutcome>, BackendError> {
         let known = self.core.window_with_epoch(window);
-        let sent = match preapply(
+        let sent = match tessera_backend::facets::fit_frame_request(
             target,
             known.as_ref().map(|(_, info)| info),
             self.size_limits(window)?,
@@ -186,30 +184,7 @@ impl<P: CompositorPlatform> DecorationFacet for BridgeSessionDriver<P> {
         let result = self.mutate(|client, epoch, op| {
             submit_decoration(client, epoch, op, window, decorations)
         })?;
-        let refused = |reason| Err(BackendError::DecorationsRefused { window, reason });
-        match (result, decorations) {
-            (
-                OperationResult::Denied {
-                    reason: DiagnosticCode::ClientSideDecoratedRefused,
-                },
-                _,
-            ) => refused(DecorationRefusal::ClientSide),
-            (
-                OperationResult::Denied {
-                    reason: DiagnosticCode::WindowFullscreen,
-                },
-                Decorations::Hidden,
-            ) => refused(DecorationRefusal::Fullscreen),
-            // A full-screen window keeps its border: the border Tessera removed is still there,
-            // so the restore is asked again once it leaves full screen.
-            (
-                OperationResult::Denied {
-                    reason: DiagnosticCode::WindowFullscreen,
-                },
-                Decorations::Restored,
-            ) => Ok(OperationResult::unconfirmed()),
-            (other, _) => Ok(other),
-        }
+        DecorationOutcome::answer(window, decorations, result)
     }
 }
 

@@ -70,7 +70,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         } else if let Look::NavBadge(level) = node.look {
             Some(tessera_ui::toolkit::drawn::NavBadgeValues::ink(level))
         } else {
-            node.look.ink()
+            node.ink()
         },
         size,
         bold,
@@ -82,6 +82,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         flat: node.look == Look::Borderless,
         fill: node.prominent.then_some(Color::Accent),
         wrap_answer: false,
+        stepper_button: node.drawn.layouts.stepper_button,
         keycap: None,
         contrast_ground: None,
     }
@@ -142,6 +143,12 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
 fn widget_of(node: &ResolvedNode) -> Widget {
     let text = node.text.clone().unwrap_or_default();
     if let NodeState::Number(number) = &node.state {
+        if node.stepper {
+            return Widget::Stepper {
+                number: number.clone(),
+                text: number.shown_text(),
+            };
+        }
         return Widget::Slider {
             value: number.value,
             low: number.low,
@@ -262,6 +269,10 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         | NodeKind::Question
         | NodeKind::Sheet
         | NodeKind::SecondarySurface => Widget::Container,
+        NodeKind::Note if matches!(node.symbol, Some(Symbol::Level(_))) => Widget::Reason {
+            sign: notice_icon(node.symbol).0,
+            text,
+        },
         NodeKind::Note
         | NodeKind::Info
         | NodeKind::Feedback

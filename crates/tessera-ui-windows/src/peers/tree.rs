@@ -40,10 +40,10 @@ use windows_reactor::{
     DragDropPolicy, DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt,
     FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
     Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
-    ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode,
-    Orientation, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel,
-    Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness,
-    ToggleSwitch, VerticalAlignment, View, ViewContext,
+    ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
+    ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
+    TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness, ToggleSwitch,
+    VerticalAlignment, View, ViewContext,
 };
 
 mod bar;
@@ -52,6 +52,7 @@ mod groups;
 mod labels;
 mod monitors;
 mod rows;
+mod stepper;
 mod surfaces;
 mod window_row;
 
@@ -59,6 +60,7 @@ mod look;
 mod measure;
 pub(crate) use look::*;
 use measure::*;
+pub(crate) use stepper::Typing;
 
 fn exclusive_choice(node: &TreeNode, levels: bool) -> Option<bool> {
     (node.kind == NodeKind::Radio || (levels && node.kind == NodeKind::Chip))
@@ -104,7 +106,15 @@ pub(crate) fn render_focused(
     button: Option<(NodeId, &ElementRef)>,
 ) -> View {
     let room = WinUiTranslation::default().metric(Measure::PageColumnMaxWidth);
-    render_with_focus(node, localizer, context, (compact, room), focus, button)
+    render_with_focus(
+        node,
+        localizer,
+        context,
+        (compact, room),
+        focus,
+        button,
+        None,
+    )
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
@@ -127,6 +137,7 @@ pub(crate) fn render_inspectable(
         levels: Cell::new(false),
         focus: None,
         focus_button: None,
+        typed: None,
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
         shared: shared_minima(node, compact),
@@ -136,7 +147,8 @@ pub(crate) fn render_inspectable(
 }
 
 /// Like [`render`], allowing focus on either an initial dialog field or a returning opener button.
-/// The form is whether the window is narrow and the width `node` is drawn in.
+/// The form is whether the window is narrow and the width `node` is drawn in; `typed` is the
+/// stepper whose box holds a text that does not count yet.
 pub(crate) fn render_with_focus(
     node: &TreeNode,
     localizer: &Localizer,
@@ -144,6 +156,7 @@ pub(crate) fn render_with_focus(
     (compact, room): (bool, u32),
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
     focus_button: Option<(NodeId, &ElementRef)>,
+    typed: Option<&(NodeId, String)>,
 ) -> View {
     Painter {
         localizer,
@@ -157,6 +170,7 @@ pub(crate) fn render_with_focus(
         levels: Cell::new(false),
         focus,
         focus_button,
+        typed,
         room: Cell::new(room),
         expose_ids: false,
         shared: shared_minima(node, compact),
@@ -224,6 +238,8 @@ struct Painter<'a, 'ctx> {
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.
     focus_button: Option<(NodeId, &'a ElementRef)>,
+    /// The stepper whose box holds a text that does not count yet, and that text.
+    typed: Option<&'a (NodeId, String)>,
     /// The width the node being drawn has, for a flow that breaks its lines by measured text.
     room: Cell<u32>,
     /// When set, every rendered node wrapper exposes its core `NodeId` and spoken name to UIA.

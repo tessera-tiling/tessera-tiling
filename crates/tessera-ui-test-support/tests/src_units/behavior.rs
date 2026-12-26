@@ -195,13 +195,17 @@ fn the_chord_suite_fails_a_recorder_with_a_rule_of_its_own() {
     })));
 }
 
-/// Previews that paint what they were realized with: realized again on every core refresh, or
-/// (`stale`) only when opened. Its switch paints the accent in force, or (`system_switch`) the
-/// system accent whatever the accent in force is.
+/// An open picture and a switch with one optional fault in the refresh path.
 struct Previews {
     painted: Rc<Cell<Option<[u8; 3]>>>,
-    stale: bool,
-    system_switch: bool,
+    fault: Option<Fault>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    Stale,
+    IgnoreCustom,
+    SystemSwitch,
 }
 
 const SYSTEM_ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
@@ -209,7 +213,7 @@ const SYSTEM_ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
 impl RealizedAccent for Previews {
     fn open(&mut self) {
         self.painted.set(accent_in_force(false));
-        if !self.stale {
+        if self.fault != Some(Fault::Stale) {
             let painted = Rc::clone(&self.painted);
             connect_accent_changed(move |_| painted.set(accent_in_force(false)));
         }
@@ -219,11 +223,17 @@ impl RealizedAccent for Previews {
         false
     }
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-        self.painted.get() == Some(rgb)
+        if self.fault == Some(Fault::IgnoreCustom) && tessera_ui::accent::user_accent().is_some() {
+            return false;
+        }
+        self.painted
+            .get()
+            .map(|color| tessera_ui::accent::accent_fill(color).0)
+            == Some(rgb)
     }
     fn part_accent(&self, part: AccentPart) -> Option<[u8; 3]> {
         match part {
-            AccentPart::Switch if self.system_switch => Some(SYSTEM_ACCENT),
+            AccentPart::Switch if self.fault == Some(Fault::SystemSwitch) => Some(SYSTEM_ACCENT),
             AccentPart::Switch => self.painted.get(),
             _ => None,
         }
@@ -254,14 +264,13 @@ impl Profile for TintedSwitch {
     }
 }
 
-fn accent(stale: bool, system_switch: bool) {
+fn accent(fault: Option<Fault>) {
     let source = FakeSystemAppearance::watching(Some(SYSTEM_ACCENT));
     let changer = Rc::clone(&source);
     assert_accent_refresh_conforms::<TintedSwitch>(
         &mut Previews {
             painted: Rc::new(Cell::new(None)),
-            stale,
-            system_switch,
+            fault,
         },
         source,
         move || changer.change(Some([0xff, 0x80, 0x00])),
@@ -270,14 +279,14 @@ fn accent(stale: bool, system_switch: bool) {
 
 #[test]
 fn the_accent_suite_fails_previews_that_keep_the_old_accent() {
-    accent(false, false);
-    assert!(fails(|| accent(true, false)));
+    accent(None);
+    assert!(fails(|| accent(Some(Fault::Stale))));
 }
 
 #[test]
 fn the_accent_suite_fails_a_part_answered_tinted_that_paints_the_system_accent() {
-    accent(false, false);
-    assert!(fails(|| accent(false, true)));
+    accent(None);
+    assert!(fails(|| accent(Some(Fault::SystemSwitch))));
 }
 
 /// A HUD card that draws the title and detail of the tree, or (`always_counts`) also a window
@@ -397,4 +406,10 @@ fn plays(opaque: bool) {
 fn the_timeline_suite_fails_a_window_that_skips_the_fade() {
     plays(false);
     assert!(fails(|| plays(true)));
+}
+
+#[test]
+fn the_open_picture_must_repaint_on_a_free_accent() {
+    accent(None);
+    assert!(fails(|| accent(Some(Fault::IgnoreCustom))));
 }

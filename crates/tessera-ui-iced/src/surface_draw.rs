@@ -14,6 +14,7 @@ use iced::widget::{
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
+use tessera_ui::preferences::navigation::search_node;
 use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
 use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -23,6 +24,10 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod button_look;
+#[cfg(test)]
+pub(crate) use button_look::accent_button;
+pub(crate) use button_look::button_style;
 mod icon;
 pub(crate) use icon::TabIcon;
 mod look;
@@ -35,12 +40,13 @@ mod notice;
 use notice::notice_ink;
 mod parts;
 pub(crate) use parts::words;
-use parts::{keycap, number_slider, title_bar};
+use parts::{keycap, number_slider, reason, title_bar};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
 mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
+pub(crate) use semantics::set_order;
 
 /// What one node draws as.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +68,16 @@ pub(crate) enum Widget {
         high: u32,
         step: u32,
         spoken: Option<String>,
+    },
+    /// A number between minus and plus; its box reads `text`, confirmed or not.
+    Stepper {
+        number: tessera_ui::toolkit::component::NumberState,
+        text: String,
+    },
+    /// Why something was refused: the sign of its severity before the first word.
+    Reason {
+        sign: &'static str,
+        text: String,
     },
     Choice {
         options: Vec<String>,
@@ -115,6 +131,13 @@ pub(crate) enum Widget {
     Placeholder(String),
 }
 
+impl Widget {
+    /// Whether the reader types in it.
+    pub(crate) const fn takes_text(&self) -> bool {
+        matches!(self, Self::Entry { .. } | Self::Stepper { .. })
+    }
+}
+
 /// One node at its frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Item {
@@ -144,18 +167,6 @@ pub(crate) struct Semantics {
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
-/// Preserve paint stacking while keeping the core's traversal order.
-pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
-    let order: std::collections::HashMap<_, _> = tree
-        .nodes()
-        .enumerate()
-        .map(|(index, node)| (&node.id, index))
-        .collect();
-    for item in items {
-        item.semantics.order = order.get(&item.id).copied();
-    }
-}
-
 /// How an item's text is set beyond its widget: the ink role, the size and weight of a heading,
 /// and what an empty choice says.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -180,6 +191,8 @@ pub(crate) struct Style {
     /// What fills a prominent button: the accent, or the colour of a failure when it destroys.
     pub(crate) fill: Option<Color>,
     pub(crate) wrap_answer: bool,
+    /// The side of the buttons of a stepper.
+    pub(crate) stepper_button: u32,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
 }
@@ -197,50 +210,6 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
         background: Some(role(fill, dark).into()),
         ..container::Style::default()
     }
-}
-
-pub(crate) fn button_style(
-    style: &Style,
-    theme: &Theme,
-    status: button::Status,
-    dark: bool,
-) -> button::Style {
-    if let Some(((track, _, _), on)) = style.levels {
-        if on {
-            return accent_button(theme, status);
-        }
-        let mut level = button::secondary(theme, status);
-        level.background = Some(role(track, dark).into());
-        level.text_color = role(Color::Text, dark);
-        return level;
-    }
-    // A destructive answer also carries the prominent button's OnAccent ink.
-    if style.fill == Some(Color::Danger) {
-        button::danger(theme, status)
-    } else if style.fill == Some(Color::Accent) || style.ink == Some(Color::OnAccent) {
-        accent_button(theme, status)
-    } else if style.ink == Some(Color::OnSelection) {
-        let mut pill = button::text(theme, status);
-        pill.text_color = role(Color::OnSelection, dark);
-        pill
-    } else if style.flat {
-        button::text(theme, status)
-    } else {
-        button::secondary(theme, status)
-    }
-}
-
-pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
-    let palette = theme.extended_palette();
-    let [r, g, b, _] = palette.primary.base.color.into_rgba8();
-    let [cr, cg, cb, _] = palette.background.weakest.color.into_rgba8();
-    let ([r, g, b], [red, green, blue]) =
-        tessera_ui::accent::AccentPaint::new([r, g, b], palette.is_dark, [cr, cg, cb])
-            .action(status != button::Status::Disabled);
-    let mut style = button::primary(theme, status);
-    style.background = Some(Rgb::from_rgb8(r, g, b).into());
-    style.text_color = Rgb::from_rgb8(red, green, blue);
-    style
 }
 
 fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
@@ -309,7 +278,13 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 _ => label.into(),
             }
         }
-        Widget::Container => iced::widget::space().into(),
+        Widget::Reason { sign, text } => reason(
+            sign,
+            text,
+            role(item.style.ink.unwrap_or(Color::Text), dark),
+        ),
+        // Drawn by `element`: its box reports more than a control's input.
+        Widget::Stepper { .. } | Widget::Container => iced::widget::space().into(),
         Widget::Rule => container(iced::widget::rule::horizontal(1))
             .center_y(Length::Fill)
             .into(),
@@ -369,13 +344,16 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             list.text_size(BODY).into()
         }
         Widget::Entry { value, icon } => {
+            // Return in the search field is a press of it.
+            let submit = (on && id == search_node()).then(|| Msg(id.clone(), IcedInput::Press));
             let mut field =
                 text_input(item.style.placeholder.as_deref().unwrap_or_default(), value)
                     .id(id.to_string())
                     .size(BODY)
                     .on_input_maybe(
                         on.then_some(move |typed| Msg(id.clone(), IcedInput::Text(typed))),
-                    );
+                    )
+                    .on_submit_maybe(submit);
             if let Some((glyph, gap)) = icon {
                 field = field.icon(text_input::Icon {
                     font: FONT,
@@ -507,7 +485,10 @@ pub(crate) fn element<'a>(
     let place = move |item: &'a Item, top: u32| {
         let (x, y, width, height) = item.frame;
         let y = y - top;
-        let drawn = control(item, dark).map(Report::Control);
+        let drawn = match &item.widget {
+            Widget::Stepper { number, text } => parts::stepper(item, number, text),
+            _ => control(item, dark).map(Report::Control),
+        };
         let drawn = if matches!(item.widget, Widget::Button(_)) {
             mouse_area(drawn)
                 .on_enter(Report::Hover(item.id.clone(), true))

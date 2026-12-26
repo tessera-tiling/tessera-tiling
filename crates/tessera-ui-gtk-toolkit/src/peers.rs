@@ -10,7 +10,7 @@
 pub(crate) mod factory;
 pub(crate) mod hud;
 pub(crate) use inline_flow::INLINE_RUN;
-mod card_box;
+pub(crate) mod card_box;
 mod inline_flow;
 mod least_width;
 mod recorder;
@@ -21,6 +21,7 @@ use flow_widget::FlowWidget;
 pub use factory::{GroupFrame, GtkFactory, PeerRecord};
 pub use hud::GtkHudWindow;
 pub use recorder::GtkRecorder;
+pub(crate) use recorder::press_of;
 pub use tessera_ui_tables::gtk::XfceGreybird;
 
 use std::cell::{Cell, RefCell};

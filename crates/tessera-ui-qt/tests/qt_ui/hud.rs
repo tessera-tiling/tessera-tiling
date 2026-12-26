@@ -361,7 +361,7 @@ crate::support::qt_tests! {
             drawn,
         );
         hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-        let show = || hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        let show = || hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
         show();
         let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
         let first_frame = |less: bool| {
@@ -387,7 +387,7 @@ crate::support::qt_tests! {
             DrawnValues::DEFAULT,
         );
         hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-        let show = || hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        let show = || hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
         show();
         let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
         let card = || {
@@ -541,7 +541,7 @@ crate::support::qt_tests! {
         );
         hud.place_within(work_area());
         let show = |text: &str, level| {
-            hud.show(&Hud::tree(&HudNotice::from(text.to_owned()).with_level(level)));
+            hud.show(&Hud::tree(&HudNotice::told(level, text.to_owned())));
             support::settle();
         };
         show("Tall", Level::Info);

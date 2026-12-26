@@ -189,6 +189,13 @@ impl qobject::SectionsModel {
         cleared
     }
 
+    pub fn answer_to_open(&self, marked: i32) -> i32 {
+        let rows: Vec<i32> = (0..).take(self.rust().entries.len()).collect();
+        tessera_ui::preferences::navigation::result_to_open(&rows, usize::try_from(marked).ok())
+            .copied()
+            .unwrap_or(-1)
+    }
+
     pub fn search_text(&self) -> QString {
         QString::from(self.search.query())
     }

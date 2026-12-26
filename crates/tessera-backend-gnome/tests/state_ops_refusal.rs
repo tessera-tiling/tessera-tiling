@@ -5,6 +5,7 @@
 //! as `Applied`. The geometry path has its own tests in `tests/gnome/`.
 
 use crate::support;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::{
     submit_activate_workspace, submit_focus, submit_maximize, submit_minimize,
     submit_move_to_workspace, submit_sticky,
@@ -18,7 +19,6 @@ use std::thread;
 use support::MockPeerVerifier;
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_gnome::client::GnomeIpcClient;
 use tessera_backend_gnome::doubles::peer::ack_handshake;
 use tessera_backend_gnome::error::GnomeIpcError;

@@ -5,6 +5,7 @@ use super::*;
 use crate::preferences::window::SearchSuggestion;
 use tessera_ui::preferences::navigation::result_to_open;
 use tessera_ui::preferences::pages::areas::drop_edit;
+use tessera_ui::toolkit::component::NodeState;
 
 impl PreferencesWindow {
     fn edit(&mut self, node: NodeId, edit: Edit) {
@@ -24,6 +25,39 @@ impl PreferencesWindow {
             Some(input) => self.app.post(input),
             None => {}
         }
+    }
+
+    /// The text in the box of a stepper stays in the window until it counts or a step starts
+    /// from it; the core reads it then.
+    fn typing(&mut self, id: NodeId, typing: Typing) {
+        let page = self.app.page_tree();
+        let Some(NodeState::Number(number)) = page
+            .as_ref()
+            .and_then(|page| page.nodes().find(|node| node.id == id))
+            .map(|node| &node.state)
+        else {
+            self.typed = None;
+            return;
+        };
+        let shown = number.shown_text();
+        let typed = self
+            .typed
+            .take()
+            .filter(|(target, _)| *target == id)
+            .map(|(_, text)| text);
+        let edit = match typing {
+            Typing::Text(text) => {
+                self.typed = (text != shown).then_some((id, text));
+                return;
+            }
+            Typing::Drop => return,
+            Typing::Keep => Edit::Text(typed.unwrap_or(shown)),
+            Typing::Step(by) => Edit::Step {
+                by,
+                typed: typed.unwrap_or(shown),
+            },
+        };
+        self.handle_message(Message::Control(id, edit));
     }
 
     pub(super) fn handle_message(&mut self, message: Message) {
@@ -59,7 +93,19 @@ impl PreferencesWindow {
                     .is_some_and(|(id, _, focused)| *focused && shown.as_ref() == Some(id));
                 self.app.post(WindowInput::UndoKey { button_focused });
             }
-            Message::FieldFocus(on) => self.field_focus = on,
+            Message::FieldFocus(on) => {
+                self.field_focus = on;
+                if !on
+                    && let Some((id, _)) = self.typed.clone()
+                    && let Some(act) = tessera_ui::toolkit::input::box_act(
+                        tessera_ui::toolkit::input::BoxKey::FocusLeft,
+                        true,
+                    )
+                {
+                    self.typing(id, act.into());
+                }
+            }
+            Message::Typing(id, typing) => self.typing(id, typing),
             Message::WindowWidth(width) => {
                 self.width = width;
                 self.app.post(WindowInput::Width(width));

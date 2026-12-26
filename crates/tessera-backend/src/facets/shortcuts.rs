@@ -19,9 +19,11 @@ pub use query::{
     ShortcutQueryRequest, ShortcutQueryResult, ShortcutQueryState, shortcut_query_deadline,
 };
 pub use registration::{
+    GNOME_MEDIA_KEY_PREFIX, GNOME_OTHER_NON_TEXT_KEYSYMS, GNOME_SHORTCUT_SCRIPT,
     GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyRegistrar,
-    HotkeyUnregisterOutcome, hotkey_registration_outcome, lock_mask_grab_verdict, register_hotkeys,
-    unregister_hotkeys,
+    HotkeyReleaseEvidence, HotkeyUnregisterOutcome, account_hotkey_reply, command_outcome_unknown,
+    hotkey_registration_outcome, lock_mask_grab_verdict, normalize_reserved_shortcuts,
+    register_hotkeys, unregister_hotkeys,
 };
 
 /// Keyboard modifiers, spelled the way the configuration spells them.
@@ -45,6 +47,11 @@ impl Modifiers {
 
     pub const fn is_empty(self) -> bool {
         !(self.control || self.alt || self.shift || self.super_key)
+    }
+
+    /// The key would capture ordinary typing without a guarding modifier.
+    pub const fn refuses_text_key(self, types_text: bool) -> bool {
+        types_text && !self.guards_text_key()
     }
 
     /// Control, Alt or Super: the modifiers that keep a text key from capturing typing.

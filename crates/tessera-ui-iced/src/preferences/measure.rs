@@ -162,6 +162,11 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     // A slider's row holds the track and its value box whatever kind carries it.
     let kind_is_slider = matches!(node.state, NodeState::Number(_));
     let (least_width, least_height, padding) = match node.kind {
+        _ if kind_is_slider && node.stepper => (
+            2 * DrawnValues::DEFAULT.layouts.stepper_button + IcedTable.metric(Measure::ValueWidth),
+            CONTROL_HEIGHT,
+            0,
+        ),
         _ if kind_is_slider => (CONTROL_WIDTH, CONTROL_HEIGHT, 0),
         NodeKind::Choice | NodeKind::MenuButton => {
             // iced draws an arrow as wide as the text is tall, one padding after it.

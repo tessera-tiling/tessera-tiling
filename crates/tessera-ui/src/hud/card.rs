@@ -268,10 +268,9 @@ pub const HUD_CARD: HudCard = HudCard {
     thumbnail_background: ColorSpec::role(Color::OnOverlay).alpha(8),
     // The tiles read the theme accent, never the prototype teal.
     tile_border: ColorSpec::role(Color::Accent),
-    // 0: the card draws no outline.
-    tile_border_width: 0.0,
+    tile_border_width: 1.5,
     tile_fill: ColorSpec::role(Color::Accent).alpha(20),
-    main_tile: ColorSpec::role(Color::Accent),
+    main_tile: ColorSpec::role(Color::Selection),
     tile_radius: 4,
     floating_tile_dash: (3.0, 2.0),
     vertical_center_percent: 44,
