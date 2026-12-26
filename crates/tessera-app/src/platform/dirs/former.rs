@@ -123,9 +123,10 @@ pub fn migrate_config_dir(former: &Path, current: &Path) -> std::io::Result<Conf
     if !linked {
         let _ = std::fs::remove_dir(former);
     }
+    let config = current.join(CONFIG_FILE);
     Ok(if moved.is_empty() {
         ConfigMigration::NotNeeded
-    } else if current.join(CONFIG_FILE).is_symlink() {
+    } else if moved.contains(&config) && config.is_symlink() {
         ConfigMigration::Linked(moved)
     } else {
         ConfigMigration::Moved(moved)

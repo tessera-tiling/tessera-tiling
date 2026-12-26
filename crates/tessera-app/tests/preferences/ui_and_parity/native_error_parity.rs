@@ -27,6 +27,7 @@ const PARAMETERIZED_APP_IDS: &[tessera_i18n::Message] = &[
     message_ids::OBSERVATION_WINDOW_FAILED,
     message_ids::OBSERVATION_OUTPUT_FAILED,
     message_ids::CONFIG_MIGRATED,
+    message_ids::CONFIG_LINKED,
     message_ids::CONFIG_DUPLICATE,
     message_ids::UNSUPPORTED_NOT_IMPLEMENTED,
     message_ids::UNSUPPORTED_OUTPUT_NOT_CONNECTED,
