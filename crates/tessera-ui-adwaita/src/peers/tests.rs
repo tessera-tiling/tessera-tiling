@@ -136,6 +136,7 @@ fn controls_share_a_line_when_the_row_has_room() {
                 .with_text(TextRef::verbatim("laptop: Main on left, Columns")),
         ];
         let mut form = tessera_ui::preferences::pages::rows::form_row(row.clone(), lines, [group]);
+        form.children[0].layout.give_way = tessera_ui::toolkit::layout::GiveWay::Early;
         form.layout.compact = tessera_ui::toolkit::layout::Compact::Stack;
         let tree = Tree::new(TreeNode::new(list, NodeKind::List).with_child(form)).expect("tree");
         realizer
