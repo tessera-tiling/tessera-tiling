@@ -1054,13 +1054,8 @@ crate::support::qt_tests! {
         assert!(radius >= height.min(width) / 2.0, "{width}×{height} tag has radius {radius}");
     }
 
-    /// The state and mark pills take the tone of the prototype: the brand stroke of the scheme
-    /// when the tree's mode is brand (organized, zoomed), the muted ink otherwise (floating,
-    /// sticky), in both schemes. The app icon's ink and the monitor selector's `brand` binding
-    /// are the brand stroke too (`.app-ic { background: var(--brand-soft); color: var(--brand) }`
-    /// in the prototype). The fixture palette sets the three stroke tokens of a scheme apart, so
-    /// they must follow `diagram::stroke_color` (the accent fill) and not the window outline or
-    /// the accent's own outline.
+    /// Brand pills use the core's legible accent ink; muted pills use secondary ink.
+    /// The icon and monitor selector retain the preview scheme's accent fill.
     fn the_pills_take_the_brand_stroke_or_the_muted_ink_as_the_tree_says() {
         fn rgb_of(color: &str) -> String {
             let hex = color.strip_prefix('#').unwrap_or(color).to_ascii_lowercase();
@@ -1106,6 +1101,7 @@ crate::support::qt_tests! {
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 800\n height: 480\n \
              visible: true\n property int forceDark: 0\n property bool dark: forceDark > 0\n \
+             readonly property color accent: Ui.accentColor\n readonly property color ground: Translation.colorCard\n \
              AreasPanel { anchors.fill: parent }\n}\n",
         );
         let open = OpenWindow::builder()
@@ -1118,22 +1114,25 @@ crate::support::qt_tests! {
             assert!(open.root.set_text("wrapper", "forceDark", force_dark));
             support::settle();
             let brand = &brand[usize::from(dark)];
+            let accent = tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", "accent")).expect("theme accent");
+            let ground = tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", "ground")).expect("theme card");
+            let ink = rgb_of(&tessera_ui::accent::to_hex(tessera_ui::accent::AccentPaint::new(accent, dark, ground).text()));
             // The muted ink is what the window titles of the same row draw in.
             let muted = rgb_of(&open.text("areas-window-title-1", "color"));
             assert_eq!(
                 rgb_of(&open.text("areas-state-1", "tone")),
-                *brand,
-                "{scheme}: the Arranged pill takes the brand stroke of the scheme"
+                ink,
+                "{scheme}: the Arranged pill takes the legible accent ink"
             );
             assert_eq!(
                 rgb_of(&open.text("areas-mark-zoomed-1", "tone")),
-                *brand,
-                "{scheme}: a brand mark takes the brand stroke of the scheme"
+                ink,
+                "{scheme}: a brand mark takes the legible accent ink"
             );
             for pill in ["areas-state-2", "areas-mark-sticky-2"] {
                 let tone = rgb_of(&open.text(pill, "tone"));
                 assert_eq!(tone, muted, "{scheme}: {pill} takes the muted ink");
-                assert_ne!(tone, *brand, "{scheme}: {pill} is not the brand stroke");
+                assert_ne!(tone, ink, "{scheme}: {pill} is not the accent ink");
             }
             // `.app-ic` draws the icon in `var(--brand)` over the soft fill: the ink is the
             // brand stroke of the scheme, never the window outline.

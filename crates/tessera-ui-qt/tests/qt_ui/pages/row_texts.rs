@@ -51,7 +51,7 @@ const CHILD: &str = "TESSERA_QT_ROW_TEXTS_CHILD";
 const ROWS: [(&str, &str); 2] = [
     (
         "long",
-        "Planung am Montag mit dem Entwurfsteam und den Kunden",
+        "Planung am Montag mit dem Entwurfsteam und den Kunden für das nächste gemeinsame Projekt und die langfristige Zusammenarbeit",
     ),
     ("short", "work"),
 ];
