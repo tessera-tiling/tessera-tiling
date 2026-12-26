@@ -133,7 +133,7 @@ fn kept_run_width(
     width_between(widths, start, end, lead)
 }
 fn width_between(widths: &[u32], start: usize, end: usize, lead: &impl Fn(usize) -> u32) -> u32 {
-    widths[start..end].iter().sum::<u32>() + (start + 1..end).map(|index| lead(index)).sum::<u32>()
+    widths[start..end].iter().sum::<u32>() + (start + 1..end).map(lead).sum::<u32>()
 }
 
 /// The runs of children that share a line in a flow that wraps `room` wide. `widths` is the

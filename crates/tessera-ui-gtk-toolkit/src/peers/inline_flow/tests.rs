@@ -313,7 +313,16 @@ fn a_chord_that_fits_alone_moves_when_it_does_not_fit_after_a_prefix() {
             flow.append(part);
         }
 
-        let width = 90;
+        let width = parts
+            .iter()
+            .map(|part| {
+                part.parent()
+                    .expect("slot")
+                    .measure(gtk4::Orientation::Horizontal, -1)
+                    .1
+            })
+            .sum::<i32>()
+            + i32::try_from(flow.column_spacing()).unwrap() * 2;
         let height = flow.measure(gtk4::Orientation::Vertical, width).1;
         flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
         let y = |part: &gtk4::Label| {

@@ -878,7 +878,7 @@ fn flow_break_points_need_an_oversized_run_and_a_declared_start() {
             |index| index > 0,
             |index| index == 2
         ),
-        []
+        Vec::<usize>::new()
     );
 }
 

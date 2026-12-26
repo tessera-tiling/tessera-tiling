@@ -508,6 +508,7 @@ fn read(widget: &gtk4::Widget) -> (Vec<Child>, i32, i32) {
                 inline,
                 keep,
                 break_before,
+                widget,
                 min,
                 natural: natural.max(min),
             });
