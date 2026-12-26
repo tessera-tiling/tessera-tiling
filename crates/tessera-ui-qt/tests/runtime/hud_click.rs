@@ -11,7 +11,7 @@ use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::HudHost;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::hud::{Hud, HudNotice, NoticeAction};
-use tessera_ui::toolkit::component::TextRef;
+use tessera_ui::toolkit::component::{Level, TextRef};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::tray::TrayAction;
 use tessera_ui_qt::QtRuntime;
@@ -52,7 +52,7 @@ crate::support::qt_tests! {
 
         let runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
         let en = Localizer::with_locale("en");
-        let notice = Hud::tree(&HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
+        let notice = Hud::tree(&HudNotice::told(Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,

@@ -14,7 +14,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::hud::{
     BADGE, HUD_BUTTON, HUD_CARD, HudNotice, HudPlacement, NativeWindow, NoticeAction,
 };
-use tessera_ui::toolkit::component::TextRef;
+use tessera_ui::toolkit::component::{Level, TextRef};
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::tray::TrayAction;
 use tessera_ui::{AppLifecycle, HudHost};
@@ -391,7 +391,7 @@ fn card(notice: &str) -> ExitCode {
         super::DrawnValues::DEFAULT,
     );
     let notice = if notice == "button" {
-        HudNotice::told(tessera_ui::toolkit::component::Level::Info, "Problem").with_actions(
+        HudNotice::told(Level::Info, "Problem").with_actions(
             NoticeAction {
                 label: TextRef::verbatim("Open"),
                 action: TrayAction::OpenPreferences,

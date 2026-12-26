@@ -773,10 +773,7 @@ Window {
                 DrawnValues::DEFAULT,
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-            hud.show(&Hud::tree(&HudNotice::told(
-                tessera_ui::toolkit::component::Level::Info,
-                "Tall",
-            )));
+            hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
             assert!(Self::window().set_text("hud", "lessMotion", "true"));
             Self { hud }
         }

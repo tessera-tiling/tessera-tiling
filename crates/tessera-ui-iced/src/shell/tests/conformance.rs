@@ -3,7 +3,7 @@
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::Headless as _;
-use tessera_ui::toolkit::component::{Symbol, Tree};
+use tessera_ui::toolkit::component::{Level, Symbol, Tree};
 use tessera_ui_test_support::conformance::hud::DrawnBadge;
 use tessera_ui_test_support::conformance::{RealizedHud, assert_hud_conforms};
 
@@ -138,10 +138,7 @@ fn the_card_window_conforms() {
 fn the_card_keeps_its_place_on_the_screen() {
     use tessera_ui::hud::{Hud, HudNotice};
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    surface.show(&Hud::tree(&HudNotice::told(
-        tessera_ui::toolkit::component::Level::Info,
-        "Work",
-    )));
+    surface.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
     let _ = update(
         &mut state,
@@ -183,10 +180,7 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
     use tessera_i18n::TextDirection;
     use tessera_ui::hud::{Hud, HudNotice};
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    surface.show(&Hud::tree(&HudNotice::told(
-        tessera_ui::toolkit::component::Level::Info,
-        "Work",
-    )));
+    surface.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
     let _ = update(
         &mut state,

@@ -54,6 +54,10 @@ pub const BADGE_RGBA: &[u8] = include_bytes!("../../assets/icons/tessera-badge-8
 /// The side of [`BADGE_RGBA`]: sharp at a scale of 200%.
 pub const BADGE_RGBA_SIDE: u32 = 2 * BADGE.image;
 
+/// How often a library that has the badge of the shortcuts panel in a window of its own puts it
+/// above the panel again, in milliseconds.
+pub const BADGE_RAISE_MS: u32 = 30;
+
 /// How a system keeps the room around a card see-through and lets a click there go below.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BadgeRoom {

@@ -941,6 +941,7 @@ fn window_opacity(window: HWND) -> f64 {
 /// The production HUD surface, placed on the primary work area, its card held a minute.
 fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_windows::Win32HudSurface {
     use tessera_ui::HudSurface as _;
+    tessera_ui_platform_windows::hud::show_badges_to_readers();
     let surface = tessera_ui_platform_windows::Win32HudSurface::with_errors(
         Duration::from_secs(60),
         tessera_ui_platform_windows::ErrorLog::default(),

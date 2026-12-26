@@ -17,11 +17,14 @@ pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
 #[cfg(windows)]
-pub use badge::badge_images;
-#[cfg(windows)]
 pub(crate) use badge_window::BadgeWindow;
 #[cfg(windows)]
-pub use window::window_within;
+pub use badge_window::{PanelBadge, PanelBadgeInput};
+#[cfg(windows)]
+#[doc(hidden)]
+pub use overlay::show_badges_to_readers;
+#[cfg(windows)]
+pub use window::{badge_within, window_within};
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
