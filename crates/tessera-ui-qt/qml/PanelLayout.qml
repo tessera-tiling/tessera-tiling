@@ -51,15 +51,6 @@ QtObject {
     property var frames: ({})
     readonly property Item body: items.find(entry => entry.id === page?.id)?.item ?? null
 
-    function nativeLayoutOwns(item) {
-        if (!item || item === panel)
-            return false;
-        for (let parent = item.parent; parent && parent !== panel; parent = parent.parent) {
-            if (parent instanceof GridLayout || parent instanceof RowLayout || parent instanceof ColumnLayout)
-                return true;
-        }
-        return false;
-    }
     // Coalesce a whole model reset into one measurement after the controls
     // have polished. Do not call back into the controller during a reset.
     onWidthChanged: Qt.callLater(measure)
@@ -128,8 +119,10 @@ QtObject {
     // A geometry signal can fire for every child during polish. Coalesce
     // those signals without rebuilding a page-sized binding for each one.
     property var watched: []
+    property bool placing: false
     function moved() {
-        Qt.callLater(place);
+        if (!placing)
+            Qt.callLater(place);
     }
     function resized() {
         Qt.callLater(measure);
@@ -168,6 +161,7 @@ QtObject {
     function place() {
         if (!body || !body.parent)
             return;
+        placing = true;
         placePasses += 1;
         const origin = body.parent;
         const polished = new Set();
@@ -180,7 +174,7 @@ QtObject {
         }
         for (const {item, title, id} of items) {
             const rect = frames[id];
-            if (!rect || !item || item === panel || !item.parent || nativeLayoutOwns(item))
+            if (!rect || !item || item === panel || !item.parent)
                 continue;
             polish(item.parent);
             const [x, y, w] = rect;
@@ -196,6 +190,7 @@ QtObject {
             if (item.y !== at.y)
                 item.y = at.y;
         }
+        placing = false;
         // A panel that follows a revealed control hears where it stands now.
         if (panel.placed)
             panel.placed();
