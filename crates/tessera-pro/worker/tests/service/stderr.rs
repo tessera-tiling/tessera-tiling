@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use tessera_protocol::request::LayoutRequest;
-use tessera_worker::CustomLayoutService;
+use tessera_worker::{CustomLayoutError, CustomLayoutService};
 
 use crate::builders::{screen_of, window_at};
 
@@ -62,8 +62,39 @@ fn request() -> LayoutRequest {
     )
 }
 
+/// Returns the worker failure with its elapsed time and process-start status.
+fn evaluate_failing_worker(service: &CustomLayoutService) -> (CustomLayoutError, Duration, bool) {
+    let started = std::time::Instant::now();
+    let result = service.evaluate(request(), Duration::from_millis(500));
+    let elapsed = started.elapsed();
+    let error = match result {
+        Err(error) => error,
+        Ok(_) => panic!(
+            "the fake worker unexpectedly returned a layout; error: none; elapsed: {elapsed:?}; worker process started: true"
+        ),
+    };
+    let process_started = !matches!(
+        &error,
+        CustomLayoutError::WorkerFailed(message) if message.starts_with("could not start `")
+    );
+    assert!(
+        !matches!(
+            &error,
+            CustomLayoutError::WorkerFailed(message) if message.starts_with("could not start ")
+        ),
+        "worker startup failed; error: {error:?}; elapsed: {elapsed:?}; worker process started: {process_started}"
+    );
+    (error, elapsed, process_started)
+}
+
 /// Blocks until the parent log carries `expected` copies of the marker.
-fn wait_for_markers(buffer: &Captured, expected: usize) {
+fn wait_for_markers(
+    buffer: &Captured,
+    expected: usize,
+    error: &CustomLayoutError,
+    elapsed: Duration,
+    process_started: bool,
+) {
     let (log, written) = &*buffer.0;
     let (captured, timeout) = written
         .wait_timeout_while(log.lock().expect("capture lock"), HANG_GUARD, |bytes| {
@@ -72,7 +103,7 @@ fn wait_for_markers(buffer: &Captured, expected: usize) {
         .expect("capture lock");
     assert!(
         !timeout.timed_out(),
-        "the worker stderr never reached the parent log (expected {expected}): {}",
+        "the worker stderr never reached the parent log (expected {expected}); evaluate error: {error:?}; elapsed: {elapsed:?}; worker process started: {process_started}; captured: {}",
         String::from_utf8_lossy(&captured)
     );
 }
@@ -90,23 +121,13 @@ fn every_worker_the_client_starts_reports_its_own_stderr() {
     let script = noisy_worker();
     let service = CustomLayoutService::with_program(&script);
 
-    assert!(
-        service
-            .evaluate(request(), Duration::from_millis(500))
-            .is_err(),
-        "the fake worker never answers the protocol"
-    );
-    wait_for_markers(&buffer, 1);
+    let (error, elapsed, process_started) = evaluate_failing_worker(&service);
+    wait_for_markers(&buffer, 1, &error, elapsed, process_started);
 
     // The failed worker is discarded, so the next evaluation starts a fresh
     // one: its stderr must be reported as well.
-    assert!(
-        service
-            .evaluate(request(), Duration::from_millis(500))
-            .is_err(),
-        "the fake worker never answers the protocol"
-    );
-    wait_for_markers(&buffer, 2);
+    let (error, elapsed, process_started) = evaluate_failing_worker(&service);
+    wait_for_markers(&buffer, 2, &error, elapsed, process_started);
 
     let _ = std::fs::remove_dir_all(script.parent().expect("script dir"));
 }
