@@ -85,6 +85,174 @@ fn transport_reply_without_a_frame_is_pending_confirmation() {
 }
 
 #[test]
+fn twenty_unmatched_frames_return_without_waiting_for_settlement() {
+    use tessera_backend::operation::Clock;
+
+    let (driver, peer) = open(&[]);
+    let target = rect(0, 0, 400, 300);
+    let clamped = rect(0, 0, 390, 290);
+    script(&peer, (0..20).map(|_| applied_frame(Some(clamped))));
+    let clock = peer.lock().unwrap().clock.clone();
+    let started = clock.now();
+
+    for id in 1..=20 {
+        let result = driver.request(WindowId::new(id), target).unwrap();
+        assert!(result.is_pending(), "window {id} returned {result:?}");
+    }
+
+    assert_eq!(clock.now(), started);
+}
+
+#[test]
+fn a_provisional_match_yields_to_a_later_clamped_frame() {
+    use tessera_backend::{BackendEvent, timing::BackendTimings};
+
+    let (driver, peer) = open(&[]);
+    let initial = rect(0, 0, 500, 400);
+    let target = rect(10, 10, 300, 300);
+    let corrected = rect(10, 10, 290, 290);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
+    script(&peer, [applied_frame(Some(target))]);
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+    peer.lock()
+        .unwrap()
+        .events
+        .push(BackendEvent::WindowFrameChanged {
+            window: WINDOW,
+            frame: corrected,
+        });
+    assert!(
+        driver
+            .tick()
+            .unwrap()
+            .events
+            .iter()
+            .all(|event| !matches!(event, BackendEvent::GeometryReconciled(_)))
+    );
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(BackendTimings::DEFAULT.frame_settle);
+    let tick = driver.tick().unwrap();
+    let outcome = tick
+        .events
+        .iter()
+        .find_map(|event| match event {
+            BackendEvent::GeometryReconciled(outcome) => Some(outcome),
+            _ => None,
+        })
+        .expect("the correction is reconciled at the deadline");
+    assert_eq!(
+        (outcome.effective, outcome.status),
+        (corrected, GeometryStatus::Clamped)
+    );
+}
+
+#[test]
+fn a_missing_signal_settles_once_at_the_frame_deadline() {
+    use tessera_backend::registry::BackendEvent;
+    use tessera_backend::timing::BackendTimings;
+
+    let (driver, peer) = open(&[]);
+    let initial = rect(0, 0, 500, 400);
+    let target = rect(10, 10, 300, 300);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
+    script(&peer, [applied_frame(Some(initial))]);
+    assert!(driver.request(WINDOW, target).unwrap().is_pending());
+
+    peer.lock()
+        .unwrap()
+        .clock
+        .advance(BackendTimings::DEFAULT.frame_settle);
+    let tick = driver.tick().unwrap();
+    let outcomes: Vec<_> = tick
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BackendEvent::GeometryReconciled(outcome) => Some(outcome),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].effective, initial);
+    assert!(
+        driver
+            .tick()
+            .unwrap()
+            .events
+            .iter()
+            .all(|event| !matches!(event, BackendEvent::GeometryReconciled(_)))
+    );
+}
+
+#[test]
+fn replacing_a_request_reports_the_previous_outcome_once() {
+    use tessera_backend::BackendEvent;
+
+    let (driver, peer) = open(&[]);
+    let initial = rect(0, 0, 500, 400);
+    let first = rect(10, 10, 300, 300);
+    let second = rect(20, 20, 250, 250);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
+    script(
+        &peer,
+        [applied_frame(Some(initial)), applied_frame(Some(initial))],
+    );
+    assert!(driver.request(WINDOW, first).unwrap().is_pending());
+    assert!(driver.request(WINDOW, second).unwrap().is_pending());
+    let tick = driver.tick().unwrap();
+    let outcomes: Vec<_> = tick
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BackendEvent::GeometryReconciled(outcome) if outcome.requested == first => {
+                Some(outcome)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].effective, initial);
+    assert!(driver.tick().unwrap().events.iter().all(|event| !matches!(event, BackendEvent::GeometryReconciled(outcome) if outcome.requested == first)));
+}
+
+#[test]
+fn a_lost_session_does_not_reconcile_an_old_window_in_a_new_epoch() {
+    use tessera_backend::{BackendEvent, timing::BackendTimings};
+
+    let (driver, peer) = open(&[]);
+    let initial = rect(0, 0, 500, 400);
+    peer.lock().unwrap().snapshot = Some(snapshot_with(initial, false, false));
+    driver.snapshot().unwrap();
+    script(&peer, [applied_frame(Some(initial))]);
+    assert!(
+        driver
+            .request(WINDOW, rect(10, 10, 300, 300))
+            .unwrap()
+            .is_pending()
+    );
+    peer.lock().unwrap().disconnected = true;
+    driver.tick().unwrap();
+    {
+        let mut peer = peer.lock().unwrap();
+        peer.disconnected = false;
+        peer.epoch += 1;
+        peer.clock.advance(BackendTimings::DEFAULT.frame_settle);
+    }
+    assert!(
+        driver
+            .tick()
+            .unwrap()
+            .events
+            .iter()
+            .all(|event| !matches!(event, BackendEvent::GeometryReconciled(_)))
+    );
+}
+
+#[test]
 fn settle_takes_a_matching_first_read_once_no_correction_follows() {
     let (driver, peer) = open(&[]);
     let target = rect(0, 0, 400, 300);

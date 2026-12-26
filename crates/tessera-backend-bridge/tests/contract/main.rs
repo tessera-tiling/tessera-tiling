@@ -16,17 +16,17 @@ use tessera_backend::{
     SupportProfile, WindowId,
 };
 use tessera_backend_bridge::BridgeSessionDriver;
-use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, ReservedEdge, Scenario,
-    TombstoneSession, Unsupported, Waiver, ordinary_window_facts, run,
+    ordinary_window_facts, run, ConformanceHarness, Fault, Injection, OpenedSession,
+    OutputTransition, ReservedEdge, Scenario, TombstoneSession, Unsupported, Waiver,
 };
 use tessera_backend_test_support::contract::fakes::ReferenceInputs;
-use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
-use tessera_backend_test_support::contract::{ContractFixture, ContractSubject, chord};
-use tessera_core::WorkspaceId;
+use tessera_backend_test_support::contract::monitors::{listed_monitors, NativeMonitor};
+use tessera_backend_test_support::contract::{chord, ContractFixture, ContractSubject};
+use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::Rotation;
 use tessera_core::rules::ManageabilityFacts;
+use tessera_core::WorkspaceId;
 
 use fake_compositor::{FakeCompositor, MANAGED, SERVED};
 
@@ -157,4 +157,16 @@ impl ConformanceHarness for BridgeHarness {
 fn the_shared_driver_passes_the_backend_contract() {
     let found = run(&BridgeHarness::default());
     assert!(found.is_empty(), "{found:#?}");
+}
+#[test]
+fn a_geometry_reply_does_not_wait_for_a_settled_frame() {
+    use tessera_backend::facets::GeometryRequest;
+    use tessera_backend_test_support::contract::rect;
+
+    let driver = BridgeSessionDriver::<FakeCompositor>::new(FakeCompositor::new());
+    let result = driver.request(MANAGED, rect(10, 10, 500, 400)).unwrap();
+    assert!(
+        result.is_pending(),
+        "the reply must leave confirmation to the session tick: {result:?}"
+    );
 }

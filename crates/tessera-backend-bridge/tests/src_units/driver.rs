@@ -34,13 +34,15 @@ use tessera_backend_bridge::Page;
 /// What the fake peer answers and signals, and what it was sent.
 #[derive(Default)]
 pub(crate) struct Peer {
-    clock: FakeClock,
+    pub(crate) clock: FakeClock,
     delay: std::time::Duration,
     pub epoch: u64,
     pub sent: Vec<(BridgeCommand, u64, OperationId)>,
     /// Replies in order; once none is left the peer answers `Unsupported`.
     pub replies: VecDeque<Result<OperationReply, Unanswered>>,
     pub signals: VecDeque<BridgeSignal>,
+    pub events: Vec<BackendEvent>,
+    pub disconnected: bool,
     /// The code every denial reason stands for.
     pub denial: Option<DiagnosticCode>,
     pub snapshot: Option<Snapshot>,
@@ -64,11 +66,18 @@ impl CompositorBridgeClient for FakeClient {
     }
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
-        Ok(vec![BackendEvent::OutputsChanged])
+        let mut events = vec![BackendEvent::OutputsChanged];
+        events.extend(std::mem::take(&mut self.peer.lock().unwrap().events));
+        for event in &events {
+            if let BackendEvent::WindowFrameChanged { window, frame } = event {
+                self.frames.insert(*window, *frame);
+            }
+        }
+        Ok(events)
     }
 
     fn link_up(&self) -> bool {
-        true
+        !self.peer.lock().unwrap().disconnected
     }
 
     fn fetch_snapshot_page(&mut self, epoch: u64, page_index: usize) -> Result<Page<()>, IpcFault> {
