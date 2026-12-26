@@ -178,13 +178,13 @@ pub(super) fn status_card(
         .nodes()
         .filter_map(|node| Some((node, placed.rect(&node.id)?)))
     {
-        let Some(solved_holder) = placed.solved.get(&holder.id) else {
-            continue;
-        };
         let cards = placed
             .children(holder)
             .filter(|(card, _)| card.kind == NodeKind::Card && card.look == Look::StatusBanner);
         for (card, rect) in cards {
+            let Some(solved_holder) = placed.solved.get(&holder.id) else {
+                continue;
+            };
             let Some(solved) = placed.solved.get(&card.id) else {
                 continue;
             };

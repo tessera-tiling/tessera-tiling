@@ -64,6 +64,10 @@ impl Win32Client for SystemWin32Client {
             .collect())
     }
 
+    fn executable_path(&self, pid: u32) -> Option<String> {
+        crate::system::executable_path(pid)
+    }
+
     fn window_metadata(&self, hwnd: Hwnd) -> Win32WindowMetadata {
         window_metadata(to_hwnd(hwnd))
     }

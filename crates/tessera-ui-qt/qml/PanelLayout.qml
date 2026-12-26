@@ -8,9 +8,12 @@ import app.tesseratiling.tessera
 
 QtObject {
     id: layout
+    objectName: "panel-layout"
     required property Item panel
     required property bool compact
 
+    property int measurePasses: 0
+    property int placePasses: 0
     readonly property int width: Math.round(panel?.availableWidth ?? 0)
     readonly property int height: Math.round(panel?.availableHeight ?? 0)
     readonly property var page: panel?.page ?? null
@@ -48,6 +51,15 @@ QtObject {
     property var frames: ({})
     readonly property Item body: items.find(entry => entry.id === page?.id)?.item ?? null
 
+    function nativeLayoutOwns(item) {
+        if (!item || item === panel)
+            return false;
+        for (let parent = item.parent; parent && parent !== panel; parent = parent.parent) {
+            if (parent instanceof GridLayout || parent instanceof RowLayout || parent instanceof ColumnLayout)
+                return true;
+        }
+        return false;
+    }
     // Coalesce a whole model reset into one measurement after the controls
     // have polished. Do not call back into the controller during a reset.
     onWidthChanged: Qt.callLater(measure)
@@ -60,6 +72,7 @@ QtObject {
     function measure() {
         if (!page || !body || width <= 0 || height <= 0)
             return;
+        measurePasses += 1;
         // A new width can wrap a label. Re-measure the polished items until
         // the native hints settle, stopping on any repeated set of hints.
         watch();
@@ -155,6 +168,7 @@ QtObject {
     function place() {
         if (!body || !body.parent)
             return;
+        placePasses += 1;
         const origin = body.parent;
         const polished = new Set();
         function polish(item) {
@@ -166,17 +180,17 @@ QtObject {
         }
         for (const {item, title, id} of items) {
             const rect = frames[id];
-            if (!rect || !item || item === panel || !item.parent)
+            if (!rect || !item || item === panel || !item.parent || nativeLayoutOwns(item))
                 continue;
             polish(item.parent);
             const [x, y, w] = rect;
             // The title of a group stands at the top of its frame, in the band the group keeps.
             const h = title ? item.implicitHeight : rect[3];
+            const at = item.parent.mapFromItem(origin, x, y);
             if (item.width !== w)
                 item.width = w;
             if (item.height !== h)
                 item.height = h;
-            const at = item.parent.mapFromItem(origin, x, y);
             if (item.x !== at.x)
                 item.x = at.x;
             if (item.y !== at.y)

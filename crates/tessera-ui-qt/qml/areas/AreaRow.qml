@@ -256,6 +256,8 @@ Rectangle {
         }
         QQC2.ToolButton {
             objectName: "areas-rule-" + line.modelData.key
+            implicitWidth: Translation.values.controlRegular
+            implicitHeight: Translation.values.measureControlHeight
             readonly property string ruleLabel: line.rule ? (line.rule.accessibleName || Ui.text(line.rule)) : ""
             // `sliders` glyph (the rules section's own, bundled), drawn in the ink of the page: the style's own
             // tool-button icon takes the theme ink, which the white row leaves unreadable.

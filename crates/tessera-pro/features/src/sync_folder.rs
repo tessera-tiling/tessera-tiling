@@ -4,7 +4,7 @@
 //! place; the manifest goes last. A symlink inside `Tessera/` is refused, never
 //! followed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -87,9 +87,28 @@ impl FolderSync {
         Path::new("machines").join(&self.machine)
     }
 
+    /// Whether `relative` already stands in this machine's directory under that
+    /// exact name with `bytes`.
+    fn is_unchanged(
+        &self,
+        relative: &str,
+        final_path: &Path,
+        bytes: &[u8],
+    ) -> Result<bool, SyncFolderError> {
+        let existing = match self.read(&self.machine, relative) {
+            Ok(Some(existing)) => existing,
+            Ok(None) | Err(SyncFolderError::TooLarge { .. }) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        if existing != bytes {
+            return Ok(false);
+        }
+        is_listed(final_path).map_err(io_error(final_path))
+    }
+
     /// Writes `bytes` to `relative` under this machine's directory, through a
-    /// temporary name, a flush and a rename.
-    fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), SyncFolderError> {
+    /// temporary name, a flush and a rename, and returns the directory to flush.
+    fn write(&self, relative: &str, bytes: &[u8]) -> Result<PathBuf, SyncFolderError> {
         let final_path = self.file(&self.machine, relative)?;
         let target = self.own_dir().join(relative);
         let parent = target.parent().unwrap_or(Path::new(""));
@@ -111,7 +130,7 @@ impl FolderSync {
             std::fs::remove_file(&final_path).map_err(io_error(&final_path))?;
         }
         tessera_config::replace_file(file, &final_path).map_err(io_error(&final_path))?;
-        flush_directory(&dir).map_err(io_error(&dir))
+        Ok(dir)
     }
 }
 
@@ -181,10 +200,24 @@ impl SyncFolder for FolderSync {
         manifest: &[u8],
     ) -> Result<(), SyncFolderError> {
         check_paths(files.keys(), self.file_names())?;
+        let mut dirs = BTreeSet::new();
         for (path, bytes) in files {
-            self.write(path, bytes)?;
+            let final_path = self.file(&self.machine, path)?;
+            if !self.is_unchanged(path, &final_path, bytes)? {
+                self.write(path, bytes)?;
+            }
+            if let Some(parent) = final_path.parent() {
+                dirs.insert(parent.to_path_buf());
+            }
         }
-        self.write(MANIFEST_FILE, manifest)
+        if !files.is_empty() {
+            dirs.insert(self.root.join(self.own_dir()));
+        }
+        for dir in dirs {
+            flush_directory(&dir).map_err(io_error(&dir))?;
+        }
+        let manifest_dir = self.write(MANIFEST_FILE, manifest)?;
+        flush_directory(&manifest_dir).map_err(io_error(&manifest_dir))
     }
 
     fn clean_stale(&self) -> Result<(), SyncFolderError> {

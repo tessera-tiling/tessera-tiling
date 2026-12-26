@@ -144,6 +144,8 @@ try {
     [void][MultiOutput]::SetForegroundWindow($handles[3])
     [void][MultiOutput]::SetCursorPos($first.Left + 100, $first.Top + 100)
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
+    # Tessera reads its settings below XDG_CONFIG_HOME, not below APPDATA.
+    $env:XDG_CONFIG_HOME = $env:APPDATA
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
     # The console that runs this test sits on the first display; floating it leaves that display to the fixture pair.
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfocus-follows-mouse: true`nfloating:`n  - process_name: WindowsTerminal.exe`n  - process_name: conhost.exe`nlayouts:`n  - tall`n  - wide"

@@ -237,6 +237,8 @@ try {
         Start-Sleep -Milliseconds 100
     } while ($true)
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
+    # Tessera reads its settings below XDG_CONFIG_HOME, not below APPDATA.
+    $env:XDG_CONFIG_HOME = $env:APPDATA
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
     if ($Fixture -eq 'welcome') {
         # FIRST_START_SCENARIO
@@ -244,13 +246,11 @@ try {
     }
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
     if ($Fixture -like 'resize-*') {
-        $env:XDG_CONFIG_HOME = $env:APPDATA
         $enabled = if ($Fixture -eq 'resize-off') { 'false' } else { 'true' }
         $yaml = "tiling-enabled: true`nmouse-resizes-windows: $enabled`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[abc]$'"
         Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
     }
     if ($Fixture -eq 'restore') {
-        $env:XDG_CONFIG_HOME = $env:APPDATA
         $yaml = "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[ab]$'"
         Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
         $firstA = Frame $a
