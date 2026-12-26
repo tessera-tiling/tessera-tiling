@@ -152,6 +152,7 @@ pub fn request_frame(
             Phase::Sent {
                 sent_at: now,
                 last_look: None,
+                quiet_until: None,
             }
         }
         Submission::Held => Phase::Held { held_at: now },

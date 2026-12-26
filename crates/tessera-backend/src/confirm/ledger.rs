@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
-use super::{FrameTransport, Observation, ObservedFrame};
+use super::{FirstRead, FrameTransport, Observation, ObservedFrame};
 use crate::events::BackendEvent;
 use crate::facets::{FrameExtents, GeometryOutcome, GeometryStatus, RefusalMemory};
 use crate::registry::BackendError;
@@ -113,6 +113,7 @@ pub(super) enum Phase {
     Sent {
         sent_at: Instant,
         last_look: Option<Instant>,
+        quiet_until: Option<Instant>,
     },
 }
 
@@ -149,6 +150,7 @@ pub struct FrameRequestLedger {
     dragged: Option<WindowId>,
     /// Whether a clamp seen by the first read after the write settles the request at once.
     first_read_clamp: bool,
+    first_read: FirstRead,
 }
 
 impl FrameRequestLedger {
@@ -167,6 +169,7 @@ impl FrameRequestLedger {
             outbox: Vec::new(),
             dragged: None,
             first_read_clamp: false,
+            first_read: FirstRead::Authoritative,
         }
     }
 
@@ -179,6 +182,38 @@ impl FrameRequestLedger {
         Self {
             first_read_clamp: true,
             ..self
+        }
+    }
+
+    /// Keep an initial matching resize provisional until the state-settle period passes.
+    #[must_use]
+    pub fn with_provisional_first_read(self) -> Self {
+        Self {
+            first_read: FirstRead::Provisional,
+            ..self
+        }
+    }
+
+    /// Record the peer's first reply separately from subsequent frame signals.
+    pub fn observe_first_reply(&mut self, window: WindowId, frame: Rect, now: Instant) {
+        if self.first_read != FirstRead::Provisional {
+            return;
+        }
+        let Some(entry) = self.entries.get_mut(&window) else {
+            return;
+        };
+        let resize = (entry.before.width(), entry.before.height())
+            != (entry.target.width(), entry.target.height());
+        if frame == entry.target
+            && resize
+            && let Phase::Sent {
+                last_look,
+                quiet_until,
+                ..
+            } = &mut entry.phase
+        {
+            *last_look = Some(now);
+            *quiet_until = Some(now + self.timings.settle);
         }
     }
 
@@ -302,7 +337,13 @@ impl FrameRequestLedger {
                         .map(|(_, since)| since),
                     now,
                 ),
-                Phase::Sent { sent_at, .. } => sent_at + self.deadline,
+                Phase::Sent {
+                    sent_at,
+                    quiet_until,
+                    ..
+                } => quiet_until
+                    .unwrap_or(sent_at + self.deadline)
+                    .min(sent_at + self.deadline),
             });
         entries.chain(outbox).min()
     }
@@ -384,11 +425,16 @@ impl FrameRequestLedger {
             .iter()
             .filter(|&(window, entry)| match entry.phase {
                 Phase::Held { .. } => true,
-                Phase::Sent { sent_at, last_look } => {
+                Phase::Sent {
+                    sent_at,
+                    last_look,
+                    quiet_until,
+                } => {
                     (observation.accepts_signal() && signalled.contains(window))
                         || observation
                             .next_look(sent_at, last_look)
                             .is_some_and(|look| look <= now)
+                        || quiet_until.is_some_and(|quiet| quiet <= now)
                         || now >= sent_at + self.deadline
                 }
             })
@@ -437,18 +483,32 @@ impl FrameRequestLedger {
     /// or the deadline passed, or at a first-read clamp where the ledger accepts one. A refusal
     /// is remembered.
     fn observe(&mut self, window: WindowId, entry: Entry, frame: Rect, now: Instant) {
-        let Phase::Sent { sent_at, last_look } = entry.phase else {
+        let Phase::Sent {
+            sent_at,
+            last_look,
+            quiet_until,
+        } = entry.phase
+        else {
             return;
         };
         let first_read_clamp =
             self.first_read_clamp && last_look.is_none() && frame != entry.before;
+        if frame == entry.target && quiet_until.is_some_and(|quiet| now < quiet) {
+            return;
+        }
         if frame != entry.target && now < sent_at + self.deadline && !first_read_clamp {
             if let Some(Entry {
-                phase: Phase::Sent { last_look, .. },
+                phase:
+                    Phase::Sent {
+                        last_look,
+                        quiet_until,
+                        ..
+                    },
                 ..
             }) = self.entries.get_mut(&window)
             {
                 *last_look = Some(now);
+                *quiet_until = None;
             }
             return;
         }
@@ -500,6 +560,7 @@ impl FrameRequestLedger {
                 phase: Phase::Sent {
                     sent_at: now,
                     last_look: None,
+                    quiet_until: None,
                 },
                 ..entry
             },

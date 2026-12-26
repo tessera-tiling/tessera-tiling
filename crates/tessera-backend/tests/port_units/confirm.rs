@@ -780,3 +780,105 @@ fn a_state_without_a_confirming_signal_is_unconfirmed_at_the_deadline() {
     assert_eq!(settled, None);
     assert_eq!(clock.now() - start, BackendTimings::DEFAULT.settle);
 }
+
+#[test]
+fn provisional_resize_waits_for_quiet_before_confirming_a_match() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(0, 200);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    ledger.observe_first_reply(WINDOW, target, clock.now());
+    assert!(
+        settle(
+            &mut ledger,
+            &transport,
+            &reader,
+            &Signal,
+            &[WINDOW],
+            clock.now()
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        ledger.next_deadline(clock.now()),
+        Some(clock.now() + timings.settle)
+    );
+    clock.advance(timings.settle);
+    let outcomes = settle(&mut ledger, &transport, &reader, &Signal, &[], clock.now());
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].status, GeometryStatus::Applied);
+}
+
+#[test]
+fn provisional_match_followed_by_correction_waits_for_frame_deadline() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(0, 200);
+    let corrected = rect(0, 180);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    ledger.observe_first_reply(WINDOW, target, clock.now());
+    assert!(
+        settle(
+            &mut ledger,
+            &transport,
+            &reader,
+            &Signal,
+            &[WINDOW],
+            clock.now()
+        )
+        .is_empty()
+    );
+    reader.frame.set(corrected);
+    assert!(
+        settle(
+            &mut ledger,
+            &transport,
+            &reader,
+            &Signal,
+            &[WINDOW],
+            clock.now()
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        ledger.next_deadline(clock.now()),
+        Some(clock.now() + timings.frame_settle)
+    );
+    clock.advance(timings.frame_settle);
+    let outcomes = settle(&mut ledger, &transport, &reader, &Signal, &[], clock.now());
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(
+        (outcomes[0].effective, outcomes[0].status),
+        (corrected, GeometryStatus::Clamped)
+    );
+}
+
+#[test]
+fn a_matching_signal_without_a_first_reply_settles_immediately() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(0, 200);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    let outcomes = settle(
+        &mut ledger,
+        &transport,
+        &reader,
+        &Signal,
+        &[WINDOW],
+        clock.now(),
+    );
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].status, GeometryStatus::Applied);
+}
