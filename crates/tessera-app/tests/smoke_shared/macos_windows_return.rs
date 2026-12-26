@@ -89,10 +89,10 @@ pub fn run() {
                 .iter()
                 .find(|d| !original.iter().any(|o| o.output_id == d.output_id));
             if let Some(session) = &mut app
- && session.handle(Input::Tick).result.is_err()
- {
- return true;
- }
+                && session.handle(Input::Tick).result.is_err()
+            {
+                return true;
+            }
             let recorded = || {
                 tessera_config::monitor_arrangements::load(&file)
                     .ok()
@@ -150,9 +150,9 @@ pub fn run() {
                     }
                 }
                 4 if extra.is_some() && recorded() && Some(window.frame) == expected => {
- done.set(true);
- return true;
- }
+                    done.set(true);
+                    return true;
+                }
                 _ => {}
             }
             false

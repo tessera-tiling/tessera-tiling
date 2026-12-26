@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::common::run_case;
 #[allow(unused_imports)]
 use crate::common::{other_key_window, spin_pooled};
 use objc2::MainThreadMarker;
 use objc2_foundation::NSRect;
-use crate::common::run_case;
 
 use std::rc::Rc;
 

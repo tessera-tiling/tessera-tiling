@@ -282,8 +282,11 @@ Window {
         let en = Localizer::with_locale("en");
         notify_accent(Some([53, 132, 228]));
         hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
+        // The mark of Tessera stands on the corner of the picture and is named after it too.
         let painted = |color: tessera_ui::preview::PreviewColor| {
-            LiveHud::window().items_painting("thumbnail", [color.0, color.1, color.2]) == Some(1)
+            LiveHud::window()
+                .items_painting("thumbnail", [color.0, color.1, color.2])
+                .is_some_and(|pictures| pictures > 0)
         };
         let gallery = || DrawnValues::DEFAULT.with_accent_in_force().dark.preview.accent.fill;
         let before = gallery();

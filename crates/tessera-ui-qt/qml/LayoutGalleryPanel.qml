@@ -1368,6 +1368,8 @@ QQC2.ScrollView {
                                     }
 
                                     Stepper {
+                                        // The node this box draws, read by the peer-frame test.
+                                        readonly property string nodeId: target
                                         objectName: "layout-knob-session.main-pane-count"
                                         target: box.id
                                         Layout.alignment: Qt.AlignVCenter

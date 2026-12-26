@@ -216,7 +216,7 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
         .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
         .with_child(switch);
     let access = page.child("access");
-    let row = access.keyed("row", "levels");
+    let row = access.child("card").keyed("row", "levels");
     let copy = row.child("copy");
     let levels = row.child("level");
     let level = |key: &str, checked| {
@@ -773,7 +773,7 @@ crate::support::qt_tests! {
             return;
         }
         let open = open("1120", "2000");
-        let levels = page().child("access").keyed("row", "levels").child("level");
+        let levels = page().child("access").child("card").keyed("row", "levels").child("level");
         for key in ["change", "see"] {
             let level = levels.keyed("level", key).to_string();
             assert!(open.root.emit(&level, "forceActiveFocus"), "no {level}");

@@ -10,19 +10,18 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBox, NSButton, NSClipView,
-    NSControl, NSControlStateValueOn, NSPopUpButton, NSSwitch, NSTextField, NSView,
-    NSWindow,
+    NSControl, NSControlStateValueOn, NSPopUpButton, NSSwitch, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSNotification, NSSize, NSString};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
+use tessera_ui::PreferencesHost;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::{
     OpenWindowRow, OpenWindows, PreferencesChange, PreferencesModel, WorkspaceLayoutRow,
 };
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::Measure;
-use tessera_ui::PreferencesHost;
 use tessera_ui_macos::AppKitRuntimeAdapter;
 
 /// Three areas on two monitors; with `monitors` the areas cannot be moved between: the

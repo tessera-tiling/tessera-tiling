@@ -15,9 +15,7 @@ use std::rc::Rc;
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::preferences::navigation::{
-    NavigationSearch, SectionId, build_search_index, result_to_open, search_node, starts_search,
-};
+use tessera_ui::preferences::navigation::{SectionId, search_node};
 use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::driver::{PageDriver, active_sheet};
 use tessera_ui::preferences::pages::nav;
@@ -30,8 +28,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::UiEvent;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Direction, Size, Viewport, WindowSpec};
-use tessera_ui::toolkit::recorder::RawKeyStroke;
-use tessera_ui::{Confirmed, Design, IntegrationJob, PreferencesChange};
+use tessera_ui::{Confirmed, IntegrationJob, PreferencesChange};
 use tessera_ui_tables::iced::IcedTable;
 
 use crate::dialogs;
@@ -42,13 +39,11 @@ use crate::view;
 use crate::window_state::WindowState;
 
 mod measure;
+mod search;
 mod sheet;
 mod shell;
 mod welcome;
 pub(crate) use measure::{measure, on_one_line, one_line, shaped, shaped_in};
-
-/// The design whose search keys the field shows ("Ctrl K") on every system.
-const SEARCH_KEYS: Design = Design::Gnome;
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {
@@ -353,36 +348,6 @@ impl Host {
                 self.handle_input(WindowInput::Focused(node));
             }
             self.handle_input(WindowInput::Undo);
-        }
-    }
-
-    /// A press with Control or Command: the core says whether it starts the search.
-    pub(crate) fn chord(&mut self, stroke: &RawKeyStroke) {
-        // The narrow window has no search field.
-        if !self.welcome.active
-            && !self.compact()
-            && starts_search(
-                SEARCH_KEYS,
-                stroke,
-                self.controller.recording(),
-                self.controller.asks(),
-            )
-        {
-            (self.services.focus)(search_node());
-        }
-    }
-
-    /// Opens the search result the core says Return opens.
-    fn open_result(&mut self) {
-        let mut query = NavigationSearch::default();
-        query.set_query(self.controller.search());
-        let model = (self.session.snapshot_provider)();
-        let index = build_search_index(&self.session.spoken()).offered(&model);
-        if let Some(hit) = result_to_open(&query.results(&index), None) {
-            self.handle_input(WindowInput::SearchHit {
-                section: hit.entry.section,
-                anchor: hit.entry.anchor.clone(),
-            });
         }
     }
 

@@ -10,6 +10,7 @@ Parts of the surface painter (`../surface_draw.rs`).
 | File | Description |
 |---|---|
 | `plan.rs` | `plan`: turns the mirror nodes of a surface into items with widget, style and backdrop at the solved frames. |
+| `button_look.rs` | How a button is painted: a permission level, the call to action, a bare text. |
 | `look.rs` | The font, the fixed sizes and the theme roles of a painted surface. |
 | `row_drag.rs` | State of a dragged cycle row and the line that marks where it lands. |
 

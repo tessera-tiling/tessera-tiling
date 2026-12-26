@@ -14,6 +14,7 @@ mod core_preview_plan;
 mod debug_report_redaction;
 mod debug_runtime_facts_injected;
 mod diagram_fit;
+mod drawn_kde_look;
 mod drawn_source;
 mod hud_placement_contract;
 mod hud_surface_feed;

@@ -288,7 +288,7 @@ fn qml_gets_the_frame_and_the_dialog_behaviour_the_core_declares() {
 /// QML draws a valid custom-script status as the core's tag pill and keeps any other status a
 /// plain label: the JSON carries the core's tag measures only for a brand tag.
 #[test]
-fn qml_gets_the_tag_pill_only_for_a_brand_tag() {
+fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
     use serde_json::json;
     use tessera_ui::toolkit::component::{Level, Look, NodeKind, TagTone, TextRef};
     use tessera_ui_qt::peers::json::node_json;
@@ -330,14 +330,16 @@ fn qml_gets_the_tag_pill_only_for_a_brand_tag() {
             "borderWidth": tag.border_width,
             "textPercent": tag.text_percent,
             "weight": tag.text_weight.css(),
+            "brand": true,
+            "textInk": false,
         }),
         "a brand tag carries the core's tag measures",
     );
 
     let error_json = node_json(factory, tree.get(&root.child("error")).unwrap()).unwrap();
-    assert!(
-        error_json["tag"].is_null(),
-        "an error keeps its muted label"
+    assert_eq!(
+        error_json["tag"]["brand"], false,
+        "an error is a tag, not one of the brand"
     );
     let plain_json = node_json(factory, tree.get(&root.child("plain")).unwrap()).unwrap();
     assert!(plain_json["tag"].is_null(), "a plain note draws no pill");

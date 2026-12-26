@@ -6732,31 +6732,32 @@ impl GeneratedAutoSuggestBox {
         let value = &self.value;
         let event_for_callback = Rc::clone(&self.query_submitted);
         let event_queue_query_submitted = Rc::clone(context.event_queue);
-        let revoker = value.QuerySubmitted(local::handler(
-            move |_,
-                  args: windows_core::InRef<
-                '_,
-                native::AutoSuggestBoxQuerySubmittedEventArgs,
-            >| {
-                let dispatch = true;
-                let observation = None;
-                let args = args.unwrap();
-                let payload = args
-                    .QueryText()
-                    .map(|value| Rc::<str>::from(value.to_string_lossy()))
-                    .unwrap();
-                if dispatch {
-                    WinUiAdapter::dispatch(
-                        &event_for_callback,
-                        &event_queue_query_submitted,
-                        object,
-                        EventId::QuerySubmitted,
-                        observation,
-                        payload,
-                    );
-                }
-            },
-        ))?;
+        let revoker =
+            value.QuerySubmitted(local::handler(
+                move |_,
+                      args: windows_core::InRef<
+                    '_,
+                    native::AutoSuggestBoxQuerySubmittedEventArgs,
+                >| {
+                    let dispatch = true;
+                    let observation = None;
+                    let args = args.unwrap();
+                    let payload = args
+                        .QueryText()
+                        .map(|value| Rc::<str>::from(value.to_string_lossy()))
+                        .unwrap();
+                    if dispatch {
+                        WinUiAdapter::dispatch(
+                            &event_for_callback,
+                            &event_queue_query_submitted,
+                            object,
+                            EventId::QuerySubmitted,
+                            observation,
+                            payload,
+                        );
+                    }
+                },
+            ))?;
         self._query_submitted = Some(GeneratedRevoker::Event(revoker));
         Ok(())
     }

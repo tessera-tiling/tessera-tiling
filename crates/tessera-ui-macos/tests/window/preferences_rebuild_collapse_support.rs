@@ -41,7 +41,6 @@ fn model(rules: usize) -> PreferencesModel {
     model
 }
 
-
 /// The preferences window open on `section`, invisible.
 fn present(
     adapter: &AppKitRuntimeAdapter,

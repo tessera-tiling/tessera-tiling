@@ -179,8 +179,7 @@ fn xaml_struct(name: &str, [a, b, c, d]: [f64; 4]) -> Result<IInspectable, WinUi
          xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>\
          <{name} x:Key='value'>{a},{b},{c},{d}</{name}></ResourceDictionary>"
     );
-    let resources =
-        native::XamlReader::Load(&xaml)?.cast::<IMap<IInspectable, IInspectable>>()?;
+    let resources = native::XamlReader::Load(&xaml)?.cast::<IMap<IInspectable, IInspectable>>()?;
     let key = windows_reference::IReference::from("value");
     Ok(resources.Lookup(&key)?)
 }

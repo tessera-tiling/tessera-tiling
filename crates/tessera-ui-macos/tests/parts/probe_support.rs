@@ -17,12 +17,8 @@ use tessera_i18n::Localizer;
 use tessera_ui::HudSurface;
 use tessera_ui::NativeTrayBackend;
 use tessera_ui::UnsupportedOpener;
-use tessera_ui_test_support::conformance::{
-    Realized, assert_probe_follows, node_draws_drawn_values, unchanged_by_probe,
-};
 use tessera_ui::hud::{Hud, HudNotice};
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui_test_support::test_support::restructured;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
@@ -33,9 +29,13 @@ use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui::toolkit::tray::tray_menu;
 use tessera_ui::tray::{TrayIcon, TrayMenuModel};
-use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
 use tessera_ui_macos::peers::AppKitFactory;
 use tessera_ui_macos::{AppKitHudSurface, set_reduce_motion_for_test};
+use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
+use tessera_ui_test_support::conformance::{
+    Realized, assert_probe_follows, node_draws_drawn_values, unchanged_by_probe,
+};
+use tessera_ui_test_support::test_support::restructured;
 
 use crate::common::{run_case, settle, spin};
 
