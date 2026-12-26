@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Extension catalogs: registration refuses a shared id; a registered bundle resolves.
 
-use tessera_i18n::{CatalogBundle, CatalogError, Localizer, check_bundles, register_bundles};
+use tessera_i18n::{
+    CatalogBundle, CatalogError, Localizer, catalog_loads_on_this_thread, check_bundles,
+    register_bundles,
+};
 
 fn fake(locale: &str) -> Option<&'static str> {
     match locale {
@@ -81,7 +84,6 @@ fn a_registered_bundle_resolves_in_its_locale_and_falls_back_to_english() {
 
 #[test]
 fn repeated_lookups_load_a_catalog_only_once() {
-    use tessera_i18n::catalog_loads_on_this_thread;
     let before = catalog_loads_on_this_thread();
     let localizer = Localizer::with_locale("en");
     assert_eq!(catalog_loads_on_this_thread(), before);
@@ -89,4 +91,71 @@ fn repeated_lookups_load_a_catalog_only_once() {
         assert_eq!(localizer.text("ui-tray-quit"), "Quit Tessera");
         assert_eq!(catalog_loads_on_this_thread(), before + 1);
     }
+}
+
+#[test]
+fn two_localizers_of_one_language_load_the_catalog_once() {
+    let before = catalog_loads_on_this_thread();
+    let first = Localizer::with_locale("en");
+    let second = Localizer::with_locale("en");
+    let regional = Localizer::with_locale("en_GB");
+    assert_eq!(catalog_loads_on_this_thread(), before);
+
+    assert_eq!(first.text("ui-tray-quit"), "Quit Tessera");
+    assert_eq!(catalog_loads_on_this_thread(), before + 1);
+
+    assert_eq!(second.text("ui-tray-quit"), "Quit Tessera");
+    assert_eq!(regional.text("ui-tray-quit"), "Quit Tessera");
+    assert_eq!(catalog_loads_on_this_thread(), before + 1);
+}
+
+#[test]
+fn switching_languages_and_back_loads_each_language_once() {
+    let before = catalog_loads_on_this_thread();
+    let english = Localizer::with_locale("en").text("ui-tray-quit");
+    assert_eq!(catalog_loads_on_this_thread(), before + 1);
+
+    let german = Localizer::with_locale("de").text("ui-tray-quit");
+    assert_ne!(english, german);
+    assert_eq!(catalog_loads_on_this_thread(), before + 2);
+
+    assert_eq!(Localizer::with_locale("en").text("ui-tray-quit"), english);
+    assert_eq!(Localizer::with_locale("de").text("ui-tray-quit"), german);
+    assert_eq!(catalog_loads_on_this_thread(), before + 2);
+}
+
+#[test]
+fn an_early_lookup_does_not_hide_a_registered_bundle() {
+    assert_eq!(
+        Localizer::with_locale("en").text("ui-tray-quit"),
+        "Quit Tessera"
+    );
+    assert_eq!(
+        Localizer::with_locale("en").text("ui-fake-extension-title"),
+        "ui-fake-extension-title"
+    );
+
+    register_bundles(vec![FAKE]).expect("the fake bundle shares no id");
+
+    let after_register = catalog_loads_on_this_thread();
+    assert_eq!(
+        Localizer::with_locale("en").text("ui-fake-extension-title"),
+        "Fake extension"
+    );
+    assert_eq!(catalog_loads_on_this_thread(), after_register + 1);
+
+    assert_eq!(
+        Localizer::with_locale("en").text("ui-fake-extension-title"),
+        "Fake extension"
+    );
+    assert_eq!(catalog_loads_on_this_thread(), after_register + 1);
+
+    assert_eq!(
+        Localizer::with_locale("de").text("ui-fake-extension-title"),
+        "Falsche Erweiterung"
+    );
+    assert_eq!(
+        Localizer::with_locale("fr").text("ui-fake-extension-title"),
+        "Fake extension"
+    );
 }
