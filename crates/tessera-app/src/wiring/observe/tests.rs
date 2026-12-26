@@ -3,6 +3,7 @@ use super::outputs::{distinct_labels, reconcile_output_ids};
 use super::*;
 use crate::wiring::session_helpers::{KWIN_WAYLAND_SLUG, MACOS_SLUG};
 
+mod application_names;
 mod preferences_offer;
 
 fn fake_output(raw: u64, x: i32, connected: bool) -> tessera_backend::OutputInfo {
