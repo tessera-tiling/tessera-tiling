@@ -213,7 +213,33 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     );
     let clock = fx.manual_clock();
     *fx.shared.apply_frames.lock().unwrap() = true;
+    let status = |app: &App| {
+        let state = app.state();
+        let window = state
+            .window(tessera_core::layout::WindowId::new(3))
+            .unwrap();
+        (
+            window.output().raw(),
+            state.is_window_tiled(window),
+            window.float_cause(),
+        )
+    };
     fx.handle(Input::Tick).unwrap();
+    let initial_status = status(&fx.session);
+    let initial_calls = fx.shared.take();
+    let initial_window_three_output = fx
+        .shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .windows
+        .iter()
+        .find(|window| window.window.raw() == 3)
+        .unwrap()
+        .output;
+    assert_eq!(initial_window_three_output, Some(SCREEN_B));
     clock.advance(delay);
     apply_change(
         &mut fx.session,
@@ -223,7 +249,46 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
         },
     )
     .unwrap();
+    let change_status = status(&fx.session);
+    let change_calls = fx.shared.take();
     fx.handle(Input::Tick).unwrap();
+    let final_status = status(&fx.session);
+    let final_calls = fx.shared.take();
+    let feedback = fx.take_feedback();
+    let final_window_three_output = fx
+        .shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .windows
+        .iter()
+        .find(|window| window.window.raw() == 3)
+        .unwrap()
+        .output;
+    let session = fx.session.state();
+    let output_b = session
+        .ordered_outputs()
+        .into_iter()
+        .find(|&output| {
+            session
+                .output(output)
+                .is_some_and(|one| one.frame == Some(rect(1000, 0, 1000, 800)))
+        })
+        .unwrap();
+    let window_three = session
+        .window(tessera_core::layout::WindowId::new(3))
+        .unwrap();
+    assert_eq!(window_three.output(), output_b, "delay={delay:?}");
+    assert!(
+        session.is_window_tiled(window_three),
+        "delay={delay:?}, output={}, placement={:?}, float={:?}, initial={initial_status:?}, after_change={change_status:?}, final={final_status:?}, initial_calls={initial_calls:?}, change_calls={change_calls:?}, final_calls={final_calls:?}, feedback={feedback:?}",
+        window_three.output().raw(),
+        session.window_placement(window_three),
+        window_three.float_cause(),
+    );
+    assert_eq!(final_window_three_output, Some(SCREEN_B));
     fx.shared
         .inventory
         .lock()
