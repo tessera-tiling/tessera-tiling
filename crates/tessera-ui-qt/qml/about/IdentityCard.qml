@@ -161,7 +161,11 @@ Item {
 
         RowLayout {
             readonly property string nodeId: identityCard.actions?.id ?? ""
-            Layout.alignment: identityCard.stacked ? Ui.alignment(identityCard.actions, false) : Ui.alignment(identityCard.identity, true)
+            Layout.fillWidth: true
+            Layout.row: identityCard.stacked ? 1 : 0
+            Layout.column: identityCard.stacked ? 0 : 1
+            Layout.leftMargin: -Translation.spacingHairline
+            Layout.alignment: Ui.alignment(identityCard.actions, false) | (identityCard.stacked ? 0 : Ui.alignment(identityCard.identity, true))
             OutlineButton {
                 readonly property string nodeId: node?.id ?? ""
                 objectName: "about-copy"
