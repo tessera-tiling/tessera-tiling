@@ -40,6 +40,15 @@ pub fn base_key_anchor(number: u8, key: &str) -> String {
     format!("{BASES_ANCHOR}.{number}.{key}")
 }
 
+/// The key boxes in the page's base-combination order.
+pub fn base_key_anchors(page: &NodeId) -> impl Iterator<Item = (String, NodeId)> + '_ {
+    (1..=crate::preferences::BASE_GROUP_COUNT).flat_map(move |number| {
+        tessera_i18n::BASE_KEYS
+            .into_iter()
+            .map(move |(key, _)| (base_key_anchor(number, key), base_key_id(page, number, key)))
+    })
+}
+
 /// The name of the chip that selects `filter` on the page.
 pub const fn filter_key(filter: ShortcutFilter) -> &'static str {
     match filter {

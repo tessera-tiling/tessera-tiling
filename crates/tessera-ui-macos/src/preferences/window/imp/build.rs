@@ -59,7 +59,10 @@ fn follow_width(column: &NSView) -> Retained<ProtocolObject<dyn NSObjectProtocol
     let block = RcBlock::new(move |_notification: NonNull<NSNotification>| {
         let Some(column) = weak.load() else { return };
         let width = column.frame().size.width;
-        if (width - fitted_at.replace(width)).abs() < 0.5 {
+        if !tessera_ui::preferences::PreferencesWindowPolicy::needs_refit(
+            fitted_at.replace(width),
+            width,
+        ) {
             return;
         }
         crate::platform::runloop::once_after(

@@ -20,22 +20,22 @@ use objc2_app_kit::{
     NSWindow,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSString};
-use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::page_composition;
 use tessera_ui::preferences::pages::dialogs;
 use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
-use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, row_id, search_id};
+use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, search_id};
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::{Level, NodeKind, TextArg, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
-    Hang, LayoutSpec, Size, SizeRule, TranslationTable, floated_reserve, hung_reserve, page_foot,
+    Hang, Size, TranslationTable, floated_reserve, hung_reserve, page_foot,
 };
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::realize::{Placement, RealizeError, Realizer};
+use tessera_ui::toolkit::recorder::RecordingSheet;
 use tessera_ui_tables::macos::AppKitTable;
 
 use crate::peers::{AppKitFactory, EscapeHook, begin_capture, editable_field, focus_in};
@@ -116,12 +116,9 @@ impl PageView {
                 }
                 match event {
                     UiEvent::Control { node, input } => {
-                        let target = stand_in(&recording, &node);
-                        if input == Edit::Press && node != target {
-                            post(cancel_recording(&target));
-                        } else {
-                            post(WindowInput::Edit(target, input));
-                        }
+                        let input =
+                            RecordingSheet::control(recording.borrow().as_ref(), &node, input);
+                        post(input);
                     }
                     UiEvent::Reorder { node, arrow } => post(WindowInput::Reorder { node, arrow }),
                     UiEvent::Drop { node, onto } => post(WindowInput::Drop { node, onto }),
@@ -419,40 +416,6 @@ pub(crate) fn sheet_of(body: &Realizer<AppKitFactory>) -> Option<Retained<NSWind
             .downcast_ref::<NSWindow>()
             .map(|window| window.retain())
     })
-}
-
-/// The sheet stands in for the exact recorder declared by the page.
-fn stand_in(recording: &RefCell<Option<NodeId>>, node: &NodeId) -> NodeId {
-    let question = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-    if (*node == question.child("recorder") || *node == question.child(dialogs::CANCEL_KEY))
-        && let Some(target) = recording.borrow().as_ref()
-    {
-        return target.clone();
-    }
-    node.clone()
-}
-
-fn cancel_recording(target: &NodeId) -> WindowInput {
-    let page = shortcuts_page(&content_id());
-    if target.is_under(&page)
-        && let Some(command) = target.key("row")
-    {
-        return WindowInput::Edit(
-            row_id(&page, command).child("controls").child("cancel"),
-            Edit::Press,
-        );
-    }
-    WindowInput::Edit(target.clone(), Edit::Toggle(false))
-}
-
-fn recording_of(node: &TreeNode) -> Option<(NodeId, TextRef)> {
-    if node.kind == NodeKind::ShortcutRecorder && node.recording {
-        return Some((
-            node.id.clone(),
-            node.subject.clone().or_else(|| node.text.clone())?,
-        ));
-    }
-    node.children.iter().find_map(recording_of)
 }
 
 /// A page realized on its own, for the native runner: the view of the page node and what keeps

@@ -105,8 +105,8 @@ fn move_into_work_area(hwnd: HWND) {
     }
     let work = info.rcWork;
     let by = (
-        inward((frame.left, frame.right), (work.left, work.right)),
-        inward((frame.top, frame.bottom), (work.top, work.bottom)),
+        PreferencesWindowPolicy::inward((frame.left, frame.right), (work.left, work.right)),
+        PreferencesWindowPolicy::inward((frame.top, frame.bottom), (work.top, work.bottom)),
     );
     if by == (0, 0) {
         return;
@@ -124,12 +124,6 @@ fn move_into_work_area(hwnd: HWND) {
         )
     };
 }
-
-/// How far the span `(start, end)` moves to stand inside `room`; its start wins when it is longer.
-fn inward(span: (i32, i32), room: (i32, i32)) -> i32 {
-    (room.1 - span.1).min(0).max(room.0 - span.0)
-}
-
 /// The top-level window of this process: the preferences window the reactor just published.
 pub(crate) fn preferences_window() -> Option<HWND> {
     surface_window(false)
@@ -422,19 +416,6 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
-
-    #[test]
-    fn a_window_past_an_edge_moves_just_inside_the_room() {
-        for (span, moved) in [
-            ((49, 1317), -49),
-            ((0, 1268), 0),
-            ((100, 900), 0),
-            ((-20, 900), 20),
-            ((49, 1400), -49),
-        ] {
-            assert_eq!(super::inward(span, (0, 1268)), moved, "{span:?}");
-        }
-    }
 
     #[test]
     fn finding_the_window_waits_on_no_thread_of_this_process() {

@@ -190,10 +190,17 @@ impl qobject::SectionsModel {
     }
 
     pub fn answer_to_open(&self, marked: i32) -> i32 {
-        let rows: Vec<i32> = (0..).take(self.rust().entries.len()).collect();
-        tessera_ui::preferences::navigation::result_to_open(&rows, usize::try_from(marked).ok())
-            .copied()
-            .unwrap_or(-1)
+        tessera_ui::preferences::navigation::result_index_to_open(
+            self.rust().entries.len(),
+            usize::try_from(marked).ok(),
+        )
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
+    }
+
+    pub fn step_answer(&self, marked: i32, forward: bool) -> i32 {
+        let count = i32::try_from(self.rust().entries.len()).unwrap_or(i32::MAX);
+        tessera_ui::preferences::navigation::SearchPresentation::step(marked, count, forward)
     }
 
     pub fn search_text(&self) -> QString {

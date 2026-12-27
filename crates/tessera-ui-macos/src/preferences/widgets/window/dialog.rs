@@ -140,12 +140,14 @@ impl DialogContent {
             // parts hold it taller than the dialog. Only what the content asks moves the
             // dialog: a size the user gives it stays.
             let shown = dialog.contentLayoutRect().size.height;
-            let fit = if content.frame().size.height > shown + 0.5 {
-                content.frame().size.height
-            } else {
-                column.frame().size.height + below
-            };
-            if (fit - asked.replace(fit)).abs() < 0.5 {
+            use tessera_ui::preferences::PreferencesWindowPolicy;
+            let fit = PreferencesWindowPolicy::dialog_fit_height(
+                content.frame().size.height,
+                shown,
+                column.frame().size.height,
+                below,
+            );
+            if !PreferencesWindowPolicy::needs_refit(asked.replace(fit), fit) {
                 return;
             }
             let width = content.frame().size.width;
@@ -171,7 +173,10 @@ impl DialogContent {
             // At the room's cap the frame cannot take the rest, and the window never
             // re-drives its content then: the content is clamped to the room, so the
             // scrolled column takes what the sheet cannot show.
-            if content.frame().size.height > f64::from(size.height) + 0.5 {
+            if PreferencesWindowPolicy::overflows(
+                content.frame().size.height,
+                f64::from(size.height),
+            ) {
                 content.setFrameSize(CGSize::new(width, f64::from(size.height)));
             }
         });
