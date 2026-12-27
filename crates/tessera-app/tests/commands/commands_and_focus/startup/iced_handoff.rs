@@ -425,3 +425,47 @@ fn iced_relaunch_waits_for_the_predecessor_claim() {
     assert_ne!(session.ready(), original);
     assert!(exited(&mut replacement).is_none());
 }
+
+#[rstest::rstest]
+#[case::autostart("--autostart")]
+#[case::preferences("--preferences")]
+#[ignore = "live Xfce session"]
+fn iced_start_waits_for_an_unreachable_predecessor(#[case] arg: &str) {
+    if !test_env::require_profile("iced_start_waits_for_an_unreachable_predecessor", &["x11"]) {
+        return;
+    }
+    let session = Session::new();
+    let predecessor = File::create(session.lock()).expect("predecessor lock file");
+    predecessor.try_lock().expect("predecessor holds the claim");
+    let mut replacement = session.spawn(arg, "replacement.log");
+    assert!(
+        until(|| session
+            .log("replacement.log")
+            .contains("uses the iced provider")
+            .then_some(()))
+        .is_some()
+    );
+    sleep(Duration::from_millis(500));
+    assert!(
+        !session.socket().exists(),
+        "the predecessor still holds the claim"
+    );
+    drop(predecessor);
+    let found = until(|| {
+        if let Some(status) = exited(&mut replacement) {
+            panic!(
+                "{arg} exited instead of taking over: {status}; {}",
+                session.log("replacement.log")
+            );
+        }
+        (session.socket().exists() && session.action("cycle-layout").status.success()).then_some(())
+    });
+    assert!(
+        found.is_some(),
+        "{arg} never took over: {}",
+        session.log("replacement.log")
+    );
+    if arg == "--preferences" {
+        assert!(until(|| (session.windows(replacement.0.id()).len() == 1).then_some(())).is_some());
+    }
+}

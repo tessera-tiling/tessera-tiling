@@ -521,15 +521,9 @@ pub(super) fn send_within(
 ) -> Result<ControlReply, AppError> {
     let until = Instant::now() + wait;
     loop {
-        match send_once(runtime_dir, command) {
-            Ok(reply) if reply.is_starting() && Instant::now() < until => {}
-            // A concurrent Linux launch can hold the claim before publishing its listener.
-            #[cfg(target_os = "linux")]
-            Err(error)
-                if matches!(command, WireCommand::OpenPreferences)
-                    && error.message_id() == message_ids::NOT_RUNNING
-                    && Instant::now() < until => {}
-            result => return result,
+        let reply = send_once(runtime_dir, command)?;
+        if !reply.is_starting() || Instant::now() >= until {
+            return Ok(reply);
         }
         std::thread::sleep(START_RETRY);
     }
