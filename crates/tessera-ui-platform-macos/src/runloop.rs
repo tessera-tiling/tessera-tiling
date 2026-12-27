@@ -107,7 +107,7 @@ mod imp {
             /// other first launch (Finder, `open`) shows Preferences, as `--preferences` asks.
             #[unsafe(method(applicationDidFinishLaunching:))]
             fn application_did_finish_launching(&self, _notification: &NSNotification) {
-                if !launched_as_login_item() {
+                if tessera_ui::preferences::window_actions::launch_activates(launched_as_login_item()) {
                     call(&self.ivars().launch);
                 }
             }

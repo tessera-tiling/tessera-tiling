@@ -446,11 +446,11 @@ impl PreferencesWindow {
             }
             if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
-                    tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
+                    tessera_ui::preferences::window_actions::WindowClose::Hide => {
                         // SAFETY: `hwnd` is this process's live preferences window.
                         let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
                     }
-                    tessera_ui_platform_windows::shell::lifetime::Close::Destroy => {
+                    tessera_ui::preferences::window_actions::WindowClose::Destroy => {
                         let _ = context.close_window();
                     }
                 }

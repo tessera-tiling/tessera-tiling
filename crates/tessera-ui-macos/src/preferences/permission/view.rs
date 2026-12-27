@@ -23,9 +23,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSDictionary;
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::permission::{
-    PermissionPageState, page_id as permission_page_id, request_id, settings_id,
+    PermissionPageState, PermissionWindowAction, page_id as permission_page_id,
+    permission_window_action,
 };
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -105,19 +105,16 @@ pub fn permission_page(
     open_settings: impl Fn() + 'static,
 ) -> (Retained<NSView>, PermissionPanel) {
     let id = permission_page_id(&content_id());
-    let (request_id, settings_id) = (request_id(&content_id()), settings_id(&content_id()));
+    let content = content_id();
     let events = Rc::new(move |event: UiEvent| {
-        if let UiEvent::Control {
-            node,
-            input: Edit::Press,
-        } = event
-        {
-            if node == permission_page_id(&content_id()).child("arrange") {
-                crate::preferences::window::arrange_first();
-            } else if node == request_id {
-                request();
-            } else if node == settings_id {
-                open_settings();
+        if let UiEvent::Control { node, input } = event {
+            match permission_window_action(&content, &node, input) {
+                Some(PermissionWindowAction::Arrange) => {
+                    crate::preferences::window::arrange_first()
+                }
+                Some(PermissionWindowAction::Request) => request(),
+                Some(PermissionWindowAction::OpenSettings) => open_settings(),
+                None => {}
             }
         }
     });

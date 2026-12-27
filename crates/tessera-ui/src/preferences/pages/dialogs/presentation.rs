@@ -48,6 +48,7 @@ pub fn insert_dialog_heading(root: &mut TreeNode, drawn: &DrawnValues) -> bool {
     let Some(title) = root.text.clone() else {
         return false;
     };
+    let hints = container_hints(root, false, drawn);
     let id = root.id.child(DIALOG_HEAD_KEY);
     let close = root.id.child(CLOSE_KEY);
     let close = root
@@ -59,7 +60,6 @@ pub fn insert_dialog_heading(root: &mut TreeNode, drawn: &DrawnValues) -> bool {
             close.id = id.child(CLOSE_KEY);
             close
         });
-    let hints = container_hints(root, false, drawn);
     if let Some(first) = root.children.first_mut() {
         first.layout.lead = child_form(&first.layout, false).lead.or(hints.title_gap);
     }

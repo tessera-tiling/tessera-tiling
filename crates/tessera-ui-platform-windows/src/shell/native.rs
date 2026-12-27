@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The WinUI shell: one reactor application that owns the notification icon, its flyout,
 //! the HUD overlay window, and an open slot for provider-declared windows. The icon is what holds
-//! the run up while no window is open (`lifetime::Anchor::ReactorTray`), so closing a provider
+//! the run up while no window is open, so closing a provider
 //! window destroys it and the tray's next open shows a new one.
 //!
 //! Other threads reach the shell through the reactor's remote mailbox: the owner thread
@@ -25,7 +25,7 @@ use windows_reactor::{
     RemoteSender, ScreenPoint,
 };
 
-use super::lifetime::{self, Anchor};
+use super::lifetime;
 use crate::hud::BadgeWindow;
 use crate::hud::window::{HudInput, HudShow, HudWindow};
 use crate::tray::flyout::flyout_menu;
@@ -289,11 +289,7 @@ impl Application for ShellApp {
         let remote = context.remote();
         let has_icon = lock(&SHELL.content).is_some();
         // Without an icon the preferences window is all that holds the run: it hides on close.
-        lifetime::set(if has_icon {
-            Anchor::ReactorTray
-        } else {
-            Anchor::HiddenWindow
-        });
+        lifetime::set(has_icon);
         // Content published before the mailbox existed is read by the first render; this
         // refresh covers a publish that landed between that render and the mailbox.
         let _ = remote.send(Message::Refresh);
