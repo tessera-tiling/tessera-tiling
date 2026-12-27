@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The custom-layout command fits below its tabs inside the painted card.
-#![cfg(windows)]
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -16,9 +15,7 @@ use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAtt
 use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
-mod common;
-
-use common::uia::{self, largest_live_named, named_element, process_window, wait_until};
+use crate::common::uia::{self, largest_live_named, named_element, process_window, wait_until};
 
 #[test]
 fn layout_command_has_its_own_line_at_1120() {
@@ -32,7 +29,7 @@ fn layout_command_has_its_own_line_at_430() {
 
 fn check_command(width: i32) {
     let _live = uia::live_window();
-    let _area = (width == 430).then(common::work_area::narrow_work_area);
+    let _area = (width == 430).then(crate::common::work_area::narrow_work_area);
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);

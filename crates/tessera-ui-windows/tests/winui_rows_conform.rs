@@ -13,6 +13,12 @@ use tessera_ui_test_support::conformance::{
 };
 use tessera_ui_windows::WinUiProfile;
 
+#[cfg(windows)]
+mod common;
+#[cfg(windows)]
+#[path = "winui_rows_conform/layout_command.rs"]
+mod layout_command;
+
 /// The provider's built controls: the anchors of the real control tree the WinUI profile
 /// builds for the model the tests drive.
 struct Built<'a> {
