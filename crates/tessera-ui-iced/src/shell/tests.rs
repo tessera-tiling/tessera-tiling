@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::events::theme_change;
 use super::*;
+
 use tessera_ui::toolkit::component::Level;
+
+#[cfg(test)]
+mod conformance;
+
 #[test]
 fn card_motion_tracks_each_show() {
     let mut state = State::default();
@@ -325,7 +330,16 @@ fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_u
     use tessera_ui::HudHost;
     let runtime = crate::IcedRuntime::new(
         crate::runtime::IcedRenderer::Software,
-        tessera_ui::hud::HudPlacement::Unsupported,
+        // Of a system whose session says nothing.
+        crate::placement_for(&tessera_ui::UiSessionFacts::new(
+            if cfg!(target_os = "linux") {
+                tessera_ui::Platform::Linux
+            } else if cfg!(target_os = "macos") {
+                tessera_ui::Platform::MacOs
+            } else {
+                tessera_ui::Platform::Windows
+            },
+        )),
     );
     let hud = runtime.create_hud(
         timeout,
@@ -426,8 +440,7 @@ fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
     use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
 
     let slot = state.slots.values().next().expect("card");
-    let rect = hud_draw::card_geometry(&slot.view, slot.area.expect("work area")).expect("fits");
-    let size = Size::new(rect.width() as f32, rect.height() as f32);
+    let (_, size) = card_window::frame(slot).expect("fits");
     let renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         iced::Pixels(16.0),

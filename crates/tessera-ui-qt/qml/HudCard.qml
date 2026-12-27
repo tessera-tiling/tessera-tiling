@@ -23,14 +23,13 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
-    // Whether the card has the mark of Tessera: on the corner of the thumbnail, or at the left of
-    // the lines when it draws none.
+    // Whether the card has the mark of Tessera, and where the core puts it (`CardBadge.qml`).
     property bool mark: false
+    property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
     // (`Ui.replay`); empty draws none.
     property string sign: ""
-    // Where the core puts them for the lines Qt laid out.
-    property bool markAtTop: false
+    // Where the core puts it for the lines Qt laid out.
     property real signTop: 0
     // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
     property bool announces: true
@@ -41,8 +40,8 @@ Kirigami.ShadowedRectangle {
     property bool fitted: false
     property real fittedWidth: 0
     property real fittedHeight: 0
-    // What the parts are named after: "thumbnail", "thumbnailMark", "mark", "lines", "message",
-    // "sign" and "detail" behind it.
+    // What the parts are named after: "thumbnail", "mark", "lines", "message", "sign"
+    // and "detail" behind it.
     property string namePrefix: ""
 
     property real borderWidth
@@ -67,9 +66,8 @@ Kirigami.ShadowedRectangle {
     property real thumbnailHeight
     property real thumbnailRadius
     property color thumbnailBackground
-    property real markSize
-    property real thumbnailMarkSize
-    property real thumbnailMarkOffset
+    // The clear room a window keeps on each side of the card, for its shadow and its badge.
+    property real room
     property real signSize
     property real signGap
     property color tileBorder
@@ -80,14 +78,14 @@ Kirigami.ShadowedRectangle {
     property real tileDashGap
     property color tileFill
     property color mainTile
-
-    // The icon of the application in its own colours. A screen reader hears the name in the text.
-    component Mark: Image {
-        height: width
-        source: "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg"
-        sourceSize: Qt.size(width, height)
-        Accessible.ignored: true
-    }
+    property real buttonHeight
+    property real buttonPadding
+    property real buttonRadius
+    property color buttonFill
+    property color buttonHover
+    property color buttonText
+    property real buttonTextSize
+    property int buttonTextWeight: Font.Normal
 
     // Text and positioners lay out on the next polish; the window is sized by `width` at once.
     function layoutNow() {
@@ -156,21 +154,6 @@ Kirigami.ShadowedRectangle {
                     }
                 }
             }
-
-            Mark {
-                objectName: card.namePrefix + "thumbnailMark"
-                visible: card.mark
-                x: -card.thumbnailMarkOffset
-                y: -card.thumbnailMarkOffset
-                width: card.thumbnailMarkSize
-            }
-        }
-
-        Mark {
-            objectName: card.namePrefix + "mark"
-            visible: card.mark && card.frames === ""
-            y: card.markAtTop ? 0 : Math.round((row.height - height) / 2)
-            width: card.markSize
         }
 
         Column {
@@ -254,17 +237,48 @@ Kirigami.ShadowedRectangle {
                     // Primary and secondary keep their delegates when only text changes.
                     model: card.labels.length
                     Controls.Button {
+                        id: action
                         required property int index
                         objectName: card.namePrefix + "hudButton" + index
                         text: card.labels[index] ?? ""
                         Accessible.name: text
-                        width: Math.max(implicitWidth, Translation.values.measureMinTarget)
-                        height: Math.max(implicitHeight, Translation.values.measureMinTarget)
+                        leftPadding: card.buttonPadding
+                        rightPadding: card.buttonPadding
+                        topPadding: 0
+                        bottomPadding: 0
+                        // `hud.rs` sets the width the core gives for the label.
+                        height: card.buttonHeight
+                        hoverEnabled: true
+                        // The card is dark in both schemes, a native button follows the scheme.
+                        contentItem: Text {
+                            objectName: action.objectName + "Label"
+                            text: action.text
+                            textFormat: Text.PlainText
+                            color: card.buttonText
+                            font.pixelSize: card.buttonTextSize
+                            font.weight: card.buttonTextWeight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            Accessible.ignored: true
+                        }
+                        background: Rectangle {
+                            objectName: action.objectName + "Ground"
+                            radius: card.buttonRadius
+                            color: action.hovered || action.down ? card.buttonHover : card.buttonFill
+                            border.width: card.borderWidth
+                            border.color: card.borderColor
+                        }
                         focusPolicy: Qt.NoFocus
                         onClicked: card.activated(index)
                     }
                 }
             }
         }
+    }
+
+    CardBadge {
+        objectName: card.namePrefix + "mark"
+        badge: card.mark ? card.badge : ""
     }
 }

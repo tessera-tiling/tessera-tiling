@@ -76,6 +76,7 @@ fn plain_card() -> HudView {
         said: "Tessera: Layout one".to_string(),
         title: "Layout one".to_string(),
         sign: None,
+        direction: tessera_i18n::TextDirection::Ltr,
         detail: None,
         thumbnail: None,
         card: tessera_ui::hud::HUD_CARD,
@@ -122,6 +123,7 @@ fn a_closed_card_cannot_activate_the_guide() {
             guide,
             panel.title,
             canvas,
+            tessera_ui::hud::HUD_CARD,
         )),
         ..State::default()
     };

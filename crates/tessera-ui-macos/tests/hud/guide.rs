@@ -247,7 +247,7 @@ pub fn run() {
     for (mode, name) in [("light", light), ("dark", dark), ("contrast", dark)] {
         let contrast = (mode == "contrast").then(strong);
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-        let (mut guide, w) = panel_for_test(contrast);
+        let (mut guide, w, _) = panel_for_test(contrast);
         guide.place_within(Rect::new(0, 0, 1120, 677).expect("the hosted test work area"));
         let mut panel = fixture(mode);
         guide.show(&panel);
@@ -281,7 +281,7 @@ pub fn run() {
         unsafe { assert!(button.sendAction_to(button.action(), button.target().as_deref())) };
         let change = guide.event().unwrap();
         guide.close();
-        let (mut second, other) = panel_for_test(contrast);
+        let (mut second, other, _) = panel_for_test(contrast);
         second.show(&panel);
         assert!(!other.isVisible() && !other.isKeyWindow());
         // SAFETY: the guide subclass implements cancelOperation: with a nullable sender.

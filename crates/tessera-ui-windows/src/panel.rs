@@ -8,6 +8,7 @@ use std::sync::{
 use std::time::Duration;
 use tessera_core::geometry::Rect;
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Picture, Scene};
+use tessera_ui_platform_windows::hud::{PanelBadge, PanelBadgeInput, badge_within, window_within};
 use tessera_ui_platform_windows::render::{SvgPainter, document};
 use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::Foundation::HWND;
@@ -22,7 +23,7 @@ use windows_reactor::{
     Border, Button, ButtonStyle, Canvas, Color, Component, ComponentContext, ComponentTimer,
     ElementRef, EncodedImage, FontWeight, HorizontalAlignment, Image, KeyEventInfo, RoutedCallback,
     ScreenPoint, ScrollBarVisibility, ScrollViewer, Stretch, TextAlignment, TextBlock,
-    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
+    TextWrapping, Thickness, VerticalAlignment, View, ViewContext, WindowBackdrop, WindowVisuals,
 };
 
 use crate::peers::tree::badged;
@@ -32,6 +33,7 @@ use crate::preferences::svg::plan_badge;
 mod observation;
 
 const KEY: &str = "shortcuts";
+const BADGE_KEY: &str = "shortcuts-badge";
 #[derive(Clone)]
 struct Input {
     scene: Scene,
@@ -57,8 +59,6 @@ impl PartialEq for Input {
             && Arc::ptr_eq(&self.result, &other.result)
     }
 }
-/// What the window takes from a work area for its title bar and its frame.
-const FRAME: u32 = 48;
 /// For how many checks after it opened the panel may ask for the front.
 const ASKS: u8 = 10;
 
@@ -78,6 +78,7 @@ impl PanelSurface for Guide {
         // Read once: `show` comes again with each change of the held keys.
         // SAFETY: a plain query.
         let front = || unsafe { GetForegroundWindow() }.0 as isize;
+        let opens = self.2.is_none();
         let before = *self.2.get_or_insert_with(front);
         let input = Input {
             scene: panel.scene_in(
@@ -90,6 +91,14 @@ impl PanelSurface for Guide {
             area: self.1,
             before,
         };
+        let badge = self
+            .1
+            .filter(|_| opens)
+            .and_then(|area| badge_within(area, panel.direction, |area| input.scene.within(area)))
+            .map(|bounds| PanelBadgeInput {
+                bounds,
+                ended: self.0.clone(),
+            });
         if tessera_ui_platform_windows::shell::open_window(
             KEY,
             Box::new(move || Box::new(move |view| view.window::<Window>(KEY, input.clone()))),
@@ -97,6 +106,14 @@ impl PanelSurface for Guide {
         .is_err()
         {
             self.close();
+        } else if let Some(badge) = badge {
+            // Without its badge the panel still does its work.
+            let _ = tessera_ui_platform_windows::shell::open_window(
+                BADGE_KEY,
+                Box::new(move || {
+                    Box::new(move |view| view.window::<PanelBadge>(BADGE_KEY, badge.clone()))
+                }),
+            );
         }
     }
     fn close(&mut self) {
@@ -258,14 +275,12 @@ impl Component for Window {
     fn view(&self, input: &Input, ctx: &mut ViewContext<Self>) -> View {
         let scene = &input.scene;
         ctx.window_title(input.title.clone());
-        let mut visuals = WindowVisuals::new().always_on_top(true);
-        let fit = |area: Rect| {
-            let room = area.height().saturating_sub(FRAME);
-            scene.within(Rect::new(area.x(), area.y(), area.width(), room)?)
-        };
+        let mut visuals = WindowVisuals::new()
+            .always_on_top(true)
+            .backdrop(WindowBackdrop::Clear);
         visuals = if let Some((corner, frame)) = input
             .area
-            .and_then(|area| tessera_ui_platform_windows::hud::window_within(area, fit))
+            .and_then(|area| window_within(area, |area| scene.within(area)))
         {
             visuals
                 .client_size(frame.width().into(), frame.height().into())
@@ -308,18 +323,7 @@ impl Component for Window {
             if c.centers() {
                 text = text.text_alignment(TextAlignment::Center);
             }
-            let tile = if c.icon {
-                // Twice the side, so that the picture stays sharp at 200 %.
-                let picture = tessera_ui_platform_windows::app_icon::frame_for(2 * c.width as u32);
-                let image = Image::new()
-                    .width(c.width.into())
-                    .height(c.height.into())
-                    .stretch(Stretch::Uniform);
-                tile.content(match picture {
-                    Some(frame) => image.source_data(EncodedImage::from_static(frame)),
-                    None => image,
-                })
-            } else if let Some(picture) = &c.picture {
+            let tile = if let Some(picture) = &c.picture {
                 tile.content(drawing(picture, c.width.into(), c.height.into()))
             } else if c.edit {
                 tile.content(
@@ -476,6 +480,29 @@ mod tests {
                     && matches!(&p.value, PropertyValue::Enum {variant,..} if *variant == value)
             })
         };
+        // The badge has a window of its own.
+        let badge = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<PanelBadge>(
+                "badge",
+                PanelBadgeInput {
+                    bounds: (0, 0, 50, 50),
+                    ended: Arc::default(),
+                },
+            )],
+        );
+        let marks = [&host, &badge].map(|host| {
+            let graph = host.runtime().graph();
+            let known = |id| graph.properties(id).unwrap_or_default();
+            graph
+                .objects()
+                .filter(|&id| {
+                    let mut known = known(id).iter();
+                    known.any(|p| format!("{:?}", p.value).contains("BrandMark"))
+                })
+                .count()
+        });
+        assert_eq!(marks, [0, 1], "one badge, in its own window");
         let button = graph
             .objects()
             .find(|&id| graph.kind(id) == Some(ObjectType::Button))

@@ -2,7 +2,10 @@
 use super::*;
 use iced::keyboard::key::{Key, Named};
 use iced::widget::{operation, scrollable};
-use tessera_ui::panel::{Cell, LINE, Panel, Scene as GuideScene};
+use tessera_i18n::TextDirection;
+use tessera_ui::hud::HUD_CARD;
+use tessera_ui::panel::Picture;
+use tessera_ui::panel::{LINE, Panel, Scene as GuideScene};
 
 /// The guide and the work area it stands in, when the session knows one.
 pub(crate) type Placed = (Panel, Option<Rect>);
@@ -12,9 +15,14 @@ const SCROLL: &str = "guide";
 pub(crate) struct GuideWindow {
     pub id: window::Id,
     pub title: String,
+    pub direction: TextDirection,
     pub canvas: GuideScene,
+    /// The values of the badge, for a window with or without a clear part.
+    pub look: HudCard,
     /// Whether the keyboard is on the one control of the guide.
     pub focused: bool,
+    /// The window of the badge, where it has one of its own.
+    pub badge: Option<window::Id>,
 }
 
 /// What a key does in the guide.
@@ -44,12 +52,15 @@ impl GuideKey {
 }
 
 impl GuideWindow {
-    pub(crate) fn new(id: window::Id, title: String, canvas: GuideScene) -> Self {
+    pub(crate) fn new(id: window::Id, title: String, canvas: GuideScene, look: HudCard) -> Self {
         Self {
             id,
             title,
+            direction: TextDirection::Ltr,
             canvas,
+            look,
             focused: false,
+            badge: None,
         }
     }
 
@@ -90,6 +101,24 @@ pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Opt
     )
 }
 
+/// The clear room above the guide for its badge. The same room under it keeps the guide in the
+/// centre where a compositor centres the whole window.
+pub(crate) fn room(look: &HudCard) -> iced::Padding {
+    iced::Padding::default().vertical(look.badge_room() as f32)
+}
+
+/// The window of the guide: its frame and the clear room.
+pub(crate) fn window_frame(
+    canvas: &GuideScene,
+    area: Option<Rect>,
+    look: &HudCard,
+) -> (iced::Size, Option<iced::Point>) {
+    let (size, origin) = frame(canvas, area);
+    let room = hud_draw::own_room(room(look));
+    let origin = origin.map(|at| at - iced::Vector::new(room.left, room.top));
+    (size.expand(room), origin)
+}
+
 /// `area` in the units of a window position. X11 and Windows give the work area in the pixels of
 /// the device; macOS gives points.
 fn logical(area: Rect, scale: f32) -> Option<Rect> {
@@ -104,8 +133,15 @@ fn logical(area: Rect, scale: f32) -> Option<Rect> {
 }
 
 /// Puts the guide in its work area: only an open window knows the scale of its desktop.
-fn place(window: window::Id, canvas: &GuideScene, area: Option<Rect>, scale: f32) -> Task<Message> {
-    let (size, origin) = frame(canvas, area.and_then(|area| logical(area, scale)));
+fn place(
+    window: window::Id,
+    canvas: &GuideScene,
+    area: Option<Rect>,
+    look: &HudCard,
+    scale: f32,
+) -> Task<Message> {
+    let area = area.and_then(|area| logical(area, scale));
+    let (size, origin) = window_frame(canvas, area, look);
     window::resize(window, size)
         .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
 }
@@ -118,10 +154,15 @@ pub(super) fn apply_guide(
     let Some((panel, area)) = placed else {
         return state.guide.take().map_or_else(Task::none, |g| {
             a11y::adapter::detach(g.id);
-            window::close(g.id)
+            card_window::close(g.id, g.badge)
         });
     };
-    let canvas = panel.scene(&[]);
+    let (look, canvas) = if platform::clear_window() {
+        (HUD_CARD, panel.scene(&[]))
+    } else {
+        let canvas = panel.scene(&[]).without_clear_window(platform::HERE);
+        (HUD_CARD.without_clear_window(platform::HERE), canvas)
+    };
     let tree = a11y::guide(
         &panel.title,
         &canvas,
@@ -131,10 +172,11 @@ pub(super) fn apply_guide(
         a11y::adapter::update(g.id, tree);
         g.canvas = canvas;
         g.title = panel.title;
+        g.direction = panel.direction;
         return Task::none();
     }
     let (id, task) = window::open(window::Settings {
-        size: frame(&canvas, area).0,
+        size: window_frame(&canvas, area, &look).0,
         position: window::Position::Centered,
         decorations: false,
         transparent: true,
@@ -144,37 +186,51 @@ pub(super) fn apply_guide(
         ..Default::default()
     });
     a11y::adapter::expect(id, tree);
-    state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone()));
+    let mut guide = GuideWindow::new(id, panel.title, canvas.clone(), look);
+    let (badge, badge_opens) = card_window::open_badge(room(&look));
+    guide.badge = badge;
+    guide.direction = panel.direction;
+    state.guide = Some(guide);
     let shared = Arc::clone(shared);
-    task.then(move |window| {
+    let shown = task.then(move |window| {
         let canvas = canvas.clone();
+
         a11y::adapter::attach(window, Arc::clone(&shared))
-            .then(move |scale| place(window, &canvas, area, scale))
+            .then(move |scale| place(window, &canvas, area, &look, scale))
             .chain(window::set_mode(window, window::Mode::Windowed))
             .chain(window::gain_focus(window))
-    })
+            .chain(Task::done(Message::Hold(window)))
+    });
+    Task::batch([badge_opens, shown])
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
-    render(g, change, |cell| match &cell.picture {
-        Some(picture) => iced::widget::canvas(crate::picture::CardPicture((**picture).clone()))
-            .width(iced::Fill)
-            .height(iced::Fill)
-            .into(),
-        None => crate::hud_draw::square(
-            cell.width.unsigned_abs(),
-            crate::hud_draw::Mark { alpha: 1. },
-        ),
-    })
+    let room = room(&g.look);
+    iced::widget::stack![
+        iced::widget::container(render(g, change, |picture| {
+            iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
+                .width(iced::Fill)
+                .height(iced::Fill)
+                .into()
+        }))
+        .padding(hud_draw::own_room(room)),
+        (g.badge.is_none()).then(|| badge_view(g)),
+    ]
+    .into()
 }
 
 #[cfg(test)]
 mod observation;
 
+/// The badge of the guide in a window with its clear room.
+pub(crate) fn badge_view<M: 'static>(g: &GuideWindow) -> Element<'static, M> {
+    hud_draw::around(g.look, room(&g.look), g.direction, false, 1.)
+}
+
 fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Font> + 'static>(
     g: &GuideWindow,
     change: M,
-    drawing: impl Fn(&Cell) -> Element<'static, M, iced::Theme, R>,
+    drawing: impl Fn(&Picture) -> Element<'static, M, iced::Theme, R>,
 ) -> Element<'_, M, iced::Theme, R> {
     use iced::widget::{Stack, container, mouse_area, text};
     let color = |[r, g, b]: [u8; 3]| iced::Color::from_rgb8(r, g, b);
@@ -182,8 +238,8 @@ fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Fon
         .width(g.canvas.width as f32)
         .height(g.canvas.height as f32);
     for c in &g.canvas.cells {
-        let label: Element<'_, M, iced::Theme, R> = if c.icon || c.picture.is_some() {
-            drawing(c)
+        let label: Element<'_, M, iced::Theme, R> = if let Some(picture) = &c.picture {
+            drawing(picture)
         } else {
             text(c.text.as_str())
                 .size(c.size as f32)
@@ -227,103 +283,4 @@ fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Fon
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn guide() -> GuideWindow {
-        let l = tessera_i18n::Localizer::with_locale("en");
-        let model = tessera_ui::PreferencesModel::new(&l);
-        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
-        GuideWindow::new(window::Id::unique(), String::new(), panel.scene(&[]))
-    }
-
-    /// Tab reaches the control of the guide, and only then a press works.
-    #[test]
-    fn the_keyboard_reaches_the_control_of_the_guide() {
-        let mut g = guide();
-        let press = GuideKey::of(&Key::Named(Named::Enter)).unwrap();
-        assert_eq!(g.key(press, ()).units(), 0);
-        let _ = g.key(GuideKey::of(&Key::Named(Named::Tab)).unwrap(), ());
-        assert!(g.focused);
-        assert_eq!(g.key(press, ()).units(), 1);
-    }
-
-    /// "The shortcuts panel SHALL be a dialog with a name", with each line whole.
-    #[test]
-    fn a_screen_reader_finds_a_dialog_with_the_name_of_each_line() {
-        use accesskit::{Action, Role};
-        let g = guide();
-        let tree = a11y::guide("Shortcuts", &g.canvas, false);
-        assert_eq!(tree.focus, a11y::ROOT);
-        let (_, root) = &tree.nodes[0];
-        assert_eq!(
-            (root.role(), root.label()),
-            (Role::Dialog, Some("Shortcuts"))
-        );
-        let lines: Vec<_> = root
-            .children()
-            .iter()
-            .map(|child| {
-                let (_, node) = tree
-                    .nodes
-                    .iter()
-                    .find(|(id, _)| id == child)
-                    .expect("the dialog points to a line in this tree");
-                (node.role(), node.label())
-            })
-            .collect();
-        let expected: Vec<_> = g
-            .canvas
-            .cells
-            .iter()
-            .filter(|cell| !cell.name.is_empty())
-            .map(|cell| {
-                let role = if cell.edit { Role::Button } else { Role::Label };
-                (role, Some(cell.name.as_str()))
-            })
-            .collect();
-        assert_eq!(lines, expected, "each named line in reading order");
-        let pressed: Vec<_> = tree
-            .nodes
-            .iter()
-            .filter(|(id, _)| a11y::guide_press(&g.canvas, *id, Action::Click))
-            .map(|(_, node)| node.role())
-            .collect();
-        assert_eq!(pressed, [Role::Button]);
-        let focus = a11y::guide("Shortcuts", &g.canvas, true).focus;
-        assert!(a11y::guide_press(&g.canvas, focus, Action::Click));
-    }
-
-    /// The work area of a desktop at 200 % is twice as large as the units of its windows.
-    #[test]
-    #[cfg(not(target_os = "macos"))]
-    fn a_scaled_desktop_holds_the_whole_window() {
-        let area = logical(Rect::new(3840, 0, 3840, 2160).unwrap(), 2.);
-        assert_eq!(area, Rect::new(1920, 0, 1920, 1080));
-    }
-
-    #[test]
-    fn a_small_work_area_holds_the_whole_window() {
-        let g = guide();
-        let (size, origin) = frame(&g.canvas, Rect::new(1920, 30, 1024, 640));
-        let origin = origin.unwrap();
-        assert!(size.width <= 1024. && size.height <= 640.);
-        assert!(origin.x >= 1920. && origin.x + size.width <= 2944.);
-        assert!(origin.y >= 30. && origin.y + size.height <= 670.);
-    }
-
-    #[test]
-    fn opening_the_guide_registers_its_dialog_before_paint() {
-        let l = tessera_i18n::Localizer::with_locale("en");
-        let model = tessera_ui::PreferencesModel::new(&l);
-        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
-        let mut state = State::default();
-        let _ = apply_guide(&mut state, Some((panel, None)), &Shared::new());
-        let guide = state.guide.unwrap();
-        let tree = a11y::adapter::initial_tree(guide.id).expect("missing guide accessibility tree");
-        a11y::adapter::detach(guide.id);
-        let root = &tree.nodes[0].1;
-        assert_eq!(root.role(), accesskit::Role::Dialog);
-        assert_eq!(root.label(), Some(guide.title.as_str()));
-    }
-}
+mod tests;

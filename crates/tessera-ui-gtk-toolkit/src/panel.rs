@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK and Adwaita share this guide window.
+use crate::hud::{badge, badge_shadow, look_on, place_badge};
+use crate::peers::px;
 use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::gdk::{Key, ModifierType as Mask};
 use gtk4::{self as gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
 use tessera_ui::hud::HudPlacement;
+use tessera_ui::hud::{HUD_CARD, HudCard};
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 pub struct Guide {
@@ -33,6 +36,20 @@ fn css(c: &tessera_ui::panel::Cell) -> String {
         c.size
     )
 }
+/// Gives `widget` alone the rules of `css`.
+#[allow(deprecated)]
+fn style(widget: &impl IsA<gtk::Widget>, css: &str) -> gtk::CssProvider {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(css);
+    widget
+        .style_context()
+        .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    provider
+}
+/// The look of the edge of the panel on the display of `window`: the badge stands on it as on a card.
+fn edge(window: &gtk::Window) -> HudCard {
+    look_on(HUD_CARD, WidgetExt::display(window).is_composited())
+}
 impl Guide {
     pub fn new(app: &gtk::Application) -> Self {
         let window = gtk::Window::builder()
@@ -55,6 +72,24 @@ impl Guide {
             {
                 toplevel.set_application_id(tessera_core::shell::PANEL_APPLICATION_ID);
             }
+        });
+        if WidgetExt::display(&window).is_composited() {
+            style(&window, "* { background: transparent; box-shadow: none; }");
+        }
+        // The room for the badge takes no click: it belongs to the window below.
+        window.connect_realize(|window| {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            let window = window.downgrade();
+            surface.connect_layout(move |surface, width, height| {
+                let Some(window) = window.upgrade() else {
+                    return;
+                };
+                let room = px(edge(&window).badge_room());
+                let panel = gtk::cairo::RectangleInt::new(0, room, width, height - 2 * room);
+                surface.set_input_region(Some(&gtk::cairo::Region::create_rectangle(&panel)));
+            });
         });
         let event = Rc::new(Cell::new(None));
         let out = event.clone();
@@ -144,7 +179,11 @@ fn hex(color: [u8; 3]) -> String {
 
 impl PanelSurface for Guide {
     fn show(&mut self, panel: &Panel) {
-        let scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
+        let mut scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
+        let look = edge(&self.window);
+        if look.badge_outside == 0 {
+            scene = scene.without_clear_window(tessera_ui::Platform::Linux);
+        }
         if let Some((earlier, styles)) = &mut self.shown
             && scene.recolors(earlier)
         {
@@ -178,13 +217,6 @@ impl PanelSurface for Guide {
                     }
                 });
                 button.upcast()
-            } else if c.icon {
-                gtk::Image::builder()
-                    .icon_name(tessera_ui::WINDOW_ICON_NAME)
-                    .pixel_size(c.width)
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build()
-                    .upcast()
             } else if c.picture.is_some() {
                 let area = gtk::DrawingArea::builder()
                     .accessible_role(gtk::AccessibleRole::Presentation)
@@ -206,18 +238,24 @@ impl PanelSurface for Guide {
             };
             widget.set_size_request(c.width, c.height);
             widget.update_property(&[gtk::accessible::Property::Label(&c.name)]);
-            let provider = gtk::CssProvider::new();
-            provider.load_from_string(&css(c));
-            #[allow(deprecated)]
-            widget
-                .style_context()
-                .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
             canvas.put(&widget, f64::from(c.x), f64::from(c.y));
-            styles.push(provider);
+            styles.push(style(&widget, &css(c)));
         }
-        let scroll = gtk::ScrolledWindow::builder().child(&canvas).build();
-        self.window.set_child(Some(&scroll));
-        self.window.set_default_size(scene.width, scene.height);
+        // The same room above and below keeps the panel in the middle of its window.
+        let room = px(look.badge_room());
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&canvas)
+            .margin_top(room)
+            .margin_bottom(room)
+            .build();
+        let over = gtk::Overlay::builder().child(&scroll).build();
+        let mark = badge();
+        style(&mark, &format!("* {{ {} }}", badge_shadow()));
+        over.add_overlay(&mark);
+        place_badge(&over, move || look);
+        self.window.set_child(Some(&over));
+        self.window
+            .set_default_size(scene.width, scene.height + 2 * room);
         self.window.present();
         self.shown = Some((scene, styles));
     }
@@ -260,7 +298,14 @@ mod tests {
         panel.held = panel.bands[0].chord;
         guide.show(&panel);
         assert_eq!(guide.window.child(), first);
-        assert_eq!(guide.shown.as_ref().unwrap().0, panel.scene(&[]));
+        let held = if edge(&guide.window).badge_outside == 0 {
+            panel
+                .scene(&[])
+                .without_clear_window(tessera_ui::Platform::Linux)
+        } else {
+            panel.scene(&[])
+        };
+        assert_eq!(guide.shown.as_ref().unwrap().0, held);
         let (lit, current) = guide.shown.as_ref().unwrap();
         assert_ne!(lit, &idle);
         assert_eq!(current, &styles);

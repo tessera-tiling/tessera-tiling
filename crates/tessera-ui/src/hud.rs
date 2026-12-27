@@ -16,6 +16,7 @@ use crate::toolkit::component::{TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 
 mod bad_news;
+mod badge;
 mod card;
 mod message;
 mod notice;
@@ -24,7 +25,10 @@ mod place;
 mod tests;
 mod timeline;
 
-pub use card::{HUD_CARD, HUD_CARD_MATERIAL_FILL, HudCard, HudColor};
+pub use badge::{
+    BADGE, BADGE_ICON_NAME, BADGE_RAISE_MS, BADGE_RGBA, BADGE_RGBA_SIDE, Badge, BadgeRoom,
+};
+pub use card::{HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HudButton, HudCard, HudColor};
 pub use message::{HudMessage, hud_text};
 pub use notice::{
     HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized, RestoreOutcome,

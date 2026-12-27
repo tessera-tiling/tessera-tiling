@@ -2,16 +2,21 @@
 //! Drawing the HUD card: its geometry (the two-pass [`fit_card`] the core
 //! defines) and its iced widget tree, thumbnail tiles included.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, LineDash, Stroke};
-use iced::widget::{container, row};
+use iced::widget::{button, container, image, row};
 use iced::{Color, Element, Length, Point, Size, alignment};
 
 use tessera_core::geometry::Rect;
-use tessera_ui::hud::{HudCard, HudColor, HudTimeline, fit_card};
+use tessera_i18n::TextDirection;
+use tessera_ui::hud::{
+    BADGE, BADGE_RGBA, BADGE_RGBA_SIDE, HUD_BUTTON, HudCard, HudColor, HudTimeline, fit_card,
+};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
@@ -68,24 +73,26 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
-    let width = view.labels.iter().fold(width, |w, label| {
-        w.max(measure(label, card.title_font_size, Weight::Regular, room).width + 32)
-    });
+    let width = view
+        .labels
+        .iter()
+        .fold(width, |w, label| w.max(button_width(label, room)));
     TextMeasure {
         width,
-        height: height + view.labels.len() as u32 * (card.spacing + button_height(card)),
+        height: height + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
     }
+}
+
+/// How wide the button with `label` is in lines `room` wide.
+fn button_width(label: &str, room: u32) -> u32 {
+    let label = measure(label, HUD_BUTTON.font_size, HUD_BUTTON.font_weight, room);
+    HUD_BUTTON.width(label.width, room)
 }
 
 /// Where the sign starts in the first line of the title.
 fn sign_top(card: &HudCard) -> f64 {
     let line = measure("X", card.title_font_size, card.title_font_weight, u32::MAX);
     card.sign_top(f64::from(line.height)).max(0.0)
-}
-
-/// How tall each button of the card is.
-fn button_height(card: &HudCard) -> u32 {
-    card.title_font_size * 2 + 12
 }
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
@@ -99,10 +106,9 @@ pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
 }
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
-/// the card's own look, for a card that stands in `work`. `age` drives the fade-in the card declares.
+/// the card's own look. `age` drives the fade-in the card declares.
 pub(crate) fn card_element<M: Clone + 'static>(
     view: &HudView,
-    work: Rect,
     age: Duration,
     press: impl Fn(usize) -> M,
 ) -> Element<'static, M> {
@@ -121,6 +127,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
             Some(level) => lines.push(
                 row![
                     container(square(card.sign, Sign { level, card, alpha }))
+                        .id(SIGN)
                         .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
                     title
                 ]
@@ -145,11 +152,17 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
     for (index, label) in view.labels.iter().enumerate() {
         lines = lines.push(
-            iced::widget::button(words(label.clone()).size(card.title_font_size))
-                .width(Length::Fill)
-                .height(button_height(&card) as f32)
-                .style(iced::widget::button::secondary)
-                .on_press(press(index)),
+            button(
+                words(label.clone())
+                    .size(HUD_BUTTON.font_size)
+                    .font(font(HUD_BUTTON.font_weight))
+                    .height(Length::Fill)
+                    .align_y(alignment::Vertical::Center),
+            )
+            .height(HUD_BUTTON.height as f32)
+            .padding([0.0, HUD_BUTTON.padding as f32])
+            .style(move |_theme, status| button_style(&card, status, alpha))
+            .on_press(press(index)),
         );
     }
     let mut content: Element<'static, M> = lines.width(Length::Fill).into();
@@ -162,23 +175,13 @@ pub(crate) fn card_element<M: Clone + 'static>(
         .width(Length::Fixed(card.thumbnail_width as f32))
         .height(Length::Fixed(card.thumbnail_height() as f32))
         .into();
-        content = row![tiles, content]
+        content = row![container(tiles).id(PICTURE), content]
             .spacing(card.spacing as f32)
             .align_y(alignment::Vertical::Center)
             .into();
-    } else {
-        let text = text_size(view, text_room(view, work));
-        content = row![square(card.mark, Mark { alpha }), content]
-            .spacing(card.spacing as f32)
-            .align_y(if card.mark_at_top(text.height) {
-                alignment::Vertical::Top
-            } else {
-                alignment::Vertical::Center
-            })
-            .into();
     }
 
-    let body = container(content)
+    container(content)
         .padding(iced::Padding {
             top: card.padding_top as f32,
             right: card.padding_right as f32,
@@ -187,27 +190,130 @@ pub(crate) fn card_element<M: Clone + 'static>(
         })
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_theme| card_style(&card, alpha));
-    if view.thumbnail.is_none() {
-        return body.into();
+        .style(move |_theme| card_style(&card, alpha))
+        .into()
+}
+
+/// The clear room a window keeps around the card: what the shadow reaches and, above, the badge
+/// if that is more. A window without a see-through part has none.
+pub(crate) fn room(card: &HudCard) -> iced::Padding {
+    let badge = card.badge_room();
+    if badge == 0 {
+        return iced::Padding::ZERO;
     }
-    // The mark stands out of the top left corner of the thumbnail, which is in the middle of the
-    // card's height.
-    let out = card.thumbnail_mark_offset;
-    let corner = container(square(card.thumbnail_mark, Mark { alpha }))
-        .height(Length::Fixed((card.thumbnail_height() + 2 * out) as f32));
-    iced::widget::stack![
-        body,
-        container(corner)
-            .padding(iced::Padding::ZERO.left(card.padding_left.saturating_sub(out) as f32))
+    let (blur, down) = (card.shadow_blur, card.shadow_offset_y);
+    iced::Padding {
+        top: blur.saturating_sub(down).max(badge) as f32,
+        right: blur as f32,
+        bottom: (blur + down) as f32,
+        left: blur as f32,
+    }
+}
+
+/// The part of `room` that the card's own window keeps: none where the badge has a window.
+pub(crate) fn own_room(room: iced::Padding) -> iced::Padding {
+    if crate::platform::OWN_BADGE {
+        iced::Padding::ZERO
+    } else {
+        room
+    }
+}
+
+/// `card` at `place` in its window, with the badge `mark` over it.
+pub(crate) fn placed<'a, M: 'static>(
+    card: Element<'a, M>,
+    place: Rect,
+    mark: Option<Rect>,
+    alpha: f32,
+) -> Element<'a, M> {
+    iced::widget::stack![at(card, place, CARD), mark_on(mark, alpha)]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+}
+
+/// What the window of a badge shows around a card that stands inside `room`: the card's `shadow`,
+/// which leaves the card free, and the badge.
+pub(crate) fn around<M: 'static>(
+    card: HudCard,
+    room: iced::Padding,
+    direction: TextDirection,
+    shadow: bool,
+    alpha: f32,
+) -> Element<'static, M> {
+    iced::widget::responsive(move |size| {
+        let place = Rect::new(
+            room.left as i32,
+            room.top as i32,
+            (size.width - room.x()).max(0.) as u32,
+            (size.height - room.y()).max(0.) as u32,
+        );
+        let mark = mark_on(place.and_then(|at| card.badge(at, direction)), alpha);
+        let Some(place) = place.filter(|_| shadow) else {
+            return mark;
+        };
+        let edge = container(iced::widget::Space::new())
+            .width(Length::Fill)
             .height(Length::Fill)
-            .align_y(alignment::Vertical::Center),
-    ]
+            .style(move |_theme| container::Style {
+                background: None,
+                border: iced::Border::default().rounded(card.radius as f32),
+                ..card_style(&card, alpha)
+            });
+        iced::widget::stack![at(edge.into(), place, CARD), mark].into()
+    })
     .into()
 }
 
+/// The icon of Tessera. One handle: the renderer keeps its pixels by the handle's identity.
+static ICON: LazyLock<image::Handle> =
+    LazyLock::new(|| image::Handle::from_rgba(BADGE_RGBA_SIDE, BADGE_RGBA_SIDE, BADGE_RGBA));
+
+/// The badge at `place` in its window, over its own shadow. It takes no press.
+pub(crate) fn mark_on<M: 'static>(place: Option<Rect>, alpha: f32) -> Element<'static, M> {
+    let Some(place) = place else {
+        return iced::widget::Space::new().into();
+    };
+    let shadow: container::Container<'static, M> = container(iced::widget::Space::new())
+        .width(BADGE.side as f32)
+        .height(BADGE.side as f32)
+        .style(move |_theme| container::Style {
+            border: iced::Border::default().rounded(BADGE.radius as f32),
+            shadow: iced::Shadow {
+                color: color_hud(BADGE.shadow, alpha),
+                offset: iced::Vector::new(0.0, BADGE.shadow_offset_y as f32),
+                blur_radius: BADGE.shadow_blur as f32,
+            },
+            ..container::Style::default()
+        });
+    let tile = container(shadow).center(place.width() as f32);
+    let image = image(ICON.clone())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .opacity(alpha);
+    at(iced::widget::stack![tile, image].into(), place, MARK)
+}
+
+/// `content` in the rectangle `place` of its window.
+fn at<'a, M: 'a>(content: Element<'a, M>, place: Rect, id: &'static str) -> Element<'a, M> {
+    let part = container(content)
+        .id(id)
+        .width(place.width() as f32)
+        .height(place.height() as f32);
+    iced::widget::pin(part)
+        .x(place.x() as f32)
+        .y(place.y() as f32)
+        .into()
+}
+
+/// The names of the parts of a card's window.
+pub(crate) const CARD: &str = "hud-card";
+pub(crate) const MARK: &str = "hud-mark";
+pub(crate) const SIGN: &str = "hud-sign";
+pub(crate) const PICTURE: &str = "hud-picture";
+
 /// A square of the card that `program` paints.
-pub(crate) fn square<M: 'static>(
+fn square<M: 'static>(
     side: u32,
     program: impl canvas::Program<M> + 'static,
 ) -> Element<'static, M> {
@@ -215,53 +321,6 @@ pub(crate) fn square<M: 'static>(
         .width(Length::Fixed(side as f32))
         .height(Length::Fixed(side as f32))
         .into()
-}
-
-/// The icon of Tessera, as the tray shows it.
-/// shortcut: one rectangle for each pixel of the raster, upgrade when iced draws images here.
-pub(crate) struct Mark {
-    pub(crate) alpha: f32,
-}
-
-impl<Message> canvas::Program<Message> for Mark {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry<iced::Renderer>> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let rasters = tessera_ui::tray::icon_rgba(tessera_ui::tray::TrayIcon::Enabled);
-        let mut sizes = tessera_ui::tray::ICON_SIZES.into_iter().zip(rasters);
-        let raster = sizes.clone().find(|(size, _)| *size as f32 >= bounds.width);
-        let Some((size, pixels)) = raster.or_else(|| sizes.next_back()) else {
-            return Vec::new();
-        };
-        let step = bounds.width / size as f32;
-        // Each square reaches under its neighbour: on a scale like 1.25 their soft edges would let
-        // the card through as thin lines.
-        let side = step + 0.5;
-        for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
-            let index = index as u32;
-            if pixel[3] > 0 {
-                frame.fill_rectangle(
-                    Point::new((index % size) as f32 * step, (index / size) as f32 * step),
-                    Size::new(side, side),
-                    Color::from_rgba8(
-                        pixel[0],
-                        pixel[1],
-                        pixel[2],
-                        f32::from(pixel[3]) / 255.0 * self.alpha,
-                    ),
-                );
-            }
-        }
-        vec![frame.into_geometry()]
-    }
 }
 
 /// The sign of a warning or of a failure, as the core paints it.
@@ -296,6 +355,23 @@ impl<Message> canvas::Program<Message> for Sign {
             color
         });
         vec![frame.into_geometry()]
+    }
+}
+
+fn button_style(card: &HudCard, status: button::Status, alpha: f32) -> button::Style {
+    let fill = match status {
+        button::Status::Hovered | button::Status::Pressed => HUD_BUTTON.hover,
+        button::Status::Active | button::Status::Disabled => HUD_BUTTON.fill,
+    };
+    button::Style {
+        background: Some(iced::Background::Color(color(fill, alpha))),
+        text_color: color(HUD_BUTTON.text, alpha),
+        border: iced::Border {
+            color: color(card.text, alpha),
+            width: card.border_width as f32,
+            radius: iced::border::Radius::new(HUD_BUTTON.radius as f32),
+        },
+        ..button::Style::default()
     }
 }
 
@@ -401,14 +477,14 @@ impl Tiles {
     ) {
         let card = &self.card;
         let rect = &piece.rect;
-        let origin = Point::new(
-            bounds.x + (rect.x * f64::from(bounds.width)) as f32,
-            bounds.y + (rect.y * f64::from(bounds.height)) as f32,
+        // The core gives the pieces in the units of its preview area.
+        let area = DrawnValues::DEFAULT.preview.area;
+        let (across, down) = (
+            f64::from(bounds.width) / f64::from(area.width()),
+            f64::from(bounds.height) / f64::from(area.height()),
         );
-        let size = Size::new(
-            (rect.width * f64::from(bounds.width)) as f32,
-            (rect.height * f64::from(bounds.height)) as f32,
-        );
+        let origin = Point::new((rect.x * across) as f32, (rect.y * down) as f32);
+        let size = Size::new((rect.width * across) as f32, (rect.height * down) as f32);
         let path = canvas::Path::rounded_rectangle(
             origin,
             size,
@@ -453,3 +529,5 @@ mod accessibility;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::Parts;

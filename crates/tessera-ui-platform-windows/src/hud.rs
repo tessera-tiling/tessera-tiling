@@ -4,6 +4,10 @@
 //! borderless window that never takes the focus.
 
 #[cfg(windows)]
+mod badge;
+#[cfg(windows)]
+mod badge_window;
+#[cfg(windows)]
 mod colors;
 #[cfg(windows)]
 pub mod focus_guard;
@@ -13,7 +17,14 @@ pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
 #[cfg(windows)]
-pub use window::window_within;
+pub(crate) use badge_window::BadgeWindow;
+#[cfg(windows)]
+pub use badge_window::{PanelBadge, PanelBadgeInput};
+#[cfg(windows)]
+#[doc(hidden)]
+pub use overlay::show_badges_to_readers;
+#[cfg(windows)]
+pub use window::{badge_within, window_within};
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -165,7 +176,10 @@ impl HudWindowLayer for Win32HudSurface {
             Ordering::SeqCst,
         );
         #[cfg(windows)]
-        overlay::set_opacity(&self.layer.title.borrow(), opacity);
+        {
+            overlay::set_opacity(&self.layer.title.borrow(), opacity);
+            overlay::set_opacity(badge_window::TITLE, opacity);
+        }
     }
 
     fn hide(&mut self) {
@@ -174,6 +188,7 @@ impl HudWindowLayer for Win32HudSurface {
         {
             // The window closes on the shell thread: it is clear from now on.
             overlay::set_opacity(&self.layer.title.borrow(), 0.0);
+            overlay::set_opacity(badge_window::TITLE, 0.0);
             crate::shell::hide_hud();
         }
     }

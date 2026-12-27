@@ -11,8 +11,11 @@
 //! cannot be blended against the desktop. The text and the facade the
 //! composition root holds live in `tessera_ui::hud`.
 
+mod badge;
 mod first_paint;
 pub mod paint;
+pub use badge::look_on;
+pub(crate) use badge::{badge, badge_shadow, place_badge};
 pub use paint::CairoVectorPainter;
 
 use std::cell::{Cell, RefCell};
@@ -40,6 +43,7 @@ use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
 
 use crate::peers::GtkFactory;
 use crate::peers::hud::show_sign;
+use crate::peers::px;
 use crate::preferences::GtkEnvironmentAppearance;
 
 mod style;
