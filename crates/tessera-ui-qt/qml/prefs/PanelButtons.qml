@@ -27,7 +27,7 @@ RowLayout {
 
     QQC2.Button {
         objectName: "open-panel"
-        visible: buttons.panel === "" && !buttons.inline && buttons.title !== ""
+        visible: ShellActions.panelOffersOpen(buttons.panel !== "", buttons.inline, buttons.title !== "")
         text: buttons.title !== "" ? Ui.tr(buttons.title) : ""
         Accessible.name: text
         onClicked: buttons.panelChosen(buttons.role)
@@ -39,6 +39,6 @@ RowLayout {
         icon.name: "go-previous"
         text: Ui.tr("ui-nav-back")
         Accessible.name: text
-        onClicked: buttons.panelChosen("")
+        onClicked: buttons.panelChosen(ShellActions.panelBackRole())
     }
 }

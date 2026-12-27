@@ -2,6 +2,7 @@
 //! How the window keeps its size and sections: the sidebar width, held widths, forbidden states and the section list.
 
 use super::*;
+use tessera_ui::preferences::{FittedHeight, PreferencesWindowPolicy};
 
 /// Minimum width of the section list beside the sections. Together with the sections' own
 /// minimum the side-by-side form fits the fixed window width, so the content never widens the
@@ -69,11 +70,7 @@ pub(super) fn deny_forbidden_states(window: &gtk4::ApplicationWindow) {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Held {
     pub(super) width: i32,
-    height: i32,
-    /// The chrome the default size holds so far.
-    chrome: i32,
-    /// The default height while the work area is shorter than the asked height.
-    cut: Option<i32>,
+    height: FittedHeight,
     /// Whether [`watch_work_area`] runs.
     watched: bool,
 }
@@ -84,27 +81,6 @@ impl Held {
             width,
             ..Self::default()
         }
-    }
-
-    /// The default height to set, from the one GTK reports in a work area of height `room`.
-    ///
-    /// GTK cuts the default height to the work area and writes the result back as the default
-    /// (`toplevel_compute_size`), so a height equal to that cut is not a new ask. Any other height
-    /// is one the reader or the program chose.
-    pub(super) fn follow_height(&mut self, default: i32, chrome: i32, room: i32) -> i32 {
-        let before = std::mem::replace(&mut self.chrome, chrome);
-        if default <= 0 {
-            return default;
-        }
-        let cut = self.cut == Some(default) || (default == room && self.height + before > default);
-        if !cut {
-            self.height = default - before;
-            self.cut = None;
-            return self.height + chrome;
-        }
-        let asked = self.height + chrome;
-        self.cut = (asked > room).then_some(room);
-        asked.min(room)
     }
 }
 
@@ -126,13 +102,10 @@ fn held_of(window: &gtk4::ApplicationWindow) -> Option<Rc<Cell<Held>>> {
 
 /// The content height asked for `window`, also while a shorter work area cuts it.
 pub(crate) fn asked_height(window: &gtk4::ApplicationWindow) -> i32 {
+    let default = window.default_height();
     held_of(window)
-        .map(|held| held.get())
-        .filter(|held| held.cut.is_some() && held.cut == Some(window.default_height()))
-        .map_or_else(
-            || window.default_height() - default_chrome(window),
-            |held| held.height,
-        )
+        .and_then(|held| held.get().height.remembered_height(default))
+        .unwrap_or_else(|| default - default_chrome(window))
 }
 
 /// Holds `window` at the `width` asked for, or at the width of its monitor's work area when
@@ -194,7 +167,7 @@ pub fn hold_width(window: &gtk4::ApplicationWindow, width: i32) {
 // needs unsafe code; upgrade when GDK notifies the work area.
 fn watch_work_area(window: &gtk4::ApplicationWindow, held: &Rc<Cell<Held>>) {
     let now = held.get();
-    if now.watched || now.cut.is_none() {
+    if now.watched || !now.height.is_clipped() {
         return;
     }
     held.set(Held {
@@ -203,19 +176,25 @@ fn watch_work_area(window: &gtk4::ApplicationWindow, held: &Rc<Cell<Held>>) {
     });
     let window = window.downgrade();
     let held = held.clone();
-    gtk4::glib::timeout_add_seconds_local(1, move || {
-        if let Some(window) = window.upgrade().filter(|window| window.is_mapped()) {
-            apply_held_width(&window, &held);
-            if held.get().cut.is_some() {
-                return gtk4::glib::ControlFlow::Continue;
+    gtk4::glib::timeout_add_seconds_local(
+        PreferencesWindowPolicy::WORK_AREA_POLL_SECONDS,
+        move || {
+            if let Some(window) = window.upgrade().filter(|window| window.is_mapped()) {
+                apply_held_width(&window, &held);
+                if PreferencesWindowPolicy::retry_work_area(
+                    window.is_mapped(),
+                    held.get().height.is_clipped(),
+                ) {
+                    return gtk4::glib::ControlFlow::Continue;
+                }
             }
-        }
-        held.set(Held {
-            watched: false,
-            ..held.get()
-        });
-        gtk4::glib::ControlFlow::Break
-    });
+            held.set(Held {
+                watched: false,
+                ..held.get()
+            });
+            gtk4::glib::ControlFlow::Break
+        },
+    );
 }
 
 pub(super) fn apply_held_width(window: &gtk4::ApplicationWindow, held: &Cell<Held>) {
@@ -245,7 +224,9 @@ pub(super) fn apply_held_width(window: &gtk4::ApplicationWindow, held: &Cell<Hel
     let width_request_changed = window.width_request() != width + chrome;
     window.set_size_request(width + chrome, min_height + chrome);
     // The height is free, but its default holds the same chrome as the width.
-    let height = now.follow_height(window.default_height(), chrome, room_height);
+    let height = now
+        .height
+        .follow_height(window.default_height(), chrome, room_height);
     // The clamp is per apply. The asked width stays: a monitor that is narrower for a moment
     // must not erase it, or the next apply asks for the clamp and the window never grows back.
     held.set(now);

@@ -25,15 +25,12 @@ use crate::preferences::window::Services;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::window_controller::WindowInput;
 
-pub(crate) use shell_controller::ShellActionsRust;
 pub(crate) use style_controller::StyleCatalogRust;
 pub(crate) use text_controller::TextCatalogRust;
 
-mod panel_layout;
 mod roles;
 mod rows;
 mod sections;
-mod shell_controller;
 mod style_controller;
 mod text_controller;
 mod window;
@@ -105,13 +102,6 @@ pub mod qobject {
         #[qml_element]
         #[qml_singleton]
         type TextCatalog = super::TextCatalogRust;
-
-        /// What the shell of the window asks the session: the page it opens on, which panels
-        /// are inline, the recovery actions.
-        #[qobject]
-        #[qml_element]
-        #[qml_singleton]
-        type ShellActions = super::ShellActionsRust;
 
         /// The looks the core dresses the HUD and the toast with.
         #[qobject]
@@ -235,6 +225,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "answerToOpen"]
         fn answer_to_open(self: &SectionsModel, marked: i32) -> i32;
+        /// The row the next arrow marks; -1 without rows.
+        #[qinvokable]
+        #[cxx_name = "stepAnswer"]
+        fn step_answer(self: &SectionsModel, marked: i32, forward: bool) -> i32;
         /// Shows the rows of section `section`.
         #[qinvokable]
         #[cxx_name = "showSection"]
@@ -288,112 +282,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
-        /// Resolve the visible page in the room left by the window chrome.
-        #[qinvokable]
-        #[cxx_name = "panelFrames"]
-        fn panel_frames(
-            self: &ShellActions,
-            units: &QString,
-            measures: &QString,
-            width: u32,
-            height: u32,
-            compact: bool,
-        ) -> QString;
-
-        /// Returns the diagnostic report formatted for sharing.
-        #[qinvokable]
-        #[cxx_name = "diagnosticReport"]
-        fn diagnostic_report(self: &ShellActions) -> QString;
-        /// Whether the session organizes windows now (the header's switch).
-        #[qinvokable]
-        #[cxx_name = "tilingEnabled"]
-        fn tiling_enabled(self: &ShellActions) -> bool;
-        /// The keys that start the search, as a `Shortcut` reads them.
-        #[qinvokable]
-        #[cxx_name = "searchSequence"]
-        fn search_sequence(self: &ShellActions) -> QString;
-        /// Whether the search key is live, asked at the press; `recording`: a recorder holds
-        /// the keyboard.
-        #[qinvokable]
-        #[cxx_name = "searchListens"]
-        fn search_listens(self: &ShellActions, recording: bool) -> bool;
-        #[qinvokable]
-        #[cxx_name = "tilingReason"]
-        fn tiling_reason(self: &ShellActions) -> QString;
-        /// The line beside the header's switch, in the shell's wording.
-        #[qinvokable]
-        #[cxx_name = "tilingStateText"]
-        fn tiling_state_text(self: &ShellActions) -> QString;
-        /// Whether the header's switch packs at the end of the line, as the core's header node
-        /// declares.
-        #[qinvokable]
-        #[cxx_name = "headerTrail"]
-        fn header_trail(self: &ShellActions) -> bool;
-        /// The level the shell tree declares for the title of the page.
-        #[qinvokable]
-        #[cxx_name = "pageHeadingLevel"]
-        fn page_heading_level(self: &ShellActions) -> i32;
-        /// The position of the section the window opens on.
-        #[qinvokable]
-        #[cxx_name = "initialSection"]
-        fn initial_section(self: &ShellActions) -> i32;
-        /// The catalog id of the title of the rich panel `slug`, empty when there is none.
-        #[qinvokable]
-        #[cxx_name = "panelTitle"]
-        fn panel_title(self: &ShellActions, slug: &QString) -> QString;
-        /// Whether the panel `slug` is part of its section's page (no button opens it).
-        #[qinvokable]
-        #[cxx_name = "inlinePanel"]
-        fn inline_panel(self: &ShellActions, slug: &QString) -> bool;
-        /// The reader flipped the header's organization switch to `on`: the controller sends the
-        /// change the core declares for it.
-        #[qinvokable]
-        #[cxx_name = "setTiling"]
-        fn set_tiling(self: &ShellActions, on: bool);
-        #[qinvokable]
-        #[cxx_name = "activateNotice"]
-        fn activate_notice(self: &ShellActions, index: u32);
-        /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
-        #[qinvokable]
-        #[cxx_name = "openResult"]
-        fn open_result(self: &ShellActions, section: i32, anchor: &QString);
-        /// The window went off the screen: the controller closes it too.
-        #[qinvokable]
-        #[cxx_name = "windowClosed"]
-        fn window_closed(self: &ShellActions);
-        /// Whether the window is in compact form for the given width and threshold.
-        #[qinvokable]
-        #[cxx_name = "isCompact"]
-        fn is_compact(self: &ShellActions, width: i32, compact_width: i32) -> bool;
-        /// How many card columns the Areas board lays out at the window width, as the core counts.
-        #[qinvokable]
-        #[cxx_name = "boardColumns"]
-        fn board_columns(self: &ShellActions, width: i32, cards: i32) -> i32;
-        /// How many columns a grid holds in a width, as the core counts.
-        #[qinvokable]
-        #[cxx_name = "gridColumns"]
-        fn grid_columns(
-            self: &ShellActions,
-            width: i32,
-            gap: i32,
-            minimum: i32,
-            max_columns: u32,
-            cards: i32,
-        ) -> i32;
-        /// The space under the last row of the page shown, as the core computes it.
-        #[qinvokable]
-        #[cxx_name = "pageFoot"]
-        fn page_foot(self: &ShellActions) -> i32;
-        /// Where each part of the Layouts split stands, as a JSON object the core declares
-        /// (`columns`, `maxWidth` or null, and `title`, `gallery`, `hint`, `detail`, each
-        /// `{row, column}`), stacked (the compact form) or side by side.
-        #[qinvokable]
-        #[cxx_name = "splitCells"]
-        fn split_cells(self: &ShellActions, stacked: bool) -> QString;
-        /// How many columns a line of the "Where to use" table has, as the core counts.
-        #[qinvokable]
-        #[cxx_name = "whereLineColumns"]
-        fn where_line_columns(self: &ShellActions, stacked: bool, choices: i32) -> i32;
         #[qinvokable]
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;

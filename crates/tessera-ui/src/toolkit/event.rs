@@ -8,6 +8,8 @@ use crate::TrayAction;
 use crate::preferences::edit::Edit;
 use crate::preferences::{OrderArrow, PreferencesChange};
 
+pub mod reorder;
+
 /// What the reader did to a notice (a HUD card or a notification).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NoticeEvent {

@@ -36,7 +36,6 @@ use super::factory::AppKitFactory;
 use super::helpers::tinted;
 use super::native::Built;
 use super::peer::AppKitPeer;
-use crate::preferences::pages::shortcuts::recorder_press;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
@@ -154,7 +153,7 @@ define_class!(
 
         #[unsafe(method(record:))]
         fn record(&self, _sender: &AnyObject) {
-            if let Some(input) = recorder_press(&self.ivars().id) {
+            if let Some(input) = ShortcutCaptureMachine::recorder_press(&self.ivars().id) {
                 self.report(input);
             }
         }

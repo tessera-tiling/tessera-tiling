@@ -2,7 +2,7 @@
 use super::common::Scheme;
 use crate::support;
 use crate::support::colour::{MUTED_TEXT_RATIO, read_contrast};
-use crate::support::fixtures::{KEY_A, KEY_K, OpenWindow, Probe};
+use crate::support::fixtures::{KEY_A, KEY_DOWN, KEY_K, KEY_RETURN, KEY_UP, OpenWindow, Probe};
 use tessera_ui::SectionId;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::view_model::UiModel;
@@ -159,6 +159,35 @@ crate::support::qt_tests! {
             hits[0].page.to_string()
         );
         assert_eq!(open.text("search-popup", "visible"), "false");
+    }
+
+    fn search_arrows_mark_only_existing_answers_and_return_opens_the_marked_one() {
+        let open = OpenWindow::open();
+        assert!(open.root.emit("search", "forceActiveFocus"));
+        assert!(open.root.set_text("search", "text", "layout"));
+        support::settle();
+        let hits = open.app().search("layout");
+        assert!(hits.len() > 1);
+        assert_eq!(open.text("search-results", "currentIndex"), "-1");
+        for (key, expected) in [(KEY_UP, 0), (KEY_UP, 0), (KEY_DOWN, 1)] {
+            assert!(open.root.press_key("", key, 0, ""));
+            support::settle();
+            assert_eq!(open.text("search-results", "currentIndex"), expected.to_string());
+            assert_eq!(open.text("search", "activeFocus"), "true");
+        }
+        let hit = &hits[1];
+        assert_eq!(open.text("search-result-1", "highlighted"), "true");
+        assert_ne!(open.text("preferences", "section"), hit.page.to_string());
+        open.root.press_key("search", KEY_RETURN, 0, "");
+        support::settle();
+        assert_eq!(open.text("preferences", "section"), hit.page.to_string());
+        assert_eq!(open.text("search-popup", "visible"), "false");
+        assert_eq!(open.text("search", "text"), "");
+        let tree = open.state.tree(hit.page).expect("the opened page tree");
+        let target = tree.nodes().find(|node| node.anchor.as_deref() == Some(&hit.anchor))
+            .expect("the result's focus target");
+        assert_eq!(open.app().heard().focus, target.id.to_string());
+        assert_eq!(open.text("search", "activeFocus"), "false");
     }
 
     /// An empty answer is two grey paragraphs (the answer, then the hint) in the same popup,

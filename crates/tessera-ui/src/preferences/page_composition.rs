@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Selects and partitions page content before its native peers are mounted.
+use crate::SectionId;
+use crate::toolkit::{
+    component::{NodeKind, Tree, TreeNode},
+    id::NodeId,
+};
+
+pub fn opening_page(
+    visible: bool,
+    requested: Option<&str>,
+    remembered: impl FnOnce() -> Option<SectionId>,
+    active: impl FnOnce() -> SectionId,
+) -> Option<&str> {
+    requested.or_else(|| (!visible).then(|| remembered().unwrap_or_else(active).id()))
+}
+
+pub const fn page_miniatures(section: SectionId) -> bool {
+    matches!(
+        section,
+        SectionId::Application | SectionId::Spacing | SectionId::Mouse | SectionId::Session
+    )
+}
+
+pub const fn separate_floating_tree(section: SectionId) -> bool {
+    matches!(section, SectionId::Session)
+}
+
+pub const fn floating_scroller(section: SectionId) -> bool {
+    matches!(
+        section,
+        SectionId::Session | SectionId::Rules | SectionId::Shortcuts
+    )
+}
+
+pub fn with_page_dialog(
+    section: SectionId,
+    page: Tree,
+    dialog: Option<&TreeNode>,
+    window: &NodeId,
+    content: &NodeId,
+) -> Tree {
+    let wrapped = !matches!(
+        section,
+        SectionId::Session | SectionId::About | SectionId::Shortcuts
+    );
+    let page_dialog = dialog.filter(|node| node.id.is_child_of(&page.root().id));
+    if !wrapped && dialog.is_none() {
+        return page;
+    }
+    let mut body = page.root().clone();
+    if let Some(node) = page_dialog {
+        body.children.push(node.clone());
+        if !wrapped {
+            return Tree::of(body);
+        }
+    }
+    let content = TreeNode::new(content.clone(), NodeKind::Group).with_child(body);
+    let mut root = TreeNode::new(window.clone(), NodeKind::Group).with_child(content);
+    if let Some(node) = dialog.filter(|node| node.id.is_child_of(window)) {
+        root.children.push(node.clone());
+    }
+    Tree::of(root)
+}
+
+pub fn split_page_float(tree: &Tree) -> (Tree, Tree) {
+    let mut body = tree.root().clone();
+    let page = body.id.clone();
+    let floating = [page.child("selection"), page.keyed("toast", "moved")];
+    let (over, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut body.children)
+        .into_iter()
+        .partition(|child| floating.contains(&child.id));
+    body.children = kept;
+    (
+        Tree::of(body),
+        Tree::of(TreeNode::new(page, NodeKind::Group).with_children(over)),
+    )
+}
+
+pub const fn page_cards(has_diagram: bool, in_card: bool) -> bool {
+    has_diagram || in_card
+}
+
+pub fn panel_keeps_row_model(role: &str) -> bool {
+    !matches!(role, "about" | "layouts")
+}
+
+pub const fn panel_offers_open(has_panel: bool, inline: bool, titled: bool) -> bool {
+    !has_panel && !inline && titled
+}
+
+pub const fn panel_back_role() -> &'static str {
+    ""
+}
+
+pub const fn panel_shows_restart(rich_panel_open: bool, pending: bool) -> bool {
+    !rich_panel_open && pending
+}
+
+pub fn place_panel_overlays(root: &mut TreeNode, whole: impl Fn(&NodeId) -> bool) {
+    // The shell draws the page head, except the suggestion that belongs in the panel.
+    for head in &mut root.children {
+        if head.id.name() != Some("page-head") {
+            continue;
+        }
+        let band = head
+            .children
+            .iter()
+            .position(|child| child.id.key("banner") == Some("layout-suggestion"))
+            .map(|at| head.children.remove(at));
+        if band.is_some() || whole(&head.id) {
+            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_children(band);
+        }
+    }
+    for (name, above) in [("said", "page-head"), ("editor", "test")] {
+        let id = root.id.child(name);
+        if whole(&id) {
+            let at = root
+                .children
+                .iter()
+                .position(|part| part.id.name() == Some(above))
+                .map_or(0, |at| at + 1);
+            root.children.insert(at, TreeNode::new(id, NodeKind::Group));
+        }
+    }
+}
+
+pub fn panel_list_nodes(tree: &Tree) -> impl Iterator<Item = &TreeNode> {
+    let page = tree.root().id.key("page");
+    let layouts = page == Some(SectionId::Layouts.id());
+    let about = page == Some(SectionId::About.id());
+    let apart: Vec<_> = if layouts {
+        tree.nodes()
+            .filter(|node| matches!(node.id.name(), Some("split" | "where" | "custom")))
+            .map(|node| &node.id)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    tree.nodes().filter(move |node| {
+        !apart
+            .iter()
+            .any(|root| node.id == **root || node.id.is_under(root))
+            && !(about && matches!(node.id.key("group"), Some("session" | "hidden")))
+    })
+}

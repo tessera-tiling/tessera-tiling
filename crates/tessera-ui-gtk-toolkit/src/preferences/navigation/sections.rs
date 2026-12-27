@@ -187,11 +187,7 @@ pub(super) fn render_results(
 
     if hits.is_empty() {
         // One paragraph: the verdict and the way on.
-        let empty = gtk4::Label::new(Some(&format!(
-            "{} {}",
-            localizer.text("ui-nav-search-no-results"),
-            localizer.text("ui-nav-search-no-results-hint")
-        )));
+        let empty = gtk4::Label::new(Some(&SearchPresentation::no_results(localizer)));
         empty.set_xalign(0.0);
         empty.set_wrap(true);
         empty.add_css_class("dim-label");

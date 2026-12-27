@@ -24,6 +24,7 @@ Item {
     required property bool compact
     // The controller that changes the rule.
     required property var controller
+    required property var orderReasons
     // The reader asked for the editor of the rule.
     signal editAsked()
 
@@ -87,8 +88,7 @@ Item {
         anchors.fill: parent
         onDropped: drop => {
             const dragged = drop.source;
-            if (!dragged || dragged === line || dragged.group !== line.group
-                || !dragged.earlier || !dragged.later)
+            if (!dragged || !line.controller.acceptsRowDrop(dragged === line, dragged.group ?? "", line.group, !!dragged.earlier, !!dragged.later))
                 return;
             line.controller.dropOnto(dragged.nodeId, line.nodeId);
         }
@@ -339,7 +339,7 @@ Item {
                     }
                     // Why a move of the rule is off: its button says it to a reader.
                     Repeater {
-                        model: ["only", "first", "last"]
+                        model: line.orderReasons
                         QQC2.Label {
                             textFormat: Text.PlainText
                             required property string modelData
@@ -422,9 +422,10 @@ Item {
             }
             // A list with no order keeps the room of the two moves, so every switch stands in one column.
             Item {
-                visible: line.earlier === null && !line.compact
-                Layout.preferredWidth: 2 * Translation.values.controlRegular + controls.spacing
-                Layout.preferredHeight: 1
+                readonly property size space: line.controller.unorderedMoveSpace(line.earlier !== null, !line.compact, Translation.values.controlRegular, controls.spacing)
+                visible: space.height > 0
+                Layout.preferredWidth: space.width
+                Layout.preferredHeight: space.height
             }
             PillSwitch {
                 id: enabledSwitchControl

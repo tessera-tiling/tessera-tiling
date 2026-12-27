@@ -32,13 +32,13 @@ use crate::preferences::widgets::{
 };
 use tessera_core::geometry::Rect as ScreenRect;
 use tessera_ui::UnsupportedOpener;
-use tessera_ui::preferences::navigation::result_to_open;
+use tessera_ui::preferences::navigation::{SearchHitRow, result_to_open};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{LayoutSpec, TranslationTable, hung_rect};
-use tessera_ui::toolkit::names::{Measure, Spacing, Text};
+use tessera_ui::toolkit::names::Spacing;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui_tables::macos::AppKitTable;
 
@@ -452,16 +452,19 @@ fn row(mtm: MainThreadMarker, item: &Item) -> Button {
     let button = push_button(mtm, "", move || run());
     let flat = button.view();
     flat.setBordered(false);
-    set_accessibility_label(flat, &format!("{}, {}", item.label, item.page));
+    set_accessibility_label(
+        flat,
+        &SearchHitRow::accessible_name(&item.label, &item.page),
+    );
     let name = line_label(
         mtm,
         &item.label,
-        tessera_ui_tables::macos::font_size(Text::Body),
+        tessera_ui_tables::macos::font_size(SearchHitRow::NAME_TEXT),
     );
     let page = line_label(
         mtm,
         &item.page,
-        tessera_ui_tables::macos::font_size(Text::Caption),
+        tessera_ui_tables::macos::font_size(SearchHitRow::SECTION_TEXT),
     );
     page.setTextColor(Some(&NSColor::secondaryLabelColor()));
     for text in [&name, &page] {
@@ -470,24 +473,24 @@ fn row(mtm: MainThreadMarker, item: &Item) -> Button {
     }
     // The page keeps its size; the label gives way.
     name.setContentCompressionResistancePriority_forOrientation(
-        AppKitTable.metric(Measure::RowTextCompressionResistance) as f32,
+        AppKitTable.metric(SearchHitRow::NAME_RESISTANCE) as f32,
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
     activate(&[
         flat.heightAnchor()
-            .constraintEqualToConstant(f64::from(AppKitTable.metric(Measure::ControlHeight))),
+            .constraintEqualToConstant(f64::from(AppKitTable.metric(SearchHitRow::HEIGHT))),
         name.leadingAnchor()
-            .constraintEqualToAnchor_constant(&flat.leadingAnchor(), pad(Spacing::TextInset)),
+            .constraintEqualToAnchor_constant(&flat.leadingAnchor(), pad(SearchHitRow::INSET)),
         name.centerYAnchor()
             .constraintEqualToAnchor(&flat.centerYAnchor()),
         page.trailingAnchor()
-            .constraintEqualToAnchor_constant(&flat.trailingAnchor(), -pad(Spacing::TextInset)),
+            .constraintEqualToAnchor_constant(&flat.trailingAnchor(), -pad(SearchHitRow::INSET)),
         page.centerYAnchor()
             .constraintEqualToAnchor(&flat.centerYAnchor()),
         name.trailingAnchor()
             .constraintLessThanOrEqualToAnchor_constant(
                 &page.leadingAnchor(),
-                -pad(Spacing::RowPadH),
+                -pad(SearchHitRow::LABEL_GAP),
             ),
     ]);
     button

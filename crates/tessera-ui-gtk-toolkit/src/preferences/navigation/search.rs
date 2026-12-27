@@ -84,10 +84,10 @@ pub(super) fn build_search_bar(
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .vscrollbar_policy(gtk4::PolicyType::Automatic)
         .propagate_natural_height(true)
-        .max_content_height(
-            px(GnomeHig.metric(Measure::SearchResultRows))
-                * px(GnomeHig.metric(Measure::MinRowHeight)),
-        )
+        .max_content_height({
+            let (rows, height) = SearchPresentation::POPUP_HEIGHT_METRICS;
+            SearchPresentation::popup_height(px(GnomeHig.metric(rows)), px(GnomeHig.metric(height)))
+        })
         .child(results)
         .build();
     // Under the field and over the page. The field keeps focus while the box is open.
@@ -113,12 +113,13 @@ pub(super) fn build_search_bar(
                 // Inside the window, with the field's left margin on the right too: a popup
                 // that reaches the window's edge is closed at once on some backends
                 // (Broadway), and the plain look's field spans the window.
-                let room = search.root().map_or(i32::MAX, |root| {
+                let cap = px(GnomeHig.metric(SearchPresentation::POPUP_WIDTH_METRIC));
+                let width = search.root().map_or(cap, |root| {
                     let window = root.upcast_ref::<gtk4::Widget>();
                     let left = search.compute_bounds(window).map_or(0.0, |b| b.x());
-                    window.width() - 2 * left as i32
+                    SearchPresentation::popup_width(cap, window.width(), left as i32)
                 });
-                popover.set_width_request(px(GnomeHig.metric(Measure::PopupMaxWidth)).min(room));
+                popover.set_width_request(width);
                 // The property, not `is_visible`: that one also asks the popover. A field
                 // outside a window has no surface to parent the popup: GTK crashes there.
                 popover.set_visible(results.property("visible") && search.root().is_some());

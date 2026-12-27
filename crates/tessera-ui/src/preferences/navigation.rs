@@ -22,6 +22,7 @@
 
 mod anchors;
 mod page_memory;
+mod presentation;
 mod query;
 mod search;
 mod section_registry;
@@ -39,9 +40,10 @@ use super::{ShortcutAction, ShortcutActionExt};
 
 pub use self::anchors::{Caption, Presence, SearchAnchor, show_icon_ids_on};
 pub use self::page_memory::{PageMemory, last_preference_page};
+pub use self::presentation::{SearchHitRow, SearchPopupUpdate, SearchPresentation};
 pub use self::query::{
-    NavigationSearch, result_to_open, search_accelerator, search_clear_node, search_listens,
-    search_node, search_shortcut, starts_search,
+    NavigationSearch, result_index_to_open, result_to_open, search_accelerator, search_clear_node,
+    search_listens, search_node, search_shortcut, starts_search,
 };
 pub(in crate::preferences) use self::search::normalize;
 pub use self::search::{

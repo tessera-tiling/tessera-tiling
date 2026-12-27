@@ -2,8 +2,7 @@
 //! How the window handles a reactor message, an external ask and a key of the shortcut recorder: each becomes a neutral input of the core.
 
 use super::*;
-use crate::preferences::window::SearchSuggestion;
-use tessera_ui::preferences::navigation::result_to_open;
+use tessera_ui::preferences::navigation::{SearchPresentation, result_to_open};
 use tessera_ui::preferences::pages::areas::drop_edit;
 use tessera_ui::toolkit::component::NodeState;
 
@@ -25,7 +24,7 @@ impl PreferencesWindow {
     fn recorder_input(&mut self, id: NodeId, report: Report) {
         let page = self.app.page_tree();
         let recording = page.as_ref().and_then(super::recording_recorder);
-        match input_of(id, report, recording.as_ref()) {
+        match report.into_input(id, recording.as_ref()) {
             Some(WindowInput::Edit(node, edit)) => self.edit(node, edit),
             Some(input) => self.app.post(input),
             None => {}
@@ -138,22 +137,25 @@ impl PreferencesWindow {
             }
             Message::Search(text) => {
                 // An arrow in the list writes the result into the field: the query stays.
-                let marks = |hit: &SearchSuggestion| hit.label == text;
-                if self.app.search_suggestions().iter().any(marks) {
+                let marked =
+                    SearchPresentation::marked(&self.app.search_suggestions(), &text, |hit| {
+                        &hit.label
+                    });
+                if marked.is_some() {
                     self.marked = Some(text);
                     return;
                 }
                 self.marked = None;
-                if text != self.app.search_query() {
+                if self.app.search_text_edits_query(&text, marked) {
                     self.app.post(WindowInput::Search(text));
                 }
             }
             Message::FocusSearch => self.pending.focus_search.set(true),
             Message::SearchSubmitted(text) => {
                 let mut hits = self.app.search_suggestions();
-                let marked = hits.iter().position(|hit| hit.label == text);
+                let marked = SearchPresentation::marked(&hits, &text, |hit| &hit.label);
                 // Return can come before the report of the last typed letters.
-                if marked.is_none() && text != self.app.search_query() {
+                if self.app.search_text_edits_query(&text, marked) {
                     self.app.post(WindowInput::Search(text));
                     hits = self.app.search_suggestions();
                 }

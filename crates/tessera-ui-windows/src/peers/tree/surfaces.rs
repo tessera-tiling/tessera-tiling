@@ -166,7 +166,7 @@ impl Painter<'_, '_> {
             content
         });
         let pressable = node.look.pressable_card();
-        let card = if node.id.key("card").is_some() && (area_card || !pressable) {
+        let card = if tessera_ui::toolkit::event::reorder::accepts_window_drop(node) {
             let id = node.id.clone();
             card.drop_policy(
                 DragDropPolicy::new().text(DragDropAction::new(DragDropOperation::Move)),

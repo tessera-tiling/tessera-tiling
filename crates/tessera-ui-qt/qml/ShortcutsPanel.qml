@@ -19,7 +19,7 @@ QQC2.ScrollView {
     id: root
     objectName: "shortcuts-page"
 
-    property var model: ({ tree: null, drawn: null, heard: ({ seq: 0, text: "", focus: "" }) })
+    property var model: ({ tree: null, drawn: null, changeText: "", headerActions: [], heard: ({ seq: 0, text: "", focus: "" }) })
 
     // The window the page floats its notices through, read from the root: an attached property
     // belongs to the scope object, and a handler's scope object is not an item.
@@ -197,7 +197,7 @@ QQC2.ScrollView {
                     objectName: "shortcuts-conflict-" + row.modelData.key
                     Layout.fillWidth: true
                     // `.sc-row.rec` shows no conflict (the prototype swaps it for the recording error).
-                    visible: row.conflict !== null && !recorder.recording
+                    visible: shortcuts.show_conflict(recorder.recording, row.conflict !== null)
                     wrapMode: Text.Wrap
                     color: Translation.stateText(Kirigami.Theme.negativeTextColor)
                     text: Ui.text(row.conflict)
@@ -426,9 +426,9 @@ QQC2.ScrollView {
                         readonly property string nodeId: row.change?.id ?? ""
                         id: alterButton
                         objectName: "shortcuts-alter-" + row.modelData.key
-                        visible: !recorder.recording
-                        enabled: row.change ? row.change.enabled : (row.recorder ? row.recorder.enabled : false)
-                        text: row.change ? Ui.text(row.change) : Ui.tr("ui-shortcut-change")
+                        visible: shortcuts.show_change(recorder.recording)
+                        enabled: shortcuts.change_enabled(row.recorder?.enabled ?? false, row.change !== null, row.change?.enabled ?? false)
+                        text: row.change ? Ui.text(row.change) : root.model.changeText
                         implicitHeight: Translation.values.measureControlHeight
                         leftPadding: Translation.values.spacingControlPadH
                         rightPadding: Translation.values.spacingControlPadH
@@ -531,7 +531,7 @@ QQC2.ScrollView {
             spacing: Translation.values.spacingRelated
 
             Repeater {
-                model: ["cheat-sheet", "copy-markdown"]
+                model: root.model.headerActions
 
                 delegate: QQC2.Button {
                     id: headButton

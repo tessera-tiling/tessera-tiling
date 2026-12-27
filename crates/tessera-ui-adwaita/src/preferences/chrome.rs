@@ -317,6 +317,7 @@ fn wire_search(
     parts: &ChromeParts,
     section: &gtk4::Box,
 ) {
+    use tessera_ui::preferences::navigation::SearchPresentation;
     let split: glib::Object = object(builder, "split");
     // Only a sidebar opened for the search closes by itself: one a reader opened to
     // walk the sections stays.
@@ -326,10 +327,9 @@ fn wire_search(
             let split = split.downgrade();
             let searching = Rc::clone(&searching);
             move |entry| {
-                if split
-                    .upgrade()
-                    .is_some_and(|split| split.property::<bool>("collapsed"))
-                {
+                if SearchPresentation::open_sidebar(
+                    split.upgrade().map(|split| split.property("collapsed")),
+                ) {
                     searching.set(true);
                     let entry = entry.clone();
                     glib::idle_add_local_once(move || {
@@ -364,10 +364,13 @@ fn wire_search(
     let close_sidebar = {
         let split = split.downgrade();
         Rc::new(move || {
-            if searching.replace(false)
-                && let Some(split) = split.upgrade()
-                && split.property::<bool>("collapsed")
-                && split.property::<bool>("show-sidebar")
+            let opened = searching.take();
+            if let Some(split) = split.upgrade()
+                && SearchPresentation::close_sidebar(
+                    opened,
+                    split.property("collapsed"),
+                    split.property("show-sidebar"),
+                )
             {
                 split.set_property("show-sidebar", false);
             }

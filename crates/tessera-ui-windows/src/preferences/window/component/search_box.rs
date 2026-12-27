@@ -34,6 +34,11 @@ impl PreferencesWindow {
             return Grid::new().keyed_children(children).into();
         };
         let keycap = DrawnValues::for_design(Design::Windows).sidebar_keycap;
+        let (right, font_size) =
+            tessera_ui::preferences::navigation::SearchPresentation::capsule_geometry(
+                keycap.gap,
+                keycap.text_percent,
+            );
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
         let ink = crate::peers::tree::ink(
             ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
@@ -42,7 +47,7 @@ impl PreferencesWindow {
         let capsule = Border::new()
             .horizontal_alignment(HorizontalAlignment::Right)
             .vertical_alignment(VerticalAlignment::Center)
-            .margin(Thickness::new(0.0, 0.0, f64::from(keycap.gap) * 2.0, 0.0))
+            .margin(Thickness::new(0.0, 0.0, right, 0.0))
             .padding(Thickness::xy(
                 f64::from(keycap.shape.padding_inline),
                 f64::from(keycap.shape.padding_block),
@@ -54,7 +59,7 @@ impl PreferencesWindow {
             .content(
                 TextBlock::new()
                     .text(shortcut)
-                    .font_size(14.0 * f64::from(keycap.text_percent) / 100.0)
+                    .font_size(font_size)
                     .font_weight(FontWeight::new(keycap.weight.css()).unwrap_or(FontWeight::NORMAL))
                     .foreground(ink),
             );

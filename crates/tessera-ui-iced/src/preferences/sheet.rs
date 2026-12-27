@@ -2,6 +2,7 @@
 //! The dialog window of the Preferences host: a question of the core or the sheet of the page.
 
 use super::*;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 
 impl Host {
     /// The page owns its sheet: it gets the dialog window while no
@@ -21,8 +22,10 @@ impl Host {
                     tree,
                     &self.drawn,
                     &self.session.spoken(),
-                    self.dialog_width
-                        .filter(|_| self.controller.question().is_some()),
+                    PreferencesWindowPolicy::dialog_width(
+                        self.dialog_width,
+                        self.controller.question().is_some(),
+                    ),
                     self.size.1,
                 );
                 (self.services.paint_dialog)(Some(painted), dark);
@@ -41,7 +44,7 @@ impl Host {
     }
 
     pub(crate) fn dialog_resized(&mut self, width: u32) {
-        if self.sheet_shown && width > 0 && self.dialog_width != Some(width) {
+        if PreferencesWindowPolicy::track_dialog_width(self.sheet_shown, self.dialog_width, width) {
             self.dialog_width = Some(width);
             self.sync_sheet();
         }

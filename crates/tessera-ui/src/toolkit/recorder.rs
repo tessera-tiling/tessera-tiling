@@ -3,6 +3,9 @@
 
 use crate::preferences::chord::{ChordKey, ChordMods, NamedKey, RecordedChord, record_chord};
 
+mod lifecycle;
+pub use lifecycle::{CaptureReport, RecordingSheet};
+
 /// Toolkit-neutral key event before interpretation by [`ShortcutCaptureMachine`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RawKeyStroke {
@@ -256,5 +259,42 @@ mod tests {
         );
         assert!(!machine.is_active());
         assert_eq!(machine.preview_mods(), ChordMods::default());
+    }
+
+    #[test]
+    fn recorder_lifecycle_previews_rejects_and_cancels_before_another_edit() {
+        use crate::preferences::edit::Edit;
+        use crate::preferences::window_controller::WindowInput;
+        use crate::toolkit::id::{NodeId, Surface};
+
+        let row = NodeId::root(Surface::Preferences).keyed("row", "first");
+        let recorder = row.child("recorder");
+        let other = row.child("entry");
+        let mut capture = ShortcutCaptureMachine::new();
+        capture.begin();
+        let modifiers = ChordMods {
+            super_key: true,
+            ..ChordMods::default()
+        };
+        let preview = capture.handle_native(
+            &FakeTranslator,
+            &FakeNativeEvent::Key("Mod", modifiers, true),
+        );
+        assert_eq!(preview, CaptureTransition::PreviewModifiers(modifiers));
+        assert!(!preview.keeps_press());
+        assert!(ShortcutCaptureMachine::app_menu_chord("<Super>q"));
+        assert!(!ShortcutCaptureMachine::app_menu_chord("<Control><Super>q"));
+        let edit = WindowInput::Edit(other.clone(), Edit::Text("new title".into()));
+        assert!(
+            matches!(ShortcutCaptureMachine::cancel_before_edit(&edit, || Some(recorder.clone())),
+            Some(WindowInput::Edit(id, Edit::Toggle(false))) if id == recorder)
+        );
+        assert!(
+            ShortcutCaptureMachine::cancel_before_edit(
+                &WindowInput::Edit(other, Edit::Toggle(false)),
+                || panic!("a late blur does not query the active recorder")
+            )
+            .is_none()
+        );
     }
 }
