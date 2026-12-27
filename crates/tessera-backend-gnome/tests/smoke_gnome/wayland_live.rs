@@ -12,7 +12,7 @@ use std::fs;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::process::Command;
 use tessera_backend_bridge::{submit_and_observe_geometry, submit_focus, submit_maximize};
-use tessera_backend_gnome::doubles::transport::submitted;
+use tessera_backend_gnome::doubles::transport::{assert_wire_sequence, submitted};
 
 use tessera_backend::facets::{
     FocusOutcome, GeometryOutcome, GeometryStatus, MinimumClientSize, WindowInfo, WindowMetadata,
@@ -157,7 +157,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     assert_eq!(focus, FocusOutcome::Executed { window: target });
     assert_eq!(client.fetch_snapshot().unwrap().active_window, Some(target));
 
-    gnome_live::assert_wire_sequence(&mut client, epoch);
+    assert_wire_sequence(&mut client, epoch);
 
     // While this controller is attached a second one is refused by name.
     let mut intruder = tessera_backend_gnome::client::GnomeIpcClient::new();
@@ -195,7 +195,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     );
     late.fetch_snapshot()
         .expect("the late connection reads the first event as seq 1");
-    gnome_live::assert_wire_sequence(&mut late, late_epoch);
+    assert_wire_sequence(&mut late, late_epoch);
 }
 
 fn connect_capturing_sequence(path: &std::path::Path) -> (GnomeIpcClient, u64) {

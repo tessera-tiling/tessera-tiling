@@ -19,7 +19,7 @@ use tessera_backend_kwin::Timeouts;
 use tessera_backend_kwin::error::KWinIpcError;
 use tessera_backend_kwin::fake_script::transport;
 use tessera_backend_kwin::protocol::{
-    KWinCommand, KWinEvent, KWinPush, KWinReply, KWinResponse, OperationReply,
+    KWinEvent, KWinPush, KWinReply, KWinResponse, OperationReply,
 };
 use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;

@@ -14,7 +14,7 @@ use tessera_backend::operation::OperationId;
 use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::GnomeIpcClient;
 use tessera_backend_gnome::connector::ConnectorState;
-use tessera_backend_gnome::doubles::transport::submitted;
+use tessera_backend_gnome::doubles::transport::{assert_wire_sequence, submitted};
 use tessera_backend_gnome::protocol::REASON_STALE_EPOCH;
 use tessera_core::geometry::Rect;
 
@@ -176,5 +176,5 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     );
     assert_eq!(outcome.status, GeometryStatus::Applied, "{outcome:?}");
     assert_eq!(outcome.effective, moved);
-    gnome_live::assert_wire_sequence(&mut client, epoch);
+    assert_wire_sequence(&mut client, epoch);
 }

@@ -387,7 +387,11 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     let dir = tempfile::tempdir().unwrap();
     // The daemon installs the same executable gate (`OwnerProcessOrigin`); here the live run also
     // proves `/proc/<pid>/exe` of the real compositor passes it.
-    let (client, _service) = kwin_live::serving_capturing_sequence(Timeouts::default());
+    let origin = tessera_backend_kwin::OwnerProcessOrigin::for_session_bus()
+        .expect("own uid readable from /proc/self");
+    let client = KWinIpcClient::with_origin(Timeouts::default(), Arc::new(origin));
+    client.capture_wire_sequence();
+    let (client, _service) = kwin_live::serve_client(client);
     let mut clients = vec![Client::spawn_kind(
         dir.path(),
         Kind::QtWayland,
