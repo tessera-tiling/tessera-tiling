@@ -325,10 +325,9 @@ pub const HUD_CARD: HudCard = HudCard {
 mod tests {
     use super::*;
 
-    /// The page behind shows through the fill: what stands on the card reads over a white and a
-    /// black one, text at 4.5:1 and a sign at 3:1.
+    /// Bound the contrast over each cell of the RGB cube, not only at its black and white ends.
     #[test]
-    fn what_the_card_draws_reads_over_a_white_and_a_black_page() {
+    fn what_the_card_draws_reads_over_any_background() {
         let over = |top: HudColor, under: [f64; 3]| {
             let alpha = f64::from(top.alpha_percent) / 100.0;
             let top = [top.red, top.green, top.blue].map(|part| f64::from(part) / 255.0);
@@ -344,25 +343,40 @@ mod tests {
             });
             0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
         };
-        let fills = [HUD_CARD.background, HUD_CARD_MATERIAL_FILL];
-        for (fill, page) in fills
-            .into_iter()
-            .flat_map(|fill| [(fill, 1.0), (fill, 0.0)])
-        {
-            let ground = over(fill.resolve(true), [page; 3]);
-            for (name, ink, least) in [
-                ("title", HUD_CARD.text.resolve(true), 4.5),
-                ("detail", HUD_CARD.detail.resolve(true), 4.5),
-                ("warning", HUD_CARD.warning.resolve(true), 3.0),
-                ("failure", HUD_CARD.failure.resolve(true), 3.0),
-            ] {
-                let ratio = light(over(ink, ground)) / light(ground);
-                assert!(ratio >= least, "{name} over {page}: {ratio:.2}:1");
-            }
-            for fill in [HUD_BUTTON.fill, HUD_BUTTON.hover] {
-                let button = over(fill.resolve(true), ground);
-                let ratio = light(over(HUD_BUTTON.text.resolve(true), button)) / light(button);
-                assert!(ratio >= 4.5, "button over {page}: {ratio:.2}:1");
+        let steps = 16;
+        let channel = |cell: u32| f64::from(cell) / f64::from(steps);
+        for fill in [HUD_CARD.background, HUD_CARD_MATERIAL_FILL] {
+            let fill = fill.resolve(true);
+            for red in 0..steps {
+                for green in 0..steps {
+                    for blue in 0..steps {
+                        // Compositing and luminance are monotone in each channel. The smallest
+                        // possible ink luminance divided by the largest ground luminance bounds
+                        // the contrast even between the sampled channel values.
+                        let cell = [red, green, blue];
+                        let dark = over(fill, cell.map(channel));
+                        let lightest = over(fill, cell.map(|part| channel(part + 1)));
+                        for (name, ink, least) in [
+                            ("title", HUD_CARD.text.resolve(true), 4.5),
+                            ("detail", HUD_CARD.detail.resolve(true), 4.5),
+                            ("warning", HUD_CARD.warning.resolve(true), 3.0),
+                            ("failure", HUD_CARD.failure.resolve(true), 3.0),
+                        ] {
+                            let ratio = light(over(ink, dark)) / light(lightest);
+                            assert!(
+                                ratio >= least,
+                                "{name} over RGB cell {cell:?}: {ratio:.2}:1"
+                            );
+                        }
+                        for fill in [HUD_BUTTON.fill, HUD_BUTTON.hover] {
+                            let fill = fill.resolve(true);
+                            let ratio =
+                                light(over(HUD_BUTTON.text.resolve(true), over(fill, dark)))
+                                    / light(over(fill, lightest));
+                            assert!(ratio >= 4.5, "button over RGB cell {cell:?}: {ratio:.2}:1");
+                        }
+                    }
+                }
             }
         }
     }

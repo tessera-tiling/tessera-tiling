@@ -194,7 +194,7 @@ class PackageScript(unittest.TestCase):
         (self.bin / WORKER).unlink()
         run = self.package(self.lock(self.nupkg_sha, self.licence_sha), "noworker")
         self.assertNotEqual(run.returncode, 0)
-        self.assertIn(f"missing {self.bin / WORKER}", run.stderr)
+        self.assertIn(f"missing {(self.bin / WORKER).as_posix()}", run.stderr.replace("\\", "/"))
 
 
 

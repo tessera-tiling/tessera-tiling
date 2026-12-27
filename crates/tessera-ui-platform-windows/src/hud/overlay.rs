@@ -38,6 +38,40 @@ pub(super) fn set_opacity(title: &str, opacity: f64) {
     }
 }
 
+/// WinUI's clear backdrop exposes the desktop to the eye, but the layered HWND still owns its
+/// rectangular input area. Give interactive cards the core's shape; the separate shadow is inert.
+pub(super) fn shape_card(hwnd: windows::Win32::Foundation::HWND, radius: Option<u32>) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    // SAFETY: the shell thread owns `hwnd`; ownership of a region transfers only on success.
+    unsafe {
+        let Some(radius) = radius else {
+            SetWindowRgn(hwnd, None, true);
+            return;
+        };
+        let mut bounds = RECT::default();
+        if GetWindowRect(hwnd, &raw mut bounds).is_err() {
+            return;
+        }
+        let diameter = crate::util::scale_dpi(2 * radius, GetDpiForWindow(hwnd));
+        // Keep the antialiased edge inside the integer region's one-pixel raster margin.
+        let region = CreateRoundRectRgn(
+            -1,
+            -1,
+            bounds.right - bounds.left + 1,
+            bounds.bottom - bounds.top + 1,
+            diameter,
+            diameter,
+        );
+        if !region.is_invalid() && SetWindowRgn(hwnd, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+        }
+    }
+}
+
 /// Whether the whole title of `hwnd` is `title`.
 fn has_title(hwnd: windows::Win32::Foundation::HWND, title: &[u16]) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;

@@ -365,6 +365,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     if let Message::Focused(window) = message {
+        if let Some(guide) = state.guide.as_mut().filter(|guide| guide.id == window) {
+            guide.received_focus = true;
+        }
         a11y::adapter::window_focus(window, true);
         return Task::none();
     }
@@ -406,7 +409,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             return Task::none();
         }
         if matches!(message, Message::Escape | Message::ChangeKeys)
-            || matches!(message,Message::Blur(id)|Message::Closed(id) if id==g.id)
+            || matches!(message, Message::Closed(id) if id == g.id)
+            || matches!(message, Message::Blur(id) if id == g.id && g.received_focus)
         {
             shared.guide_reports(if matches!(message, Message::ChangeKeys) {
                 tessera_ui::panel::PanelEvent::Change

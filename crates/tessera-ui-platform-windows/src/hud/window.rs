@@ -23,7 +23,7 @@ use windows_reactor::{
 };
 
 use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
-use super::overlay::{card_style, card_window, set_opacity};
+use super::overlay::{card_style, card_window, set_opacity, shape_card};
 use crate::render::miniature_svg;
 use crate::render::text::text_size;
 use crate::util::{scale_dpi, to_logical};
@@ -370,6 +370,7 @@ impl Component for HudWindow {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
                         super::focus_guard::keep_inactive_under_pointer(hwnd);
+                        shape_card(hwnd, show.press.enabled().then_some(show.card.radius));
                         use windows::Win32::UI::WindowsAndMessaging::{
                             GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
                             SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
