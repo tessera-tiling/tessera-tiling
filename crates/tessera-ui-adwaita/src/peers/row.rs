@@ -340,8 +340,12 @@ impl AdwFactory {
         let send = self.gtk.reporter(node);
         let held = row.downgrade();
         let input = row.connect_local("entry-activated", false, move |_| {
-            if let Some(row) = held.upgrade() {
-                send(Edit::Text(row.property::<String>("text")));
+            if let Some(row) = held.upgrade()
+                && let Some(edit) = tessera_ui::toolkit::input::numeric::entry_text(true, || {
+                    row.property::<String>("text")
+                })
+            {
+                send(edit);
             }
             None
         });

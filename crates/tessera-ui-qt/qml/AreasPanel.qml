@@ -52,7 +52,7 @@ QQC2.ScrollView {
     contentWidth: availableWidth
 
     // Escape goes to the page; one it does not take closes the window.
-    Keys.onEscapePressed: if (!areas.escape()) root.host.close()
+    Keys.onEscapePressed: if (areas.closeAfterEscape(areas.escape())) root.host.close()
 
     // The child of `node` the tree calls `name`, `null` when it has none.
     function part(node, name) {
@@ -414,7 +414,7 @@ QQC2.ScrollView {
                     restoreMode: Binding.RestoreNone
                 }
                 // Escape goes to the page; one it does not take closes the window.
-                Keys.onEscapePressed: if (!areas.escape()) root.host.close()
+                Keys.onEscapePressed: if (areas.closeAfterEscape(areas.escape())) root.host.close()
                 TextMetrics {
                     id: placeholderSize
                     font: search.font
@@ -546,7 +546,7 @@ QQC2.ScrollView {
                     Accessible.name: bar.move ? (bar.move.accessibleName || displayText) : ""
                     model: bar.move ? bar.move.options.map(option => option.text) : []
                     // The arrow keys of the closed box start at the first option.
-                    selected: 0
+                    selected: areas.closedMoveIndex()
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {

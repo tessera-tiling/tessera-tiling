@@ -124,6 +124,30 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "windowClosed"]
         fn window_closed(self: &ShellActions);
+        #[qinvokable]
+        #[cxx_name = "undoSequence"]
+        fn undo_sequence(self: &ShellActions) -> QString;
+        #[qinvokable]
+        #[cxx_name = "undoAllowed"]
+        fn undo_allowed(self: &ShellActions, editing: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "numberStep"]
+        fn number_step(self: &ShellActions) -> i32;
+        #[qinvokable]
+        #[cxx_name = "numberSnaps"]
+        fn number_snaps(self: &ShellActions) -> bool;
+        #[qinvokable]
+        #[cxx_name = "commitsSlider"]
+        fn commits_slider(self: &ShellActions, pressed: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "showNumberSlider"]
+        fn show_number_slider(self: &ShellActions, in_fold: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "confirmedNumberText"]
+        fn confirmed_number_text(self: &ShellActions, text: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "mainCountWidth"]
+        fn main_count_width(self: &ShellActions, detail_width: f64) -> f64;
         /// Whether the window is in compact form for the given width and threshold.
         #[qinvokable]
         #[cxx_name = "isCompact"]
@@ -167,6 +191,38 @@ mod qobject {
 }
 
 impl qobject::ShellActions {
+    pub fn undo_sequence(&self) -> QString {
+        QString::from(tessera_ui::toolkit::event::routing::UNDO_SHORTCUT)
+    }
+
+    pub fn undo_allowed(&self, editing: bool) -> bool {
+        tessera_ui::toolkit::event::routing::routes_undo(true, editing, false, false)
+    }
+
+    pub fn number_step(&self) -> i32 {
+        tessera_ui::toolkit::input::numeric::SLIDER_STEP
+    }
+
+    pub fn number_snaps(&self) -> bool {
+        tessera_ui::toolkit::input::numeric::SLIDER_SNAPS
+    }
+
+    pub fn commits_slider(&self, pressed: bool) -> bool {
+        tessera_ui::toolkit::input::numeric::commits_slider(pressed)
+    }
+
+    pub fn show_number_slider(&self, in_fold: bool) -> bool {
+        tessera_ui::toolkit::input::numeric::number_slider_visible(in_fold)
+    }
+
+    pub fn confirmed_number_text(&self, text: &QString) -> bool {
+        tessera_ui::toolkit::input::numeric::confirmed_number_text(&String::from(text))
+    }
+
+    pub fn main_count_width(&self, detail_width: f64) -> f64 {
+        tessera_ui::toolkit::input::numeric::main_count_width(detail_width)
+    }
+
     pub fn activate_notice(&self, index: u32) {
         crate::hud::activate_notice(index);
     }

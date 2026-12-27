@@ -194,6 +194,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "compact": record.control_size == ControlSize::Compact,
         // A node the core says opens another page is a link; a button stays a button.
         "link": record.opens.is_some() && node.kind != Kind::Button,
+        "actionLink": tessera_ui::toolkit::event::routing::settings_action_link(record.opens.is_some() && node.kind != Kind::Button, node.symbol, node.kind),
         // The picture a diagram node carries, as the JSON `RowDiagram.qml` strokes.
         "diagram": record
             .diagram

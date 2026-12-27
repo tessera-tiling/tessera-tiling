@@ -339,11 +339,12 @@ impl Host {
     }
 
     pub(crate) fn undo(&mut self, focus: Option<NodeId>) {
-        if !self
-            .controller
-            .page()
-            .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
-        {
+        if tessera_ui::toolkit::event::routing::routes_undo(
+            true,
+            false,
+            self.controller.recording(),
+            false,
+        ) {
             if let Some(node) = focus {
                 self.handle_input(WindowInput::Focused(node));
             }

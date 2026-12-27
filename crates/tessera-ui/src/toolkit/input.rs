@@ -9,6 +9,8 @@ use super::component::{NodeKind, NodeState, TreeNode};
 use crate::preferences::edit::{Edit, change_for, option_ids, slider_error_message};
 use crate::preferences::{FieldError, PreferencesChange, PreferencesModel};
 
+pub mod numeric;
+
 /// What a copy button asks the window to copy: the text to put on the clipboard and the
 /// catalog id of the message that confirms it. Every copy button of every surface uses it: the
 /// library writes the clipboard and shows the message, and keeps no rule of its own.

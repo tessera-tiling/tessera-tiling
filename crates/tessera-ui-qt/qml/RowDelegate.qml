@@ -415,7 +415,7 @@ DelegateChooser {
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold && !formRow
             formRow: chooser.formRows
-            plain: rowInFold
+            plain: !ShellActions.showNumberSlider(rowInFold)
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             from: rowFrom
@@ -432,7 +432,7 @@ DelegateChooser {
                 property: "value"
                 value: parseInt(control.rowValue, 10)
                 // A draft the page did not take leaves the knob where it was.
-                when: /^\d+$/.test(control.rowValue)
+                when: ShellActions.confirmedNumberText(control.rowValue)
                 restoreMode: Binding.RestoreNone
             }
 

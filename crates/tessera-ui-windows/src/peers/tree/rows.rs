@@ -32,11 +32,7 @@ impl Painter<'_, '_> {
     /// lines under the option stand below it, in line with its label.
     pub(super) fn radio(&self, node: &TreeNode, checked: bool) -> View {
         let id = node.id.clone();
-        let edit = if node.kind == NodeKind::Chip {
-            Edit::Press
-        } else {
-            Edit::Toggle(true)
-        };
+        let edit = tessera_ui::toolkit::event::routing::checked_edit(node.kind);
         let label: View = if node.kind == NodeKind::Chip {
             level_segment(self.text(node), checked).into()
         } else {

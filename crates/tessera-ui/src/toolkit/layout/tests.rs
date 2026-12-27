@@ -904,6 +904,50 @@ fn flow_lines_keep_fit_groups_whole_and_break_oversized_groups_at_declared_start
 }
 
 #[test]
+fn the_reorder_chord_crosses_the_line_as_one_at_the_fit_boundary() {
+    let drawn = DrawnValues::DEFAULT;
+    let hint = container_form(
+        &LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            wrap: true,
+            gap: None,
+            ..LayoutSpec::of(NodeKind::Group)
+        },
+        Look::Plain,
+        false,
+        &drawn,
+    );
+    let mut cards = [FlowCard {
+        kind: NodeKind::Info,
+        layout: LayoutSpec::of(NodeKind::Info),
+    }; 7];
+    cards[1].layout.inline_run = true;
+    let spec = FlowCards {
+        hint,
+        cards: &cards,
+        margin: 0,
+        grid: None,
+    };
+    let frames = |width| {
+        flow_frames_with_chord(
+            spec,
+            &Table,
+            &drawn,
+            width,
+            |index, _| Size {
+                width: [70, 24, 14, 24, 26, 24, 150][index],
+                height: 20,
+            },
+            |_, _| None,
+        )
+    };
+    let positions = |frames: Vec<Rect>| [1, 2, 3].map(|at| (frames[at].x, frames[at].y));
+    assert_eq!(positions(frames(132)), [(70, 0), (94, 0), (108, 0)]);
+    assert_eq!(positions(frames(131)), [(0, 20), (24, 20), (38, 20)]);
+}
+
+#[test]
 fn a_child_that_keeps_with_the_previous_one_stands_beside_it_in_the_compact_stack() {
     let page = NodeId::root(Surface::Preferences);
     let row = page.child("row");
