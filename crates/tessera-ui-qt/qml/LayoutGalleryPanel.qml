@@ -814,11 +814,11 @@ QQC2.ScrollView {
                                 DropArea {
                                     id: dropArea
 
-                                    readonly property var dragged: containsDrag && drag.source && drag.source !== row && drag.source.nodeId !== undefined ? drag.source : null
+                                    readonly property var dragged: containsDrag && drag.source && layouts.acceptsRowDrop(drag.source === row, drag.source.nodeId !== undefined) ? drag.source : null
                                     anchors.fill: parent
                                     onDropped: drop => {
                                         const source = drop.source;
-                                        if (!source || source === row || source.nodeId === undefined)
+                                        if (!source || !layouts.acceptsRowDrop(source === row, source.nodeId !== undefined))
                                             return;
                                         layouts.dropOnto(source.nodeId, row.nodeId);
                                     }
@@ -833,7 +833,7 @@ QQC2.ScrollView {
                                     x: 0
                                     width: row.width
                                     height: Translation.values.measureDropLine
-                                    y: dropArea.dragged !== null && dropArea.dragged.index > row.index ? 0 : row.height - height
+                                    y: dropArea.dragged !== null && layouts.markerAtTop(row.index, dropArea.dragged.index ?? row.index) ? 0 : row.height - height
                                     color: Ui.accentColor
                                     Accessible.ignored: true
                                 }

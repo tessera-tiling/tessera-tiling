@@ -32,7 +32,7 @@ use tessera_ui::preferences::pages::shortcuts::{
 };
 use tessera_ui::preferences::sections::ShortcutFilter;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::preferences::{OrderArrow, Segment, WindowSession};
+use tessera_ui::preferences::{Segment, WindowSession};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;

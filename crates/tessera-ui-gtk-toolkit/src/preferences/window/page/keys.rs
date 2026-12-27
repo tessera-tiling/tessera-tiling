@@ -2,6 +2,8 @@
 //! The keys of a page: the shortcuts it installs, what each key does and the order hint it draws.
 
 use super::*;
+use tessera_ui::preferences::chord::{ChordMods, NamedKey};
+use tessera_ui::toolkit::event::reorder::{DirectionalOrder, combined_order_hint, order_arrow};
 
 impl PageView {
     /// Puts the key controller of the gallery on `root`, once.
@@ -35,17 +37,29 @@ impl PageView {
     /// arrow moves the layout one place, Delete (on the card itself, not on a field inside it)
     /// presses its remove button. Whether the move or the press is offered is the state's to say.
     pub(in crate::preferences::window) fn key(&self, key: Key, modifiers: ModifierType) -> bool {
-        let alt = modifiers.contains(ModifierType::ALT_MASK);
+        let mods = ChordMods {
+            alt: modifiers.contains(ModifierType::ALT_MASK),
+            ..ChordMods::default()
+        };
         let Some(tree) = self.tree.borrow().clone() else {
             return false;
         };
         let page = tree.root().id.clone();
         let detail = detail_id(&page);
         let arrow = match key {
-            Key::Up | Key::Left if alt => Some(OrderArrow::Up),
-            Key::Down | Key::Right if alt => Some(OrderArrow::Down),
+            Key::Up => Some(NamedKey::Up),
+            Key::Down => Some(NamedKey::Down),
+            Key::Left => Some(NamedKey::Left),
+            Key::Right => Some(NamedKey::Right),
             Key::Delete => None,
             _ => return false,
+        };
+        let arrow = match arrow {
+            Some(key) => match order_arrow(key, mods, DirectionalOrder::AnyArrow) {
+                Some(arrow) => Some(arrow),
+                None => return false,
+            },
+            None => None,
         };
         let Some(focus) = self
             .native(&page)
@@ -100,14 +114,11 @@ impl PageView {
     ) {
         // The tree declares the hint as a sentence and the keys sentence; the sentence label
         // takes both, so the keys sentence is hidden.
-        let hint = page.child("areas").child("hint");
-        let Some(label) = realizer
-            .native(&hint.child("sentence"))
-            .and_downcast::<gtk4::Label>()
-        else {
+        let (sentence, more) = combined_order_hint(page);
+        let Some(label) = realizer.native(&sentence).and_downcast::<gtk4::Label>() else {
             return;
         };
-        if let Some(more) = realizer.native(&hint.child("more")) {
+        if let Some(more) = realizer.native(&more) {
             more.set_visible(false);
         }
         let lead = segments

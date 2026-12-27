@@ -45,6 +45,7 @@ mod platform_policy;
 mod preferences_model_tabs;
 mod preferences_sections;
 mod provider_selection;
+mod reorder_contract;
 mod row_metrics;
 mod settings_state_draft;
 mod shortcut_announcements;
