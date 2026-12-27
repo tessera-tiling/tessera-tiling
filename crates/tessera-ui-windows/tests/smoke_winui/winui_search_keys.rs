@@ -19,10 +19,10 @@ use windows::Win32::UI::Accessibility::{
     UIA_EditControlTypeId, UIA_ListItemControlTypeId, UIA_TextEditPatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
-    VK_CONTROL, VK_DOWN, VK_IME_ON, VK_RETURN,
+    GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_F7, VK_LWIN, VK_RETURN, VK_SPACE,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow;
+use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetWindowThreadProcessId};
 
 use crate::common::uia;
 
@@ -39,13 +39,13 @@ struct Open {
 }
 
 fn open(page: SectionId) -> Open {
-    open_with(page, true)
+    open_with(page, true, "en")
 }
 
 /// With the margins off the gap controls are disabled.
-fn open_with(page: SectionId, margins: bool) -> Open {
+fn open_with(page: SectionId, margins: bool, locale: &str) -> Open {
     let adapter = Win32RuntimeAdapter::new();
-    let texts = Localizer::with_locale("en");
+    let texts = Localizer::with_locale(locale);
     let mut model = PreferencesModel::new(&texts);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     model.general.window_margins = margins;
@@ -77,6 +77,10 @@ fn open_with(page: SectionId, margins: bool) -> Open {
 impl Open {
     /// Presses `keys` one after the other, each with Control held when `control` says so.
     fn press(&self, keys: &[VIRTUAL_KEY], control: bool) {
+        self.press_with(keys, control.then_some(VK_CONTROL));
+    }
+
+    fn press_with(&self, keys: &[VIRTUAL_KEY], modifier: Option<VIRTUAL_KEY>) {
         let event = |key: VIRTUAL_KEY, up: bool| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
@@ -93,12 +97,12 @@ impl Open {
         };
         let mut inputs = Vec::new();
         for key in keys {
-            if control {
-                inputs.push(event(VK_CONTROL, false));
+            if let Some(modifier) = modifier {
+                inputs.push(event(modifier, false));
             }
             inputs.extend([event(*key, false), event(*key, true)]);
-            if control {
-                inputs.push(event(VK_CONTROL, true));
+            if let Some(modifier) = modifier {
+                inputs.push(event(modifier, true));
             }
         }
         assert!(
@@ -226,12 +230,57 @@ fn ime_confirmation_does_not_open_a_search_result() {
     use tessera_app_test_support::test_env::unrun;
     const TEST: &str = "ime_confirmation_does_not_open_a_search_result";
     let _live = uia::live_window();
-    let open = open(SectionId::Rules);
-    open.press(&[VIRTUAL_KEY(u16::from(b'K'))], true);
-    open.wait_for("Ctrl+K focuses search", || open.in_search());
-    open.press(&[VK_IME_ON], false);
-    open.press(&[VIRTUAL_KEY(u16::from(b'P'))], false);
-    let composition = uia::wait_until(Duration::from_secs(3), || {
+    let open = open_with(SectionId::Rules, true, "ja");
+    let placeholder = open.texts.text("ui-nav-search-placeholder");
+    open.wait_for("the search field gets focus", || {
+        open.in_search()
+            || uia::with_uia(open.window, |automation, root| {
+                let name = uia::named_condition(automation, &placeholder)?;
+                // SAFETY: the root and condition are live on the UI Automation apartment.
+                unsafe { root.FindFirst(TreeScope_Descendants, &name)?.SetFocus() }
+            })
+            .is_some_and(|()| open.in_search())
+    });
+    let japanese_is_active = || {
+        // SAFETY: this queries the input locale of the thread that owns the live window.
+        unsafe {
+            GetKeyboardLayout(GetWindowThreadProcessId(open.window, None)).0 as usize & 0xffff
+                == 0x0411
+        }
+    };
+    if !japanese_is_active() {
+        open.press_with(&[VK_SPACE], Some(VK_LWIN));
+        if uia::wait_until(Duration::from_secs(3), || {
+            japanese_is_active().then_some(())
+        })
+        .is_none()
+        {
+            unrun(
+                TEST,
+                "Japanese input method",
+                "Win+Space did not activate Japanese input for Preferences",
+            );
+        }
+    }
+    let field_value = || {
+        uia::with_uia(open.window, |automation, _| {
+            // SAFETY: UI Automation owns the focused element and returns its text by value.
+            unsafe {
+                automation
+                    .GetFocusedElement()?
+                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
+                    .CurrentValue()
+            }
+        })
+    };
+    open.press(&[VK_CAPITAL], true);
+    uia::pump_for(Duration::from_millis(250));
+    let keys = b"MAUSU".map(|letter| VIRTUAL_KEY(u16::from(letter)));
+    open.press(&keys, false);
+    uia::pump_for(Duration::from_millis(250));
+    let before_conversion = field_value();
+    open.press(&[VK_F7], false);
+    let composing = || {
         uia::with_uia(open.window, |automation, _| {
             // SAFETY: the focused element and pattern are read on the UIA apartment.
             unsafe {
@@ -242,24 +291,22 @@ fn ime_confirmation_does_not_open_a_search_result() {
                     .is_ok())
             }
         })
-        .filter(|active| *active)
-    });
-    if composition.is_none() {
+    };
+    if uia::wait_until(Duration::from_secs(3), || {
+        composing().filter(|active| *active)
+    })
+    .is_none()
+    {
+        let after_conversion = field_value();
         unrun(
             TEST,
             "active Japanese IME composition",
-            "the focused search did not expose a composition after a real P key press",
+            &format!(
+                "UIA did not expose composition; search text before F7: {before_conversion:?}; after F7: {after_conversion:?}"
+            ),
         );
     }
-    let Some(query) = uia::with_uia(open.window, |automation, _| {
-        // SAFETY: the focused search field exposes a read-only value pattern.
-        unsafe {
-            automation
-                .GetFocusedElement()?
-                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
-                .CurrentValue()
-        }
-    }) else {
+    let Some(query) = field_value() else {
         unrun(
             TEST,
             "search value",
@@ -289,19 +336,32 @@ fn ime_confirmation_does_not_open_a_search_result() {
         return;
     };
     // SAFETY: the desktop window is always live.
-    if !uia::has_named_element(unsafe { GetDesktopWindow() }, &first) {
+    let desktop = unsafe { GetDesktopWindow() };
+    if uia::wait_until(Duration::from_secs(3), || {
+        uia::has_named_element(desktop, &first).then_some(())
+    })
+    .is_none()
+    {
         unrun(
             TEST,
             "visible search hit",
-            "no result remained visible during composition",
+            &format!("no result {first:?} was visible during composition of {query:?}"),
         );
     }
     open.press(&[VK_RETURN], false);
     uia::pump_for(Duration::from_secs(1));
     assert!(
         open.in_search(),
-        "IME confirmation opened a search result: {:?}",
+        "IME confirmation moved focus to {:?}",
         open.focused()
+    );
+    assert_eq!(composing(), Some(false), "Return ends the composition");
+    assert_eq!(
+        field_value()
+            .map(|value| value.display().to_string())
+            .as_deref(),
+        Some(query.as_str()),
+        "the confirmed word remains in search"
     );
     assert!(
         open.sent.borrow().is_empty(),
@@ -315,7 +375,7 @@ fn ime_confirmation_does_not_open_a_search_result() {
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_disabled_result_opens_its_page_and_keeps_the_focus_in_the_field() {
     let _live = uia::live_window();
-    let open = open_with(SectionId::Rules, false);
+    let open = open_with(SectionId::Rules, false, "en");
     open.wait_for("the page is shown", || {
         uia::has_named_element(open.window, &open.texts.text("ui-rules-new"))
     });
