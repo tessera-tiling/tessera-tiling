@@ -21,7 +21,7 @@ use crate::toolkit::component::{
 };
 use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Align, Axis, LayoutSpec, Region};
-use crate::toolkit::names::DrawnText;
+use crate::toolkit::names::{DrawnText, Spacing};
 use tessera_core::layout::LayoutId;
 
 /// What the thumbnail of `layout` draws: the `thumb(layoutId, 4)`, four windows
