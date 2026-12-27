@@ -30,12 +30,12 @@ fn focus(window: HWND, name: &str) -> bool {
 }
 
 fn key(code: VIRTUAL_KEY, alt: bool) {
-    let make = |wVk, dwFlags| INPUT {
+    let make = |key, flags| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk,
-                dwFlags,
+                wVk: key,
+                dwFlags: flags,
                 ..Default::default()
             },
         },
@@ -48,10 +48,8 @@ fn key(code: VIRTUAL_KEY, alt: bool) {
     ];
     let events = if alt { &events[..] } else { &events[1..3] };
     // SAFETY: the input records remain valid for the call, in the dedicated test desktop.
-    assert_eq!(
-        unsafe { SendInput(events, i32::try_from(std::mem::size_of::<INPUT>()).unwrap()) },
-        u32::try_from(events.len()).unwrap()
-    );
+    let sent = unsafe { SendInput(events, i32::try_from(std::mem::size_of::<INPUT>()).unwrap()) };
+    assert_eq!(sent, u32::try_from(events.len()).unwrap());
 }
 
 #[test]
@@ -118,23 +116,32 @@ fn rapid_move_native_conformance() {
             } else {
                 layout_names.clone()
             };
-            let (order, moved_has_focus) = uia::with_uia(window, |automation, root| {
+            let order = uia::with_uia(window, |automation, root| {
                 let mut ranked = Vec::new();
                 for (id, name) in names.iter().enumerate() {
                     let element = uia::named_element(automation, root, name)?;
-                    // SAFETY: read only from UI Automation elements in the test window.
-                    let (bounds, focused) = unsafe {
-                        (
-                            element.CurrentBoundingRectangle()?,
-                            element.CurrentHasKeyboardFocus()?.as_bool(),
-                        )
-                    };
-                    ranked.push((bounds.top, id, focused));
+                    // SAFETY: read the bounds of a live element in the test window.
+                    let bounds = unsafe { element.CurrentBoundingRectangle()? };
+                    ranked.push((bounds.top, id));
                 }
-                ranked.sort_by_key(|(top, _, _)| *top);
-                Ok((std::array::from_fn(|at| ranked[at].1), ranked[2].2))
+                ranked.sort_by_key(|(top, _)| *top);
+                Ok(std::array::from_fn(|at| ranked[at].1))
             })
-            .expect("native rows and focus");
+            .expect("native rows");
+            let target = if section == SectionId::Rules {
+                localizer.text_with_pairs("ui-rules-edit-for", &[("app", RULES[0].to_owned())])
+            } else {
+                names[0].clone()
+            };
+            let moved_has_focus = uia::wait_until(timeout, || {
+                uia::with_uia(window, |automation, root| {
+                    let element = uia::named_element(automation, root, &target)?;
+                    // SAFETY: read only the focus of the moved item's live control.
+                    unsafe { element.CurrentHasKeyboardFocus().map(|held| held.as_bool()) }
+                })
+                .filter(|held| *held)
+            })
+            .is_some();
             rapid_moves::assert_native_move(section, input, &sent.borrow(), order, moved_has_focus);
             drop(adapter);
         }

@@ -489,6 +489,10 @@ fn main() -> std::process::ExitCode {
         "native_views",
         &[
             ("rapid_move_native_conformance", rapid_moves::run),
+            (
+                "rule_move_space_with_desktop_focus",
+                rapid_moves::rule_move_space_with_desktop_focus,
+            ),
             ("accent_well_click", accent_well_click::run),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),

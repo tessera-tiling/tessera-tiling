@@ -391,15 +391,17 @@ impl GtkFactory {
         let (sink, quiet, guard, id) = (
             Rc::clone(&self.sink),
             Rc::clone(&self.quiet),
-            self.guard(node),
+            (node.kind != NodeKind::MenuButton).then(|| self.guard(node)),
             node.id.clone(),
         );
-        let action_menu = node.kind == NodeKind::MenuButton;
         move |input| {
-            if quiet.get() || (!action_menu && guard.is_shown(&input)) {
+            if quiet.get() {
                 return;
             }
-            if !action_menu {
+            if let Some(guard) = &guard {
+                if guard.is_shown(&input) {
+                    return;
+                }
                 guard.remember(&input);
             }
             sink(UiEvent::Control {

@@ -58,7 +58,11 @@ crate::support::qt_tests! {
                         (SectionId::Rules, MoveInput::Key) => {
                             let button = "rules-areas-move-later-0";
                             let space = crate::support::fixtures::KEY_SPACE;
-                            assert!(root.set_text(button, "focus", "true"));
+                            for _ in 0..36 {
+                                if root.text_of(button, "activeFocus").as_deref() == Some("true") { break; }
+                                root.press_key("", crate::support::fixtures::KEY_TAB, 0, "");
+                            }
+                            assert_eq!(root.text_of(button, "activeFocus").as_deref(), Some("true"));
                             root.type_key(space, 0, " ")
                         },
                         (SectionId::Rules, MoveInput::Button) => root.emit("rules-areas-move-later-0", "clicked"),

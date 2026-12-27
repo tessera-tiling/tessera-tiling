@@ -82,18 +82,29 @@ pub fn check(look: Rc<dyn GtkLook>) {
                     super::super::settle_for(4, std::time::Duration::from_millis(100));
                 }
                 (SectionId::Layouts, MoveInput::Button) => {
-                    let menu = widgets_under(&root_for_press)
+                    let (menu, later) = widgets_under(&root_for_press)
                         .into_iter()
                         .filter_map(|w| w.downcast::<gtk4::MenuButton>().ok())
-                        .find(|w| {
-                            w.widget_name().ends_with("/move")
-                                || w.label().is_some_and(|text| text.starts_with("Move"))
+                        .find_map(|menu| {
+                            let items = menu.menu_model()?;
+                            let at = (0..items.n_items()).find(|&at| {
+                                items
+                                    .item_attribute_value(at, "label", None)
+                                    .and_then(|text| text.get::<String>())
+                                    .as_deref()
+                                    == Some("Move later")
+                            })?;
+                            Some((menu, u32::try_from(at).unwrap()))
                         })
-                        .expect("current Move menu");
+                        .expect("the native Move later menu item");
                     assert!(
-                        menu.activate_action("menu.pick", Some(&0_u32.to_variant()))
+                        menu.activate_action("menu.pick", Some(&later.to_variant()))
                             .is_ok()
                     );
+                    let context = gtk4::glib::MainContext::default();
+                    while context.pending() {
+                        context.iteration(false);
+                    }
                 }
                 (SectionId::Layouts, MoveInput::Key) => {
                     let mut ancestor = Some(control.clone());
