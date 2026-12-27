@@ -2,6 +2,7 @@
 //! The dialog hosts of the plain and Xfce looks, and the answer for a dialog no look can show.
 
 use super::*;
+use tessera_ui::preferences::pages::dialogs::SheetHosting;
 
 /// The dialogs of the plain look: a modal window over the Preferences window.
 pub(crate) struct PlainDialogs;
@@ -14,7 +15,7 @@ impl DialogHost for PlainDialogs {
         name: &str,
         body: &gtk4::Widget,
     ) -> Rc<dyn NativeDialog<gtk4::Widget>> {
-        self.make_dialog(node, title, name, body, false)
+        self.make_dialog(node, title, name, body, SheetHosting::SeparateWindow)
     }
 }
 
@@ -25,9 +26,15 @@ impl PlainDialogs {
         title: &str,
         name: &str,
         body: &gtk4::Widget,
-        owner_hosted: bool,
+        hosting: SheetHosting,
     ) -> Rc<dyn NativeDialog<gtk4::Widget>> {
-        match PlainDialog::new_mode(node, title, name, body, owner_hosted) {
+        match PlainDialog::new_mode(
+            node,
+            title,
+            name,
+            body,
+            hosting == SheetHosting::InsideOwner,
+        ) {
             Some(dialog) => dialog,
             None => {
                 tracing::warn!(node = %node.id, kind = ?node.kind, "dialog host received a node that is not a sheet, dialog, or question");
@@ -58,7 +65,7 @@ impl DialogHost for XfceDialogs {
         name: &str,
         body: &gtk4::Widget,
     ) -> Rc<dyn NativeDialog<gtk4::Widget>> {
-        PlainDialogs.make_dialog(node, title, name, body, true)
+        PlainDialogs.make_dialog(node, title, name, body, SheetHosting::InsideOwner)
     }
 }
 

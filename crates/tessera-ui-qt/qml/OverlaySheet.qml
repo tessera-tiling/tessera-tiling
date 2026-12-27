@@ -81,7 +81,7 @@ QQC2.Dialog {
         Repeater {
             model: sheet.buttons
 
-            QQC2.Button {
+            ActionButton {
                 required property var modelData
 
                 Layout.margins: Translation.values.spacingRelated
@@ -94,9 +94,7 @@ QQC2.Dialog {
                 icon.color: Ui.textColor
                 Accessible.name: modelData.accessibleName || text
                 // The button Enter presses is the one the core names for the sheet.
-                readonly property bool isDefault: modelData.id === sheet.node.defaultButton
-                highlighted: isDefault
-                Accessible.defaultButton: isDefault
+                primary: modelData.id === sheet.node.defaultButton
                 onClicked: sheet.pressed(modelData.id)
             }
         }

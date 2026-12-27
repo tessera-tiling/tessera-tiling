@@ -150,14 +150,19 @@ impl WindowsEnvironmentAppearance {
 pub fn system_accent() -> tessera_ui::preview::PreviewColor {
     let dark = WindowsEnvironmentAppearance::default().color_scheme()
         == tessera_ui::toolkit::names::ColorScheme::Dark;
-    let [red, green, blue] = tessera_ui::accent::accent_in_force(dark)
+    let [red, green, blue] = tessera_ui::accent::painted_accent(system_raw_accent(dark), dark);
+    tessera_ui::preview::PreviewColor(red, green, blue)
+}
+
+/// The reported Fluent shade, before Tessera adjusts it for marks.
+#[must_use]
+pub fn system_raw_accent(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::raw_accent_in_force(dark)
         .or_else(|| published_accent(dark))
         .unwrap_or_else(|| {
             let os = os_accent();
-            let base = live_shades().map_or([os.0, os.1, os.2], |shades| shades[usize::from(dark)]);
-            tessera_ui::accent::painted_accent(base, dark)
-        });
-    tessera_ui::preview::PreviewColor(red, green, blue)
+            live_shades().map_or([os.0, os.1, os.2], |shades| shades[usize::from(dark)])
+        })
 }
 
 /// The accent in force the following thread published, light then dark.
@@ -167,13 +172,13 @@ static PUBLISHED: std::sync::Mutex<Option<[[u8; 3]; 2]>> = std::sync::Mutex::new
 /// without following the system appearance themselves. Nothing is published before the core
 /// knows an accent.
 pub fn publish_accent_in_force() {
-    let painted = tessera_ui::accent::accent_in_force(false)
-        .zip(tessera_ui::accent::accent_in_force(true))
+    let raw = tessera_ui::accent::raw_accent_in_force(false)
+        .zip(tessera_ui::accent::raw_accent_in_force(true))
         .map(|(light, dark)| [light, dark]);
-    if painted.is_some() {
+    if raw.is_some() {
         *PUBLISHED
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = painted;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = raw;
     }
 }
 

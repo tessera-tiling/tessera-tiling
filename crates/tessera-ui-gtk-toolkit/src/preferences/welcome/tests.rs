@@ -11,7 +11,7 @@ use std::{
     cell::Cell,
     time::{Duration, Instant},
 };
-use tessera_ui::preferences::{PreferencesModel, Welcome};
+use tessera_ui::preferences::{PreferencesModel, Welcome, WelcomePress as P};
 
 #[test]
 #[ignore = "live session: needs GTK on a display"]

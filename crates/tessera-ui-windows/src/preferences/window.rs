@@ -372,11 +372,10 @@ impl WinUiApp {
             change,
             Box::new(move |outcome| {
                 let Some(app) = me.upgrade() else { return };
-                let saved = outcome.is_ok();
                 app.rebuild_search_index();
-                app.post(WindowInput::ChangeAnswered(sent, outcome));
-                if saved {
-                    app.post(WindowInput::ModelChanged);
+                if tessera_ui::preferences::window_actions::report_change(sent, outcome, |input| {
+                    app.post(input)
+                }) {
                     app.follow_language();
                 }
             }),

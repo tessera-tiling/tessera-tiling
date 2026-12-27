@@ -299,16 +299,13 @@ pub fn badge_within(
     Some((corner.x, corner.y, side, side))
 }
 
-/// The timer that closes the window when the card's time is up; an empty input has none.
+/// Arms the native timer for the expiry the HUD declares.
 pub(super) fn expiry<C: Component<Message = Message>>(
     input: &HudInput,
     context: &ComponentContext<C>,
 ) -> Option<ComponentTimer> {
-    let timeout = input
-        .0
-        .as_ref()
-        .map_or(Duration::from_millis(1), |show| show.timeout);
-    (timeout != Duration::MAX).then(|| context.set_timeout(timeout, Message::Expired))
+    tessera_ui::hud::expiry_after(input.0.as_ref().map(|show| show.timeout))
+        .map(|timeout| context.set_timeout(timeout, Message::Expired))
 }
 
 /// The window of one card.

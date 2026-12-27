@@ -50,6 +50,7 @@ FieldRow {
 
         QQC2.Slider {
             id: slider
+            readonly property color mark: Ui.accentMark(Ui.surfaceBackground)
 
             objectName: root.objectName + "-slider"
             visible: !root.plain
@@ -82,7 +83,7 @@ FieldRow {
                     width: slider.visualPosition * parent.width
                     height: parent.height
                     radius: parent.radius
-                    color: Kirigami.Theme.highlightColor
+                    color: slider.mark
                 }
             }
             handle: Rectangle {
@@ -91,7 +92,7 @@ FieldRow {
                 width: Translation.measureSliderHandle
                 height: width
                 radius: width / 2
-                color: Kirigami.Theme.highlightColor
+                color: slider.mark
             }
             Accessible.name: root.spokenName
             Accessible.description: root.spokenField
@@ -140,7 +141,7 @@ FieldRow {
                 Kirigami.Theme.colorSet: Kirigami.Theme.View
                 color: Kirigami.Theme.backgroundColor
                 border.width: Translation.values.measureCardBorder
-                border.color: spinbox.activeFocus ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
+                border.color: spinbox.activeFocus ? Ui.accentMark(color) : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
             }
             onValueModified: root.valueModified()
             Keys.onEscapePressed: {

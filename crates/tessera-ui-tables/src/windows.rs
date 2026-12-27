@@ -160,7 +160,7 @@ impl Win32Translation {
                 | Color::OnSelection,
                 _,
             ) => {
-                let accent = tessera_ui::accent::windows_accent(dark);
+                let accent = tessera_ui::accent::windows_raw_accent(dark);
                 let [r, g, b, _] = Self::role(Color::Card, dark).to_le_bytes();
                 let [r, g, b] =
                     tessera_ui::accent::AccentPaint::new(accent, dark, [r, g, b]).solid_role(role);

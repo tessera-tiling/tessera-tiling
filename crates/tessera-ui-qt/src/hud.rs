@@ -75,9 +75,7 @@ impl Timers for QtTimers {
 pub struct QtHud {
     input: tessera_ui::hud::HudInput,
     root: Rc<Cell<Option<Root>>>,
-    /// The window failed to load once; the HUD stays silent after that, as the failure
-    /// was recorded.
-    broken: Cell<bool>,
+    load: tessera_ui::hud::HudLoad,
     timeout: RefCell<Duration>,
     driver: HudDriver<QtHudLayer>,
     /// The work area [`HudSurface::place_within`] last handed over; none until then.
@@ -102,7 +100,7 @@ impl QtHud {
         Self {
             input: Default::default(),
             root: Rc::new(Cell::new(None)),
-            broken: Cell::new(false),
+            load: Default::default(),
             timeout: RefCell::new(timeout),
             driver: HudDriver::new(QtHudLayer::headless(), drawn.hud, timeout),
             area: Cell::new(None),
@@ -143,31 +141,25 @@ impl QtHud {
         if let Some(root) = self.root.get() {
             return Some(root);
         }
-        if self.broken.get() {
-            return None;
-        }
-        let root = load_window(&self.drawn);
-        match root {
-            Some(root) => {
-                self.root.set(Some(root));
-                let window = Rc::downgrade(&self.root);
-                let card = self.drawn.hud;
-                tessera_ui::plugin::connect_accent_changed(move |_| {
-                    if let Some(root) = window.upgrade().and_then(|window| window.get()) {
-                        for (property, color) in tile_colors(card) {
-                            root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
-                        }
-                    }
-                });
-                self.driver.with_layer_mut(|layer| layer.attach(root));
-            }
-            None => {
-                self.broken.set(true);
+        let root = self.load.attempt(|| {
+            load_window(&self.drawn).or_else(|| {
                 self.failures
                     .record(tessera_i18n::ids::ERROR_UI_QT_HUD_OPEN, HUD_URL);
+                None
+            })
+        })?;
+        self.root.set(Some(root));
+        let window = Rc::downgrade(&self.root);
+        let card = self.drawn.hud;
+        tessera_ui::plugin::connect_accent_changed(move |_| {
+            if let Some(root) = window.upgrade().and_then(|window| window.get()) {
+                for (property, color) in tile_colors(card) {
+                    root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
+                }
             }
-        }
-        root
+        });
+        self.driver.with_layer_mut(|layer| layer.attach(root));
+        Some(root)
     }
 }
 

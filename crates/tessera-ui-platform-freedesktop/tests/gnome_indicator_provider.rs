@@ -243,12 +243,7 @@ fn the_indicator_renders_the_neutral_model_localized() {
         .find(|item| item.kind == IndicatorKind::Check)
         .expect("organize windows is a check entry");
     assert!(toggle.checked);
-    let hint = TrayShortcut::parse("<Super><Alt>t").unwrap().display(&l);
-    assert_eq!(
-        toggle.shortcut.as_deref(),
-        Some(hint.as_str()),
-        "the accelerator hint travels"
-    );
+    assert_eq!(toggle.shortcut.as_deref(), Some("Alt+Super+T"));
 
     let layouts = published
         .items
@@ -261,7 +256,12 @@ fn the_indicator_renders_the_neutral_model_localized() {
         .filter(|item| item.kind == IndicatorKind::Radio)
         .collect();
     assert_eq!(choices.len(), 3, "one choice per layout of the cycle");
-    assert_eq!(choices.iter().filter(|c| c.checked).count(), 1);
+    let selected: Vec<_> = choices
+        .iter()
+        .filter(|item| item.checked)
+        .map(|item| item.label.as_str())
+        .collect();
+    assert_eq!(selected, ["Main on left"]);
     assert!(
         choices
             .iter()

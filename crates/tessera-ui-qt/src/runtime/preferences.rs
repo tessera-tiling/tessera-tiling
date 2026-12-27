@@ -221,6 +221,7 @@ impl Preferences {
     /// The core resolved the accent in force again (a saved user accent, a platform change): a
     /// shown window is rebuilt with it, on the page it shows. Nothing opens when none is shown.
     pub(super) fn accent_changed(&self) {
+        bridge::announce(Announcement::FreeAccent(tessera_ui::accent::user_accent()));
         self.rebuild_open(false);
     }
 
@@ -263,9 +264,7 @@ pub(super) fn apply_scheme(choice: SchemeChoice) {
     apply_user_accent();
 }
 
-/// Paints the application palette with the accent in force the core resolved (the user accent,
-/// else the platform accent), kept legible in the scheme the palette shows, or gives it the accent
-/// of the platform theme back while the core knows none.
+/// Paints the shared pair for a free colour, or restores the pair owned by the platform theme.
 pub(super) fn apply_user_accent() {
     let (red, green, blue) = shim::window_text();
     let ink = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
@@ -281,9 +280,7 @@ pub(super) fn apply_user_accent() {
 type Rgb = (u8, u8, u8);
 
 fn highlight_pair(dark: bool, ground: [u8; 3]) -> Option<(Rgb, Rgb)> {
-    let accent = tessera_ui::accent::accent_in_force(dark)?;
-    let ([r, g, b], [ir, ig, ib]) =
-        tessera_ui::accent::AccentPaint::new(accent, dark, ground).action(true);
+    let ([r, g, b], [ir, ig, ib]) = tessera_ui::accent::free_action(dark, ground)?;
     Some(((r, g, b), (ir, ig, ib)))
 }
 

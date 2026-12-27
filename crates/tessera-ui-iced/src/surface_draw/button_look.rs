@@ -35,11 +35,8 @@ pub(crate) fn button_style(
 }
 
 pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
-    let palette = theme.extended_palette();
-    let [r, g, b, _] = palette.primary.base.color.into_rgba8();
-    let [cr, cg, cb, _] = palette.background.weakest.color.into_rgba8();
     let ([r, g, b], [red, green, blue]) =
-        tessera_ui::accent::AccentPaint::new([r, g, b], palette.is_dark, [cr, cg, cb])
+        super::look::accent_paint(theme, theme.extended_palette().is_dark)
             .action(status != button::Status::Disabled);
     let mut style = button::primary(theme, status);
     style.background = Some(Rgb::from_rgb8(r, g, b).into());

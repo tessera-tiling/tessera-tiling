@@ -60,7 +60,19 @@ pub(super) fn priority(table: &AppKitTable, name: Measure) -> f32 {
 pub(crate) fn text_color(color: Color) -> Retained<NSColor> {
     match color {
         Color::Accent => declared_color(|dark| {
-            super::controls::accent_paint(dark, super::controls::card_rgb(dark)).text()
+            let ground = |role: Color| {
+                super::controls::hex_of_color(&system_color(role))
+                    .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
+                    .unwrap_or_else(|| role.srgb(dark))
+            };
+            tessera_ui::accent::AccentPaint::in_preferences(
+                super::controls::raw_accent_rgb(dark),
+                dark,
+                ground(Color::WindowBackground),
+                ground(Color::Card),
+                ground(Color::Sidebar),
+            )
+            .text()
         }),
         other => system_color(other),
     }
@@ -125,7 +137,9 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::OnDanger => NSColor::alternateSelectedControlTextColor(),
         Color::Overlay => declared_color(|dark| Color::Overlay.srgb(dark)),
         Color::OnOverlay => NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 1.0, 1.0, 1.0),
-        Color::OverlayAccent => declared_color(|dark| Color::OverlayAccent.srgb(dark)),
+        Color::OverlayAccent => {
+            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
+        }
         Color::ToastFill => declared_color(|dark| Color::ToastFill.srgb(dark)),
         Color::ToastErrorFill => declared_color(|dark| Color::ToastErrorFill.srgb(dark)),
         Color::ToastOsdFill => declared_color(|dark| Color::ToastOsdFill.srgb(dark)),

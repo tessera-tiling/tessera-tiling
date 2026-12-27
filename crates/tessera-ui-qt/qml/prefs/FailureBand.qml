@@ -102,20 +102,20 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: message.metrics?.gap ?? 0
 
-                QQC2.Button {
+                ActionButton {
                     objectName: message.name + "-retry"
                     text: message.first?.label ?? ""
                     visible: text !== ""
-                    highlighted: message.first?.prominent ?? false
+                    primary: message.first?.prominent ?? false
                     enabled: message.first?.enabled ?? false
                     onClicked: message.rows.pressBand(message.place, 0)
                 }
 
-                QQC2.Button {
+                ActionButton {
                     objectName: message.name + "-second"
                     text: message.second?.label ?? ""
                     visible: message.second !== null
-                    highlighted: message.second?.prominent ?? false
+                    primary: message.second?.prominent ?? false
                     enabled: message.second?.enabled ?? false
                     onClicked: message.rows.pressBand(message.place, 1)
                 }

@@ -4,13 +4,9 @@ use crate::peers::px;
 use gtk4::{glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use tessera_ui::{
-    preferences::{PreferencesChange as C, WelcomePress as P, welcome},
+    preferences::{PreferencesChange as C, welcome},
     toolkit::{
-        component::Tree,
-        drawn::DrawnValues,
-        event::UiEvent,
-        layout::{TranslationTable, container_form},
-        names::Spacing,
+        component::Tree, event::UiEvent, layout::TranslationTable, names::Spacing,
         realize::Placement,
     },
 };
@@ -44,7 +40,7 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
 /// The content, the answers, the margin around both and the space between them.
 fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32, i32) {
     let (body, footer, margin) = welcome::split(root).expect("welcome footer");
-    let gap = container_form(&footer.layout, footer.look, false, &DrawnValues::DEFAULT).gap;
+    let gap = welcome::footer_gap(&footer);
     (Tree::of(body), Tree::of(footer), space(margin), space(gap))
 }
 
@@ -101,7 +97,7 @@ impl Host {
             window.connect_close_request(move |win| {
                 if win.is_visible() {
                     win.set_visible(false);
-                    let _ = close(C::PressWelcome(P::Closed));
+                    let _ = close(welcome::closed());
                 }
                 glib::Propagation::Stop
             });
@@ -244,13 +240,25 @@ impl Host {
             self.install.borrow_mut().answer(&model, false);
             return true;
         };
+        use tessera_ui::preferences::pages::dialogs::{
+            behavior, confirm_button_id, default_button,
+        };
+        let buttons = [cancel, confirm];
+        let button_index = |id| {
+            buttons
+                .iter()
+                .position(|node| node.id == id)
+                .map_or(-1, |index| index as i32)
+        };
+        let behavior = behavior(tree).expect("the consent node declares dialog behavior");
+        let confirm_index = button_index(confirm_button_id(&tree.id));
         let dialog = gtk4::AlertDialog::builder()
-            .modal(true)
+            .modal(behavior.modal)
             .message(title(tree))
             .detail(title(body))
-            .buttons([title(cancel), title(confirm)])
-            .default_button(0)
-            .cancel_button(0)
+            .buttons(buttons.map(title))
+            .default_button(default_button(tree).map_or(-1, button_index))
+            .cancel_button(behavior.escape.map_or(-1, button_index))
             .build();
         let owner = Rc::downgrade(self);
         let services = services.clone();
@@ -262,11 +270,10 @@ impl Host {
                 let Some(this) = owner.upgrade() else {
                     return;
                 };
-                if !this
-                    .install
-                    .borrow_mut()
-                    .answer(&services.current(), matches!(answer, Ok(1)))
-                {
+                if !this.install.borrow_mut().answer(
+                    &services.current(),
+                    answer.is_ok_and(|index| index == confirm_index),
+                ) {
                     return;
                 }
                 this.show(&services, &look, false);

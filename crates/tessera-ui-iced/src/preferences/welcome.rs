@@ -2,17 +2,6 @@
 use super::*;
 use tessera_ui::preferences::{WelcomePress, welcome};
 
-#[test]
-fn welcome_window_named_pages_remain_explicit() {
-    assert!(present(None, true));
-    assert!(!present(Some(SectionId::Application), true));
-    assert!(!present(None, false));
-}
-
-fn present(page: Option<SectionId>, pending: bool) -> bool {
-    page.is_none() && pending
-}
-
 #[derive(Default)]
 pub(super) struct Welcome {
     pub(super) active: bool,
@@ -23,12 +12,13 @@ pub(super) struct Welcome {
 
 impl Host {
     pub(crate) fn present(&mut self, page: Option<SectionId>) {
-        if present(page, (self.session.snapshot_provider)().welcome.is_some()) {
-            self.welcome.active = true;
-            let _ = (self.session.on_change)(PreferencesChange::WelcomeShown);
-            self.redraw();
-        } else {
-            self.open(page.unwrap_or(SectionId::Application));
+        match welcome::destination(page, (self.session.snapshot_provider)().welcome.is_some()) {
+            welcome::Destination::Welcome => {
+                self.welcome.active = true;
+                let _ = (self.session.on_change)(PreferencesChange::WelcomeShown);
+                self.redraw();
+            }
+            welcome::Destination::Preferences(page) => self.open(page),
         }
     }
 
@@ -71,10 +61,9 @@ impl Host {
         }
         let model = (self.session.snapshot_provider)();
         if let Some(question) = self.welcome.question.take() {
-            let yes = *node
-                == tessera_ui::preferences::pages::dialogs::confirm_button_id(&question.root().id)
-                && matches!(edit, Edit::Press);
-            self.welcome.install.answer(&model, yes);
+            self.welcome
+                .install
+                .answer(&model, welcome::confirms(question.root(), node, &edit));
             self.sync_sheet();
         } else if *node == welcome::main_button()
             && matches!(edit, Edit::Press)

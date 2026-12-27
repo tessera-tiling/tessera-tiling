@@ -35,6 +35,7 @@ pub mod problems;
 pub mod remote;
 pub mod rule_form;
 pub mod sections;
+pub mod window_actions;
 pub mod window_chrome;
 pub mod window_controller;
 pub mod window_session;

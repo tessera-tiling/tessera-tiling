@@ -15,7 +15,9 @@ use iced::widget::{
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::navigation::search_node;
-use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
+use tessera_ui::preferences::pages::dialogs::{
+    dialog_footer, dialog_footer_inset, pinned_to_dialog_footer,
+};
 use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
@@ -442,10 +444,7 @@ pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u
 pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
 
 fn footer_id(items: &[Item]) -> Option<&NodeId> {
-    items
-        .iter()
-        .find(|item| item.id.name() == Some(FOOTER_KEY))
-        .map(|item| &item.id)
+    dialog_footer(items.iter().map(|item| &item.id))
 }
 
 pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
@@ -466,11 +465,10 @@ pub(crate) fn element<'a>(
     drag: Option<&RowDrag>,
     focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
-    // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
     let footer = footer_id(items);
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
-        .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
+        .partition(|item| pinned_to_dialog_footer(&item.id, footer));
     let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
     // The nodes around the footer are as tall as the window: they are no content to scroll.
     let height = content_height(
@@ -480,8 +478,7 @@ pub(crate) fn element<'a>(
             .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id))),
     ) as f32;
     let foot_height = (content_height(pinned.iter().copied()) - foot_top) as f32;
-    // The margin under the footer is the one at its side.
-    let margin = pinned.iter().map(|item| item.frame.0).min().unwrap_or(0) as f32;
+    let margin = dialog_footer_inset(pinned.iter().map(|item| item.frame.0)) as f32;
     let place = move |item: &'a Item, top: u32| {
         let (x, y, width, height) = item.frame;
         let y = y - top;

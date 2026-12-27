@@ -3,8 +3,7 @@
 // The nodes the test hands over (`trees`, the factory's JSON of each node), each drawn by the
 // settings page's own cell as a note: `provided-<n>` is the cell of the n-th node, and its
 // properties are what the live cell holds and draws of the node. A question, a sheet or a dialog
-// is opened in the page's own prompt, sheet or editor too: its default button is the one the
-// opened dialog draws highlighted.
+// is opened in the page's own prompt, sheet or editor too: the probe reads the default button.
 import QtQuick
 import QtQuick.Controls as QQC2
 import app.tesseratiling.tessera
@@ -15,38 +14,6 @@ Window {
     width: 700
     height: 900
     visible: true
-
-    // Mount the contributed levels in a row so the production delegate paints them.
-    readonly property string colorCard: Translation.colorCard.toString()
-    readonly property string colorAccent: Translation.colorAccent.toString()
-    readonly property string colorOnAccent: Translation.colorOnAccent.toString()
-    readonly property var levels: nodes.find(n => n.name === "level" && n.kind === "Group")
-    function levelButton(item, selected) {
-        if (item instanceof QQC2.Button && item.checkable && item.checked === selected)
-            return item;
-        for (const child of item.children) {
-            const found = levelButton(child, selected);
-            if (found) return found;
-        }
-        return null;
-    }
-    readonly property var selectedLevel: levels ? levelButton(levelRow, true) : null
-    readonly property var otherLevel: levels ? levelButton(levelRow, false) : null
-    readonly property string levelTrack: otherLevel?.background.color.toString() ?? ""
-    readonly property string levelFill: selectedLevel?.background.color.toString() ?? ""
-    readonly property string levelInk: selectedLevel?.contentItem.color.toString() ?? ""
-    SettingsCell {
-        id: levelRow
-        modelData: "levels"
-        index: 0
-        width: 600
-        specs: probe.levels ? ({ levels: { type: "row", node: { id: "row", children: [probe.levels] } } }) : ({})
-        drawn: ({})
-        model: ({ actions: {} })
-        pageCards: false
-        dark: false
-        controller: null
-    }
 
     property string trees: "[]"
     readonly property var nodes: JSON.parse(probe.trees)
@@ -89,8 +56,7 @@ Window {
                 readonly property string givenId: node ? node.id : ""
                 readonly property string nodeKind: given.kind ?? ""
                 readonly property string keyOf: cell.anchor
-                // The id of the button the opened dialog draws highlighted, read again while the
-                // probe runs (a prompt dresses its buttons once they exist).
+                // The id of the default button, which a prompt dresses once its footer exists.
                 property string defaultButton: ""
                 property var dialog: null
                 // True once `defaultButton` was sampled while the dialog was open: a prompt
@@ -105,7 +71,7 @@ Window {
                         parent: probe.contentItem
                         question: cell.given
                         Component.onCompleted: open()
-                        function highlightedId() {
+                        function defaultId() {
                             for (let at = 0; at < footerActions.count; ++at) {
                                 const action = footerActions.objectAt(at);
                                 const button = customFooterButton(action);
@@ -123,8 +89,8 @@ Window {
                         parent: probe.contentItem
                         node: cell.given
                         Component.onCompleted: open()
-                        function highlightedId() {
-                            const button = header.children.find(child => child instanceof QQC2.Button && child.highlighted);
+                        function defaultId() {
+                            const button = header.children.find(child => child instanceof QQC2.Button && child.Accessible.defaultButton);
                             return button ? button.objectName : "";
                         }
                     }
@@ -136,9 +102,9 @@ Window {
                         parent: probe.contentItem
                         node: cell.given
                         controller: ({ choose() {}, edit() {}, escape() {}, press() {}, toggle() {} })
-                        function highlightedId() {
+                        function defaultId() {
                             const button = Ui.named(this, "rules-save");
-                            return button && button.actionNode ? button.actionNode.id : "";
+                            return button && button.Accessible.defaultButton ? button.actionNode.id : "";
                         }
                     }
                     onObjectAdded: (at, object) => cell.dialog = object
@@ -152,7 +118,7 @@ Window {
                     onTriggered: {
                         if (cell.dialog.opened !== false)
                             cell.settled = true;
-                        cell.defaultButton = cell.dialog.highlightedId();
+                        cell.defaultButton = cell.dialog.defaultId();
                     }
                 }
                 // What the cell drew (its loader is the cell's only child item).

@@ -30,14 +30,13 @@ use tessera_ui::preferences::pages::driver::Follow;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
 use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::pages::shell::{nav_item_id, section_badges};
+use tessera_ui::preferences::window_actions::ListenerFacts;
 use tessera_ui::preferences::window_controller::{
     FolderChoice, FolderChoiceId, TimerId, WindowCommand, WindowController, WindowInput,
 };
 use tessera_ui::preferences::{
-    AboutState, McpListenerState, OpenWindows, PreferencesChange, PreferencesModel, WindowPicker,
-    WindowSession,
+    AboutState, OpenWindows, PreferencesChange, PreferencesModel, WindowPicker, WindowSession,
 };
-use tessera_ui::toolkit::component::{Level, TextRef};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
 use tessera_ui::toolkit::names::Measure;
@@ -216,7 +215,7 @@ pub(crate) struct App {
     timers: RefCell<Vec<(TimerId, glib::SourceId)>>,
     /// The listener of the session the AI agents page showed last: a listener that comes or goes
     /// is news the reader hears once, not every second.
-    listener: Cell<(McpListenerState, bool, tessera_settings::McpMode, u64)>,
+    listener: Cell<ListenerFacts>,
     /// What the notices last told a screen reader, so a retry's answer is heard once.
     heard: RefCell<Option<NodeId>>,
     /// The change running behind the integration group.
@@ -274,12 +273,7 @@ impl App {
                 look: RefCell::default(),
                 narrow: Cell::new(false),
                 timers: RefCell::default(),
-                listener: Cell::new((
-                    general.mcp_listener,
-                    general.mcp_switch_on(),
-                    general.mcp_mode,
-                    general.agent_revision,
-                )),
+                listener: Cell::new(ListenerFacts::read(&general)),
                 heard: RefCell::default(),
                 job: RefCell::default(),
                 question_open: Cell::new(false),

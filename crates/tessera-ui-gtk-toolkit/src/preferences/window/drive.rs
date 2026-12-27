@@ -2,6 +2,7 @@
 //! How the window drives the controller: applying and submitting changes, integration jobs, announcements, timers and ticks, showing sections, and teardown.
 
 use super::*;
+use tessera_ui::toolkit::component::TextRef;
 
 impl App {
     /// Carries out one command of the controller with native widgets.
@@ -128,12 +129,9 @@ impl App {
             change,
             Box::new(move |outcome| {
                 let Some(app) = me.upgrade() else { return };
-                let saved = outcome.is_ok();
-                app.post(WindowInput::ChangeAnswered(asked, outcome));
-                // The session holds the new value: the page reads its model again, in the
-                // language the session now speaks.
-                if saved {
-                    app.post(WindowInput::ModelChanged);
+                if tessera_ui::preferences::window_actions::report_change(asked, outcome, |input| {
+                    app.post(input)
+                }) {
                     app.follow_language();
                 }
             }),
@@ -181,14 +179,17 @@ impl App {
 
     /// Opens `target` in the system default handler; a failure is shown as an error toast.
     pub(super) fn open_target(&self, target: OpenTarget) {
-        if let Err(error) = self.session.opener.open(OpenRequest { target }) {
-            let text = self.session.spoken().text_with_pairs(
-                "error-ui-license-open-failed",
-                &[("reason", error.to_string())],
-            );
-            self.session.say(Level::Failure, TextRef::verbatim(text));
-            self.post(WindowInput::ModelChanged);
-        }
+        let outcome = self.session.opener.open(OpenRequest { target });
+        tessera_ui::preferences::window_actions::report_open_target(
+            outcome,
+            |level, text| {
+                self.session.say(
+                    level,
+                    TextRef::verbatim(text.resolve(&self.session.spoken())),
+                );
+            },
+            |input| self.post(input),
+        );
     }
 
     /// Starts the integration change the reader consented to on a worker thread and reads it
@@ -298,12 +299,7 @@ impl App {
         ui.shell.mark_active(section);
         if self.follows() == Follow::Listener {
             let general = (self.session.snapshot_provider)().general;
-            self.listener.set((
-                general.mcp_listener,
-                general.mcp_switch_on(),
-                general.mcp_mode,
-                general.agent_revision,
-            ));
+            self.listener.set(ListenerFacts::read(&general));
         }
         self.follow_model(&ui);
     }
@@ -330,22 +326,16 @@ impl App {
             Follow::Session => self.post(WindowInput::ModelChanged),
             Follow::Listener => {
                 let general = (self.session.snapshot_provider)().general;
-                let now = (
-                    general.mcp_listener,
-                    general.mcp_switch_on(),
-                    general.mcp_mode,
-                    general.agent_revision,
-                );
+                let now = ListenerFacts::read(&general);
                 let previous = self.listener.replace(now);
-                if previous != now
-                    || self
-                        .controller
+                let refresh = now.refresh_from(previous, || {
+                    self.controller
                         .borrow()
                         .page()
-                        .is_some_and(|p| p.follow_due())
-                {
-                    if previous.0 != now.0
-                        && let Some(id) = now.0.status_message_id()
+                        .is_some_and(|page| page.follow_due())
+                });
+                if let Some(refresh) = refresh {
+                    if let Some(id) = refresh.announcement
                         && let Some(window) = ui.window()
                     {
                         crate::platform::announce(&window, &id.text(&self.session.spoken()));

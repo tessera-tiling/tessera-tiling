@@ -373,6 +373,8 @@ QQC2.ScrollView {
                         Item {
                             id: recField
                             objectName: "shortcuts-recfield-" + row.modelData.key
+                            readonly property alias ground: outline.fillColor
+                            readonly property alias edge: outline.strokeColor
                             visible: recorder.recording
                             anchors.fill: parent
                             // `.rec-field` keeps its room: the dashed box around the prompt is as
@@ -381,7 +383,8 @@ QQC2.ScrollView {
                             Shape {
                                 anchors.fill: parent
                                 ShapePath {
-                                    strokeColor: Translation.colorAccent
+                                    id: outline
+                                    strokeColor: Ui.accentMark(Ui.surfaceBackground)
                                     strokeWidth: Translation.measureRecordStroke
                                     strokeStyle: ShapePath.DashLine
                                     dashPattern: Translation.measureRecordDash
@@ -402,7 +405,7 @@ QQC2.ScrollView {
                                 anchors.centerIn: parent
                                 text: Ui.text(row.recorder)
                                 font.weight: Font.DemiBold
-                                color: Translation.colorAccent
+                                color: Ui.tagInk
                             }
                         }
 

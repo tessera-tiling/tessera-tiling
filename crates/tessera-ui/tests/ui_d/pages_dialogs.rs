@@ -657,3 +657,45 @@ fn a_family_of_two_cards_keeps_four_tracks_at_the_wide_sheet() {
     assert_eq!(widths.len(), 2);
     assert!(widths[0] < 400, "two cards of four tracks, got {widths:?}");
 }
+
+#[test]
+fn another_external_question_can_open_only_when_both_slots_are_free() {
+    use tessera_ui::preferences::pages::dialogs::external_question_may_open;
+    assert!(external_question_may_open(false, false));
+    assert!(!external_question_may_open(true, false));
+    assert!(!external_question_may_open(false, true));
+    assert!(!external_question_may_open(true, true));
+}
+
+#[test]
+fn question_focus_uses_scroll_then_the_first_available_answer() {
+    use tessera_ui::preferences::pages::dialogs::{question_focus, reset_layouts, window_id};
+    let question = reset_layouts(&window_id());
+    let cancel = question.id.child("cancel");
+    assert_eq!(
+        question_focus(
+            Some("scroll"),
+            Some(&cancel),
+            &question.id,
+            Some("default"),
+            |_| Some("cancel")
+        ),
+        Some("scroll")
+    );
+    assert_eq!(
+        question_focus(None, Some(&cancel), &question.id, Some("default"), |id| (id
+            == &cancel)
+            .then_some("cancel")),
+        Some("cancel")
+    );
+    assert_eq!(
+        question_focus(None, None, &question.id, Some("default"), |id| (id
+            == &cancel)
+            .then_some("cancel")),
+        Some("cancel")
+    );
+    assert_eq!(
+        question_focus(None, Some(&cancel), &question.id, Some("default"), |_| None),
+        Some("default")
+    );
+}
