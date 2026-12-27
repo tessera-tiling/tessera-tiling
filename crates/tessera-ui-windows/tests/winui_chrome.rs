@@ -139,6 +139,32 @@ fn welcome_shortcuts_expose_one_command_and_chord() {
 }
 
 #[test]
+fn welcome_shortcut_labels_and_caps_are_silent() {
+    let names = welcome_control_names();
+    for label in WELCOME_SHORTCUTS
+        .map(|(label, _)| label)
+        .into_iter()
+        .chain([
+            "All shortcuts:",
+            "Ctrl",
+            "Alt",
+            "Shift",
+            "Space",
+            "K",
+            "Enter",
+            "T",
+            "/",
+            "+",
+        ])
+    {
+        assert!(
+            !names.iter().any(|name| name == label),
+            "decorative {label}: {names:?}"
+        );
+    }
+}
+
+#[test]
 fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
     let (_adapter, localizer, window) = open_window(None);
     let shortcut = localizer.text("ui-nav-search-shortcut");

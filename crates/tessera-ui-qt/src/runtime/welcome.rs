@@ -53,10 +53,8 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
         .iter()
         .chain([&value["all"]])
     {
-        assert!(
-            line["label"].is_string() && line["keys"].as_array().unwrap().len() > 1,
-            "{line}"
-        );
+        assert!(line["label"]["text"].is_string(), "{line}");
+        assert!(line["parts"].as_array().unwrap().len() > 1, "{line}");
     }
     model.welcome.as_mut().unwrap().can_arrange = false;
     let waiting = payload(&model, &welcome::Install::default()).unwrap();
@@ -75,16 +73,6 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert!(payload(&model, &welcome::Install::default()).is_none());
 }
 
-/// The nodes under `node` that hold no other node.
-fn leaves<'a>(node: &'a TreeNode, found: &mut Vec<&'a TreeNode>) {
-    if node.children.is_empty() {
-        found.push(node);
-    }
-    for child in &node.children {
-        leaves(child, found);
-    }
-}
-
 fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value> {
     let root = install.tree(model)?;
     let l = model.localizer();
@@ -100,23 +88,31 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
             .iter()
             .find(|n| n.id == welcome::id().child(key))
     };
-    // A line of shortcuts: its words and its keys, each one a key cap.
-    let line = |node: &TreeNode| {
-        let mut texts = Vec::new();
-        leaves(node, &mut texts);
-        let of = |cap| {
-            texts
-                .iter()
-                .filter(move |n| (n.look == Look::Keycap) == cap)
-        };
-        json!({"label":of(false).next().map(|n| label(n)),"keys":of(true).map(|n| label(n)).collect::<Vec<_>>(),
-        "spoken":node.accessible_name.as_ref().map(|t| t.resolve(&l))})
+    let line = |title: &TreeNode, carrier: &TreeNode, parts: &[TreeNode]| {
+        let parts: Vec<_> = parts
+            .iter()
+            .map(|node| {
+                json!({
+                    "text": label(node),
+                    "decorative": node.decorative,
+                    "keycap": node.look == Look::Keycap,
+                })
+            })
+            .collect();
+        json!({
+            "label": { "text": label(title), "decorative": title.decorative },
+            "parts": parts,
+            "spoken": carrier.accessible_name.as_ref().map(|text| text.resolve(&l)),
+        })
     };
     let shortcuts = part("keys");
     let rows: Vec<_> = shortcuts
         .iter()
         .flat_map(|n| &n.children[0].children)
-        .map(line)
+        .map(|row| {
+            let keys = &row.children[1];
+            line(&row.children[0].children[0], keys, &keys.children)
+        })
         .collect();
     let drawn = model.drawn.with_accent_in_force();
     // A figure: the picture and the words under it.
@@ -181,7 +177,10 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
             "block": pad.padding_block,
             "least": pad.min_height,
         })),
-        "all": part("all").map(line),
+        "all": part("all").and_then(|node| {
+            let (title, parts) = node.children.split_first()?;
+            Some(line(title, node, parts))
+        }),
         "cap": values["keycap"],
         "card": values["card"],
         "notice": notice,
