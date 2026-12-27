@@ -44,11 +44,11 @@ pub(super) fn css_rgba(color: HudColor) -> String {
     )
 }
 
-/// How far the shadow of `card` reaches past it, in logical pixels: its blur
-/// radius plus its vertical offset, the same on all four sides so the card
-/// stays centred in its window.
+/// The see-through room around `card`, in logical pixels: the larger of the reach of its shadow
+/// (its blur radius plus its vertical offset) and of the badge, the same on all four sides so the
+/// card stays centred in its window.
 pub fn hud_shadow_margin(card: HudCard) -> u32 {
-    card.shadow_blur + card.shadow_offset_y
+    (card.shadow_blur + card.shadow_offset_y).max(card.badge_room())
 }
 
 /// Renders the HUD stylesheet from `card`, the one source of its look.
@@ -56,9 +56,8 @@ pub fn hud_shadow_margin(card: HudCard) -> u32 {
 /// A display whose compositor can blend translucent surfaces gets the card as
 /// specified, shadow included. Without a compositor the X server never blends
 /// alpha against the desktop, so a transparent window renders as an opaque
-/// black bar; such a display gets the card's solid colour and no shadow, whose
-/// alpha would paint an opaque halo. Rounded corners would need the X Shape
-/// extension, which the HUD does not use, so the radius is dropped there.
+/// black bar. The solid card has no blended shadow. The X11 bounding shape
+/// preserves the badge room on displays that can cut the window.
 ///
 /// GTK paints a shadow only inside the window, so the composited card sits in
 /// a transparent margin of [`hud_shadow_margin`] pixels that the shadow fades
@@ -68,6 +67,15 @@ pub fn hud_shadow_margin(card: HudCard) -> u32 {
 /// `tests/hud_card_wm_shadow.rs`). The margin is the card's CSS margin, so
 /// the window measures it with the card.
 pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
+    stylesheet(card, composited, false)
+}
+
+fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
+    let card = if cut {
+        card.for_shaped_window()
+    } else {
+        look_on(card, composited)
+    };
     // A CSS border would take room from the content; an inner shadow draws the same line without.
     let edge = (card.border_width > 0).then(|| {
         format!(
@@ -76,6 +84,7 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
             css_color(card.text)
         )
     });
+    let button_edge = edge.clone().unwrap_or_else(|| "none".to_owned());
     let (window_background, card_background, card_shadow, card_radius, card_margin) = if composited
     {
         (
@@ -94,7 +103,13 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
     } else {
         let solid = css_color(card.background.alpha(100));
         let edge = edge.unwrap_or_else(|| "none".to_owned());
-        (solid.clone(), solid, edge, 0, 0)
+        (
+            solid.clone(),
+            solid,
+            edge,
+            card.radius,
+            if cut { hud_shadow_margin(card) } else { 0 },
+        )
     };
     let [x1, y1, x2, y2] = card.fade_in_points();
     format!(
@@ -113,9 +128,6 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         padding: {top}px {right}px {bottom}px {left}px;
         margin: {card_margin}px;
     }}
-    .tessera-hud-thumbnail-mark {{
-        transform: translate(-{out}px, -{out}px);
-    }}
     .tessera-hud-title {{
         color: {text};
         font-size: {title_size};
@@ -130,8 +142,34 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         margin: 0;
         padding: 0;
     }}
+    .tessera-hud-card button {{
+        min-height: {button_height}px;
+        padding: 0 {button_padding}px;
+        border: none;
+        border-radius: {button_radius}px;
+        box-shadow: {button_edge};
+        text-shadow: none;
+        background: {button_fill};
+        color: {button_text};
+        font-size: {button_size};
+        font-weight: {button_weight};
+    }}
+    .tessera-hud-card button:hover, .tessera-hud-card button:active {{
+        background: {button_hover};
+    }}
+    .tessera-hud-window .tessera-card-badge {{
+        {shadow}
+    }}
     {entrance}",
-        out = card.thumbnail_mark_offset,
+        shadow = badge_shadow(),
+        button_height = HUD_BUTTON.height,
+        button_padding = HUD_BUTTON.padding,
+        button_radius = HUD_BUTTON.radius,
+        button_fill = css_color(HUD_BUTTON.fill),
+        button_hover = css_color(HUD_BUTTON.hover),
+        button_text = css_color(HUD_BUTTON.text),
+        button_size = points(HUD_BUTTON.font_size),
+        button_weight = HUD_BUTTON.font_weight.css(),
         top = card.padding_top,
         right = card.padding_right,
         bottom = card.padding_bottom,
@@ -145,7 +183,7 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         entrance = if composited {
             ENTRANCE
                 .map(|name| format!(
-                    ".tessera-hud-card.{name} {{ animation: {name} {ms}ms cubic-bezier({x1}, {y1}, {x2}, {y2}); }}
+                    ".{name} {{ animation: {name} {ms}ms cubic-bezier({x1}, {y1}, {x2}, {y2}); }}
     @keyframes {name} {{ from {{ opacity: 0; transform: scale({scale}); }} to {{ opacity: 1; transform: none; }} }}",
                     ms = card.fade_in_ms,
                     scale = f64::from(card.fade_in_scale_percent) / 100.0,
@@ -187,10 +225,14 @@ pub(super) struct DisplayStyle {
 
 impl DisplayStyle {
     /// Adds the stylesheet of `card` to the default display, if there is one.
-    pub(super) fn install(card: HudCard) -> Option<Self> {
+    pub(super) fn install(card: HudCard, can_cut: bool) -> Option<Self> {
         let display = gtk4::gdk::Display::default()?;
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&hud_stylesheet(card, display.is_composited()));
+        let css = move |display: &gtk4::gdk::Display| {
+            let composited = display.is_composited();
+            stylesheet(card, composited, can_cut && !composited)
+        };
+        provider.load_from_string(&css(&display));
         gtk4::style_context_add_provider_for_display(
             &display,
             &provider,
@@ -202,7 +244,7 @@ impl DisplayStyle {
         let composited = display.connect_composited_notify({
             let provider = provider.clone();
             move |display| {
-                provider.load_from_string(&hud_stylesheet(card, display.is_composited()));
+                provider.load_from_string(&css(display));
             }
         });
 

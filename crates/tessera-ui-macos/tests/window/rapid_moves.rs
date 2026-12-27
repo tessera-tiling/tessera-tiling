@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::{cell::RefCell, rc::Rc};
+
+use objc2::{MainThreadMarker, msg_send, rc::Retained};
+use objc2_app_kit::{
+    NSAccessibility, NSButton, NSEvent, NSEventModifierFlags, NSEventType, NSPopUpButton, NSView,
+    NSWindow,
+};
+use objc2_foundation::NSString;
+use tessera_i18n::Localizer;
+use tessera_ui::{PreferencesChange, SectionId, preferences::layout_label};
+use tessera_ui_test_support::conformance::rapid_moves::{
+    self, HoldFirst, LAYOUTS, MoveInput, RULES,
+};
+
+fn label(view: &NSView) -> String {
+    view.accessibilityLabel()
+        .map(|text| text.to_string())
+        .unwrap_or_default()
+}
+
+fn rows(view: &NSView, section: SectionId) -> Vec<Retained<NSView>> {
+    let kind = b"TesseraTurningStack";
+    let matching: Vec<_> = view
+        .subviews()
+        .iter()
+        .filter(|row| {
+            row.class().name().to_bytes() == kind
+                && (section != SectionId::Rules
+                    || crate::common::find(row, &|view| {
+                        view.downcast_ref::<NSButton>().is_some()
+                            && label(view).starts_with("Move the rule")
+                    })
+                    .is_some())
+        })
+        .collect();
+    if matching.len() == 3 {
+        return matching;
+    }
+    view.subviews()
+        .iter()
+        .map(|child| rows(&child, section))
+        .find(|rows| !rows.is_empty())
+        .unwrap_or_default()
+}
+
+fn key(window: &NSWindow, view: &NSView, layout: bool) {
+    let characters = NSString::from_str(if layout { "\u{f701}" } else { " " });
+    let flags = if layout {
+        NSEventModifierFlags::Option | NSEventModifierFlags::Function
+    } else {
+        NSEventModifierFlags::empty()
+    };
+    let make = |kind| {
+        NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        kind, Default::default(), flags, 0.0, window.windowNumber(), None, &characters, &characters, false, if layout { 125 } else { 49 },
+    ).unwrap()
+    };
+    let down = make(NSEventType::KeyDown);
+    let up = make(NSEventType::KeyUp);
+    if layout {
+        // SAFETY: the test owns the cycle row on the AppKit main thread.
+        let _: () = unsafe { msg_send![view, keyDown: &*down] };
+    } else {
+        assert!(window.makeFirstResponder(Some(view)));
+        window.sendEvent(&down);
+        window.sendEvent(&up);
+    }
+}
+
+pub fn run() {
+    check(&[
+        (SectionId::Rules, MoveInput::Button),
+        (SectionId::Layouts, MoveInput::Key),
+        (SectionId::Layouts, MoveInput::Button),
+    ]);
+}
+
+pub fn rule_move_space_with_desktop_focus() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "rule_move_space_with_desktop_focus",
+    );
+    check(&[(SectionId::Rules, MoveInput::Key)]);
+}
+
+fn check(cases: &[(SectionId, MoveInput)]) {
+    let mtm = MainThreadMarker::new().unwrap();
+    let localizer = Localizer::with_locale("en");
+    let labels = LAYOUTS.map(|id| layout_label(id, &localizer));
+    for &(section, input) in cases {
+        let held = Rc::new(RefCell::new(rapid_moves::model()));
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let hold = Rc::new(HoldFirst::default());
+        let read = Rc::clone(&held);
+        let (answer, sink) = (Rc::clone(&hold), Rc::clone(&sent));
+        let (_adapter, window) = crate::common::window_over(
+            Rc::new(move || read.borrow().clone()),
+            Rc::new(move |change: PreferencesChange| {
+                answer.before_answer();
+                rapid_moves::advance(&mut held.borrow_mut(), &change);
+                sink.borrow_mut().push(change);
+                Ok(())
+            }),
+            section,
+            mtm,
+        );
+        if section == SectionId::Rules && matches!(input, MoveInput::Key) {
+            window.makeKeyAndOrderFront(None);
+            assert!(window.isKeyWindow());
+        }
+        crate::common::spin_pooled();
+        let content = window.contentView().unwrap();
+        let moves = rows(&content, section);
+        assert_eq!(moves.len(), 3, "{section:?}: native rows");
+        let control = match section {
+            SectionId::Rules => crate::common::find(&content, &|view| {
+                view.downcast_ref::<NSButton>().is_some()
+                    && label(view).contains("later")
+                    && label(view).to_lowercase().contains("alpha")
+            })
+            .expect("rule Move later"),
+            SectionId::Layouts if matches!(input, MoveInput::Button) => {
+                crate::common::find(&content, &|view| {
+                    view.downcast_ref::<NSPopUpButton>().is_some()
+                        && label(view).starts_with("Move ")
+                })
+                .expect("layout Move menu")
+            }
+            SectionId::Layouts => moves[0].clone(),
+            _ => unreachable!(),
+        };
+        let owner = window.clone();
+        hold.press_twice(move || match (section, input) {
+            (_, MoveInput::Key) => key(&owner, &control, section == SectionId::Layouts),
+            (SectionId::Rules, MoveInput::Button) => {
+                // SAFETY: the button belongs to the main-thread test window.
+                unsafe {
+                    control
+                        .downcast_ref::<NSButton>()
+                        .unwrap()
+                        .performClick(None)
+                }
+            }
+            (SectionId::Layouts, MoveInput::Button) => {
+                let menu = control.downcast_ref::<NSPopUpButton>().unwrap();
+                menu.selectItemAtIndex(1);
+                // SAFETY: AppKit uses this action and target for the selected native menu item.
+                assert!(unsafe { menu.sendAction_to(menu.action(), menu.target().as_deref()) });
+            }
+            _ => unreachable!(),
+        });
+        crate::common::spin_pooled();
+        content.layoutSubtreeIfNeeded();
+        let mut moved = rows(&content, section);
+        let position = |view: &NSView| {
+            let y = view
+                .convertPoint_toView(view.bounds().mid(), Some(&content))
+                .y;
+            if content.isFlipped() { y } else { -y }
+        };
+        moved.sort_by(|left, right| position(left).total_cmp(&position(right)));
+        let order = std::array::from_fn(|i| {
+            let names = if section == SectionId::Rules {
+                RULES.map(|id| id.rsplit('.').next().unwrap().to_owned())
+            } else {
+                labels.clone()
+            };
+            names
+                .iter()
+                .position(|name| {
+                    crate::common::find(&moved[i], &|view| {
+                        label(view).to_lowercase().contains(&name.to_lowercase())
+                            || view
+                                .downcast_ref::<objc2_app_kit::NSTextField>()
+                                .is_some_and(|text| {
+                                    text.stringValue()
+                                        .to_string()
+                                        .to_lowercase()
+                                        .contains(&name.to_lowercase())
+                                })
+                    })
+                    .is_some()
+                })
+                .expect("moved row has a native name")
+        });
+        let focus = window
+            .firstResponder()
+            .and_then(|view| view.downcast::<NSView>().ok());
+        let focused = focus.is_some_and(|view| view == moved[2] || view.isDescendantOf(&moved[2]));
+        rapid_moves::assert_native_move(section, input, &sent.borrow(), order, focused);
+        window.close();
+        crate::common::spin_pooled();
+    }
+}

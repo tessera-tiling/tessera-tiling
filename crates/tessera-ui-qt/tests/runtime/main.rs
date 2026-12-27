@@ -11,6 +11,8 @@ mod accent;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod count;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud_click;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod language;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod reload;
@@ -41,7 +43,13 @@ fn main() -> std::process::ExitCode {
         }
         // Each of these tests starts Qt itself, so each needs a process of its own, as Nextest
         // gives it.
-        let live: Vec<(&str, fn())> = [undo::TESTS, undo_input::TESTS, count::TESTS].concat();
+        let live: Vec<(&str, fn())> = [
+            undo::TESTS,
+            undo_input::TESTS,
+            count::TESTS,
+            hud_click::TESTS,
+        ]
+        .concat();
         return support::run(&live, None);
     }
     if reload::qt_failed() {

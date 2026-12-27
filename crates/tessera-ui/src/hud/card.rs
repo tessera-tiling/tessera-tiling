@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use super::badge::BADGE;
 use crate::toolkit::component::Level;
 use crate::toolkit::layout::Weight;
-use crate::toolkit::names::{Color, ColorScheme, ColorSpec};
+use crate::toolkit::names::{Color, ColorScheme, ColorSpec, Spacing};
 
 /// One sRGB colour; `alpha_percent` runs from 0 (clear) to 100 (opaque).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,6 +58,11 @@ pub struct HudCard {
     pub padding_left: u32,
     /// Gap between the thumbnail and the text in logical pixels.
     pub spacing: u32,
+    /// Gap between the stacked lines of the text and the buttons under them, in logical pixels:
+    /// the [`LINES_GAP`] the card's tree names, as `DesignValues::spacing` resolves it (pinned by
+    /// `the_line_gap_is_the_gap_the_tree_names`; a literal here because `DesignValues::spacing`
+    /// reaches `DrawnValues::DEFAULT`, and this constant is part of it).
+    pub line_gap: u32,
     /// Card fill.
     pub background: ColorSpec,
     /// Width of the card's own outline in logical pixels; 0 draws none. It is drawn in
@@ -80,13 +86,8 @@ pub struct HudCard {
     pub shadow_blur: u32,
     /// Outer shadow colour.
     pub shadow: HudColor,
-    /// Side of the mark of Tessera at the left of a card without a thumbnail, in logical pixels. It
-    /// stands at the top of a text that is taller, and beside the middle of one that is not.
-    pub mark: u32,
-    /// Side of the mark on the top left corner of the thumbnail, in logical pixels.
-    pub thumbnail_mark: u32,
-    /// How far that mark stands out of the corner, up and left, in logical pixels.
-    pub thumbnail_mark_offset: u32,
+    /// How far the badge's tile stands out of the top edge; see [`HudCard::badge`].
+    pub badge_outside: u32,
     /// Side of the sign before the title of a warning or a failure, in logical pixels.
     pub sign: u32,
     /// Gap from the sign to the first word of the title, in logical pixels.
@@ -144,12 +145,6 @@ impl HudCard {
     /// layout preview, rounded to the nearest pixel.
     pub const fn thumbnail_height(&self) -> u32 {
         (self.thumbnail_width * 10 + 8) / 16
-    }
-
-    /// Whether the mark of Tessera stands at the top of what is beside it, the lines and the
-    /// buttons together `text_height` high; else it stands beside its middle.
-    pub fn mark_at_top(&self, text_height: u32) -> bool {
-        text_height > self.mark
     }
 
     /// The colour of the sign of `level`, `None` when the level has none. `resolve` gives the value
@@ -229,14 +224,63 @@ impl HudCard {
 /// contrast of the text and the signs.
 pub const HUD_CARD_MATERIAL_FILL: ColorSpec = ColorSpec::role(Color::Overlay).alpha(90);
 
+/// The look of a button on the HUD card, for a toolkit that has no native button for the dark card.
+/// The card is dark in both schemes, so a button in the colours of the light scheme is wrong on it.
+/// Its outline is the one of the card.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HudButton {
+    /// Height in logical pixels.
+    pub height: u32,
+    /// Padding at each side of the label in logical pixels.
+    pub padding: u32,
+    /// Corner radius in logical pixels.
+    pub radius: u32,
+    /// Fill at rest, over the card.
+    pub fill: ColorSpec,
+    /// Fill under the pointer, over the card.
+    pub hover: ColorSpec,
+    /// Colour of the label.
+    pub text: ColorSpec,
+    /// Font size of the label in logical pixels.
+    pub font_size: u32,
+    /// Font weight of the label.
+    pub font_weight: Weight,
+}
+
+impl HudButton {
+    /// How wide the button is: as wide as its label, `label` wide, and never wider than the
+    /// `room` of a line.
+    #[must_use]
+    pub fn width(&self, label: u32, room: u32) -> u32 {
+        (label + 2 * self.padding).min(room)
+    }
+}
+
+/// The button on [`HUD_CARD`].
+pub const HUD_BUTTON: HudButton = HudButton {
+    height: 32,
+    padding: 13,
+    radius: 8,
+    fill: ColorSpec::role(Color::OnOverlay).alpha(8),
+    hover: ColorSpec::role(Color::OnOverlay).alpha(15),
+    text: ColorSpec::role(Color::OnOverlay),
+    font_size: 14,
+    font_weight: Weight::Medium,
+};
+
+/// The gap the card's tree puts between its stacked lines and its buttons, as the name every
+/// reader resolves; [`HudCard::line_gap`] holds the pixels.
+pub const LINES_GAP: Spacing = Spacing::Tight;
+
 /// The card, the same in the light and the dark theme.
 pub const HUD_CARD: HudCard = HudCard {
     radius: 18,
-    padding_top: 14,
+    padding_top: BADGE.side / 2 + BADGE.space,
     padding_right: 20,
-    padding_bottom: 14,
+    padding_bottom: 12 + BADGE.space / 2,
     padding_left: 14,
     spacing: 14,
+    line_gap: 6,
 
     background: ColorSpec::role(Color::Overlay).alpha(90),
     border_width: 0,
@@ -256,9 +300,7 @@ pub const HUD_CARD: HudCard = HudCard {
         blue: 0,
         alpha_percent: 47,
     },
-    mark: 32,
-    thumbnail_mark: 24,
-    thumbnail_mark_offset: 4,
+    badge_outside: BADGE.side / 2,
     sign: 19,
     sign_gap: 7,
     warning: ColorSpec::role(Color::Warning),
@@ -283,10 +325,9 @@ pub const HUD_CARD: HudCard = HudCard {
 mod tests {
     use super::*;
 
-    /// The worst ground is the thinnest fill over a white page: what stands on the card reads
-    /// there too, text at 4.5:1 and a sign at 3:1.
+    /// Bound the contrast over each cell of the RGB cube, not only at its black and white ends.
     #[test]
-    fn what_the_card_draws_reads_over_a_white_page() {
+    fn what_the_card_draws_reads_over_any_background() {
         let over = |top: HudColor, under: [f64; 3]| {
             let alpha = f64::from(top.alpha_percent) / 100.0;
             let top = [top.red, top.green, top.blue].map(|part| f64::from(part) / 255.0);
@@ -302,16 +343,40 @@ mod tests {
             });
             0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
         };
+        let steps = 16;
+        let channel = |cell: u32| f64::from(cell) / f64::from(steps);
         for fill in [HUD_CARD.background, HUD_CARD_MATERIAL_FILL] {
-            let ground = over(fill.resolve(true), [1.0; 3]);
-            for (name, ink, least) in [
-                ("title", HUD_CARD.text.resolve(true), 4.5),
-                ("detail", HUD_CARD.detail.resolve(true), 4.5),
-                ("warning", HUD_CARD.warning.resolve(true), 3.0),
-                ("failure", HUD_CARD.failure.resolve(true), 3.0),
-            ] {
-                let ratio = light(over(ink, ground)) / light(ground);
-                assert!(ratio >= least, "{name}: {ratio:.2}:1");
+            let fill = fill.resolve(true);
+            for red in 0..steps {
+                for green in 0..steps {
+                    for blue in 0..steps {
+                        // Compositing and luminance are monotone in each channel. The smallest
+                        // possible ink luminance divided by the largest ground luminance bounds
+                        // the contrast even between the sampled channel values.
+                        let cell = [red, green, blue];
+                        let dark = over(fill, cell.map(channel));
+                        let lightest = over(fill, cell.map(|part| channel(part + 1)));
+                        for (name, ink, least) in [
+                            ("title", HUD_CARD.text.resolve(true), 4.5),
+                            ("detail", HUD_CARD.detail.resolve(true), 4.5),
+                            ("warning", HUD_CARD.warning.resolve(true), 3.0),
+                            ("failure", HUD_CARD.failure.resolve(true), 3.0),
+                        ] {
+                            let ratio = light(over(ink, dark)) / light(lightest);
+                            assert!(
+                                ratio >= least,
+                                "{name} over RGB cell {cell:?}: {ratio:.2}:1"
+                            );
+                        }
+                        for fill in [HUD_BUTTON.fill, HUD_BUTTON.hover] {
+                            let fill = fill.resolve(true);
+                            let ratio =
+                                light(over(HUD_BUTTON.text.resolve(true), over(fill, dark)))
+                                    / light(over(fill, lightest));
+                            assert!(ratio >= 4.5, "button over RGB cell {cell:?}: {ratio:.2}:1");
+                        }
+                    }
+                }
             }
         }
     }
@@ -354,9 +419,13 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_goes_to_the_top_of_a_taller_text_and_the_sign_to_the_middle_of_its_line() {
-        assert!(!HUD_CARD.mark_at_top(HUD_CARD.mark));
-        assert!(HUD_CARD.mark_at_top(HUD_CARD.mark + 1));
+    fn a_button_is_as_wide_as_its_label_and_stays_in_its_line() {
+        assert_eq!(HUD_BUTTON.width(40, 300), 66);
+        assert_eq!(HUD_BUTTON.width(290, 300), 300);
+    }
+
+    #[test]
+    fn the_sign_stands_in_the_middle_of_its_line() {
         assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign)), 0.0);
         assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) + 3.0), 1.5);
         assert_eq!(HUD_CARD.sign_top(f64::from(HUD_CARD.sign) - 1.0), -0.5);

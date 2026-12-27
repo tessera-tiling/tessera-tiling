@@ -168,7 +168,7 @@ pub fn form_row(
 }
 
 /// The layout of a line of key caps (`.keys`): the keys stand the key cap gap apart.
-pub(super) const KEY_CAPS: LayoutSpec = LayoutSpec {
+pub const KEY_CAPS: LayoutSpec = LayoutSpec {
     axis: Axis::Horizontal,
     align: Align::Center,
     gap: Some(Spacing::Keycap),
@@ -177,7 +177,7 @@ pub(super) const KEY_CAPS: LayoutSpec = LayoutSpec {
 
 /// The keys of a combination under `id`, each as its key cap, joined by the sign of a
 /// combination, as the shortcuts write them. They stand in a group of [`KEY_CAPS`].
-pub(super) fn key_caps(id: &NodeId, keys: impl IntoIterator<Item = TextRef>) -> Vec<TreeNode> {
+pub fn key_caps(id: &NodeId, keys: impl IntoIterator<Item = TextRef>) -> Vec<TreeNode> {
     let part = |name, index: usize, text| {
         TreeNode::new(id.keyed(name, index.to_string()), NodeKind::Info).with_text(text)
     };

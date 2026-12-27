@@ -1314,7 +1314,9 @@ impl<T> PartialEq for Callback<T> {
     }
 }
 
-pub struct RoutedCallback<T>(Rc<dyn Fn(T) -> bool>);
+type RoutedHandler<T> = dyn Fn(T, &dyn Fn() -> Option<String>) -> bool;
+
+pub struct RoutedCallback<T>(Rc<RoutedHandler<T>>);
 
 impl<T> Clone for RoutedCallback<T> {
     fn clone(&self) -> Self {
@@ -1324,11 +1326,27 @@ impl<T> Clone for RoutedCallback<T> {
 
 impl<T> RoutedCallback<T> {
     pub fn new(callback: impl Fn(T) -> bool + 'static) -> Self {
-        Self(Rc::new(callback))
+        Self(Rc::new(move |value, _| callback(value)))
     }
 
     pub fn call(&self, value: T) -> bool {
-        (self.0)(value)
+        self.call_with_text(value, &|| None)
+    }
+
+    pub(crate) fn call_with_text(&self, value: T, read_text: &dyn Fn() -> Option<String>) -> bool {
+        (self.0)(value, read_text)
+    }
+}
+
+impl RoutedCallback<KeyEventInfo> {
+    /// Reads the live text of a Border's TextBox child for selected preview keys.
+    pub fn with_text_box<K: 'static>(
+        select: impl Fn(KeyEventInfo) -> Option<K> + 'static,
+        callback: impl Fn(K, String) -> bool + 'static,
+    ) -> Self {
+        Self(Rc::new(move |info, read_text| {
+            select(info).is_some_and(|key| read_text().is_some_and(|text| callback(key, text)))
+        }))
     }
 }
 
@@ -1874,6 +1892,7 @@ pub(crate) struct Declaration {
     pub reference: Option<ElementRef>,
     pub exit_transition: Option<ExitTransition>,
     pub window_title_bar: Option<WindowTitleBarHeight>,
+    pub automation_raw: bool,
     pub attachments: Option<Box<DeclaredAttachments>>,
     pub properties: SharedList<Property>,
     pub events: SharedList<Event>,
@@ -2171,6 +2190,7 @@ impl Declaration {
             reference: self.reference.clone(),
             exit_transition: self.exit_transition,
             window_title_bar: self.window_title_bar,
+            automation_raw: self.automation_raw,
             attachments,
             properties: self.properties.clone(),
             events: self.events.clone(),
@@ -2187,6 +2207,7 @@ impl Declaration {
             reference: None,
             exit_transition: None,
             window_title_bar: None,
+            automation_raw: false,
             attachments: None,
             properties: SharedList::Empty,
             events: SharedList::Empty,
@@ -2695,6 +2716,12 @@ pub(crate) mod generated_declarations {
     impl ReferenceElement for TextBlock {}
     impl TextBlock {
         reference_methods!(TextBlock);
+
+        /// Excludes this text from the UI Automation control and content views.
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
     }
     // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
     impl Sealed for DropDownButton {}

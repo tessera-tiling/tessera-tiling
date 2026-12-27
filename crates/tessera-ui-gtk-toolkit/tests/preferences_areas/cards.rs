@@ -321,6 +321,11 @@ fn a_card_shows_its_layout_and_changing_it_is_a_change() {
                 )
             })
         });
+        support::settle_layout();
+        assert!(matches!(
+            changes.borrow().as_slice(),
+            [PreferencesChange::SetWorkspaceLayout { workspace: 1, .. }]
+        ));
         window.close();
     });
 }

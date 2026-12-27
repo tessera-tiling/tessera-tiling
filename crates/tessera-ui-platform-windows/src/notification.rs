@@ -128,6 +128,50 @@ fn notice_xml_and_invocation_agree_on_the_button_and_body() {
     assert!(invoked(&mut pending, "notice:0").is_none());
 }
 
+#[cfg(test)]
+#[test]
+fn configuration_toast_labels_dispatch_their_own_actions() {
+    use tessera_ui::hud::{HudNotice, NoticeAction};
+    use tessera_ui::toolkit::component::{Level, TextRef};
+    use tessera_ui::toolkit::tray::notification_of;
+    use tessera_ui::tray::TrayAction::{OpenConfigFile, OpenPreferences};
+
+    let localizer = Localizer::with_locale("en");
+    let notice = HudNotice::told(Level::Failure, "Tiling paused").with_actions(
+        NoticeAction {
+            label: TextRef::new(tessera_i18n::ids::UI_CONFIG_PREFERENCES),
+            action: OpenPreferences,
+        },
+        Some(NoticeAction {
+            label: TextRef::new(tessera_i18n::ids::UI_CONFIG_OPEN),
+            action: OpenConfigFile,
+        }),
+        &localizer,
+    );
+    let payload =
+        AppNotificationPayload::from_tree(&notification_of("Tessera", notice), &localizer)
+            .expect("a native notification");
+    let xml = payload.xml_for("notice");
+    for (label, expected) in [
+        ("Open Preferences", OpenPreferences),
+        ("Open the file", OpenConfigFile),
+    ] {
+        let (_, tail) = xml
+            .split_once(&format!("content=\"{label}\" arguments=\""))
+            .unwrap();
+        let (argument, _) = tail.split_once('"').unwrap();
+        let mut pending = Pending::from([(
+            "notice".into(),
+            (
+                payload.actions.clone(),
+                std::sync::Arc::new(|_| {}) as tessera_ui::tray::TrayActionCallback,
+            ),
+        )]);
+        let (_, action) = invoked(&mut pending, argument).unwrap();
+        assert_eq!(action, expected, "{label}");
+    }
+}
+
 type Buttons = Vec<(String, tessera_ui::tray::TrayAction)>;
 #[cfg_attr(not(windows), allow(dead_code))]
 type Pending = std::collections::HashMap<String, (Buttons, tessera_ui::tray::TrayActionCallback)>;

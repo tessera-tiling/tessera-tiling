@@ -185,10 +185,34 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                 let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
                 seen[usize::from(chosen)] = true;
                 let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
-                assert!(
-                    super::behavior::paints(&level, fill),
-                    "level fill {chosen} {dark}"
-                );
+                let painted = super::behavior::paints(&level, fill);
+                if !painted {
+                    use gtk4::gdk::prelude::PaintableExt;
+                    let snapshot = gtk4::Snapshot::new();
+                    let paintable = gtk4::WidgetPaintable::new(Some(&level));
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(level.width()),
+                        f64::from(level.height()),
+                    );
+                    if let Some(node) = snapshot.to_node() {
+                        let path =
+                            format!("/tmp/tessera-permission-{}-{dark}.node", std::process::id());
+                        eprintln!(
+                            "permission render node {path}: {:?}",
+                            node.write_to_file(&path)
+                        );
+                    }
+                    eprintln!(
+                        "permission state={:?} widget_opacity={} parent_opacity={:?} root_classes={:?} expected_fill={fill:?} label_color={:?}",
+                        level.state_flags(),
+                        level.opacity(),
+                        level.parent().map(|widget| widget.opacity()),
+                        level.root().map(|root| root.css_classes()),
+                        label.color()
+                    );
+                }
+                assert!(painted, "level fill {chosen} {dark}");
                 let actual = label.color();
                 for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
                     .into_iter()

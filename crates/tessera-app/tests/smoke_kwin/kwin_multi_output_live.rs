@@ -10,6 +10,7 @@ use tessera_backend_test_support::pointer;
 use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::ConnectionExt as _;
+use x11rb::protocol::xproto::{ClientMessageEvent, EventMask};
 
 use crate::common;
 use crate::kwin_drag_retile_live::{reload_kwin_script, xwayland_display};
@@ -79,6 +80,33 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
             .iter()
             .map(|title| common::x11_session::map_titled_window(&display, title).expect("window")),
     );
+    // Placement policy is not the behavior under test. Send the same standard X11 move a
+    // pager would send, then keep the independent pre-start frame check below.
+    let moveresize = conn
+        .intern_atom(false, b"_NET_MOVERESIZE_WINDOW")
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom;
+    for (index, window) in windows.iter().enumerate() {
+        let origin = if index < 2 { width / 2 } else { 0 };
+        let x = origin + 80 + (index % 2) as i32 * 80;
+        let event = ClientMessageEvent::new(
+            32,
+            window.id(),
+            moveresize,
+            [1 | (3 << 8) | (2 << 12), x as u32, 180, 0, 0],
+        );
+        conn.send_event(
+            false,
+            root_id,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            event,
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+    }
     let read = || -> Option<(Vec<Rect>, Vec<Rect>)> {
         let frames = windows
             .iter()

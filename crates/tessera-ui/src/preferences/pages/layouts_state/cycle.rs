@@ -38,6 +38,7 @@ impl<P: Profile> LayoutsPageState<P> {
                         .arg("name", TextArg::Text(TextRef::new(layout_message(layout)))),
                 );
             }
+            Vec::new()
         })
     }
 
@@ -62,6 +63,7 @@ impl<P: Profile> LayoutsPageState<P> {
                         .arg("place", place),
                 );
             }
+            Vec::new()
         })
     }
 
@@ -71,13 +73,12 @@ impl<P: Profile> LayoutsPageState<P> {
     pub(super) fn cycle_step(
         &mut self,
         step: Result<CycleAsk, CycleEdit>,
-        after: impl FnOnce(&mut Self, &CycleEdit, Option<&ChangeFailure>) + 'static,
+        after: impl FnOnce(&mut Self, &CycleEdit, Option<&ChangeFailure>) -> Vec<PageEffect> + 'static,
     ) -> Vec<PageEffect> {
         match step {
             Err(edit) => {
                 self.focus_card(&edit);
-                after(self, &edit, None);
-                Vec::new()
+                after(self, &edit, None)
             }
             Ok(ask) => {
                 let change = self.on_shown_monitor(ask.change.clone());
@@ -92,8 +93,10 @@ impl<P: Profile> LayoutsPageState<P> {
                     {
                         state.refuse(true, Some(refused(failure)));
                     }
-                    after(state, &edit, failure.as_ref());
-                    state.finished()
+                    let next = after(state, &edit, failure.as_ref());
+                    let mut effects = state.finished();
+                    effects.extend(next);
+                    effects
                 })]
             }
         }

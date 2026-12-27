@@ -8,6 +8,16 @@ use tessera_ui_qt::platform::{bridge, shim};
 
 use super::common::{ABOUT_URL, ACCESSIBLE_HEADING, Panel, a_summary, open_panel};
 
+#[derive(Default)]
+struct RecordingOpener(std::sync::Mutex<Vec<tessera_ui::OpenRequest>>);
+
+impl tessera_ui::Opener for RecordingOpener {
+    fn open(&self, request: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
+        self.0.lock().expect("opener lock").push(request);
+        Ok(())
+    }
+}
+
 /// The lines of the warnings card of the tree the page draws, in the order the core gives them.
 fn banner_lines(panel: &Panel) -> Vec<String> {
     let data: serde_json::Value =
@@ -91,6 +101,61 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
+    fn failure_text_reads_on_its_drawn_ground_in_both_schemes() {
+        use crate::support::fixtures::{OpenWindow, PinnedScheme};
+        use crate::support::colour::read_contrast;
+        let fixture = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/StateTextContrast.qml"));
+        for dark in [false, true] {
+            let _scheme = PinnedScheme::new(dark);
+            let probe = QmlProbe::write_file("StateTextContrast.qml", fixture);
+            let open = OpenWindow::builder().open_at(&probe.url);
+            for (label, ground, property) in [
+                ("about-status", "state-text-window", "pageGround"),
+                ("diag-problem-contrast", "diag-warnings-card", "fill"),
+                ("settings-row-contrast-reason", "state-text-window", "pageGround"),
+                ("tree-failure", "state-text-window", "pageGround"),
+            ] {
+                assert!(support::until(|| open.root.text_of(label, "visible").as_deref() == Some("true")), "{label} is not drawn; dark={dark}");
+                let ink = open.text(label, "color");
+                let fill = open.text(ground, property);
+                let ratio = read_contrast(&ink, &fill, [if dark { 30.0 } else { 252.0 }; 3]);
+                assert!(ratio >= 4.5, "{label}: {ink} on {fill} is {ratio:.2}:1; dark={dark}");
+            }
+        }
+    }
+
+    fn the_update_notice_opens_release_notes() {
+        use crate::support::fixtures::OpenWindow;
+        use std::rc::Rc;
+        let mut model = UiModel::for_locale("en").preferences;
+        model.general.updates.available = Some("1.1".into());
+        let opener = Rc::new(RecordingOpener::default());
+        let mut session = OpenWindow::builder().model(model).locale("en").session();
+        session.services.opener = opener.clone();
+        let state = session.state();
+        session.register(&state);
+        let root = support::load(ABOUT_URL).expect("About panel loads");
+        support::settle();
+        assert!(support::until(|| root.text_of("about-banner-new-version-action", "visible").as_deref() == Some("true")));
+        assert!(root.emit("about-banner-new-version-action", "clicked"));
+        support::settle();
+        assert_eq!(opener.0.lock().unwrap().as_slice(), &[tessera_ui::OpenRequest {
+            target: tessera_ui::OpenTarget::Url(tessera_ui::preferences::Updates::release_url("1.1").unwrap()),
+        }]);
+    }
+
+    fn an_available_update_appears_above_the_identity() {
+        let mut model = UiModel::for_locale("en").preferences;
+        model.general.updates.available = Some("1.1".into());
+        let (_probe, panel) = open_about(model);
+        assert!(support::until(|| panel.visible("about-banner-new-version")));
+        assert!(panel.text("about-banner-new-version", "text").contains("1.1"));
+        assert!(panel.visible("about-banner-new-version-action"));
+        let banner = panel.root.item_rect("about-banner-new-version").expect("banner");
+        let identity = panel.root.item_rect("about-identity").expect("identity");
+        assert!(banner[1] + banner[3] <= identity[1]);
+    }
+
     fn the_about_mark_is_the_real_tessera_icon_not_the_layouts_stand_in() {
         let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
         assert_eq!(

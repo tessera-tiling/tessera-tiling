@@ -58,18 +58,19 @@ fn separator_metrics(spacing: f64) -> (f64, f64, f64) {
 const BADGE_OUTLINE: &str = "TesseraBadgeOutline";
 
 /// The hidden outline of a badge of `level` and its width, where the core declares one.
-fn badge_outline(mtm: MainThreadMarker, level: Level) -> Option<(Retained<NSBox>, f64)> {
-    let drawn = DrawnValues::for_design(Design::MacOs);
+fn badge_outline(
+    mtm: MainThreadMarker,
+    level: Level,
+    drawn: &DrawnValues,
+) -> Option<(Retained<NSBox>, f64)> {
     let width = f64::from(drawn.nav_badge.outline(level)?);
-    let outline = NSBox::new(mtm);
+    let radius = f64::from(drawn.nav_badge.pill.radius) + width;
+    let outline = crate::peers::pill_surface(mtm, radius);
     crate::preferences::widgets::style_surface(
         &outline,
+        Some(&crate::peers::system_color(drawn.badge_outline_ink(false))),
         None,
-        Some((
-            width,
-            &*crate::peers::system_color(drawn.badge_outline_ink(false)),
-        )),
-        Some(f64::from(drawn.nav_badge.pill.radius)),
+        Some(radius),
     );
     outline.setIdentifier(Some(&NSString::from_str(BADGE_OUTLINE)));
     outline.setHidden(true);
@@ -82,11 +83,7 @@ fn badge_outline(mtm: MainThreadMarker, level: Level) -> Option<(Retained<NSBox>
     Some((outline, width))
 }
 
-/// Shows the badge outline of the cells of `row` while it is selected, in the colour of its text:
-/// the light one of the system over an emphasized selection.
-pub(super) fn outline_selected(row: &NSTableRowView) {
-    let drawn = DrawnValues::for_design(Design::MacOs);
-    let role = drawn.badge_outline_ink(row.isEmphasized());
+pub(super) fn outline_selected(row: &NSTableRowView, role: Color) {
     for cell in row.subviews().iter() {
         for view in cell.subviews().iter() {
             let ours = view
@@ -97,7 +94,7 @@ pub(super) fn outline_selected(row: &NSTableRowView) {
             }
             view.setHidden(!row.isSelected());
             if let Ok(outline) = view.downcast::<NSBox>() {
-                outline.setBorderColor(&crate::peers::system_color(role));
+                outline.setFillColor(&crate::peers::system_color(role));
             }
         }
     }
@@ -160,7 +157,7 @@ pub(crate) fn sidebar_cell(
     mtm: MainThreadMarker,
     title: &str,
     symbol: Option<&str>,
-    badge: Option<(&str, Level)>,
+    badge: Option<(&str, Level, &DrawnValues)>,
     accessible: Option<&str>,
 ) -> Retained<NSTableCellView> {
     let cell = NSTableCellView::new(mtm);
@@ -241,17 +238,16 @@ pub(crate) fn sidebar_cell(
         name.bottomAnchor()
             .constraintLessThanOrEqualToAnchor_constant(&cell.bottomAnchor(), -tight),
     ]);
-    if let Some((text, level)) = badge {
+    if let Some((text, level, drawn)) = badge {
         // `.nav-badge { margin-left: auto }`: the pill ends the row, the name gives way to it.
-        let pill =
-            crate::peers::nav_badge(mtm, &DrawnValues::for_design(Design::MacOs), level, text);
+        let pill = crate::peers::nav_badge(mtm, drawn, level, text);
         pill.setTranslatesAutoresizingMaskIntoConstraints(false);
         pill.setWantsLayer(true);
         if let Some(layer) = pill.layer() {
             layer.setZPosition(1.0);
         }
         cell.addSubview(&pill);
-        if let Some(outline) = badge_outline(mtm, level) {
+        if let Some(outline) = badge_outline(mtm, level, drawn) {
             let (view, width) = outline;
             cell.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(&pill));
             activate(&[

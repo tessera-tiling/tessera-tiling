@@ -6228,6 +6228,7 @@ impl GeneratedBorder {
             return Ok(());
         }
         let value = &self.value;
+        let border = value.clone();
         let event_for_callback = Rc::clone(&self.preview_key_down);
         let revoker = value
             .cast::<native::IUIElement>()?
@@ -6235,11 +6236,18 @@ impl GeneratedBorder {
                 move |_, args: windows_core::InRef<'_, native::KeyRoutedEventArgs>| {
                     let args = args.unwrap();
                     let value = WinUiAdapter::key_event_info(args).unwrap();
-                    let handled = event_for_callback
-                        .borrow()
-                        .callback
-                        .as_ref()
-                        .is_some_and(|callback| callback.call(value));
+                    let handled =
+                        event_for_callback
+                            .borrow()
+                            .callback
+                            .as_ref()
+                            .is_some_and(|callback| {
+                                callback.call_with_text(value, &|| {
+                                    let field: native::TextBox =
+                                        border.Child().ok()?.cast().ok()?;
+                                    field.Text().ok()
+                                })
+                            });
                     args.SetHandled(handled).unwrap();
                 },
             ))?;

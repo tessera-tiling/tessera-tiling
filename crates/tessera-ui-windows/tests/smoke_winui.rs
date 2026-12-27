@@ -14,8 +14,12 @@ mod hud_area;
 
 #[path = "smoke_winui/hud_card_core.rs"]
 mod hud_card_core;
+#[path = "smoke_winui/hud_see_through.rs"]
+mod hud_see_through;
 #[path = "smoke_winui/narrow_winui.rs"]
 mod narrow_winui;
+#[path = "smoke_winui/rapid_moves.rs"]
+mod rapid_moves;
 #[path = "smoke_winui/surface_hud_stacking.rs"]
 mod surface_hud_stacking;
 #[path = "smoke_winui/tray_accent_capture.rs"]

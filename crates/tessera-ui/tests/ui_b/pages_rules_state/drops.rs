@@ -119,6 +119,58 @@ fn a_refusal_after_some_steps_shows_the_rules_that_did_move() {
 }
 
 #[test]
+fn a_second_area_rule_drop_waits_for_the_first_answer() {
+    let (mut state, asked) = page_state();
+    let first = PreferencesPage::move_item(&mut state.page, 0, 1);
+    let second = PreferencesPage::move_item(&mut state.page, 1, 0);
+    assert!(
+        !second
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Submit(_))),
+        "{second:?}"
+    );
+    state.settle(first);
+    assert_eq!(
+        asked.borrow().as_slice(),
+        [PreferencesChange::MoveWorkspaceAssignment { index: 0, to: 1 }]
+    );
+}
+
+#[test]
+fn a_second_rule_move_moves_the_same_rule_again() {
+    let mut model = model();
+    model
+        .workspace_assignment_rows
+        .push(WorkspaceAssignmentRow {
+            id: "c.C".into(),
+            window_titles: vec![],
+            workspace: 2,
+            enabled: true,
+        });
+    let (mut state, asked) = Session::default().page_over(model);
+    let first_row = rows(&state, "areas").remove(0);
+    let later = rules::control_id(&first_row, "move-later");
+    let first = state.page.on_event(&later, Edit::Press);
+    let second = state.page.on_event(&later, Edit::Press);
+    assert!(
+        !second
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Submit(_))),
+        "{second:?}"
+    );
+    state.settle(first);
+    assert_eq!(
+        asked.borrow().as_slice(),
+        [
+            PreferencesChange::MoveWorkspaceAssignment { index: 0, to: 1 },
+            PreferencesChange::MoveWorkspaceAssignment { index: 1, to: 2 },
+        ]
+    );
+    let focus = state.focus_return().expect("the moved row keeps the focus");
+    assert_eq!(focus, &rows(&state, "areas")[2]);
+}
+
+#[test]
 fn the_order_hint_is_the_one_the_rules_state_offers() {
     let (state, _) = page_state();
     let hint = PreferencesPage::order_hint(&state.page);

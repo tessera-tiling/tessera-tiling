@@ -164,6 +164,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         if flow.wrap && axis == Axis::Horizontal {
             // A grid's short last line keeps the column width its cards were measured at.
             let full = lines.first().map_or(0, ExactSizeIterator::len);
+            let breakable_kept = children.iter().any(|child| child.layout.can_break_before);
             for line in lines
                 .iter()
                 .filter(|line| flow.grid.is_none() || line.len() == full)
@@ -173,6 +174,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     &mut sizes[line.clone()],
                     rect.width,
                     gap,
+                    breakable_kept,
                 );
             }
         }

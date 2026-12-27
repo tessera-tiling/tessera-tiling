@@ -14,7 +14,10 @@ function fakeWindow(world, desktops) {
     let owned = desktops.slice(0, 1);
     let minimized = false;
     let fullScreen = world === 'fullscreen';
-    let maximizeMode = 0;
+    const fullyMaximized = world === 'maximized-full';
+    let maximizeMode = world === 'maximized-horizontal' ? 1 : world === 'maximized-vertical' ? 2 : fullyMaximized ? 3 : 0;
+    const restoreFrame = frame;
+    if (fullyMaximized) frame = { x: 0, y: 0, width: 100, height: 100 };
     let noBorder = world === 'bare';
     const win = {
         internalId: 'w1', normalWindow: true, moveable: true, resizeable: world !== 'fixed',
@@ -28,13 +31,14 @@ function fakeWindow(world, desktops) {
             return world === 'framed' && !noBorder ? { ...frame, height: frame.height - 1 } : frame;
         },
         get frameGeometry() { return frame; },
-        set frameGeometry(target) { frame = target; },
+        set frameGeometry(target) { if (maximizeMode === 0) frame = target; },
         get desktops() { return owned; },
         set desktops(next) { owned = next; win.desktopsChanged.emit(); },
         get onAllDesktops() { return owned.length === 0; },
         get maximizeMode() { return maximizeMode; },
         setMaximize(vertically, horizontally) {
             maximizeMode = (vertically ? 1 : 0) | (horizontally ? 2 : 0);
+            if (fullyMaximized && maximizeMode === 0) frame = restoreFrame;
             win.maximizedChanged.emit();
         },
         get minimized() { return minimized; },

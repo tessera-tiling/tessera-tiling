@@ -96,6 +96,9 @@ impl Painter<'_, '_> {
                         .reduce(|a, b| a + join + b)
                         .unwrap_or_default()
             }
+            NodeKind::Choice if !self.child_hint(node).keeps_widest => {
+                chip_width(&self.text(node)) + self.table.metric(Measure::ControlHeight)
+            }
             NodeKind::Choice => {
                 chip_width(&self.text(node)).max(self.table.metric(Measure::MinTextWidth))
             }
@@ -131,6 +134,7 @@ pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation)
             let shape = drawn.keycap.shape;
             measured(Weight::Regular) + 2 * (shape.padding_inline + shape.border_width)
         }
+        (NodeKind::Info, Look::Plain) => measured(child_hints(node, false, table, &drawn).weight),
         (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
         (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
         (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),

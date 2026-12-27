@@ -339,6 +339,9 @@
          does not install until the user accepts (the Windows App SDK license requires end users
          to agree to terms that protect Microsoft). -->
     <WixVariable Id="WixUILicenseRtf" Value="$(var.RuntimeDir)\Tessera-License.rtf" />
+    <!-- Drawn from crates/tessera-ui/assets/icons/app.tesseratiling.Tessera.svg, in the sizes WixUI asks for. -->
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)installer-dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)installer-banner.bmp" />
     <ui:WixUI Id="WixUI_Minimal" />
     <Feature Id="Main" Title="Tessera">
       <ComponentGroupRef Id="TesseraFiles" />

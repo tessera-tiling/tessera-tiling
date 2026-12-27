@@ -10,7 +10,7 @@ use super::gate::Gate;
 use super::ledger::{Ledger, Slot, Wait};
 use super::order::{ObservedWindow, Order, StateOrder};
 use super::report::{Correction, Divergence, DivergenceKind, OrderView, OrderWait, Reconciliation};
-use super::settle::{RetryPolicy, SettleOutcome};
+use super::settle::{RetryPolicy, SettleOutcome, SettleStatus};
 use super::verdict::Verdict;
 
 mod tick;
@@ -24,6 +24,7 @@ pub struct LayoutConciliator {
     policy: RetryPolicy,
     /// One entry per window and kind of order.
     orders: BTreeMap<(WindowId, Slot), Ledger>,
+    last_sent: HashMap<WindowId, Option<Rect>>,
     /// The last generation handed out; never reused (see
     /// [`Self::generation`]).
     issued: u64,
@@ -43,6 +44,7 @@ impl LayoutConciliator {
         Self {
             policy,
             orders: BTreeMap::new(),
+            last_sent: HashMap::new(),
             issued: 0,
             slow: HashSet::new(),
             retry_at: None,
@@ -180,17 +182,34 @@ impl LayoutConciliator {
         pending
     }
 
-    /// Records the answer to a frame request and returns what it teaches
-    /// ([`Verdict`]). An outcome for a frame that is not the window's current
-    /// frame order arrived late and is not recorded, and so is one for an
-    /// order with no request out: never sent, or already satisfied by the
-    /// observation. An answer cannot explain a window nothing was asked of.
-    /// The verdict depends on the answer alone, recorded or not.
+    /// Reject only a known older refusal; an applied frame remains evidence that a floor can fall.
+    pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
+        self.last_sent.get(&outcome.window).is_none_or(|sent| {
+            matches!(sent, Some(frame) if *frame == outcome.requested)
+                || outcome.status == SettleStatus::Applied
+        })
+    }
+
+    /// Records a matching sent order; the verdict depends on the answer alone.
     pub fn settle(&mut self, outcome: SettleOutcome) -> Verdict {
+        if !self.accepts_outcome(outcome) {
+            return Verdict::Nothing;
+        }
         if let Some(frame) = self.frame_ledger(outcome.window) {
             frame.record_outcome(outcome);
         }
         Verdict::of(outcome)
+    }
+    /// Extends a sent frame order to the backend's pending-confirmation deadline.
+    ///
+    /// The deadline applies only to the matching current frame order. A stale
+    /// confirmation cannot extend a replacement order's wait.
+    pub fn hold_frame_until(&mut self, window: WindowId, requested: Rect, deadline: Instant) {
+        if let Some(frame) = self.frame_ledger(window)
+            && frame.target == requested
+        {
+            frame.hold_until(deadline);
+        }
     }
 
     /// Reopens convergence for the frame order `requested` of `window` when its
@@ -270,12 +289,11 @@ impl LayoutConciliator {
                 }
                 continue;
             }
-            result.corrections.push(ledger.send(
-                window,
-                now,
-                policy.settle_timeout,
-                observed_frame,
-            ));
+            let correction = ledger.send(window, now, policy.settle_timeout, observed_frame);
+            if let Correction::RequestFrame { window, frame } = correction {
+                self.last_sent.insert(window, Some(frame));
+            }
+            result.corrections.push(correction);
             result.divergences.push(Divergence {
                 window,
                 kind: due.kind,
@@ -348,7 +366,18 @@ impl LayoutConciliator {
     /// observes its destruction. A later window with the same id starts clean.
     pub fn forget(&mut self, window: WindowId) {
         self.orders.retain(|&(owner, _), _| owner != window);
+        self.last_sent.remove(&window);
         self.slow.remove(&window);
+    }
+
+    /// Invalidates sent-order identity when the backend session is replaced.
+    pub fn reset_sent(&mut self) {
+        self.last_sent.values_mut().for_each(|sent| *sent = None);
+    }
+    /// Invalidates a held window's old frame answers until a new request is sent.
+    pub fn forget_drag(&mut self, window: WindowId) {
+        self.forget(window);
+        self.last_sent.insert(window, None);
     }
 
     /// The generation of the window's current order, if it is `order`: a

@@ -209,7 +209,7 @@ Item {
         readonly property var error: Ui.part(group.where, "error")
         visible: error !== null
         wrapMode: Text.Wrap
-        color: Kirigami.Theme.negativeTextColor
+        color: Translation.stateText(Kirigami.Theme.negativeTextColor)
         text: Ui.text(error)
         Accessible.role: Accessible.AlertMessage
         Accessible.name: text

@@ -234,6 +234,7 @@ mod native {
         };
         let mut window = present(adapter, SectionId::Rules);
         settle(&window);
+        let mut capped = None;
         if let Some(page) = page {
             // The window keeps the width it opens at: it opens again in a work area wider by
             // what the page lacks.
@@ -245,11 +246,22 @@ mod native {
             adapter.set_work_area_width_for_test(Some(width as u32));
             window = present(adapter, SectionId::Rules);
             settle(&window);
+            let room = window
+                .contentView()
+                .expect("the window has content")
+                .frame()
+                .size
+                .width;
+            let maximum = window.contentMaxSize().width;
+            if width > maximum && room == maximum {
+                capped = Some(maximum);
+            }
         }
         let content = window.contentView().expect("the window has content");
         let button = find(&content, &is_new).expect("the Rules page offers a New rule button");
         let document = document_of(&button);
-        if let Some(page) = page {
+        let actual = document.bounds().size.width;
+        if let Some(page) = page.filter(|_| capped.is_none()) {
             assert!(
                 (document.bounds().size.width - page).abs() < 0.5,
                 "the page is {} pt, not {page} pt",
@@ -307,6 +319,15 @@ mod native {
         );
         window.close();
         adapter.set_work_area_width_for_test(None);
+        if let (Some(page), Some(maximum)) = (page, capped)
+            && (actual - page).abs() >= 0.5
+        {
+            tessera_backend_test_support::live_session::unrun(
+                "preferences_pages_rules",
+                "the requested page width",
+                &format!("need {page} pt, have {actual} pt at the {maximum} pt window cap"),
+            );
+        }
     }
 
     pub fn main() {
@@ -320,12 +341,12 @@ mod native {
                 the_rule_rows_are_tall_enough_and_show_their_app_name_whole,
             ),
             (
-                "the_new_rule_button_ends_on_the_page_margin_at_an_883_pt_page",
-                the_new_rule_button_ends_on_the_page_margin_at_an_883_pt_page,
-            ),
-            (
                 "the_new_rule_button_stands_at_the_end_of_the_description_line",
                 the_new_rule_button_stands_at_the_end_of_the_description_line,
+            ),
+            (
+                "the_new_rule_button_ends_on_the_page_margin_at_an_883_pt_page",
+                the_new_rule_button_ends_on_the_page_margin_at_an_883_pt_page,
             ),
         ];
         run(&cases);

@@ -34,6 +34,55 @@ use tessera_ui_macos::AppKitRuntimeAdapter;
 use tessera_ui_macos::profile::AppKitRole;
 use tessera_ui_test_support::conformance::{PeerFacts, PeerInventory};
 
+/// Check the same label ink in both drawing appearances without changing system settings.
+pub(super) fn assert_drawn_secondary_ink(ink: &NSColor, label: &str) {
+    use block2::StackBlock;
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColorSpace, NSWorkspace,
+    };
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui::wcag::{composite, readable};
+
+    let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+    // SAFETY: AppKit's appearance-name constants are valid for the process lifetime.
+    for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+        let colors = Cell::default();
+        NSAppearance::appearanceNamed(name)
+            .expect("a system appearance")
+            .performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                let space = NSColorSpace::sRGBColorSpace();
+                colors.set(
+                    [
+                        ink,
+                        &NSColor::secondaryLabelColor(),
+                        &NSColor::controlBackgroundColor(),
+                    ]
+                    .map(|color| color.colorUsingColorSpace(&space)),
+                );
+            }));
+        let [paint, native, ground] = colors.into_inner().map(|color| color.expect("sRGB ink"));
+        let rgb = |color: &NSColor| {
+            [
+                color.redComponent(),
+                color.greenComponent(),
+                color.blueComponent(),
+            ]
+            .map(|value| {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let byte = (value * 255.0).round() as u8;
+                byte
+            })
+        };
+        let ground = rgb(&ground);
+        let system_ink = composite(rgb(&native), ground, native.alphaComponent());
+        tessera_backend_test_support::assert_eq!(
+            composite(rgb(&paint), ground, paint.alphaComponent()),
+            readable(Color::SecondaryText, system_ink, &[ground], high),
+            "{label} in {name}"
+        );
+    }
+}
+
 /// The empty model of a Mac session, drawn with the macOS design as the application wires it.
 pub fn mac_model(localizer: &Localizer) -> PreferencesModel {
     let mut model = PreferencesModel::new(localizer);
@@ -186,7 +235,7 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
         .metric(tessera_ui::toolkit::names::Measure::MinTarget)
         .into();
     let panel = || {
-        shown_windows(mtm)
+        shown_cards(mtm)
             .into_iter()
             .find(|window| window.downcast_ref::<NSPanel>().is_some())
     };
@@ -238,6 +287,13 @@ pub fn shown_windows(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
         .into_iter()
         .filter(|window| window.isVisible())
         .collect()
+}
+
+/// The windows on screen without the badge that stands over a card.
+pub fn shown_cards(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
+    let mut windows = shown_windows(mtm);
+    windows.retain(|window| window.parentWindow().is_none());
+    windows
 }
 
 /// Closes every window on screen and lets the run loop turn.
@@ -321,6 +377,11 @@ impl PeerInventory for Inventory {
     }
 }
 
+/// The visible frame of the screen used to fit the Preferences window, in whole points.
+pub(super) fn visible_screen_height(mtm: MainThreadMarker) -> Option<f64> {
+    objc2_app_kit::NSScreen::mainScreen(mtm).map(|screen| screen.visibleFrame().size.height.floor())
+}
+
 /// Lays `window` out over and over, with a turn of the run loop between passes, until wrapping
 /// labels and redrawn boards have settled: three passes in a row leave every frame as it was
 /// (at most twelve passes).
@@ -400,6 +461,9 @@ pub fn find_text(view: &NSView, text: &str) -> Option<Retained<NSTextField>> {
 pub fn make_invisible(window: &NSWindow) {
     window.setAlphaValue(0.0);
     window.setIgnoresMouseEvents(true);
+    for child in window.childWindows().iter().flat_map(|all| all.iter()) {
+        make_invisible(&child);
+    }
 }
 
 /// Opens `section` in an invisible, mouse-ignoring Preferences window.

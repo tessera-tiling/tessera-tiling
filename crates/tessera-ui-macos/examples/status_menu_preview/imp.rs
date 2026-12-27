@@ -406,7 +406,7 @@ fn photograph(
     let ms = Duration::from_millis;
     let taken = Rc::new(Cell::new(0));
     let all = state == "normal";
-    let tag = if all {
+    let tag = if all || state == "put-back" {
         String::new()
     } else {
         format!("-{state}")
@@ -472,6 +472,39 @@ fn photograph(
     }
 }
 
+fn put_back_label(localizer: &Localizer) -> String {
+    localizer.text(tessera_i18n::ids::UI_COMMAND_RESTORE_WINDOW_POSITIONS.as_str())
+}
+
+fn longest_put_back_locale() -> &'static str {
+    tessera_i18n::shipped_locales()
+        .into_iter()
+        .max_by_key(|locale| {
+            put_back_label(&Localizer::with_locale(locale))
+                .chars()
+                .count()
+        })
+        .expect("at least one shipped locale")
+}
+
+fn check_put_back_item(menu: &NSMenu, locale: &str, localizer: &Localizer) {
+    let organize = localizer.text(tessera_i18n::ids::UI_TRAY_ORGANIZE.as_str());
+    let restore = put_back_label(localizer);
+    let items = menu.itemArray();
+    if !items
+        .iter()
+        .zip(items.iter().skip(1))
+        .any(|(switch, action)| {
+            switch.title().to_string() == organize
+                && action.title().to_string() == restore
+                && action.isEnabled()
+        })
+    {
+        fail("the enabled put-back item is not directly under Arrange windows");
+    }
+    println!("PASS: put-back native menu item: locale={locale}; {restore}");
+}
+
 /// The state with no tray area, as a pair in one run: the menu bar band with the item shown, then
 /// the same band after the item left it. The only change in the pair is the icon.
 fn photograph_no_tray(
@@ -529,9 +562,13 @@ fn themes() -> Vec<(&'static str, bool)> {
     }
 }
 
-fn run(mtm: MainThreadMarker, out: &Path) {
+fn run(mtm: MainThreadMarker, out: &Path, hosted_put_back: bool) {
     let app = NSApplication::sharedApplication(mtm);
-    let locale = std::env::var("TESSERA_LANG").unwrap_or_else(|_| "pt-BR".to_owned());
+    let locale = if hosted_put_back {
+        longest_put_back_locale().to_owned()
+    } else {
+        std::env::var("TESSERA_LANG").unwrap_or_else(|_| "pt-BR".to_owned())
+    };
     let localizer = Localizer::with_locale(&locale);
     let screen = NSScreen::mainScreen(mtm).unwrap_or_else(|| fail("no screen"));
     // SAFETY: a plain borderless window on the main thread; it is kept until the process exits.
@@ -554,7 +591,9 @@ fn run(mtm: MainThreadMarker, out: &Path) {
     app.activate();
     let backend = NativeStatusBarBackend::new(DrawnValues::DEFAULT);
     backend.set_action_sink(Arc::new(|_| {}));
-    let states = if evidence().is_some() {
+    let states = if hosted_put_back {
+        vec!["put-back".to_owned()]
+    } else if evidence().is_some() {
         ["normal", "off", "pending", "no-tray"]
             .map(str::to_owned)
             .to_vec()
@@ -611,6 +650,9 @@ fn run(mtm: MainThreadMarker, out: &Path) {
             // A status-item menu follows the menu bar look unless it is pinned itself.
             menu.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
             let line = &tray_items(&tree, &localizer)[0].label;
+            if hosted_put_back {
+                check_put_back_item(&menu, &locale, &localizer);
+            }
             photograph(mtm, &backend, &Rc::new(menu), out, theme, state, line);
         }
         if evidence().is_some() {
@@ -623,6 +665,27 @@ fn run(mtm: MainThreadMarker, out: &Path) {
 }
 
 pub fn main() {
+    let hosted_put_back = std::env::args().nth(1).as_deref() == Some("--hosted-put-back");
+    if hosted_put_back {
+        if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+            || std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1")
+        {
+            eprintln!(
+                "UNRUN: put-back menu picture: requires GitHub Actions and TESSERA_DISPOSABLE_DESKTOP=1"
+            );
+            std::process::exit(3);
+        }
+        println!(
+            "Accessibility trust (status_menu_preview): {}",
+            tessera_ui_platform_macos::permission::accessibility_trusted()
+        );
+        if !objc2_core_graphics::CGPreflightScreenCaptureAccess() {
+            eprintln!(
+                "UNRUN: put-back menu picture: Screen Recording is not granted to the preview process"
+            );
+            std::process::exit(3);
+        }
+    }
     let out = PathBuf::from(
         std::env::var_os("TESSERA_PREVIEW_EVIDENCE")
             .or_else(|| std::env::var_os("TESSERA_PREVIEW_OUT"))
@@ -638,7 +701,7 @@ pub fn main() {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     after(Duration::from_millis(300), move || {
-        run(mtm, &out);
+        run(mtm, &out, hosted_put_back);
         std::process::exit(0);
     });
     app.run();

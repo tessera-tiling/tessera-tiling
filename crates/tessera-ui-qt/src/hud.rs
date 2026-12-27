@@ -18,12 +18,15 @@ use std::time::Duration;
 
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::layout::LayoutId;
-use tessera_i18n::Localizer;
+use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::HudSurface;
-use tessera_ui::hud::{HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow, fit_card};
+use tessera_ui::hud::{
+    BADGE, HUD_BUTTON, HudCard, HudColor, HudDriver, HudPlacement, HudWindowLayer, NativeWindow,
+    fit_card,
+};
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::preview::tiles::hud_tiles;
-use tessera_ui::toolkit::component::{Miniature, Symbol, Tree};
+use tessera_ui::toolkit::component::{Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::names::{ColorSpec, DrawnText};
@@ -188,7 +191,11 @@ impl HudSurface for QtHud {
             asks("lessMotion"),
             asks("moreContrast"),
         );
-        let drawn = self.drawn.for_notice(&appearance);
+        let mut drawn = self.drawn.for_notice(&appearance);
+        // Asked for each card: xfwm4 starts and stops compositing between two of them.
+        if !shim::composited() {
+            drawn.hud = drawn.hud.without_clear_window(tessera_ui::Platform::Linux);
+        }
         dress(root, &drawn);
         let Some(content) = self.content(tree, &drawn) else {
             return;
@@ -218,7 +225,15 @@ impl HudSurface for QtHud {
         } else {
             i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX)
         };
-        show_card(root, &content, &drawn, self.area.get(), milliseconds);
+        let direction = self.localizer.text_direction();
+        show_card(
+            root,
+            &content,
+            &drawn,
+            direction,
+            self.area.get(),
+            milliseconds,
+        );
         if let Some(bounds) = self.area.get() {
             self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {

@@ -34,6 +34,14 @@ use tessera_ui_test_support::conformance::{
 use support::conformance::{application, hud_text, selected_of, text_of};
 
 #[test]
+#[ignore = "needs a GTK display"]
+fn rapid_move_native_conformance() {
+    live("rapid_move_native_conformance", || {
+        support::behavior::assert_rapid_moves(Rc::new(PlainLook::xfce()));
+    });
+}
+
+#[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_provider_repeats_no_value_the_core_decides() {
     gtk4::test_synced(|| {
@@ -199,13 +207,16 @@ fn the_hud_shows_what_the_core_declares() {
     live(TEST, || {
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.gtk_behavior");
-        let mut hud = LiveHud::new(&app);
-        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        let localizer = Localizer::with_locale("de");
+        let mut hud = LiveHud::new(&app, &localizer);
+        assert_hud_conforms(&mut hud, &localizer);
         hud.assert_notice_contrast();
         tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(
+            TEST,
             &hud,
             &tessera_ui_tables::gtk::XfceGreybird,
         );
+        hud.assert_painted_contrast(&localizer);
     });
 }
 
@@ -217,7 +228,7 @@ fn the_hud_window_plays_the_core_timeline() {
     live(TEST, || {
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.gtk_behavior");
-        assert_hud_window_plays_timeline(TEST, &LiveHud::new(&app));
+        assert_hud_window_plays_timeline(TEST, &LiveHud::new(&app, &Localizer::with_locale("en")));
     });
 }
 

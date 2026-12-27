@@ -27,6 +27,19 @@ use tessera_ui_test_support::conformance::{
 };
 
 #[test]
+#[ignore = "needs a GTK display and libadwaita"]
+fn rapid_move_native_conformance() {
+    const TEST: &str = "rapid_move_native_conformance";
+    live(TEST, || {
+        if tessera_ui_linux_test_support::adwaita::libadwaita_or_unrun(TEST) {
+            gtk_support::behavior::assert_rapid_moves(
+                tessera_ui_linux_test_support::adwaita::adwaita_look(),
+            );
+        }
+    });
+}
+
+#[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_provider_repeats_no_value_the_core_decides() {
     tessera_ui_linux_test_support::gtk::synced(|| {
@@ -211,13 +224,16 @@ fn the_hud_shows_what_the_core_declares() {
         }
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
-        let mut hud = LiveHud::new(&app);
-        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        let localizer = Localizer::with_locale("de");
+        let mut hud = LiveHud::new(&app, &localizer);
+        assert_hud_conforms(&mut hud, &localizer);
         hud.assert_notice_contrast();
         tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(
+            TEST,
             &hud,
             &tessera_ui_tables::adwaita::Libadwaita,
         );
+        hud.assert_painted_contrast(&localizer);
     });
 }
 
@@ -232,7 +248,7 @@ fn the_hud_window_plays_the_core_timeline() {
         }
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
-        assert_hud_window_plays_timeline(TEST, &LiveHud::new(&app));
+        assert_hud_window_plays_timeline(TEST, &LiveHud::new(&app, &Localizer::with_locale("en")));
     });
 }
 

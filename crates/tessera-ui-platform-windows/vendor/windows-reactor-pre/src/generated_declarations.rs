@@ -3225,7 +3225,10 @@ impl From<ListView> for View {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct DataItem(Declaration);
+impl Sealed for DataItem {}
+impl ReferenceElement for DataItem {}
 impl DataItem {
+    reference_methods!(Self);
     pub fn new(key: impl Into<Key>, text: impl AsRef<str>) -> Self {
         let declaration = Declaration::new(ObjectType::DataItem);
         let declaration = declaration.key(key);

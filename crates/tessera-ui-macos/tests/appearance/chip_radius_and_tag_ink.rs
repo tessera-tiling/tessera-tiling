@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the small controls draw in each appearance: a monitor of the map is a box and not a pill,
-//! a muted tag has the ink of the prototype while the other secondary text keeps the secondary
-//! label of the system, a tag may ask for the text ink, and a key cap is a veil over its card.
+//! a muted tag has the ink of the prototype while a note follows the system with readable
+//! contrast, a tag may ask for the text ink, and a key cap is a veil over its card.
 //!
 //! `harness = false`: the views only exist on the process main thread. Needs a macOS session.
 #![allow(unsafe_code)]
@@ -106,7 +106,7 @@ mod native {
             .with_look(look)
     }
 
-    fn only_a_muted_tag_leaves_the_secondary_label() {
+    fn a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system() {
         let (_realizer, view) = realize(vec![
             part("tag", NodeKind::Info, Look::Tag(TagTone::Muted)),
             part("status", NodeKind::Info, Look::Tag(TagTone::Muted)).with_layout(LayoutSpec {
@@ -125,11 +125,7 @@ mod native {
             drawn(&NSColor::labelColor()),
             "a tag that asks for the text ink"
         );
-        assert_eq!(
-            ink_of(&view, "note"),
-            NSColor::secondaryLabelColor(),
-            "a note follows the system"
-        );
+        crate::common::assert_drawn_secondary_ink(&ink_of(&view, "note"), "note");
     }
 
     fn a_key_cap_is_a_veil_over_a_dark_card() {
@@ -179,8 +175,8 @@ mod native {
     pub fn main() {
         let cases: [(&str, fn()); 3] = [
             (
-                "only_a_muted_tag_leaves_the_secondary_label",
-                only_a_muted_tag_leaves_the_secondary_label,
+                "a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system",
+                a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system,
             ),
             (
                 "a_key_cap_is_a_veil_over_a_dark_card",

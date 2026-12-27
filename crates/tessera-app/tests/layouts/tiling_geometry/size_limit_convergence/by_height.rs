@@ -47,43 +47,50 @@ fn tiled_ids(fx: &Fixture, monitor: &str) -> Vec<u64> {
         .collect()
 }
 
+fn assert_derived_wide_fit(fx: &Fixture, output_name: &str, floors: &[(u64, u32)]) {
+    let output = output_id(&fx.session, output_name);
+    let state = fx.session.state();
+    let area = state.output_work_area(output).unwrap();
+    let placements = state.placements_for_output(output).unwrap();
+    assert_eq!(placements.len(), floors.len());
+    for (placement, (window, floor)) in placements.iter().zip(floors) {
+        assert_eq!(placement.window, WindowId::new(*window));
+        assert!(placement.frame.height() >= *floor, "{placement:?}");
+        assert_eq!(area.intersection(placement.frame), Some(placement.frame));
+    }
+    for (index, first) in placements.iter().enumerate() {
+        for second in &placements[index + 1..] {
+            assert!(first.frame.intersection(second.frame).is_none());
+        }
+    }
+    assert_eq!(placements[0].frame.y(), placements[1].frame.y());
+    assert!(
+        placements[2].frame.y() >= placements[0].frame.y() + placements[0].frame.height() as i32
+    );
+    assert_eq!(state.effective(Some(output)).options.main_pane_count, 1);
+}
+
 #[test]
-fn the_window_with_the_largest_minimum_height_floats_and_the_others_are_arranged() {
+fn a_height_floor_that_fits_in_derived_wide_columns_keeps_all_windows_tiled() {
     let mut fx = rows("overflow-policy: float\n");
     declare_heights(&fx, &[(1, 450), (2, 500), (3, 100)]);
     settle(&mut fx);
 
-    assert!(floats(&fx, 2));
-    assert_eq!(tiled_ids(&fx, "A"), [1, 3]);
-    let frames = frames(&fx);
-    assert!(frames[0].height() >= 450, "{frames:?}");
-    assert_eq!(
-        (frames[2].width(), frames[0].height() + frames[2].height()),
-        (AREA, 800),
-        "the other two share the monitor"
-    );
-    assert_eq!(
-        fx.take_feedback(),
-        ["Window W2 cannot fit its size limits and now floats"]
-    );
+    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3]);
+    assert_derived_wide_fit(&fx, "A", &[(1, 450), (2, 500), (3, 100)]);
+    assert!(fx.take_feedback().is_empty());
 }
 
 #[test]
-fn the_window_moves_to_a_monitor_that_holds_its_height() {
-    let mut fx = rows("");
-    declare_heights(&fx, &[(1, 450), (2, 500), (3, 100)]);
-    settle(&mut fx);
-
-    assert_eq!(tiled_ids(&fx, "A"), [1, 3]);
-    assert_eq!(tiled_ids(&fx, "B"), [2, 4, 5]);
-}
-
-#[test]
-fn a_monitor_that_became_too_low_is_arranged_with_the_windows_that_fit() {
+fn a_shorter_monitor_uses_derived_wide_columns_before_floating() {
     let mut fx = rows("overflow-policy: float\n");
     declare_heights(&fx, &[(1, 300), (2, 350), (3, 100)]);
     settle(&mut fx);
-    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3], "the heights fit at first");
+    assert_eq!(
+        tiled_ids(&fx, "A"),
+        [1, 2, 3],
+        "the configured layout initially fits"
+    );
     fx.take_feedback();
 
     let low = rect(0, 0, AREA, 500);
@@ -91,9 +98,20 @@ fn a_monitor_that_became_too_low_is_arranged_with_the_windows_that_fit() {
     fx.shared.work_areas.lock().unwrap().insert(SCREEN_A, low);
     settle(&mut fx);
 
-    assert!(floats(&fx, 2));
-    assert_eq!(tiled_ids(&fx, "A"), [1, 3]);
-    assert!(fx.take_feedback().join("\n").contains("W2"));
+    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3]);
+    assert_derived_wide_fit(&fx, "A", &[(1, 300), (2, 350), (3, 100)]);
+    assert!(fx.take_feedback().is_empty());
+}
+
+#[test]
+fn a_derived_wide_layout_keeps_windows_on_the_monitor_that_can_fit_them() {
+    let mut fx = rows("");
+    declare_heights(&fx, &[(1, 450), (2, 500), (3, 100)]);
+    settle(&mut fx);
+
+    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3]);
+    assert_eq!(tiled_ids(&fx, "B"), [4, 5]);
+    assert_derived_wide_fit(&fx, "A", &[(1, 450), (2, 500), (3, 100)]);
 }
 
 #[test]

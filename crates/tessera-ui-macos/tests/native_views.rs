@@ -101,11 +101,17 @@ mod header_unreadable_refresh;
 mod headings_ax;
 
 #[cfg(target_os = "macos")]
+#[path = "hud/card_badge.rs"]
+mod card_badge;
+#[cfg(target_os = "macos")]
 #[path = "hud/guide.rs"]
 mod guide;
 #[cfg(target_os = "macos")]
 #[path = "hud/hud_card_native.rs"]
 mod hud_card_native;
+#[cfg(target_os = "macos")]
+#[path = "hud/mac_hud.rs"]
+mod mac_hud;
 
 #[cfg(target_os = "macos")]
 #[path = "hud/hud_icon_unbundled.rs"]
@@ -469,6 +475,10 @@ mod units_column;
 mod window_contract;
 
 #[cfg(target_os = "macos")]
+#[path = "window/rapid_moves.rs"]
+mod rapid_moves;
+
+#[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {
     // An unbundled test process that turns regular gets a Dock tile, and macOS can leave it
     // behind when the process is killed: only the cases that check the Dock opt back in.
@@ -478,6 +488,11 @@ fn main() -> std::process::ExitCode {
     common::run_cases(
         "native_views",
         &[
+            ("rapid_move_native_conformance", rapid_moves::run),
+            (
+                "rule_move_space_with_desktop_focus",
+                rapid_moves::rule_move_space_with_desktop_focus,
+            ),
             ("accent_well_click", accent_well_click::run),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
@@ -502,6 +517,7 @@ fn main() -> std::process::ExitCode {
             ("hud_card_native", hud_card_native::run),
             ("shortcuts_panel", guide::run),
             ("hud_icon_unbundled", hud_icon_unbundled::run),
+            ("card_badge", card_badge::run),
             ("hud_notice_title", hud_notice_title::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),

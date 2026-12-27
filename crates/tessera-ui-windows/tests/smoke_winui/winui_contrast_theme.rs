@@ -206,6 +206,7 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
     tracing::debug!(?theme, ground = ?seen.as_ref().and_then(ground), "during contrast");
 
     // A notice that opens now has the colours of the theme, and an outline in its text colour.
+    let backdrop = super::hud_see_through::ground(false);
     let hud = Win32HudSurface::with_errors(
         APPEAR * 2,
         ErrorLog::default(),
@@ -228,6 +229,9 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         seen = Some((card, edge));
         done.then_some(())
     });
+    if drawn.is_some() {
+        super::hud_see_through::contrast_corners(&name, true, "contrast-notice-corners");
+    }
     hud.destroy();
     assert!(
         drawn.is_some(),
@@ -250,7 +254,12 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         seen = Some(colors);
         done.then_some(())
     });
+    if drawn.is_some() {
+        super::hud_see_through::contrast_corners(&panel.title, false, "contrast-guide-corners");
+    }
     guide.close();
+    // SAFETY: the backdrop belongs to this test thread.
+    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(backdrop) };
     assert!(
         drawn.is_some(),
         "the panel has the colours of {theme:x?}: {seen:x?}"

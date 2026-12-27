@@ -22,6 +22,7 @@ use seeds::*;
 /// few steps: they are the exceptions). A provider that reads a drawn value from anywhere
 /// but its `DrawnValues` shows the difference between the two.
 pub const DRAWN_PROBE: DrawnValues = DrawnValues {
+    whole_list_row_size: crate::toolkit::layout::SizeRule::Intrinsic,
     sheet_anchor: crate::toolkit::layout::Anchor::BottomCenter(
         crate::toolkit::layout::EdgeGap::Toast,
     ),
@@ -35,6 +36,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         padding_bottom: 104,
         padding_left: 105,
         spacing: 106,
+        line_gap: 108,
         border_width: 211,
         background: cs(1),
         text: cs(2),
@@ -46,9 +48,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         shadow_offset_y: 111,
         shadow_blur: 112,
         shadow: hc(4),
-        mark: 701,
-        thumbnail_mark: 702,
-        thumbnail_mark_offset: 703,
+        badge_outside: 701,
         sign: 704,
         sign_gap: 705,
         warning: cs(91),

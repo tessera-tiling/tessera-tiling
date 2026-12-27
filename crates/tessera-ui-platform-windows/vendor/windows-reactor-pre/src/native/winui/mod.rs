@@ -11,6 +11,7 @@ mod events;
 mod images;
 #[cfg(feature = "test")]
 pub mod inspection;
+mod item_focus;
 mod objects;
 mod relations;
 mod style;

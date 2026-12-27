@@ -13,6 +13,7 @@ Windows packaging: builds `tessera.exe` (console CLI), `tessera-gui.exe` (GUI su
 | `runtime.lock` | Pinned Windows App Runtime package, version, `sha256` of the nupkg and license, and the files copied beside the executable |
 | `tessera.wxs` | WiX v4 source for the `.msi`; lists the same runtime files as `runtime.lock` |
 | `verify-pe-resources.ps1` | Checks the PE version resources of an executable against an expected version (`-SelfTest` available) |
+| `installer-dialog.bmp`, `installer-banner.bmp` | The Tessera logo on the first page (493x312) and on the top strip (493x58) of the `.msi` |
 | `test_package.py` | Python test that the `.zip` holds every locked file and is reproducible, that a pin mismatch is refused, that the core build (no `crates/tessera-pro/packaging.env`) ships the GPL licence and no worker while the official build ships its licence, notices and the worker, and that `.wxs` matches `runtime.lock` |
 | `install-wix.sh` | Release step: installs the pinned WiX tool and its UI extension |
 

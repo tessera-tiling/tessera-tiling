@@ -40,7 +40,7 @@ export class Mutations {
         this._withWindow(connection, payload, (win) => {
             const target = payload.frame;
             // Mutter ignores a frame request for a maximized window.
-            if (win.maximized_horizontally || win.maximized_vertically) win.unmaximize();
+            if (POLICY.geometry.unmaximize_before_move && (win.maximized_horizontally || win.maximized_vertically)) win.unmaximize();
             // Mutter drops the position when it fits the size to what the window accepts. An X11 window has its frame
             // when the request returns, so it is moved once more; a Wayland window is asked for the fitted size.
             const x11 = win.get_client_type() === Meta.WindowClientType.X11;

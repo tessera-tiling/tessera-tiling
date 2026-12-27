@@ -16,6 +16,8 @@ mod windows_first_start_live;
 
 #[path = "smoke_windows/windows_notice_live.rs"]
 mod windows_notice_live;
+#[path = "smoke_windows/windows_update_live.rs"]
+mod windows_update_live;
 
 #[test]
 #[ignore = "live session: starts Remote Desktop Connection and packaged Paint"]

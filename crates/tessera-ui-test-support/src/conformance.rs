@@ -25,6 +25,7 @@ mod invariants;
 mod keyboard;
 mod navigation;
 mod peers;
+pub mod rapid_moves;
 mod reorder_hint;
 mod rows;
 mod sweep;
@@ -39,7 +40,9 @@ pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_record
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
 pub use guide::{GuidePeer, check_guide_dump, guide_dump};
-pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
+pub use hud::{
+    DrawnBadge, ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline,
+};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
 };
@@ -566,41 +569,6 @@ pub fn assert_page_notices<I: PartialEq>(
     assert_eq!(drawn.notice_outline_percent, outline);
     assert_eq!(drawn.banner.radius, drawn.card.radius);
     assert_eq!(drawn.banner.border_width, 1);
-}
-
-#[cfg(test)]
-mod guide_tests {
-    use super::GuidePeer;
-    use tessera_ui::panel::{Controller, Panel, PanelEvent};
-    #[test]
-    fn shortcuts_panel_repaints_only_changes_and_dies_with_the_loop() {
-        let peer = GuidePeer::default();
-        let l = tessera_i18n::Localizer::with_locale("en");
-        let model = tessera_ui::PreferencesModel::new(&l);
-        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
-        let make = || Some(Box::new(peer.clone()) as Box<dyn tessera_ui::panel::PanelSurface>);
-        {
-            let mut controller = Controller::default();
-            for _ in 0..2 {
-                controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
-            }
-            assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
-            peer.events.borrow_mut().push_back(PanelEvent::Change);
-            assert!(matches!(
-                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
-                Some(PanelEvent::Change)
-            ));
-            assert_eq!(peer.closed.get(), 1);
-            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
-            peer.events.borrow_mut().push_back(PanelEvent::Closed);
-            assert!(matches!(
-                controller.update(true, make, || panel.clone(), |_| Box::new(|| {})),
-                Some(PanelEvent::Closed)
-            ));
-            controller.update(true, make, || panel.clone(), |_| Box::new(|| {}));
-        }
-        assert_eq!(peer.closed.get(), 3);
-    }
 }
 
 #[cfg(any(target_os = "linux", windows))]

@@ -1,5 +1,6 @@
 <gresources>
   <gresource prefix="/app/tesseratiling/Tessera/icons/scalable/apps">
+    <file alias="tessera-badge.svg">assets/icons/app.tesseratiling.Tessera.svg</file>
     <file alias="tessera-window.svg">assets/icons/tessera-window.svg</file>
     <file alias="app.tesseratiling.Tessera-areas-symbolic.svg">assets/icons/app.tesseratiling.Tessera-areas-symbolic.svg</file>
     <file alias="app.tesseratiling.Tessera-application-symbolic.svg">assets/icons/app.tesseratiling.Tessera-application-symbolic.svg</file>

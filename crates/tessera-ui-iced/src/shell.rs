@@ -20,6 +20,7 @@ use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
 use crate::hud_draw;
+use crate::platform;
 use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::recorder::RawKeyStroke;
@@ -42,6 +43,8 @@ pub(crate) struct HudView {
     pub(crate) title: String,
     /// The level whose sign stands before the title.
     pub(crate) sign: Option<Level>,
+    /// The side where reading starts, at which the badge stands.
+    pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
     pub(crate) card: HudCard,
@@ -126,6 +129,8 @@ enum Message {
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
     Attached(window::Id),
+    /// The window of the guide is on the screen.
+    Hold(window::Id),
     Sink,
     Hover(NodeId, bool),
     Control(window::Id, Msg),
@@ -159,22 +164,11 @@ mod shared;
 mod stepper;
 mod view;
 mod welcome;
-use card_window::apply;
+use card_window::{Slot, apply, shape};
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
 use view::{view, window_theme};
-
-/// One HUD card on screen.
-struct Slot {
-    view: HudView,
-    area: Option<Rect>,
-    window: Option<window::Id>,
-    /// The accessibility adapter is attached, so the window may show.
-    attached: bool,
-    shown: Instant,
-    deadline: Option<Instant>,
-}
 
 #[derive(Default)]
 struct State {
@@ -185,18 +179,6 @@ struct State {
     /// The newest HUD window got its platform dress; a window the system had not named yet
     /// when it opened is dressed on a later tick.
     dressed: bool,
-}
-
-impl State {
-    /// Whether the HUD window may be dressed: the platform finds it by its title, so every card
-    /// that has a window must be ready to show.
-    fn may_dress(&self) -> bool {
-        !self.windows.is_empty()
-            && self
-                .slots
-                .values()
-                .all(|slot| slot.window.is_none() || slot.attached)
-    }
 }
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
@@ -316,11 +298,19 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
             g.title.clone()
         } else if state.panes.windows.contains_key(&window) {
             PANE_TITLE.to_string()
+        } else if state.badge_view(window).is_some() {
+            // Not the title of a card, by which the dress finds those.
+            String::new()
         } else {
             "Tessera HUD".to_string()
         }
     })
     .theme(window_theme)
+    // A card shows the desktop around it; a pane paints its own ground.
+    .style(|_: &State, theme: &iced::Theme| iced::theme::Style {
+        background_color: iced::Color::TRANSPARENT,
+        ..iced::theme::Base::base(theme)
+    })
     .subscription(|_: &State| subscription());
     match program.run() {
         Ok(()) => 0,
@@ -375,6 +365,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     if let Message::Focused(window) = message {
+        if let Some(guide) = state.guide.as_mut().filter(|guide| guide.id == window) {
+            guide.received_focus = true;
+        }
         a11y::adapter::window_focus(window, true);
         return Task::none();
     }
@@ -416,7 +409,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             return Task::none();
         }
         if matches!(message, Message::Escape | Message::ChangeKeys)
-            || matches!(message,Message::Blur(id)|Message::Closed(id) if id==g.id)
+            || matches!(message, Message::Closed(id) if id == g.id)
+            || matches!(message, Message::Blur(id) if id == g.id && g.received_focus)
         {
             shared.guide_reports(if matches!(message, Message::ChangeKeys) {
                 tessera_ui::panel::PanelEvent::Change
@@ -447,6 +441,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         } else {
             // A resize can drop what the dress set, so it is applied again.
             card_window::dress(state);
+            return shape(state, window);
         }
         return Task::none();
     }
@@ -484,7 +479,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     if let Message::Attached(window) = message {
-        return card_window::show_attached(state, window);
+        let shown = card_window::show_attached(state, window);
+        return shown.chain(shape(state, window));
+    }
+    if let Message::Hold(window) = message {
+        return shape(state, window);
     }
     if let Message::Opened(window) = message {
         if let Some(slot) = state

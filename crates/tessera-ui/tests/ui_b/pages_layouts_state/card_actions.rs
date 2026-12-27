@@ -7,6 +7,47 @@ use tessera_ui::toolkit::layout::{Axis, Compact, Weight};
 use tessera_ui_test_support::assert_eq;
 
 #[test]
+fn return_and_focus_loss_submit_the_same_typed_main_count_once() {
+    let session = Session::new();
+    let mut page = session.state().page;
+    let count_id = count_row().child("control");
+    let mut submitted = Vec::new();
+
+    // Return and focus loss can both report the text while its first answer is pending.
+    for _ in 0..2 {
+        submitted.extend(
+            page.on_event(&count_id, Edit::Text("3".to_owned()))
+                .into_iter()
+                .filter_map(|effect| match effect {
+                    PageEffect::Submit(change) => Some(change),
+                    _ => None,
+                }),
+        );
+    }
+
+    assert_eq!(submitted.len(), 1, "the same commit is sent only once");
+    let count = match &submitted[0] {
+        PreferencesChange::SetMainPaneCount(count) => *count,
+        PreferencesChange::OnOutput { change, .. } => match change.as_ref() {
+            PreferencesChange::SetMainPaneCount(count) => *count,
+            other => panic!("expected a main-pane count, got {other:?}"),
+        },
+        other => panic!("expected a main-pane count, got {other:?}"),
+    };
+    assert_eq!(count, 3);
+    assert_eq!(
+        session.model().main_pane_count,
+        1,
+        "the session has not answered"
+    );
+    let NodeState::Number(number) = &node(&page, &count_id).expect("the count field").state else {
+        panic!("the main-pane count is a number field");
+    };
+    assert_eq!(number.value, 1);
+    assert_eq!(number.draft.as_deref(), Some("3"));
+}
+
+#[test]
 fn layout_in_use_line_marks_success_in_the_ink_of_the_accent() {
     let session = Session::new();
     let state = session.state();
@@ -278,6 +319,41 @@ fn a_dropped_row_moves_to_its_new_place_and_a_stale_place_asks_nothing() {
     assert_eq!(rows_of(&state), vec!["maximized", "tall", "wide"]);
 }
 
+#[rstest]
+#[case::menu(false)]
+#[case::keyboard(true)]
+fn a_second_layout_move_waits_for_the_first_answer(#[case] keyboard: bool) {
+    use tessera_ui::preferences::pages::driver::PreferencesPage;
+
+    let session = Session::new();
+    let mut state = session.state();
+    let later = move_choice(&state, "later");
+    let press = |page: &mut LayoutsPageState<Plain>| {
+        if keyboard {
+            page.move_item_by_key(0, 1)
+        } else {
+            page.on_event(&action("move"), later.clone())
+        }
+    };
+    let first = press(&mut state.page);
+    let second = press(&mut state.page);
+    assert!(
+        !second
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Submit(_))),
+        "{second:?}"
+    );
+    assert!(shown_errors(&state.settle(first)).is_empty());
+    assert_eq!(
+        session.sent(),
+        vec![
+            cycle_sent(&[LayoutId::Wide, LayoutId::Tall, LayoutId::Maximized]),
+            cycle_sent(&[LayoutId::Wide, LayoutId::Maximized, LayoutId::Tall]),
+        ]
+    );
+    assert_eq!(state.focus_return(), Some(&card(LayoutId::Tall)));
+}
+
 #[test]
 fn a_control_the_tree_does_not_offer_asks_nothing() {
     let session = Session::new();
@@ -475,7 +551,16 @@ fn a_number_of_main_windows_without_room_names_the_monitor_only_among_several() 
             message: "no room".to_owned(),
             output: "DP-2".to_owned(),
         });
-        state.on_event(&count, Edit::Number(2));
+        let effects = state.on_event(&count, Edit::Number(2));
+        assert!(effects.contains(&PageEffect::RefreshControl(count.clone())));
+        let field = node(&state, &count).expect("the count field");
+        let NodeState::Number(number) = &field.state else {
+            panic!("the count is a number");
+        };
+        assert_eq!(number.value, 1, "a refusal restores the count in use");
+        assert_eq!(number.shown_text(), "1", "the box shows the restored count");
+        let reason = count_row().child("reason");
+        assert_eq!(field.described_by, std::slice::from_ref(&reason));
         assert!(
             node(&state, &page().child("error")).is_none(),
             "said once, in the row"

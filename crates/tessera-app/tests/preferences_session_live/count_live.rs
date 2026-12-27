@@ -17,7 +17,7 @@ use tessera_backend_gnome::doubles::gnome_live::{
 use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 use tessera_ui_gtk_toolkit::GtkRuntimeAdapter;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
-use tessera_ui_linux_test_support::gtk::{click_widget, hittable_centre, press_keys};
+use tessera_ui_linux_test_support::gtk::{KeyboardInput, click_widget, hittable_centre};
 
 /// The GTK window, with the pointer of Mutter where the session is Wayland.
 struct GtkCount(Option<Pointer>);
@@ -91,10 +91,12 @@ impl CountPage for GtkCount {
         };
         // The focus selects the number in the box, so the keys replace it.
         field.grab_focus();
-        press_keys(&window, &[&count.to_string()]);
+        // The pointer fixture tracks relative moves. The keyboard must leave it where it was.
+        let input = KeyboardInput::keeping_pointer(&window);
+        input.press(&count.to_string());
         match end {
-            End::Return => press_keys(&window, &["Return"]),
-            End::Leave => press_keys(&window, &["Tab"]),
+            End::Return => input.press("Return"),
+            End::Leave => input.press("Tab"),
             End::Open => {}
         }
         true

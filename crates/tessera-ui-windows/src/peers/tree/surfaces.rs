@@ -10,8 +10,14 @@ impl Painter<'_, '_> {
         let close = node
             .id
             .child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY);
+        let hint = self.child_hint(node);
+        let footer = node
+            .children
+            .iter()
+            .find(|child| hint.scrolls && child.kind == NodeKind::Footer);
         let mut body = node.clone();
-        body.children.retain(|child| child.id != close);
+        body.children
+            .retain(|child| child.id != close && footer.is_none_or(|footer| child.id != footer.id));
         let mut header = vec![KeyedView::new(
             "title",
             self.heading_text(
@@ -33,10 +39,33 @@ impl Painter<'_, '_> {
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .keyed_children(header),
         );
-        let body = KeyedView::new(
-            "body",
-            Border::new().grid_row(1).content(self.in_card_group(&body)),
-        );
+        let outer_room = self.room.get();
+        if let SizeRule::Metric(width) = hint.size {
+            let padding = self
+                .table
+                .spacing(self.container_hint(node).pad_name.unwrap_or(Spacing::Tight));
+            self.room.set(
+                outer_room
+                    .min(self.table.metric(width))
+                    .saturating_sub(2 * padding),
+            );
+        }
+        let body = self.in_card_group(&body);
+        let footer = footer.map(|node| {
+            KeyedView::new("footer", Border::new().grid_row(2).content(self.node(node)))
+        });
+        self.room.set(outer_room);
+        let (body, rows) = if hint.scrolls {
+            (
+                KeyedView::new("body", ScrollViewer::new().grid_row(1).content(body)),
+                [GridLength::Auto, GridLength::Star(1.0), GridLength::Auto],
+            )
+        } else {
+            (
+                KeyedView::new("body", Border::new().grid_row(1).content(body)),
+                [GridLength::Auto; 3],
+            )
+        };
         // ContentDialog moves focus to its first tabbable control when the popup opens.
         // The declared initial field precedes the close button in focus order, not visually.
         let children = if self.focus.is_some() {
@@ -45,10 +74,10 @@ impl Painter<'_, '_> {
             [header, body]
         };
         Grid::new()
-            .rows([GridLength::Auto, GridLength::Auto])
+            .rows(rows)
             .row_spacing(spacing(&self.table, self.container_hint(node).title_gap))
-            .min_height(f64::from(self.child_hint(node).min_height.unwrap_or(0)))
-            .keyed_children(children)
+            .min_height(f64::from(hint.min_height.unwrap_or(0)))
+            .keyed_children(children.into_iter().chain(footer))
             .into()
     }
 
@@ -127,15 +156,29 @@ impl Painter<'_, '_> {
         } else {
             card.background(ThemeBrush::CardBackground)
         };
+        let area_card = node.look == Look::AreaCard;
         let card = card.corner_radius(f64::from(drawn.card.radius)).content({
-            let outer = self.in_area_card.replace(node.look == Look::AreaCard);
+            let outer = self.in_area_card.replace(area_card);
             let under = self.on_card.replace(true);
             let content = self.in_card_group(node);
             self.on_card.set(under);
             self.in_area_card.set(outer);
             content
         });
-        if matches!(node.look, Look::CatalogCard) {
+        let pressable = node.look.pressable_card();
+        let card = if node.id.key("card").is_some() && (area_card || !pressable) {
+            let id = node.id.clone();
+            card.drop_policy(
+                DragDropPolicy::new().text(DragDropAction::new(DragDropOperation::Move)),
+            )
+            .on_drop(self.context.callback(move |data: DroppedData| match data {
+                DroppedData::Text(text) => Message::Drop(id.clone(), text),
+                _ => Message::Drop(id.clone(), String::new()),
+            }))
+        } else {
+            card
+        };
+        if pressable {
             let button = Button::new()
                 .style(ButtonStyle::Subtle)
                 .is_enabled(node.enabled)
@@ -149,17 +192,7 @@ impl Painter<'_, '_> {
                 _ => button.into(),
             };
         }
-        if node.id.key("card").is_none() {
-            return card.into();
-        }
-        // An area card takes a dropped window: the drop is the move of the row's pop-up.
-        let id = node.id.clone();
-        card.drop_policy(DragDropPolicy::new().text(DragDropAction::new(DragDropOperation::Move)))
-            .on_drop(self.context.callback(move |data: DroppedData| match data {
-                DroppedData::Text(text) => Message::Drop(id.clone(), text),
-                _ => Message::Drop(id.clone(), String::new()),
-            }))
-            .into()
+        card.into()
     }
 
     pub(super) fn fold(&self, node: &TreeNode) -> View {

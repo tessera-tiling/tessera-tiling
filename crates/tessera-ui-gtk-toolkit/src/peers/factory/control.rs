@@ -310,10 +310,6 @@ impl GtkFactory {
             });
         }
         let mut built = Built::new(&area, text);
-        if node.kind == NodeKind::Preview && node.symbol == Some(Symbol::BrandMark) {
-            built.root = hud::marked(&area, &node.drawn).upcast();
-            built.native = Some(area.clone().upcast());
-        }
         // The parent aligns what it holds across its axis; a picture that the core caps keeps
         // its width and its place in a holder of its own, which takes that alignment.
         if picture.is_some() && node.kind == NodeKind::Preview {
@@ -395,14 +391,19 @@ impl GtkFactory {
         let (sink, quiet, guard, id) = (
             Rc::clone(&self.sink),
             Rc::clone(&self.quiet),
-            self.guard(node),
+            (node.kind != NodeKind::MenuButton).then(|| self.guard(node)),
             node.id.clone(),
         );
         move |input| {
-            if quiet.get() || guard.is_shown(&input) {
+            if quiet.get() {
                 return;
             }
-            guard.remember(&input);
+            if let Some(guard) = &guard {
+                if guard.is_shown(&input) {
+                    return;
+                }
+                guard.remember(&input);
+            }
             sink(UiEvent::Control {
                 node: id.clone(),
                 input,

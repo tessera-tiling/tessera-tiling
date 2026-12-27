@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk4::prelude::*;
-use tessera_ui::hud::{HudCard, HudPlacement, HudSurface};
+use tessera_ui::hud::{BADGE, HudCard, HudPlacement, HudSurface};
 use tessera_ui::toolkit::component::{Level, Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
@@ -19,7 +19,6 @@ use tessera_ui::toolkit::names::DrawnText;
 use tessera_ui::toolkit::paint::RectF;
 use tessera_ui::toolkit::peers::Peer;
 
-use super::factory::brand_icon;
 use super::{Host, px};
 use crate::hud::HudWindow;
 use crate::hud::paint::{paint_sign, paint_thumbnail};
@@ -149,26 +148,9 @@ pub(super) fn thumbnail_size(drawn: &DrawnValues) -> (i32, i32) {
     )
 }
 
-/// The size of the mark of Tessera beside the text of a card.
-pub(super) fn mark_size(drawn: &DrawnValues) -> (i32, i32) {
-    (px(drawn.hud.mark), px(drawn.hud.mark))
-}
-
-/// The thumbnail with the mark of Tessera on its top left corner. The stylesheet of the card moves
-/// the mark out of the corner, so it takes no room.
-pub(super) fn marked(thumbnail: &gtk4::DrawingArea, drawn: &DrawnValues) -> gtk4::Overlay {
-    let side = px(drawn.hud.thumbnail_mark);
-    let mark = brand_icon(side);
-    mark.set_size_request(side, side);
-    mark.set_halign(gtk4::Align::Start);
-    mark.set_valign(gtk4::Align::Start);
-    mark.add_css_class("tessera-hud-thumbnail-mark");
-    let root = gtk4::Overlay::builder()
-        .child(thumbnail)
-        .valign(gtk4::Align::Center)
-        .build();
-    root.add_overlay(&mark);
-    root
+/// The size of the badge of a card: the core's, whatever the card.
+pub(super) fn mark_size(_: &DrawnValues) -> (i32, i32) {
+    (px(BADGE.image), px(BADGE.image))
 }
 
 /// The title with an area over it for the sign of its level, which [`show_sign`] draws.

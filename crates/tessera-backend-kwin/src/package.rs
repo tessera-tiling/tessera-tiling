@@ -9,8 +9,8 @@
 use std::sync::OnceLock;
 
 use serde_json::json;
+use tessera_backend::facets::{DecorationRefusal, Decorations};
 use tessera_backend_bridge::{ExtensionPolicy, SCRIPT_PRELUDE};
-use tessera_core::window::decoration_restore_needed;
 
 use crate::protocol::{
     BUS_NAME, CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN, DENIED_UNKNOWN_WINDOW,
@@ -26,16 +26,11 @@ const BODY: &str = include_str!("../script/body.js");
 pub const MAIN_SCRIPT: &str = "code/main.js";
 
 fn constants() -> String {
-    let decoration_restore_by_state = [
-        [
-            decoration_restore_needed(false, false),
-            decoration_restore_needed(false, true),
-        ],
-        [
-            decoration_restore_needed(true, false),
-            decoration_restore_needed(true, true),
-        ],
-    ];
+    let decoration_reached_by_state = Decorations::reached_by_state();
+    let decoration_write_refusal_by_state = Decorations::write_refusal_by_state().map(|request| {
+        request
+            .map(|fullscreen| fullscreen.map(|decorated| decorated.map(DecorationRefusal::as_str)))
+    });
     let operations: Vec<_> = CommandKind::ALL
         .into_iter()
         .map(CommandKind::wire_name)
@@ -61,9 +56,13 @@ fn constants() -> String {
             "unlimited_window_extent",
             tessera_backend::limits::UNLIMITED_WINDOW_EXTENT,
         )
-        .with("decoration_restore_by_state", decoration_restore_by_state);
+        .with("decoration_reached_by_state", decoration_reached_by_state)
+        .with(
+            "decoration_write_refusal_by_state",
+            decoration_write_refusal_by_state,
+        );
     format!(
-        "// Generated from protocol constants and tessera-core decoration policy; logic follows from body.js.\n{}\n",
+        "// Generated from protocol constants and tessera-backend decoration policy; logic follows from body.js.\n{}\n",
         policy.render_constants()
     )
 }
@@ -120,5 +119,11 @@ mod tests {
         assert!(script.contains(&format!("const LIVENESS_MS = {LIVENESS_MS};")));
         assert!(script.contains("const HELLO_BACKOFF_MS = [5000,10000,20000,40000,60000];"));
         assert!(script.contains("const WATCH_MS = LIVENESS_MS;"));
+        assert!(script.contains(
+            "const DECORATION_REACHED_BY_STATE = [[[true,true],[true,false]],[[false,false],[true,true]]];"
+        ));
+        assert!(script.contains(
+            r#"const DECORATION_WRITE_REFUSAL_BY_STATE = [[[null,null],["fullscreen","fullscreen"]],[["client-side",null],["fullscreen","fullscreen"]]];"#
+        ));
     }
 }

@@ -21,6 +21,22 @@ pub enum HotkeyRegisterOutcome {
 }
 
 impl HotkeyRegisterOutcome {
+    /// The usable grabs and whether the peer named every sent ID exactly once.
+    pub fn account_exact_grabs(
+        sent: impl IntoIterator<Item = u32>,
+        reported: &[u32],
+    ) -> (Vec<u32>, bool) {
+        let mut missing: HashSet<_> = sent.into_iter().collect();
+        let mut grabbed = Vec::with_capacity(reported.len().min(missing.len()));
+        for &id in reported {
+            if missing.remove(&id) {
+                grabbed.push(id);
+            }
+        }
+        let complete = missing.is_empty() && grabbed.len() == reported.len();
+        (grabbed, complete)
+    }
+
     pub fn confirmed_reply(
         complete: bool,
         collisions: Vec<BindingCollision>,
@@ -116,6 +132,15 @@ pub enum HotkeyReleaseEvidence {
 }
 
 impl HotkeyReleaseEvidence {
+    /// Interprets the reply of a release that uses the shared operation result.
+    pub const fn from_reply<T>(reply: &OperationResult<T>) -> Self {
+        match reply {
+            OperationResult::Applied { .. } => Self::Released,
+            OperationResult::Unsupported { .. } => Self::Unsupported,
+            _ => Self::Unconfirmed,
+        }
+    }
+
     pub const fn clears_routes(self) -> bool {
         matches!(self, Self::Released | Self::Unsupported | Self::LinkLost)
     }

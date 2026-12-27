@@ -70,6 +70,12 @@ impl WindowController {
                     && model.welcome.is_none()
                     && let Some(handle) = model.debug.integration
                 {
+                    if !self.open
+                        || self.shell.permission_open()
+                        || self.shown() != SectionId::Session
+                    {
+                        self.open(Some(SectionId::Session.id()), host);
+                    }
                     match handle.fresh_status() {
                         Some(status) if status.state == crate::IntegrationState::Absent => {
                             self.ask(
@@ -85,7 +91,6 @@ impl WindowController {
                         // A state that could not be read now may name an install that is done:
                         // the page that offers the change shows its own failure.
                         None => {
-                            self.navigate(SectionId::Session, host);
                             self.pending_integration = Some(crate::IntegrationAction::Install);
                             self.dispatch(
                                 WindowInput::IntegrationEnded(Err(crate::IntegrationError {
@@ -106,13 +111,13 @@ impl WindowController {
             WindowInput::PageToastHeld { toast, held } => self.hold_page_toast(toast, held, host),
             WindowInput::Reorder { node, arrow } => {
                 if let Some((from, to)) = self.page().and_then(|page| page.reorder(&node, arrow)) {
-                    self.move_item(from, to, host);
+                    self.move_item(from, to, true, host);
                 }
             }
             WindowInput::Drop { node, onto } => {
                 if let Some((from, to)) = self.page().and_then(|page| page.drop_onto(&node, &onto))
                 {
-                    self.move_item(from, to, host);
+                    self.move_item(from, to, false, host);
                 }
             }
             WindowInput::Submit(change) => {
@@ -153,11 +158,13 @@ impl WindowController {
                     .position(|(sent, _)| *sent == change)
                     .map(|at| self.edited.remove(at).1);
                 self.follow_session();
-                // A page the reader left can hold the value: its answer changes nothing on screen.
-                for page in &mut self.left {
-                    page.change_answered(&change, &outcome);
-                }
-                let effects = self.with_page(|page| page.change_answered(&change, &outcome));
+                let mut effects: Vec<_> = self
+                    .left
+                    .iter_mut()
+                    .flat_map(|page| page.change_answered(&change, &outcome))
+                    .filter(|effect| matches!(effect, PageEffect::Submit(_)))
+                    .collect();
+                effects.extend(self.with_page(|page| page.change_answered(&change, &outcome)));
                 self.run(effects, host);
                 if let Some(id) = answered {
                     self.accept(id, &change, outcome.is_ok(), host);

@@ -72,7 +72,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 }
             })
             .collect();
-        flow_lines(
+        flow_lines_with_breaks(
             &widths,
             width,
             |index| {
@@ -83,6 +83,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 }
             },
             |index| runs[index].is_some() || children[index].layout.keeps_with_previous,
+            |index| !runs[index].is_some() && children[index].layout.can_break_before,
         )
     }
 

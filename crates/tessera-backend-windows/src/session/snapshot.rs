@@ -82,17 +82,14 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                 }
                 continue;
             };
-            let client_rect = placed
-                .and_then(|p| p.logical_rect(win.window_rect).ok())
-                .unwrap_or(rect);
-            // Both edges live on the same logical desktop, so the extents are plain differences.
-            let margins = Edges::from(client_rect).margins_beyond(Edges::from(rect));
-            let extents = Some(FrameExtents::new(
-                margins.left,
-                margins.right,
-                margins.top,
-                margins.bottom,
-            ));
+            let native = self.client.window_metadata(win.hwnd);
+            let client_rect = native
+                .client_rect
+                .and_then(|client| placed?.logical_rect(client).ok());
+            let extents = client_rect.map(|client| {
+                let margins = Edges::from(rect).margins_beyond(Edges::from(client));
+                FrameExtents::new(margins.left, margins.right, margins.top, margins.bottom)
+            });
             // A pinned window shows on every desktop: `All`, and `sticky`.
             let sticky = sticky_of(win.desktop_id);
             let listed = win
@@ -112,14 +109,14 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             let info = WindowInfo {
                 window: window_id,
                 frame: rect,
-                client: client_rect,
+                client: client_rect.unwrap_or(rect),
                 extents,
                 state,
                 membership,
                 output: monitor_id_map.get(&win.monitor_id).copied(),
             };
 
-            let meta = metadata_of(&win, self.client.window_metadata(win.hwnd));
+            let meta = metadata_of(&win, native);
 
             metadata_map.insert(window_id, meta);
             windows.push(info);
@@ -261,6 +258,7 @@ mod tests {
         let metadata = metadata_of(
             &win,
             Win32WindowMetadata {
+                client_rect: None,
                 transient_for: Some(Hwnd::new(2)),
                 window_type: Some(WindowType::Dialog),
                 accepts_input: Some(false),

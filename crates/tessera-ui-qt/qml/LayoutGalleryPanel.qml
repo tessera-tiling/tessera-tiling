@@ -1350,7 +1350,7 @@ QQC2.ScrollView {
                                                 implicitWidth: Translation.iconSmall
                                                 implicitHeight: Translation.iconSmall
                                                 source: "dialog-error-symbolic"
-                                                color: Kirigami.Theme.negativeTextColor
+                                                color: Kirigami.Theme.negativeTextColor // state-color: non-text
                                                 isMask: true
                                                 Accessible.ignored: true
                                             }
@@ -1360,7 +1360,7 @@ QQC2.ScrollView {
                                                 Layout.minimumWidth: 0
                                                 wrapMode: Text.Wrap
                                                 font: Kirigami.Theme.smallFont
-                                                color: Kirigami.Theme.negativeTextColor
+                                                color: Translation.stateText(Kirigami.Theme.negativeTextColor, Ui.surfaceBackground)
                                                 text: Ui.text(parent.refusal)
                                                 Accessible.ignored: true
                                             }
@@ -1655,7 +1655,7 @@ QQC2.ScrollView {
             Layout.fillWidth: true
             visible: root.galleryError !== null
             wrapMode: Text.Wrap
-            color: Kirigami.Theme.negativeTextColor
+            color: Translation.stateText(Kirigami.Theme.negativeTextColor)
             text: Ui.text(root.galleryError)
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text

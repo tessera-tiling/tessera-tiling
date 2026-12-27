@@ -141,6 +141,7 @@ objc2-core-graphics = { workspace = true, features = [
   "CGEventTypes",
   "CGEventSource",
   "CGDirectDisplay",
+  "CGWindow",
 ] }
 objc2-quartz-core = { workspace = true, features = [
   "std",

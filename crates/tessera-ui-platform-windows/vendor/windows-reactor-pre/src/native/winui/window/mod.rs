@@ -1,5 +1,6 @@
 use super::*;
 
+mod clear;
 pub(super) mod placement;
 
 /// Advanced native window handle.
@@ -271,6 +272,10 @@ impl NativeWindow {
                         native::DesktopAcrylicBackdrop::new()?.cast()?;
                     window_2.SetSystemBackdrop(&backdrop)?;
                 }
+                WindowBackdrop::Clear => {
+                    window_2.SetSystemBackdrop(None::<&native::SystemBackdrop>)?;
+                    clear::show_through(&self.state.window, window_handle()?.cast())?;
+                }
             }
             self.state
                 .surface
@@ -392,6 +397,8 @@ impl NativeWindow {
             self.show_overlay(bounds)?;
         } else {
             self.state.window.Activate()?;
+            // WinUI activates within its thread; User32 decides whether it can foreground the window.
+            let _ = unsafe { native::SetForegroundWindow(self.raw_handle()?.cast()) };
         }
         self.state.shown.set(true);
         if self

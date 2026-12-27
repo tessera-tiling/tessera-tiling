@@ -109,6 +109,15 @@ pub struct KeyboardInput {
 
 impl KeyboardInput {
     pub fn new(window: &impl IsA<gtk4::Window>) -> Self {
+        Self::with_pointer_parking(window, true)
+    }
+
+    /// Opens a key route without moving a pointer controlled by another input fixture.
+    pub fn keeping_pointer(window: &impl IsA<gtk4::Window>) -> Self {
+        Self::with_pointer_parking(window, false)
+    }
+
+    fn with_pointer_parking(window: &impl IsA<gtk4::Window>, park: bool) -> Self {
         let window = window.upcast_ref::<gtk4::Window>().clone();
         let display = gtk4::gdk::Display::default().expect("GTK display is available");
         let mutter = match display.type_().name() {
@@ -116,7 +125,9 @@ impl KeyboardInput {
                 focus_window(&window);
                 // A pointer resting over a popup hover-selects its rows and fights the keys:
                 // the X server clamps the motion to the bottom-right corner of the screen.
-                run_xdotool(&["mousemove", "100000", "100000"]);
+                if park {
+                    run_xdotool(&["mousemove", "100000", "100000"]);
+                }
                 None
             }
             "GdkWaylandDisplay" => {
@@ -127,7 +138,9 @@ impl KeyboardInput {
                 );
                 let mutter = MutterKeyboard::new();
                 // A pointer resting over a popup hover-selects its rows and fights the keys.
-                mutter.park_pointer();
+                if park {
+                    mutter.park_pointer();
+                }
                 Some(mutter)
             }
             backend => panic!("keyboard test input does not support {backend}"),
@@ -389,6 +402,16 @@ pub fn hover_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Wid
         &((x + shadow_x) as i32).to_string(),
         &((y + shadow_y) as i32).to_string(),
     ]);
+}
+
+/// Clicks the point `x`, `y` of the root window with the XTest pointer, whatever window is there.
+pub fn click_root(x: u32, y: u32) {
+    assert!(
+        std::env::var_os("TESSERA_TEST_ENV").is_some(),
+        "click_root moves the X pointer: run it under the live-session harness"
+    );
+    run_xdotool(&["mousemove", &x.to_string(), &y.to_string(), "click", "1"]);
+    settle_for(10, Duration::from_millis(20));
 }
 
 /// Gives `window` the X input focus and returns once GTK reports it active.

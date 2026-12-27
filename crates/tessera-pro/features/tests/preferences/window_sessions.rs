@@ -106,6 +106,31 @@ fn has_text(tree: &Tree, text: &TextRef) -> bool {
 }
 
 #[test]
+fn a_saved_shortcut_shows_one_cap_per_key() {
+    registered();
+    let mut sessions = pane();
+    sessions
+        .shortcuts
+        .insert("work".into(), "<Control><Alt>1".into());
+    let model = model(
+        FeatureAccess::offered(ProStatus::Licensed { holder: None }),
+        Some(sessions),
+    );
+    let tree = tree_of(&model);
+    let caps: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.look == tessera_ui::toolkit::component::Look::Keycap)
+        .map(|node| {
+            node.text
+                .as_ref()
+                .expect("a key label")
+                .resolve(&model.localizer())
+        })
+        .collect();
+    assert_eq!(caps, ["Ctrl", "Alt", "1"]);
+}
+
+#[test]
 fn the_section_follows_agents_with_its_slug() {
     registered();
     assert_eq!(SECTION.id(), "window-sessions");
@@ -885,7 +910,11 @@ fn saved_keys_precede_the_named_change_button_and_remove() {
     let [keys, change, remove] = &line.children[..] else {
         panic!("keys, Change, Remove")
     };
-    assert_eq!(keys.text.as_ref().unwrap().resolve(&en), "Ctrl+F9");
+    assert_eq!(
+        keys.accessible_name.as_ref().unwrap().resolve(&en),
+        "Ctrl+F9"
+    );
+    assert!(keys.children.iter().all(|part| part.decorative));
     assert_eq!(change.id, window_sessions::key_id(&page(), "work"));
     assert_eq!(change.kind, NodeKind::ShortcutRecorder);
     assert_eq!(change.state, NodeState::Text("<Control>F9".into()));

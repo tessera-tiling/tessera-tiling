@@ -16,6 +16,16 @@ use windows::core::BOOL;
 /// How long a test card stays up: the longest the preference allows.
 pub const HUD_DURATION: Duration = Duration::from_millis(HUD_DURATION_MS_MAX as u64);
 
+/// Whether `window` is the badge of a card: its title is one invisible mark.
+fn is_badge(window: HWND) -> bool {
+    let mut title = [0u16; 3];
+    // SAFETY: a plain query into a buffer that outlives the call.
+    let length = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText(window, &mut title)
+    };
+    length == 1 && title[0] == 0x2060
+}
+
 /// The HUD card windows of this process: visible overlays that never take the focus.
 pub fn hud_windows() -> Vec<HWND> {
     unsafe extern "system" fn collect(window: HWND, list: LPARAM) -> BOOL {
@@ -30,6 +40,7 @@ pub fn hud_windows() -> Vec<HWND> {
             if process == GetCurrentProcessId()
                 && style & overlay == overlay
                 && IsWindowVisible(window).as_bool()
+                && !is_badge(window)
             {
                 (*(list.0 as *mut Vec<HWND>)).push(window);
             }

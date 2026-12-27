@@ -545,6 +545,10 @@ impl SectionContribution for AgentsSection {
         agents::SECTION
     }
 
+    fn restorable_controls(&self) -> &'static [ControlId] {
+        &[ControlId::McpEnabled, ControlId::McpToolsScope]
+    }
+
     fn open(
         &self,
         content: NodeId,

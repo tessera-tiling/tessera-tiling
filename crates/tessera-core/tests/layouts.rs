@@ -27,6 +27,8 @@ mod every_layout;
 mod floating_bsp_maximized;
 #[path = "layouts/main_pane_splits.rs"]
 mod main_pane_splits;
+#[path = "layouts/size_limit_audit.rs"]
+mod size_limit_audit;
 #[path = "layouts/suggest.rs"]
 mod suggest;
 

@@ -2,8 +2,9 @@
 //! Logical pixels from the shared guide. The native viewport clips and scrolls this canvas.
 use super::Panel;
 use super::picture::{self, Picture};
+use crate::Platform;
 use crate::accent::legible_text;
-use crate::hud::HudColor;
+use crate::hud::{BADGE, Badge, HUD_CARD, HudColor};
 use crate::preview::{PicturePlan, PreviewPalette};
 use crate::toolkit::appearance::EnvironmentAppearance;
 use crate::toolkit::drawn::DrawnValues;
@@ -32,8 +33,6 @@ pub struct Cell {
     pub text: String,
     pub name: String,
     pub edit: bool,
-    /// The Tessera icon fills the cell, which has no text. It is decoration for a screen reader.
-    pub icon: bool,
     /// The picture of a layout fills the cell, which has no text. It is decoration too.
     pub picture: Option<Box<Picture>>,
 }
@@ -123,7 +122,7 @@ impl Colors {
                 soft: SOFT,
                 key: [66, 66, 72],
                 card: CARD,
-                picture: picture::palette(panel.accent, mark),
+                picture: picture::palette(panel.accent, mark, &[CARD, used]),
                 mark,
                 accent: panel.accent,
                 hold: (panel.fill, panel.ink),
@@ -165,8 +164,6 @@ const LEFT: i32 = 174;
 const SUBJECT: i32 = 310;
 /// The space at the right side.
 const RIGHT: i32 = 24;
-/// The side of the Tessera icon before the title.
-const ICON: i32 = 28;
 /// The height of the picture on a layout card.
 const PICTURE: i32 = 52;
 /// The space at each side of the text of the link.
@@ -208,8 +205,12 @@ fn text_width(text: &str, size: i32) -> i32 {
 /// The frame of a `width` × `height` panel in the work `area`, see [`Scene::within`].
 #[must_use]
 pub fn frame_in(area: Rect, width: u32, height: u32) -> Option<Rect> {
+    frame_with_room(area, width, height, MARGIN)
+}
+
+fn frame_with_room(area: Rect, width: u32, height: u32, vertical: u32) -> Option<Rect> {
     let width = width.min(area.width().saturating_sub(2 * MARGIN));
-    let height = height.min(area.height().saturating_sub(2 * MARGIN));
+    let height = height.min(area.height().saturating_sub(2 * vertical));
     Rect::new(
         area.x().saturating_add_unsigned((area.width() - width) / 2),
         area.y()
@@ -225,6 +226,39 @@ impl Scene {
     #[must_use]
     pub fn within(&self, area: Rect) -> Option<Rect> {
         frame_in(area, self.width.unsigned_abs(), self.height.unsigned_abs())
+    }
+
+    /// Fit the panel and the room its badge needs, including where the frame must scroll.
+    #[must_use]
+    pub fn frame_with_badge(
+        area: Rect,
+        width: u32,
+        height: u32,
+        look: &crate::hud::HudCard,
+    ) -> Option<Rect> {
+        let frame = frame_with_room(area, width, height, MARGIN.max(look.badge_room()))?;
+        let badge_reach = BADGE.start + u32::midpoint(BADGE.side, BADGE.image);
+        (frame.width() >= badge_reach).then_some(frame)
+    }
+
+    /// The scene in a window that cannot have a see-through part: the badge stands inside the
+    /// panel, and every part on the ground moves down by the room it takes, as in
+    /// [`HudCard::without_clear_window`](crate::hud::HudCard::without_clear_window).
+    #[must_use]
+    pub fn without_clear_window(mut self, platform: Platform) -> Self {
+        let look = HUD_CARD.without_clear_window(platform);
+        let room = (look.padding_top - HUD_CARD.padding_top) as i32;
+        self.height += room;
+        if let Some((ground, parts)) = self.cells.split_first_mut() {
+            ground.height += room;
+            if look.radius == 0 {
+                ground.radius = 0;
+            }
+            for part in parts {
+                part.y += room;
+            }
+        }
+        self
     }
 
     /// Whether only colours changed since `earlier`, so a toolkit keeps its widgets and with
@@ -263,7 +297,6 @@ impl Canvas {
             text: text.into(),
             name: text.into(),
             edit: false,
-            icon: false,
             picture: None,
         });
         self.scene.cells.last_mut().expect("just inserted")
@@ -287,6 +320,15 @@ impl Panel {
     /// The scene in the colours of `contrast`: every place, size and text is that of
     /// [`Self::scene`].
     pub fn scene_in(&self, held: &[String], contrast: Option<Contrast>) -> Scene {
+        self.scene_with_badge(held, contrast, BADGE)
+    }
+
+    fn scene_with_badge(&self, held: &[String], contrast: Option<Contrast>, badge: Badge) -> Scene {
+        // The badge overlaps by half a tile. Leave its breathing room above the title and
+        // use the same half tile to set the lower inset.
+        let half = (badge.side / 2) as i32;
+        let top = half + badge.space as i32 + 6;
+        let bottom = half + 2;
         let colors = Colors::of(self, contrast);
         // A subject without a row in any band goes with its heading.
         let subjects: Vec<usize> = (0..self.heads.len())
@@ -307,8 +349,7 @@ impl Panel {
             },
             colors,
         };
-        s.label(24, 16, ICON, "").icon = true;
-        let title = 24 + ICON + 10;
+        let title = 24;
         let caps: i32 = self.toggle.iter().map(|k| cap_width(k) + 5).sum();
         let mut x = if self.toggle.is_empty() {
             right
@@ -316,12 +357,12 @@ impl Panel {
             (right - text_width(&self.toggle_hint, 13) - caps)
                 .max(title + text_width(&self.title, 20) + 16)
         };
-        s.label(title, 16, x - 16 - title, &self.title).size = 20;
+        s.label(title, top, x - 16 - title, &self.title).size = 20;
         if !self.toggle.is_empty() {
             for k in &self.toggle {
-                x += s.cap(x, 16, k, colors.key, colors.text);
+                x += s.cap(x, top, k, colors.key, colors.text);
             }
-            s.label(x, 16, right - x, &self.toggle_hint).ink = colors.soft;
+            s.label(x, top, right - x, &self.toggle_hint).ink = colors.soft;
         }
         // Keep each description column aligned across bands, including paired keys.
         let key_widths = [0_usize, 1, 2].map(|column| {
@@ -332,7 +373,7 @@ impl Panel {
                 .max()
                 .unwrap_or_default()
         });
-        let mut y = 62;
+        let mut y = top + 46;
         let mut heads = true;
         let selected = self.bands.iter().position(|band| {
             if held.is_empty() {
@@ -497,10 +538,10 @@ impl Panel {
         edit.edit = true;
         let bg = s.label(0, 0, width, "");
         bg.radius = 22;
-        bg.height = y + 46;
+        bg.height = y + 32 + bottom;
         bg.fill = Some(colors.ground);
         let mut scene = s.scene;
-        scene.height = y + 46;
+        scene.height = y + 32 + bottom;
         scene.cells.rotate_right(1);
         for cell in &mut scene.cells {
             cell.line = cell.fill.and(colors.line);
@@ -508,3 +549,6 @@ impl Panel {
         scene
     }
 }
+
+#[cfg(test)]
+mod tests;

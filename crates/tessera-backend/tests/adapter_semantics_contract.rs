@@ -4,13 +4,14 @@
 //! rotation and `OutputId` meaning is the same for every adapter).
 
 use tessera_backend::facets::{
-    FrameExtents, MaximumClientSize, MinimumClientSize, OutputGeometry, OutputId, OutputInfo,
-    WindowInfo, WindowState, WorkAreaSource, fit_frame_request,
+    FrameExtents, GeometryOutcome, GeometryStatus, MaximumClientSize, MinimumClientSize,
+    OutputGeometry, OutputId, OutputInfo, WindowInfo, WindowState, WorkAreaSource,
+    fit_frame_request,
 };
 use tessera_backend::{
-    BackendError, BackendEvent, BackendOperation, DiagnosticCode, EdidIdentity, OutputHandle,
-    ScreenSpace, SessionDriver, Snapshot, UnsupportedReason, WindowId, WindowSizeLimits,
-    unsupported_operation,
+    BackendError, BackendEvent, BackendOperation, DiagnosticCode, EdidIdentity, OperationResult,
+    OutputHandle, ScreenSpace, SessionDriver, Snapshot, UnsupportedReason, WindowId,
+    WindowSizeLimits, unsupported_operation,
 };
 use tessera_backend_test_support::contract::monitors::{NativeMonitor, monitor_key_violations};
 use tessera_backend_test_support::contract::{
@@ -322,4 +323,58 @@ fn a_frame_request_is_refused_or_fitted_by_the_windows_own_limits() {
         fit_frame_request(rect(0, 0, 640, 480), Some(&window(false, held)), above),
         Ok(rect(0, 0, 500, 480))
     );
+}
+#[test]
+fn a_maximum_of_16384_or_more_on_an_axis_limits_nothing() {
+    let held = rect(0, 0, 400, 300);
+    let decorated = window(false, held);
+    let limits = WindowSizeLimits {
+        minimum: None,
+        maximum: Some(MaximumClientSize {
+            width: 16384,
+            height: 16383,
+        }),
+    };
+    let fit = |target, window| fit_frame_request(target, window, limits);
+
+    assert_eq!(
+        fit(rect(0, 0, 20000, 100), Some(&decorated)),
+        Ok(rect(0, 0, 20000, 100))
+    );
+    assert_eq!(
+        fit(rect(0, 0, 100, 20000), Some(&decorated)),
+        Ok(rect(0, 0, 100, 16383))
+    );
+}
+#[test]
+fn reaching_a_pre_clamped_target_is_a_partial_clamp() {
+    use tessera_backend_test_support::FakeClock;
+    let requested = rect(0, 0, 20000, 100);
+    let clamped = rect(0, 0, 16384, 100);
+    let observed = GeometryOutcome::new(
+        WindowId::new(WINDOW),
+        clamped,
+        clamped,
+        GeometryStatus::Applied,
+    );
+    let result = OperationResult::applied(observed, &FakeClock::new());
+
+    let judgment = GeometryOutcome::against_request(result, requested);
+    assert!(matches!(
+        judgment,
+        OperationResult::Partial {
+            detail: DiagnosticCode::IncompleteObservation,
+            ..
+        }
+    ));
+    if let OperationResult::Partial {
+        observed: Some(out),
+        ..
+    } = judgment
+    {
+        assert_eq!(out.status, GeometryStatus::Clamped);
+        assert_eq!(out.requested, requested);
+    } else {
+        panic!("Expected Partial, got {:?}", judgment);
+    }
 }

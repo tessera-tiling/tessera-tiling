@@ -154,8 +154,8 @@ ApplicationWindow {
                             anchors.leftMargin: welcome.rowBox.inline ?? 0
                             anchors.rightMargin: welcome.rowBox.inline ?? 0
                             spacing: welcome.gap
-                            Line { text: shortcut.modelData.label || ""; Accessible.ignored: true }
-                            KeycapRow { keys: shortcut.modelData.keys; cap: welcome.dataModel.cap; namePrefix: shortcut.objectName + "-key-" }
+                            Line { text: shortcut.modelData.label.text; Accessible.ignored: shortcut.modelData.label.decorative }
+                            KeycapRow { parts: shortcut.modelData.parts; cap: welcome.dataModel.cap; namePrefix: shortcut.objectName + "-key-" }
                         }
                     }
                 }
@@ -167,8 +167,8 @@ ApplicationWindow {
                 spacing: Translation.values.spacingTight
                 Accessible.role: Accessible.StaticText
                 Accessible.name: welcome.dataModel.all?.spoken ?? ""
-                Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: true }
-                KeycapRow { id: allKeys; keys: welcome.dataModel.all?.keys ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
+                Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label.text ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: welcome.dataModel.all?.label.decorative ?? false }
+                KeycapRow { id: allKeys; parts: welcome.dataModel.all?.parts ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
             }
             Item {
                 id: notice

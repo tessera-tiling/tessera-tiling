@@ -8,34 +8,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tessera_core::geometry::Rect;
-use tessera_i18n::Localizer;
-use tessera_ui::hud::HudCard;
+use tessera_i18n::{Localizer, TextDirection};
+use tessera_ui::hud::{HUD_BUTTON, HudCard};
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::windows::{ContrastTheme, Win32Translation};
-use windows::Win32::Foundation::{LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-};
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
-use windows::core::BOOL;
 use windows_reactor::{
     AutomationLiveSetting, Border, Button, Component, ComponentContext, ComponentTimer,
     CornerRadius, EncodedImage, FontWeight, Grid, HorizontalAlignment, Image, KeyedView,
-    Orientation, StackPanel, Stretch, TextBlock, TextWrapping, Thickness, VerticalAlignment, View,
-    ViewContext, WindowVisuals,
+    Orientation, ResourceOverrides, StackPanel, Stretch, TextBlock, TextWrapping, Thickness,
+    VerticalAlignment, View, ViewContext, WindowBackdrop, WindowTheme, WindowVisuals,
 };
 
 use super::colors::{brush, ground, ink, picture_scheme, sign_picture};
-use super::overlay::{card_style, card_window, set_opacity};
-use super::stage::{Monitor, Stage};
+use super::overlay::{card_style, card_window, set_opacity, shape_card};
 use crate::render::miniature_svg;
 use crate::render::text::text_size;
 use crate::util::{scale_dpi, to_logical};
+use monitor::pick_stage;
+
+mod monitor;
 
 /// The spaces that start a title with a sign, as wide as the sign and its gap: only the first line
 /// of the title moves aside.
@@ -52,6 +46,52 @@ fn sign_room(card: &HudCard) -> String {
     room
 }
 
+/// The button of the core in the names WinUI reads. A contrast theme keeps its own colours.
+fn button_look(card: &HudCard, contrast: Option<ContrastTheme>) -> ResourceOverrides {
+    let border = f64::from(card.border_width);
+    let side = f64::from(HUD_BUTTON.padding) - border;
+    let shape = ResourceOverrides::new()
+        .set("ButtonPadding", Thickness::new(side, 0.0, side, 0.0))
+        .set("ButtonBorderThemeThickness", Thickness::uniform(border))
+        .set(
+            "ControlCornerRadius",
+            CornerRadius::uniform(f64::from(HUD_BUTTON.radius)),
+        );
+    if contrast.is_some() {
+        return shape;
+    }
+    [
+        ("", HUD_BUTTON.fill),
+        ("PointerOver", HUD_BUTTON.hover),
+        ("Pressed", HUD_BUTTON.hover),
+    ]
+    .into_iter()
+    .fold(shape, |look, (state, fill)| {
+        look.set(
+            format!("ButtonBackground{state}"),
+            brush(ground(fill, None)),
+        )
+        .set(
+            format!("ButtonForeground{state}"),
+            brush(ink(HUD_BUTTON.text, None)),
+        )
+        .set(
+            format!("ButtonBorderBrush{state}"),
+            brush(ink(card.text, None)),
+        )
+    })
+}
+
+/// The window around a card, which the card stands in.
+pub(super) struct Around {
+    /// On the desktop, as the bounds of the card are written.
+    pub(super) bounds: (i32, i32, i32, i32),
+    /// The size of the card in logical pixels.
+    pub(super) card: (u32, u32),
+    /// The badge in this window, in logical pixels; `None` when the card has no place for it.
+    pub(super) badge: Option<Rect>,
+}
+
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
     pub(crate) press: tessera_ui::hud::HudPress,
@@ -60,23 +100,24 @@ pub(crate) struct HudShow {
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
-    /// The icon of Tessera: on the corner of the thumbnail, or beside the text without one.
-    mark: Option<&'static [u8]>,
-    /// Whether the icon beside the text stands at its top.
-    mark_at_top: bool,
+    /// The window of the shadow and the badge around the card.
+    pub(super) around: Option<Around>,
     /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
     /// stands below the top of the title: in the middle of its first line.
     sign: Option<(Level, String, f64)>,
     /// What starts the title: the room of the sign, if there is one.
     lead: String,
+    /// The space between two lines of the card, in logical pixels.
+    gap: u32,
     /// The width the text wraps at, in logical pixels.
     text_width: u32,
-    card: HudCard,
+    pub(super) card: HudCard,
     /// The contrast theme that was on when the card opened.
     contrast: Option<ContrastTheme>,
-    /// The card on the desktop: left, top, width, height in device pixels.
+    /// The card's window on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
-    buttons: Vec<String>,
+    /// The label of each button and its width in logical pixels.
+    buttons: Vec<(String, u32)>,
     speak: bool,
     timeout: Duration,
     /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
@@ -140,7 +181,14 @@ pub(crate) fn plan_show(
     );
     let block = |text: &str, size: u32, weight: u16| {
         text.split('\n').fold((0, 0), |(wide, high), line| {
-            let (width, height) = text_size(line, size, weight.into(), room);
+            let (width, _) = text_size(line, size, weight.into(), room);
+            // GDI rounds each line to whole pixels, and WinUI cuts a line that lacks a part of one:
+            // the height is read at a larger size and rounded up.
+            const FINE: u32 = 8;
+            let high_at = room.saturating_mul(FINE);
+            let height = text_size(line, size * FINE, weight.into(), high_at)
+                .1
+                .div_ceil(FINE);
             // WinUI may give a glyph a fraction more than GDI does.
             let width = (width + width / 50 + 2).min(room);
             (wide.max(width), high + height)
@@ -160,35 +208,52 @@ pub(crate) fn plan_show(
     let (detail_w, detail_h) = detail.as_deref().map_or((0, 0), |text| {
         block(text, card.detail_font_size, card.detail_font_weight.css())
     });
-    let button_width = buttons
-        .iter()
-        .map(|label| block(label, card.title_font_size, title_weight).0 + 40)
-        .max()
-        .unwrap_or(0);
-    let button_height = buttons.len() as u32 * 40;
+    let label_weight = HUD_BUTTON.font_weight.css();
+    let buttons: Vec<(String, u32)> = buttons
+        .into_iter()
+        .map(|label| {
+            let words = block(&label, HUD_BUTTON.font_size, label_weight).0;
+            (label, HUD_BUTTON.width(words, room))
+        })
+        .collect();
+    let button_width = buttons.iter().map(|(_, width)| *width).max().unwrap_or(0);
+    let button_height = buttons.len() as u32 * HUD_BUTTON.height;
+    let gap = parts.gap.map_or(0, |gap| Win32Translation.spacing(gap));
+    let gaps = gap * (usize::from(detail.is_some()) + buttons.len()) as u32;
     let text_width = title_w.max(detail_w).max(button_width);
     let frame = stage.card(
         &card,
         thumbnail.is_some(),
         (
             device(text_width),
-            device(title_h + detail_h + button_height),
+            device(title_h + detail_h + button_height + gaps),
         ),
     )?;
-    let mark = if thumbnail.is_some() {
-        card.thumbnail_mark
-    } else {
-        card.mark
-    };
+    let inside = |device: i32| to_logical(device.unsigned_abs(), stage.dpi);
+    let size = (
+        inside(frame.right - frame.left),
+        inside(frame.bottom - frame.top),
+    );
+    let (top, side, bottom) = card.shadow_room();
+    let around = Rect::new(side as i32, top as i32, size.0, size.1).map(|place| Around {
+        bounds: (
+            frame.left - device(side),
+            frame.top - device(top),
+            frame.right - frame.left + 2 * device(side),
+            frame.bottom - frame.top + device(top) + device(bottom),
+        ),
+        card: size,
+        badge: card.badge(place, localizer.text_direction()),
+    });
     Some(HudShow {
         name,
         title,
         detail,
         thumbnail,
-        mark: crate::app_icon::frame_for(device(mark).unsigned_abs()),
-        mark_at_top: card.mark_at_top(title_h + detail_h + button_height),
+        around,
         sign,
         lead,
+        gap,
         text_width,
         card,
         contrast,
@@ -216,74 +281,29 @@ pub fn window_within(
     pick_stage(area)?.window(fit)
 }
 
-/// The monitor stage of the work `area`.
-fn pick_stage(work_area: Rect) -> Option<Stage> {
-    let mut monitors: Vec<Monitor> = Vec::new();
-    // SAFETY: `collect_monitor` only pushes into `monitors`, which outlives the enumeration.
-    unsafe {
-        let _ = EnumDisplayMonitors(
-            None,
-            None,
-            Some(collect_monitor),
-            LPARAM(&raw mut monitors as isize),
-        );
-    }
-    Stage::within(work_area, &monitors)
-}
-
-unsafe extern "system" fn collect_monitor(
-    monitor: HMONITOR,
-    _dc: HDC,
-    _clip: *mut RECT,
-    list: LPARAM,
-) -> BOOL {
-    if let Some(found) = report(monitor) {
-        // SAFETY: `list` is the `&mut Vec<Monitor>` `pick_stage` passes, alive for the call.
-        let list = unsafe { &mut *(list.0 as *mut Vec<Monitor>) };
-        list.push(found);
-    }
-    true.into()
-}
-
-/// `monitor` as the stage sees it; `None` when the system cannot report it.
-fn report(monitor: HMONITOR) -> Option<Monitor> {
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: `info` is a valid out-pointer with `cbSize` set.
-    unsafe { GetMonitorInfoW(monitor, &mut info) }.ok().ok()?;
-    let (mut dpi_x, mut dpi_y) = (0, 0);
-    // SAFETY: out-pointers.
-    let dpi = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }
-        .map_or(0, |()| dpi_x);
-    let screen = Rect::new(
-        info.rcMonitor.left,
-        info.rcMonitor.top,
-        u32::try_from(info.rcMonitor.right - info.rcMonitor.left).ok()?,
-        u32::try_from(info.rcMonitor.bottom - info.rcMonitor.top).ok()?,
-    )?;
-    Some(Monitor {
-        screen,
-        dpi,
-        primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
-    })
-}
-
-/// The icon of Tessera in a square of `side`.
-fn mark_image(frame: &'static [u8], side: u32) -> Image {
-    Image::new()
-        .automation_id("BrandMark")
-        .source_data(EncodedImage::from_static(frame))
-        .width(f64::from(side))
-        .height(f64::from(side))
-        .stretch(Stretch::Uniform)
-        .horizontal_alignment(HorizontalAlignment::Left)
-        .vertical_alignment(VerticalAlignment::Top)
+/// The window of the badge of the frame that `fit` places on `area`: left, top, width and height
+/// in device pixels.
+pub fn badge_within(
+    area: Rect,
+    direction: TextDirection,
+    fit: impl FnOnce(Rect) -> Option<Rect>,
+) -> Option<(i32, i32, i32, i32)> {
+    let stage = pick_stage(area)?;
+    let (corner, frame) = stage.window(|area| {
+        let place = tessera_ui::hud::HUD_CARD.badge(fit(area)?, direction)?;
+        let edge = super::badge_window::EDGE as i32;
+        let side = super::badge_window::WINDOW;
+        Rect::new(place.x() - edge, place.y() - edge, side, side)
+    })?;
+    let side = scale_dpi(frame.width(), stage.dpi);
+    Some((corner.x, corner.y, side, side))
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.
-fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> Option<ComponentTimer> {
+pub(super) fn expiry<C: Component<Message = Message>>(
+    input: &HudInput,
+    context: &ComponentContext<C>,
+) -> Option<ComponentTimer> {
     let timeout = input
         .0
         .as_ref()
@@ -338,6 +358,8 @@ impl Component for HudWindow {
                     && show.press.activate_button(index)
                 {
                     let _ = context.close_window();
+                    // The badge has a window of its own, which goes with the card.
+                    crate::shell::hide_hud();
                 }
             }
             Message::Expired => {
@@ -348,6 +370,7 @@ impl Component for HudWindow {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
                         super::focus_guard::keep_inactive_under_pointer(hwnd);
+                        shape_card(hwnd, show.press.enabled().then_some(show.card.radius));
                         use windows::Win32::UI::WindowsAndMessaging::{
                             GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
                             SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -393,6 +416,9 @@ impl Component for HudWindow {
         context.window_title(show.name.clone());
         context.window_visuals(
             WindowVisuals::new()
+                .backdrop(WindowBackdrop::Clear)
+                // The card is dark in both schemes, and so are the buttons on it.
+                .theme(WindowTheme::Dark)
                 .overlay(show.bounds.0, show.bounds.1, show.bounds.2, show.bounds.3)
                 .always_on_top(true)
                 .minimizable(false),
@@ -457,61 +483,48 @@ impl Component for HudWindow {
             ));
         }
         let seq = show.seq;
-        let least = f64::from(Win32Translation.metric(Measure::MinTarget));
-        for (index, label) in show.buttons.iter().enumerate() {
+        for (index, (label, width)) in show.buttons.iter().enumerate() {
             lines.push(KeyedView::new(
                 format!("action-{index}"),
                 Button::new()
-                    .min_width(least)
-                    .min_height(least)
+                    .width(f64::from(*width))
+                    .height(f64::from(HUD_BUTTON.height))
+                    .resource_overrides(button_look(card, show.contrast))
                     .automation_name(label)
-                    .content(TextBlock::new().text(label.clone()))
+                    .content(
+                        TextBlock::new()
+                            .text(label.clone())
+                            .font_size(f64::from(HUD_BUTTON.font_size))
+                            .font_weight(
+                                FontWeight::new(HUD_BUTTON.font_weight.css())
+                                    .unwrap_or(FontWeight::NORMAL),
+                            ),
+                    )
                     .on_click(context.callback(move |()| Message::Press(seq, index))),
             ));
         }
         let mut row = vec![];
         if let Some(svg) = &show.thumbnail {
-            let mut picture = vec![KeyedView::new(
-                "layout",
-                Image::new()
-                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
-                    .stretch(Stretch::Uniform),
-            )];
-            if let Some(frame) = show.mark {
-                let out = -f64::from(card.thumbnail_mark_offset);
-                picture.push(KeyedView::new(
-                    "mark",
-                    mark_image(frame, card.thumbnail_mark)
-                        .margin(Thickness::new(out, out, 0.0, 0.0)),
-                ));
-            }
             row.push(KeyedView::new(
                 "thumbnail",
-                Grid::new()
+                Image::new()
+                    .automation_id("Layout")
+                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .stretch(Stretch::Uniform)
                     .width(f64::from(card.thumbnail_width))
                     .height(f64::from(card.thumbnail_height()))
-                    .vertical_alignment(VerticalAlignment::Center)
-                    .keyed_children(picture),
-            ));
-        } else if let Some(frame) = show.mark {
-            let place = if show.mark_at_top {
-                VerticalAlignment::Top
-            } else {
-                VerticalAlignment::Center
-            };
-            row.push(KeyedView::new(
-                "mark",
-                mark_image(frame, card.mark).vertical_alignment(place),
+                    .vertical_alignment(VerticalAlignment::Center),
             ));
         }
         row.push(KeyedView::new(
             "lines",
             StackPanel::new()
                 .max_width(f64::from(show.text_width))
+                .spacing(f64::from(show.gap))
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));
-        Border::new()
+        let body = Border::new()
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
@@ -530,8 +543,8 @@ impl Component for HudWindow {
                     .vertical_alignment(VerticalAlignment::Center)
                     .spacing(f64::from(card.spacing))
                     .keyed_children(row),
-            )
-            .into()
+            );
+        body.into()
     }
 }
 

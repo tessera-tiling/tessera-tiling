@@ -19,7 +19,7 @@ use tessera_backend_kwin::Timeouts;
 use tessera_backend_kwin::error::KWinIpcError;
 use tessera_backend_kwin::fake_script::transport;
 use tessera_backend_kwin::protocol::{
-    KWinCommand, KWinEvent, KWinPush, KWinReply, KWinResponse, OperationReply,
+    KWinEvent, KWinPush, KWinReply, KWinResponse, OperationReply,
 };
 use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;
@@ -527,10 +527,11 @@ fn a_lost_script_releases_the_window_a_drag_was_holding() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_adapter_is_available_only_while_the_script_is_connected() {
-    let adapter = admitting_adapter();
-    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+    let clock = Arc::new(tessera_backend_test_support::FakeClock::new());
+    let Some(daemon) = Daemon::start_with_clock(QUICK, clock.clone()) else {
         return;
     };
+    let adapter = tessera_backend_kwin::KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
     let script = crate::fake_script::connect_script();
     assert_eq!(
         adapter.probe().reason(),
@@ -546,28 +547,10 @@ fn the_adapter_is_available_only_while_the_script_is_connected() {
         .open(&probe)
         .expect("an available probe opens a session");
 
-    let script_thread = answer(&script, epoch, 2, move |command| match command {
-        KWinCommand::RequestSnapshotPage { .. } => {
-            KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(7)]))
-        }
-        KWinCommand::MoveResizeWindow {
-            operation_id,
-            frame,
-            ..
-        } => outcome(OperationReply::Applied {
-            operation_id: *operation_id,
-            observed_frame: Some(*frame),
-            signal_monotonic_us: None,
-        }),
-        other => panic!("unexpected {other:?}"),
+    let script_thread = answer(&script, epoch, 1, move |_| {
+        KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(7)]))
     });
     assert_eq!(driver.snapshot().expect("a snapshot").windows.len(), 1);
-    let result = driver
-        .geometry_request()
-        .expect("the driver moves windows")
-        .request(WindowId::new(7), rect(0, 0, 800, 600))
-        .expect("a result");
-    assert!(result.is_applied());
     script_thread.join().expect("the script thread ends");
 
     assert_eq!(
@@ -578,6 +561,14 @@ fn the_adapter_is_available_only_while_the_script_is_connected() {
     assert!(
         matches!(events.as_slice(), [BackendEvent::WindowAppeared(id)] if *id == WindowId::new(7)),
         "unexpected events: {events:?}"
+    );
+
+    clock.advance(QUICK.liveness + Duration::from_millis(1));
+    assert_eq!(
+        adapter.probe().reason(),
+        Some(&UnavailableReason::IntegrationAbsent {
+            kind: tessera_backend::IntegrationKind::CompositorScript
+        })
     );
 }
 

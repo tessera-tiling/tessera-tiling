@@ -190,6 +190,13 @@ QtObject {
     readonly property real opacitySelection: values.opacitySelection
     // `--hover` of the KDE sidebar row: the accent at 15 %.
     readonly property real opacityNavHover: values.opacityNavHover
+    // The one place that colours text in a state colour: the core says how much of the text colour
+    // it takes to read on its ground. Icons and fills keep the state colour.
+    function stateText(tone, ground) {
+        const under = ground ?? colorWindowBackground;
+        return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), String(under))));
+    }
+
     // A colour scheme of high contrast fades secondary text no further than the core allows.
     readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), moreContrast)
     readonly property real opacitySecondaryText: Math.max(values.opacitySecondaryText, opacitySecondaryFloor)

@@ -63,6 +63,12 @@ const events = conn => conn.frames().filter(f => f.event);
 {
     const h = await boot();
     const [card, other, panel] = [makeWindow(8), makeWindow(9), makeWindow(10)];
+    const cardTransitions = [];
+    const emitWindow = h.ext._emitWindow.bind(h.ext);
+    h.ext._emitWindow = (win, event, ...args) => {
+        if (win === card && event === 'window_disappeared') cardTransitions.push('removed');
+        return emitWindow(win, event, ...args);
+    };
     for (const [w, id] of [
         [card, 'app.tesseratiling.Tessera.Card'],
         [other, 'app.tesseratiling.Tessera'],
@@ -70,8 +76,8 @@ const events = conn => conn.frames().filter(f => f.event);
     ]) {
         w.wmClass = '';
         w.get_wm_class = () => w.wmClass;
-        w.set_type = type => { w.type = type; };
-        w.make_above = () => { w.above = true; };
+        w.set_type = type => { w.type = type; if (w === card) cardTransitions.push('retagged'); };
+        w.make_above = () => { w.above = true; if (w === card) cardTransitions.push('raised'); };
         w.hide_from_window_list = () => { w.unlisted = true; };
         display.emit('window-created', display, w);
         w.emit('notify::wm-class');
@@ -81,6 +87,7 @@ const events = conn => conn.frames().filter(f => f.event);
         w.emit('position-changed');
     }
     assert.deepEqual([card.type, card.above, card.listeners()], [gi.Meta.WindowType.SPLASHSCREEN, true, 0]);
+    assert.deepEqual(cardTransitions, ['removed', 'retagged', 'raised']);
     assert.deepEqual([other.type, other.above, other.unlisted], [0, undefined, undefined]);
     assert.deepEqual([panel.type, panel.above, panel.unlisted], [0, undefined, true]);
     await tick();

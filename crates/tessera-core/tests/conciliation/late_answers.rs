@@ -68,6 +68,144 @@ fn an_outcome_after_the_order_was_satisfied_is_ignored() {
     assert_eq!(r.corrections, vec![request(wid(1), wanted)]);
 }
 
+#[test]
+fn a_dragged_windows_late_answer_cannot_teach_a_floor() {
+    let t0 = Instant::now();
+    let old = rect(0, 0, 300, 100);
+    let next = rect(0, 0, 400, 100);
+    let observed = rect(0, 0, 500, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), old)]);
+    c.reconcile(&[seen(wid(1), observed)], &none(), t0);
+    c.forget_drag(wid(1));
+    assert!(!c.accepts_outcome(outcome(wid(1), old, observed, SettleStatus::Clamped)));
+    c.plan_frames(&[place(wid(1), next)]);
+    c.reconcile(&[seen(wid(1), observed)], &none(), at(t0, 10));
+    assert!(!c.accepts_outcome(outcome(wid(1), old, observed, SettleStatus::Clamped)));
+    assert!(c.accepts_outcome(outcome(wid(1), next, observed, SettleStatus::Clamped)));
+    assert_eq!(
+        c.settle(outcome(wid(1), next, observed, SettleStatus::Clamped))
+            .floor(),
+        Some(tessera_core::overflow::LearnedMinimum {
+            width: 500,
+            height: 0
+        })
+    );
+}
+
+#[test]
+fn superseded_neighbour_refusal_teaches_nothing_but_newest_refusal_teaches() {
+    let now = Instant::now();
+    let mut c = conciliator();
+    let window = wid(2);
+    let observed = rect(0, 0, 980, 800);
+    let old = rect(0, 0, 990, 800);
+    let current = rect(0, 0, 1000, 800);
+    let next = rect(0, 0, 1010, 800);
+    c.plan_frames(&[place(window, old)]);
+    assert_eq!(
+        c.reconcile(&[seen(window, observed)], &none(), now)
+            .corrections,
+        vec![request(window, old)]
+    );
+    c.plan_frames(&[place(window, current)]);
+    assert_eq!(
+        c.reconcile(&[seen(window, observed)], &none(), at(now, 1))
+            .corrections,
+        vec![request(window, current)]
+    );
+    assert_eq!(
+        c.settle(outcome(window, old, observed, SettleStatus::Rejected)),
+        Verdict::Nothing
+    );
+    c.plan_frames(&[place(window, next)]);
+    assert_eq!(
+        c.reconcile(&[seen(window, observed)], &none(), at(now, 2))
+            .corrections,
+        vec![request(window, next)]
+    );
+    let too_large = rect(0, 0, 1050, 800);
+    assert_eq!(
+        c.settle(outcome(window, next, too_large, SettleStatus::Clamped))
+            .floor(),
+        Some(tessera_core::overflow::LearnedMinimum {
+            width: 1050,
+            height: 0
+        })
+    );
+}
+
+#[test]
+fn an_untracked_refusal_still_teaches_and_a_rounded_answer_matches_its_request() {
+    let mut c = conciliator();
+    let window = wid(2);
+    let requested = rect(0, 0, 1000, 800);
+    let larger = rect(0, 0, 1010, 800);
+    assert_eq!(
+        c.settle(outcome(window, requested, larger, SettleStatus::Clamped))
+            .floor(),
+        Some(tessera_core::overflow::LearnedMinimum {
+            width: 1010,
+            height: 0
+        })
+    );
+    c.plan_frames(&[place(window, requested)]);
+    c.reconcile(
+        &[seen(window, rect(0, 0, 980, 800))],
+        &none(),
+        Instant::now(),
+    );
+    let rounded = rect(0, 0, 997, 800);
+    assert!(c.accepts_outcome(outcome(window, requested, rounded, SettleStatus::Clamped)));
+}
+
+#[test]
+fn closing_a_window_removes_its_sent_order_identity() {
+    let now = Instant::now();
+    let window = wid(9);
+    let requested = rect(0, 0, 100, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(window, requested)]);
+    c.reconcile(&[seen(window, rect(0, 0, 80, 100))], &none(), now);
+    c.forget(window);
+    assert!(c.accepts_outcome(outcome(
+        window,
+        requested,
+        rect(0, 0, 120, 100),
+        SettleStatus::Clamped
+    )));
+}
+
+#[test]
+fn backend_reset_rejects_old_and_accepts_new_frame_answers() {
+    let now = Instant::now();
+    let window = wid(10);
+    let old = rect(0, 0, 100, 100);
+    let new = rect(0, 0, 120, 100);
+    let observed = seen(window, rect(0, 0, 80, 100));
+    let mut c = conciliator();
+    c.plan_frames(&[place(window, old)]);
+    c.reconcile(&[observed], &none(), now);
+    c.reset_sent();
+    assert!(!c.accepts_outcome(outcome(
+        window,
+        old,
+        rect(0, 0, 120, 100),
+        SettleStatus::Clamped
+    )));
+    c.plan_frames(&[place(window, new)]);
+    assert_eq!(
+        c.reconcile(&[observed], &none(), at(now, 1)).corrections,
+        vec![request(window, new)]
+    );
+    assert!(c.accepts_outcome(outcome(
+        window,
+        new,
+        rect(0, 0, 140, 100),
+        SettleStatus::Clamped
+    )));
+}
+
 /// A request a drag paused is still out, so its answer counts.
 #[test]
 fn an_outcome_for_a_request_paused_by_a_drag_is_kept() {

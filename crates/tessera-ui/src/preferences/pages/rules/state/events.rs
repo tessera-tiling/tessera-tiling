@@ -151,16 +151,15 @@ impl RulesPageState {
                 }
             }
             RuleAction::Move(earlier) => {
-                if let RuleSource::Assignment { index } = row.source
-                    && let Some(ask) = self.state.ask_move_area_rule(index, earlier)
-                {
-                    let to = if earlier { index - 1 } else { index + 1 };
-                    return self.ask_rule(ask, move |page, outcome| {
-                        if outcome.is_ok() {
-                            page.moved(to);
-                        }
-                        Vec::new()
-                    });
+                if let RuleSource::Assignment { index } = row.source {
+                    return self.queue_move(
+                        index,
+                        if earlier {
+                            MoveTo::Earlier
+                        } else {
+                            MoveTo::Later
+                        },
+                    );
                 }
             }
         }

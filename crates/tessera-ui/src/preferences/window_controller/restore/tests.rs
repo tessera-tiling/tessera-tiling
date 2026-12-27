@@ -9,7 +9,7 @@ fn compact_session_footer_preserves_section_spacing() {
         NodeKind::Group,
     );
     page.layout.gap = None;
-    foot(&mut page, SectionId::Session, &model);
+    foot(&mut page, SectionId::Session, &[], &model);
     assert_eq!(page.children.len(), 2);
     for child in page.children {
         assert_eq!(
@@ -34,7 +34,7 @@ fn the_foot_names_the_undo_key_in_the_language_of_the_window() {
             NodeId::root(crate::toolkit::id::Surface::Preferences),
             NodeKind::Page,
         );
-        foot(&mut page, SectionId::Application, &model);
+        foot(&mut page, SectionId::Application, &[], &model);
         let help = page.children[0]
             .text
             .as_ref()
@@ -57,7 +57,7 @@ fn shortcut_lines(names: ModifierNames, change: impl FnOnce(&mut Bindings)) -> V
     let mut m = Model::from_config(tessera_settings::Settings::default(), &l);
     m.general.terms.modifier_names = names;
     change(m.bindings.as_mut().expect("the table is readable"));
-    lines(&changes(SectionId::Shortcuts, &m), &l, &m)
+    lines(&changes(SectionId::Shortcuts, &[], &m), &l, &m)
         .iter()
         .map(|line| line.resolve(&l))
         .collect()
