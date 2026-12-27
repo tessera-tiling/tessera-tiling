@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
 
 use objc2::{MainThreadMarker, msg_send, rc::Retained};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSEvent, NSEventModifierFlags, NSEventType, NSPopUpButton, NSView,
-    NSWindow,
+    NSAccessibility, NSApplication, NSButton, NSEvent, NSEventModifierFlags, NSEventType,
+    NSPopUpButton, NSView, NSWindow,
 };
 use objc2_foundation::NSString;
 use tessera_i18n::Localizer;
@@ -80,6 +81,7 @@ pub fn rule_move_space_with_desktop_focus() {
     tessera_backend_test_support::live_session::needs_disposable_desktop(
         "rule_move_space_with_desktop_focus",
     );
+    tessera_ui_platform_macos::runloop::set_activation_tap(None);
     check(&[(SectionId::Rules, MoveInput::Key)]);
 }
 
@@ -106,7 +108,13 @@ fn check(cases: &[(SectionId, MoveInput)]) {
         );
         if section == SectionId::Rules && matches!(input, MoveInput::Key) {
             window.makeKeyAndOrderFront(None);
-            assert!(window.isKeyWindow());
+            let app = NSApplication::sharedApplication(mtm);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !(app.isActive() && window.isKeyWindow()) && Instant::now() < deadline {
+                crate::common::spin();
+            }
+            assert!(app.isActive(), "the test application did not become active");
+            assert!(window.isKeyWindow(), "Rules did not acquire desktop focus");
         }
         crate::common::spin_pooled();
         let content = window.contentView().unwrap();

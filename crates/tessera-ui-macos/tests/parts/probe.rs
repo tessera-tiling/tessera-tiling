@@ -143,16 +143,16 @@ mod native {
     /// the card and the fade-in time must all be the probe's, after a first notice built the
     /// card and a second one updated it.
     fn the_hud_card_draws_the_probe_values(mtm: MainThreadMarker) {
-        let (probe, default) = (
-            tessera_ui_test_support::test_support::DRAWN_PROBE.hud,
-            DrawnValues::DEFAULT.hud,
-        );
+        let mut drawn = tessera_ui_test_support::test_support::DRAWN_PROBE;
+        // Leave room for the card on short displays while keeping the probe distinct.
+        drawn.hud.badge_outside = 71;
+        let (probe, default) = (drawn.hud, DrawnValues::DEFAULT.hud);
         let app = NSApplication::sharedApplication(mtm);
         let en = Localizer::with_locale("en");
         let hud = AppKitHudSurface::new(
             tessera_ui::preferences::HUD_TIMEOUT,
             Arc::new(Localizer::with_locale("en")),
-            tessera_ui_test_support::test_support::DRAWN_PROBE,
+            drawn,
         );
         let primary = NSScreen::screens(mtm).iter().next().expect("a screen");
         let view = NSScreen::mainScreen(mtm)
