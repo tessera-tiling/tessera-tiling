@@ -72,6 +72,7 @@ pub fn banner_visible() -> bool {
     }
     .expect("read the primary work area");
     // This test helper checks the primary monitor's default notification corner only.
+    // SAFETY: GetDpiForSystem only reads the system DPI.
     let dpi = unsafe { GetDpiForSystem() };
     notification_points(area, dpi).any(|point| {
         // SAFETY: these APIs read desktop window state and write to local buffers.
