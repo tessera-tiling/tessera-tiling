@@ -23,7 +23,7 @@ use tessera_ui::{OpenError, OpenTarget};
 
 use crate::registered;
 
-struct UnitProfile;
+pub(super) struct UnitProfile;
 
 impl Profile for UnitProfile {
     fn accent_uptake(_: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {

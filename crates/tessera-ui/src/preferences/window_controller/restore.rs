@@ -13,11 +13,11 @@ use crate::view_model::PreferencesDraft;
 use tessera_i18n::ids::*;
 use tessera_settings::shortcuts::{Bindings, CommandBinding};
 
-fn controls(section: SectionId, m: &Model) -> Vec<Setting> {
+fn controls(section: SectionId, contributed: &[ControlId], m: &Model) -> Vec<Setting> {
     use ControlId as K;
     use SectionId as S;
     if matches!(section, S::Contributed(_)) {
-        return vec![];
+        return contributed.iter().copied().map(Setting::Control).collect();
     }
     if section == S::Shortcuts {
         return vec![Setting::Keys(None)];
@@ -92,12 +92,12 @@ fn difference(keys: Vec<Setting>, m: &Model) -> Vec<Delta> {
         })
         .collect()
 }
-pub(super) fn changes(section: SectionId, m: &Model) -> Vec<Delta> {
-    difference(controls(section, m), m)
+pub(super) fn changes(section: SectionId, contributed: &[ControlId], m: &Model) -> Vec<Delta> {
+    difference(controls(section, contributed, m), m)
 }
 
-pub(crate) fn foot(page: &mut TreeNode, section: SectionId, m: &Model) {
-    let keys = controls(section, m);
+pub(crate) fn foot(page: &mut TreeNode, section: SectionId, contributed: &[ControlId], m: &Model) {
+    let keys = controls(section, contributed, m);
     if keys.is_empty() {
         return;
     }
@@ -246,7 +246,7 @@ impl WindowController {
         }
         self.history.follow(&m);
         self.history.preview_area = Some(m.active_workspace);
-        self.history.preview = changes(self.shown(), &m);
+        self.history.preview = changes(self.shown(), self.restorable_controls(), &m);
         let mut rows = lines(&self.history.preview, &self.localizer, &m);
         let count = rows.len();
         if count == 0 {
@@ -318,6 +318,7 @@ fn shown(key: &Setting, c: &C, l: &Localizer, m: &Model) -> String {
             .map_or_else(|| on(false), |n| n.to_string()),
         C::SetTilingEnabled(enabled)
         | C::SetAutostart(enabled)
+        | C::SetMcpEnabled(enabled)
         | C::SetRuleEnabled { enabled, .. } => on(*enabled),
         C::SetHideMenuBarIcon(v) => on(!v),
         C::SetAccentColor(v) => v.clone(),
@@ -336,7 +337,12 @@ fn shown(key: &Setting, c: &C, l: &Localizer, m: &Model) -> String {
                 UI_TAB_SHORTCUTS.text(l)
             }
         }
-        C::SetMcpPermissions { tools: v, .. } => v.len().to_string(),
+        C::SetMcpPermissions { mode, tools } => {
+            let mode_label = crate::view_model::mcp_mode_message(*mode).text(l);
+            let allowed = (!tools.is_empty()).then_some(tools.as_slice());
+            let count = m.general.mcp_tools_count_for(*mode, allowed).resolve(l);
+            format!("{mode_label} · {count}")
+        }
         C::SelectScope(s) => s.label(l),
         C::SetArrangement(a) => a.message_id().text(l),
         C::SetWindowSessionsLaunch(v) => on(*v),
