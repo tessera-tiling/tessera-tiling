@@ -22,7 +22,8 @@ use tessera_ui_tables::gtk::chrome::{
 fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
     display_test("secondary_label_uses_theme_fg_role_at_dim_alpha", || {
         for (dark, theme_css) in [(false, THEME_COLORS), (true, DARK_THEME_COLORS)] {
-            let _guard = default_guard(Some(theme_css));
+            let theme = format!("{theme_css}{}", theme_css.replace("window_", "theme_"));
+            let _guard = default_guard(Some(&theme));
             let win = crate::support::test_helpers::TestWindow::new(&[
                 tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS,
                 tessera_ui_gtk_toolkit::preferences::style::XFCE_CLASS,
