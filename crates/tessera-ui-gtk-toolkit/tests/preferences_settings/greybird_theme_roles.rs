@@ -31,34 +31,53 @@ fn under_theme(name: &str) -> ([u8; 3], [u8; 3], [u8; 3], [u8; 3]) {
             .lookup_color("theme_fg_color")
             .expect("theme_fg_color"),
     );
-    let css = tessera_ui_gtk_toolkit::preferences::style::rules::xfce_rules();
     let provider = gtk4::CssProvider::new();
     provider.load_from_data("@define-color session_sidebar shade(@theme_bg_color, 1.07);");
     context.add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     let card = rgb8(&context.lookup_color("theme_base_color").unwrap());
     let sidebar = rgb8(&context.lookup_color("session_sidebar").unwrap());
-    for (selector, ground) in [
-        ("label.dim-label", theme_bg),
-        ("label.tessera-secondary", card),
-        ("list > label.tessera-group-title", sidebar),
-    ] {
-        let alpha: f64 = css
-            .split('}')
-            .find(|line| line.contains(selector) && line.contains("alpha(@theme_fg_color, "))
-            .unwrap()
-            .split_once("alpha(@theme_fg_color, ")
-            .unwrap()
-            .1
-            .split_once(')')
-            .unwrap()
-            .0
-            .parse()
-            .unwrap();
-        let bg = ground.map(f64::from);
-        let ink = std::array::from_fn(|i| bg[i] + alpha * (f64::from(theme_fg[i]) - bg[i]));
-        let ratio = tessera_ui::wcag::contrast_ratio(ink, bg);
-        assert!(ratio >= 4.5, "{name} {selector} {ground:?}: {ratio}");
+    let fixture = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    let dim = gtk4::Label::new(Some("Dim"));
+    dim.add_css_class("dim-label");
+    let secondary = gtk4::Label::new(Some("Secondary"));
+    secondary.add_css_class("tessera-secondary");
+    let group = gtk4::Label::new(Some("Group"));
+    group.add_css_class("tessera-group-title");
+    let list = gtk4::ListBox::new();
+    let group_header = group.clone();
+    list.set_header_func(move |row, _| row.set_header(Some(&group_header)));
+    list.append(&gtk4::Label::new(Some("Row")));
+    let sidebar_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    sidebar_box.add_css_class("tessera-sidebar");
+    sidebar_box.append(&list);
+    fixture.append(&dim);
+    fixture.append(&secondary);
+    fixture.append(&sidebar_box);
+    let fixture_window = gtk4::Window::new();
+    fixture_window.add_css_class(tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS);
+    fixture_window.add_css_class(tessera_ui_gtk_toolkit::preferences::style::XFCE_CLASS);
+    if name.ends_with("-dark") {
+        fixture_window.add_css_class(tessera_ui_tables::gtk::DARK_CLASS);
     }
+    fixture_window.set_child(Some(&fixture));
+    fixture_window.present();
+    settle_until("the role labels to map", || {
+        dim.is_mapped() && group.is_mapped()
+    });
+    for (label, ground) in [(&dim, theme_bg), (&secondary, card), (&group, sidebar)] {
+        let color = label.color();
+        let alpha = f64::from(color.alpha());
+        let bg = ground.map(f64::from);
+        let fg = rgb8(&color).map(f64::from);
+        let ink = std::array::from_fn(|i| bg[i] + alpha * (fg[i] - bg[i]));
+        let ratio = tessera_ui::wcag::contrast_ratio(ink, bg);
+        assert!(
+            ratio >= 4.5,
+            "{name} {:?} {ground:?}: {ratio}",
+            label.css_classes()
+        );
+    }
+    fixture_window.destroy();
     // An allocated, mapped window has no render node until its first frame draws it, and a
     // `WidgetPaintable` of it snapshots nothing until then.
     let mut painted = None;

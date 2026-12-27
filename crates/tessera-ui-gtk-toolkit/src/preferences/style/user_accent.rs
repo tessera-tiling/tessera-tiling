@@ -11,7 +11,7 @@ use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
 use super::WINDOW_CLASS;
-use super::legible_accent::{card, label_rules};
+use super::legible_accent::{card, label_rules, user_preference_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
@@ -21,16 +21,20 @@ thread_local! {
 /// The rules of one scheme: `scope` is empty for light, the dark class for dark.
 fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
     let a = to_hex(accent);
+    let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
+    let width = tessera_ui::toolkit::focus_ring::WIDTH;
+    let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
     let paint = tessera_ui::accent::AccentPaint::new(accent, dark, card(dark));
     let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
-    let labels = label_rules(&w, accent, paint);
+    let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
     format!(
         "\
 {labels}
 {w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {w} .tessera-sidebar .navigation-results button:focus-visible \
 {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
+{w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
 {w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}
 {w} switch:checked > slider {{ background-color: {on}; background-image: none; }}
