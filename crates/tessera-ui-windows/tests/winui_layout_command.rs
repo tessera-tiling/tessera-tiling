@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The custom-layout command sits below its tabs and its Copy command stays inside the window.
+//! The custom-layout command fits below its tabs inside the painted card.
 #![cfg(windows)]
 
 use std::rc::Rc;
@@ -11,24 +11,28 @@ use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
-use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
-use windows::Win32::UI::Accessibility::TreeScope_Descendants;
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, PostMessageW, WM_CLOSE};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
 mod common;
 
-use common::uia::{largest_live_named, process_window, wait_until, with_uia};
+use common::uia::{self, largest_live_named, named_element, process_window, wait_until};
 
 #[test]
-fn command_starts_below_the_tabs_and_copy_stays_inside_the_window() {
-    let _live = common::uia::live_window();
-    for compact in [false, true] {
-        check_command(compact);
-    }
+fn layout_command_has_its_own_line_at_1120() {
+    check_command(1120);
 }
 
-fn check_command(compact: bool) {
-    let _area = compact.then(common::work_area::narrow_work_area);
+#[test]
+fn layout_command_has_its_own_line_at_430() {
+    check_command(430);
+}
+
+fn check_command(width: i32) {
+    let _live = uia::live_window();
+    let _area = (width == 430).then(common::work_area::narrow_work_area);
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
@@ -43,45 +47,67 @@ fn check_command(compact: bool) {
         Rc::new(|_| Ok(())),
     );
     adapter.activate_action(&preferences_page_action(SectionId::Layouts));
-    let window =
-        wait_until(Duration::from_secs(30), process_window).expect("Layouts window appears");
-    let command_name = "tessera layout new my-layout";
+    let wait = Duration::from_secs(15);
+    let window = wait_until(wait, process_window).expect("Layouts window appears");
+    assert!(uia::bring_to_foreground(window), "show the Layouts window");
+    let frame = wait_until(wait, || {
+        let frame = visible_frame(window)?;
+        (uia::dip(window, frame.right - frame.left).round() as i32 == width).then_some(frame)
+    })
+    .unwrap_or_else(|| {
+        panic!(
+            "expected {width} DIP, visible frame: {:?}",
+            visible_frame(window)
+        )
+    });
     let copy_name = localizer.text(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY);
-    let (command, copy, tabs_bottom) = wait_until(Duration::from_secs(30), || {
-        with_uia(window, |automation, root| {
-            // SAFETY: these calls read the live UIA tree and its element bounds.
+    let (title, command, copy, tabs_bottom) =
+        uia::scroll_until(window, wait, |automation, root| {
+            // SAFETY: reads bounds of the live window's automation elements.
             unsafe {
-                let command = largest_live_named(automation, root, command_name)?
+                let title = largest_live_named(automation, root, "JS Studio")?
+                    .CurrentBoundingRectangle()?;
+                let command = largest_live_named(automation, root, "tessera layout new my-layout")?
                     .CurrentBoundingRectangle()?;
                 let copy =
-                    largest_live_named(automation, root, &copy_name)?.CurrentBoundingRectangle()?;
-                let all =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut bottom = 0;
-                for index in 0..all.Length()? {
-                    let element = all.GetElement(index)?;
-                    let name = String::from_utf16_lossy(&element.CurrentName()?);
-                    if matches!(name.as_str(), "New" | "Check" | "Watch") {
-                        bottom = bottom.max(element.CurrentBoundingRectangle()?.bottom);
-                    }
+                    named_element(automation, root, &copy_name)?.CurrentBoundingRectangle()?;
+                let mut bottom = i32::MIN;
+                for tab in ["New", "Check", "Watch"] {
+                    bottom = bottom.max(
+                        named_element(automation, root, tab)?
+                            .CurrentBoundingRectangle()?
+                            .bottom,
+                    );
                 }
-                Ok((bottom > 0).then_some((command, copy, bottom)))
+                Ok((title, command, copy, bottom))
             }
         })
-        .flatten()
-    })
-    .expect("the tabs, command and Copy action appear");
-    let mut frame = RECT::default();
-    // SAFETY: `window` is live and `frame` is a valid output pointer.
-    unsafe { GetWindowRect(window, &raw mut frame) }.expect("window bounds");
-    assert!(
-        command.top >= tabs_bottom,
-        "command is beside its tabs: {command:?}"
+        .unwrap_or_else(|| {
+            panic!(
+                "the {width} DIP command area is visible: {}",
+                uia::tree_dump(window)
+            )
+        });
+    let card = painted_card(frame, title);
+    eprintln!(
+        "{width} DIP: card={card:?}; tabs_bottom={tabs_bottom}; command={command:?}; copy={copy:?}"
     );
     assert!(
-        copy.right <= frame.right && copy.left >= frame.left,
-        "Copy action is outside the window: {copy:?} and {frame:?}"
+        command.top >= tabs_bottom && copy.top >= tabs_bottom,
+        "{width} DIP: the command and Copy share the tabs' line"
     );
+    let card = card.expect("read the painted JS Studio card edges");
+    for rect in [command, copy] {
+        assert!(
+            rect.left >= card.left
+                && rect.right <= card.right
+                && rect.right > rect.left
+                && rect.top >= card.top
+                && rect.bottom <= card.bottom
+                && rect.bottom > rect.top,
+            "{width} DIP: {rect:?} is not inside the JS Studio card {card:?}"
+        );
+    }
     // SAFETY: only close the Preferences window opened by this test.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .expect("the close is posted");
@@ -89,4 +115,50 @@ fn check_command(compact: bool) {
         (process_window() != Some(window)).then_some(())
     })
     .expect("window closes");
+}
+
+fn visible_frame(window: HWND) -> Option<RECT> {
+    let mut bounds = RECT::default();
+    // SAFETY: DWM writes one RECT to the valid out pointer.
+    unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut bounds).cast(),
+            size_of::<RECT>() as u32,
+        )
+    }
+    .ok()?;
+    Some(bounds)
+}
+
+/// Read the card fill just above the title, then follow it to the four painted edges.
+fn painted_card(frame: RECT, title: RECT) -> Option<RECT> {
+    // SAFETY: the screen DC is released below, and GetPixel accepts these screen coordinates.
+    unsafe {
+        let dc = GetDC(None);
+        if dc.is_invalid() {
+            return None;
+        }
+        let (x, y) = (title.left - 1, title.top - 1);
+        let sample = |x, y| GetPixel(dc, x, y).0;
+        let fill = sample(x, y);
+        let inside = |x, y| {
+            let pixel = sample(x, y);
+            [0, 8, 16]
+                .into_iter()
+                .all(|shift| ((pixel >> shift) as u8).abs_diff((fill >> shift) as u8) <= 4)
+        };
+        let left = (frame.left..x).rev().find(|&px| !inside(px, y));
+        let right = (x + 1..frame.right).find(|&px| !inside(px, y));
+        let top = (frame.top..y).rev().find(|&py| !inside(x, py));
+        let bottom = (y + 1..frame.bottom).find(|&py| !inside(x, py));
+        ReleaseDC(None, dc);
+        Some(RECT {
+            left: left? + 1,
+            top: top? + 1,
+            right: right?,
+            bottom: bottom?,
+        })
+    }
 }
