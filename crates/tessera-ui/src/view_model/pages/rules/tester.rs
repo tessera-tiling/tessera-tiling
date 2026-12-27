@@ -297,6 +297,7 @@ mod tests {
             source: RuleSource::Floating { index: 0 },
             enabled: true,
             monitor_choices: Vec::new(),
+            open_in_main: false,
             sticky: false,
             open_fullscreen: false,
             float_placement: None,

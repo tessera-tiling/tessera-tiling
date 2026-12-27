@@ -45,7 +45,9 @@ pub fn assignment(
         enabled,
         id: id.to_owned(),
         window_titles: titles.to_vec(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
     }
 }
 

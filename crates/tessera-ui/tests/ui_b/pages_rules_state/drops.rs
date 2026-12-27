@@ -2,8 +2,8 @@
 //! The page hooks the window controller drives for the order of the area rules.
 
 use super::*;
-use tessera_ui::preferences::Segment;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+use tessera_ui::preferences::Segment;
 
 /// What the rows of the area list show, in order (their ids are positions, not rules).
 fn areas(state: &RulesPageState) -> Vec<String> {
@@ -78,7 +78,9 @@ fn a_refusal_after_some_steps_shows_the_rules_that_did_move() {
         .map(|(id, workspace)| WorkspaceAssignmentRow {
             id: (*id).to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             enabled: true,
         })
         .collect();

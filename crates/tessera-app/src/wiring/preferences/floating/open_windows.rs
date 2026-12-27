@@ -71,7 +71,7 @@ pub(super) fn apply_rule_to_open_windows(
                 workspace_rules: vec![tessera_core::rules::WorkspaceRule {
                     id: app,
                     window_titles: condition.titles(),
-                    workspace,
+                    destination: workspace,
                     scope: None,
                     enabled: true,
                 }],

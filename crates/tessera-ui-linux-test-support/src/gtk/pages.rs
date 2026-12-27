@@ -423,7 +423,9 @@ pub fn new_pages(look: Rc<dyn GtkLook>) -> PreferencesBuilder {
                     enabled: true,
                     id: id.to_owned(),
                     window_titles: Vec::new(),
-                    workspace,
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(workspace),
+                    ),
                 })
                 .collect();
         })

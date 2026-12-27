@@ -23,6 +23,7 @@ fn a_rule_without_titles_applies_to_the_whole_application() {
     let rules = RulesPaneModel::from_parts(
         &floating(vec![bundle("firefox", &[], true)]),
         &[assignment("slack", &[], 2, true)],
+        &[],
     );
 
     assert_eq!(
@@ -34,6 +35,7 @@ fn a_rule_without_titles_applies_to_the_whole_application() {
                 condition: RuleCondition::App,
                 effect: RuleEffect::Float,
                 source: RuleSource::Floating { index: 0 },
+                monitor_choices: Vec::new(),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,
@@ -43,8 +45,11 @@ fn a_rule_without_titles_applies_to_the_whole_application() {
                 enabled: true,
                 app: "slack".to_owned(),
                 condition: RuleCondition::App,
-                effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
+                effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(2)
+                )),
                 source: RuleSource::Assignment { index: 0 },
+                monitor_choices: Vec::new(),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,
@@ -61,6 +66,7 @@ fn a_title_the_editor_wrote_is_shown_as_the_text_it_came_from() {
     let rules = RulesPaneModel::from_parts(
         &floating(vec![bundle("mail", std::slice::from_ref(&contains), true)]),
         &[assignment("editor", std::slice::from_ref(&exact), 1, true)],
+        &[],
     );
 
     assert_eq!(
@@ -81,6 +87,7 @@ fn a_hand_written_pattern_is_kept_as_a_regex() {
     let rules = RulesPaneModel::from_parts(
         &floating(vec![bundle("mail", &["^Inbox.*$".to_owned()], true)]),
         &[],
+        &[],
     );
 
     assert_eq!(
@@ -94,6 +101,7 @@ fn every_title_of_a_rule_is_a_row_of_the_same_source() {
     let titles = [literal_title_pattern("A"), literal_title_pattern("B")];
     let rules = RulesPaneModel::from_parts(
         &floating(vec![bundle("one", &[], true), bundle("two", &titles, true)]),
+        &[],
         &[],
     );
 
@@ -118,7 +126,12 @@ fn the_model_reads_its_rules_from_the_two_lists_it_holds() {
     let rules = model.rules();
     assert_eq!(rules.rows.len(), 2);
     assert_eq!(rules.rows[0].app, "firefox");
-    assert_eq!(rules.rows[1].effect, RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(3))));
+    assert_eq!(
+        rules.rows[1].effect,
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(3)
+        ))
+    );
 }
 
 #[test]
@@ -195,7 +208,9 @@ fn replacing_a_row_with_the_other_effect_moves_only_that_row() {
         0,
         "mail",
         &RuleCondition::TitleExact("Inbox".to_owned()),
-        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        )),
         Default::default(),
     );
 
@@ -424,7 +439,9 @@ fn an_edit_that_moves_a_rule_keeps_its_switch() {
         0,
         "mail",
         &RuleCondition::App,
-        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(2),
+        )),
         Default::default(),
     );
     let moved = model
@@ -541,7 +558,7 @@ fn a_row_reads_as_one_sentence_in_the_words_of_the_catalog() {
             &[
                 ("app", rules.app_display_name(&row.app)),
                 ("condition", rules.condition_label(&row.condition)),
-                ("effect", rules.effect_label(row.effect)),
+                ("effect", rules.effect_label(row.effect.clone())),
             ],
         )
     };

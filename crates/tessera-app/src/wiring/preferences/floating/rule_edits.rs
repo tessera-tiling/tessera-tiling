@@ -64,7 +64,7 @@ pub(super) fn add_rule(
             rules.push(tessera_core::rules::WorkspaceRule {
                 id: app.to_owned(),
                 window_titles: titles,
-                workspace,
+                destination: workspace,
                 scope: None,
                 enabled: true,
             });

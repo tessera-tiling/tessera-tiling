@@ -57,7 +57,9 @@ impl App {
                 .iter_mut()
                 .find(|entry| entry.id.eq_ignore_ascii_case(&class))
             {
-                existing.workspace = workspace;
+                existing.destination.workspace = tessera_core::rules::DestinationWorkspace::Named(
+                    tessera_core::model::WorkspaceId::new(workspace),
+                );
                 existing.enabled = true;
             } else {
                 assignments.push(tessera_core::rules::WorkspaceRule::new(class, workspace));

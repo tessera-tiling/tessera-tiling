@@ -1332,7 +1332,9 @@ fn saving_a_rule_does_not_move_open_windows() {
         PreferencesChange::AddRule {
             app: "Firefox".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1390,9 +1392,13 @@ fn saving_a_rule_does_not_move_open_windows() {
 
     let saved = fx.session.config().window_workspaces();
     assert!(
-        saved
-            .iter()
-            .any(|rule| rule.id == "Firefox" && rule.workspace == 2),
+        saved.iter().any(|rule| {
+            rule.id == "Firefox"
+                && rule.destination.workspace
+                    == tessera_core::rules::DestinationWorkspace::Named(
+                        tessera_core::model::WorkspaceId::new(2),
+                    )
+        }),
         "the rule is in the configuration: {saved:?}"
     );
 }
@@ -1440,7 +1446,14 @@ fn assignment_ids(session: &App) -> Vec<(String, u32)> {
     preferences_model(session)
         .workspace_assignment_rows
         .into_iter()
-        .map(|row| (row.id, row.workspace))
+        .map(|row| {
+            let tessera_core::rules::DestinationWorkspace::Named(workspace) =
+                row.destination.workspace
+            else {
+                panic!("a saved workspace assignment has a named destination");
+            };
+            (row.id, workspace.raw())
+        })
         .collect()
 }
 
@@ -1571,7 +1584,9 @@ fn replacing_a_rule_in_its_own_list_keeps_its_place_and_fields() {
             title_position: 0,
             app: "second".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1611,7 +1626,9 @@ fn replacing_a_rule_in_its_own_list_saves_the_edited_app() {
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains(String::new()),
-            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1650,7 +1667,9 @@ workspace-assignments:
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1766,14 +1785,16 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     let rule = (
         "Firefox".to_owned(),
         RuleCondition::TitleContains("Inbox".to_owned()),
-        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(2),
+        )),
     );
     apply_change(
         &mut fx.session,
         PreferencesChange::AddRule {
             app: rule.0.clone(),
             condition: rule.1.clone(),
-            effect: rule.2,
+            effect: rule.2.clone(),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,

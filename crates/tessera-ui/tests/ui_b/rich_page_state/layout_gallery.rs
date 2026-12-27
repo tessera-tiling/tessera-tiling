@@ -429,13 +429,23 @@ fn rules_state_adds_each_condition_and_effect_to_the_session_and_to_its_list() {
         (C::TitleContains("Video".to_owned()), E::Float),
         (C::TitleExact("Video".to_owned()), E::Float),
         (C::Regex("^Vid.*$".to_owned()), E::Float),
-        (C::TitleContains("Video".to_owned()), E::Workspace(2)),
-        (C::App, E::Workspace(0)),
+        (
+            C::TitleContains("Video".to_owned()),
+            E::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            )),
+        ),
+        (
+            C::App,
+            E::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
+        ),
     ];
     for (condition, effect) in cases {
         let (rules, sent) = accepting_rules();
 
-        let res = rules.add_rule("  org.mozilla.firefox  ", condition.clone(), effect);
+        let res = rules.add_rule("  org.mozilla.firefox  ", condition.clone(), effect.clone());
 
         assert_eq!(res, Ok(()), "{condition:?} {effect:?}");
         assert_eq!(
@@ -443,7 +453,7 @@ fn rules_state_adds_each_condition_and_effect_to_the_session_and_to_its_list() {
             [PreferencesChange::AddRule {
                 app: "org.mozilla.firefox".to_owned(),
                 condition: condition.clone(),
-                effect,
+                effect: effect.clone(),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,
@@ -464,18 +474,29 @@ fn a_rule_that_floats_and_assigns_a_workspace_is_listed_as_both() {
     let (rules, sent) = accepting_rules();
 
     assert_eq!(
-        rules.add_rule("org.a", RuleCondition::App, RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(3)))),
+        rules.add_rule(
+            "org.a",
+            RuleCondition::App,
+            RuleEffect::Both(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(3)
+            ))
+        ),
         Ok(())
     );
 
     let rows = rules.rows();
     assert_eq!(
         rows.iter()
-            .map(|r| (r.app.as_str(), r.effect))
+            .map(|r| (r.app.as_str(), r.effect.clone()))
             .collect::<Vec<_>>(),
         [
             ("org.a", RuleEffect::Float),
-            ("org.a", RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(3))))
+            (
+                "org.a",
+                RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(3)
+                ))
+            )
         ],
         "floating first, then the assignment"
     );

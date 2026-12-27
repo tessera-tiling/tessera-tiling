@@ -155,7 +155,7 @@ fn the_verdict_names_the_exception_that_floats_a_window() {
         RuleVerdict {
             floats: true,
             cause: FloatCause::Rule(0),
-            area: None
+            destination: None,
         }
     );
 }
@@ -168,7 +168,13 @@ fn the_first_area_rule_wins() {
             assignment("org.mozilla.firefox", &[], 0, true),
         ];
     });
-    assert_eq!(rules.verdict(&firefox(), false).area, Some((2, 0)));
+    assert_eq!(
+        rules.verdict(&firefox(), false).destination,
+        Some((
+            tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2),),
+            0,
+        ))
+    );
 }
 
 #[test]
