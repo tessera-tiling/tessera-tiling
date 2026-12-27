@@ -92,9 +92,9 @@ impl Guide {
         let event = Rc::new(Cell::new(None));
         let out = event.clone();
         window.connect_is_active_notify(move |w| {
-            if !w.is_active() && w.is_visible() {
+            if let Some(closed) = PanelEvent::deactivated(w.is_visible(), w.is_active()) {
                 w.set_visible(false);
-                put(&out, PanelEvent::Closed);
+                put(&out, closed);
             }
         });
         let keys = gtk::EventControllerKey::new();

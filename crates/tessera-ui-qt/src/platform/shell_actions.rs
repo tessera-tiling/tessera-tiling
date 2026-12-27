@@ -116,6 +116,12 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "activateNotice"]
         fn activate_notice(self: &ShellActions, index: u32);
+        #[qinvokable]
+        #[cxx_name = "guideDeactivated"]
+        fn guide_deactivated(self: &ShellActions, visible: bool, active: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "guidePageTravel"]
+        fn guide_page_travel(self: &ShellActions, height: f64) -> f64;
         /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
         #[qinvokable]
         #[cxx_name = "openResult"]
@@ -167,6 +173,14 @@ mod qobject {
 }
 
 impl qobject::ShellActions {
+    pub fn guide_deactivated(&self, visible: bool, active: bool) -> bool {
+        tessera_ui::panel::PanelEvent::deactivated(visible, active).is_some()
+    }
+
+    pub fn guide_page_travel(&self, height: f64) -> f64 {
+        tessera_ui::panel::GuideScroll::Page.distance(height, 0.)
+    }
+
     pub fn activate_notice(&self, index: u32) {
         crate::hud::activate_notice(index);
     }
