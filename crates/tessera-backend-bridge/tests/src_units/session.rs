@@ -133,6 +133,35 @@ impl CompositorBridgeClient for FakeBridgeClient {
     }
 }
 
+impl tessera_backend_bridge::BridgeMutationTransport for FakeBridgeClient {
+    fn send_command(
+        &mut self,
+        _: u64,
+        _: OperationId,
+        _: tessera_backend_bridge::BridgeCommand,
+    ) -> Result<Result<tessera_backend_bridge::OperationReply, tessera_backend::Unanswered>, IpcFault>
+    {
+        Ok(Err(tessera_backend::Unanswered::Unavailable))
+    }
+
+    fn next_signal(
+        &mut self,
+        _: std::time::Instant,
+    ) -> Option<tessera_backend_bridge::BridgeSignal> {
+        None
+    }
+    fn denial_code(&self, _: &str) -> tessera_backend::operation::DiagnosticCode {
+        tessera_backend::operation::DiagnosticCode::RequestFailed
+    }
+    fn clock(&self) -> std::sync::Arc<dyn tessera_backend::operation::Clock> {
+        std::sync::Arc::new(tessera_backend::operation::SystemClock)
+    }
+    fn previous_frame(&self, _: WindowId) -> Option<Rect> {
+        None
+    }
+    fn record_frame(&mut self, _: WindowId, _: Rect) {}
+}
+
 #[test]
 fn epoch_maps_zero_to_initial_and_preserves_nonzero() {
     let zero = BridgeSessionCore::new(FakeBridgeClient::new(0));
