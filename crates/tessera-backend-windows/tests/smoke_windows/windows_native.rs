@@ -525,7 +525,7 @@ fn a_window_with_a_limited_track_width_declares_its_maximum() {
     let fixture = Fixture::open_styled("TesseraSizeLimits", WS_OVERLAPPEDWINDOW | WS_VISIBLE);
     let session = session();
     let snapshot = session.snapshot().expect("snapshot");
-    let _ = snapshot
+    let window = snapshot
         .window(fixture.id())
         .expect("the fixture is listed");
     let metadata = session
@@ -543,6 +543,16 @@ fn a_window_with_a_limited_track_width_declares_its_maximum() {
     assert!((400..=541).contains(&minimum.width), "{minimum:?}");
     let maximum = metadata.maximum_size.expect("a limited width is declared");
     assert!((400..=541).contains(&maximum.width), "{maximum:?}");
+    let extents = window.extents.expect("the client has frame extents");
+    assert_eq!(
+        window.client.x(),
+        window.frame.x() + i32::try_from(extents.left).unwrap(),
+        "decoration begins at the visible frame, not the invisible window border"
+    );
+    assert_eq!(
+        window.client.width() + extents.left + extents.right,
+        window.frame.width()
+    );
     assert_eq!(
         maximum.height, 0,
         "the height keeps the system default: {maximum:?}"
