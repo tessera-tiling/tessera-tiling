@@ -194,6 +194,8 @@ pub struct Win32WindowRecord {
 /// Native window metadata read from User32.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Win32WindowMetadata {
+    /// Client bounds in physical screen coordinates, without window decoration.
+    pub client_rect: Option<RawRect>,
     pub transient_for: Option<Hwnd>,
     pub window_type: Option<WindowType>,
     pub accepts_input: Option<bool>,
