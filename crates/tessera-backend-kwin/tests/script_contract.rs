@@ -420,6 +420,33 @@ fn the_unknown_target_denial_reasons_match_the_protocol_module() {
     assert_eq!(reasons(&runs[3]), [DENIED_FULLSCREEN]);
 }
 
+#[test]
+fn a_partial_maximize_is_removed_before_a_geometry_write() {
+    let target = WireRect::new(20, 30, 90, 80);
+    for world in ["maximized-horizontal", "maximized-vertical"] {
+        let run = run_script(vec![scenario(
+            world,
+            vec![KWinCommand::MoveResizeWindow {
+                epoch: 7,
+                operation_id: 1,
+                window_id: 1,
+                frame: target,
+            }],
+        )]);
+        let KWinResponse::OperationOutcome(OperationReply::Applied {
+            observed_frame: Some(observed),
+            ..
+        }) = &run[0].responses[0]
+        else {
+            panic!(
+                "{world}: expected frame observation: {:?}",
+                run[0].responses
+            );
+        };
+        assert_eq!(*observed, target, "{world}");
+    }
+}
+
 /// Every window-state action is handled: none answers `unsupported`, and each reads back the
 /// state it was meant to reach.
 #[test]

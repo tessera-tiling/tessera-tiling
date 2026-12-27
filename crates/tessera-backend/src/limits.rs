@@ -90,6 +90,8 @@ pub const EXTENSION_HANDSHAKE_DEADLINE_S: u32 = 8;
 pub const EXTENSION_IDLE_DEADLINE_S: u32 = 600;
 /// A declared maximum size at or above this, or not positive, limits nothing on that axis.
 pub const UNLIMITED_WINDOW_EXTENT: u32 = 16_384;
+/// Compositor scripts restore a maximized window before applying a tiled frame.
+pub const UNMAXIMIZE_BEFORE_MOVE: bool = true;
 
 #[cfg(test)]
 mod admission_tests {

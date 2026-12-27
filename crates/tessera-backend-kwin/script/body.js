@@ -247,11 +247,16 @@ function moveResize(p, reply) {
         deny(DENIED_FULLSCREEN);
         return;
     }
-    const current = rect(w.frameGeometry);
+    let current = rect(w.frameGeometry);
     const requestedResize = p.frame.width !== current.width || p.frame.height !== current.height;
-    if (requestedResize && !w.resizeable) {
+    const requestedMove = p.frame.x !== current.x || p.frame.y !== current.y;
+    if ((requestedResize && !w.resizeable) || (requestedMove && !w.moveable)) {
         deny(DENIED_WINDOW_FIXED);
         return;
+    }
+    if (UNMAXIMIZE_BEFORE_MOVE && w.maximizeMode) {
+        w.setMaximize(false, false);
+        current = rect(w.frameGeometry);
     }
     const client = w.clientGeometry;
     const min = w.minSize;
@@ -269,10 +274,6 @@ function moveResize(p, reply) {
         width: requestedResize ? fit(p.frame.width, min.width, max.width, extraWidth) : current.width,
         height: requestedResize ? fit(p.frame.height, min.height, max.height, extraHeight) : current.height
     };
-    if ((target.x !== current.x || target.y !== current.y) && !w.moveable) {
-        deny(DENIED_WINDOW_FIXED);
-        return;
-    }
     w.frameGeometry = target;
     reply(outcome('applied', p.operation_id, { observed_frame: rect(w.frameGeometry) }));
 }
@@ -445,22 +446,19 @@ function execute(command, reply) {
     }
     if (op === 'set_window_decoration') {
         applyOpAsync(p, reply, function (w) {
+            const hidden = Boolean(p.hidden);
             const read = function () { return decorationOf(p.window_id, w); };
-            const reached = p.hidden
-                ? function (s) { return s.hidden; }
-                : function (s) {
-                    return !DECORATION_RESTORE_BY_STATE[s.hidden ? 1 : 0][s.ours ? 1 : 0];
-                };
+            const reached = function (s) {
+                return DECORATION_REACHED_BY_STATE[Number(hidden)][Number(s.hidden)][Number(s.ours)];
+            };
             const was = reached(read());
             if (!was) {
-                if (w.fullScreen) {
-                    reply(denied(p, DENIED_FULLSCREEN));
-                    return;
-                }
-                if (p.hidden && !isDecorated(w)) {
-                    // No border to remove: the client draws its own title bar. KWin accepts the
-                    // write for it anyway, so the window is refused before it.
-                    reply(denied(p, DENIED_CLIENT_SIDE));
+                const fullscreen = Boolean(w.fullScreen);
+                const decorated = hidden && !fullscreen && isDecorated(w);
+                const refusal = DECORATION_WRITE_REFUSAL_BY_STATE[Number(hidden)]
+                    [Number(fullscreen)][Number(decorated)];
+                if (refusal !== null) {
+                    reply(denied(p, refusal === 'fullscreen' ? DENIED_FULLSCREEN : DENIED_CLIENT_SIDE));
                     return;
                 }
                 w.noBorder = p.hidden;

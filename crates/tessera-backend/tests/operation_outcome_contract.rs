@@ -231,3 +231,87 @@ fn a_replied_state_is_applied_only_on_a_matching_observation() {
     assert_eq!(judge(1, true, &[1, 2]).observed(), Some(&false));
     assert_eq!(judge(1, false, &[1]), OperationResult::unconfirmed());
 }
+#[test]
+fn a_refused_geometry_write_that_moved_the_frame_keeps_its_refusal_detail() {
+    let clock = FakeClock::new();
+    let before = r(1, 2, 100, 80);
+    let after = r(5, 6, 90, 70);
+    let target = r(10, 20, 300, 200);
+    let result = tessera_backend::GeometryOutcome::after_refused_write(
+        &clock,
+        WIN,
+        target,
+        before,
+        Some(DiagnosticCode::PermissionRequired),
+        || Some(after),
+    );
+    assert_eq!(
+        result,
+        Some(OperationResult::Partial {
+            observed: Some(GeometryOutcome::classify(WIN, target, after, Some(before))),
+            detail: DiagnosticCode::PermissionRequired,
+        })
+    );
+    assert_eq!(
+        tessera_backend::GeometryOutcome::after_refused_write(
+            &clock,
+            WIN,
+            target,
+            before,
+            Some(DiagnosticCode::PermissionRequired),
+            || Some(before),
+        ),
+        None
+    );
+}
+
+#[test]
+fn unobserved_background_writes_are_partial_or_unsupported() {
+    assert_eq!(
+        OperationResult::<()>::unobserved_write(true),
+        OperationResult::Partial {
+            observed: None,
+            detail: DiagnosticCode::IncompleteObservation,
+        }
+    );
+    assert_eq!(
+        OperationResult::<()>::unobserved_write(false),
+        OperationResult::Unsupported {
+            reason: DiagnosticCode::CapabilityUnavailable,
+        }
+    );
+}
+
+#[test]
+fn state_requests_are_unconfirmed_when_sent_and_noop_when_the_helper_sends_nothing() {
+    let clock = FakeClock::new();
+    let noop = tessera_backend::facets::WindowStateOutcome {
+        window: WIN,
+        status: tessera_backend::facets::RequestStatus::NoOp,
+    };
+    let mut readback = false;
+    assert_eq!(
+        OperationResult::<tessera_backend::facets::WindowStateOutcome>::after_unobserved_send(
+            true,
+            || {
+                readback = true;
+                Ok::<_, ()>(OperationResult::applied(noop, &clock))
+            },
+        ),
+        Ok(OperationResult::unconfirmed())
+    );
+    assert!(
+        !readback,
+        "sent operations must not invent a no-op observation"
+    );
+    assert_eq!(
+        OperationResult::<tessera_backend::facets::WindowStateOutcome>::after_unobserved_send(
+            false,
+            || Ok::<_, ()>(OperationResult::applied(noop, &clock)),
+        ),
+        Ok(OperationResult::Applied {
+            observed: noop,
+            at: clock.now(),
+        })
+    );
+}
