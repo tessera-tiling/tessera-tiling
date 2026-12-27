@@ -147,6 +147,7 @@ impl App {
                 };
                 let newly_opened = self.may_tile() && self.observed_once && !known.contains(&id);
                 let pending = advance_destination(self, &state, outputs);
+                state.model.waiting_for_rule_destination = pending == Some(true);
                 let mut legacy_assignment = false;
                 if newly_opened || pending == Some(false) {
                     let matched_rule =
@@ -163,7 +164,10 @@ impl App {
                             outputs,
                             &snapshot.workspaces,
                         ) {
-                            Some(true) => return Some(state),
+                            Some(true) => {
+                                state.model.waiting_for_rule_destination = true;
+                                return Some(state);
+                            }
                             None => legacy_assignment = true,
                             Some(false) => {}
                         }

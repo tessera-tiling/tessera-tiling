@@ -12,6 +12,69 @@ mod placement;
 pub(in crate::wiring) use placement::{PendingDestination, advance_destination, queue_destination};
 
 impl App {
+    pub(crate) fn monitor_rule_views(&self) -> Vec<tessera_control::MonitorAssignmentView> {
+        use tessera_backend::{
+            RuleDestinationCapability, RuleMonitorResolution, resolve_rule_monitor,
+        };
+        use tessera_control::{
+            MonitorAssignmentView, MonitorStatus, TitlePatterns, WorkspaceStatus,
+        };
+        let capability = RuleDestinationCapability::from_report(&self.backend.capabilities());
+        self.config()
+            .window_workspaces()
+            .into_iter()
+            .filter_map(|rule| {
+                let monitor = rule.monitor()?;
+                let resolution =
+                    resolve_rule_monitor(&rule.destination.monitor, self.translator.output_keys());
+                let monitor_status = match resolution {
+                    RuleMonitorResolution::Connected(_) if capability.monitor => {
+                        MonitorStatus::Connected
+                    }
+                    RuleMonitorResolution::Connected(_) => MonitorStatus::Unsupported,
+                    RuleMonitorResolution::Ambiguous => MonitorStatus::Ambiguous,
+                    _ => MonitorStatus::Disconnected,
+                };
+                let workspace = rule.named_workspace();
+                let workspace_status = match workspace {
+                    None => WorkspaceStatus::Current,
+                    Some(_) if !capability.workspace => WorkspaceStatus::Unsupported,
+                    Some(id)
+                        if !self
+                            .state
+                            .workspaces
+                            .iter()
+                            .any(|workspace| workspace.id == id) =>
+                    {
+                        WorkspaceStatus::Missing
+                    }
+                    Some(_)
+                        if capability.monitor
+                            && resolution
+                                .output()
+                                .is_some_and(|id| self.state.spans_workspaces(id)) =>
+                    {
+                        WorkspaceStatus::MonitorSpansWorkspaces
+                    }
+                    Some(_) => WorkspaceStatus::Available,
+                };
+                let name = tessera_backend::hide_serial_numbers(monitor.name());
+                Some(MonitorAssignmentView {
+                    id: rule.id,
+                    enabled: rule.enabled,
+                    window_titles: TitlePatterns::redacting(&rule.window_titles),
+                    workspace: workspace.map(WorkspaceId::raw),
+                    monitor: tessera_core::text::sanitize_text(
+                        &name,
+                        tessera_core::text::WINDOW_LABEL_MAX_CHARS,
+                    ),
+                    monitor_status,
+                    workspace_status,
+                })
+            })
+            .collect()
+    }
+
     /// Whether a workspace assignment can act: the backend can send a window to a workspace.
     /// Without it (macOS has one virtual workspace and no public Spaces API) a rule would be
     /// stored and never obeyed, and one naming a second workspace would blame the user for an

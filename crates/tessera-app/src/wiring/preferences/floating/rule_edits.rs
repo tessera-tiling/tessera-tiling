@@ -109,14 +109,6 @@ pub(super) fn replace_rule(
                 tessera_i18n::ids::ERROR_APP_RULE_FLOATING_WHITELIST,
             ));
         }
-        RuleEffect::Workspace(destination)
-            if !crate::wiring::workspace::assignments::supports_destination(
-                session,
-                destination,
-            ) =>
-        {
-            return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
-        }
         RuleEffect::Float | RuleEffect::Workspace(_) => {}
     }
     session.observe_backend()?;
@@ -148,6 +140,13 @@ pub(super) fn replace_rule(
         }),
     }
     .ok_or_else(|| AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED))?;
+
+    if let RuleEffect::Workspace(destination) = &effect
+        && held.destination.as_ref() != Some(destination)
+        && !crate::wiring::workspace::assignments::supports_destination(session, destination)
+    {
+        return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
+    }
 
     match ReplacePlan::new(&held, source, &app, &condition, effect.clone()) {
         ReplacePlan::InPlace { sole, app, titles } => {

@@ -163,7 +163,7 @@ fn tiling_state_reports_the_active_output_layout_when_outputs_are_independent() 
 #[test]
 fn rules_and_config_are_answered_from_the_session() {
     let mut fx = fixture_with(
-        "layouts:\n  - tall\nfloating:\n  - id: firefox\n    window-titles: [Secret]\nmcp-enabled: true\n",
+        "layouts: [tall]\nfloating:\n  - id: firefox\n    window-titles: [Secret]\nworkspace-assignments:\n  - id: firefox\n    workspace: 2\n    window-titles: [PrivateDraft]\n    monitor: {key: foreign-serial-key, name: Studio}\nmcp-enabled: true\n",
         Some(snapshot()),
     );
     let mut ops = PendingOps::default();
@@ -182,6 +182,13 @@ fn rules_and_config_are_answered_from_the_session() {
             assert_eq!(value["floating"][0]["id"], "firefox");
             assert_eq!(value["floating"][0]["window_titles"][0], "<redacted>");
             assert!(!value.to_string().contains("Secret"), "{value}");
+            let assignment = &value["monitor_assignments"][0];
+            assert_eq!(assignment["workspace"], 2);
+            assert_eq!(assignment["monitor"], "Studio");
+            assert_eq!(assignment["monitor_status"], "disconnected");
+            assert_eq!(assignment["window_titles"][0], "<redacted>");
+            assert!(!value.to_string().contains("foreign-serial-key"));
+            assert!(!value.to_string().contains("PrivateDraft"));
         }
         other => panic!("{other:?}"),
     }

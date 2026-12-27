@@ -72,6 +72,12 @@ fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move(
         "{sent:?}"
     );
     assert!(!sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+    assert!(
+        !sent
+            .iter()
+            .any(|line| line.starts_with("geometry:1:") || line.starts_with("geometry:2:")),
+        "{sent:?}"
+    );
 
     let mut landed = arriving_snapshot();
     *landed.windows.last_mut().unwrap() = window(4, SCREEN_B, rect(1000, 0, 300, 300));
@@ -79,6 +85,51 @@ fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move(
     fx.handle(Input::Tick).unwrap();
     let sent = fx.shared.take();
     assert!(sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+    assert!(
+        !sent
+            .iter()
+            .any(|line| line.starts_with("geometry:1:") || line.starts_with("geometry:2:")),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn a_monitor_move_gives_up_before_the_window_joins_its_source_layout() {
+    let mut fx = fixture(
+        "float-small-windows: false\nworkspace-assignments:\n  - id: Example\n    monitor: {key: port-b, name: B}\n",
+    );
+    let id = WindowId::new(4);
+    let clock = fx.manual_clock();
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    *fx.shared.inventory.lock().unwrap() = Some(arriving_snapshot());
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.shared.take();
+    let policy = RetryPolicy::default();
+    let mut joined = false;
+    for _ in 0..policy.max_attempts + 3 {
+        let sent = fx.tick();
+        let state = fx.session.state();
+        let tiled = state.is_window_tiled(state.window(id).unwrap());
+        if !tiled {
+            assert!(!joined, "the window reentered the destination queue");
+            assert!(
+                !sent
+                    .iter()
+                    .any(|line| line.starts_with("geometry:1:") || line.starts_with("geometry:2:")),
+                "{sent:?}"
+            );
+        }
+        joined |= tiled;
+        clock.advance(policy.settle_timeout * 2);
+    }
+    assert!(
+        joined,
+        "the source layout never admitted the window after give-up"
+    );
 }
 
 #[test]

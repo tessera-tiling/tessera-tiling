@@ -104,9 +104,12 @@ pub(super) fn apply_rule_to_open_windows(
                 if let Some(w) = session.state.window_mut(window.id()) {
                     w.model.deferred_rules = None;
                 }
-                if queue_destination(session, &window, &rule.destination, &outputs, &workspaces)
-                    .is_some()
+                if let Some(pending) =
+                    queue_destination(session, &window, &rule.destination, &outputs, &workspaces)
                 {
+                    if let Some(window) = session.state.window_mut(window.id()) {
+                        window.model.waiting_for_rule_destination = pending;
+                    }
                     continue;
                 }
                 if session.state.spans_workspaces(window.output()) {
