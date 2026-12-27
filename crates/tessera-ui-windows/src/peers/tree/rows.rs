@@ -227,23 +227,22 @@ impl Painter<'_, '_> {
         let drawn = DrawnValues::for_design(Design::Windows);
         let hints = container_hints(node, self.compact, &drawn);
         if hints.axis == Axis::Vertical {
-            // Under the title a lone control takes the width the core gives it: a pop-up or a
-            // number spans the row, anything else starts at the row's start.
-            let span = match parts.as_slice() {
-                [only] => self.child_hint(only).form_span,
-                _ => Span::Content,
-            };
-            return StackPanel::new()
-                .spacing(self.gap(node))
-                .keyed_children([
-                    KeyedView::new("label", texts),
+            let gap = self.gap(node);
+            let span = |part: &TreeNode| part.layout.span_in(self.compact);
+            let lines = parts
+                .chunk_by(|a, b| span(a) != Span::Full && span(b) != Span::Full)
+                .map(|line| {
+                    let first = line[0];
+                    let align = cross_horizontal(Align::Start, span(first));
                     KeyedView::new(
-                        "control",
-                        Border::new()
-                            .horizontal_alignment(cross_horizontal(Align::Start, span))
-                            .content(self.row_end(&parts)),
-                    ),
-                ])
+                        first.id.to_string(),
+                        vertical_cell(align, 1, self.child_hint(first).lead, gap)
+                            .content(self.row_end(line)),
+                    )
+                });
+            return StackPanel::new()
+                .spacing(gap)
+                .keyed_children(std::iter::once(KeyedView::new("label", texts)).chain(lines))
                 .into();
         }
         // `LayoutSpec::before_title`: the picture of the row leads it.
