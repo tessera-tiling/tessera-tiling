@@ -93,6 +93,48 @@ fn a_dragged_windows_late_answer_cannot_teach_a_floor() {
     );
 }
 
+#[test]
+fn superseded_neighbour_refusal_teaches_nothing_but_newest_refusal_teaches() {
+    let now = Instant::now();
+    let mut c = conciliator();
+    let window = wid(2);
+    let observed = rect(0, 0, 980, 800);
+    let old = rect(0, 0, 990, 800);
+    let current = rect(0, 0, 1000, 800);
+    let next = rect(0, 0, 1010, 800);
+    c.plan_frames(&[place(window, old)]);
+    assert_eq!(
+        c.reconcile(&[seen(window, observed)], &none(), now)
+            .corrections,
+        vec![request(window, old)]
+    );
+    c.plan_frames(&[place(window, current)]);
+    assert_eq!(
+        c.reconcile(&[seen(window, observed)], &none(), at(now, 1))
+            .corrections,
+        vec![request(window, current)]
+    );
+    assert_eq!(
+        c.settle(outcome(window, old, observed, SettleStatus::Rejected)),
+        Verdict::Nothing
+    );
+    c.plan_frames(&[place(window, next)]);
+    assert_eq!(
+        c.reconcile(&[seen(window, observed)], &none(), at(now, 2))
+            .corrections,
+        vec![request(window, next)]
+    );
+    let too_large = rect(0, 0, 1050, 800);
+    assert_eq!(
+        c.settle(outcome(window, next, too_large, SettleStatus::Clamped))
+            .floor(),
+        Some(tessera_core::overflow::LearnedMinimum {
+            width: 1050,
+            height: 0
+        })
+    );
+}
+
 /// A request a drag paused is still out, so its answer counts.
 #[test]
 fn an_outcome_for_a_request_paused_by_a_drag_is_kept() {

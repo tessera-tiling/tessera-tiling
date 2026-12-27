@@ -44,7 +44,6 @@ impl App {
             AppError::backend_operation(error)
         })?;
         for window in self.backend.held_windows() {
-            self.frames.drag_forgotten.insert(window);
             self.frames.conciliator.forget(window);
         }
         self.diagnostics
@@ -178,7 +177,6 @@ impl App {
             }
             // The gesture ended with no drop: where it began says nothing about the next one.
             if let BackendEvent::WindowResizedByMouse { window, .. } = event {
-                self.frames.drag_forgotten.insert(*window);
                 self.drag_origin = None;
                 // This frame is the user's, not an answer: an order still open would read it as
                 // a refusal and learn a size limit from it.

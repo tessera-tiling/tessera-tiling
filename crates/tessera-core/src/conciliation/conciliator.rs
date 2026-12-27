@@ -24,6 +24,7 @@ pub struct LayoutConciliator {
     policy: RetryPolicy,
     /// One entry per window and kind of order.
     orders: BTreeMap<(WindowId, Slot), Ledger>,
+    last_sent: HashMap<WindowId, Rect>,
     /// The last generation handed out; never reused (see
     /// [`Self::generation`]).
     issued: u64,
@@ -43,6 +44,7 @@ impl LayoutConciliator {
         Self {
             policy,
             orders: BTreeMap::new(),
+            last_sent: HashMap::new(),
             issued: 0,
             slow: HashSet::new(),
             retry_at: None,
@@ -182,12 +184,14 @@ impl LayoutConciliator {
 
     /// Whether an outcome answers a sent request for the current frame order.
     pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
-        self.current(outcome.window, &Order::Frame(outcome.requested))
-            .is_some_and(|ledger| !matches!(ledger.wait(), Wait::Unsent))
+        self.last_sent.get(&outcome.window) == Some(&outcome.requested)
     }
 
     /// Records a matching sent order; the verdict depends on the answer alone.
     pub fn settle(&mut self, outcome: SettleOutcome) -> Verdict {
+        if !self.accepts_outcome(outcome) {
+            return Verdict::Nothing;
+        }
         if let Some(frame) = self.frame_ledger(outcome.window) {
             frame.record_outcome(outcome);
         }
@@ -271,12 +275,11 @@ impl LayoutConciliator {
                 }
                 continue;
             }
-            result.corrections.push(ledger.send(
-                window,
-                now,
-                policy.settle_timeout,
-                observed_frame,
-            ));
+            let correction = ledger.send(window, now, policy.settle_timeout, observed_frame);
+            if let Correction::RequestFrame { window, frame } = correction {
+                self.last_sent.insert(window, frame);
+            }
+            result.corrections.push(correction);
             result.divergences.push(Divergence {
                 window,
                 kind: due.kind,
@@ -349,6 +352,7 @@ impl LayoutConciliator {
     /// observes its destruction. A later window with the same id starts clean.
     pub fn forget(&mut self, window: WindowId) {
         self.orders.retain(|&(owner, _), _| owner != window);
+        self.last_sent.remove(&window);
         self.slow.remove(&window);
     }
 
