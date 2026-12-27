@@ -38,7 +38,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{LayoutSpec, TranslationTable, hung_rect};
-use tessera_ui::toolkit::names::{ColorSpec, Spacing};
+use tessera_ui::toolkit::names::Spacing;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui_tables::macos::AppKitTable;
 
@@ -466,9 +466,7 @@ fn row(mtm: MainThreadMarker, item: &Item) -> Button {
         &item.page,
         tessera_ui_tables::macos::font_size(SearchHitRow::SECTION_TEXT),
     );
-    page.setTextColor(Some(&crate::peers::spec_color(ColorSpec::role(
-        SearchHitRow::SECTION_INK,
-    ))));
+    page.setTextColor(Some(&NSColor::secondaryLabelColor()));
     for text in [&name, &page] {
         text.setTranslatesAutoresizingMaskIntoConstraints(false);
         flat.addSubview(text);

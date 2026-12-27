@@ -3,7 +3,7 @@
 
 use tessera_i18n::Localizer;
 
-use crate::toolkit::names::{Color, Measure, Spacing, Text};
+use crate::toolkit::names::{Measure, Spacing, Text};
 
 /// What a change to the search index does to the popup.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,7 +19,6 @@ pub struct SearchHitRow;
 impl SearchHitRow {
     pub const NAME_TEXT: Text = Text::Body;
     pub const SECTION_TEXT: Text = Text::Caption;
-    pub const SECTION_INK: Color = Color::SecondaryText;
     pub const HEIGHT: Measure = Measure::ControlHeight;
     pub const INSET: Spacing = Spacing::TextInset;
     pub const LABEL_GAP: Spacing = Spacing::RowPadH;
