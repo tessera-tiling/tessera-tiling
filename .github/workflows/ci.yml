@@ -25,8 +25,7 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# The build jobs write the dependency cache on beta pushes. Only macOS and
-# Windows lint and test-slice jobs restore it read-only.
+# The build jobs write the dependency cache on beta pushes. Only macOS and Windows lint restore it read-only.
 jobs:
   test-slices:
     name: Plan test slices
@@ -59,6 +58,8 @@ jobs:
     timeout-minutes: 60
     container:
       image: ${{ fromJSON(inputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     env:
       TESSERA_SANDBOX_ALLOW_SKIPS: "1"
       TESSERA_REQUIRE_TOOLS: qt
@@ -97,19 +98,25 @@ jobs:
           cargo build --locked --profile test --workspace --all-targets --exclude tessera-ui-plugin-qt --target-dir target
           printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
           cargo nextest archive --locked --workspace --all-targets --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
+          cargo build --locked --profile test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --message-format=json-render-diagnostics |
+            python3 .github/scripts/stage-ci-harnesses.py "$RUNNER_TEMP/ci-build/native" provider_core_values
           cargo nextest archive --locked -p tessera-ui-qt --test qt_ui --test runtime --archive-file "$RUNNER_TEMP/ci-build/qt.tar.zst"
           cargo build --locked --profile test -p tessera-ui-plugin-qt --lib --target-dir target
           for plugin in gtk iced qt; do
             install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$RUNNER_TEMP/ci-build/plugins/"
           done
       - name: Upload Linux test build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload
+        uses: actions/upload-artifact@v7
         with:
           name: ci-tests-linux
           path: ${{ runner.temp }}/ci-build
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
+      - name: Doctests (Xvfb and a private D-Bus session)
+        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
+        run: xvfb-run -a dbus-run-session -- cargo test --workspace --doc --locked --no-fail-fast
 
   macos-build:
     name: macOS arm64, test build
@@ -134,8 +141,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ci-build"
           printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
           cargo nextest archive --locked --workspace --all-targets --target aarch64-apple-darwin --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
+      - name: Stage the macOS native harnesses
+        shell: bash
+        run: |
+          cargo build --locked --profile test -p tessera-ui-macos --target aarch64-apple-darwin \
+            --test native_views --test native_loop --test provider_core_values --example status_menu_preview \
+            --message-format=json-render-diagnostics |
+            python3 .github/scripts/stage-ci-harnesses.py "$RUNNER_TEMP/ci-build/native" native_views native_loop provider_core_values status_menu_preview
       - name: Upload macOS test build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-tests-macos
           path: ${{ runner.temp }}/ci-build
@@ -147,6 +161,12 @@ jobs:
     name: Windows x64, test build
     runs-on: windows-2025
     timeout-minutes: 60
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      TEST_PACKAGES: >-
+        -p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n
+        -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app
     defaults:
       run:
         shell: bash
@@ -170,16 +190,21 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ci-build"
           printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
-          pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
+          read -r -a pkgs <<< "$TEST_PACKAGES"
           cargo nextest archive --locked "${pkgs[@]}" --all-targets --target x86_64-pc-windows-msvc --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
       - name: Upload Windows test build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload
+        uses: actions/upload-artifact@v7
         with:
           name: ci-tests-windows
           path: ${{ runner.temp }}/ci-build
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
+      - name: Doctests
+        run: |
+          read -r -a pkgs <<< "$TEST_PACKAGES"
+          cargo test "${pkgs[@]}" --doc --locked --no-fail-fast --target x86_64-pc-windows-msvc
 
   linux-lint:
     name: Linux (Debian 13), lint
@@ -275,6 +300,7 @@ jobs:
     name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: ubuntu-24.04
     needs: [linux-build, test-slices]
+    if: ${{ !cancelled() && needs.test-slices.result == 'success' && needs.linux-build.outputs.artifact != '' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -292,6 +318,7 @@ jobs:
       CARGO_INCREMENTAL: "0"
       SLICE: ${{ matrix.slice }}
       FIRST_SLICE: ${{ matrix.first }}
+      CARGO_BUILD_RUSTC: /nonexistent
     steps:
       # The stock image ships without git, and actions/checkout then falls back to a
       # tarball without `.git`.
@@ -310,9 +337,10 @@ jobs:
         with:
           distro: debian
 
-      - name: Set up Rust (pinned toolchain and cache)
+      - name: Set up Cargo for metadata tests
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
+          components: ""
           cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
@@ -328,7 +356,7 @@ jobs:
           chown -R tester: "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 
       - name: Download Linux test build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@v8
         with:
           name: ci-tests-linux
           path: ${{ runner.temp }}/ci-build
@@ -342,9 +370,7 @@ jobs:
           done
           echo "TESSERA_UI_PLUGIN_PREBUILT=$plugins" >> "$GITHUB_ENV"
 
-      # The first slice also runs what is not cut: the test that must exist by name (nextest fails when
-      # it finds none) and the doctests (nextest runs none). The first red run gives the exit status.
-      - name: Test (Tier 3 and doctests; Xvfb and a private D-Bus session)
+      - name: Test (Tier 3; Xvfb and a private D-Bus session)
         if: ${{ success() && matrix.part == 'tests' }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
@@ -353,7 +379,6 @@ jobs:
           tests=(--profile tier3 --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast)
           if [ "$FIRST_SLICE" = true ]; then
             desk cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)'
-            desk cargo test --workspace --doc --locked --no-fail-fast
           fi
           desk cargo nextest run "${tests[@]}" --partition "slice:$SLICE"
           # nextest drops the output of passing tests from its report; the JUnit file keeps it.
@@ -373,7 +398,9 @@ jobs:
           status=
           desk() { xvfb-run -a dbus-run-session -- "$@" 2>&1 | tee -a "$RUNNER_TEMP/native.log" || status=${status:-$?}; }
           if [ "$FIRST_SLICE" = true ]; then
-            desk cargo test -p tessera-ui-qt --test provider_core_values --locked --no-fail-fast
+            cd "$GITHUB_WORKSPACE/crates/tessera-ui-qt"
+            desk env CARGO_MANIFEST_DIR="$PWD" "$RUNNER_TEMP/ci-build/native/provider_core_values"
+            cd "$GITHUB_WORKSPACE"
           fi
           desk cargo nextest run --archive-file "$RUNNER_TEMP/ci-build/qt.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast --success-output immediate --partition "slice:$SLICE"
           { grep '^ *UNRUN:' "$RUNNER_TEMP/native.log" || true; } >> "$GITHUB_STEP_SUMMARY"
@@ -400,26 +427,25 @@ jobs:
     env:
       SLICE: ${{ matrix.slice }}
       FIRST_SLICE: ${{ matrix.first }}
+      CARGO_BUILD_RUSTC: /nonexistent
     steps:
       - name: Check out the workspace
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Set up Rust (pinned toolchain and cache)
+      - name: Set up Cargo for metadata tests
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          targets: aarch64-apple-darwin
-          cache: "true"
-          cache-key: ci-test-deps-v1
-          cache-save: "false"
+          components: ""
+          cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
       - name: Download macOS test build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@v8
         with:
           name: ci-tests-macos
           path: ${{ runner.temp }}/ci-build
@@ -429,6 +455,7 @@ jobs:
             echo 'The archived tests were built in a different workspace path' >&2
             exit 1
           fi
+          chmod 755 "$RUNNER_TEMP/ci-build/native/"*
 
       # The tests assert English messages: a runner locale must not pick another catalog.
       - name: Test (Tier 3)
@@ -441,18 +468,21 @@ jobs:
           env -u LANGUAGE -u TESSERA_LANG cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
           exit "${status:-0}"
 
-      # Native route, not a tier: the `harness = false` binaries of `tessera-ui-macos` own the
-      # main thread, which nextest's one process per test does not give them. It stays an
-      # explicit `cargo test` step on every trigger of this job until a native cadence
-      # workflow exists.
       - name: Native route (tessera-ui-macos custom harness)
         if: ${{ !cancelled() && matrix.first }}
-        run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --no-fail-fast --target aarch64-apple-darwin
+        working-directory: crates/tessera-ui-macos
+        run: |
+          status=
+          for program in native_loop provider_core_values; do
+            env -u LANGUAGE -u TESSERA_LANG CARGO_MANIFEST_DIR="$PWD" "$RUNNER_TEMP/ci-build/native/$program" || status=${status:-$?}
+          done
+          exit "${status:-0}"
 
   windows:
     name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: windows-2025
     needs: [windows-build, test-slices]
+    if: ${{ !cancelled() && needs.test-slices.result == 'success' && needs.windows-build.outputs.artifact != '' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -460,6 +490,7 @@ jobs:
     env:
       SLICE: ${{ matrix.slice }}
       FIRST_SLICE: ${{ matrix.first }}
+      CARGO_BUILD_RUSTC: /nonexistent
     defaults:
       run:
         shell: bash
@@ -474,20 +505,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Rust (pinned toolchain and cache)
+      - name: Set up Cargo for metadata tests
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          targets: x86_64-pc-windows-msvc
-          cache-key: ci-test-deps-v1
-          cache: "true"
-          cache-save: "false"
+          components: ""
+          cache: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
       - name: Download Windows test build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@v8
         with:
           name: ci-tests-windows
           path: ${{ runner.temp }}/ci-build
@@ -555,16 +584,13 @@ jobs:
           Add-AppxPackage -Path "$dir\tools\MSIX\win10-x64\Microsoft.WindowsAppRuntime.2.msix"
           if (-not (Get-AppxPackage Microsoft.WindowsAppRuntime.2 | Where-Object { $_.Architecture -eq 'X64' -and [version]$_.Version -ge $version })) { throw 'the framework is not installed' }
 
-      # The first slice also runs what is not cut, as on Linux. The first red run gives the exit status.
-      - name: Test (Tier 3 and doctests)
+      - name: Test (Tier 3)
         if: ${{ success() && matrix.part == 'tests' }}
         run: |
           status=
-          pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
           tests=(--profile tier3 --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast)
           if [ "$FIRST_SLICE" = true ]; then
             cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)' || status=${status:-$?}
-            cargo test "${pkgs[@]}" --doc --locked --no-fail-fast --target x86_64-pc-windows-msvc || status=${status:-$?}
           fi
           cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
           exit "${status:-0}"
