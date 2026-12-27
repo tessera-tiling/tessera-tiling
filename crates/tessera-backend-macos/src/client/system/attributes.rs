@@ -32,10 +32,6 @@ pub(super) fn zoom_button_enabled(el: &AXUIElement) -> bool {
         .is_some_and(|button| read_bool(&button, AxAttribute::Custom("AXEnabled")))
 }
 
-pub(super) fn is_resizable(size_settable: bool, zoom_button_enabled: bool) -> bool {
-    size_settable || zoom_button_enabled
-}
-
 pub(super) fn copy(el: &AXUIElement, attr: AxAttribute) -> Result<CFRetained<CFType>, AxError> {
     let name = CFString::from_str(attr.as_str());
     let mut out: *const CFType = std::ptr::null();

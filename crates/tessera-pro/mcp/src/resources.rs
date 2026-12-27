@@ -187,6 +187,7 @@ mod tests {
         use tessera_control::{FloatingRuleView, RulesView, TitlePatterns};
         let rules = RulesView {
             floating_is_blacklist: false,
+            monitor_assignments: Vec::new(),
             floating: vec![FloatingRuleView {
                 id: "a".into(),
                 window_titles: TitlePatterns::redacting(&["secret".into(), "x".into()]),

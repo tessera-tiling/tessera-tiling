@@ -182,7 +182,9 @@ impl Session {
                     } else {
                         Vec::new()
                     },
-                    workspace: *area,
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(*area),
+                    ),
                     enabled: true,
                 },
             )

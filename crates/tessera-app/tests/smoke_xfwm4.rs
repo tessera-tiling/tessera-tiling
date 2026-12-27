@@ -55,3 +55,11 @@ fn windows_return() {
 
 #[path = "smoke_xfwm4/xfwm4_first_start_live.rs"]
 mod xfwm4_first_start_live;
+
+#[test]
+#[ignore = "requires an isolated live two-monitor desktop"]
+fn xfce_monitor_rule_live() {
+    if tessera_app_test_support::test_env::require_profile("xfce_monitor_rule_live", &["x11"]) {
+        tessera_app_test_support::monitor_rule_live::exercise();
+    }
+}

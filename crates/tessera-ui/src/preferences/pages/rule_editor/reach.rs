@@ -72,6 +72,68 @@ pub(super) fn then(
                 )
                 .with_child(choice),
         );
+    } else if form.monitor_choice_offered()
+        && let Some(reason) = state.workspace_effect_reason()
+    {
+        let area = id.child("area");
+        then = then.with_child(with_help(
+            area.clone(),
+            TreeNode::new(area.child("current"), NodeKind::Note).with_text(TextRef::new(
+                tessera_i18n::ids::UI_RULE_EDITOR_CURRENT_WORKSPACE,
+            )),
+            TextRef::verbatim(reason),
+        ));
+    }
+    if form.monitor_choice_offered() {
+        use tessera_core::DestinationMonitor;
+        use tessera_i18n::ids;
+        let monitor = id.child("monitor");
+        let mut options = vec![ChoiceOption {
+            key: "any".into(),
+            text: TextRef::new(ids::UI_RULE_EDITOR_MONITOR_ANY),
+            accessible_name: None,
+        }];
+        options.extend(form.monitor_choices.iter().map(|choice| ChoiceOption {
+            key: choice.key().into(),
+            text: TextRef::verbatim(choice.name()),
+            accessible_name: None,
+        }));
+        let mut selected = form.monitor_choice_selected();
+        if let DestinationMonitor::Stable(saved) = &form.monitor
+            && selected == options.len()
+        {
+            let alias = state.monitor_alias(saved.key());
+            let connected = alias
+                .as_ref()
+                .and_then(|alias| alias.as_ref())
+                .and_then(|canonical| options.iter().position(|option| &option.key == canonical));
+            if let Some(index) = connected {
+                selected = index;
+            } else {
+                let label = if matches!(alias, Some(None)) {
+                    ids::UI_RULE_EDITOR_MONITOR_AMBIGUOUS
+                } else {
+                    ids::UI_RULE_EDITOR_MONITOR_MISSING
+                };
+                options.push(ChoiceOption {
+                    key: saved.key().into(),
+                    text: TextRef::new(label).arg("monitor", TextArg::Data(saved.name().into())),
+                    accessible_name: None,
+                });
+            }
+        }
+        then = then.with_child(
+            line(monitor.clone()).with_child(
+                command(
+                    bindings,
+                    Message::Field(Field::Monitor),
+                    monitor.child("choice"),
+                    NodeKind::Choice,
+                    ids::UI_RULE_EDITOR_EFFECT_MONITOR,
+                )
+                .with_options(options, Some(selected)),
+            ),
+        );
     }
     then.with_child(
         command(

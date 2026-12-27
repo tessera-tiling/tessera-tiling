@@ -1413,6 +1413,11 @@
       },
       "description": "Switch directly to the wide layout."
     },
+    "session-shortcuts": {
+      "additionalProperties": true,
+      "description": "Local shortcuts keyed by saved window session name.",
+      "type": "object"
+    },
     "show-shortcuts": {
       "anyOf": [
         {
@@ -2653,7 +2658,33 @@
       "description": "Toggle active tiling management on or off."
     },
     "topology-profiles": {
-      "additionalProperties": true,
+      "additionalProperties": {
+        "properties": {
+          "main-pane-ratio": {
+            "maximum": 0.95,
+            "minimum": 0.05,
+            "type": "number"
+          },
+          "workspace": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "workspace-ratios": {
+            "additionalProperties": {
+              "maximum": 0.95,
+              "minimum": 0.05,
+              "type": "number"
+            },
+            "description": "Main pane ratios of the other workspaces by workspace number",
+            "propertyNames": {
+              "pattern": "^[0-9]+$"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "description": "Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced.",
       "type": "object"
     },
@@ -2729,13 +2760,44 @@
       "description": "Ordered window rules assigning newly observed windows to workspaces.",
       "items": {
         "additionalProperties": true,
+        "anyOf": [
+          {
+            "required": [
+              "workspace"
+            ]
+          },
+          {
+            "required": [
+              "monitor"
+            ]
+          }
+        ],
         "properties": {
           "enabled": {
             "default": true,
             "type": "boolean"
           },
           "id": {
+            "pattern": "\\S",
             "type": "string"
+          },
+          "monitor": {
+            "additionalProperties": true,
+            "properties": {
+              "key": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "name": {
+                "pattern": "\\S",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "name"
+            ],
+            "type": "object"
           },
           "window-titles": {
             "items": {
@@ -2744,13 +2806,20 @@
             "type": "array"
           },
           "workspace": {
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "const": "current"
+              }
+            ]
           }
         },
         "required": [
-          "id",
-          "workspace"
+          "id"
         ],
         "type": "object"
       },

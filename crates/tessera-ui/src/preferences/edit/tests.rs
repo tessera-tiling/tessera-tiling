@@ -169,13 +169,17 @@ fn assignments_round_trip_add_edit_and_remove_rows() {
             enabled: true,
             id: "Browser".into(),
             window_titles: vec!["Invoice *".into(), "Mail".into()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
         },
         WorkspaceAssignmentRow {
             enabled: true,
             id: "Chat".into(),
             window_titles: vec![],
-            workspace: 3,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(3),
+            ),
         },
     ];
     let text = assignments_text(&rows);
@@ -201,7 +205,9 @@ fn assignments_round_trip_add_edit_and_remove_rows() {
                     enabled: true,
                     id: "Term".into(),
                     window_titles: vec![],
-                    workspace: 2,
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(2)
+                    ),
                 }]
             ]
             .concat()
@@ -235,7 +241,9 @@ fn separators_inside_titles_survive_the_edit_boxes() {
         enabled: true,
         id: "Browser".into(),
         window_titles: vec!["a;b".into(), "x|y".into(), "1,2".into(), r"C:\d".into()],
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
     }];
     let text = assignments_text(&rows);
     assert_eq!(

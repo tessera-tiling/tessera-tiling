@@ -304,7 +304,9 @@ fn title_scoped_effects_apply_together_and_do_not_leak_to_sibling_windows() {
             enabled: true,
             id: "Mail".into(),
             window_titles: vec!["^Compose$".into()],
-            workspace: 4,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(4),
+            ),
             scope: None,
         }],
         ..WindowRuleSet::default()

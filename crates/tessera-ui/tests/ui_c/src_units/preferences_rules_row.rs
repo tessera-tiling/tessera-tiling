@@ -52,7 +52,9 @@ fn model(localizer: &Localizer) -> PreferencesModel {
         .map(|(index, id)| WorkspaceAssignmentRow {
             id: (*id).to_owned(),
             window_titles: Vec::new(),
-            workspace: u32::try_from(index).unwrap_or(0),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(u32::try_from(index).unwrap_or(0)),
+            ),
             enabled: true,
         })
         .collect();
@@ -223,7 +225,7 @@ fn rules_state_without_areas_drops_the_area_list_and_the_area_effect() {
             .iter()
             .all(|group| group.title != localizer.text("ui-rules-area-title"))
     );
-    let plan = state.editor_plan(&RulesState::new_rule_form(Some("a")));
+    let plan = state.editor_plan(&state.new_rule_form(Some("a")));
     assert_eq!(plan.area_label, None);
     assert_eq!(state.verdict_lines(&firefox(), false).len(), 1);
 }

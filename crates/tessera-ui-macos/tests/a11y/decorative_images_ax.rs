@@ -116,7 +116,9 @@ mod native {
             enabled: true,
             id: "mail".to_owned(),
             window_titles: Vec::new(),
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
         }];
         model
     }

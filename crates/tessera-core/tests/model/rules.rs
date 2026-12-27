@@ -9,7 +9,7 @@ mod native_workspace_rules {
     use tessera_core::layout::WindowId;
     use tessera_core::model::{OutputId, Session, WorkspaceId};
     use tessera_core::observed::{Window, WindowMembership};
-    use tessera_core::rules::{WindowRuleSet, WorkspaceRule};
+    use tessera_core::rules::{RuleDestination, WindowRuleSet, WorkspaceRule};
 
     fn with_identity(id: u64, instance: &str, class: &str) -> Window {
         let mut w = window(id);
@@ -23,7 +23,7 @@ mod native_workspace_rules {
             enabled: true,
             id: id.to_string(),
             window_titles: titles.iter().map(|s| (*s).to_string()).collect(),
-            workspace,
+            destination: RuleDestination::named(WorkspaceId::new(workspace)),
             scope: None,
         }
     }

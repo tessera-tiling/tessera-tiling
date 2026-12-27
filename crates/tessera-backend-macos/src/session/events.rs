@@ -251,7 +251,7 @@ impl<C: AxClient> MacOsAxSession<C> {
         let entered = state.last_windows.as_ref().and_then(|windows| {
             windows
                 .iter()
-                .find(|w| w.pid == Some(top.pid) && same_frame(w.frame, top.frame))
+                .find(|w| w.pid == Some(top.pid) && matching_observed_frames(w.frame, top.frame))
                 .map(|w| w.window_id)
         });
         if entered.is_none()

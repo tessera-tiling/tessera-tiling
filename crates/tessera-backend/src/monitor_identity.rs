@@ -7,8 +7,11 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use crate::facets::{OutputInfo, OutputStorageKey};
+use crate::facets::{OutputId, OutputInfo, OutputStorageKey, WorkAreaSource};
+use tessera_core::geometry::{RationalScale, Rect, Rotation};
 
+/// Compositor-side primary-output selection, rendered into scripts that need it.
+pub const PRIMARY_OUTPUT_SCRIPT: &str = include_str!("monitor_primary.js");
 /// What a system gives about the EDID of a monitor. It can hold a serial number, so a log line
 /// shows only that there is a value.
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
@@ -139,7 +142,70 @@ impl OutputHandle {
             older_keys: Vec::new(),
         }
     }
+
+    /// Keeps the preferred handle when present, otherwise the display name.
+    pub fn from_identity(preferred: Option<&str>, fallback: Option<&str>) -> Option<Self> {
+        Some(Self {
+            handle: preferred.or(fallback)?.to_owned(),
+            older_keys: Vec::new(),
+        })
+    }
 }
+
+/// Derives the output ID from the preferred identity or a nonempty display name.
+#[must_use]
+pub fn output_id_from_identity(primary: Option<&str>, fallback: Option<&str>) -> Option<OutputId> {
+    primary
+        .or(fallback.filter(|name| !name.is_empty()))
+        .map(OutputId::from_stable_key)
+}
+
+/// Chooses the output containing the center of a fullscreen frame, or `None` when its center
+/// falls outside every output.
+#[must_use]
+pub fn fullscreen_output_for_frame(frame: Rect, outputs: &[OutputInfo]) -> Option<OutputId> {
+    let center = tessera_core::geometry::Point::new(
+        frame.x().saturating_add_unsigned(frame.width() / 2),
+        frame.y().saturating_add_unsigned(frame.height() / 2),
+    );
+    outputs
+        .iter()
+        .find(|output| {
+            output
+                .frame
+                .is_some_and(|bounds| bounds.contains_point(center))
+        })
+        .map(|output| output.output)
+}
+
+/// Uses the first output's EDID identity and never substitutes an identity from a later output.
+pub fn first_output_identity<E>(
+    identities: impl IntoIterator<Item = Result<Option<EdidIdentity>, E>>,
+) -> Result<Option<EdidIdentity>, E> {
+    match identities.into_iter().next() {
+        Some(identity) => identity,
+        None => Ok(None),
+    }
+}
+
+/// Uses the first active CRTC's rotation, or normal rotation when no connector has an active CRTC.
+pub fn first_active_rotation<E>(
+    rotations: impl IntoIterator<Item = Result<Option<Rotation>, E>>,
+) -> Result<Rotation, E> {
+    for rotation in rotations {
+        if let Some(rotation) = rotation? {
+            return Ok(rotation);
+        }
+    }
+    Ok(Rotation::Normal)
+}
+
+/// Work-area source for a platform that lets windows cover reserved edges.
+pub const TESSERA_COMPUTED_WORK_AREA_SOURCE: WorkAreaSource =
+    WorkAreaSource::TesseraComputedFromReservations;
+
+/// Output scale when the platform exposes device pixels without a per-output scale factor.
+pub const X11_PIXEL_SCALE: RationalScale = RationalScale::ONE;
 
 /// The names of all connected monitors in files, in the order of `outputs`.
 ///

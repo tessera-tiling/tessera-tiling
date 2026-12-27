@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use tessera_backend::{
-    BackendError, BackendEvent, BackendRegistry, BackendSession, GeometryStatus,
+    BackendError, BackendEvent, BackendOperation, BackendRegistry, BackendSession, GeometryStatus,
     ObservationFailure, ObservationStage, OpFailure, OutputId as BackendOutputId,
 };
 use tessera_config::{AppConfig, ConfigDiagnostic, ConfigOverrides};
@@ -418,13 +418,27 @@ fn effect_backend_error(error: BackendError) -> EffectFailure {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum WorkspaceWarning {
     /// A saved per-workspace layout names an index the desktop does not have.
-    LayoutIndexOutOfRange { index: u32 },
+    LayoutIndexOutOfRange {
+        index: u32,
+    },
     /// An assignment rule sends a new window to an index the desktop does not
     /// have.
-    AssignmentOutOfRange { window: WindowId, index: u32 },
+    AssignmentOutOfRange {
+        window: WindowId,
+        index: u32,
+    },
     /// An assignment rule sends a new window to a workspace, and its monitor
     /// shows the same windows on every one.
-    AssignmentWithoutWorkspaces { window: WindowId },
+    AssignmentWithoutWorkspaces {
+        window: WindowId,
+    },
+    AssignmentCapability {
+        window: WindowId,
+        operation: BackendOperation,
+    },
+    AssignmentAmbiguousMonitor {
+        window: WindowId,
+    },
 }
 
 /// A change worth announcing in the heads-up display.

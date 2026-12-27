@@ -133,13 +133,13 @@ impl<C: AxClient> MacOsAxSession<C> {
             let raw = RawInspectedWindow {
                 id: w.window_id.raw(),
                 title: w.title.clone(),
-                app_name: metadata.class,
+                application_class: metadata.class,
                 application_instance: metadata.instance,
                 frame: w.frame,
                 frame_extents: None,
                 pid: w.pid,
                 snapshot,
-                kind,
+                kind: Some(kind),
                 traits,
             };
             list.push((raw, w.app_name.clone()));

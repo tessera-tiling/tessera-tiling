@@ -176,13 +176,17 @@ fn rules_shadowing_verdict_chain_and_editor_reach_cap() {
         WorkspaceAssignmentRow {
             id: "org.example.Term".to_string(),
             window_titles: vec![],
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
             enabled: true,
         },
         WorkspaceAssignmentRow {
             id: "org.example.Term".to_string(),
             window_titles: vec!["Logs".to_string()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
             enabled: true,
         },
     ];

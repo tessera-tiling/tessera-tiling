@@ -128,18 +128,22 @@ impl RulesState {
             open_fullscreen: behavior.open_fullscreen,
             float_placement: behavior.float_placement,
         };
-        let assigned = |titles: Vec<String>, workspace| WorkspaceAssignmentRow {
+        let assigned = |titles: Vec<String>, destination| WorkspaceAssignmentRow {
             id: app.to_owned(),
             window_titles: titles,
-            workspace,
+            destination,
             enabled: true,
         };
         match effect {
             RuleEffect::Float => model.floating.applications.push(floating(titles)),
-            RuleEffect::Workspace(ws) => model.workspace_assignment_rows.push(assigned(titles, ws)),
-            RuleEffect::Both(ws) => {
+            RuleEffect::Workspace(destination) => model
+                .workspace_assignment_rows
+                .push(assigned(titles, destination)),
+            RuleEffect::Both(destination) => {
                 model.floating.applications.push(floating(titles.clone()));
-                model.workspace_assignment_rows.push(assigned(titles, ws));
+                model
+                    .workspace_assignment_rows
+                    .push(assigned(titles, destination));
             }
         }
     }

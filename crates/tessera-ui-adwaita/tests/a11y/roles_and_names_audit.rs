@@ -146,13 +146,17 @@ fn open_window(
             enabled: true,
             id: "Terminal".into(),
             window_titles: vec!["shell".into()],
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
         },
         WorkspaceAssignmentRow {
             enabled: true,
             id: "Browser".into(),
             window_titles: vec![],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
         },
     ];
     let snapshot = model.clone();

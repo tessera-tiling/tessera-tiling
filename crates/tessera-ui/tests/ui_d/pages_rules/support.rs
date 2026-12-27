@@ -105,7 +105,9 @@ impl Setup {
             .map(|(id, workspace)| WorkspaceAssignmentRow {
                 id: (*id).to_owned(),
                 window_titles: Vec::new(),
-                workspace,
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(workspace),
+                ),
                 enabled: true,
             })
             .collect();

@@ -120,12 +120,25 @@ fn workspace_assignment_items() -> JsonValue {
     json!({
         "type": "object",
         "properties": {
-            "id": { "type": "string" },
+            "id": { "type": "string", "pattern": "\\S" },
             "window-titles": { "type": "array", "items": { "type": "string" } },
             "enabled": { "type": "boolean", "default": true },
-            "workspace": { "type": "integer", "minimum": 0 }
+            "workspace": { "anyOf": [
+                { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+                { "const": "current" }
+            ] },
+            "monitor": {
+                "type": "object",
+                "properties": {
+                    "key": { "type": "string", "pattern": "\\S" },
+                    "name": { "type": "string", "pattern": "\\S" }
+                },
+                "required": ["key", "name"],
+                "additionalProperties": true
+            }
         },
-        "required": ["id", "workspace"],
+        "required": ["id"],
+        "anyOf": [{ "required": ["workspace"] }, { "required": ["monitor"] }],
         "additionalProperties": true
     })
 }

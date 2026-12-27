@@ -323,7 +323,7 @@ fn a_workspace_rule_matches_the_snapshot_by_instance_class_and_title() {
             workspace_rules: vec![rule],
             ..WindowRuleSet::default()
         };
-        workspace_ref_for(window, &rules, title) == Some(expected)
+        workspace_ref_for(window, &rules, title) == expected
     };
     let titled = || WorkspaceRule {
         window_titles: vec!["^Main$".into()],

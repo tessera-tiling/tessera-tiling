@@ -231,6 +231,20 @@ impl RulesPageState {
                     editor.form.area = chosen.or(editor.form.area);
                 }
             }
+            Field::Monitor => {
+                if let Edit::Choice(index) = input {
+                    match index.checked_sub(1) {
+                        None => editor.form.monitor = tessera_core::DestinationMonitor::Any,
+                        Some(index)
+                            if let Some(monitor) = editor.form.monitor_choices.get(index) =>
+                        {
+                            editor.form.monitor =
+                                tessera_core::DestinationMonitor::Stable(monitor.clone());
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
             Field::Window => {
                 if let Edit::Choice(index) = input
                     && let Some(row) = self.state.open_window_choices().get(index)
@@ -253,8 +267,8 @@ impl RulesPageState {
         let verdict = self
             .state
             .verdict(window, self.state.window_is_small(window));
-        let target = match (verdict.area, verdict.cause) {
-            (Some((_, place)), _) => self.state.area_rows().get(place).cloned(),
+        let target = match (&verdict.destination, verdict.cause) {
+            (Some((_, place)), _) => self.state.area_rows().get(*place).cloned(),
             (None, FloatCause::Rule(place)) => self.state.exception_rows().get(place).cloned(),
             _ => None,
         };

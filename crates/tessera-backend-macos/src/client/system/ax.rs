@@ -274,7 +274,11 @@ impl AxClient for SystemAxClient {
                 let screen = screen_info_of(id, area, &screens);
                 let uuid = display_uuid(id);
                 Ok(AxDisplaySnapshot {
-                    output_id: output_id_of(uuid.as_deref(), screen.map(|s| s.name.as_str()))?,
+                    output_id: tessera_backend::output_id_from_identity(
+                        uuid.as_deref(),
+                        screen.map(|s| s.name.as_str()),
+                    )
+                    .ok_or(DisplayReadError::IdentityUnknown)?,
                     // No screen: no name; tessera-ui labels the monitor from its id.
                     name: screen.map_or_else(String::new, |s| s.name.clone()),
                     full_area: area,

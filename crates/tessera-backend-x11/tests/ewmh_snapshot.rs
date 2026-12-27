@@ -34,8 +34,7 @@ fn empty_ewmh_properties_have_explicit_empty_or_error_results() {
 
 #[test]
 fn window_infos_prioritizes_stacking_order_with_client_list_fallback() {
-    use tessera_backend::{BackendError, WindowId};
-    use tessera_backend_x11::select_client_list;
+    use tessera_backend::{BackendError, WindowId, select_client_list};
 
     let w1 = WindowId::new(101);
     let w2 = WindowId::new(102);

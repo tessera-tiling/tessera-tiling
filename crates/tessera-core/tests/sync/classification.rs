@@ -68,7 +68,7 @@ const TABLE: &[(&str, SyncClass)] = &[
     // Tessera extensions.
     ("tessera-output-layouts", Local),
     ("tessera-workspace-layouts", Local),
-    ("workspace-assignments", Local),
+    ("workspace-assignments", Shared),
     ("presets", Shared),
     ("profiles", Shared),
     ("sync-local-keys", Local),

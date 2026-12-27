@@ -15,6 +15,7 @@ mod output_storage_keys;
 mod outputs;
 mod physical_size;
 mod queue;
+mod rule_destination;
 mod shortcuts;
 mod shortcuts_behavior;
 mod snapshot_cache;

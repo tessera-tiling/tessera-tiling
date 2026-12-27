@@ -100,7 +100,8 @@ impl Session {
     /// Whether `window` takes a tiling slot on the active workspace: its class is tiled and
     /// it belongs to that workspace.
     pub fn is_window_tiled(&self, window: &Window) -> bool {
-        self.window_placement(window).class() == WindowPlacementClass::Tiled
+        !window.model.waiting_for_rule_destination
+            && self.window_placement(window).class() == WindowPlacementClass::Tiled
             && self.effective_membership(window).contains(self.workspace)
     }
 

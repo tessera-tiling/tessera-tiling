@@ -50,13 +50,13 @@ impl<C: Win32Client + 'static> RawInspectionSource for WindowsUser32Session<C> {
                 Some(RawInspectedWindow {
                     id: win.hwnd.raw(),
                     title: win.title,
-                    app_name: win.class_name,
+                    application_class: win.class_name,
                     application_instance: String::new(),
                     frame,
                     frame_extents: None,
                     pid: Some(win.process_id),
                     snapshot,
-                    kind: tessera_core::rules::WindowKind::Standard,
+                    kind: Some(tessera_core::rules::WindowKind::Standard),
                     traits: tessera_core::rules::WindowTraits {
                         off_screen: win.is_minimized,
                         ..tessera_core::rules::WindowTraits::default()

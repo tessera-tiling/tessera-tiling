@@ -37,21 +37,24 @@ impl SystemAxClient {
     ) -> Result<T, AxError> {
         let now = self.clock.0.now();
         let heard = lock(&self.heard).remove(&pid);
-        if !heard
-            && lock(&self.retry_after)
-                .get(&pid)
-                .is_some_and(|backoff| !backoff.admit(now))
-        {
+        if !BackendTimings::DEFAULT.application_read_allowed(
+            heard,
+            lock(&self.retry_after).get(&pid),
+            now,
+        ) {
             return Err(AxError::CannotComplete);
         }
         let result = read();
         let mut retry_after = lock(&self.retry_after);
-        if matches!(result, Err(AxError::CannotComplete)) {
-            retry_after
-                .entry(pid)
-                .or_insert_with(|| Backoff::with_policy(AX_APP_READ_POLICY))
-                .record_failure(now);
-        } else if retry_after.remove(&pid).is_some() {
+        let previous = retry_after.remove(&pid);
+        let had_backoff = previous.is_some();
+        if let Some(backoff) = BackendTimings::DEFAULT.application_read_backoff(
+            previous,
+            matches!(result, Err(AxError::CannotComplete)),
+            now,
+        ) {
+            retry_after.insert(pid, backoff);
+        } else if had_backoff {
             tessera_backend::trace::log_event_detail(
                 crate::adapter::MACOS_SLUG,
                 &format_args!("AX app answered; per-pid backoff cleared pid={}", pid),
@@ -68,11 +71,9 @@ impl SystemAxClient {
         read: impl FnOnce(f32) -> Result<T, AxError>,
     ) -> Result<T, AxError> {
         let tracked = lock(&self.listed_apps).contains(&pid);
-        let seconds = if tracked {
-            AX_APP_SCAN_TIMEOUT_SECONDS
-        } else {
-            AX_MESSAGING_TIMEOUT_SECONDS
-        };
+        let seconds = BackendTimings::DEFAULT
+            .application_scan_budget(tracked)
+            .as_secs_f32();
         let result = self.read_application(pid, || read(seconds));
         if result.is_ok() {
             lock(&self.listed_apps).insert(pid);
@@ -84,6 +85,7 @@ impl SystemAxClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn a_silent_app_does_not_hold_the_read_of_the_others() {

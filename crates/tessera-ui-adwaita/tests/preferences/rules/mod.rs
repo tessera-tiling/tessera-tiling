@@ -130,7 +130,7 @@ fn write(model: &mut PreferencesModel, change: &PreferencesChange) {
             *title_position,
             app,
             condition,
-            *effect,
+            effect.clone(),
             tessera_ui::preferences::RuleBehavior {
                 open_in_main: *open_in_main,
                 sticky: *sticky,
@@ -161,7 +161,9 @@ fn assignment(app: &str, titles: &[String], workspace: u32) -> WorkspaceAssignme
     WorkspaceAssignmentRow {
         id: app.into(),
         window_titles: titles.to_vec(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
         enabled: true,
     }
 }
