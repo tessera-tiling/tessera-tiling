@@ -591,8 +591,9 @@ crate::support::qt_tests! {
 
         let open = open("1120", "1600");
         let primary = object(&["panel", "copy", "buy"]);
-        let selected = page().child("access").child("card").keyed("row", "levels")
-            .child("level").keyed("level", "see").to_string();
+        let levels = page().child("access").child("card").keyed("row", "levels").child("level");
+        let selected = levels.keyed("level", "see").to_string();
+        let unselected = levels.keyed("level", "change").to_string();
         let label = open.text(&primary, "text");
         let fixture = format!(r#"
 import QtQuick
@@ -602,6 +603,7 @@ QQC2.ApplicationWindow {{
     Column {{
         QQC2.Button {{ objectName: "native-default"; text: {}; Accessible.defaultButton: true }}
         QQC2.Button {{ objectName: "native-checked"; text: "see"; checkable: true; checked: true }}
+        QQC2.Button {{ objectName: "native-unchecked"; text: "change"; checkable: true }}
     }}
 }}"#, serde_json::to_string(&label).expect("the caption is a QML string"));
         let qml = QmlProbe::write_file("NativeButtonStates.qml", &fixture);
@@ -611,10 +613,14 @@ QQC2.ApplicationWindow {{
             let [_, _, _, height] = root.item_rect(name).expect("the button is drawn");
             [7.0, 14.0].map(|x| root.item_pixel(name, x, height / 2.0).expect("button pixel"))
         };
-        for (actual, reference) in [(&primary, "native-default"), (&selected, "native-checked")] {
+        for (actual, reference) in [(&primary, "native-default"), (&selected, "native-checked"), (&unselected, "native-unchecked")] {
             let expected = pixels(native, reference);
             assert!(expected.iter().any(|pixel| pixel[0] == 255), "native {reference} did not paint");
             assert_eq!(pixels(open.root, actual), expected, "{actual} does not paint like {reference}");
+        }
+        for (actual, reference) in [(&selected, "native-checked"), (&unselected, "native-unchecked")] {
+            let ink = native.text_of(reference, "contentItem.color").expect("native caption ink");
+            assert_eq!(open.text(actual, "contentItem.color"), ink, "{actual} caption does not paint like {reference}");
         }
     }
 
