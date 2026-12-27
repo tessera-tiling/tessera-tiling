@@ -717,9 +717,7 @@ fn one_output_with_windows(
 }
 
 #[test]
-fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
-    // The default window size is above the small-window floating threshold,
-    // so the three windows take part in the tiling.
+fn minimum_dimensions_use_derived_layouts_and_return_to_configured_layout() {
     let fx = common::fixture_with(
         "layouts:\n  - tall\nwindow-margins: true\nwindow-margin-size: 40\nfloat-small-windows: false\n",
         Some(one_output_with_windows(
@@ -727,8 +725,6 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
             &[common::rect(10, 10, 600, 600); 3],
         )),
     );
-    // Frames the session requests land in the inventory, as a window manager
-    // applies them; the reopened session starts with the frames it plans.
     *fx.shared.apply_frames.lock().unwrap() = true;
     let mut session = common::reopen(&fx.config, &fx.shared);
     let config_path = fx.config.clone();
@@ -744,13 +740,7 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
 
     let output_id = session.state().ordered_outputs()[0];
     let initial_placements = session.state().placements_for_output(output_id).unwrap();
-    assert_eq!(
-        initial_placements.len(),
-        3,
-        "the three non-floating windows must take tiling slots"
-    );
-    // The side panes start below the minimum the preferences will impose, so
-    // the retile must visibly grow them.
+    assert_eq!(initial_placements.len(), 3);
     for window in [WindowId::new(2), WindowId::new(3)] {
         let frame = initial_placements
             .iter()
@@ -760,53 +750,46 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
         assert_eq!((frame.width(), frame.height()), (440, 340));
     }
 
-    // Minimum size versus neighbours: a
-    // minimum that grows a frame into a neighbour is DegenerateGeometry. On a
-    // 1000x800 output with margin 40 the area is 960x760, so two stacked side
-    // panes fit at most 340px tall (2 * (340 + 40) = 760); 420 must be refused
-    // and the previous geometry must stay in place.
     let before_requests = requests();
-    let yaml_before = std::fs::read_to_string(&config_path).unwrap();
-    let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
-        .expect_err("a minimum that overlaps neighbours must be refused");
-    let localizer = session.localizer();
-    let reason = tessera_ui::hud::HudNotice::new(
-        tessera_ui::HudMessage::MinimumSizeDoesNotFit { output: "A" },
-        localizer,
-    );
-    assert_eq!(
-        error.render(localizer),
-        format!(
-            "{}: {}",
-            localizer.text("error-app-command-geometry-refused"),
-            reason.text
-        )
-    );
-    // The refused minimum never reaches the driver: no window is moved over a neighbour.
-    for placement in &initial_placements {
+    apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
+        .expect("the derived columns give each window its own row");
+    let derived = session.state().placements_for_output(output_id).unwrap();
+    assert_ne!(derived, initial_placements);
+    for placement in &derived {
+        assert!(placement.frame.height() >= 420, "{placement:?}");
         assert_eq!(frame_of(placement.window), Some(placement.frame));
     }
-    assert_eq!(requests(), before_requests);
-    // The refusal rolls back to the confirmed minimum in memory and on disk,
-    // so tiling keeps working instead of staying DegenerateGeometry.
-    assert_eq!(session.config().window_minimum_height, 0);
-    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), yaml_before);
+    for (index, first) in derived.iter().enumerate() {
+        for second in derived.iter().skip(index + 1) {
+            assert!(
+                first.frame.intersection(second.frame).is_none(),
+                "derived frames overlap: {first:?}, {second:?}"
+            );
+        }
+    }
+    assert!(requests() > before_requests);
+    assert_eq!(session.config().window_minimum_height, 420);
+
+    let derived_requests = requests();
+    let derived_yaml = std::fs::read_to_string(&config_path).unwrap();
+    let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumWidth(600))
+        .expect_err("three 600-pixel columns do not fit the output");
+    assert!(error.render(session.localizer()).contains("not fit"));
     assert_eq!(
-        session.state().placements_for_output(output_id).unwrap(),
-        initial_placements
+        requests(),
+        derived_requests,
+        "a refused minimum sends no frames"
     );
-    // Same failure class on the width axis: two columns of 440 cannot hold 600.
-    apply_change(&mut session, PreferencesChange::SetWindowMinimumWidth(600))
-        .expect_err("a width minimum that overlaps neighbours must be refused");
     assert_eq!(session.config().window_minimum_width, 0);
-    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), yaml_before);
+    assert_eq!(session.config().window_minimum_height, 420);
+    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), derived_yaml);
     assert_eq!(
         session.state().placements_for_output(output_id).unwrap(),
-        initial_placements
+        derived
     );
 
-    // A minimum that fits is applied and the panes keep their slots.
-    apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(340)).unwrap();
+    apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(340))
+        .expect("the configured Tall layout fits again");
     assert_eq!(
         session.state().placements_for_output(output_id).unwrap(),
         initial_placements

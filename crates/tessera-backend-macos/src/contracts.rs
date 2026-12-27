@@ -124,6 +124,9 @@ impl<C: AxClient> Mechanism for MacOsGeometryStrategy<'_, C> {
                     GeometryOutcome::confirm_with(self.session.clock.as_ref(), outcome),
                 )))
             }
+            Ok(Submission::Unanswered(why)) => {
+                Ok(RequestDecision::ShortCircuit(why.into_result().into()))
+            }
             Ok(Submission::Send | Submission::Held | Submission::Pending) => {
                 Ok(RequestDecision::Continue(previous))
             }
@@ -169,7 +172,11 @@ impl<'a, C: AxClient> AxFrameWrite<'a, C> {
 }
 
 impl<C: AxClient> FrameTransport for AxFrameWrite<'_, C> {
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError> {
+    fn send(
+        &self,
+        window: WindowId,
+        target: Rect,
+    ) -> Result<tessera_backend::confirm::FrameReply, BackendError> {
         let written = if self.size_settable {
             self.client.write_frame(window, target)
         } else {
@@ -177,11 +184,13 @@ impl<C: AxClient> FrameTransport for AxFrameWrite<'_, C> {
                 .write_origin(window, target.x(), target.y())
                 .map_err(|e| (e, BackendOperation::WindowMove))
         };
-        written.map_err(|(e, operation)| {
-            let error = map_window_error(window, e, operation, "write_frame");
-            self.refused.set(Some((e, operation)));
-            error
-        })
+        written
+            .map(|()| tessera_backend::confirm::FrameReply::Sent)
+            .map_err(|(e, operation)| {
+                let error = map_window_error(window, e, operation, "write_frame");
+                self.refused.set(Some((e, operation)));
+                error
+            })
     }
 }
 
