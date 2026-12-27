@@ -195,19 +195,21 @@ fn work_area_recovers_compact_width_left_by_a_killed_run() {
 }
 
 #[test]
-fn area_card_is_invokable_and_keeps_its_layout_choice() {
-    use std::time::Duration;
+fn area_card_opens_its_area_with_invoke_pointer_and_keyboard() {
+    use common::uia;
     use tessera_core::ApplicationIdentity;
     use tessera_core::layout::{LayoutId, WindowId};
     use tessera_ui::preferences::{OpenWindowRow, WindowPlacement, WorkspaceLayoutRow};
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::Accessibility::{
-        IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern, TreeScope_Descendants,
-        UIA_ButtonControlTypeId, UIA_ComboBoxControlTypeId, UIA_ExpandCollapsePatternId,
-        UIA_InvokePatternId,
+        ExpandCollapseState_Expanded, IUIAutomationExpandCollapsePattern,
+        UIA_ExpandCollapsePatternId,
     };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_SPACE, VK_TAB};
     use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
     use windows::core::Interface;
+
+    let _desktop = uia::live_window();
 
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
@@ -257,69 +259,124 @@ fn area_card_is_invokable_and_keeps_its_layout_choice() {
         Rc::new(|_| Ok(())),
     );
     adapter.activate_action(&preferences_page_action(SectionId::Session));
-    let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
-        .expect("areas window appears");
-    let card = common::uia::wait_until(Duration::from_secs(30), || {
-        common::uia::with_uia(window, |automation, root| {
-            // SAFETY: the UIA calls read the live tree and locate the named area card.
+    let wait = Duration::from_secs(15);
+    let window = uia::wait_until(wait, uia::process_window).expect("Areas window appears");
+    let shows = |area, other| {
+        uia::has_named_element(window, area) && !uia::has_named_element(window, other)
+    };
+    let shows_left = || shows("Left Window", "Right Window");
+    let shows_right = || shows("Right Window", "Left Window");
+    assert!(
+        uia::wait_until(wait, || shows_left().then_some(())).is_some(),
+        "initial Left area: {}",
+        uia::tree_dump(window)
+    );
+
+    let left = "Left, 1 organized, 0 floating, layout Main on left";
+    let right = "Right, 1 organized, 0 floating, layout Main on top";
+    let show_left = || {
+        assert!(
+            uia::invoke_button(window, left),
+            "return to Left through Invoke"
+        );
+        uia::wait_until(wait, || shows_left().then_some(())).expect("Left Window returns");
+    };
+    assert!(
+        uia::invoke_button(window, right),
+        "Right area card has no UI Automation Invoke: {}",
+        uia::tree_dump(window)
+    );
+    uia::wait_until(wait, || shows_right().then_some(())).expect("Invoke shows Right Window");
+    show_left();
+
+    assert!(
+        uia::bring_to_foreground(window),
+        "Preferences receives desktop input"
+    );
+    let preview = uia::with_uia(window, |automation, root| {
+        let button = uia::largest_live_button(automation, root, right)?;
+        // SAFETY: reads the live button rectangle. Its top quarter is above its layout choice.
+        let rect = unsafe { button.CurrentBoundingRectangle()? };
+        Ok((
+            (rect.left + rect.right) / 2,
+            rect.top + (rect.bottom - rect.top) / 4,
+        ))
+    })
+    .expect("Right area card has a pointer target");
+    assert!(
+        uia::click_at(preview.0, preview.1),
+        "click the Right card preview"
+    );
+    uia::wait_until(wait, || shows_right().then_some(())).expect("pointer shows Right Window");
+    show_left();
+
+    uia::with_uia(window, |automation, root| {
+        // SAFETY: focuses the live Left button before tabbing through the card board.
+        unsafe { uia::largest_live_button(automation, root, left)?.SetFocus() }
+    })
+    .expect("focus Left before tabbing to Right");
+    let right_focused = || {
+        uia::with_uia(window, |automation, _| {
+            // SAFETY: reads the accessible name of the focused control on the desktop.
             unsafe {
-                let all =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                for index in 0..all.Length()? {
-                    let element = all.GetElement(index)?;
-                    if element.CurrentControlType()? == UIA_ButtonControlTypeId
-                        && String::from_utf16_lossy(&element.CurrentName()?).contains("Right")
-                    {
-                        return Ok(Some(element));
-                    }
-                }
-                Ok(None)
+                Ok(
+                    String::from_utf16_lossy(&automation.GetFocusedElement()?.CurrentName()?)
+                        == right,
+                )
             }
         })
-        .flatten()
-    })
-    .expect("the Right area card is an invokable button");
-    common::uia::with_uia(window, |_, _| {
-        // SAFETY: `card` is the live UIA button found in this test's Preferences window.
-        unsafe {
-            card.GetCurrentPattern(UIA_InvokePatternId)?
-                .cast::<IUIAutomationInvokePattern>()?
-                .Invoke()
-        }
-    })
-    .expect("the Right area card invocation succeeds");
-    common::uia::wait_until(Duration::from_secs(30), || {
-        common::uia::with_uia(window, |automation, root| {
-            // SAFETY: the UIA calls read the live tree after the card press.
+        .unwrap_or(false)
+    };
+    let reached_right = (0..8).any(|_| {
+        assert!(tap_key(VK_TAB), "send Tab to Preferences");
+        uia::wait_until(Duration::from_millis(500), || right_focused().then_some(())).is_some()
+    });
+    assert!(reached_right, "Tab reaches the Right area button");
+    assert!(tap_key(VK_SPACE), "send Space to the focused button");
+    uia::wait_until(wait, || shows_right().then_some(())).expect("keyboard shows Right Window");
+    show_left();
+
+    let choice_expanded = |open| {
+        uia::with_uia(window, |automation, root| {
+            // SAFETY: opens or reads the live layout choice in the Right card.
             unsafe {
-                let all =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut right_window = false;
-                let mut choice = None;
-                for index in 0..all.Length()? {
-                    let element = all.GetElement(index)?;
-                    let name = String::from_utf16_lossy(&element.CurrentName()?);
-                    right_window |= name.contains("Right Window");
-                    if element.CurrentControlType()? == UIA_ComboBoxControlTypeId
-                        && name.contains("Right")
-                    {
-                        choice = Some(element);
-                    }
-                }
-                let Some(choice) = choice.filter(|_| right_window) else {
-                    return Ok(None);
-                };
-                choice
+                let choice = uia::largest_live_named(automation, root, "Active layout in Right")?;
+                let pattern = choice
                     .GetCurrentPattern(UIA_ExpandCollapsePatternId)?
-                    .cast::<IUIAutomationExpandCollapsePattern>()?
-                    .Expand()?;
-                Ok(Some(()))
+                    .cast::<IUIAutomationExpandCollapsePattern>()?;
+                if open {
+                    pattern.Expand()?;
+                }
+                Ok(pattern.CurrentExpandCollapseState()? == ExpandCollapseState_Expanded)
             }
         })
-        .flatten()
-    })
-    .expect("the press shows Right Window and its layout choice remains invokable");
-    // SAFETY: only close the Preferences window opened by this test.
+    };
+    choice_expanded(true).expect("open the Right layout choice independently");
+    uia::wait_until(wait, || choice_expanded(false).filter(|expanded| *expanded))
+        .expect("Right layout choice opens");
+    assert!(
+        shows_left(),
+        "opening the layout choice does not select the Right card"
+    );
+    // SAFETY: closes only the Preferences window opened by this test.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .expect("the close is posted");
+}
+
+fn tap_key(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    };
+    let events = [Default::default(), KEYEVENTF_KEYUP].map(|flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    // SAFETY: SendInput reads the two records with their exact item size.
+    unsafe { SendInput(&events, size_of::<INPUT>() as i32) == 2 }
 }
