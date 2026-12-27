@@ -148,3 +148,6 @@ pub fn attest_kwin_capability(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
