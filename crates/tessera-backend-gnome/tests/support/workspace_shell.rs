@@ -16,7 +16,8 @@ use tessera_backend_bridge::{WireParent, WireRect, WireScale};
 use tessera_backend_gnome::client::GnomeIpcClient;
 use tessera_backend_gnome::protocol::{
     GnomeCommand, GnomeEvent, GnomeInspectedWindowDto, GnomeInspectionPage, GnomeOutputDto,
-    GnomePointerPage, GnomeResponse, GnomeWorkspaceDto, GnomeWorkspacesPage, HandshakePayload,
+    GnomePointerPage, GnomeResponse, GnomeSnapshotPage, GnomeWorkspaceDto, GnomeWorkspacesPage,
+    HandshakePayload,
 };
 use tessera_backend_gnome::transport::{UnixTransport, read_frame, write_frame};
 
@@ -146,6 +147,29 @@ impl ScriptedShell {
                             epoch: model.reply_epoch.unwrap_or(epoch),
                             active: active(&model),
                             workspaces: listed(&model),
+                        })
+                    }
+                    GnomeCommand::RequestSnapshotPage {
+                        epoch: asked,
+                        page_index,
+                        ..
+                    } => {
+                        assert_eq!(asked, epoch, "the read carries the session epoch");
+                        GnomeResponse::SnapshotPage(GnomeSnapshotPage {
+                            epoch: model.reply_epoch.unwrap_or(epoch),
+                            page_index,
+                            total_pages: 1,
+                            windows: Vec::new(),
+                            outputs: if page_index == 0 {
+                                model.outputs.clone()
+                            } else {
+                                Vec::new()
+                            },
+                            active_workspace: active(&model),
+                            workspaces_count: u32::try_from(model.workspaces.len())
+                                .expect("small fixture workspace count"),
+                            workspace_keys: Vec::new(),
+                            focused_window: model.focused,
                         })
                     }
                     GnomeCommand::RequestPointer { epoch: asked } => {

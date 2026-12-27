@@ -6,6 +6,14 @@
 //! it, and says why. UI-only and application-loop durations stay in `tessera_core::timing`.
 
 use std::time::Duration;
+use tessera_core::backoff::{Backoff, BackoffPolicy};
+
+/// Backoff for an application whose Accessibility window listing timed out.
+pub const APP_READ_BACKOFF: BackoffPolicy = BackoffPolicy {
+    threshold: 1,
+    base: Duration::from_secs(5),
+    max: Duration::from_secs(60),
+};
 
 /// Deadline for ordinary window-manager state changes to settle.
 pub const SETTLE_TIMEOUT: Duration = Duration::from_millis(250);
@@ -115,6 +123,87 @@ impl BackendTimings {
     };
 }
 
+impl BackendTimings {
+    /// Time allowed for an application's first or subsequent window listing.
+    #[must_use]
+    pub fn application_scan_budget(&self, listed: bool) -> Duration {
+        if listed {
+            Duration::from_millis(250)
+        } else {
+            Duration::from_secs(1)
+        }
+    }
+
+    /// Records a timed-out read or clears the delay after an answer.
+    #[must_use]
+    pub fn application_read_backoff(
+        &self,
+        previous: Option<tessera_core::backoff::Backoff>,
+        timed_out: bool,
+        now: std::time::Instant,
+    ) -> Option<tessera_core::backoff::Backoff> {
+        timed_out.then(|| {
+            let mut backoff = previous.unwrap_or_else(|| Backoff::with_policy(APP_READ_BACKOFF));
+            backoff.record_failure(now);
+            backoff
+        })
+    }
+
+    /// A notification admits one read even while the application is cooling down.
+    #[must_use]
+    pub fn application_read_allowed(
+        &self,
+        heard: bool,
+        backoff: Option<&tessera_core::backoff::Backoff>,
+        now: std::time::Instant,
+    ) -> bool {
+        heard || backoff.is_none_or(|backoff| backoff.admit(now))
+    }
+}
+
+#[cfg(test)]
+mod application_scan_contract {
+    use super::{BackendTimings, Duration};
+
+    #[test]
+    fn a_successful_first_listing_shortens_subsequent_scans() {
+        let timing = BackendTimings::DEFAULT;
+        assert_eq!(
+            timing.application_scan_budget(false),
+            Duration::from_secs(1)
+        );
+        assert_eq!(
+            timing.application_scan_budget(true),
+            Duration::from_millis(250)
+        );
+    }
+
+    #[test]
+    fn timed_out_reads_wait_unless_the_application_was_heard_and_recovery_clears_the_delay() {
+        use std::time::Instant;
+        let timing = BackendTimings::DEFAULT;
+        let mut now = Instant::now();
+        let mut backoff = timing.application_read_backoff(None, true, now);
+        assert!(!timing.application_read_allowed(
+            false,
+            backoff.as_ref(),
+            now + Duration::from_millis(4999)
+        ));
+        assert!(timing.application_read_allowed(true, backoff.as_ref(), now));
+        now += Duration::from_secs(5);
+        assert!(timing.application_read_allowed(false, backoff.as_ref(), now));
+        backoff = timing.application_read_backoff(backoff, true, now);
+        assert!(!timing.application_read_allowed(
+            false,
+            backoff.as_ref(),
+            now + Duration::from_millis(9999)
+        ));
+        now += Duration::from_secs(10);
+        assert!(timing.application_read_allowed(false, backoff.as_ref(), now));
+        backoff = timing.application_read_backoff(backoff, false, now);
+        assert!(timing.application_read_allowed(false, backoff.as_ref(), now));
+    }
+}
 impl Default for BackendTimings {
     fn default() -> Self {
         Self::DEFAULT
@@ -167,5 +256,99 @@ mod hello_tests {
     fn the_greeting_interval_doubles_up_to_its_ceiling() {
         let secs = [5, 10, 20, 40, 60];
         assert_eq!(hello_backoff_schedule(), secs.map(Duration::from_secs));
+    }
+}
+
+/// Per-key retry state for transient failures and bounded permanent refusals.
+#[derive(Debug)]
+pub struct RetryBudget<K> {
+    max_refusals: u32,
+    failed: std::collections::HashMap<K, RetryFailure>,
+}
+
+#[derive(Debug)]
+struct RetryFailure {
+    refusals: u32,
+    backoff: tessera_core::backoff::Backoff,
+}
+
+impl<K: Eq + std::hash::Hash> RetryBudget<K> {
+    #[must_use]
+    pub fn new(max_refusals: u32) -> Self {
+        Self {
+            max_refusals,
+            failed: std::collections::HashMap::new(),
+        }
+    }
+
+    fn admits(&self, failed: &RetryFailure, now: std::time::Instant) -> bool {
+        failed.refusals < self.max_refusals && failed.backoff.admit(now)
+    }
+
+    #[must_use]
+    pub fn should_try(&self, key: &K, now: std::time::Instant) -> bool {
+        self.failed
+            .get(key)
+            .is_none_or(|failed| self.admits(failed, now))
+    }
+
+    #[must_use]
+    pub fn due(&self, now: std::time::Instant) -> bool {
+        self.failed.values().any(|failed| self.admits(failed, now))
+    }
+
+    pub fn record_failure(&mut self, key: K, refused: bool, now: std::time::Instant) {
+        use tessera_core::backoff::{Backoff, BackoffPolicy};
+        use tessera_core::ops::{ATTACH_RETRY_BASE, RESYNC_PERIOD};
+        let failed = self.failed.entry(key).or_insert_with(|| RetryFailure {
+            refusals: 0,
+            backoff: Backoff::with_policy(BackoffPolicy {
+                threshold: 1,
+                base: ATTACH_RETRY_BASE,
+                max: RESYNC_PERIOD,
+            }),
+        });
+        if refused {
+            failed.refusals += 1;
+            failed.backoff = Backoff::with_policy(BackoffPolicy::fixed(RESYNC_PERIOD));
+        }
+        failed.backoff.record_failure(now);
+    }
+
+    pub fn record_success(&mut self, key: &K) {
+        self.failed.remove(key);
+    }
+
+    pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
+        self.failed.retain(|key, _| keep(key));
+    }
+}
+
+#[cfg(test)]
+mod retry_contract {
+    use super::RetryBudget;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn observer_refusals_wait_and_exhaust_the_retry_budget() {
+        let mut retry = RetryBudget::new(3);
+        let mut now = Instant::now();
+        assert!(retry.should_try(&7, now));
+        retry.record_failure(7, false, now);
+        assert!(!retry.should_try(&7, now + Duration::from_millis(249)));
+        now += Duration::from_millis(250);
+        assert!(retry.should_try(&7, now));
+        assert!(retry.should_try(&7, now + Duration::from_millis(1)));
+        for refusal in 1..=3 {
+            retry.record_failure(7, true, now);
+            assert!(!retry.should_try(&7, now + Duration::from_millis(9999)));
+            now += Duration::from_secs(10);
+            assert_eq!(retry.should_try(&7, now), refusal < 3);
+            assert_eq!(
+                retry.should_try(&7, now + Duration::from_millis(1)),
+                refusal < 3
+            );
+        }
+        assert!(retry.should_try(&8, now));
     }
 }

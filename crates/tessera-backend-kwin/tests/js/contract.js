@@ -67,11 +67,14 @@ function run({ world, commands }) {
     const bus = fakeBus();
     const desktops = [{ id: 'd1' }, { id: 'd2' }];
     const win = fakeWindow(world, desktops);
-    const screens = [fakeOutput('A', 1.25), fakeOutput('B', undefined)];
+    const screens = world === 'no-screens' ? [] : world === 'one-screen'
+        ? [fakeOutput('A', undefined)] : [fakeOutput('A', 1.25), fakeOutput('B', undefined)];
     let current = desktops.at(0);
     let active = null;
     const ws = {
-        MaximizeArea: 2, windowList: () => [win], desktops, screens, screenOrder: screens,
+        MaximizeArea: 2, windowList: () => screens.length ? [win] : [], desktops, screens,
+        screenOrder: world === 'screen-order' ? [screens[1], screens[0]]
+            : world === 'no-screen-order' ? null : world === 'empty-screen-order' ? [] : screens,
         clientArea: (option, output) => output.geometry,
         cursorPos: { x: 640, y: -12 },
         get currentDesktop() { return current; },

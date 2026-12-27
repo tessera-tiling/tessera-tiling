@@ -102,12 +102,7 @@ function clientAreaOf(output) {
 }
 
 function isPrimary(output) {
-    const order = workspace.screenOrder;
-    if (order && order.length > 0) {
-        return order[0] === output;
-    }
-    const screens = workspace.screens;
-    return screens && screens.length > 0 ? screens[0] === output : false;
+    return selectPrimaryOutput(workspace.screenOrder, workspace.screens) === output;
 }
 
 

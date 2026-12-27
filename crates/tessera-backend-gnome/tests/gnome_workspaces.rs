@@ -176,6 +176,11 @@ fn inspection_describes_every_window_the_shell_lists() {
             },
             window(6, "Volume", WireWindowType::Utility),
             window(7, "Odd", WireWindowType::Other),
+            {
+                let mut classless = window(8, "", WireWindowType::Normal);
+                classless.wm_instance = Some("fallback-instance".into());
+                classless
+            },
         ];
     }
     let facet = driver.inspection().expect("offered");
@@ -192,7 +197,7 @@ fn inspection_describes_every_window_the_shell_lists() {
         .unwrap();
     assert_eq!(
         all.iter().map(|w| w.id).collect::<Vec<_>>(),
-        [1, 2, 3, 4, 5, 6, 7]
+        [1, 2, 3, 4, 5, 6, 7, 8]
     );
     assert_eq!(all[0].title, "title 1");
     assert_eq!(all[0].app_name, "Firefox");
@@ -210,7 +215,8 @@ fn inspection_describes_every_window_the_shell_lists() {
         all[6].unmanaged_reason,
         Some(UnmanagedReason::NonTileableType)
     );
-
+    assert_eq!(all[7].app_name, "fallback-instance");
+    assert!(all[7].is_managed);
     let managed = facet
         .windows(
             InspectionRequest {
@@ -220,7 +226,7 @@ fn inspection_describes_every_window_the_shell_lists() {
             &rules,
         )
         .unwrap();
-    assert_eq!(managed.iter().map(|w| w.id).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(managed.iter().map(|w| w.id).collect::<Vec<_>>(), [1, 2, 8]);
     assert!(!managed.iter().any(|w| w.id == 7));
 
     let redacted = facet
@@ -235,7 +241,7 @@ fn inspection_describes_every_window_the_shell_lists() {
     assert!(redacted.iter().all(|w| w.title == "<redacted>"));
 
     let apps = facet.apps(InspectionScope::ManagedOnly, &rules).unwrap();
-    assert_eq!(apps.len(), 1);
+    assert_eq!(apps.len(), 2);
     let firefox = apps.iter().find(|app| app.name == "Firefox").unwrap();
     assert_eq!(firefox.windows, [1, 2]);
     assert!(!apps.iter().any(|app| app.name == "Pavucontrol"));
@@ -252,6 +258,34 @@ fn inspection_describes_every_window_the_shell_lists() {
     assert_eq!(environment.monitors.len(), 1);
     assert_eq!(environment.monitors[0].name, "Virtual-1");
     assert!(environment.monitors[0].primary);
+}
+
+#[test]
+fn output_enumeration_is_sorted_by_output_id() {
+    let (adapter, model) = adapter(ScriptedShell::start(every_operation()));
+    let driver = open(&adapter);
+    {
+        let mut model = model.lock().unwrap();
+        let mut first = model.outputs[0].clone();
+        first.connector = "HDMI-1".to_owned();
+        let mut second = model.outputs[0].clone();
+        second.connector = "DP-1".to_owned();
+        model.outputs = vec![first, second];
+    }
+    let actual: Vec<_> = driver
+        .output_enumeration()
+        .expect("output enumeration")
+        .outputs()
+        .expect("outputs")
+        .into_iter()
+        .map(|output| output.output)
+        .collect();
+    let mut expected = [
+        tessera_backend::OutputId::from_stable_key("HDMI-1"),
+        tessera_backend::OutputId::from_stable_key("DP-1"),
+    ];
+    expected.sort();
+    assert_eq!(actual, expected);
 }
 
 #[test]

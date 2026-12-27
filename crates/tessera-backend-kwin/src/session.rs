@@ -137,8 +137,3 @@ impl KwinPlatform {
 pub(crate) fn session_epoch(wire: u64) -> SessionEpoch {
     SessionEpoch::from_raw(wire).unwrap_or(SessionEpoch::initial())
 }
-
-/// KWin's work area already excludes panel struts, but KWin lets a frame placed over one
-/// stand, so Tessera keeps windows out of them.
-pub const KWIN_WORK_AREA_SOURCE: tessera_backend::facets::WorkAreaSource =
-    tessera_backend::facets::WorkAreaSource::TesseraComputedFromReservations;

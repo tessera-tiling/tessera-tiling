@@ -83,11 +83,18 @@ impl Xfwm4Session {
 
         if has_logical_monitors(version) {
             for monitor in &monitors {
-                let mut rotation = Rotation::Normal;
-                for connector in &monitor.connectors {
-                    if let Some(output_xid) = self.find_output_by_name(&resources, connector)? {
-                        let info = self.output_info(output_xid, resources.config_timestamp)?;
-                        if info.crtc != 0 {
+                let rotation =
+                    tessera_backend::first_active_rotation(monitor.connectors.iter().map(
+                        |connector| -> Result<Option<Rotation>, BackendError> {
+                            let Some(output_xid) =
+                                self.find_output_by_name(&resources, connector)?
+                            else {
+                                return Ok(None);
+                            };
+                            let info = self.output_info(output_xid, resources.config_timestamp)?;
+                            if info.crtc == 0 {
+                                return Ok(None);
+                            }
                             let crtc = self
                                 .connection
                                 .randr_get_crtc_info(info.crtc, resources.config_timestamp)
@@ -98,11 +105,9 @@ impl Xfwm4Session {
                                 .map_err(protocol_error(
                                     tessera_backend::BackendOperation::OutputGeometryRead,
                                 ))?;
-                            rotation = randr::map_randr_rotation(crtc.rotation);
-                            break;
-                        }
-                    }
-                }
+                            Ok(Some(randr::map_randr_rotation(crtc.rotation)))
+                        },
+                    ))?;
                 result.push((monitor.id(), rotation));
             }
         } else {
@@ -504,7 +509,7 @@ impl OutputGeometry for Xfwm4Session {
     fn scale(&self, output: OutputId) -> Result<RationalScale, BackendError> {
         let outputs = OutputEnumeration::outputs(self)?;
         if outputs.iter().any(|info| info.output == output) {
-            Ok(RationalScale::ONE)
+            Ok(tessera_backend::X11_PIXEL_SCALE)
         } else {
             Err(tessera_backend::unknown_output(output))
         }

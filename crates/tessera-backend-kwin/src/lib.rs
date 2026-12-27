@@ -71,5 +71,4 @@ pub use protocol::{
     Observation, OperationReply, PROTOCOL_VERSION, WindowStateAction,
 };
 pub use service::{HelloRefusal, HelloRefusalNotice, HelloRefusalSink, Timeouts};
-pub use session::KWIN_WORK_AREA_SOURCE;
 pub use session::KWinSessionDriver;

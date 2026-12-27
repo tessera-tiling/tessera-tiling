@@ -7,10 +7,11 @@ use super::*;
 /// Missing properties and the EWMH all-desktops marker both resolve to the
 /// active desktop for the purpose of a single-moment snapshot.
 pub const fn resolve_window_desktop(desktop: Option<u32>, active: u32) -> u32 {
-    match desktop {
-        Some(ALL_DESKTOPS) | None => active,
-        Some(index) => index,
-    }
+    let normalized = match desktop {
+        Some(ALL_DESKTOPS) => None,
+        other => other,
+    };
+    tessera_backend::resolve_window_workspace(normalized, active)
 }
 
 /// The workspaces a client is on, from its `_NET_WM_DESKTOP` and whether it is on every
@@ -21,13 +22,13 @@ pub fn window_membership(
     all_desktops: bool,
     active: u32,
 ) -> tessera_core::observed::WindowMembership {
-    use tessera_core::observed::{Observed, WindowMembership};
-    let listed = [tessera_core::WorkspaceId::new(resolve_window_desktop(
-        desktop, active,
-    ))];
-    WindowMembership::from_native(Observed::Known(&listed), Observed::Known(all_desktops))
+    let normalized = if is_all_desktops(desktop) {
+        None
+    } else {
+        desktop
+    };
+    tessera_backend::window_membership_or_active(normalized, all_desktops, active)
 }
-
 /// EWMH `_NET_WM_DESKTOP` value meaning "on all desktops" (sticky).
 pub const ALL_DESKTOPS: u32 = 0xFFFF_FFFF;
 

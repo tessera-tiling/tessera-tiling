@@ -10,7 +10,6 @@ use std::mem::DropGuard;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
@@ -30,16 +29,18 @@ use objc2_core_graphics::{
 };
 use objc2_foundation::{NSNumber, NSString};
 use tessera_backend::WindowId;
+use tessera_backend::every_foreign_app_unlisted;
 use tessera_backend::operation::{Clock, SystemClock};
-use tessera_core::backoff::{Backoff, BackoffPolicy};
+use tessera_backend::timing::BackendTimings;
+
+use tessera_core::backoff::Backoff;
 use tessera_core::geometry::{Rect, bottom_left_frame_to_top_left};
 use tessera_core::window::{counts_as_minimized, holds_focus};
 
 use super::rational_scale_from_factor;
 use super::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxObservation, AxSink, AxWindowKind,
-    AxWindowSnapshot, ScreenInfo, ScreenWindow, output_id_of, rotation_of, screen_info_of,
-    without_mirrors,
+    AxWindowSnapshot, ScreenInfo, ScreenWindow, rotation_of, screen_info_of, without_mirrors,
 };
 use crate::error::lock;
 use crate::error::{AxError, DisplayReadError};
@@ -65,19 +66,6 @@ const WRITABLE: [AxAttribute; 4] = [
     AxAttribute::Focused,
     AxAttribute::Minimized,
 ];
-/// Default budget for writes and child-window reads, including apps under load.
-const AX_MESSAGING_TIMEOUT_SECONDS: f32 = 1.0;
-/// Only the application root's inventory reads of an app already listed once use the shorter
-/// scan budget; the first read has the default one, since a launching or loaded app answers
-/// slowly.
-const AX_APP_SCAN_TIMEOUT_SECONDS: f32 = 0.25;
-/// A busy app must not consume the scan budget again on every event-driven scan: the first
-/// timeout skips it for this long, and each further one doubles that, up to the cap.
-pub const AX_APP_READ_POLICY: BackoffPolicy = BackoffPolicy {
-    threshold: 1,
-    base: Duration::from_secs(5),
-    max: Duration::from_secs(60),
-};
 
 /// The system clock unless a test injects one.
 struct AxClock(Arc<dyn Clock>);
@@ -259,7 +247,13 @@ impl SystemAxClient {
         // and a hung app can block the main thread that long, so say so and carry on.
         unsafe {
             let sys = AXUIElement::new_system_wide();
-            if let Err(error) = check(sys.set_messaging_timeout(AX_MESSAGING_TIMEOUT_SECONDS)) {
+            if let Err(error) = check(
+                sys.set_messaging_timeout(
+                    BackendTimings::DEFAULT
+                        .application_scan_budget(false)
+                        .as_secs_f32(),
+                ),
+            ) {
                 tessera_backend::trace::log_lost_integration(
                     crate::adapter::MACOS_SLUG,
                     &format_args!(
@@ -489,13 +483,6 @@ fn newly_failed(previous: &HashSet<u32>, failed: impl Iterator<Item = u32>) -> V
     new
 }
 
-/// Whether this scan saw an app other than Tessera and listed no window of any of them.
-/// Only a failed `AXWindows` read counts: an app whose list was read but one subrole was not
-/// is readable, so the header must not tell the user to re-grant Accessibility.
-fn every_foreign_app_unlisted(foreign: &HashSet<u32>, unlisted: &HashSet<u32>) -> bool {
-    !foreign.is_empty() && foreign.is_subset(unlisted)
-}
-
 /// A window only `AXMainWindow`/`AXFocusedWindow`/`AXChildren` name, not `AXWindows`, is on another
 /// Space (those attributes ignore Spaces): known, but not on screen, so never tiled.
 fn mark_off_list(windows: &mut [AxWindowSnapshot], off_list: &HashSet<WindowId>) {
@@ -541,18 +528,18 @@ mod tests {
         AxWindowSnapshot, ScanOutcome, UnreadableReason, every_foreign_app_unlisted, mark_off_list,
         newly_failed, replayed, with_extra,
     };
-    use tessera_backend::WindowId;
+    use tessera_backend::{WindowId, window_is_resizable};
     use tessera_core::geometry::Rect;
 
     #[test]
     fn an_enabled_zoom_button_prevents_a_temporarily_fixed_size_from_being_unmanaged() {
         let window = AxWindowSnapshot {
-            resizable: super::is_resizable(false, true),
+            resizable: window_is_resizable(false, true),
             ..base_window()
         };
         assert!(!crate::client::AxWindowState::from(&window).fixed_size);
-        assert!(!super::is_resizable(false, false));
-        assert!(super::is_resizable(true, false));
+        assert!(!window_is_resizable(false, false));
+        assert!(window_is_resizable(true, false));
     }
 
     // Ghostty in a fullscreen Space answers `AXWindows` empty while `AXMainWindow` names its window.

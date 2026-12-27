@@ -334,18 +334,19 @@ fn crosshair(connection: &RustConnection) -> Result<Cursor, BackendError> {
         .map_err(protocol_error(
             tessera_backend::BackendOperation::WindowPick,
         ))?;
+    let [foreground, background] = tessera_backend::inspection::PICK_CROSSHAIR_COLORS;
     let created = connection.create_glyph_cursor(
         cursor,
         font,
         font,
         XC_CROSSHAIR,
         XC_CROSSHAIR + 1,
-        0,
-        0,
-        0,
-        u16::MAX,
-        u16::MAX,
-        u16::MAX,
+        foreground[0],
+        foreground[1],
+        foreground[2],
+        background[0],
+        background[1],
+        background[2],
     );
     let _ = connection.close_font(font);
     created.map_err(protocol_error(

@@ -23,7 +23,7 @@ pub use adapter::{XFWM4_SLUG, Xfwm4BackendFactory, registry};
 pub use hotkeys::{
     ShortcutInventory, ShortcutWorkerSpawner, ThreadWorkerSpawner, XfconfQueryInventory,
 };
-pub use session::inventory::{inventory_events, select_client_list};
+pub use session::inventory::inventory_events;
 pub use session::{
     SessionOptions, TracedSession, X11Observer, open_session_with_options, open_traced_session,
 };

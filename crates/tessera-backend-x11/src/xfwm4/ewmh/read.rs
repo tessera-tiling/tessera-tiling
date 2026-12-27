@@ -328,33 +328,21 @@ pub fn read_current_desktop<S: PropertySource + ?Sized>(
         .map_err(malformed(NET_CURRENT_DESKTOP))
 }
 
-/// The most desktops a root property may claim. Any X client can write
-/// `_NET_NUMBER_OF_DESKTOPS`, and the count sizes the workspace list of every
-/// snapshot; the EWMH spec sets no limit, so this is a sanity bound.
-const MAX_DESKTOPS: u32 = 4096;
-
 /// Reads `_NET_NUMBER_OF_DESKTOPS`.
 pub fn read_desktop_count<S: PropertySource + ?Sized>(
     source: &S,
     root: Window,
     atoms: &Atoms,
 ) -> Result<u32, BackendError> {
-    let Some(property) = source.property(root, atoms.net_number_of_desktops)? else {
-        return Ok(1);
-    };
-    parse_cardinal(NET_NUMBER_OF_DESKTOPS, &property.bytes)
-        .map_err(malformed(NET_NUMBER_OF_DESKTOPS))
-        .and_then(|count| {
-            if count > MAX_DESKTOPS {
-                return Err(BackendError::malformed(
-                    NET_NUMBER_OF_DESKTOPS,
-                    format!("{count} desktops is above the limit of {MAX_DESKTOPS}"),
-                ));
-            }
-            Ok(count)
+    let reported = source
+        .property(root, atoms.net_number_of_desktops)?
+        .map(|property| {
+            parse_cardinal(NET_NUMBER_OF_DESKTOPS, &property.bytes)
+                .map_err(malformed(NET_NUMBER_OF_DESKTOPS))
         })
+        .transpose()?;
+    tessera_backend::validated_desktop_count(reported, NET_NUMBER_OF_DESKTOPS)
 }
-
 /// Reads the desktop names, for presentation only.
 pub fn read_desktop_names<S: PropertySource + ?Sized>(
     source: &S,
