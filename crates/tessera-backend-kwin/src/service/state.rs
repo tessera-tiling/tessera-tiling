@@ -112,6 +112,8 @@ pub(crate) struct State {
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     pub(crate) gate: EventGate<KWinEvent>,
+    #[cfg(feature = "test-doubles")]
+    pub(crate) wire_sequence: Option<Vec<(u64, u64)>>,
     /// A command was delivered to the script and its response is still outstanding.
     pub(crate) awaiting: Option<Awaiting>,
     pub(crate) last_seen: Option<Instant>,
@@ -148,6 +150,8 @@ impl State {
             output_geometries: HashMap::new(),
             latest_pages: Vec::new(),
             gate: EventGate::new(),
+            #[cfg(feature = "test-doubles")]
+            wire_sequence: None,
 
             awaiting: None,
             last_seen: None,

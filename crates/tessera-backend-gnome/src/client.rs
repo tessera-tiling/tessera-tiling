@@ -128,6 +128,8 @@ pub struct GnomeIpcClient {
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     gate: EventGate<GnomeEvent>,
+    #[cfg(feature = "test-doubles")]
+    wire_sequence: Option<Vec<(u64, u64)>>,
     /// Classification of the windows of the latest complete snapshot, replaced whole with it.
     metadata: HashMap<WindowId, WindowMetadata>,
     wake_pipe: Arc<GnomeWakePipe>,
@@ -275,6 +277,8 @@ impl GnomeIpcClient {
             supported_operations: Vec::new(),
             indicator_once: false,
             gate: EventGate::new(),
+            #[cfg(feature = "test-doubles")]
+            wire_sequence: None,
             metadata: HashMap::new(),
             wake_pipe: Arc::new(wake_pipe),
             older_protocol: false,
@@ -324,8 +328,25 @@ impl GnomeIpcClient {
         self.last_refused_hello.as_deref()
     }
 
+    /// Starts recording `(epoch, sequence)` for decoded events before the event gate.
+    #[cfg(feature = "test-doubles")]
+    pub fn capture_wire_sequence(&mut self) {
+        self.wire_sequence = Some(Vec::new());
+    }
+
+    /// Takes the capture, including events already queued by the socket reader.
+    #[cfg(feature = "test-doubles")]
+    pub fn take_wire_sequence(&mut self) -> Option<Vec<(u64, u64)>> {
+        self.pump_link();
+        self.wire_sequence.take()
+    }
+
     /// Ingests an event and validates its sequence number.
     pub fn ingest_event(&mut self, event: GnomeEvent) -> Result<(), GnomeIpcError> {
+        #[cfg(feature = "test-doubles")]
+        if let Some(sequence) = &mut self.wire_sequence {
+            sequence.push((event.epoch(), event.seq()));
+        }
         if event.epoch() != self.epoch {
             // An event of another epoch is a stream this client never acknowledged: whatever
             // the peer changed under it is unseen, so mutations wait for a snapshot.
