@@ -344,7 +344,9 @@ impl OpenPreferences {
                     enabled: true,
                     id: "Terminal".into(),
                     window_titles: vec!["shell".into()],
-                    destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(0),
+                    ),
                 }];
             })
             .open()

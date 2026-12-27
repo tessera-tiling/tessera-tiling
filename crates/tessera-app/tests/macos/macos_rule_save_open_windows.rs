@@ -72,11 +72,7 @@ fn run(apply_now: bool) {
         "tiled before the rule"
     );
 
-    let rule = (
-        "com.apple.TextEdit".to_owned(),
-        RuleCondition::App,
-        RuleEffect::Float,
-    );
+    let app = "com.apple.TextEdit";
     let send = |session: &mut App, change| {
         session
             .handle(Input::Preferences(change))
@@ -86,9 +82,9 @@ fn run(apply_now: bool) {
     send(
         &mut session,
         PreferencesChange::AddRule {
-            app: rule.0.clone(),
-            condition: rule.1.clone(),
-            effect: rule.2,
+            app: app.to_owned(),
+            condition: RuleCondition::App,
+            effect: RuleEffect::Float,
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -99,9 +95,9 @@ fn run(apply_now: bool) {
         send(
             &mut session,
             PreferencesChange::ApplyRuleToOpenWindows {
-                app: rule.0,
-                condition: rule.1,
-                effect: rule.2,
+                app: app.to_owned(),
+                condition: RuleCondition::App,
+                effect: RuleEffect::Float,
             },
         );
     }

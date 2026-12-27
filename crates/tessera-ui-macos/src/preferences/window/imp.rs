@@ -199,7 +199,7 @@ fn window_id() -> NodeId {
 
 /// Something the funnel runs in order with the inputs of the window.
 enum Task {
-    Input(WindowInput),
+    Input(Box<WindowInput>),
     Listed(bool),
 }
 
@@ -302,7 +302,7 @@ impl App {
     /// Hands `input` to the controller: now, or after the one that is running when this
     /// comes from inside its own commands.
     pub(crate) fn post(&self, input: WindowInput) {
-        self.run_task(Task::Input(input));
+        self.run_task(Task::Input(Box::new(input)));
     }
 
     /// Opens the window, on `page` when given, as `presentation` asks.
