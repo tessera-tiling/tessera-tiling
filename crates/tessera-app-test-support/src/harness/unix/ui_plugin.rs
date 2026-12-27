@@ -27,6 +27,18 @@ pub fn dir(target_tmpdir: &str) -> &'static Path {
     DIR.get_or_init(|| install(target_tmpdir, PACKAGE, LIBRARY))
 }
 
+/// The directory holding the built Qt plugin, built once per test process.
+pub fn qt_dir(target_tmpdir: &str) -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        install(
+            target_tmpdir,
+            "tessera-ui-plugin-qt",
+            "libtessera_ui_plugin_qt.so",
+        )
+    })
+}
+
 /// The directory holding the built iced plugin, built once per test process.
 pub fn iced_dir(target_tmpdir: &str) -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();

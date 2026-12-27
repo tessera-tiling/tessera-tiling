@@ -44,6 +44,16 @@ mod tray_integration;
 fn tray_integration_install_live() {
     tray_integration::run("kwin-wayland", "KDE");
 }
+
+#[path = "smoke_shared/tray_panel.rs"]
+mod tray_panel;
+
+#[test]
+#[ignore = "requires the real Plasma panel"]
+fn tray_panel_reads_the_realized_menu() {
+    tray_panel::run("kwin-wayland", "KDE");
+}
+
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]

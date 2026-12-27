@@ -32,6 +32,15 @@ use common::test_env;
 #[path = "smoke_xfwm4/cli_debug_spawn_live.rs"]
 mod cli_debug_spawn_live;
 
+#[path = "smoke_shared/tray_panel.rs"]
+mod tray_panel;
+
+#[test]
+#[ignore = "requires the real Xfce panel"]
+fn tray_panel_reads_the_realized_menu() {
+    tray_panel::run("x11", "XFCE");
+}
+
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]

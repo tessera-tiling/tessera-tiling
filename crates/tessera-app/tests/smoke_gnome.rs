@@ -68,6 +68,16 @@ mod tray_integration;
 fn tray_integration_install_live() {
     tray_integration::run("gnome-wayland", "GNOME");
 }
+
+#[path = "smoke_shared/tray_panel.rs"]
+mod tray_panel;
+
+#[test]
+#[ignore = "requires the real GNOME Shell panel"]
+fn tray_panel_reads_the_realized_menu() {
+    tray_panel::run("gnome-wayland", "GNOME");
+}
+
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]
