@@ -39,6 +39,7 @@ pub use grid::*;
 pub use hints::*;
 pub use measure::*;
 use solver::*;
+pub use solver::{flow_frames_with_chord, kept_group_width};
 pub use spec::*;
 pub use types::*;
 /// Minimum characters reserved for chosen values that must wrap without collapsing.

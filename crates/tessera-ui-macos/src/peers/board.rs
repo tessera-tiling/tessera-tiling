@@ -21,7 +21,7 @@ use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
     Align, Axis, ContainerHint, FlowCard, FlowCards, Inset, LayoutSpec, RowForm, Size, SizeRule,
-    Span, TranslationTable, Viewport, child_form, flow_lines, row_form,
+    Span, TranslationTable, Viewport, child_form, flow_frames_with_chord, flow_lines, row_form,
 };
 
 use super::factory::AppKitFactory;
@@ -32,9 +32,7 @@ use crate::preferences::widgets::CardPress;
 use tessera_ui::toolkit::names::{Measure, Spacing, Tint};
 use tessera_ui_tables::macos::AppKitTable;
 
-mod chord;
 mod turning;
-use chord::board_frames;
 pub(in crate::peers) use turning::*;
 
 /// What a wrapping flow of cards lays its cards out with: the container the node declares and the
@@ -402,7 +400,7 @@ impl WrapBoard {
                 height: height.ceil() as u32,
             }
         };
-        let rects = board_frames(
+        let rects = flow_frames_with_chord(
             FlowCards {
                 hint: ivars.hint.get(),
                 cards: &flow_cards,
@@ -640,7 +638,7 @@ mod table_tests {
             width: 72,
             height: 18,
         };
-        let frames = board_frames(
+        let frames = flow_frames_with_chord(
             FlowCards {
                 hint,
                 cards: &cards,
@@ -702,7 +700,7 @@ mod table_tests {
                 let wrapped = prose > width;
                 let words = if wrapped { 2 * line } else { line };
                 let sizes = [prose.min(width), 24, 14, 24, 26, 24, 150];
-                let frames = board_frames(
+                let frames = flow_frames_with_chord(
                     FlowCards {
                         hint,
                         cards: &cards,

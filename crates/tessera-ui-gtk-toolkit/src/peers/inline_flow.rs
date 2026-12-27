@@ -14,7 +14,9 @@
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
-use tessera_ui::toolkit::layout::{GiveWay, flow_break_points, give_way_priority};
+use tessera_ui::toolkit::layout::{
+    GiveWay, flow_break_points, give_way_priority, kept_group_width,
+};
 
 /// Set on a row that wraps now (the compact form of a `Compact::Wrap` row).
 pub const FLOWING: &str = "tessera-flowing";
@@ -181,8 +183,14 @@ mod imp {
                 };
                 let apart = row && (child.full || at > 0 && children[at - 1].full);
                 let break_before = break_points.binary_search(&at).is_ok();
-                let keep_width =
-                    keep_group_width(children, at, column, break_before, &break_points);
+                let keep_width = kept_group_width(
+                    &widths,
+                    at,
+                    u32::try_from(column.max(0)).unwrap_or(0),
+                    |index| children[index].keep,
+                    &break_points,
+                )
+                .map(|width| i32::try_from(width).unwrap_or(i32::MAX));
                 let kept_width = keep_width.unwrap_or(wide);
                 let run = match lines.last() {
                     Some(line)
@@ -425,38 +433,6 @@ fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -
         x,
         y: top + (sentence_height - top - height) / 2,
         height,
-    })
-}
-
-fn keep_group_width(
-    children: &[Child],
-    at: usize,
-    column: i32,
-    break_before: bool,
-    break_points: &[usize],
-) -> Option<i32> {
-    let group_end = at
-        + 1
-        + children[at + 1..]
-            .iter()
-            .take_while(|child| child.keep)
-            .count();
-    let end = if break_before {
-        break_points
-            .iter()
-            .copied()
-            .find(|point| *point > at && *point < group_end)
-            .unwrap_or(group_end)
-    } else {
-        group_end
-    };
-    let following = end - at - 1;
-    (children[at].keep || following > 0).then(|| {
-        children[at..end]
-            .iter()
-            .map(|child| child.natural)
-            .sum::<i32>()
-            + column * i32::try_from(following).unwrap_or(0)
     })
 }
 

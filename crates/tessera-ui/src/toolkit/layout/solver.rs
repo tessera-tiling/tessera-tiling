@@ -3,6 +3,8 @@
 
 use super::*;
 
+mod chords;
+pub use chords::{flow_frames_with_chord, kept_group_width};
 mod content;
 mod lines;
 mod place;
