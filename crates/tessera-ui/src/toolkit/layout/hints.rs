@@ -32,9 +32,11 @@ pub struct ChildHint {
     pub divider: u32,
     /// The child goes before the title of the row it belongs to ([`LayoutSpec::before_title`]).
     pub before_title: bool,
-    /// The child stays on the line of the sibling before it
-    /// ([`LayoutSpec::keeps_with_previous`]).
+    /// The child stays with its previous sibling ([`LayoutSpec::keeps_with_previous`]); a kept
+    /// run stays together except at a declared break in a run wider than a full line.
     pub keeps_with_previous: bool,
+    /// The child may start a line when its kept group exceeds the full line width.
+    pub can_break_before: bool,
     /// The child runs on in the last line of the wrapping text before it
     /// ([`LayoutSpec::inline_run`]).
     pub inline_run: bool,

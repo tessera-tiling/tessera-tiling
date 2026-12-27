@@ -213,6 +213,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         sizes: &mut [Size],
         room: u32,
         gap: u32,
+        breakable_kept: bool,
     ) {
         let shared =
             |child: &&TreeNode| child.layout.size == SizeRule::AtLeast(Measure::AreaCardMinWidth);
@@ -222,6 +223,28 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         if !line.iter().all(shared) {
             let part = |at: &usize| line[*at].layout.size == SizeRule::Fill;
             let used = sizes.iter().map(|size| size.width).sum::<u32>() + self.gaps(line, gap);
+            if breakable_kept
+                && used > room
+                && line
+                    .iter()
+                    .skip(1)
+                    .any(|child| child.layout.keeps_with_previous)
+            {
+                let mut remaining = room.saturating_sub(self.gaps(line, gap));
+                let mut total = sizes.iter().map(|size| size.width).sum::<u32>();
+                for size in sizes.iter_mut() {
+                    let width = size.width;
+                    let share = if total == 0 {
+                        0
+                    } else {
+                        u32::try_from(u64::from(remaining) * u64::from(width) / u64::from(total))
+                            .unwrap_or(remaining)
+                    };
+                    size.width = share;
+                    remaining -= share;
+                    total -= width;
+                }
+            }
             let left = room.saturating_sub(used);
             let count = u32::try_from((0..line.len()).filter(part).count()).unwrap_or(u32::MAX);
             let each = left.checked_div(count).unwrap_or(0);

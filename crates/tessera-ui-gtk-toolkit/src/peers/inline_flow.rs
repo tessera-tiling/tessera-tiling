@@ -14,7 +14,7 @@
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
-use tessera_ui::toolkit::layout::{GiveWay, give_way_priority};
+use tessera_ui::toolkit::layout::{GiveWay, flow_break_points, give_way_priority};
 
 /// Set on a row that wraps now (the compact form of a `Compact::Wrap` row).
 pub const FLOWING: &str = "tessera-flowing";
@@ -23,11 +23,12 @@ pub const FULL: &str = "tessera-flow-full";
 /// Set on a child the core declares an inline run of the text before it
 /// (`LayoutSpec::inline_run`): only such a child runs on in the last line of that text.
 pub const INLINE_RUN: &str = "tessera-inline-run";
+pub const KEEP_WITH_PREVIOUS: &str = "tessera-keep-with-previous";
+pub const CAN_BREAK_BEFORE: &str = "tessera-can-break-before";
 /// Set on a child that yields room before its expanding peers.
 pub const GIVE_WAY_EARLY: &str = "tessera-give-way-early";
 /// Set on a child that keeps its measured width.
 pub const GIVE_WAY_NEVER: &str = "tessera-give-way-never";
-
 pub(super) fn mark_give_way(widget: &gtk4::Widget, give_way: GiveWay) {
     if give_way == GiveWay::Early {
         widget.add_css_class(GIVE_WAY_EARLY);
@@ -38,6 +39,13 @@ pub(super) fn mark_give_way(widget: &gtk4::Widget, give_way: GiveWay) {
         widget.add_css_class(GIVE_WAY_NEVER);
     } else {
         widget.remove_css_class(GIVE_WAY_NEVER);
+    }
+}
+pub(super) fn mark_can_break_before(widget: &gtk4::Widget, can_break_before: bool) {
+    if can_break_before {
+        widget.add_css_class(CAN_BREAK_BEFORE);
+    } else {
+        widget.remove_css_class(CAN_BREAK_BEFORE);
     }
 }
 
@@ -149,6 +157,17 @@ mod imp {
         ) -> Vec<Line> {
             let row = self.row.get();
             let wrapping = !row || widget.has_css_class(FLOWING);
+            let widths: Vec<u32> = children
+                .iter()
+                .map(|child| u32::try_from(child.natural).unwrap_or(0))
+                .collect();
+            let break_points = flow_break_points(
+                &widths,
+                u32::try_from(width.max(0)).unwrap_or(0),
+                |_| u32::try_from(column.max(0)).unwrap_or(0),
+                |at| children[at].keep,
+                |at| children[at].break_before,
+            );
             let mut lines: Vec<Line> = Vec::new();
             let mut used = 0;
             for (at, child) in children.iter().enumerate() {
@@ -161,13 +180,15 @@ mod imp {
                     child.natural.min(width.max(child.min))
                 };
                 let apart = row && (child.full || at > 0 && children[at - 1].full);
-                // A key, its join and the next key start together when the chord fits.
-                let chord = chord_width(&children[at..], column).filter(|&w| w <= width);
+                let break_before = break_points.binary_search(&at).is_ok();
+                let keep_width =
+                    keep_group_width(children, at, column, break_before, &break_points);
+                let kept_width = keep_width.unwrap_or(wide);
                 let run = match lines.last() {
                     Some(line)
                         if !row
                             && child.inline
-                            && chord.is_none()
+                            && keep_width.is_none()
                             && line.from + 1 == at
                             && used + column + wide > width =>
                     {
@@ -178,7 +199,9 @@ mod imp {
                 match lines.last_mut() {
                     Some(line)
                         if !wrapping
-                            || !apart && used + column + chord.unwrap_or(wide) <= width =>
+                            || !apart
+                                && ((!break_before && child.keep)
+                                    || used + column + kept_width <= width) =>
                     {
                         line.to = at + 1;
                         used += column + wide;
@@ -343,6 +366,9 @@ struct Child {
     give_way: GiveWay,
     /// The core declares the child an inline run of the text before it ([`INLINE_RUN`]).
     inline: bool,
+    /// The child may start a line when its kept group is wider than the line.
+    break_before: bool,
+    keep: bool,
 }
 
 struct Line {
@@ -402,18 +428,36 @@ fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -
     })
 }
 
-fn chord_width(children: &[Child], column: i32) -> Option<i32> {
-    let [first, join, last, ..] = children else {
-        return None;
+fn keep_group_width(
+    children: &[Child],
+    at: usize,
+    column: i32,
+    break_before: bool,
+    break_points: &[usize],
+) -> Option<i32> {
+    let group_end = at
+        + 1
+        + children[at + 1..]
+            .iter()
+            .take_while(|child| child.keep)
+            .count();
+    let end = if break_before {
+        break_points
+            .iter()
+            .copied()
+            .find(|point| *point > at && *point < group_end)
+            .unwrap_or(group_end)
+    } else {
+        group_end
     };
-    let held = |child: &Child| child.widget.downcast_ref::<gtk4::FlowBoxChild>()?.child();
-    if !held(first)?.has_css_class("keycap")
-        || !held(last)?.has_css_class("keycap")
-        || held(join)?.downcast::<gtk4::Label>().ok()?.text().trim() != "+"
-    {
-        return None;
-    }
-    Some(first.natural + join.natural + last.natural + 2 * column)
+    let following = end - at - 1;
+    (children[at].keep || following > 0).then(|| {
+        children[at..end]
+            .iter()
+            .map(|child| child.natural)
+            .sum::<i32>()
+            + column * i32::try_from(following).unwrap_or(0)
+    })
 }
 
 /// The children that take part in the layout, with the column and row gaps of the box.
@@ -449,11 +493,21 @@ fn read(widget: &gtk4::Widget) -> (Vec<Child>, i32, i32) {
                 || held
                     .as_ref()
                     .is_some_and(|child| child.has_css_class(INLINE_RUN));
+            let keep = widget.has_css_class(KEEP_WITH_PREVIOUS)
+                || held
+                    .as_ref()
+                    .is_some_and(|child| child.has_css_class(KEEP_WITH_PREVIOUS));
+            let break_before = widget.has_css_class(CAN_BREAK_BEFORE)
+                || held
+                    .as_ref()
+                    .is_some_and(|child| child.has_css_class(CAN_BREAK_BEFORE));
             children.push(Child {
                 grow,
                 give_way,
                 full: widget.has_css_class(FULL),
                 inline,
+                keep,
+                break_before,
                 widget,
                 min,
                 natural: natural.max(min),
