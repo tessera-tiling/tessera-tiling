@@ -11,7 +11,7 @@ use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
 use super::WINDOW_CLASS;
-use super::legible_accent::{card, label_rules};
+use super::legible_accent::{card, label_rules, user_preference_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
@@ -27,7 +27,7 @@ fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
     let paint = tessera_ui::accent::AccentPaint::new(accent, dark, card(dark));
     let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
-    let labels = label_rules(&w, accent, paint);
+    let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
     format!(
         "\
 {labels}
