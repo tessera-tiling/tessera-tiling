@@ -16,6 +16,8 @@
 //!                                  (`tessera_ui::preferences::capture`; `list` prints the names);
 //!                                  its steps drive the real widgets and the PNG is the window, or
 //!                                  the sheet a `Shot::Sheet` state opens
+//!   `TESSERA_PREVIEW_FOCUS`        focus a button or list row whose name contains this text
+//!                                  without activating it
 //!   `TESSERA_PREVIEW_ANY_COLLAPSE` accept the window in whichever (wide or compact) form it settles
 //!   `TESSERA_PREVIEW_HOLD`         seconds the window stays open after the capture
 //!   `TESSERA_PREVIEW_SCROLL`       `bottom` or a point offset: scrolls the page that far before
