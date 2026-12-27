@@ -577,7 +577,7 @@ fn a_second_clamp_for_the_same_window_does_not_retile_twice() {
 }
 
 #[test]
-fn superseded_refusal_does_not_schedule_second_retile_after_applied_frame() {
+fn an_applied_frame_retires_pending_retile_and_ignores_superseded_refusal() {
     let mut fx = fixture_with(CONFIG, Some(narrow_second_output_snapshot()));
 
     fx.push_event(clamped_outcome(

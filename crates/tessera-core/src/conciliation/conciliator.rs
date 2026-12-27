@@ -361,8 +361,6 @@ impl LayoutConciliator {
 
     /// Invalidates sent-order identity when the backend session is replaced.
     pub fn reset_sent(&mut self) {
-        self.orders.clear();
-        self.slow.clear();
         self.last_sent.values_mut().for_each(|sent| *sent = None);
     }
     /// Invalidates a held window's old frame answers until a new request is sent.
