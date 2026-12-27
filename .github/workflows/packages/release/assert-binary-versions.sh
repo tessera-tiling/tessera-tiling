@@ -13,12 +13,15 @@ if [ "${#packages[@]}" -eq 0 ]; then
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 checked=0
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 for package in "${packages[@]}"; do
-  root="$(mktemp -d)"
+  root=$(mktemp -d "$work/native.XXXXXX")
   case "${package}" in
-    *.deb) dpkg-deb -x "${package}" "${root}" ;;
-    *.rpm) (cd "${root}" && rpm2cpio "${GITHUB_WORKSPACE}/${package}" | cpio -idm --quiet) ;;
+    *.deb) kind=deb; dpkg-deb -x "${package}" "${root}" ;;
+    *.rpm) kind=rpm; (cd "${root}" && rpm2cpio "${GITHUB_WORKSPACE}/${package}" | cpio -idm --quiet) ;;
   esac
+  python3 "$here/../check-package-licence.py" official "$kind" "$package" "$root"
   bash "$here/check-test-doubles.sh" "$root"
   # Only the package that ships /usr/bin/tessera is run.
   [ -f "${root}/usr/bin/tessera" ] || continue
@@ -38,19 +41,26 @@ if [ "${checked}" -eq 0 ]; then
 fi
 
 # Extract the architecture-specific bundles on the matching read-only runner.
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+for artifact in artifacts/**/*-windows-"$RPM_ARCH".zip; do
+  python3 "$here/../check-package-licence.py" official windows-zip "$artifact"
+done
+for artifact in artifacts/**/*-linux-"$RPM_ARCH".tar.gz; do
+  python3 "$here/../check-package-licence.py" official linux-tar "$artifact"
+done
 for artifact in artifacts/**/*-windows-"$RPM_ARCH".msi; do
-  msiextract -C "$work" "$artifact" >/dev/null
-  program=$(find "$work" -name tessera.exe -print -quit)
+  msi=$(mktemp -d "$work/msi.XXXXXX")
+  msiextract -C "$msi" "$artifact" >/dev/null
+  program=$(find "$msi" -name tessera.exe -print -quit)
   test -n "$program"
+  python3 "$here/../check-package-licence.py" official msi "$artifact" "${program%/*}"
   bash "$here/check-notices.sh" "${program%/*}"
-  bash "$here/check-test-doubles.sh" "$work"
+  bash "$here/check-test-doubles.sh" "$msi"
 done
 for artifact in artifacts/**/*-linux-"$RPM_ARCH".AppImage; do
   image=$PWD/$artifact
   chmod +x "$image"
   (cd "$work" && "$image" --appimage-extract >/dev/null)
+  python3 "$here/../check-package-licence.py" official appimage "$artifact" "$work/squashfs-root"
   bash "$here/check-notices.sh" "$work/squashfs-root/usr/share/licenses/tessera"
   bash "$here/check-test-doubles.sh" "$work/squashfs-root"
 done
@@ -60,6 +70,7 @@ for artifact in artifacts/**/*-linux-"$RPM_ARCH".flatpak; do
   flatpak build-import-bundle "$repo" "$artifact"
   ostree checkout --user-mode --repo="$repo" --subpath=/files \
     "$(ostree refs --repo="$repo" | grep '^app/')" "$work/flatpak"
+  python3 "$here/../check-package-licence.py" official flatpak "$artifact" "$work/flatpak"
   bash "$here/check-notices.sh" "$work/flatpak/share/licenses/tessera"
   bash "$here/check-test-doubles.sh" "$work/flatpak"
 done

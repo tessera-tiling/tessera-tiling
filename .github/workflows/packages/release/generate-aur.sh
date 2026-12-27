@@ -47,3 +47,4 @@ grep -Fqx $'\tsha256sums = '"${unit_sha}" aur-package/.SRCINFO
 grep -Fqx $'\tsha256sums_x86_64 = '"${x86_sha}" aur-package/.SRCINFO
 grep -Fqx $'\tsha256sums_aarch64 = '"${arm_sha}" aur-package/.SRCINFO
 grep -Fqx 'pkgbase = tessera-tiling-bin' aur-package/.SRCINFO
+python3 "$(dirname "$0")/../check-package-licence.py" official aur aur-package/.SRCINFO
