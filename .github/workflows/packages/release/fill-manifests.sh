@@ -46,3 +46,8 @@ if grep -rn '@[A-Z0-9_]*@' package-manager-manifests; then
   echo "unfilled marker left in a manifest" >&2
   exit 1
 fi
+here=$(cd "$(dirname "$0")" && pwd)
+python3 "$here/../check-package-licence.py" official winget \
+  package-manager-manifests/winget/TesseraTiling.Tessera.locale.en-US.yaml artifacts
+python3 "$here/../check-package-licence.py" official appstream \
+  package-manager-manifests/flathub/app.tesseratiling.Tessera.metainfo.xml

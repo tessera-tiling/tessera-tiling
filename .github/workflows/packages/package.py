@@ -33,7 +33,6 @@ LICENSE_FIELDS = {
     ".github/workflows/packages/debian/copyright": (r"(?m)^(License:[ \t]*).*$", r"\g<1>{}"),
     ".github/workflows/packages/rpm/tessera-source.spec": (r"(?m)^(License:[ \t]*).*$", r"\g<1>{}"),
     ".github/workflows/packages/arch/PKGBUILD.bin": (r"(?m)^license=\(.*\)$", "license=('{}')"),
-    ".github/workflows/packages/arch/PKGBUILD.worktree": (r"(?m)^license=\(.*\)$", "license=('{}')"),
     ".github/workflows/packages/winget/TesseraTiling.Tessera.locale.en-US.yaml": (
         r"(?m)^(License:[ \t]*).*$",
         r"\g<1>{}",
@@ -377,6 +376,7 @@ def rpm(payload, output, package_version, spdx, temporary, providers_root, provi
             ("%license " if path.name in ("LICENSE", *NOTICE_NAMES) else "")
             + "/"
             + str(path.relative_to(payload))
+            + ("*" if path.is_relative_to(payload / "usr/share/man") else "")
             + "\n"
             for path in files
         )

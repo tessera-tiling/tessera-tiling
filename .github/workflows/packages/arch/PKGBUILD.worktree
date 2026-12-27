@@ -16,6 +16,12 @@ pkgdesc='Tiling application for Linux desktops'
 # Build only for the local host; this is not a cross-distribution support claim.
 arch=("$(uname -m)")
 license=('GPL-3.0-or-later')
+official_descriptor=${TESSERA_SOURCE_DIR:+$TESSERA_SOURCE_DIR/crates/tessera-pro/packaging.env}
+if [[ -f "$official_descriptor" ]]; then
+    # shellcheck source=/dev/null
+    . "$official_descriptor"
+    license=("${TESSERA_LICENSE_SPDX:-$TESSERA_OFFICIAL_SPDX}")
+fi
 # The base package carries no UI toolkit: the binary links neither GTK nor Qt and
 # the providers arrive as the plugin libraries the provider packages ship.
 depends=('gcc-libs' 'glibc' 'libdbus' 'libxkbcommon')
@@ -39,9 +45,6 @@ build() {
     # The base binary carries no UI toolkit: the providers arrive as the plugin
     # libraries the tessera-tiling-ui-gtk and tessera-tiling-ui-qt packages ship.
     if [[ -f "$root/crates/tessera-pro/packaging.env" ]]; then
-        # TESSERA_OFFICIAL_PACKAGE and TESSERA_WORKER_PACKAGE: the packages of the official build.
-        # shellcheck source=/dev/null
-        . "$root/crates/tessera-pro/packaging.env"
         # The worker is built on its own: its `sidecar` default feature is what builds the
         # tessera-layout-worker binary, and `--no-default-features` would drop it.
         cargo build --release --offline --locked -p "$TESSERA_WORKER_PACKAGE"
