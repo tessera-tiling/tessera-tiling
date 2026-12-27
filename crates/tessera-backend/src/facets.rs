@@ -41,7 +41,10 @@ pub use focus::{
     FocusOutcome, FocusPlan, RestoreFailurePolicy, WarpOutcome, WindowFocusRead,
     WindowFocusRequest, confirm_focus, plan_focus,
 };
-pub use fullscreen::WindowFullscreen;
+pub use fullscreen::{
+    WindowFullscreen, declared_track_maximum, fullscreen_write_reached, observed_fullscreen,
+    restore_before_fullscreen,
+};
 pub use geometry::{
     GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit, WindowMaximize,
     WindowMinimize, WindowStateOutcome, fit_frame_request, refuses_fixed_resize,

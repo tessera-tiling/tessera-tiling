@@ -10,6 +10,7 @@ pub mod shell;
 pub mod sink;
 
 pub mod lifecycle;
+pub mod move_size;
 pub mod retention;
 use std::sync::atomic::{AtomicBool, Ordering};
 

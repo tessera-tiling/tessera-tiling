@@ -3,7 +3,7 @@
 
 use tessera_backend::facets::OutputInfo;
 use tessera_backend::facets::normalize::physical_size_from_report;
-use tessera_backend::{BackendError, BackendOperation, EdidIdentity};
+use tessera_backend::{BackendError, BackendOperation};
 use tessera_core::geometry::{
     Edges, Insets, MonitorBounds, Rect, monitor_for, monitor_for_observed,
 };
@@ -16,12 +16,7 @@ use crate::error::Win32CallError;
 use crate::types::{
     DesktopLayout, Hwnd, MonitorInfoRecord, PlacedMonitor, RawRect, Win32WindowRecord,
 };
-
-#[derive(Clone, Copy)]
-pub(super) struct LogicalFrame {
-    pub rect: Rect,
-    pub dpi: (u32, u32),
-}
+use tessera_backend::events::move_size::LogicalFrame;
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     /// Finds the monitor that contains the center of `raw`, or else the one with the largest overlap.
@@ -171,10 +166,11 @@ pub(super) fn output_info(p: &PlacedMonitor) -> OutputInfo {
         // The Windows monitor API exposes no physical connector.
         connector: None,
         // The display's own name; a monitor without a name and an EDID goes by its device name.
-        name: p.monitor.friendly_name.clone().unwrap_or_else(|| {
-            let device = p.monitor.name.trim_start_matches(r"\\.\");
-            EdidIdentity::name_on_screen(identity.as_ref(), device)
-        }),
+        name: tessera_backend::inspection::observed_display_name(
+            p.monitor.friendly_name.as_deref(),
+            identity.as_ref(),
+            p.monitor.name.trim_start_matches(r"\\.\"),
+        ),
         identity,
         frame: p.logical_frame().ok(),
         primary: p.monitor.is_primary,

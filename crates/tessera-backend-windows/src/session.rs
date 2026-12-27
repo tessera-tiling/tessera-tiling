@@ -100,7 +100,7 @@ pub struct WindowsUser32Session<C: Win32Client> {
     /// Cached monitor records, invalidated on `WinEvent::DisplayChanged` or `WinEvent::Lost`.
     monitors_cache: RefCell<Option<Vec<MonitorInfoRecord>>>,
     /// Windows the user's pointer holds in a move or resize loop (`DragStarted` to `DragEnded`).
-    held: RefCell<tessera_backend::HeldDrags<events::MoveSize>>,
+    held: RefCell<tessera_backend::HeldDrags<tessera_backend::events::move_size::MoveSize>>,
     /// Saved styles of windows Tessera placed in the real fullscreen mode.
     pub(crate) fullscreen_styles: RefCell<fullscreen::FullscreenStyles>,
     /// When the running pick by click gives up; `None` while none runs.
