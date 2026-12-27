@@ -186,10 +186,8 @@ impl LayoutConciliator {
             .is_some_and(|ledger| !matches!(ledger.wait(), Wait::Unsent))
     }
 
+    /// Records a matching sent order; the verdict depends on the answer alone.
     pub fn settle(&mut self, outcome: SettleOutcome) -> Verdict {
-        if !self.accepts_outcome(outcome) {
-            return Verdict::Nothing;
-        }
         if let Some(frame) = self.frame_ledger(outcome.window) {
             frame.record_outcome(outcome);
         }

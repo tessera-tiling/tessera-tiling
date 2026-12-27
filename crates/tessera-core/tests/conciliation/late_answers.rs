@@ -78,16 +78,11 @@ fn a_dragged_windows_late_answer_cannot_teach_a_floor() {
     c.plan_frames(&[place(wid(1), old)]);
     c.reconcile(&[seen(wid(1), observed)], &none(), t0);
     c.forget(wid(1));
-    assert_eq!(
-        c.settle(outcome(wid(1), old, observed, SettleStatus::Clamped)),
-        Verdict::Nothing
-    );
+    assert!(!c.accepts_outcome(outcome(wid(1), old, observed, SettleStatus::Clamped)));
     c.plan_frames(&[place(wid(1), next)]);
     c.reconcile(&[seen(wid(1), observed)], &none(), at(t0, 10));
-    assert_eq!(
-        c.settle(outcome(wid(1), old, observed, SettleStatus::Clamped)),
-        Verdict::Nothing
-    );
+    assert!(!c.accepts_outcome(outcome(wid(1), old, observed, SettleStatus::Clamped)));
+    assert!(c.accepts_outcome(outcome(wid(1), next, observed, SettleStatus::Clamped)));
     assert_eq!(
         c.settle(outcome(wid(1), next, observed, SettleStatus::Clamped))
             .floor(),

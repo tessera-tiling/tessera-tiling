@@ -213,7 +213,18 @@ impl Session {
         }
         match placements {
             Err(error) => Err(error),
-            Ok(_) => Err(CoreError::Layout(LayoutError::FloorsExceedArea)),
+            Ok(placements)
+                if placements.iter().enumerate().any(|(index, placement)| {
+                    placement.frame.width() < tile_floors[index]
+                        || placement.frame.height() < tile_height_floors[index]
+                        || placements[index + 1..]
+                            .iter()
+                            .any(|other| placement.frame.intersection(other.frame).is_some())
+                }) =>
+            {
+                Err(CoreError::Layout(LayoutError::FloorsExceedArea))
+            }
+            Ok(placements) => Ok((layout, options, placements)),
         }
     }
 
