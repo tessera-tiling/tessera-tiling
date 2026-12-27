@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! HudWindow: the GTK window of the HUD card, where it is placed and how it shows, fits and goes away.
 
+use super::shape::XShape;
 use super::*;
 
 /// The window of the HUD and what it does with it: its stylesheet, its size, where it shows, the
@@ -9,13 +10,17 @@ use super::*;
 pub(crate) struct HudWindow {
     pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
+    input: Rc<Cell<Option<i32>>>,
+    shape: Option<Rc<XShape>>,
+    /// The card and, over its top edge, the badge: what enters and is shown as one.
+    pub(super) root: gtk4::Overlay,
     pub(super) card: gtk4::Box,
     /// The card's size in application pixels, as of the last announcement.
     /// The surface still has the previous size when `show` returns: GTK
     /// applies a new default size on the next layout.
     pub(super) card_size: Cell<(i32, i32)>,
     /// The drawn card the stylesheet, the shadow margin and the first-frame colour come from.
-    pub(super) style: Cell<HudCard>,
+    pub(super) style: Rc<Cell<HudCard>>,
     /// The work area the core named for the card ([`HudSurface::place_within`]); until then the
     /// card has no screen to be fitted to and `show` shows nothing.
     pub(super) work: Cell<Option<Rect>>,
@@ -64,6 +69,15 @@ impl HudWindow {
             .build();
         card.add_css_class("tessera-hud-card");
 
+        let style = Rc::new(Cell::new(style));
+        let root = gtk4::Overlay::builder().child(&card).build();
+        let shape = XShape::open(&WidgetExt::display(&root));
+        place_badge(&root, {
+            let (style, display) = (Rc::clone(&style), WidgetExt::display(&root));
+            let can_cut = shape.is_some();
+            move || on_display(style.get(), display.is_composited(), can_cut)
+        });
+
         let window = gtk4::Window::builder()
             .title(localizer.text("hud-window-title"))
             .decorated(false)
@@ -71,12 +85,36 @@ impl HudWindow {
             .build();
         window.set_can_focus(false);
         window.add_css_class("tessera-hud-window");
-        window.set_child(Some(&card));
+        window.set_child(Some(&root));
+
+        // GTK names its own input region at every layout, so ours is named after it.
+        // `Some` holds the room around a card that takes a press; a card without one takes none.
+        let input = Rc::new(Cell::new(None));
+        let named = Rc::clone(&input);
+        let (cut, layout_style, layout_root) = (shape.clone(), Rc::clone(&style), root.downgrade());
+        window.connect_realize(move |window| {
+            if let Some(surface) = window.surface() {
+                let named = Rc::clone(&named);
+                let (cut, style, root) =
+                    (cut.clone(), Rc::clone(&layout_style), layout_root.clone());
+                surface.connect_layout(move |surface, width, height| {
+                    surface.set_input_region(Some(&card_input(named.get(), width, height)));
+                    if let (Some(cut), Some(root)) = (&cut, root.upgrade()) {
+                        cut.set(
+                            surface,
+                            (width, height),
+                            style.get().for_shaped_window(),
+                            root.direction(),
+                        );
+                    }
+                });
+            }
+        });
 
         // The card and its thumbnail read the theme through this window's style context:
         // install the stylesheet after it, so a fallback value is already themed.
         set_hud_context(&window);
-        let display_style = DisplayStyle::install(style);
+        let display_style = DisplayStyle::install(style.get(), shape.is_some());
 
         if let Some(parent) = app.active_window() {
             window.set_transient_for(Some(&parent));
@@ -84,8 +122,11 @@ impl HudWindow {
 
         Self {
             window,
+            input,
+            shape,
+            root,
             card,
-            style: Cell::new(style),
+            style,
             work: Cell::new(None),
             press: Default::default(),
             card_size: Cell::new((1, 1)),
@@ -115,7 +156,10 @@ impl HudWindow {
         if self.style.replace(style) == style {
             return;
         }
-        if let Some(old) = self.display_style.replace(DisplayStyle::install(style)) {
+        if let Some(old) = self
+            .display_style
+            .replace(DisplayStyle::install(style, self.shape.is_some()))
+        {
             old.remove();
         }
     }
@@ -150,14 +194,18 @@ impl HudWindow {
         self.window.queue_resize();
     }
 
+    /// The card the display draws and the see-through room around it in the window.
+    pub(super) fn look(&self) -> (HudCard, i32) {
+        let composited = WidgetExt::display(&self.window).is_composited();
+        let look = on_display(self.style.get(), composited, self.shape.is_some());
+        let room = hud_shadow_margin(look);
+        (look, px(room))
+    }
+
     /// The window's size in application pixels: the card the core fits to the work area, plus
-    /// the margin the shadow lives in.
+    /// the margin the shadow and the badge live in.
     pub(super) fn fitted_size(&self, work: Rect) -> (i32, i32) {
-        let margin = if WidgetExt::display(&self.window).is_composited() {
-            hud_shadow_margin(self.style.get()) as i32
-        } else {
-            0
-        };
+        let (look, margin) = self.look();
         // The window is the card plus the margin on every side, and stays inside the work
         // area: the core fits the card to what is left of it.
         let reserved = 2 * margin.unsigned_abs();
@@ -168,25 +216,19 @@ impl HudWindow {
             work.height().saturating_sub(reserved),
         )
         .unwrap_or(work);
-        let lines = self.card.last_child().expect("the card holds the lines");
+        let Some(lines) = self.card.last_child() else {
+            return (1, 1);
+        };
         let thumbnail = self.thumbnail.get();
-        let room = fit_card(&self.style.get(), work, thumbnail, None).text_room;
+        let room = fit_card(&look, work, thumbnail, None).text_room;
         let (_, widest, _, _) = lines.measure(gtk4::Orientation::Horizontal, -1);
         let text_width = widest.unsigned_abs().min(room);
         let (_, text_height, _, _) = lines.measure(
             gtk4::Orientation::Vertical,
             i32::try_from(text_width).unwrap_or(i32::MAX),
         );
-        if let Some(mark) = self.card.first_child().filter(|_| !thumbnail) {
-            let top = self.style.get().mark_at_top(text_height.unsigned_abs());
-            mark.set_valign(if top {
-                gtk4::Align::Start
-            } else {
-                gtk4::Align::Center
-            });
-        }
         let card = fit_card(
-            &self.style.get(),
+            &look,
             work,
             thumbnail,
             Some((text_width, text_height.unsigned_abs())),
@@ -247,8 +289,8 @@ impl HudWindow {
         let expected = self.generation.get().wrapping_add(1);
         self.generation.set(expected);
         let parity = (expected % 2) as usize;
-        self.card.remove_css_class(ENTRANCE[1 - parity]);
-        self.card.add_css_class(ENTRANCE[parity]);
+        self.root.remove_css_class(ENTRANCE[1 - parity]);
+        self.root.add_css_class(ENTRANCE[parity]);
     }
 
     /// Shows the card the realization of `tree` filled, and schedules the auto-hide after the
@@ -297,26 +339,34 @@ impl HudWindow {
         // when the window is mapped, so the window is realized first.
         WidgetExt::realize(window);
         let surface = window.surface();
-        // The transparent margin around the card holds the shadow and nothing
-        // else: a click there belongs to the window underneath.
+        // The transparent margin around the card holds the shadow and half of the
+        // badge: a click there belongs to the window underneath.
         if let Some(surface) = &surface {
-            let margin = if WidgetExt::display(window).is_composited() {
-                hud_shadow_margin(self.style.get()) as i32
-            } else {
-                0
-            };
+            let (_, margin) = self.look();
+            let room = self.press.borrow().enabled().then_some(margin);
+            self.input.set(room);
             let (width, height) = self.card_size.get();
-            let input = if self.press.borrow().enabled() {
-                gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
-                    margin,
-                    margin,
-                    (width - 2 * margin).max(1),
-                    (height - 2 * margin).max(1),
-                ))
-            } else {
-                gtk4::cairo::Region::create()
-            };
-            surface.set_input_region(Some(&input));
+            let composited = WidgetExt::display(window).is_composited();
+            if let Some(mark) = self.root.last_child().and_downcast::<gtk4::Image>() {
+                mark.set_visible(composited || self.shape.is_some());
+            }
+            surface.set_input_region(Some(&card_input(room, width, height)));
+            // xfwm4 gives its frame the input shape of a window when that shape changes, not when
+            // it maps the window: the shape is named again once the window is on the screen.
+            let mapped = surface.downgrade();
+            let cut = self.shape.clone();
+            let direction = self.root.direction();
+            let card = self.style.get().for_shaped_window();
+            self.after_map(Box::new(move || {
+                if let Some(surface) = mapped.upgrade() {
+                    let (width, height) = (surface.width(), surface.height());
+                    surface.set_input_region(Some(&gtk4::cairo::Region::create()));
+                    surface.set_input_region(Some(&card_input(room, width, height)));
+                    if let Some(cut) = cut {
+                        cut.set(&surface, (width, height), card, direction);
+                    }
+                }
+            }));
         }
         if let Some(x11) = surface
             .as_ref()
@@ -393,8 +443,8 @@ impl HudWindow {
         // The class goes on before the window maps, so the first frame already
         // starts the animation instead of showing the finished card first.
         let parity = (expected % 2) as usize;
-        self.card.remove_css_class(ENTRANCE[1 - parity]);
-        self.card.add_css_class(ENTRANCE[parity]);
+        self.root.remove_css_class(ENTRANCE[1 - parity]);
+        self.root.add_css_class(ENTRANCE[parity]);
 
         // The new text changes the card's height, so the window has to ask for
         // that size before it is presented.
@@ -421,33 +471,19 @@ impl HudWindow {
     }
 }
 
-/// X11 freezes the surface clock until MapNotify. A server round trip alone
-/// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
-pub(crate) fn after_map(window: &gtk4::Window, place: Box<dyn FnOnce()>) {
-    let Some(clock) = window.frame_clock() else {
-        return;
-    };
-    let shown = window.downgrade();
-    let pending = Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
-    let ready = Rc::clone(&pending);
-    let id = clock.connect_after_paint(move |clock| {
-        let Some((id, place)) = ready.take() else {
-            return;
-        };
-        clock.disconnect(id);
-        if shown.upgrade().is_some_and(|window| window.is_mapped()) {
-            place();
-        }
-    });
-    pending.replace(Some((id, place)));
-    window.queue_draw();
-}
-
 /// Takes a window that comes and goes by itself out of the taskbar, the pager and the window
 /// switcher.
 pub(crate) fn keep_unlisted(surface: &gdk4_x11::X11Surface) {
     surface.set_skip_taskbar_hint(true);
     surface.set_skip_pager_hint(true);
+}
+
+fn on_display(card: HudCard, composited: bool, can_cut: bool) -> HudCard {
+    if !composited && can_cut {
+        card.for_shaped_window()
+    } else {
+        look_on(card, composited)
+    }
 }
 
 /// The X11 window the backend moves, at `size` in application pixels; off X11 nothing can place
@@ -535,5 +571,19 @@ impl Timers for GtkHudTimers {
 
     fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
         glib::timeout_add_local_once(delay, callback);
+    }
+}
+
+/// What takes the pointer in a window of `width` × `height`: the card, `room` inside every edge,
+/// or nothing.
+fn card_input(room: Option<i32>, width: i32, height: i32) -> gtk4::cairo::Region {
+    match room {
+        Some(room) => gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
+            room,
+            room,
+            (width - 2 * room).max(1),
+            (height - 2 * room).max(1),
+        )),
+        None => gtk4::cairo::Region::create(),
     }
 }

@@ -941,6 +941,7 @@ fn window_opacity(window: HWND) -> f64 {
 /// The production HUD surface, placed on the primary work area, its card held a minute.
 fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_windows::Win32HudSurface {
     use tessera_ui::HudSurface as _;
+    tessera_ui_platform_windows::hud::show_badges_to_readers();
     let surface = tessera_ui_platform_windows::Win32HudSurface::with_errors(
         Duration::from_secs(60),
         tessera_ui_platform_windows::ErrorLog::default(),
@@ -983,6 +984,14 @@ impl LiveHud {
     }
 }
 
+/// The window of the badge: its title is one invisible mark.
+fn badge_window() -> windows::Win32::Foundation::HWND {
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::{PCWSTR, w};
+    // SAFETY: a plain query by title.
+    unsafe { FindWindowW(PCWSTR::null(), w!("\u{2060}")) }.expect("the badge is shown")
+}
+
 impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     fn show(&mut self, tree: &Tree) {
         use tessera_ui::HudSurface as _;
@@ -1015,6 +1024,79 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
         .unwrap_or_default()
     }
 
+    /// UI Automation does not show the border of the card, so the card is taken as the window less
+    /// the room above it. The window, the badge and the content are read back.
+    fn drawn_badge(&self) -> tessera_ui_test_support::conformance::hud::DrawnBadge {
+        use tessera_core::geometry::Rect;
+        use windows::Win32::UI::Accessibility::{UIA_ButtonControlTypeId, UIA_TextControlTypeId};
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        let window = self.window.expect("the card is shown");
+        // SAFETY: a plain query of a live window.
+        let dpi = unsafe { GetDpiForWindow(window) };
+        let logical = |device: i32| {
+            let length = tessera_ui_platform_windows::util::to_logical(device.unsigned_abs(), dpi);
+            device.signum() * length as i32
+        };
+        let (frame, content) = with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut content = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                    let kind = element.CurrentControlType()?;
+                    let at = element.CurrentBoundingRectangle()?;
+                    if kind == UIA_TextControlTypeId
+                        || kind == UIA_ButtonControlTypeId
+                        || ["Layout", "Warning", "Failure"].contains(&id.as_str())
+                    {
+                        content.push(at.top);
+                    }
+                }
+                Ok((root.CurrentBoundingRectangle()?, content))
+            }
+        })
+        .expect("the live card");
+        let badge = with_uia(badge_window(), |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut badge = None;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentAutomationId()? == "BrandMark" {
+                        badge = Some(element.CurrentBoundingRectangle()?);
+                    }
+                }
+                Ok(badge)
+            }
+        })
+        .expect("the live badge")
+        .expect("one badge");
+        let rect = |at: windows::Win32::Foundation::RECT| {
+            Rect::new(
+                logical(at.left - frame.left),
+                logical(at.top - frame.top),
+                logical(at.right - at.left).unsigned_abs(),
+                logical(at.bottom - at.top).unsigned_abs(),
+            )
+            .expect("a rectangle")
+        };
+        // The badge has a window of its own above the card's: what is drawn is both.
+        let (card, badge) = (rect(frame), rect(badge));
+        let top = card.y().min(badge.y());
+        let height = card.height() + (card.y() - top).unsigned_abs();
+        tessera_ui_test_support::conformance::hud::DrawnBadge {
+            window: Rect::new(card.x(), top, card.width(), height).expect("both windows"),
+            card,
+            badge,
+            content_top: logical(content.into_iter().min().expect("content") - frame.top),
+        }
+    }
+
     fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
         use windows::Win32::UI::HiDpi::GetDpiForWindow;
         let Some(window) = self.window else {
@@ -1022,32 +1104,37 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
         };
         // SAFETY: a plain query of a live window.
         let dpi = unsafe { GetDpiForWindow(window) };
-        with_uia(window, |automation, root| {
-            // SAFETY: plain queries over the live UI Automation tree.
-            unsafe {
-                let all =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                let mut symbols = Vec::new();
-                for index in 0..all.Length()? {
-                    let element = all.GetElement(index)?;
-                    let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
-                    let symbol = match id.as_str() {
-                        "BrandMark" => Symbol::BrandMark,
-                        "Warning" => Symbol::Level(Level::Warning),
-                        "Failure" => Symbol::Level(Level::Failure),
-                        _ => continue,
-                    };
-                    let at = element.CurrentBoundingRectangle()?;
-                    let side = tessera_ui_platform_windows::util::to_logical(
-                        (at.right - at.left).unsigned_abs(),
-                        dpi,
-                    );
-                    symbols.push((symbol, side));
+        let of = |window| {
+            with_uia(window, |automation, root| {
+                // SAFETY: plain queries over the live UI Automation tree.
+                unsafe {
+                    let all =
+                        root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                    let mut symbols = Vec::new();
+                    for index in 0..all.Length()? {
+                        let element = all.GetElement(index)?;
+                        let id = String::from_utf16_lossy(&element.CurrentAutomationId()?);
+                        let symbol = match id.as_str() {
+                            "BrandMark" => Symbol::BrandMark,
+                            "Warning" => Symbol::Level(Level::Warning),
+                            "Failure" => Symbol::Level(Level::Failure),
+                            _ => continue,
+                        };
+                        let at = element.CurrentBoundingRectangle()?;
+                        let side = tessera_ui_platform_windows::util::to_logical(
+                            (at.right - at.left).unsigned_abs(),
+                            dpi,
+                        );
+                        symbols.push((symbol, side));
+                    }
+                    Ok(symbols)
                 }
-                Ok(symbols)
-            }
-        })
-        .unwrap_or_default()
+            })
+            .unwrap_or_default()
+        };
+        let mut symbols = of(window);
+        symbols.extend(of(badge_window()));
+        symbols
     }
 }
 
@@ -1126,7 +1213,7 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_live_hud_shows_the_core_card() {
     let _window = common::uia::live_window();
-    let localizer = std::sync::Arc::new(Localizer::with_locale("en"));
+    let localizer = std::sync::Arc::new(Localizer::with_locale("de"));
     let mut hud = LiveHud {
         surface: live_hud(&localizer),
         localizer: std::sync::Arc::clone(&localizer),

@@ -27,10 +27,15 @@ Window {
             && f.x + f.w <= s.virtualX + s.width && f.y + f.h <= s.virtualY + s.height) : undefined;
     }
     screen: home || Qt.application.screens[0]
-    width: home ? scene.frame.w : Math.min(scene.w || 1, screen.width - 32)
-    height: home ? scene.frame.h : Math.min(scene.h || 1, screen.height - 64)
-    x: home ? scene.frame.x : screen.virtualX + (screen.width - width) / 2
-    y: home ? scene.frame.y : screen.virtualY + (screen.height - height) / 2
+    // The clear room around the panel for its badge, the same on every side: a compositor that
+    // centres the window keeps the panel in the middle.
+    readonly property real room: scene.room || 0
+    readonly property real panelWidth: home ? scene.frame.w : Math.min(scene.w || 1, screen.width - 32)
+    readonly property real panelHeight: home ? scene.frame.h : Math.min(scene.h || 1, screen.height - 64)
+    width: panelWidth + 2 * room
+    height: panelHeight + 2 * room
+    x: home ? scene.frame.x - room : screen.virtualX + (screen.width - width) / 2
+    y: home ? scene.frame.y - room : screen.virtualY + (screen.height - height) / 2
     // Every new scene presents the guide; only the first one may move the focus.
     function present() {
         if (visible) return;
@@ -50,7 +55,7 @@ Window {
         for (let i = 0; i < tiles.count; ++i) {
             const tile = tiles.itemAt(i)
             const label = tile.children[0]
-            const drawing = tile.children[1].status === Image.Ready || tile.children[2].item !== null
+            const drawing = tile.children[1].item !== null
             const cell = {
                 text: label.text, name: tile.Accessible.name, edit: tile.Accessible.role === Accessible.Button,
                 x: tile.x, y: tile.y, width: tile.width, height: tile.height,
@@ -69,6 +74,7 @@ Window {
         id: canvas
         objectName: "guide-canvas"
         anchors.fill: parent
+        anchors.margins: guide.room
         contentWidth: guide.scene.w || 1
         contentHeight: guide.scene.h || 1
         clip: true
@@ -115,7 +121,7 @@ Window {
                 radius: modelData.radius || 0
                 color: modelData.fill || "transparent"
                 Accessible.name: modelData.name || ""
-                Accessible.ignored: !!(modelData.icon || modelData.picture)
+                Accessible.ignored: !!modelData.picture
                 Accessible.focusable: activeFocusOnTab
                 Accessible.role: modelData.edit ? Accessible.Button : Accessible.StaticText
                 Accessible.onPressAction: if (modelData.edit) guide.finish("change")
@@ -130,12 +136,6 @@ Window {
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
                 }
-                Image {
-                    anchors.fill: parent
-                    sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
-                    source: cell.modelData.icon
-                            ? "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg" : ""
-                }
                 Loader {
                     anchors.fill: parent
                     active: !!cell.modelData.picture
@@ -147,5 +147,9 @@ Window {
                 }
             }
         }
+    }
+    // Beside the part that scrolls, so it stays on the top edge.
+    CardBadge {
+        objectName: "guide-badge"
     }
 }

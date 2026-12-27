@@ -14,6 +14,7 @@
 #[cfg(target_os = "macos")]
 mod native {
     include!("probe_support.rs");
+    use objc2::MainThreadOnly;
 
     fn the_probe_changes_every_peer(mtm: MainThreadMarker) {
         let tree = reference_trees().swap_remove(0);
@@ -138,8 +139,9 @@ mod native {
 
     /// The HUD node is not in the peer records (its panel is the surface), so the card is read
     /// from the panel the surface opens: the mask radius, the padding and gap of the stack, the
-    /// size and colour of both lines, the thumbnail's picture and the fade-in time must all be the
-    /// probe's, after a first notice built the card and a second one updated it.
+    /// size and colour of both lines, the thumbnail's picture, the room the badge takes above
+    /// the card and the fade-in time must all be the probe's, after a first notice built the
+    /// card and a second one updated it.
     fn the_hud_card_draws_the_probe_values(mtm: MainThreadMarker) {
         let (probe, default) = (
             tessera_ui_test_support::test_support::DRAWN_PROBE.hud,
@@ -171,10 +173,9 @@ mod native {
             Some(6),
             &en,
         )));
-        let panel = app
-            .windows()
+        let panel = crate::common::shown_cards(app.mtm())
             .into_iter()
-            .find(|window| window.isVisible())
+            .next()
             .expect("the HUD panel is on screen");
         crate::common::make_invisible(&panel);
         spin();
@@ -288,22 +289,26 @@ mod native {
             );
         }
 
-        let (holder, thumbnail) = visible::<NSStackView>(&root)
+        let thumbnail = visible::<NSStackView>(&root)
             .into_iter()
             .find_map(|holder| {
-                let thumbnail = holder
+                holder
                     .arrangedSubviews()
                     .iter()
-                    .find_map(|view| view.downcast::<NSImageView>().ok())?;
-                Some((holder, thumbnail))
+                    .find_map(|view| view.downcast::<NSImageView>().ok())
             })
             .expect("the layout thumbnail is arranged in its holder");
-        let mark = holder
-            .subviews()
-            .iter()
-            .filter_map(|view| view.downcast::<NSImageView>().ok())
-            .find(|view| **view != *thumbnail)
-            .expect("the thumbnail has a distinct Tessera mark overlay");
+        // The mark of Tessera is the image of the badge, the panel over the top edge of the card.
+        let badge = panel
+            .childWindows()
+            .expect("the card has its badge")
+            .firstObject()
+            .expect("the badge");
+        let mark = badge
+            .contentView()
+            .and_then(|view| view.subviews().firstObject())
+            .and_then(|view| view.downcast::<NSImageView>().ok())
+            .expect("the badge holds the Tessera mark");
         let mark_image = mark.image().expect("the mark has an image");
         let expected_mark = tessera_ui_macos::peers::tessera_icon_for_native_test(mtm)
             .expect("the Tessera mark is available");
@@ -314,19 +319,13 @@ mod native {
             expected_mark
                 .TIFFRepresentation()
                 .expect("the Tessera icon rasterizes"),
-            "the overlay is the Tessera mark"
+            "the badge is the Tessera mark"
         );
         is_probe(
-            mark.frame().size.width,
-            f64::from(probe.thumbnail_mark),
-            f64::from(default.thumbnail_mark),
-            "hud thumbnail mark width",
-        );
-        is_probe(
-            mark.frame().size.height,
-            f64::from(probe.thumbnail_mark),
-            f64::from(default.thumbnail_mark),
-            "hud thumbnail mark height",
+            badge.frame().size.height - panel.frame().size.height,
+            f64::from(probe.badge_room()),
+            f64::from(default.badge_room()),
+            "hud badge room",
         );
         let picture = thumbnail
             .image()

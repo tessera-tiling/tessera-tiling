@@ -16,7 +16,7 @@ Integration tests and live session checks of the iced provider.
 | `a11y_live.rs` | Drives the real window through the OS accessibility API. Exit 0 PASS, 1 FAIL, 3 UNRUN. |
 | `preferences_live.rs` | Opens the live Preferences window and holds it for capture. |
 | `preferences_tour.rs` | Shows every page on the live display and can capture each one. |
-| `smoke_hud_live.rs` | The live HUD window has no frame, stays on top, takes no focus and is click-through. |
+| `smoke_hud_live.rs` | The live HUD window has no frame, stays on top, takes no focus and is click-through; a real click beside the card reaches the window below. On Windows `--ignored card_room` clicks over a window of another process. |
 | `smoke_tray_live.rs` | Live tray and notifier, read back from the platform registry. |
 
 ## For AI Agents

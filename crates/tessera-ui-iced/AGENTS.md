@@ -56,8 +56,7 @@ This crate must obey `tessera-ui`: it must decide nothing and hold no rule of it
 - Decide structure, sizes, spaces, colors or order: those come from the node
   `tessera-ui` resolves. This crate only mirrors nodes and maps widgets to them.
 - Depend on a backend crate (`tessera-backend*`) or `tessera-config` in production
-  dependencies, or use `unsafe` beyond the documented blocks: the HUD dress and the Windows reduced-motion query in
-  `src/platform.rs`, the timer boxes in `src/shell/shared.rs`, and the macOS
+  dependencies, or use `unsafe` beyond the documented blocks: the HUD window dress, badge shape and reduced-motion query in `src/platform.rs`, the timer boxes in `src/shell/shared.rs`, and the macOS
   `accesskit_macos::SubclassingAdapter::new` in `src/a11y/adapter.rs` (a valid `NSView`: the
   live window's content view, inside `window::run` on the main thread), and the native folder
   chooser in `src/folder.rs`.

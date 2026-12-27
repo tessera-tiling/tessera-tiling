@@ -9,6 +9,8 @@ The HUD overlay: pure staging of the card on the root-chosen monitor, and the Wi
 ## Key Files
 | File | Description |
 |---|---|
+| `badge.rs` | The mark of Tessera and its shadow at the core's rectangle, for the card and the shortcuts panel. |
+| `badge_window.rs` | The windows of the badge, one for the card, which draws its shadow too, and one for the shortcuts panel: they take no click and no focus, and a screen reader does not find them. |
 | `colors.rs` | The colours of the card: of the roles the core names, or of the contrast theme in use. |
 | `overlay.rs` | The native window of the card: how it is found, its opacity and which clicks it takes. |
 | `stage.rs` | HUD card without Win32: the monitor holds the work area the root hands over (`HudSurface::place_within`), the monitor scale and the core `fit_card` result; lengths in device pixels unless logical. |

@@ -211,13 +211,16 @@ fn the_hud_shows_what_the_core_declares() {
         }
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
-        let mut hud = LiveHud::new(&app);
-        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        let localizer = Localizer::with_locale("de");
+        let mut hud = LiveHud::new(&app, &localizer);
+        assert_hud_conforms(&mut hud, &localizer);
         hud.assert_notice_contrast();
         tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(
+            TEST,
             &hud,
             &tessera_ui_tables::adwaita::Libadwaita,
         );
+        hud.assert_painted_contrast(&localizer);
     });
 }
 
@@ -232,7 +235,7 @@ fn the_hud_window_plays_the_core_timeline() {
         }
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
-        assert_hud_window_plays_timeline(TEST, &LiveHud::new(&app));
+        assert_hud_window_plays_timeline(TEST, &LiveHud::new(&app, &Localizer::with_locale("en")));
     });
 }
 

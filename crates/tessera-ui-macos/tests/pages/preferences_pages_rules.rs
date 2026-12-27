@@ -319,14 +319,14 @@ mod native {
         );
         window.close();
         adapter.set_work_area_width_for_test(None);
-        if let (Some(page), Some(maximum)) = (page, capped) {
-            if (actual - page).abs() >= 0.5 {
-                tessera_backend_test_support::live_session::unrun(
-                    "preferences_pages_rules",
-                    "the requested page width",
-                    &format!("need {page} pt, have {actual} pt at the {maximum} pt window cap"),
-                );
-            }
+        if let (Some(page), Some(maximum)) = (page, capped)
+            && (actual - page).abs() >= 0.5
+        {
+            tessera_backend_test_support::live_session::unrun(
+                "preferences_pages_rules",
+                "the requested page width",
+                &format!("need {page} pt, have {actual} pt at the {maximum} pt window cap"),
+            );
         }
     }
 

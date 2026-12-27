@@ -18,6 +18,8 @@
 //! The binary is opt-in and exits 3 when a prerequisite is missing.
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod badge;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod components;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod escape;
@@ -25,6 +27,7 @@ mod escape;
 mod guide;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
+mod hud_button;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod icon_probe;
 
@@ -75,10 +78,12 @@ fn main() -> std::process::ExitCode {
             );
     }
     let all: Vec<(&str, fn())> = [
+        badge::TESTS.to_vec(),
         components::tests(),
         escape::TESTS.to_vec(),
         guide::TESTS.to_vec(),
         hud::TESTS.to_vec(),
+        hud_button::TESTS.to_vec(),
         icon_probe::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),

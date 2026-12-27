@@ -4,6 +4,16 @@
 
 use super::super::*;
 
+/// The card's line gap is the pixels of the gap its tree names: the two readers of the one
+/// decision never drift.
+#[test]
+fn the_line_gap_is_the_gap_the_tree_names() {
+    assert_eq!(
+        HUD_CARD.line_gap,
+        crate::toolkit::design_values::DesignValues::spacing(LINES_GAP)
+    );
+}
+
 /// What a system can report for one unit channel.
 const EDGES: [f64; 12] = [
     0.0,
