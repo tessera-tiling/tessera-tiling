@@ -25,6 +25,7 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
         .child("window")
         .child("content");
     fn as_drawn(node: &mut TreeNode, drawn: &DrawnValues, whole: &impl Fn(&str) -> bool) {
+        node.resolve_switch_row_size(drawn);
         if let Some(diagram) = &mut node.diagram {
             diagram.height = drawn.diagram.height;
         }

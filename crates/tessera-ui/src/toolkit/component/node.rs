@@ -148,6 +148,22 @@ pub struct TreeNode {
 }
 
 impl TreeNode {
+    /// Resolve the design's switch-row sizing before the provider places the row.
+    pub fn resolve_switch_row_size(&mut self, drawn: &crate::toolkit::drawn::DrawnValues) {
+        use crate::toolkit::layout::SizeRule;
+        use crate::toolkit::names::Measure;
+
+        if self.kind == NodeKind::ListRow
+            && self.layout.size == SizeRule::AtLeast(Measure::MinRowHeight)
+            && self
+                .children
+                .iter()
+                .any(|child| child.kind == NodeKind::Switch)
+        {
+            self.layout.size = drawn.whole_list_row_size;
+        }
+    }
+
     /// Use the size of a native control that measures the whole node itself.
     pub fn measure_as_whole(&mut self, drawn: &crate::toolkit::drawn::DrawnValues) {
         use crate::toolkit::layout::SizeRule;
@@ -547,6 +563,30 @@ mod whole_measurement_tests {
                 explicit.layout.size,
                 SizeRule::AtLeast(Measure::DescribedRowHeight)
             );
+        }
+    }
+    #[test]
+    fn non_whole_switch_rows_follow_their_design_without_changing_other_rows() {
+        for design in Design::ALL {
+            let drawn = DrawnValues::for_design(*design);
+            let id = NodeId::root(crate::toolkit::id::Surface::Preferences);
+            let mut row = TreeNode::new(id.clone(), NodeKind::ListRow)
+                .with_child(TreeNode::new(id.child("switch"), NodeKind::Switch));
+            row.resolve_switch_row_size(&drawn);
+            assert_eq!(
+                row.layout.size,
+                if *design == Design::Kde {
+                    SizeRule::Intrinsic
+                } else {
+                    SizeRule::AtLeast(Measure::MinRowHeight)
+                },
+                "{design:?}"
+            );
+            assert_eq!(row.children.len(), 1);
+            let mut choice = TreeNode::new(id.clone(), NodeKind::ListRow)
+                .with_child(TreeNode::new(id.child("choice"), NodeKind::Choice));
+            choice.resolve_switch_row_size(&drawn);
+            assert_eq!(choice.layout.size, SizeRule::AtLeast(Measure::MinRowHeight));
         }
     }
 }

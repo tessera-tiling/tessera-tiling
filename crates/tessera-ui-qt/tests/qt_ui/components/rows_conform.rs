@@ -126,7 +126,7 @@ fn header(prefs: &tessera_ui::preferences::PreferencesModel) -> Tree {
 crate::support::qt_tests! {
     fn application_switch_cell_matches_the_drawn_row() {
         use crate::support::fixtures::Probe;
-        let open = OpenWindow::builder().locale("en").edit(|model| {
+        let open = OpenWindow::builder().locale("en").drawn(tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde)).edit(|model| {
             model.general.notification_style = tessera_settings::NotificationStyle::Hud;
         }).open();
         open.show(SectionId::Application);
