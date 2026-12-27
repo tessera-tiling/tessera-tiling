@@ -24,7 +24,7 @@ pub struct LayoutConciliator {
     policy: RetryPolicy,
     /// One entry per window and kind of order.
     orders: BTreeMap<(WindowId, Slot), Ledger>,
-    last_sent: HashMap<WindowId, Rect>,
+    last_sent: HashMap<WindowId, Option<Rect>>,
     /// The last generation handed out; never reused (see
     /// [`Self::generation`]).
     issued: u64,
@@ -182,9 +182,11 @@ impl LayoutConciliator {
         pending
     }
 
-    /// Whether an outcome answers a sent request for the current frame order.
+    /// Reject a known older request while allowing an outcome with no recorded order.
     pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
-        self.last_sent.get(&outcome.window) == Some(&outcome.requested)
+        self.last_sent
+            .get(&outcome.window)
+            .is_none_or(|sent| *sent == Some(outcome.requested))
     }
 
     /// Records a matching sent order; the verdict depends on the answer alone.
@@ -277,7 +279,7 @@ impl LayoutConciliator {
             }
             let correction = ledger.send(window, now, policy.settle_timeout, observed_frame);
             if let Correction::RequestFrame { window, frame } = correction {
-                self.last_sent.insert(window, frame);
+                self.last_sent.insert(window, Some(frame));
             }
             result.corrections.push(correction);
             result.divergences.push(Divergence {
@@ -354,6 +356,12 @@ impl LayoutConciliator {
         self.orders.retain(|&(owner, _), _| owner != window);
         self.last_sent.remove(&window);
         self.slow.remove(&window);
+    }
+
+    /// Invalidates a held window's old frame answers until a new request is sent.
+    pub fn forget_drag(&mut self, window: WindowId) {
+        self.forget(window);
+        self.last_sent.insert(window, None);
     }
 
     /// The generation of the window's current order, if it is `order`: a

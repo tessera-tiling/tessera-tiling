@@ -77,7 +77,7 @@ fn a_dragged_windows_late_answer_cannot_teach_a_floor() {
     let mut c = conciliator();
     c.plan_frames(&[place(wid(1), old)]);
     c.reconcile(&[seen(wid(1), observed)], &none(), t0);
-    c.forget(wid(1));
+    c.forget_drag(wid(1));
     assert!(!c.accepts_outcome(outcome(wid(1), old, observed, SettleStatus::Clamped)));
     c.plan_frames(&[place(wid(1), next)]);
     c.reconcile(&[seen(wid(1), observed)], &none(), at(t0, 10));
@@ -133,6 +133,30 @@ fn superseded_neighbour_refusal_teaches_nothing_but_newest_refusal_teaches() {
             height: 0
         })
     );
+}
+
+#[test]
+fn an_untracked_refusal_still_teaches_and_a_rounded_answer_matches_its_request() {
+    let mut c = conciliator();
+    let window = wid(2);
+    let requested = rect(0, 0, 1000, 800);
+    let larger = rect(0, 0, 1010, 800);
+    assert_eq!(
+        c.settle(outcome(window, requested, larger, SettleStatus::Clamped))
+            .floor(),
+        Some(tessera_core::overflow::LearnedMinimum {
+            width: 1010,
+            height: 0
+        })
+    );
+    c.plan_frames(&[place(window, requested)]);
+    c.reconcile(
+        &[seen(window, rect(0, 0, 980, 800))],
+        &none(),
+        Instant::now(),
+    );
+    let rounded = rect(0, 0, 997, 800);
+    assert!(c.accepts_outcome(outcome(window, requested, rounded, SettleStatus::Clamped)));
 }
 
 /// A request a drag paused is still out, so its answer counts.

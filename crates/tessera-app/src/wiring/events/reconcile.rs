@@ -44,7 +44,7 @@ impl App {
             AppError::backend_operation(error)
         })?;
         for window in self.backend.held_windows() {
-            self.frames.conciliator.forget(window);
+            self.frames.conciliator.forget_drag(window);
         }
         self.diagnostics
             .replace_observation_failures(tick.failures, &self.localizer);
@@ -180,7 +180,7 @@ impl App {
                 self.drag_origin = None;
                 // This frame is the user's, not an answer: an order still open would read it as
                 // a refusal and learn a size limit from it.
-                self.frames.conciliator.forget(*window);
+                self.frames.conciliator.forget_drag(*window);
             }
             match event {
                 BackendEvent::WindowClicked(window) if !resync_required => {
