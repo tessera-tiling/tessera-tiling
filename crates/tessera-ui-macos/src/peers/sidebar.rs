@@ -77,6 +77,7 @@ define_class!(
         fn row_view_for_row(&self, _table: &NSTableView, _row: NSInteger) -> *mut NSTableRowView {
             Retained::autorelease_return(Retained::into_super(widgets::AccentRowView::new(
                 self.mtm(),
+                None,
             )))
         }
 
