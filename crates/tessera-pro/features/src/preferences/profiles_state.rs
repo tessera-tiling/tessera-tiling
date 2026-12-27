@@ -9,6 +9,7 @@ use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
 use tessera_ui::extension::{SectionContribution, contributed_change, contributed_of, page_state};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::pages::awaiting::{Awaiting, MoveQueue, MoveTo};
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::RowsError;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
@@ -35,6 +36,8 @@ pub struct ProfilesPageState {
     focus: Option<NodeId>,
     opener: Option<NodeId>,
     shown: ProfilesPaneModel,
+    move_answers: Awaiting<Self>,
+    moves: MoveQueue<String>,
 }
 
 impl ProfilesPageState {
@@ -55,6 +58,8 @@ impl ProfilesPageState {
             focus: None,
             opener: None,
             shown,
+            move_answers: Awaiting::default(),
+            moves: MoveQueue::default(),
         }
     }
 
@@ -108,6 +113,58 @@ impl ProfilesPageState {
             &ProfileChange::Edit { revision, edit },
             true,
         ))]
+    }
+
+    fn queue_move(&mut self, from: usize, target: MoveTo<String>) -> Vec<PageEffect> {
+        let Some(row) = self.shown.rows.get(from).filter(|row| row.error.is_none()) else {
+            return Vec::new();
+        };
+        let first = self.moves.push(row.name.clone(), target);
+        self.next_move(first)
+    }
+
+    fn next_move(&mut self, next: Option<(String, MoveTo<String>)>) -> Vec<PageEffect> {
+        let rows = &self.shown.rows;
+        let len = rows.iter().take_while(|row| row.error.is_none()).count();
+        let Some((name, from, to)) = self.moves.resolve(next, len, |name| {
+            rows.iter()
+                .position(|row| row.error.is_none() && row.name == *name)
+        }) else {
+            return Vec::new();
+        };
+        let change = contributed_change(
+            profiles::SECTION,
+            &ProfileChange::Edit {
+                revision: self.shown.revision(),
+                edit: ProfileEdit::Move { from, to },
+            },
+            true,
+        );
+        vec![self.move_answers.ask(change, move |page, outcome| {
+            page.move_answered(&name, outcome)
+        })]
+    }
+
+    fn move_answered(&mut self, name: &str, outcome: Result<(), ChangeFailure>) -> Vec<PageEffect> {
+        let accepted = outcome.is_ok();
+        self.failure = outcome.err().map(|error| error.message().to_owned());
+        let mut effects = self.rebuild();
+        if accepted
+            && self.sheet.is_none()
+            && let Some(at) = self
+                .shown
+                .rows
+                .iter()
+                .position(|row| row.name == name && row.error.is_none())
+        {
+            self.focus = Some(
+                profiles::actions_id(&profiles::page_id(&self.parent), at)
+                    .keyed("edit", at.to_string()),
+            );
+        }
+        let next = self.moves.next(accepted);
+        effects.extend(self.next_move(next));
+        effects
     }
     fn close(&mut self) -> Vec<PageEffect> {
         let page = profiles::page_id(&self.parent);
@@ -221,10 +278,10 @@ impl PreferencesPage for ProfilesPageState {
         if press {
             let rank = |k| node.key(k).and_then(|s| s.parse::<usize>().ok());
             if let Some(i) = rank("up") {
-                return Some(self.move_item(i, i.saturating_sub(1)));
+                return Some(self.queue_move(i, MoveTo::Earlier));
             }
             if let Some(i) = rank("down") {
-                return Some(self.move_item(i, i + 1));
+                return Some(self.queue_move(i, MoveTo::Later));
             }
             let edit = rank("edit");
             if *node == page.child("list").child("new") || edit.is_some() {
@@ -272,7 +329,8 @@ impl PreferencesPage for ProfilesPageState {
         {
             return vec![];
         }
-        Self::submit(self.shown.revision(), ProfileEdit::Move { from, to })
+        let target = MoveTo::drop_onto(from, to, self.shown.rows[to].name.clone());
+        self.queue_move(from, target)
     }
     fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
         let rank = |id: &NodeId| {
@@ -293,8 +351,14 @@ impl PreferencesPage for ProfilesPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        if let Some(then) = self.move_answers.answered(change) {
+            return then(self, outcome.clone());
+        }
         if let Some(action) = contributed_of::<ProfileChange>(change, profiles::SECTION) {
             if let ProfileChange::Edit { edit, .. } = action {
+                if matches!(edit, ProfileEdit::Move { .. }) {
+                    return Vec::new();
+                }
                 if let Err(e) = outcome {
                     self.failure = Some(e.message().to_owned());
                     if let Some(draft) = &mut self.draft {
@@ -308,26 +372,23 @@ impl PreferencesPage for ProfilesPageState {
                     let list = page.child("list");
                     let edit_button =
                         |at: usize| profiles::actions_id(&page, at).keyed("edit", at.to_string());
-                    self.focus = Some(match edit {
-                        ProfileEdit::Move { to, .. } => edit_button(to),
-                        ProfileEdit::Save { .. } => self
+                    self.focus = Some(if let ProfileEdit::Delete { index } = edit {
+                        // A priority sort can put the opener at a different rank in the list.
+                        let place = self
                             .opener
+                            .as_ref()
+                            .and_then(|id| id.key("edit")?.parse().ok())
+                            .unwrap_or(index);
+                        tessera_ui::preferences::pages::driver::focus_after_removal(
+                            place,
+                            0..self.shown.rows.len(),
+                            edit_button,
+                            || list.child("new"),
+                        )
+                    } else {
+                        self.opener
                             .take()
-                            .unwrap_or_else(|| page.child("list").child("new")),
-                        ProfileEdit::Delete { index } => {
-                            // A priority sort can put the opener at a different rank in the list.
-                            let place = self
-                                .opener
-                                .as_ref()
-                                .and_then(|id| id.key("edit")?.parse().ok())
-                                .unwrap_or(index);
-                            tessera_ui::preferences::pages::driver::focus_after_removal(
-                                place,
-                                0..self.shown.rows.len(),
-                                edit_button,
-                                || list.child("new"),
-                            )
-                        }
+                            .unwrap_or_else(|| page.child("list").child("new"))
                     });
                     self.opener = None;
                     return effects;

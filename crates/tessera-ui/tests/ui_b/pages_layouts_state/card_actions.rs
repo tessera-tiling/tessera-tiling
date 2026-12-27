@@ -319,6 +319,41 @@ fn a_dropped_row_moves_to_its_new_place_and_a_stale_place_asks_nothing() {
     assert_eq!(rows_of(&state), vec!["maximized", "tall", "wide"]);
 }
 
+#[rstest]
+#[case::menu(false)]
+#[case::keyboard(true)]
+fn a_second_layout_move_waits_for_the_first_answer(#[case] keyboard: bool) {
+    use tessera_ui::preferences::pages::driver::PreferencesPage;
+
+    let session = Session::new();
+    let mut state = session.state();
+    let later = move_choice(&state, "later");
+    let press = |page: &mut LayoutsPageState<Plain>| {
+        if keyboard {
+            page.move_item_by_key(0, 1)
+        } else {
+            page.on_event(&action("move"), later.clone())
+        }
+    };
+    let first = press(&mut state.page);
+    let second = press(&mut state.page);
+    assert!(
+        !second
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Submit(_))),
+        "{second:?}"
+    );
+    assert!(shown_errors(&state.settle(first)).is_empty());
+    assert_eq!(
+        session.sent(),
+        vec![
+            cycle_sent(&[LayoutId::Wide, LayoutId::Tall, LayoutId::Maximized]),
+            cycle_sent(&[LayoutId::Wide, LayoutId::Maximized, LayoutId::Tall]),
+        ]
+    );
+    assert_eq!(state.focus_return(), Some(&card(LayoutId::Tall)));
+}
+
 #[test]
 fn a_control_the_tree_does_not_offer_asks_nothing() {
     let session = Session::new();
