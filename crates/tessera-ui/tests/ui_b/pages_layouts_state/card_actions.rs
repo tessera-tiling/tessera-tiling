@@ -475,7 +475,16 @@ fn a_number_of_main_windows_without_room_names_the_monitor_only_among_several() 
             message: "no room".to_owned(),
             output: "DP-2".to_owned(),
         });
-        state.on_event(&count, Edit::Number(2));
+        let effects = state.on_event(&count, Edit::Number(2));
+        assert!(effects.contains(&PageEffect::RefreshControl(count.clone())));
+        let field = node(&state, &count).expect("the count field");
+        let NodeState::Number(number) = &field.state else {
+            panic!("the count is a number");
+        };
+        assert_eq!(number.value, 1, "a refusal restores the count in use");
+        assert_eq!(number.shown_text(), "1", "the box shows the restored count");
+        let reason = count_row().child("reason");
+        assert_eq!(field.described_by, [reason.clone()]);
         assert!(
             node(&state, &page().child("error")).is_none(),
             "said once, in the row"

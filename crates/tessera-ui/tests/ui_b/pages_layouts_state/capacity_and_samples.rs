@@ -115,8 +115,9 @@ fn a_step_of_the_main_windows_starts_from_the_number_in_the_box() {
     let step = |by, typed: &str| {
         let session = Session::new();
         let mut state = session.state();
-        let NodeState::Number(number) = node(&state, &count).expect("the count").state.clone()
-        else {
+        let count_node = node(&state, &count).expect("the count");
+        assert!(count_node.stepper, "the core declares minus, box, plus");
+        let NodeState::Number(number) = count_node.state.clone() else {
             panic!("the count is a number");
         };
         assert_eq!((number.value, number.low), (1, 1));
