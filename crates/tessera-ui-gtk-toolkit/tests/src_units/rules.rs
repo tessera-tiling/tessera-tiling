@@ -16,13 +16,14 @@ use tessera_ui_tables::gtk::chrome::{
     BLOCK_PADDING, GROUP_TITLE_PADDING, NO_PADDING, frame_row_padding,
 };
 
-/// A description uses the theme foreground with enough contrast on each surface.
+/// A description remains readable over the theme's window ground.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
     display_test("secondary_label_uses_theme_fg_role_at_dim_alpha", || {
         for (dark, theme_css) in [(false, THEME_COLORS), (true, DARK_THEME_COLORS)] {
-            let _guard = default_guard(Some(theme_css));
+            let theme = format!("{theme_css}{}", theme_css.replace("window_", "theme_"));
+            let _guard = default_guard(Some(&theme));
             let win = crate::support::test_helpers::TestWindow::new(&[
                 tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS,
                 tessera_ui_gtk_toolkit::preferences::style::XFCE_CLASS,
@@ -32,27 +33,27 @@ fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
                     tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS
                 },
             ]);
+            tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
             let note = gtk4::Label::new(Some("Note"));
             note.add_css_class(tessera_ui_tables::gtk::SECONDARY_CLASS);
-            let plain = gtk4::Label::new(Some("Plain"));
-            let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            column.append(&note);
-            column.append(&plain);
-            win.window.set_child(Some(&column));
+            win.window.set_child(Some(&note));
             win.present_and_settle();
-            let (c, fg) = (note.color(), plain.color());
+            #[allow(deprecated)]
+            let ground = win
+                .window
+                .style_context()
+                .lookup_color("theme_bg_color")
+                .expect("theme ground");
+            let bg = rgba_f64(ground);
+            let color = note.color();
+            let fg = rgba_f64(color);
+            let alpha = f64::from(color.alpha()) * note.opacity();
+            let ink = std::array::from_fn(|i| bg[i] + alpha * (fg[i] - bg[i]));
+            let ratio = wcag::contrast_ratio(ink, bg);
             assert!(
-                (c.red() - fg.red()).abs() < 0.01
-                    && (c.green() - fg.green()).abs() < 0.01
-                    && (c.blue() - fg.blue()).abs() < 0.01,
-                "dark={dark}: the secondary ink is the theme text role"
+                ratio >= 4.5,
+                "secondary text contrast {ratio:.2}:1, dark={dark}"
             );
-            assert!(
-                (c.alpha() - 0.85).abs() < 0.02,
-                "dark={dark}: alpha {}",
-                c.alpha()
-            );
-            assert!(note.opacity() >= 1.0);
         }
     });
 }

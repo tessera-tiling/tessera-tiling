@@ -413,6 +413,35 @@ pub fn reach(window: &gtk4::Window, localizer: &Localizer, state: &State) {
     settle_rounds(7, Duration::from_millis(100));
 }
 
+/// Shows the keyboard focus ring on a named button without activating it.
+pub fn focus_button(
+    window: &gtk4::Window,
+    root: &gtk4::Widget,
+    label: &str,
+) -> Result<(), StepError> {
+    let all = descendants(root);
+    let titles: Vec<gtk4::Label> = all
+        .iter()
+        .filter_map(|widget| widget.clone().downcast().ok())
+        .collect();
+    let control = all
+        .into_iter()
+        .filter(|widget| widget.is_mapped() && widget.is_focusable())
+        .filter(|widget| widget.is::<gtk4::Button>() || widget.is::<gtk4::ListBoxRow>())
+        .find(|widget| {
+            names(widget, &titles)
+                .iter()
+                .any(|name| name.contains(label))
+        })
+        .ok_or_else(|| format!("focus control {label:?} not found"))?;
+    window.set_focus_visible(true);
+    if !control.grab_focus() {
+        return Err(format!("focus control {label:?} refused focus").into());
+    }
+    settle_rounds(7, Duration::from_millis(25));
+    Ok(())
+}
+
 /// The state the run asked for; `list` prints the names this platform reaches.
 pub fn state_of_env() -> Option<&'static State> {
     let name = std::env::var("TESSERA_PREVIEW_STATE").ok()?;
@@ -426,4 +455,49 @@ pub fn state_of_env() -> Option<&'static State> {
             }
             std::process::exit(if name == "list" { 0 } else { 2 });
         })
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+    use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn focus_button_focuses_without_activating() {
+        gtk4::init().expect("GTK initializes in the private X11 session");
+        let window = gtk4::Window::new();
+        let button = gtk4::Button::with_label("Add layout…");
+        let activations = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&activations);
+        let _handler = button.connect_clicked(move |_| counted.set(counted.get() + 1));
+        window.set_child(Some(&button));
+        window.present();
+        settle_rounds(10, Duration::from_millis(25));
+
+        focus_button(&window, window.upcast_ref(), "Add layout").expect("the named button focuses");
+
+        assert!(button.is_focus());
+        assert!(window.property::<bool>("focus-visible"));
+        assert_eq!(activations.get(), 0);
+        window.close();
+    }
+    #[test]
+    fn focus_list_row_uses_its_accessible_name() {
+        gtk4::init().expect("GTK initializes in the private X11 session");
+        let window = gtk4::Window::new();
+        let list = gtk4::ListBox::new();
+        let row = gtk4::ListBoxRow::new();
+        row.update_property(&[gtk4::accessible::Property::Label(
+            "Position 1: Main on left",
+        )]);
+        row.set_child(Some(&gtk4::Label::new(Some("Main on left"))));
+        list.append(&row);
+        window.set_child(Some(&list));
+        window.present();
+        settle_rounds(10, Duration::from_millis(25));
+        focus_button(&window, window.upcast_ref(), "Position 1").expect("the named row focuses");
+        assert!(row.is_focus());
+        assert!(window.property::<bool>("focus-visible"));
+        window.close();
+    }
 }
