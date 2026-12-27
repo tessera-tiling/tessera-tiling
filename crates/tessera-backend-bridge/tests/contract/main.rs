@@ -158,3 +158,15 @@ fn the_shared_driver_passes_the_backend_contract() {
     let found = run(&BridgeHarness::default());
     assert!(found.is_empty(), "{found:#?}");
 }
+#[test]
+fn a_geometry_reply_does_not_wait_for_a_settled_frame() {
+    use tessera_backend::facets::GeometryRequest;
+    use tessera_backend_test_support::contract::rect;
+
+    let driver = BridgeSessionDriver::<FakeCompositor>::new(FakeCompositor::new());
+    let result = driver.request(MANAGED, rect(10, 10, 500, 400)).unwrap();
+    assert!(
+        result.is_pending(),
+        "the reply must leave confirmation to the session tick: {result:?}"
+    );
+}

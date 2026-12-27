@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 use std::time::Duration;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_kwin::fake_script::transport;
 
 use tessera_backend::capabilities::BackendOperation;
@@ -61,7 +61,7 @@ fn a_real_click_in_kwins_selector_picks_the_window_under_it() {
     // Apart from each other, so the click lands on exactly one of them.
     let apart = |window: WindowId, x: i32, y: i32| {
         let target = tessera_core::geometry::Rect::new(x, y, 500, 400).expect("a rectangle");
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&client),
             client.epoch(),
             tessera_backend::operation::OperationId::FIRST,

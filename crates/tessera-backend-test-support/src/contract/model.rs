@@ -304,8 +304,8 @@ pub fn confirm_violations(
     use std::time::Duration;
 
     use tessera_backend::confirm::{
-        FrameReader, FrameRequestLedger, FrameTransport, ObservedFrame, OnReplace, Reread,
-        Submission, request_frame, settle_pending,
+        FrameReader, FrameReply, FrameRequestLedger, FrameTransport, ObservedFrame, OnReplace,
+        Reread, Submission, request_frame, settle_pending,
     };
     use tessera_backend::facets::{FrameExtents, GeometryStatus};
     use tessera_backend::operation::Clock;
@@ -316,9 +316,9 @@ pub fn confirm_violations(
         sent: RefCell<Vec<Rect>>,
     }
     impl FrameTransport for Mechanism {
-        fn send(&self, _: WindowId, target: Rect) -> Result<(), BackendError> {
+        fn send(&self, _: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
             self.sent.borrow_mut().push(target);
-            Ok(())
+            Ok(FrameReply::Sent)
         }
     }
     impl FrameReader for Mechanism {

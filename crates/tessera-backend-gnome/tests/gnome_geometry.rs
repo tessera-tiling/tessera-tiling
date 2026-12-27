@@ -7,7 +7,7 @@
 
 use crate::support;
 use tessera_backend::IpcFault;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use std::os::unix::net::UnixStream;
@@ -387,7 +387,7 @@ fn mutation_after_failed_snapshot_is_refused_because_resnapshot_is_required() {
 
     // The gate must refuse a mutation with ResnapshotRequired.
     let mut_err = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,

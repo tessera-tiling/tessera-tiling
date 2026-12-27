@@ -17,12 +17,19 @@ test ! -e "$dest/crates/tessera-pro"
 MISE_TRUSTED_CONFIG_PATHS=${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$(pwd -P):$(cd "$dest" && pwd -P)
 export MISE_TRUSTED_CONFIG_PATHS
 python3 - "$dest" <<'PY'
-import pathlib, sys
+import pathlib, re, sys
 p = pathlib.Path(sys.argv[1]) / "Cargo.toml"
 s = p.read_text()
 # Each line that names the folder is about it alone: a member, the exclusion or a workspace dependency.
 s = "".join(line for line in s.splitlines(keepends=True) if "crates/tessera-pro" not in line)
 p.write_text(s)
+p = pathlib.Path(sys.argv[1]) / ".config/nextest.toml"
+if p.exists():
+    sections = re.split(r"(?=^\[)", p.read_text(), flags=re.MULTILINE)
+    p.write_text("".join(section for section in sections if not (
+        section.startswith("[[profile.default.overrides]]")
+        and "package(/^tessera-pro-preview$/)" in section
+    )))
 PY
 # The offline step below resolves with the crates on this computer: without those of the lock it takes older ones.
 cargo fetch --locked
