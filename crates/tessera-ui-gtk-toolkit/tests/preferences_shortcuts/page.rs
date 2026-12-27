@@ -397,7 +397,7 @@ fn the_search_key_stays_with_the_shortcut_recorder() {
         assert_eq!(
             *changes.borrow(),
             [PreferencesChange::SetShortcut {
-                shortcut: first.action.clone(),
+                shortcut: first.action,
                 accelerator: "<Control>k".to_owned(),
             }]
         );
