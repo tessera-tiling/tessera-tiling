@@ -160,7 +160,7 @@ fn every_accent_is_seen_and_read_on_the_panel(#[case] accent: [u8; 3]) {
             for card in &cards {
                 let card = card.fill.unwrap();
                 let (main, outline) = (rgb(colors.accent.fill), rgb(colors.window.stroke));
-                assert!(ratio(main, card) >= 3. || card == used.fill.unwrap());
+                assert!(ratio(main, card) >= 3., "main tile on card: {main:?} on {card:?}");
                 assert!(ratio(outline, card) >= 3.);
             }
         }
