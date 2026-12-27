@@ -232,7 +232,7 @@ crate::support::qt_tests! {
 
         panel.click(&format!("layout-card-{}", all[0].key()));
         assert!(support::until(|| panel.visible("layout-use")));
-        assert_eq!(panel.text("layout-use", "highlighted"), "true");
+        assert_eq!(panel.text("layout-use", "primary"), "true");
         assert_eq!(
             panel.text("layout-use", "text"),
             tessera_ui::preferences::layout_use_in_text(

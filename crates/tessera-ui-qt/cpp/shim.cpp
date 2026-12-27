@@ -570,14 +570,6 @@ void tessera_qt_flush_deferred_deletes(void) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
 
-// Puts the platform palette back. The accent in force stays, so a published accent still applies.
-static void restore_native_palette() {
-    Painting painting;
-    QPalette palette = *g_native_palette;
-    palette.setColor(QPalette::Highlight, QGuiApplication::palette().color(QPalette::Highlight));
-    QGuiApplication::setPalette(palette);
-}
-
 // Publishes `palette` with new window roles, as the platform theme does. The KDE platform theme
 // draws Kirigami from the colour scheme the application names in `KDE_COLOR_SCHEME_PATH` (the
 // way KColorSchemeManager switches schemes), not from the palette, so the roles also go into a
@@ -808,7 +800,6 @@ void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback) {
         Painting painting;
         *g_native_palette = theme;
     }
-    restore_native_palette();
     publish_window_roles(*g_native_palette);
 }
 
@@ -856,17 +847,19 @@ void tessera_qt_set_highlight(int value) {
     publish_window_roles(palette);
 }
 
-// The platform theme's accent and the ink over it, as the application started with them: what
-// the application paints again when the user accent goes out.
+// Restore the theme's own roles for each colour group, not a copy of the active colours.
 void tessera_qt_restore_native_accent() {
-    if (!g_native_palette) {
+    if (!g_native_palette || !g_painted.isValid()) {
         return;
     }
     Painting painting;
     g_painted = QColor();
     QPalette palette = QGuiApplication::palette();
-    palette.setColor(QPalette::Highlight, g_native_palette->color(QPalette::Highlight));
-    palette.setColor(QPalette::HighlightedText, g_native_palette->color(QPalette::HighlightedText));
+    for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        for (const auto role : {QPalette::Highlight, QPalette::HighlightedText}) {
+            palette.setBrush(group, role, g_native_palette->brush(group, role));
+        }
+    }
     publish_window_roles(palette);
 }
 

@@ -716,11 +716,18 @@ fn accent_button_states_follow_the_core() {
                 .weak
                 .color
                 .into_rgba8();
-            let selection = tessera_ui::accent::AccentPaint::new(
-                tessera_ui::accent::accent_in_force(dark).unwrap(),
+            let window = role(Color::WindowBackground, dark).into_rgba8();
+            let card = role(Color::Card, dark).into_rgba8();
+            let sidebar = role(Color::Sidebar, dark).into_rgba8();
+            let rgb = |[r, g, b, _]: [u8; 4]| [r, g, b];
+            let selection = tessera_ui::accent::AccentPaint::in_preferences(
+                tessera_ui::accent::raw_accent_in_force(dark).unwrap(),
                 dark,
-                [r, g, b],
-            );
+                rgb(window),
+                rgb(card),
+                rgb(sidebar),
+            )
+            .with_ground([r, g, b]);
             for name in [Color::Selection, Color::OnSelection, Color::OnAccent] {
                 let [r, g, b] = selection.tinted_role(name);
                 assert_eq!(role(name, dark), Rgb::from_rgb8(r, g, b));

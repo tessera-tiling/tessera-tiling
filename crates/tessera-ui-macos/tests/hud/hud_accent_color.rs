@@ -28,7 +28,7 @@ impl ThemePalette for SyntheticAccent {
     fn color(&self, role: Color, scheme: ColorScheme) -> HudColor {
         match role {
             Color::Accent => SYNTHETIC,
-            Color::Selection => {
+            Color::OverlayAccent => {
                 let (fill, _) = tessera_ui::accent::accent_fill([
                     SYNTHETIC.red,
                     SYNTHETIC.green,
@@ -76,7 +76,7 @@ fn the_hud_tiles_take_the_injected_accent_not_teal() {
     assert!(!plan.tiles.is_empty(), "the HUD draws tiles");
 
     let (main, others) = plan.tiles.split_first().expect("a main window");
-    assert_eq!(main.fill.role, Color::Selection);
+    assert_eq!(main.fill.role, Color::OverlayAccent);
     assert_eq!(
         channels(main.fill),
         tessera_ui::accent::accent_fill(synthetic).0

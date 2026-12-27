@@ -188,10 +188,10 @@ crate::support::qt_tests! {
         above(&open, "feedback", "page-description");
     }
 
-    fn only_open_is_highlighted_for_a_broken_file() {
+    fn only_open_is_primary_for_a_broken_file() {
         let open = broken_file();
-        assert_eq!(open.text("feedback-retry", "highlighted"), "true");
-        assert_eq!(open.text("feedback-second", "highlighted"), "false");
+        assert_eq!(open.text("feedback-retry", "primary"), "true");
+        assert_eq!(open.text("feedback-second", "primary"), "false");
         above(&open, "feedback-line-5", "feedback-retry");
     }
 

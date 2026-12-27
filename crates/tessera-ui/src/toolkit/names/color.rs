@@ -233,8 +233,12 @@ struct LivePalette<'a>(crate::accent::AccentPalette<'a>);
 impl ThemePalette for LivePalette<'_> {
     fn color(&self, role: Color, scheme: ColorScheme) -> crate::hud::HudColor {
         let [red, green, blue] = match role {
-            Color::Selection => self.0.labelled(scheme).0,
-            Color::OnSelection => self.0.labelled(scheme).1,
+            Color::Selection => self.0.labelled().0,
+            Color::OnSelection => self.0.labelled().1,
+            Color::OverlayAccent => {
+                let mark = self.0.color(Color::Accent, scheme);
+                crate::accent::accent_fill([mark.red, mark.green, mark.blue]).0
+            }
             _ => return self.0.color(role, scheme),
         };
         crate::hud::HudColor {
@@ -254,7 +258,7 @@ impl ColorSpec {
         } else {
             ColorScheme::Light
         };
-        let Some(accent) = crate::accent::accent_in_force(dark) else {
+        let Some(accent) = crate::accent::raw_accent_in_force(dark) else {
             return self.resolve_with(&DefaultThemePalette, scheme);
         };
         let palette = crate::accent::AccentPalette::new(&DefaultThemePalette, accent);

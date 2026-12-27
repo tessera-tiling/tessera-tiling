@@ -853,9 +853,8 @@ fn a_changed_system_accent_reaches_the_chips_and_the_add_row_buttons() {
                 PreviewColor(channel(c.red()), channel(c.green()), channel(c.blue()))
             });
         let dark = win.window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
-        let effective = tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
-            tessera_ui::accent::painted_accent([accent.0, accent.1, accent.2], dark)
-        });
+        let effective =
+            tessera_ui::accent::raw_accent_in_force(dark).unwrap_or([accent.0, accent.1, accent.2]);
         let legible = label_paint(effective, dark).text();
         let near = |color: gtk4::gdk::RGBA, accent: PreviewColor, what: &str| {
             let channel = |c: f32| (c * 255.0).round() as i32;
@@ -893,8 +892,17 @@ fn label_paint(accent: [u8; 3], dark: bool) -> tessera_ui::accent::AccentPaint {
     } else {
         ColorScheme::Light
     };
-    let card = GtkThemePalette.color(Color::Card, scheme);
-    tessera_ui::accent::AccentPaint::new(accent, dark, [card.red, card.green, card.blue])
+    let ground = |role| {
+        let color = GtkThemePalette.color(role, scheme);
+        [color.red, color.green, color.blue]
+    };
+    tessera_ui::accent::AccentPaint::in_preferences(
+        accent,
+        dark,
+        ground(Color::WindowBackground),
+        ground(Color::Card),
+        ground(Color::Sidebar),
+    )
 }
 
 #[test]
@@ -923,7 +931,7 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
                 tessera_ui::plugin::notify_accent(Some(pick));
                 settle_frames(&win.window);
                 let dark = win.window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
-                let roles = label_paint(tessera_ui::accent::accent_in_force(dark).unwrap(), dark);
+                let roles = label_paint(pick, dark);
                 let ([r, g, b], ink) = roles.action(true);
                 let (pixels, _, _) = paint("action", &win.window, &action);
                 assert!(any_pixel_near(&pixels, PreviewColor(r, g, b), 2));

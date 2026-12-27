@@ -225,14 +225,13 @@ crate::support::qt_tests! {
             .and_then(|node| node.get("prominent").and_then(|prominent| prominent.as_bool()))
             .expect("the new-rule button carries the emphasis the core declares");
         assert_eq!(
-            page.text("rules-new", "highlighted"),
+            page.text("rules-new", "primary"),
             prominent.to_string(),
             "the new rule draws the emphasis the core declares"
         );
     }
 
-    /// The New rule button draws the emphasis the core declares: its highlight is the
-    /// `prominent` of the `new` node, not a hardcoded highlight.
+    /// The New rule button takes default-button paint from the `prominent` role of the node.
     fn the_new_rule_button_draws_the_core_declared_emphasis() {
         let page = Session::with(&[]).open();
         let data = page.data();
@@ -241,14 +240,13 @@ crate::support::qt_tests! {
             .expect("the new-rule button carries the emphasis the core declares");
         assert!(prominent, "the core marks the new-rule button prominent");
         assert_eq!(
-            page.text("rules-new", "highlighted"),
+            page.text("rules-new", "primary"),
             prominent.to_string(),
             "the new rule draws the emphasis the core declares"
         );
     }
 
-    /// Without the `prominent` role the button draws no emphasis: the highlight is the
-    /// tree's alone.
+    /// Without `prominent` the button is not the default.
     fn without_the_prominent_role_the_new_rule_button_draws_no_emphasis() {
         let page = Session::with(&[]).open();
         let mut data = page.data();
@@ -270,7 +268,7 @@ crate::support::qt_tests! {
         unmark(&mut data["tree"]);
         page.set("rules-controller", "data", &data.to_string());
         assert_eq!(
-            page.text("rules-new", "highlighted"),
+            page.text("rules-new", "primary"),
             "false",
             "a tree without the role draws a plain button"
         );

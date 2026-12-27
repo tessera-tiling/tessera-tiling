@@ -1101,7 +1101,7 @@ crate::support::qt_tests! {
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 800\n height: 480\n \
              visible: true\n property int forceDark: 0\n property bool dark: forceDark > 0\n \
-             readonly property color accent: Ui.accentColor\n readonly property color ground: Translation.colorCard\n \
+             readonly property color accent: Ui.accentColor\n readonly property color ground: Translation.colorCard\n readonly property color windowGround: Translation.colorWindowBackground\n readonly property color sidebarGround: Translation.colorSidebar\n \
              AreasPanel { anchors.fill: parent }\n}\n",
         );
         let open = OpenWindow::builder()
@@ -1114,9 +1114,10 @@ crate::support::qt_tests! {
             assert!(open.root.set_text("wrapper", "forceDark", force_dark));
             support::settle();
             let brand = &brand[usize::from(dark)];
-            let accent = tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", "accent")).expect("theme accent");
-            let ground = tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", "ground")).expect("theme card");
-            let ink = rgb_of(&tessera_ui::accent::to_hex(tessera_ui::accent::AccentPaint::new(accent, dark, ground).text()));
+            let rgb = |property| tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", property)).expect("theme colour");
+            let accent = tessera_ui::accent::raw_accent_in_force(dark).unwrap_or_else(|| rgb("accent"));
+            let paint = tessera_ui::accent::AccentPaint::in_preferences(accent, dark, rgb("windowGround"), rgb("ground"), rgb("sidebarGround"));
+            let ink = rgb_of(&tessera_ui::accent::to_hex(paint.text()));
             // The muted ink is what the window titles of the same row draw in.
             let muted = rgb_of(&open.text("areas-window-title-1", "color"));
             assert_eq!(
@@ -1211,5 +1212,20 @@ crate::support::qt_tests! {
                  expected at least 3:1"
             );
         }
+        let _accent = support::fixtures::PinnedAccent::new((0x3d, 0xae, 0xe9));
+        support::settle();
+        let pick = "areas-window-1";
+        assert!(open.root.emit(pick, "forceActiveFocus"));
+        // The checked glyph and focus outline belong to the same checkbox but have different grounds.
+        let face = rgb(&open.text(pick, "indicator.color"));
+        let check = rgb(&open.text("areas-window-1-check", "color"));
+        assert!(ratio(check, face) >= 4.5, "the check fades over the selected face");
+        let edge = rgb(&open.text("areas-window-1-focus", "border.color"));
+        assert!(ratio(edge, card) >= 3.0, "the focus edge fades against the card");
+        let prior = edge;
+        let _second = support::fixtures::PinnedAccent::new((0xb8, 0x43, 0x14));
+        let edge = rgb(&open.text("areas-window-1-focus", "border.color"));
+        assert_ne!(edge, prior, "the focus edge kept the previous accent");
+        assert!(ratio(edge, card) >= 3.0);
     }
 }

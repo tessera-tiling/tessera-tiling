@@ -132,8 +132,7 @@ crate::support::qt_tests! {
     fn the_default_button_of_the_editor_is_save() {
         let page = Session::with(&[]).open();
         page.click("rules-new");
-        assert_eq!(page.text("rules-save", "isDefault"), "true");
-        assert_eq!(page.text("rules-save", "highlighted"), "true");
+        assert_eq!(page.text("rules-save", "primary"), "true");
     }
 
     fn the_editor_is_drawn() {

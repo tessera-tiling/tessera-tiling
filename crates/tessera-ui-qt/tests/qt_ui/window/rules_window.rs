@@ -4,8 +4,7 @@
 //! offscreen, and driven with real key events (a key press that carries its text):
 //!
 //! - Rules is its own page: no back button, the panel is the page, one New rule button.
-//! - New rule is the primary action (the default button, highlighted) in the wide and the
-//!   compact window.
+//! - New rule is the native default action in the wide and the compact window.
 //! - Typing in the Shortcuts filter keeps the keyboard focus: four `z` keys leave `zzzz` in the
 //!   field and the field focused.
 
@@ -345,7 +344,7 @@ crate::support::qt_tests! {
             );
             assert_eq!(open.text("rules-new", "visible"), "true", "width {width}");
             assert_eq!(
-                open.text("rules-new", "highlighted"),
+                open.text("rules-new", "primary"),
                 "true",
                 "width {width}"
             );

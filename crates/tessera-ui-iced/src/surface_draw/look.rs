@@ -75,6 +75,19 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
     )
 }
 
+pub(super) fn accent_paint(theme: &Theme, dark: bool) -> tessera_ui::accent::AccentPaint {
+    let palette = theme.extended_palette();
+    let rgb = |color: Rgb| {
+        let [r, g, b, _] = color.into_rgba8();
+        [r, g, b]
+    };
+    let raw = tessera_ui::accent::raw_accent_in_force(dark)
+        .unwrap_or_else(|| rgb(palette.primary.base.color));
+    let window = rgb(palette.background.base.color);
+    let card = rgb(palette.background.weakest.color);
+    tessera_ui::accent::AccentPaint::in_preferences(raw, dark, window, card, card)
+}
+
 pub(super) fn role_in_theme(color: Color, dark: bool, theme: &Theme, high: fn() -> bool) -> Rgb {
     let palette = theme.extended_palette();
     match color {
@@ -98,10 +111,9 @@ pub(super) fn role_in_theme(color: Color, dark: bool, theme: &Theme, high: fn() 
         Color::Accent | Color::Focus => palette.primary.base.color,
         Color::OnAccent | Color::OnSelection | Color::Selection => {
             let [r, g, b, _] = palette.primary.weak.color.into_rgba8();
-            let [red, green, blue, _] = palette.primary.base.color.into_rgba8();
-            let [r, g, b] =
-                tessera_ui::accent::AccentPaint::new([red, green, blue], dark, [r, g, b])
-                    .tinted_role(color);
+            let [r, g, b] = accent_paint(theme, dark)
+                .with_ground([r, g, b])
+                .tinted_role(color);
             Rgb::from_rgb8(r, g, b)
         }
         other => {

@@ -72,6 +72,8 @@ pub enum Announcement {
     /// The window's language changed: texts a page holds already translated are stale. Told
     /// before the `Refresh` that rebuilds a shown window in it, never by a reload alone.
     Language,
+    /// An accent change also repaints controls that are not part of the current page.
+    FreeAccent(Option<[u8; 3]>),
     /// The window was asked for again: it comes to the front.
     Present,
     /// A control of the window asked for another page: the window opens the page at this
@@ -104,6 +106,9 @@ pub fn announce(announcement: Announcement) {
                     bus.as_mut().refresh();
                 }
                 Announcement::Language => bus.as_mut().language_changed(),
+                Announcement::FreeAccent(accent) => {
+                    bus.as_mut().set_free_accent(accent_name(accent))
+                }
                 Announcement::Present => bus.as_mut().present(),
                 // The order waited in the queue: one for a page the controller has left since
                 // would take the window back there.
@@ -162,6 +167,12 @@ pub(super) fn no_window_localizer() -> tessera_i18n::Localizer {
             .with(std::cell::Cell::get)
             .unwrap_or(tessera_i18n::FALLBACK_LOCALE),
     )
+}
+
+fn accent_name(accent: Option<[u8; 3]>) -> QString {
+    accent
+        .map(|rgb| QString::from(tessera_ui::accent::to_hex(rgb).as_str()))
+        .unwrap_or_default()
 }
 
 impl qobject::Bus {
@@ -224,9 +235,11 @@ impl qobject::Bus {
     }
 
     /// Hands this bus to the runtime.
-    pub fn attach(self: Pin<&mut Self>) {
+    pub fn attach(mut self: Pin<&mut Self>) {
         let thread = self.qt_thread();
         BUS.with(|bus| *bus.borrow_mut() = Some(thread));
+        self.as_mut()
+            .set_free_accent(accent_name(tessera_ui::accent::user_accent()));
     }
 
     /// The Undo control of the page notice `toast` gained or lost the focus or the pointer.
