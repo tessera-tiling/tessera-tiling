@@ -5,13 +5,12 @@
 //! probe says the session's desktop has its own toolkit, so the native
 //! providers keep serving unchanged.
 
-use tessera_ui::hud::HudPlacement;
+use tessera_ui::hud::{HudPlacement, session_placement};
 use tessera_ui::{
     ApplicationHandle, Platform, UiProbe, UiProviderFactory, UiProviderId, UiSessionFacts,
     UiUnavailableReason, provider::priority,
 };
 
-use crate::hud::placement_for;
 use crate::runtime::{IcedRenderer, IcedRuntime};
 
 /// Neither the GPU nor the software renderer could start.
@@ -89,7 +88,7 @@ impl UiProviderFactory for IcedProvider {
         if tessera_ui::provider::availability::iced_requires_display(facts) {
             return Err(UiUnavailableReason::NoDisplay);
         }
-        let placement = placement_for(facts);
+        let placement = session_placement(facts);
         Self::renderer_or_refusal(Self::start_wgpu(placement), Self::start_software(placement))
     }
 }

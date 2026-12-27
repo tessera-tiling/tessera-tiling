@@ -109,9 +109,8 @@ fn report(checks: &[(&str, bool)]) -> i32 {
 mod wayland {
     use std::process::{Command, ExitCode};
 
-    use tessera_ui::hud::HudPlacement;
+    use tessera_ui::hud::{HudPlacement, session_placement};
     use tessera_ui::{Platform, UiSessionFacts};
-    use tessera_ui_iced::placement_for;
 
     pub fn session() -> bool {
         std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
@@ -120,14 +119,14 @@ mod wayland {
                 .is_none_or(|kind| kind != "x11")
     }
 
-    /// Where the HUD goes on this session, by the provider's own rule.
+    /// Where the HUD goes on this session.
     fn placement() -> HudPlacement {
         // The runner names the desktop its compositor belongs to (`--desktop=KDE`); a login
         // session has it in `XDG_CURRENT_DESKTOP`.
         let desktop = std::env::args()
             .find_map(|arg| arg.strip_prefix("--desktop=").map(str::to_owned))
             .or_else(|| std::env::var("XDG_CURRENT_DESKTOP").ok());
-        placement_for(
+        session_placement(
             &UiSessionFacts::new(Platform::Linux)
                 .with_desktop(desktop.as_deref())
                 .with_session_type(Some("wayland")),

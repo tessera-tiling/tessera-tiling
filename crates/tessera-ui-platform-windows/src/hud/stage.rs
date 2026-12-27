@@ -7,7 +7,7 @@ use tessera_core::geometry::{
     CoordinateSpace, LayoutMonitor, MonitorBounds, Point, RationalScale, Rect, Rotation,
     place_layout,
 };
-use tessera_ui::hud::{HudCard, fit_card};
+use tessera_ui::hud::{HudCard, fit_card, screen_holds_work_area};
 
 use crate::util::{BASE_DPI, scale_dpi, to_logical};
 
@@ -68,15 +68,11 @@ impl Stage {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        let centre = Point::new(
-            area.x().saturating_add_unsigned(area.width() / 2),
-            area.y().saturating_add_unsigned(area.height() / 2),
-        );
         for placed in place_layout(&facts).ok()? {
             let (monitor, fact) = (&monitors[placed.index], &facts[placed.index]);
             let space = CoordinateSpace::new(placed.origin, fact.scale, Rotation::Normal);
             let own = Rect::new(0, 0, monitor.screen.width(), monitor.screen.height())?;
-            if !space.to_global_rect(own).ok()?.contains_point(centre) {
+            if !screen_holds_work_area(space.to_global_rect(own).ok()?, area) {
                 continue;
             }
             let local = space.to_local_rect(area).ok()?;

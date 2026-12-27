@@ -161,9 +161,11 @@ pub fn configure_application_with_look(
         };
         // A tag this build does not ship degrades to English, like every locale entry point.
         let tag = tessera_i18n::Localizer::with_locale(tag).locale();
-        if (launcher.services().on_change())(PreferencesChange::SetLanguage(Some(tag))).is_ok() {
-            launcher.language_switched();
-        }
+        let _ = tessera_ui::preferences::window_actions::save_with_language_action(
+            PreferencesChange::SetLanguage(Some(tag)),
+            |change| (launcher.services().on_change())(change),
+            |_| launcher.language_switched(),
+        );
     });
     app.add_action(&language_action);
 

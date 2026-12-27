@@ -19,7 +19,7 @@ pub(crate) fn placement_in(
     window_process: bool,
 ) -> tessera_ui::hud::HudPlacement {
     if window_process {
-        tessera_ui::hud::HudPlacement::WindowManager(crate::hud::UNPLACED)
+        tessera_ui::hud::HudPlacement::WindowManager(tessera_ui::hud::UNOPENED_WINDOW)
     } else {
         placement
     }

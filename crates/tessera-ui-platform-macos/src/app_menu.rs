@@ -8,6 +8,7 @@
 //! the standard first-responder actions, so the focused field answers them.
 #[cfg(target_os = "macos")]
 mod imp {
+    use objc2::rc::Retained;
     use objc2::runtime::Sel;
     use objc2::{MainThreadMarker, MainThreadOnly, sel};
     use objc2_app_kit::{
@@ -40,8 +41,8 @@ mod imp {
         }
     }
 
-    /// Installs the main menu, titled in `localizer`'s language.
-    pub fn install_main_menu(mtm: MainThreadMarker, localizer: &Localizer) {
+    /// Builds the AppKit main menu without installing it on an application.
+    pub fn build_main_menu(mtm: MainThreadMarker, localizer: &Localizer) -> Retained<NSMenu> {
         let main = NSMenu::new(mtm);
         for submenu in AppMenuModel::MENU {
             let title = submenu
@@ -74,7 +75,12 @@ mod imp {
             holder.setSubmenu(Some(&menu));
             main.addItem(&holder);
         }
-        NSApplication::sharedApplication(mtm).setMainMenu(Some(&main));
+        main
+    }
+
+    /// Installs the main menu, titled in `localizer`'s language.
+    pub fn install_main_menu(mtm: MainThreadMarker, localizer: &Localizer) {
+        NSApplication::sharedApplication(mtm).setMainMenu(Some(&build_main_menu(mtm, localizer)));
     }
 
     /// Shows the modal alert of a start that failed. Needs the main thread.
@@ -120,4 +126,4 @@ mod imp {
 #[cfg(target_os = "macos")]
 pub(crate) use imp::install_main_menu;
 #[cfg(target_os = "macos")]
-pub use imp::{show_fatal_alert, use_language};
+pub use imp::{build_main_menu, show_fatal_alert, use_language};

@@ -15,7 +15,7 @@ use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{AboutState, ChangeFailure, PreferencesChange, PreferencesModel};
-use crate::toolkit::component::{TextArg, TextRef, Tree};
+use crate::toolkit::component::{TextRef, Tree};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
 use crate::view_model::SettingsRequest;
@@ -379,10 +379,9 @@ impl PreferencesPage for AboutPageState {
     }
 
     fn target_opened(&mut self, outcome: Result<(), crate::OpenError>) -> Vec<PageEffect> {
-        let failure = outcome.err().map(|error| {
-            TextRef::new(tessera_i18n::ids::ERROR_UI_LICENSE_OPEN_FAILED)
-                .arg("reason", TextArg::Data(error.to_string()))
-        });
+        let failure = outcome
+            .err()
+            .map(crate::preferences::window_actions::license_open_failure);
         if self.state.license_failure == failure {
             return Vec::new();
         }

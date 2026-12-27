@@ -372,6 +372,12 @@ pub const HEIGHT: u32 = 680;
 /// The width from which the page takes its narrow form.
 pub const COMPACT_WIDTH: u32 = 460;
 
+mod presentation;
+pub use presentation::{
+    Destination, closed, confirms, default_tab, destination, footer_fitting_room, footer_gap,
+    opened, stack_actions, tab_order,
+};
+
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Change(crate::preferences::PreferencesChange),

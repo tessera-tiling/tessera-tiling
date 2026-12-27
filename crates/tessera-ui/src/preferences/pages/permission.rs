@@ -180,6 +180,37 @@ pub fn settings_id(content: &NodeId) -> NodeId {
     page_id(content).child("actions").child("settings")
 }
 
+fn arrange_id(page: &NodeId) -> NodeId {
+    page.child("arrange")
+}
+
+/// A command from the standalone permissions window, whose tree lists the relevant actions.
+pub enum PermissionWindowAction {
+    Arrange,
+    Request,
+    OpenSettings,
+}
+
+/// Translates a reported permission-window control press into its command.
+pub fn permission_window_action(
+    content: &NodeId,
+    node: &NodeId,
+    input: Edit,
+) -> Option<PermissionWindowAction> {
+    if input != Edit::Press {
+        return None;
+    }
+    if *node == arrange_id(&page_id(content)) {
+        Some(PermissionWindowAction::Arrange)
+    } else if *node == request_id(content) {
+        Some(PermissionWindowAction::Request)
+    } else if *node == settings_id(content) {
+        Some(PermissionWindowAction::OpenSettings)
+    } else {
+        None
+    }
+}
+
 /// The state of the permissions page: where the grant stands and the tree it shows.
 pub struct PermissionPageState {
     content: NodeId,
@@ -358,7 +389,7 @@ impl PermissionPageState {
             .with_child(status);
         if granted && self.waiting {
             return page.with_child(
-                TreeNode::new(id.child("arrange"), NodeKind::Button)
+                TreeNode::new(arrange_id(&id), NodeKind::Button)
                     .with_prominent()
                     .with_text(TextRef::new(tessera_i18n::ids::UI_WELCOME_ARRANGE)),
             );
@@ -451,4 +482,32 @@ pub const fn should_poll(state: PermissionState, window_visible: bool) -> bool {
 /// comes back, so the read must outlive minimization.
 pub const fn window_watched(visible: bool, minimized: bool) -> bool {
     visible || minimized
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toolkit::id::Surface;
+
+    #[test]
+    fn the_standalone_permission_window_only_runs_its_pressed_controls() {
+        let content = NodeId::root(Surface::Preferences).child("content");
+        assert!(matches!(
+            permission_window_action(&content, &arrange_id(&page_id(&content)), Edit::Press),
+            Some(PermissionWindowAction::Arrange)
+        ));
+        assert!(matches!(
+            permission_window_action(&content, &request_id(&content), Edit::Press),
+            Some(PermissionWindowAction::Request)
+        ));
+        assert!(matches!(
+            permission_window_action(&content, &settings_id(&content), Edit::Press),
+            Some(PermissionWindowAction::OpenSettings)
+        ));
+        assert!(
+            permission_window_action(&content, &settings_id(&content), Edit::Toggle(true))
+                .is_none()
+        );
+        assert!(permission_window_action(&content, &content.child("other"), Edit::Press).is_none());
+    }
 }
