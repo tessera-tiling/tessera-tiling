@@ -7,6 +7,23 @@ use tessera_core::{Session, WorkspaceId};
 use super::FrameConciliation;
 
 impl FrameConciliation {
+    pub(in crate::wiring) fn accept_drag_outcome(
+        &mut self,
+        outcome: tessera_backend::GeometryOutcome,
+    ) -> bool {
+        if !self.drag_forgotten.contains(&outcome.window) {
+            return true;
+        }
+        if !self
+            .conciliator
+            .accepts_outcome(crate::wiring::effects::geometry::settle_outcome(outcome))
+        {
+            return false;
+        }
+        self.drag_forgotten.remove(&outcome.window);
+        true
+    }
+
     /// Takes a fresh inventory read.
     ///
     /// The answers to requests sent before this read are learned now: the

@@ -24,6 +24,7 @@ pub(super) struct FrameConciliation {
     /// iconify and workspace order Tessera gives is sent, retried and
     /// reported through it.
     pub(super) conciliator: LayoutConciliator,
+    pub(super) drag_forgotten: HashSet<WindowId>,
     /// The conciliator's decision for the latest reconciliation.
     reconciliation: Reconciliation,
     /// The windows as the latest inventory read reported them, before the
@@ -71,6 +72,7 @@ impl Default for FrameConciliation {
     fn default() -> Self {
         Self {
             conciliator: LayoutConciliator::new(RetryPolicy::default()),
+            drag_forgotten: HashSet::new(),
             reconciliation: Reconciliation::default(),
             observed: Vec::new(),
             unobserved_outcomes: Vec::new(),

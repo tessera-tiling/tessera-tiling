@@ -15,55 +15,9 @@ use crate::operation::TraceInstant;
 use crate::registry::BackendError;
 use crate::timing::BackendTimings;
 
-/// Whether a frame request is sent now or waits for the client's frame extents to settle: a
-/// client-decorated window that just left fullscreen republishes its extents while its shadow
-/// animates back in, so a request encoded for one step lands off the tile at the next.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum HoldState {
-    /// The request can be sent.
-    Idle,
-    /// The request waits: the window left fullscreen while decorated by the client and its
-    /// extents still read zero or are still being republished.
-    Held,
-}
-
-impl HoldState {
-    /// The state of a request for a window whose client-side extents are `client_side`.
-    /// `extents_since` is when that value first appeared.
-    pub(super) fn step(
-        timings: &BackendTimings,
-        client_side: Option<FrameExtents>,
-        left_fullscreen_at: Option<Instant>,
-        extents_since: Option<Instant>,
-        now: Instant,
-    ) -> Self {
-        let left_recently = left_fullscreen_at
-            .is_some_and(|at| now.saturating_duration_since(at) < timings.csd_hold);
-        let extents_zero = client_side.is_some_and(FrameExtents::is_zero);
-        let extents_moving = extents_since
-            .is_some_and(|since| now.saturating_duration_since(since) < timings.csd_quiet);
-        if client_side.is_some() && left_recently && (extents_zero || extents_moving) {
-            Self::Held
-        } else {
-            Self::Idle
-        }
-    }
-
-    /// When a request held at `held_at` is due: once the extents have been quiet for
-    /// `timings.csd_quiet`, or at the grace limit, whichever comes first.
-    pub(super) fn due(
-        timings: &BackendTimings,
-        held_at: Instant,
-        extents_since: Option<Instant>,
-        now: Instant,
-    ) -> Instant {
-        let grace = held_at + timings.csd_hold;
-        extents_since
-            .map(|since| since + timings.csd_quiet)
-            .filter(|&quiet| quiet > now)
-            .map_or(grace, |quiet| quiet.min(grace))
-    }
-}
+mod hold;
+use hold::ClientNotes;
+pub(super) use hold::HoldState;
 
 /// What becomes of a request that a newer one replaces before the platform answered.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -130,14 +84,6 @@ pub(super) struct Entry {
     pub(super) on_replace: OnReplace,
     pub(super) signalled_at: Option<TraceInstant>,
     pub(super) phase: Phase,
-}
-
-/// What the client decoration of one window did lately.
-#[derive(Clone, Copy, Debug, Default)]
-struct ClientNotes {
-    left_fullscreen_at: Option<Instant>,
-    /// The extents the client last published, and when that value first appeared.
-    extents: Option<(Option<FrameExtents>, Instant)>,
 }
 
 /// The frame requests of a backend: one per window in flight or held, what was last sent, the
@@ -225,36 +171,6 @@ impl FrameRequestLedger {
         {
             *last_look = Some(now);
             *quiet_until = (frame == entry.target).then_some(now + self.timings.settle);
-        }
-    }
-
-    /// `window` left fullscreen at `now`: a client-decorated one has its requests held while its
-    /// extents settle.
-    pub fn left_fullscreen(&mut self, window: WindowId, now: Instant) {
-        self.notes.entry(window).or_default().left_fullscreen_at = Some(now);
-    }
-
-    /// The client of `window` published `client_side` extents (`None`: none). Only a window that
-    /// left fullscreen lately remembers them, with the instant a new value appeared; a repeat of
-    /// the same value moves nothing.
-    pub fn extents_changed(
-        &mut self,
-        window: WindowId,
-        client_side: Option<FrameExtents>,
-        now: Instant,
-    ) {
-        let recent = self
-            .notes
-            .get(&window)
-            .and_then(|notes| notes.left_fullscreen_at)
-            .is_some_and(|at| now.saturating_duration_since(at) < self.timings.csd_hold);
-        if !recent {
-            self.notes.remove(&window);
-            return;
-        }
-        let notes = self.notes.entry(window).or_default();
-        if notes.extents.is_none_or(|(seen, _)| seen != client_side) {
-            notes.extents = Some((client_side, now));
         }
     }
 

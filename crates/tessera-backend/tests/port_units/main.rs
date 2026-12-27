@@ -5,6 +5,8 @@ mod capabilities;
 mod confirm;
 mod edid_identity;
 mod error;
+#[path = "../event_gate_contract.rs"]
+mod event_gate_contract;
 mod event_sink;
 mod events_drag;
 mod events_queue;

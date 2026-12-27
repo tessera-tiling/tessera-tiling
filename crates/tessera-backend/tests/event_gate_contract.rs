@@ -141,12 +141,21 @@ fn a_frame_reply_supersedes_only_frames_received_before_it_for_its_window() {
             },
         )
     };
+    use tessera_backend::Slot;
     gate.ingest(frame(1, 7, 1)).unwrap();
     gate.ingest(frame(2, 8, 2)).unwrap();
+    gate.ingest(event(3)).unwrap();
     gate.accept_frame_reply(7, rect(3));
     assert_eq!(gate.frame(7), Some(rect(3)));
-    gate.ingest(frame(3, 7, 4)).unwrap();
-    assert_eq!(drained(&mut gate), [2, 3]);
+    gate.ingest(frame(4, 7, 4)).unwrap();
+    assert_eq!(
+        gate.drain(),
+        [
+            Slot::Event(frame(2, 8, 2)),
+            Slot::Event(event(3)),
+            Slot::Event(frame(4, 7, 4)),
+        ]
+    );
     assert_eq!(gate.frame(7), Some(rect(4)));
     gate.restart(false);
     gate.ingest(frame(1, 7, 5)).unwrap();

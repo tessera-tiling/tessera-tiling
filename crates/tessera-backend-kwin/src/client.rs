@@ -279,6 +279,18 @@ impl KWinIpcClient {
             .collect()
     }
 
+    /// Starts recording `(epoch, sequence)` for decoded pushes before the event gate.
+    #[cfg(feature = "test-doubles")]
+    pub fn capture_wire_sequence(&self) {
+        self.shared.state().wire_sequence = Some(Vec::new());
+    }
+
+    /// Takes the capture without draining application events.
+    #[cfg(feature = "test-doubles")]
+    pub fn take_wire_sequence(&self) -> Option<Vec<(u64, u64)>> {
+        self.shared.state().wire_sequence.take()
+    }
+
     /// Whether this process serves the script endpoint; asking never creates the wake pipe.
     pub fn serves_endpoint(&self) -> bool {
         self.shared.serves_endpoint()
