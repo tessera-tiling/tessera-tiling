@@ -477,11 +477,7 @@ pub(crate) fn keep_unlisted(surface: &gdk4_x11::X11Surface) {
 }
 
 fn on_display(card: HudCard, composited: bool, can_cut: bool) -> HudCard {
-    if !composited && can_cut {
-        card.for_shaped_window()
-    } else {
-        look_on(card, composited)
-    }
+    card.gtk_surface(composited, !composited && can_cut)
 }
 
 /// The X11 window the backend moves, at `size` in application pixels; off X11 nothing can place

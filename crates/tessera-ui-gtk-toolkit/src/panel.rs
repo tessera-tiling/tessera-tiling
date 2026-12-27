@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK and Adwaita share this guide window.
-use crate::hud::{badge, badge_shadow, look_on, place_badge};
+use crate::hud::{badge, badge_shadow, place_badge};
 use crate::peers::px;
 use crate::preferences::GtkEnvironmentAppearance;
 use gtk4::gdk::{Key, ModifierType as Mask};
@@ -48,7 +48,7 @@ fn style(widget: &impl IsA<gtk::Widget>, css: &str) -> gtk::CssProvider {
 }
 /// The look of the edge of the panel on the display of `window`: the badge stands on it as on a card.
 fn edge(window: &gtk::Window) -> HudCard {
-    look_on(HUD_CARD, WidgetExt::display(window).is_composited())
+    HUD_CARD.gtk_surface(WidgetExt::display(window).is_composited(), false)
 }
 impl Guide {
     pub fn new(app: &gtk::Application) -> Self {

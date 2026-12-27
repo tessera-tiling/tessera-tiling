@@ -7,12 +7,6 @@ use super::*;
 use tessera_i18n::TextDirection;
 use tessera_ui::hud::{BADGE, BADGE_ICON_NAME};
 
-/// `card` as a display draws it: one that does not blend has no see-through room for the badge.
-#[must_use]
-pub fn look_on(card: HudCard, composited: bool) -> HudCard {
-    card.gtk_surface(composited, false)
-}
-
 /// The image of the badge: a picture alone, which takes no press.
 pub(crate) fn badge() -> gtk4::Image {
     // The image comes from the resources of this library, not from an installed Tessera.
@@ -87,7 +81,7 @@ mod tests {
                 (gtk4::TextDirection::Rtl, TextDirection::Rtl),
             ] {
                 for composited in [true, false] {
-                    let look = look_on(HUD_CARD, composited);
+                    let look = HUD_CARD.gtk_surface(composited, false);
                     let over = gtk4::Overlay::builder().child(&card).build();
                     let mark = badge();
                     over.add_overlay(&mark);
