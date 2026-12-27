@@ -4,13 +4,9 @@ use crate::peers::px;
 use gtk4::{glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use tessera_ui::{
-    preferences::{PreferencesChange as C, WelcomePress as P, welcome},
+    preferences::{PreferencesChange as C, welcome},
     toolkit::{
-        component::Tree,
-        drawn::DrawnValues,
-        event::UiEvent,
-        layout::{TranslationTable, container_form},
-        names::Spacing,
+        component::Tree, event::UiEvent, layout::TranslationTable, names::Spacing,
         realize::Placement,
     },
 };
@@ -44,7 +40,7 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
 /// The content, the answers, the margin around both and the space between them.
 fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32, i32) {
     let (body, footer, margin) = welcome::split(root).expect("welcome footer");
-    let gap = container_form(&footer.layout, footer.look, false, &DrawnValues::DEFAULT).gap;
+    let gap = welcome::footer_gap(&footer);
     (Tree::of(body), Tree::of(footer), space(margin), space(gap))
 }
 
@@ -101,7 +97,7 @@ impl Host {
             window.connect_close_request(move |win| {
                 if win.is_visible() {
                     win.set_visible(false);
-                    let _ = close(C::PressWelcome(P::Closed));
+                    let _ = close(welcome::closed());
                 }
                 glib::Propagation::Stop
             });

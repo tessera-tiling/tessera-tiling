@@ -343,8 +343,8 @@ impl Component for PreferencesWindow {
             page: Some(input.first_page.id().to_owned()),
         });
         let welcome = input.model.welcome.is_some();
-        if welcome {
-            app.submit(PreferencesChange::WelcomeShown);
+        if let Some(change) = tessera_ui::preferences::welcome::opened(input.model.welcome) {
+            app.submit(change);
         }
         let mut window = Self {
             secondary: welcome,
@@ -385,8 +385,8 @@ impl Component for PreferencesWindow {
         guarded_winui("winui input", (), || {
             self.custom_trees = input.custom_trees.clone();
             self.welcome = input.model.welcome.is_some();
-            if self.welcome {
-                self.app.submit(PreferencesChange::WelcomeShown);
+            if let Some(change) = tessera_ui::preferences::welcome::opened(input.model.welcome) {
+                self.app.submit(change);
             }
             self.app.open_page(
                 input.first_page,

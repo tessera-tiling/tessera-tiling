@@ -4,9 +4,7 @@ use crate::peers::AppKitFactory;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, rc::Retained};
 use objc2_app_kit::{NSButton, NSScreen, NSWindow};
 use std::{rc::Rc, sync::Arc};
-use tessera_ui::preferences::{
-    PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
-};
+use tessera_ui::preferences::{PreferencesChange as Change, pages::state::Escape, welcome};
 use tessera_ui::toolkit::{
     component::{Tree, TreeNode},
     event::UiEvent,
@@ -83,7 +81,7 @@ impl PrefsController {
             .with_localizer(model.localizer().into())
             .with_escape(Rc::new(move || {
                 if let Some(this) = escape.upgrade() {
-                    let _ = (this.host.on_change)(Change::PressWelcome(WelcomePress::Closed));
+                    let _ = (this.host.on_change)(welcome::closed());
                 }
                 Escape::Closed
             }));
@@ -109,8 +107,7 @@ impl PrefsController {
             };
             if let Some(screen) = NSScreen::mainScreen(mtm) {
                 let mut size = screen.visibleFrame().size;
-                size.width = size.width.min(f64::from(welcome::WIDTH));
-                size.height -= 48.;
+                (size.width, size.height) = welcome::footer_fitting_room(size.width, size.height);
                 crate::preferences::widgets::fit_over_footer(&window, &tree.root().layout, size);
             }
             window.setTitle(&objc2_foundation::NSString::from_str(

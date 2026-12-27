@@ -22,11 +22,7 @@ pub(super) fn advance<'a>(
     reverse: bool,
 ) -> Option<&'a NodeId> {
     if !current.is_some_and(|id| ids.contains(&id)) {
-        return ids
-            .iter()
-            .copied()
-            .find(|id| id.name() == Some("cancel"))
-            .or_else(|| ids.last().copied());
+        return welcome::default_tab(ids);
     }
     super::focus::step(ids, current, reverse)
 }
@@ -45,10 +41,6 @@ pub(super) fn controls(items: &[Item]) -> Vec<&NodeId> {
         })
         .map(|item| &item.id)
         .collect();
-    ids.sort_by_key(|id| match id.name() {
-        Some("login" | "cancel") => 0,
-        Some("later") => 1,
-        _ => 2,
-    });
+    ids.sort_by_key(|id| welcome::tab_order(id));
     ids
 }

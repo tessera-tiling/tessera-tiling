@@ -319,10 +319,11 @@ impl PreferencesWindow {
                 {
                     apply_preferences_size(window, false);
                 }
-                self.welcome = model.welcome.is_some();
+                let shown = tessera_ui::preferences::welcome::opened(model.welcome);
+                self.welcome = shown.is_some();
                 self.app.open_page(page, *model, open_windows, channel);
-                if self.welcome {
-                    self.app.submit(PreferencesChange::WelcomeShown);
+                if let Some(change) = shown {
+                    self.app.submit(change);
                 }
             }
             Message::Remote(RemoteEvent::Reload {

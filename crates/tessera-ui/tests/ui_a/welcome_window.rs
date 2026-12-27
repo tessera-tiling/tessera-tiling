@@ -536,3 +536,27 @@ fn welcome_window_says_where_to_turn_tessera_on_until_the_grant_arrives() {
         "Arrange my windows"
     );
 }
+
+#[test]
+fn welcome_window_named_pages_remain_explicit() {
+    use tessera_ui::preferences::navigation::SectionId;
+    assert_eq!(
+        welcome::destination(None, true),
+        welcome::Destination::Welcome
+    );
+    assert_eq!(
+        welcome::destination(Some(SectionId::Application), true),
+        welcome::Destination::Preferences(SectionId::Application)
+    );
+    assert_eq!(
+        welcome::destination(None, false),
+        welcome::Destination::Preferences(SectionId::Application)
+    );
+}
+
+#[test]
+fn welcome_action_columns_follow_the_breakpoint() {
+    assert!(welcome::stack_actions(459));
+    assert!(welcome::stack_actions(460));
+    assert!(!welcome::stack_actions(461));
+}
