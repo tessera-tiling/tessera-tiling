@@ -675,6 +675,10 @@ pub fn main() {
             );
             std::process::exit(3);
         }
+        println!(
+            "Accessibility trust (status_menu_preview): {}",
+            tessera_ui_platform_macos::permission::accessibility_trusted()
+        );
         if !objc2_core_graphics::CGPreflightScreenCaptureAccess() {
             eprintln!(
                 "UNRUN: put-back menu picture: Screen Recording is not granted to the preview process"
