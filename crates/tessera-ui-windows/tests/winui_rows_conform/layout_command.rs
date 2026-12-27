@@ -30,6 +30,8 @@ fn layout_command_has_its_own_line_at_430() {
 fn check_command(width: i32) {
     let _live = uia::live_window();
     let _area = (width == 430).then(crate::common::work_area::narrow_work_area);
+    // The window is as wide as asked, or as a narrower work area lets it be.
+    let width = width.min(crate::common::work_area::primary_work_area().width() as i32);
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);

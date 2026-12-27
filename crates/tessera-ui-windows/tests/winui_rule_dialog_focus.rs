@@ -435,7 +435,9 @@ fn picker_action(compact: bool, title: &str) -> f64 {
     // SAFETY: `window` is live and `client` is writable.
     unsafe { GetClientRect(window, &raw mut client) }.expect("client bounds");
     let viewport = common::uia::dip(window, client.right - client.left);
-    let expected = if compact { 430.0 } else { 1120.0 };
+    // The window is 1120 wide, or as wide as a narrower work area lets it be.
+    let room = f64::from(common::work_area::primary_work_area().width());
+    let expected = if compact { 430.0 } else { room.min(1120.0) };
     assert!(
         (viewport - expected).abs() <= 2.0,
         "expected {expected} DIP, got {viewport}"
