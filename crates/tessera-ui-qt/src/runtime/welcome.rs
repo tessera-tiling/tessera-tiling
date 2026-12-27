@@ -232,7 +232,7 @@ impl Welcome {
             let _ = (services.on_change)(PreferencesChange::WelcomeShown);
             let weak = Rc::downgrade(self);
             shim::every(
-                Duration::from_millis(80),
+                tessera_ui::application::QT_WELCOME_POLL,
                 Box::new(move || {
                     let Some(this) = weak.upgrade() else {
                         return false;

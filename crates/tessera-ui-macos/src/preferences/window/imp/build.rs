@@ -289,7 +289,7 @@ pub(super) fn build(
     let mut titles: Vec<String> = sections.iter().map(|s| s.title.clone()).collect();
     let mut picker_titles: Vec<String> = sections.iter().map(|s| s.picker.clone()).collect();
 
-    let permission_title = localizer.text("ui-permissions-title");
+    let permission_title = localizer.text(tessera_ui::preferences::pages::permission::GROUP_TITLE);
     heads.push(permission_title.clone());
     titles.push(permission_title.clone());
     picker_titles.push(permission_title);

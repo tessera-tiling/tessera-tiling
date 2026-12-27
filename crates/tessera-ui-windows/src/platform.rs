@@ -169,9 +169,6 @@ pub(crate) fn follow(
     }
 }
 
-/// How long a question waits for its answer before it fails.
-const ASK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
-
 /// Shows the core's `question` as a modal WinUI 3 `ContentDialog` over the preferences window
 /// (which comes up if it is not running) and waits for the answer: the node of the button pressed;
 /// the cancel button for the close button and Escape. The caller's loop waits meanwhile, as it
@@ -199,9 +196,9 @@ pub(crate) fn ask(
         trigger,
     )?;
     // A question nobody can answer (the window never showed it) ends as an error, not a hang.
-    let deadline = std::time::Instant::now() + ASK_DEADLINE;
+    let deadline = std::time::Instant::now() + tessera_ui::application::MODAL_ANSWER_LIMIT;
     loop {
-        match answer.recv_timeout(std::time::Duration::from_millis(250)) {
+        match answer.recv_timeout(tessera_ui::application::MODAL_FAILURE_POLL) {
             Ok(node) => return Ok(node),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 if std::time::Instant::now() >= deadline {

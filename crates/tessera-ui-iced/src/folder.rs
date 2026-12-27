@@ -62,7 +62,7 @@ fn choose_macos(
     let owner = app
         .windows()
         .iter()
-        .find(|window| window.title().to_string() == crate::shell::PANE_TITLE);
+        .find(|window| window.title().to_string() == tessera_ui::application::ICED_PANE_TITLE);
     let Some(owner) = owner else {
         post(inbox, FolderChoice::Failed);
         return;

@@ -3,10 +3,6 @@
 
 use super::*;
 
-/// How long a clipboard offer is watched before the copy counts as done: a compositor that
-/// refuses it answers within a round trip.
-pub(super) const CLIPBOARD_SETTLE: Duration = Duration::from_millis(150);
-
 impl Timers for QtRuntime {
     fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {
         shim::every(interval, callback);
@@ -95,7 +91,7 @@ impl Clipboard for QtRuntime {
         // a recent input serial (a tray click carries none) a round trip later: confirm only
         // what this process still owns after that.
         shim::once(
-            CLIPBOARD_SETTLE,
+            tessera_ui::application::CLIPBOARD_SETTLE,
             Box::new(move || {
                 done(if shim::clipboard_owned() {
                     Ok(())

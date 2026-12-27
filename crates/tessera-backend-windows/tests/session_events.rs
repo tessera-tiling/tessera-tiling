@@ -348,6 +348,66 @@ fn completed_gesture(pointer: Option<Point>, end: RawRect) -> Vec<BackendEvent> 
 }
 
 #[test]
+fn the_same_logical_pull_at_two_dpis_depends_on_the_pressed_edge() {
+    use tessera_core::geometry::Rect;
+
+    let run = |dpi: i32, border: bool| {
+        let (client, session) = session_with_window();
+        let physical = |logical| logical * dpi / 96;
+        let raw = |left, top, right, bottom| {
+            RawRect::new(
+                physical(left),
+                physical(top),
+                physical(right),
+                physical(bottom),
+            )
+        };
+        {
+            let monitor = &mut client.monitors.lock().unwrap()[0];
+            monitor.dpi_x = dpi as u32;
+            monitor.dpi_y = dpi as u32;
+        }
+        let start = raw(10, 20, 410, 320);
+        let end = raw(110, 20, 410, 320);
+        let pointer = Point::new(physical(if border { 10 } else { 200 }), physical(150));
+        client.set_window_pos(HWND, start).unwrap();
+        client.set_cursor(pointer);
+        client.push_event(WinEvent::DragStartedAt(HWND, start, Some(pointer)));
+        motion(&client, end);
+        client.push_event(WinEvent::DragEnded(HWND));
+        assert!(
+            !client.mouse_button_down(),
+            "the whole gesture precedes the drain"
+        );
+        session.events().unwrap()
+    };
+
+    for border in [false, true] {
+        let events = run(96, border);
+        assert_eq!(events, run(144, border));
+        let window = HWND.to_window_id();
+        let frame = Rect::new(110, 20, 300, 300).unwrap();
+        if border {
+            assert_eq!(
+                events,
+                [BackendEvent::WindowResizedByMouse { window, frame }; 2]
+            );
+        } else {
+            assert_eq!(
+                events,
+                [
+                    BackendEvent::WindowDragged { window, frame },
+                    BackendEvent::WindowDropped {
+                        window,
+                        target: DropTarget::Position { x: 200, y: 150 }
+                    },
+                ]
+            );
+        }
+    }
+}
+
+#[test]
 fn quick_edge_pull_reports_the_final_resize_in_one_drain() {
     for (pointer, end) in [
         (Point::new(6, 150), RawRect::new(110, 20, 410, 320)),
