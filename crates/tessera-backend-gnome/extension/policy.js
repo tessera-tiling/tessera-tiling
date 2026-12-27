@@ -13,6 +13,9 @@
 export const POLICY = {
   "card_application_id": "app.tesseratiling.Tessera.Card",
   "extension_uuid": "tessera-integration@tesseratiling.app",
+  "geometry": {
+    "unmaximize_before_move": true
+  },
   "hotkeys": {
     "key_names": {
       "apostrophe": "apostrophe",

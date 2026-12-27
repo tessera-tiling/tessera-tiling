@@ -141,7 +141,7 @@ Item {
             anchors.centerIn: parent
             font.pointSize: pill.tinted ? Translation.fontPointSizeEffect : Translation.fontPointSizeTag
             font.weight: Font.Medium
-            color: pill.tone
+            color: pill.tinted ? Translation.stateText(pill.tone, Qt.tint(Translation.colorWindowBackground, pill.color)) : pill.tone
             Accessible.ignored: true
         }
     }

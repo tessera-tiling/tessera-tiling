@@ -292,3 +292,150 @@ mod compact_keys {
         });
     }
 }
+#[test]
+#[ignore = "live session: requires a GTK display"]
+fn a_chord_that_fits_alone_moves_when_it_does_not_fit_after_a_prefix() {
+    gtk4::test_synced(|| {
+        let flow = gtk4::FlowBox::new();
+        InlineFlow::apply(&flow);
+        let prefix = gtk4::Label::new(Some("prefix"));
+        prefix.set_size_request(25, 20);
+        flow.append(&prefix);
+        let parts = ["Alt", "+", "Shift"].map(|text| gtk4::Label::new(Some(text)));
+        for (index, part) in parts.iter().enumerate() {
+            part.set_size_request(30, 20);
+            if index > 0 {
+                part.add_css_class(KEEP_WITH_PREVIOUS);
+            }
+            if index == 2 {
+                part.add_css_class(CAN_BREAK_BEFORE);
+            }
+            flow.append(part);
+        }
+
+        let width = parts
+            .iter()
+            .map(|part| {
+                part.parent()
+                    .expect("slot")
+                    .measure(gtk4::Orientation::Horizontal, -1)
+                    .1
+            })
+            .sum::<i32>()
+            + i32::try_from(flow.column_spacing()).unwrap() * 2;
+        let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+        flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+        let y = |part: &gtk4::Label| {
+            part.parent()
+                .expect("slot")
+                .compute_bounds(&flow)
+                .expect("allocated")
+                .y()
+        };
+        assert!(
+            y(&parts[0]) > y(&prefix),
+            "the chord did not move as a whole"
+        );
+        assert!(parts.iter().all(|part| y(part) == y(&parts[0])));
+    });
+}
+
+#[test]
+#[ignore = "live session: requires a GTK display"]
+fn an_oversized_chord_breaks_only_before_a_key() {
+    gtk4::test_synced(|| {
+        let flow = gtk4::FlowBox::new();
+        InlineFlow::apply(&flow);
+        let prefix = gtk4::Label::new(Some("prefix"));
+        prefix.set_size_request(20, 20);
+        flow.append(&prefix);
+        let parts = ["Ctrl", "+", "Alt", "+", "Shift"].map(|text| gtk4::Label::new(Some(text)));
+        for (index, part) in parts.iter().enumerate() {
+            part.set_size_request(32, 20);
+            if index > 0 {
+                part.add_css_class(KEEP_WITH_PREVIOUS);
+            }
+            if index > 1 && index % 2 == 0 {
+                part.add_css_class(CAN_BREAK_BEFORE);
+            }
+            flow.append(part);
+        }
+
+        let width = 55;
+        let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+        flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+        let y = |part: &gtk4::Label| {
+            part.parent()
+                .expect("slot")
+                .compute_bounds(&flow)
+                .expect("allocated")
+                .y()
+        };
+        assert!(
+            y(&parts[0]) > y(&prefix),
+            "the oversized chord did not start on its own line"
+        );
+        for key in [0, 2, 4] {
+            if key > 0 {
+                assert!(
+                    y(&parts[key]) > y(&parts[key - 1]),
+                    "key {key} did not start a line"
+                );
+            }
+            if key < 4 {
+                assert_eq!(
+                    y(&parts[key]),
+                    y(&parts[key + 1]),
+                    "join after key {key} wrapped alone"
+                );
+            }
+        }
+    });
+}
+
+#[test]
+#[ignore = "live session: requires a GTK display"]
+fn a_four_key_chord_wraps_at_key_boundaries() {
+    gtk4::test_synced(|| {
+        let flow = gtk4::FlowBox::new();
+        InlineFlow::apply(&flow);
+        let parts = ["Ctrl", "+", "Alt", "+", "Shift", "+", "Super"]
+            .map(|text| gtk4::Label::new(Some(text)));
+        for (index, part) in parts.iter().enumerate() {
+            part.set_size_request(30, 20);
+            if index > 0 {
+                part.add_css_class(KEEP_WITH_PREVIOUS);
+            }
+            if index > 1 && index % 2 == 0 {
+                part.add_css_class(CAN_BREAK_BEFORE);
+            }
+            flow.append(part);
+        }
+
+        let width = 65;
+        let height = flow.measure(gtk4::Orientation::Vertical, width).1;
+        flow.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+        let y = |part: &gtk4::Label| {
+            part.parent()
+                .expect("slot")
+                .compute_bounds(&flow)
+                .expect("allocated")
+                .y()
+        };
+        for key in [0, 2, 4, 6] {
+            if key > 0 {
+                assert!(
+                    y(&parts[key]) > y(&parts[key - 1]),
+                    "key {key} did not wrap"
+                );
+            }
+            if key < 6 {
+                assert_eq!(
+                    y(&parts[key]),
+                    y(&parts[key + 1]),
+                    "join after key {key} wrapped alone"
+                );
+            }
+        }
+    });
+}

@@ -175,11 +175,12 @@ impl Painter<'_, '_> {
                         _ => self.part_width(child),
                     })
                     .collect();
-                let lines = flow_lines(
+                let lines = flow_lines_with_breaks(
                     &widths,
                     room,
                     |_| gap,
                     |index| self.child_hint(kids[index]).keeps_with_previous,
+                    |index| self.child_hint(kids[index]).can_break_before,
                 );
                 for (line, run) in lines.into_iter().enumerate() {
                     // A text alone on its line wraps in it; a stack would let it run past the end.

@@ -111,12 +111,49 @@ fn tall_maximum_only_keeps_configured_placements_with_and_without_gaps() {
                 }
             });
             let placements = session.placements_for_output(OUTPUT).unwrap();
-            assert_eq!(placements.len(), count as usize);
-            assert!(
-                placements
-                    .iter()
-                    .all(|placement| placement.frame.width() > 0 && placement.frame.height() > 0)
+            let tiles: Vec<_> = placements
+                .iter()
+                .map(|placement| tessera_core::layout::WindowTile {
+                    window: placement.window,
+                })
+                .collect();
+            let options = session.effective(Some(OUTPUT)).options;
+            let widths: Vec<_> = tiles
+                .iter()
+                .map(|tile| {
+                    if tile.window == WindowId::new(0) {
+                        400
+                    } else {
+                        0
+                    }
+                })
+                .collect();
+            let heights: Vec<_> = tiles
+                .iter()
+                .map(|tile| {
+                    if tile.window == WindowId::new(0) {
+                        300
+                    } else {
+                        0
+                    }
+                })
+                .collect();
+            let mut request = tessera_core::layout::LayoutRequest::new(
+                LayoutId::Tall,
+                rect(0, 0, 2000, 1000),
+                &tiles,
+                &options,
             );
+            request.frame_margins = session.policy.window_frame_margins;
+            request.minimum_size = session.policy.window_minimum_size;
+            request.smart_gaps = session.policy.smart_gaps;
+            request.width_limits = session.policy.width_limits;
+            request.global_visible_window_count = count as usize;
+            request.ceiling_widths = &widths;
+            request.ceiling_heights = &heights;
+            let expected =
+                tessera_core::layout::compute_layout_with_floors(request, &[], &[]).unwrap();
+            assert_eq!(placements, expected, "count={count} gaps={gaps}");
         }
     }
 }

@@ -9,7 +9,7 @@ The capture preview: an example that opens the real Preferences window on one pa
 ## Key Files
 | File | Description |
 |---|---|
-| `preferences_preview.rs` | The `preferences_preview` example. Configured by `TESSERA_PREVIEW_*` variables (page, size, hold time, wid/done/measure files, state, windows, `TESSERA_LANG`); documented in its `//!` header. |
+| `preferences_preview.rs` | The `preferences_preview` example. Configured by `TESSERA_PREVIEW_*` variables (page, size, focus target, hold time, wid/done/measure files, state, windows, `TESSERA_LANG`); documented in its `//!` header. |
 
 ## Subdirectories
 | Directory | Purpose |

@@ -2,6 +2,10 @@
 
 ## [1.0.0-beta.5](https://github.com/tessera-tiling/tessera-tiling/compare/1.0.0-beta.4...1.0.0-beta.5) (2026-12-25)
 
+### macOS upgrade note
+
+If an agent application was open during the update, restart it once so it uses the new Tessera control socket.
+
 ### ✨ Features
 
 * **backend:** distinguish moves and resizes in the same window hold ([22ea355](https://github.com/tessera-tiling/tessera-tiling/commit/22ea355419870c678249647aa245be3e0b8e7f67))

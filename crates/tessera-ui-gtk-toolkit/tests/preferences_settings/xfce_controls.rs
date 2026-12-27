@@ -264,7 +264,11 @@ fn spacing_preview_at_both_widths_on_xfce() {
         "spacing_preview_at_both_widths_on_xfce",
         &["x11-bare", "x11", "all"],
     ) {
-        return;
+        crate::test_env::unrun(
+            "spacing_preview_at_both_widths_on_xfce",
+            "x11-bare|x11|all",
+            "unsupported session profile",
+        );
     }
     gtk4::test_synced(|| {
         let (_exclusive, open) = open_xfce("xfce.spacing", SectionId::Spacing, 1120);
@@ -282,7 +286,11 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
         "the_xfce_spacing_preview_has_one_frame_and_fits_the_column",
         &["x11-bare", "x11", "all"],
     ) {
-        return;
+        crate::test_env::unrun(
+            "the_xfce_spacing_preview_has_one_frame_and_fits_the_column",
+            "x11-bare|x11|all",
+            "unsupported session profile",
+        );
     }
     gtk4::test_synced(|| {
         for (width, label) in [(1120, "wide"), (400, "narrow")] {

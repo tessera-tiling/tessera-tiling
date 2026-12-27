@@ -147,6 +147,35 @@ fn a_shortcut_that_cannot_put_a_window_back_says_so_and_the_session_goes_on() {
     handled.result.unwrap();
     shown_not_back(&handled.feedback);
 }
+
+#[test]
+fn put_back_without_inventory_always_shows_arrange_again() {
+    for presentation in [false, true] {
+        let mut fx = recorded();
+        if presentation {
+            fx.session
+                .handle(Input::Action("toggle-presentation-mode".into()))
+                .result
+                .unwrap();
+        }
+        *fx.shared.faults.no_inventory.lock().unwrap() = true;
+        let handled = fx
+            .session
+            .handle(Input::Action("restore-window-positions".into()));
+        handled.result.unwrap();
+        assert_eq!(handled.feedback.len(), 1, "presentation={presentation}");
+        let notice = &handled.feedback[0];
+        assert!(notice.always, "presentation={presentation}: {notice:?}");
+        let (action, _) = notice.actions.as_ref().expect("Arrange again action");
+        assert_eq!(action.action, tessera_ui::tray::TrayAction::ArrangeAgain);
+        assert_eq!(
+            action
+                .label
+                .resolve(&tessera_i18n::Localizer::with_locale("en")),
+            "Arrange again"
+        );
+    }
+}
 #[test]
 fn a_late_window_claims_its_entry_only_by_class_and_frame() {
     for command_first in [false, true] {

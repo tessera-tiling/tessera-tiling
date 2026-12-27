@@ -453,3 +453,40 @@ fn shared_hotkey_diagnostic_map_and_refusal_cover_taken_duplicate_and_denied() {
         } if detail == "access denied"
     ));
 }
+
+#[test]
+fn incomplete_hotkey_reply_routes_only_confirmed_ids_and_stays_partial() {
+    let bindings = [
+        shortcut_binding("a").remove(0),
+        shortcut_binding("b").remove(0),
+    ];
+    let (registered, collisions, complete) =
+        account_hotkey_reply(&bindings, 10, [10, 11], &[10], Vec::new(), []);
+    assert_eq!(registered, [10]);
+    assert!(collisions.is_empty());
+    assert!(!complete);
+}
+
+#[test]
+fn shortcut_release_clears_routes_only_when_the_link_or_grab_is_gone() {
+    assert!(HotkeyReleaseEvidence::Released.clears_routes());
+    assert!(HotkeyReleaseEvidence::Unsupported.clears_routes());
+    assert!(HotkeyReleaseEvidence::LinkLost.clears_routes());
+    assert!(!HotkeyReleaseEvidence::Unconfirmed.clears_routes());
+}
+
+#[test]
+fn a_strict_grab_reply_keeps_known_ids_without_confirming_missing_duplicate_or_foreign_ids() {
+    use tessera_backend::facets::HotkeyRegisterOutcome;
+
+    for (reported, usable, complete) in [
+        (&[11, 10][..], &[11, 10][..], true),
+        (&[11][..], &[11][..], false),
+        (&[10, 10, 11][..], &[10, 11][..], false),
+        (&[20, 10, 11][..], &[10, 11][..], false),
+    ] {
+        let (got, accounted) = HotkeyRegisterOutcome::account_exact_grabs([10, 11], reported);
+        assert_eq!(got, usable);
+        assert_eq!(accounted, complete);
+    }
+}

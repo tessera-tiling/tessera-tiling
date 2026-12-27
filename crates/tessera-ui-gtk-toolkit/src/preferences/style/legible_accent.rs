@@ -67,7 +67,7 @@ pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> Strin
     )
 }
 
-fn preference_rules(
+pub(super) fn preference_rules(
     w: &str,
     paint: AccentPaint,
     text: [u8; 3],
@@ -85,13 +85,25 @@ fn preference_rules(
         paint.secondary(muted, high, grounds),
     ]
     .map(to_hex);
+    let level = super::level_selector();
     format!(
         "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: {track}; color: {plain}; opacity: 1; }}
 {w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}
-{w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; }}
+{w} {level}:checked, {w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; }}
 {w} button.permission-level:checked label {{ color: {ink}; opacity: 1; }}
 {w} label.tessera-secondary, {w} label.dim-label {{ color: {secondary}; opacity: 1; }}
 "
+    )
+}
+/// User-accent permission colors share the same computed pair as system-accent colors.
+pub(super) fn user_preference_rules(w: &str, paint: AccentPaint, dark: bool) -> String {
+    preference_rules(
+        w,
+        paint,
+        theme(Color::Text, dark),
+        theme(Color::SecondaryText, dark),
+        super::GtkEnvironmentAppearance.prefers_high_contrast(),
+        &secondary_grounds(dark),
     )
 }
 
