@@ -2,6 +2,7 @@
 //! The same gesture and frame checks in both compositor sessions.
 
 use super::{Pointer, exercise};
+use std::path::Path;
 use std::time::Duration;
 use tessera_backend_test_support::live_session::{
     exit_unrun, needs_disposable_desktop, tool_installed,
@@ -12,12 +13,15 @@ use tessera_ui_linux_test_support::gtk::wait_until_within;
 const FRAME_DEADLINE: Duration = Duration::from_secs(5);
 const HELD_WATCH: Duration = Duration::from_millis(500);
 
+pub(super) const MIN_WIDTH: u32 = 400;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Case {
     LeftWindow,
     RightWindow,
     Disabled,
     OpenWindow,
+    MinimumWidth,
 }
 
 #[test]
@@ -42,6 +46,12 @@ fn disabled_restores_split() {
 #[ignore = "disposable compositor session"]
 fn open_during_resize() {
     exercise(Some(Case::OpenWindow));
+}
+
+#[test]
+#[ignore = "disposable compositor session"]
+fn border_stops_at_native_minimum() {
+    exercise(Some(Case::MinimumWidth));
 }
 
 impl Case {
@@ -85,6 +95,7 @@ impl Case {
         self,
         pointer: &mut Pointer,
         cells: &[Rect],
+        config: &Path,
         mut read: impl FnMut(bool) -> Vec<Rect>,
     ) {
         let left = usize::from(cells[0].x() > cells[1].x());
@@ -99,7 +110,12 @@ impl Case {
         let held = if from_right { right } else { left };
         let x = if from_right { split - 4 } else { split + 3 };
         let y = cells[held].y() + i32::try_from(cells[held].height() / 2).unwrap();
-        let delta = if from_right { 200 } else { -200 };
+        let target = match self {
+            Self::RightWindow => split + 200,
+            Self::MinimumWidth => cells[left].x() + i32::try_from(MIN_WIDTH).unwrap() - 120,
+            _ => split - 200,
+        };
+        let delta = target - split;
         // The resize border lies outside the frame, over the neighbour only while the window is on top.
         let middle = cells[held].x() + i32::try_from(cells[held].width() / 2).unwrap();
         pointer.press_at(middle, y);
@@ -121,7 +137,11 @@ impl Case {
                             && f.height().abs_diff(cells[i].height()) <= 2
                     })
         };
-        let target = split + delta;
+        let at_limit = |frames: &[Rect]| {
+            frames.len() == 2
+                && (MIN_WIDTH..=MIN_WIDTH + 48).contains(&frames[left].width())
+                && pair_matches(frames, edge(frames[left]), edge(frames[left]))
+        };
         let neighbour = if self == Self::Disabled {
             split
         } else {
@@ -130,7 +150,11 @@ impl Case {
         let mut during = Vec::new();
         let reached = wait_until_within(FRAME_DEADLINE, || {
             during = read(false);
-            pair_matches(&during, target, neighbour)
+            if self == Self::MinimumWidth {
+                at_limit(&during)
+            } else {
+                pair_matches(&during, target, neighbour)
+            }
         });
         let mut opened = Vec::new();
         let preserved = if reached && self == Self::OpenWindow {
@@ -154,6 +178,7 @@ impl Case {
         });
         let after = read(false);
         let settled = match self {
+            Self::MinimumWidth => previous == after && at_limit(&after),
             Self::Disabled => pair_matches(&after, split, split),
             Self::LeftWindow | Self::RightWindow => {
                 previous == after && pair_matches(&after, target, target)
@@ -172,5 +197,27 @@ impl Case {
             reached && preserved && settled,
             "expected held borders {target}, {neighbour}; before {cells:?}, during {during:?}, opened {opened:?}, after {after:?}"
         );
+        if self == Self::LeftWindow {
+            assert!(
+                x + delta >= edge(during[held]),
+                "release must be outside the held frame"
+            );
+            let width = edge(cells[right]).abs_diff(cells[left].x());
+            assert!(
+                wait_until_within(FRAME_DEADLINE, || {
+                    let Ok((saved, _)) = tessera_config::load_config(config) else {
+                        return false;
+                    };
+                    saved.workspace_layout_entries().values().any(|entry| {
+                        entry.layout == tessera_core::layout::LayoutId::Column
+                            && entry.main_pane_ratio.is_some_and(|ratio| {
+                                (f64::from(width) * ratio - f64::from(after[left].width())).abs()
+                                    <= 2.0
+                            })
+                    })
+                }),
+                "the final column split was not saved to {config:?}: {after:?}"
+            );
+        }
     }
 }

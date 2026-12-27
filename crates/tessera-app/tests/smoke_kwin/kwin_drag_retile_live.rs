@@ -96,8 +96,16 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     let windows: Vec<_> = ["retile-a", "retile-b"]
         .iter()
         .map(|title| {
-            common::x11_session::map_titled_window(&display, title)
-                .expect("managed XWayland window")
+            let window = if resize == Some(mouse_resize::Case::MinimumWidth) {
+                common::x11_session::map_window_with_minimum_size(
+                    &display,
+                    title,
+                    (mouse_resize::MIN_WIDTH, 1),
+                )
+            } else {
+                common::x11_session::map_titled_window(&display, title)
+            };
+            window.expect("managed XWayland window")
         })
         .collect();
     let read = || -> Vec<Rect> {
@@ -172,7 +180,7 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     let mut pointer = pointer::Pointer::start();
     if let Some(case) = resize {
         let mut third = None;
-        case.check(&mut pointer, &cells, |open| {
+        case.check(&mut pointer, &cells, &config.join("tessera.yml"), |open| {
             if open {
                 third = Some(common::x11_session::map_titled_window(&display, "retile-c").unwrap());
             }
