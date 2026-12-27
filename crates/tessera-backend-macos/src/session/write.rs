@@ -190,12 +190,10 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
-                // As on X11: the pointer follows focus only for the window that owns it (`AXFocused` in
-                // an app that is frontmost, both already true right after an accepted focus request),
-                // and never while any pointer button is held.
+                // The pointer follows focus only for the window that owns keyboard focus.
                 let owns_focus = self.owns_keyboard_focus(&current).map_err(map_err)?;
                 let button_held = self.client.any_button_down();
-                if !owns_focus || button_held {
+                if !owns_focus || !tessera_backend::timing::pointer_warp_allowed(button_held) {
                     tessera_backend::trace::log_event_detail(
                         crate::adapter::MACOS_SLUG,
                         &format_args!(

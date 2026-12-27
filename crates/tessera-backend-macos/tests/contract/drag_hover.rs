@@ -351,6 +351,21 @@ fn a_resting_pointer_enters_the_window_on_top_under_it() {
 }
 
 #[test]
+fn a_held_button_defers_the_hover_entry_until_release() {
+    let (client, session, clock) = hover_fixture();
+    client.set_pointer(true, 1200, 400);
+    assert!(session.events().expect("press").is_empty());
+    clock.advance(Duration::from_millis(100));
+    assert!(session.events().expect("held rest").is_empty());
+
+    client.set_pointer(false, 1200, 400);
+    assert_eq!(
+        session.events().expect("released rest"),
+        [BackendEvent::PointerEntered(WindowId::new(2))]
+    );
+}
+
+#[test]
 fn a_window_covered_by_another_app_is_not_entered() {
     let (client, session, clock) = hover_fixture();
     let cover = Rect::new(1000, 100, 400, 400).expect("cover");

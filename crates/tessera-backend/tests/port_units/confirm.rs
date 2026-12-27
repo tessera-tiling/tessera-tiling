@@ -28,6 +28,7 @@ fn ledger() -> FrameRequestLedger {
 struct Reader {
     frame: Cell<Rect>,
     extents: Cell<Option<FrameExtents>>,
+    reads: Cell<usize>,
 }
 
 impl Reader {
@@ -35,12 +36,14 @@ impl Reader {
         Self {
             frame: Cell::new(frame),
             extents: Cell::new(None),
+            reads: Cell::new(0),
         }
     }
 }
 
 impl FrameReader for Reader {
     fn read(&self, _: WindowId) -> Result<Option<ObservedFrame>, BackendError> {
+        self.reads.set(self.reads.get() + 1);
         Ok(Some(ObservedFrame {
             frame: self.frame.get(),
             extents: self.extents.get(),
@@ -94,6 +97,44 @@ fn poll() -> Reread {
     }
 }
 
+#[test]
+fn every_pass_rereads_each_in_flight_frame_once_even_when_it_is_still_missing() {
+    let clock = TestClock::new();
+    let (mut ledger, transport) = (ledger(), Transport::default());
+    let reader = Reader::at(rect(0, 100));
+    send(
+        &mut ledger,
+        &transport,
+        rect(10, 100),
+        rect(0, 100),
+        clock.now(),
+    );
+
+    for expected_reads in 1..=2 {
+        assert!(
+            settle(
+                &mut ledger,
+                &transport,
+                &reader,
+                &Reread::EVERY_PASS,
+                &[],
+                clock.now(),
+            )
+            .is_empty()
+        );
+        assert_eq!(reader.reads.get(), expected_reads);
+        assert!(ledger.is_pending(WINDOW));
+    }
+}
+#[test]
+fn frame_extents_match_only_when_a_read_observes_the_requested_state() {
+    let zero = Some(FrameExtents::new(0, 0, 0, 0));
+    let huge = Some(FrameExtents::new(u32::MAX, 1, u32::MAX, 1));
+    assert!(!tessera_backend::confirm::frame_extents_match(None, true));
+    assert!(!tessera_backend::confirm::frame_extents_match(zero, true));
+    assert!(tessera_backend::confirm::frame_extents_match(huge, true));
+    assert!(tessera_backend::confirm::frame_extents_match(zero, false));
+}
 #[test]
 fn a_request_confirmed_by_the_reread_is_applied_and_leaves_the_ledger() {
     let clock = TestClock::new();

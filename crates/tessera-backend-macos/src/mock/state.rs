@@ -80,6 +80,7 @@ pub(super) struct MockAxState {
     /// Whether the client reports pointer reads: set by `set_pointer`, never by a warp, so the
     /// declared operations do not change while a session runs (the real client's support is fixed).
     pub(super) pointer_supported: bool,
+    pub(super) pointer_warp_calls: usize,
     /// Whether any pointer button is down, set by tests that need non-left buttons.
     pub(super) any_button_down: bool,
     /// The window server's front-to-back list, as `set_screen_windows` left it.
@@ -138,6 +139,7 @@ impl Default for MockAxState {
             sink: SinkSlot(None),
             pointer: (false, None),
             pointer_supported: false,
+            pointer_warp_calls: 0,
             any_button_down: false,
             screen_windows: None,
             foreign_unreadable: false,

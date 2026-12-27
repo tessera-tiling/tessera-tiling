@@ -92,6 +92,8 @@ pub const EXTENSION_IDLE_DEADLINE_S: u32 = 600;
 pub const UNLIMITED_WINDOW_EXTENT: u32 = 16_384;
 /// Compositor scripts restore a maximized window before applying a tiled frame.
 pub const UNMAXIMIZE_BEFORE_MOVE: bool = true;
+/// Maximum bytes requested for one X11 property payload.
+pub const MAX_PROPERTY_PAYLOAD_BYTES: usize = 65_536;
 
 #[cfg(test)]
 mod admission_tests {

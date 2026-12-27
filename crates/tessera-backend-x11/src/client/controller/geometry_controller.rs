@@ -51,12 +51,6 @@ impl FrameReader for XSession<'_> {
     }
 }
 
-/// Every drain reads each request in flight: the X loop wakes on events and deadlines, never
-/// on a poll interval of its own.
-const EVERY_ROUND: Reread = Reread {
-    interval: Duration::ZERO,
-};
-
 /// The frame requests of one session, over the shared ledger.
 pub struct GeometryController {
     ledger: FrameRequestLedger,
@@ -218,7 +212,14 @@ impl GeometryController {
             root,
             atoms,
         };
-        settle_pending(&mut self.ledger, &session, &session, &EVERY_ROUND, &[], now)
+        settle_pending(
+            &mut self.ledger,
+            &session,
+            &session,
+            &Reread::EVERY_PASS,
+            &[],
+            now,
+        )
     }
 
     /// When the oldest request in flight reaches the settle deadline, or a held request its

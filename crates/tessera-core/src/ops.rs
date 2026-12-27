@@ -13,10 +13,6 @@ pub const RESELECT_AFTER: Duration = Duration::from_secs(5);
 /// The pause between two polls of an asynchronous effect.
 pub const POLL_STEP: Duration = Duration::from_millis(10);
 
-/// How long the pointer must stay put before the window under it counts as
-/// entered: the settle gives the relayout path a stable window to classify.
-pub const HOVER_SETTLE: Duration = Duration::from_millis(60);
-
 /// Longest a drag's last move can trail the release in an adapter's
 /// notifications.
 pub const LATE_MOVE_GRACE: Duration = Duration::from_millis(250);
@@ -46,18 +42,6 @@ pub const RESIZE_MIN_DELTA: u32 = 8;
 
 /// Smallest per-axis position change that counts as a move.
 pub const MOVE_MIN_DELTA: u32 = 8;
-
-/// How long the pointer must rest on a window before it takes focus.
-pub const HOVER_FOCUS_DELAY: Duration = Duration::from_millis(150);
-
-/// Minimum time before pointer may focus another window after pointer-driven focus.
-pub const REFOCUS_COOLDOWN: Duration = Duration::ZERO;
-
-/// Ignore hover during this window after an adapter-driven pointer warp.
-pub const WARP_GUARD: Duration = Duration::from_millis(250);
-
-/// Refuse pointer warp during this window after pointer-driven focus.
-pub const FOCUS_GUARD: Duration = Duration::from_millis(500);
 
 /// Quiet time after map/unmap before lifecycle changes are believed.
 pub const LIFECYCLE_DEBOUNCE: Duration = Duration::from_millis(30);

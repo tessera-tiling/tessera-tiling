@@ -431,15 +431,33 @@ fn the_pointer_warps_to_the_center_of_the_focused_window() {
 }
 
 #[test]
-fn a_held_right_button_prevents_pointer_warp() {
+fn a_held_button_allows_one_focus_request_but_no_pointer_warp() {
     let client = Arc::new(MockAxClient::observable());
-    let mut focused = window(1, rect(100));
-    focused.focused = true;
-    focused.focused_in_app = true;
-    client.add_window(focused);
+    let mut target = window(1, rect(100));
+    target.settable_attributes.insert(AxAttribute::Main);
+    client.add_window(target);
     client.set_pointer(false, 5, 5);
     client.set_any_button_down(true);
     let session = MacOsAxSession::new(client.clone());
+
+    assert!(matches!(
+        session.focus(WindowId::new(1)).expect("focus"),
+        OperationResult::Applied {
+            observed: FocusOutcome::Executed { .. },
+            ..
+        }
+    ));
+    let focus_requests = client
+        .write_history()
+        .iter()
+        .filter(|action| {
+            matches!(
+                action,
+                tessera_backend_macos::mock::AxWriteAction::SetFocused { .. }
+            )
+        })
+        .count();
+    assert_eq!(focus_requests, 1);
 
     assert!(matches!(
         session.warp_pointer(WindowId::new(1)).expect("warp"),
@@ -448,6 +466,7 @@ fn a_held_right_button_prevents_pointer_warp() {
             ..
         }
     ));
+    assert_eq!(client.pointer_warp_calls(), 0);
     assert_eq!(client.pointer_location(), Some((5, 5)));
 }
 
