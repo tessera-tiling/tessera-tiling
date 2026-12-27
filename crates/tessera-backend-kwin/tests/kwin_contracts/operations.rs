@@ -14,8 +14,8 @@ use tessera_backend::registry::BackendEvent;
 use tessera_backend::registry::BackendFactory;
 use tessera_backend_bridge::WireRect;
 use tessera_backend_bridge::{
-    submit_activate_workspace, submit_decoration, submit_focus, submit_geometry, submit_maximize,
-    submit_minimize, submit_move_to_workspace, submit_sticky,
+    submit_activate_workspace, submit_and_observe_geometry, submit_decoration, submit_focus,
+    submit_maximize, submit_minimize, submit_move_to_workspace, submit_sticky,
 };
 use tessera_backend_kwin::KWinIpcClient;
 use tessera_backend_kwin::error::KWinIpcError;
@@ -52,7 +52,7 @@ fn an_accepted_move_resize_reports_the_frame_the_script_observed() {
         }),
         other => panic!("unexpected {other:?}"),
     });
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -95,7 +95,7 @@ fn kwin_resize_pending_is_not_classified_as_clamped() {
         }),
         other => panic!("unexpected {other:?}"),
     });
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -156,7 +156,7 @@ fn a_refused_operation_is_never_reported_applied() {
     });
 
     let submit = |id: u64| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId(id),
@@ -215,7 +215,7 @@ fn a_window_the_compositor_forbids_to_move_is_denied_with_its_own_code() {
         })
     });
     let submit = |id: u64| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId(id),
@@ -255,7 +255,7 @@ fn unknown_window_and_workspace_denials_keep_their_own_codes() {
         })
     });
     let submit = |id: u64| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId(id),
@@ -290,7 +290,7 @@ fn kwin_applied_with_a_different_observed_frame_is_not_confirmed() {
         }),
         other => panic!("unexpected {other:?}"),
     });
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -361,7 +361,7 @@ fn kwin_reread_equal_to_the_snapshot_frame_is_rejected() {
     });
     daemon.client.fetch_snapshot().expect("snapshot");
     let target = rect(100, 100, 800, 600);
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -400,7 +400,7 @@ fn kwin_reread_equal_to_the_last_pushed_frame_is_rejected() {
         other => panic!("unexpected {other:?}"),
     });
     let target = rect(100, 100, 800, 600);
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(42),
