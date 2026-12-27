@@ -42,6 +42,8 @@ ColumnLayout {
         implicitHeight: body.implicitHeight + 2 * problems.padBlock
 
         CardSegment {
+            id: cardFace
+            objectName: "diag-warnings-card"
             position: "only"
             card: problems.drawn ? problems.drawn.card : null
         }
@@ -84,10 +86,11 @@ ColumnLayout {
 
                             QQC2.Label {
                                 textFormat: Text.PlainText
+                                objectName: "diag-problem-" + (row.modelData.key ?? "")
                                 Layout.fillWidth: true
                                 text: Ui.text(row.modelData)
                                 font.pointSize: Translation.fontPointSizeBody
-                                color: row.modelData.failure ? Kirigami.Theme.negativeTextColor : Ui.textColor
+                                color: row.modelData.failure ? Translation.stateText(Kirigami.Theme.negativeTextColor, cardFace.fill) : Ui.textColor
                                 wrapMode: Text.Wrap
                                 Accessible.ignored: true
                             }
