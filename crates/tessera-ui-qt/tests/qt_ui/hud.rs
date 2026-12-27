@@ -9,12 +9,13 @@ use crate::support::fixtures::{PinnedScheme, Probe};
 use std::rc::Rc;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
-use tessera_i18n::Localizer;
-use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, fit_card};
-use tessera_ui::toolkit::component::{Level, NodeKind};
+use tessera_i18n::{Localizer, TextDirection};
+use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, NoticeAction, fit_card};
+use tessera_ui::toolkit::component::{Level, NodeKind, TextRef};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
+use tessera_ui::tray::TrayAction;
 use tessera_ui_qt::hud::{
     CardContent, HUD_LAYER_URL, HUD_URL, QtHud, card_content, card_style_json, layout_frames_json,
     load, miniature_frames_json, show_card,
@@ -95,12 +96,14 @@ fn work_area() -> Rect {
     Rect::new(0, 0, 400, 300).expect("a work area")
 }
 
-/// The text block the card shows, as the core is told it: the widest line, the lines stacked.
+/// The text block the card shows, as the core is told it: the widest line, the lines stacked
+/// with the gap the core names.
 fn measured_text(root: Root) -> (u32, u32) {
+    let gap = f64::from(DrawnValues::DEFAULT.hud.line_gap);
     let width = root
         .number("message", "contentWidth")
         .max(root.number("detail", "contentWidth"));
-    let height = root.number("message", "contentHeight") + root.number("detail", "contentHeight");
+    let height = root.number("message", "height") + root.number("detail", "height") + gap;
     (width.ceil() as u32, height.ceil() as u32)
 }
 
@@ -292,7 +295,7 @@ crate::support::qt_tests! {
 
     /// Every layout and visual value on the live HUD window and card comes from
     /// `DrawnValues::hud`: loading with `tessera_ui_test_support::test_support::DRAWN_PROBE` changes every card property,
-    /// shadow room and text font away from the defaults.
+    /// room and text font away from the defaults.
     fn the_hud_reads_every_layout_and_visual_value_from_drawn_values() {
         let probe = tessera_ui_test_support::test_support::DRAWN_PROBE;
         let root = support::track(load(HUD_URL, &probe)).unwrap_or_else(|| panic!("{HUD_URL} does not load"));
@@ -319,8 +322,8 @@ crate::support::qt_tests! {
         }
 
         assert_eq!(
-            root.number("hud", "shadowRoom"),
-            f64::from(probe.hud.shadow_blur + probe.hud.shadow_offset_y)
+            root.number("card", "room"),
+            f64::from((probe.hud.shadow_blur + probe.hud.shadow_offset_y).max(probe.hud.badge_room()))
         );
         assert_eq!(
             font(root, "message"),
@@ -470,8 +473,8 @@ crate::support::qt_tests! {
             root.number("card", "width"),
             left + root.number("lines", "width") + right
         );
-        // The window leaves the same room for the shadow on every side, in whole pixels.
-        let room = root.number("hud", "shadowRoom");
+        // The window leaves the same room for the shadow and the badge on every side, in whole pixels.
+        let room = root.number("card", "room");
         assert!(room > 0.0);
         assert_eq!(
             root.number("hud", "width"),
@@ -489,7 +492,7 @@ crate::support::qt_tests! {
             title: "word ".repeat(20),
             ..CardContent::default()
         };
-        show_card(root, &content, &DrawnValues::DEFAULT, Some(area), 5000);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(area), 5000);
         support::settle();
         assert!(
             root.number("message", "lineCount") > 1.0,
@@ -506,7 +509,7 @@ crate::support::qt_tests! {
     }
 
     /// The card is the rectangle the core fits around the text it measured, and the window is
-    /// placed so the card sits there, the shadow's room around it.
+    /// placed so the card sits there, its room around it.
     fn the_card_sits_at_the_rect_the_core_fits() {
         let root = load_hud();
         let area = Rect::new(100, 50, 400, 300).expect("a work area");
@@ -517,22 +520,21 @@ crate::support::qt_tests! {
             frames: layout_frames_json(&DrawnValues::DEFAULT, LayoutId::Tall),
             ..CardContent::default()
         };
-        show_card(root, &content, &DrawnValues::DEFAULT, Some(area), 5000);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(area), 5000);
         support::settle();
         let card = fit_card(&DrawnValues::DEFAULT.hud, area, true, Some(measured_text(root)))
             .card
             .expect("the card fits the area");
         assert_eq!(root.number("card", "width"), f64::from(card.width()));
         assert_eq!(root.number("card", "height"), f64::from(card.height()));
-        let room = root.number("hud", "shadowRoom");
+        let room = root.number("card", "room");
         assert_eq!(root.number("hud", "placeLeft"), f64::from(card.x()) - room);
         assert_eq!(root.number("hud", "placeTop"), f64::from(card.y()) - room);
     }
 
-    /// The card of a failure: the mark of Tessera at its left, at the top of a text that is taller,
-    /// and the sign in the middle of the first line, before its first word. The next card, news
-    /// that is good and short, has the mark beside its middle and no sign.
-    fn a_failure_shows_the_mark_and_a_sign_before_its_first_word() {
+    /// The card of a failure: the sign stands in the middle of the first line, before its first
+    /// word. The next card, news that is good, has no sign.
+    fn a_failure_shows_a_sign_before_its_first_word() {
         let card = DrawnValues::DEFAULT.hud;
         let hud = QtHud::detached(
             std::time::Duration::from_secs(5),
@@ -551,7 +553,6 @@ crate::support::qt_tests! {
 
         show(&"word ".repeat(20), Level::Failure);
         assert!(root.number("message", "lineCount") > 1.0, "the title wraps");
-        assert_eq!(root.number("mark", "y"), 0.0, "the text is taller than the mark");
         let line = root.number("message", "firstLineHeight");
         assert!(line > 0.0, "the first line has a height");
         assert_eq!(root.number("card", "signTop"), card.sign_top(line));
@@ -571,11 +572,6 @@ crate::support::qt_tests! {
 
         show("Tall", Level::Info);
         assert_eq!(root.text("sign", "visible"), "false");
-        let middle = |item: &str| root.number(item, "y") + root.number(item, "height") / 2.0;
-        assert!(
-            (middle("mark") - middle("lines")).abs() <= 1.0,
-            "the mark stands beside the middle of a short text"
-        );
         hud.destroy();
     }
 
@@ -587,14 +583,14 @@ crate::support::qt_tests! {
             title: "Main on left".to_owned(),
             ..CardContent::default()
         };
-        show_card(root, &content, &DrawnValues::DEFAULT, None, 5000);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, None, 5000);
         support::settle();
         assert_eq!(root.text("hud", "visible"), "false", "a fresh HUD");
 
-        show_card(root, &content, &DrawnValues::DEFAULT, Some(work_area()), 5000);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(work_area()), 5000);
         support::settle();
         assert_eq!(root.text("hud", "visible"), "true", "the probe: an area shows it");
-        show_card(root, &content, &DrawnValues::DEFAULT, None, 5000);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, None, 5000);
         support::settle();
         assert_eq!(root.text("hud", "visible"), "false", "a card still up");
     }
@@ -752,5 +748,61 @@ crate::support::qt_tests! {
             "a notice that names no layout draws no tiles"
         );
         assert!(record.open, "the HUD is shown");
+    }
+
+    /// The card stacks its lines the gap the core names apart: between the two lines, above the
+    /// buttons and between them. A card without buttons leaves no gap where they would stand.
+    fn the_card_stacks_its_lines_the_gap_the_core_names_apart() {
+        let gap = f64::from(DrawnValues::DEFAULT.hud.line_gap);
+        let button = |label: &str, action: TrayAction| NoticeAction {
+            label: TextRef::verbatim(label),
+            action,
+        };
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(work_area());
+        let en = Localizer::with_locale("en");
+        let card = HudNotice::layout_card(LayoutId::Tall, Some("Work"), Some(3), &en).with_actions(
+            button("Settings", TrayAction::OpenPreferences),
+            Some(button("Welcome", TrayAction::OpenWelcome)),
+            &en,
+        );
+        hud.show(&Hud::tree(&card));
+        support::settle();
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let below = |upper: &str, lower: &str| {
+            root.number(lower, "y") - (root.number(upper, "y") + root.number(upper, "height"))
+        };
+        for (upper, lower, what) in [
+            ("message", "detail", "the second line"),
+            ("detail", "actions", "the buttons"),
+            ("hudButton0", "hudButton1", "the second button"),
+        ] {
+            let stood = below(upper, lower);
+            assert!(
+                (stood - gap).abs() < 0.5,
+                "{what} stands {stood} under {upper}, the core names {gap}"
+            );
+        }
+        // No button: the card leaves no gap where the buttons would stand, on the same window.
+        hud.show(&Hud::tree(&HudNotice::layout_card(
+            LayoutId::Tall,
+            Some("Work"),
+            Some(3),
+            &en,
+        )));
+        support::settle();
+        assert_eq!(root.text("actions", "visible"), "false", "no button, no stack");
+        let stacked = root.number("lines", "height");
+        let without_button =
+            root.number("message", "height") + root.number("detail", "height") + gap;
+        assert!(
+            (stacked - without_button).abs() < 0.5,
+            "the card stacks {stacked} without a button where the lines and one gap make {without_button}"
+        );
+        hud.destroy();
     }
 }

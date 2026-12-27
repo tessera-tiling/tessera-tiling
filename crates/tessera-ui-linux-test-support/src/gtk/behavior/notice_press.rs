@@ -2,13 +2,71 @@
 //! The press on a notice card of GTK.
 
 use super::*;
+use gtk4::{gio, glib};
+
+/// Whether the desktop can keep the focus from a card. A Wayland client cannot ask GNOME for that:
+/// the extension of Tessera does it, so it must run in the version of this tree. Without it the
+/// test announces `UNRUN`. The product shows no card there either, because the extension names the
+/// monitors.
+fn card_rule_or_unrun(test: &str) -> bool {
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|names| {
+        names
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("gnome"))
+    });
+    let wayland = gtk4::gdk::Display::default()
+        .is_some_and(|display| display.type_().name() == "GdkWaylandDisplay");
+    if !gnome || !wayland {
+        return true;
+    }
+    let ours: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tessera-backend-gnome/extension/metadata.json"
+    ))
+    .expect("the metadata of the extension");
+    let info = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .and_then(|bus| {
+            bus.call_sync(
+                Some("org.gnome.Shell.Extensions"),
+                "/org/gnome/Shell/Extensions",
+                "org.gnome.Shell.Extensions",
+                "GetExtensionInfo",
+                Some(&(ours["uuid"].as_str().expect("a uuid"),).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                2000,
+                gio::Cancellable::NONE,
+            )
+        })
+        .map(|reply| glib::VariantDict::new(Some(&reply.child_value(0))));
+    let number = |key: &str| {
+        let info = info.as_ref().ok()?;
+        info.lookup_value(key, None)?.get::<f64>()
+    };
+    // GNOME Shell calls a running extension state 1.
+    let (state, protocol) = (number("state"), number("protocol-version"));
+    let ready = state == Some(1.0) && protocol == ours["protocol-version"].as_f64();
+    if !ready {
+        tessera_ui_test_support::test_support::test_env::unrun(
+            test,
+            "gnome-extension",
+            &format!(
+                "the extension of this tree does not run: state {state:?}, protocol {protocol:?}"
+            ),
+        );
+    }
+    ready
+}
 
 /// Activate the named native control in the realized card.
 pub fn assert_notice_press(
+    test: &str,
     hud: &LiveHud,
     table: &dyn tessera_ui::toolkit::layout::TranslationTable,
 ) {
     use tessera_ui::HudSurface;
+    if !card_rule_or_unrun(test) {
+        return;
+    }
     hud.hud.set_timeout(std::time::Duration::from_secs(8));
     fn find(widget: &gtk4::Widget, label: &str) -> Option<gtk4::Widget> {
         if let Some(button) = widget.downcast_ref::<gtk4::Button>()

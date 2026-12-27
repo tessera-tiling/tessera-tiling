@@ -16,6 +16,7 @@ mod a11y_hud_label_truncation;
 mod actions;
 use tessera_ui_linux_test_support::hud::child;
 mod hud_above;
+mod hud_badge_room;
 tessera_ui_linux_test_support::hud_capture_tests!();
 mod hud_card_gnome;
 mod hud_card_wm_shadow;

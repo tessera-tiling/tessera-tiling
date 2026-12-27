@@ -23,6 +23,7 @@ iced = { workspace = true, features = [
   "wgpu",
   "tiny-skia",
   "canvas",
+  "image-without-codecs",
   "tokio",
   "advanced",
 ] }
@@ -49,15 +50,18 @@ accesskit_unix = { version = "0.24.2", default-features = false, features = [
 # The tray delegates to the status item and the notifier to the user
 # notification centre.
 tessera-ui-platform-macos = { workspace = true }
-# The HUD dresses its NSWindow: mouse pass-through and non-activating.
+# The HUD dresses its NSWindow: mouse pass-through, which follows the pointer, and non-activating.
 objc2 = { workspace = true }
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
   "NSWorkspace",
   "NSApplication",
+  "NSEvent",
   "NSOpenPanel",
   "NSPanel",
+  "NSResponder",
   "NSSavePanel",
+  "NSView",
   "NSWindow",
   "block2",
   "std",
@@ -79,6 +83,7 @@ tessera-ui-platform-windows = { workspace = true }
 # The HUD dresses its window: WS_EX_TRANSPARENT and kin.
 windows = { workspace = true, features = [
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_System_Com",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
@@ -108,8 +113,11 @@ objc2-foundation = { workspace = true, features = ["NSArray", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 windows = { workspace = true, features = [
+  "Win32_Graphics_Gdi",
   "Win32_System_Com",
   "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 # winit wants the main thread, which libtest does not give: the live HUD check is its own main.

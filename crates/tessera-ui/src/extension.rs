@@ -8,6 +8,7 @@
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use crate::preferences::edit::ControlId;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::driver::PreferencesPage;
 use crate::preferences::pages::rows::RowsError;
@@ -109,6 +110,11 @@ pub trait SectionContribution: Send + Sync {
     /// The section this contribution opens. Its navigation row (group, label id, icon name,
     /// search anchors) is the section's descriptor.
     fn section(&self) -> SectionId;
+
+    /// Persisted controls this section includes in Restore this page.
+    fn restorable_controls(&self) -> &'static [ControlId] {
+        &[]
+    }
 
     /// The page of the section, declared under `content` over the confirmed model `snapshot`.
     ///

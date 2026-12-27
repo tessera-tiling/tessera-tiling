@@ -94,6 +94,32 @@ pub(super) const fn text_properties(style: DrawnText) -> [&'static str; 3] {
     }
 }
 
+/// The clear room the window keeps on each side of the card: the larger of the reach of the card's
+/// shadow and of its badge.
+pub fn card_room(card: &HudCard) -> u32 {
+    (card.shadow_blur + card.shadow_offset_y).max(card.badge_room())
+}
+
+/// The badge of a card at `at`, as `CardBadge.qml` reads it: the rectangle of its image and its
+/// shadow. Empty when the card has no place for it.
+pub(crate) fn badge_json(card: &HudCard, at: Rect, direction: TextDirection) -> String {
+    card.badge(at, direction)
+        .map(|image| {
+            serde_json::json!({
+                "x": image.x(),
+                "y": image.y(),
+                "size": image.width(),
+                "side": BADGE.side,
+                "radius": BADGE.radius,
+                "shadowOffsetY": BADGE.shadow_offset_y,
+                "shadowBlur": BADGE.shadow_blur,
+                "shadowColor": qml_color(BADGE.shadow),
+            })
+            .to_string()
+        })
+        .unwrap_or_default()
+}
+
 /// The measures of the card the core declares, by the name of the QML property that holds each:
 /// the card's own, then the size and weight of each of its text styles.
 pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
@@ -106,20 +132,24 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
         ("paddingBottom", f64::from(card.padding_bottom)),
         ("paddingLeft", f64::from(card.padding_left)),
         ("spacing", f64::from(card.spacing)),
+        ("lineGap", f64::from(card.line_gap)),
         ("shadowOffsetY", f64::from(card.shadow_offset_y)),
         ("shadowBlur", f64::from(card.shadow_blur)),
         ("thumbnailWidth", f64::from(card.thumbnail_width)),
         ("thumbnailHeight", f64::from(card.thumbnail_height())),
         ("thumbnailRadius", f64::from(card.thumbnail_radius)),
-        ("markSize", f64::from(card.mark)),
-        ("thumbnailMarkSize", f64::from(card.thumbnail_mark)),
-        ("thumbnailMarkOffset", f64::from(card.thumbnail_mark_offset)),
+        ("room", f64::from(card_room(&card))),
         ("signSize", f64::from(card.sign)),
         ("signGap", f64::from(card.sign_gap)),
         ("tileBorderWidth", f64::from(card.tile_border_width)),
         ("tileRadius", f64::from(card.tile_radius)),
         ("tileDash", f64::from(card.floating_tile_dash.0)),
         ("tileDashGap", f64::from(card.floating_tile_dash.1)),
+        ("buttonHeight", f64::from(HUD_BUTTON.height)),
+        ("buttonPadding", f64::from(HUD_BUTTON.padding)),
+        ("buttonRadius", f64::from(HUD_BUTTON.radius)),
+        ("buttonTextSize", f64::from(HUD_BUTTON.font_size)),
+        ("buttonTextWeight", f64::from(HUD_BUTTON.font_weight.css())),
     ];
     for style in DrawnText::ALL {
         let [size, weight, _] = text_properties(*style);
@@ -149,6 +179,9 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
         ("borderColor", resolve(card.text)),
         ("shadowColor", card.shadow),
         ("thumbnailBackground", resolve(card.thumbnail_background)),
+        ("buttonFill", resolve(HUD_BUTTON.fill)),
+        ("buttonHover", resolve(HUD_BUTTON.hover)),
+        ("buttonText", resolve(HUD_BUTTON.text)),
     ];
     colors.extend(tile_colors(card));
     for style in DrawnText::ALL {
@@ -183,9 +216,6 @@ pub struct CardContent {
     pub summary: String,
     /// The frames the thumbnail draws ([`miniature_frames_json`]); empty draws none.
     pub frames: String,
-    /// Whether the card draws the mark of Tessera: on the corner of its thumbnail, or beside the
-    /// lines when it has none.
-    pub mark: bool,
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
 }
@@ -198,7 +228,6 @@ impl CardContent {
             "detail": self.detail,
             "summary": self.summary,
             "frames": self.frames,
-            "mark": self.mark,
             "sign": self.sign,
         })
         .to_string()
@@ -220,7 +249,7 @@ pub fn card_content(tree: &Tree, localizer: &Localizer, drawn: &DrawnValues) -> 
 
 /// The content of the card, as the peers the factory made hold it: the text of the three parts
 /// the core names ([`HudParts`]), the root's text (what a screen reader hears), the frames
-/// of the miniature the core declared, the mark and the sign.
+/// of the miniature the core declared, and the sign.
 pub(super) fn card_content_of(
     factory: &QtFactory,
     tree: &Tree,
@@ -243,10 +272,6 @@ pub(super) fn card_content_of(
             .and_then(|peer| peer.miniature)
             .map(|miniature| miniature_frames_json(drawn, &miniature))
             .unwrap_or_default(),
-        mark: parts
-            .mark
-            .or(parts.thumbnail)
-            .is_some_and(|node| node.symbol == Some(Symbol::BrandMark)),
         sign: parts
             .sign()
             .map(|level| sign_json(&drawn.hud, level))
@@ -270,13 +295,12 @@ pub(super) fn measured_text(root: Root, has_detail: bool) -> (u32, u32) {
     let read = |object: &str, property: &str| read_number(root, object, property);
     // The content width leaves out the room of the sign before the first line.
     let mut widest = read("message", "contentWidth").max(read("message", "firstLineEnd"));
-    let mut stacked = read("message", "contentHeight");
     if has_detail {
         widest = widest.max(read("detail", "contentWidth"));
-        stacked += read("detail", "contentHeight");
     }
     widest = widest.max(read("actions", "implicitWidth"));
-    stacked += read("actions", "implicitHeight");
+    // The stack holds the gaps between its lines and its buttons too.
+    let stacked = read("lines", "implicitHeight");
     (widest.ceil() as u32, stacked.ceil() as u32)
 }
 
@@ -286,15 +310,29 @@ fn read_number(root: Root, object: &str, property: &str) -> f64 {
         .unwrap_or_default()
 }
 
+/// Makes each button of the card as wide as the core says for the label Qt measured.
+fn size_buttons(root: Root, room: u32) {
+    for index in 0.. {
+        let button = format!("hudButton{index}");
+        let Some(label) = root.text_of(&format!("{button}Label"), "implicitWidth") else {
+            return;
+        };
+        let label = label.parse::<f64>().unwrap_or_default().ceil() as u32;
+        root.set_text(&button, "width", &HUD_BUTTON.width(label, room).to_string());
+    }
+}
+
 /// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
 /// the work area, then the card takes the rectangle the core fits around the text Qt laid out
-/// and the window is put where that rectangle sits, its shadow around it. `area` is the work
+/// and the window is put where that rectangle sits, its room around it. `area` is the work
 /// area the composition root handed over ([`HudSurface::place_within`]); without one nothing is
-/// shown, as no screen is picked here and the card has no size or place of its own.
+/// shown, as no screen is picked here and the card has no size or place of its own. The badge
+/// stands on the leading side of `direction`, and only the card takes the mouse.
 pub fn show_card(
     root: Root,
     content: &CardContent,
     drawn: &DrawnValues,
+    direction: TextDirection,
     area: Option<Rect>,
     milliseconds: i32,
 ) {
@@ -304,20 +342,18 @@ pub fn show_card(
     };
     let screens = screens(root);
     let thumbnail = !content.frames.is_empty();
-    set_card_number(
-        root,
-        "textRoom",
-        f64::from(fit_card(&drawn.hud, work, thumbnail, None).text_room),
-    );
+    let text_room = fit_card(&drawn.hud, work, thumbnail, None).text_room;
+    set_card_number(root, "textRoom", f64::from(text_room));
+    size_buttons(root, text_room);
     root.invoke_text("present", &content.json(), milliseconds);
     let text = measured_text(root, !content.detail.is_empty());
-    let top = drawn.hud.mark_at_top(text.1);
-    root.set_text(CARD_OBJECT_NAME, "markAtTop", &top.to_string());
     let line = read_number(root, "message", "firstLineHeight");
     set_card_number(root, "signTop", drawn.hud.sign_top(line));
     // A card the work area cannot hold stays at the size of its wrapped text.
     let Some(card) = fit_card(&drawn.hud, work, thumbnail, Some(text)).card else {
         set_fitted(root, false);
+        let side = |property| read_number(root, CARD_OBJECT_NAME, property).ceil() as u32;
+        finish_card(root, &drawn.hud, direction, (side("width"), side("height")));
         return;
     };
     // The lines keep the width Qt measured, so the wrap does not move.
@@ -325,6 +361,7 @@ pub fn show_card(
     set_card_number(root, "textRoom", f64::from(text.0));
     set_card_number(root, "fittedWidth", f64::from(card.width()));
     set_card_number(root, "fittedHeight", f64::from(card.height()));
+    finish_card(root, &drawn.hud, direction, (card.width(), card.height()));
     let centre = Point::new(
         work.x().saturating_add_unsigned(work.width() / 2),
         work.y().saturating_add_unsigned(work.height() / 2),
@@ -333,12 +370,21 @@ pub fn show_card(
         .iter()
         .position(|screen| screen.contains_point(centre));
     let origin = index.map_or(work, |index| screens[index]);
-    let shadow = i64::from(drawn.hud.shadow_blur + drawn.hud.shadow_offset_y);
-    let offset =
-        |card: i32, origin: i32| (i64::from(card) - i64::from(origin) - shadow).to_string();
+    let room = i64::from(card_room(&drawn.hud));
+    let offset = |card: i32, origin: i32| (i64::from(card) - i64::from(origin) - room).to_string();
     root.set_text(OBJECT_NAME, "screenIndex", &index.unwrap_or(0).to_string());
     root.set_text(OBJECT_NAME, "placeLeft", &offset(card.x(), origin.x()));
     root.set_text(OBJECT_NAME, "placeTop", &offset(card.y(), origin.y()));
+}
+
+/// Puts the badge on a card of `size` and leaves the mouse to the card alone.
+fn finish_card(root: Root, card: &HudCard, direction: TextDirection, size: (u32, u32)) {
+    let badge = Rect::new(0, 0, size.0, size.1).map(|at| badge_json(card, at, direction));
+    root.set_text(CARD_OBJECT_NAME, "badge", &badge.unwrap_or_default());
+    let room = i32::try_from(card_room(card)).unwrap_or_default();
+    if let Some(area) = Rect::new(room, room, size.0, size.1) {
+        root.set_input_area(area);
+    }
 }
 
 pub(super) fn set_card_number(root: Root, property: &str, value: f64) {

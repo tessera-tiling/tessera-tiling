@@ -12,7 +12,7 @@ mod native {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    use objc2::MainThreadMarker;
+    use objc2::{MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSScreen, NSWindow};
 
     use tessera_core::geometry::Rect as Area;
@@ -35,10 +35,7 @@ mod native {
     }
 
     fn panels(app: &NSApplication) -> Vec<objc2::rc::Retained<NSWindow>> {
-        app.windows()
-            .into_iter()
-            .filter(|window| window.isVisible())
-            .collect()
+        crate::common::shown_cards(app.mtm())
     }
 
     /// Shows `notice` on the main screen. The core hands the area over; the library picks none.
@@ -223,12 +220,58 @@ mod native {
         hud.destroy();
     }
 
+    /// The window server gives a click in the room over the card, on the badge too, to a window
+    /// below, and a click on the card to the card.
+    fn a_click_in_the_room_goes_below(app: &NSApplication) {
+        use objc2_foundation::NSPoint;
+        use tessera_ui::hud::HUD_CARD;
+        use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction};
+        let hud = surface(Duration::from_secs(8));
+        let told = notice("One setting was not used").with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("View issues"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &Localizer::with_locale("en"),
+        );
+        show(&hud, &told);
+        spin_for(0.3);
+        let card = panels(app).remove(0);
+        let badge = card
+            .childWindows()
+            .and_then(|all| all.firstObject())
+            .expect("the badge");
+        let image = badge
+            .contentView()
+            .and_then(|view| view.subviews().firstObject())
+            .expect("the image");
+        let seen = badge.convertRectToScreen(image.frame());
+        let (frame, edge) = (card.frame(), card.frame().max().y);
+        let outside = f64::from(HUD_CARD.badge_outside) / 2.0;
+        let mtm = MainThreadMarker::new().expect("the main thread");
+        let at = |x, y| {
+            NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(x, y), 0, mtm)
+        };
+        for x in [seen.mid().x, frame.mid().x] {
+            let below = at(x, edge + outside);
+            assert!(
+                below != card.windowNumber() && below != badge.windowNumber(),
+                "the room takes the click"
+            );
+            assert_eq!(at(x, edge - outside), card.windowNumber());
+        }
+        hud.destroy();
+    }
+
     pub fn press() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         the_label_of_the_button_reads_on_the_card(&app);
         println!("test the_label_of_the_button_reads_on_the_card ... ok");
+        a_click_in_the_room_goes_below(&app);
+        println!("test a_click_in_the_room_goes_below ... ok");
         a_pressed_card_stays_away(&app);
     }
 

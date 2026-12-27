@@ -25,10 +25,13 @@ const SETTLE: Duration = Duration::from_secs(5);
 #[cfg(windows)]
 #[path = "smoke_hud_live/card_order.rs"]
 mod card_order;
+#[cfg(windows)]
+#[path = "smoke_hud_live/card_room.rs"]
+mod card_room;
 
 fn main() -> ExitCode {
     #[cfg(windows)]
-    if let Some(result) = card_order::requested() {
+    if let Some(result) = card_order::requested().or_else(card_room::requested) {
         return result;
     }
     #[cfg(target_os = "macos")]
@@ -220,11 +223,14 @@ mod session {
     use tessera_ui::working_set::{Card, CardEvent};
     use tessera_ui_iced::IcedRuntime;
     use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
     use x11rb::protocol::shape::{ConnectionExt as _, SK};
     use x11rb::protocol::xproto::{
-        ConnectionExt as _, CreateWindowAux, MapState, Window, WindowClass,
+        ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, MapState, StackMode,
+        Window, WindowClass,
     };
     use x11rb::rust_connection::RustConnection;
+    use x11rb::wrapper::ConnectionExt as _;
 
     /// An ordinary client window the card must stay above, and the input focus with it open.
     pub struct Before {
@@ -320,6 +326,19 @@ mod session {
         let size = conn.get_geometry(card).unwrap().reply().unwrap();
         let origin = conn.translate_coordinates(card, root, 0, 0);
         let origin = origin.unwrap().reply().unwrap();
+        // The clear room of the window is no part of its input shape: a press there goes below.
+        let shape = conn.shape_get_rectangles(card, SK::INPUT);
+        let shape = shape.unwrap().reply().unwrap().rectangles;
+        let [taken] = shape[..] else {
+            println!("DETAIL hud_live: input shape {shape:?}");
+            return vec![("the card alone takes a press", false)];
+        };
+        let compositor = atom(format!("_NET_WM_CM_S{screen}").as_bytes());
+        let compositor = conn.get_selection_owner(compositor).unwrap();
+        let clear = compositor.reply().unwrap().owner != x11rb::NONE;
+        println!("DETAIL hud_live: window {size:?} takes {taken:?}, compositor {clear}");
+        let alone = (taken.x > 0 && taken.y > 0) == clear
+            && (taken.width < size.width && taken.height < size.height) == clear;
         let xdotool = |args: &[&str]| {
             let status = std::process::Command::new("xdotool").args(args).status();
             assert!(status.expect("xdotool runs").success(), "xdotool {args:?}");
@@ -327,19 +346,58 @@ mod session {
         };
         let card_style = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.hud;
         let inset = card_style.padding_bottom + card_style.title_font_size + 6;
-        // The button reaches the right padding, with or without a picture at the left of the card.
+        // The label of the button is longer than the title, so the button reaches the right padding.
         let aside = card_style.padding_right + card_style.title_font_size;
+        // A window right under the card, which counts the clicks that reach it.
+        let ground = conn.generate_id().unwrap();
+        let screen = &conn.setup().roots[screen];
+        let look = CreateWindowAux::new()
+            .override_redirect(1)
+            .background_pixel(screen.white_pixel)
+            .event_mask(EventMask::BUTTON_PRESS);
+        let (wide, high) = (screen.width_in_pixels, screen.height_in_pixels);
+        let class = WindowClass::INPUT_OUTPUT;
+        conn.create_window(0, ground, root, 0, 0, wide, high, 0, class, 0, &look)
+            .unwrap();
+        let under = ConfigureWindowAux::new()
+            .sibling(card)
+            .stack_mode(StackMode::BELOW);
+        conn.configure_window(ground, &under).unwrap();
+        conn.map_window(ground).unwrap();
+        conn.sync().unwrap();
+        let (left, top) = (origin.dst_x + taken.x, origin.dst_y + taken.y);
+        let click = |x: i16, y: i16| {
+            xdotool(&["mousemove", &x.to_string(), &y.to_string()]);
+            xdotool(&["click", "1"]);
+            conn.sync().unwrap();
+            std::iter::from_fn(|| conn.poll_for_event().unwrap())
+                .any(|event| matches!(event, Event::ButtonPress(_)))
+        };
+        let above = click(left + taken.width as i16 / 2, top - 5);
+        let beside = click(left - 5, top + taken.height as i16 / 2);
+        let badge = click(left + 30, top - 8);
+        let kept = !click(left + 5, top + taken.height as i16 / 2);
         let focus = || conn.get_input_focus().unwrap().reply().unwrap().focus;
         xdotool(&[
             "mousemove",
-            &(i32::from(origin.dst_x) + i32::from(size.width) - aside as i32).to_string(),
-            &(i32::from(origin.dst_y) + i32::from(size.height) - inset as i32).to_string(),
+            &(i32::from(origin.dst_x + taken.x) + i32::from(taken.width) - aside as i32)
+                .to_string(),
+            &(i32::from(origin.dst_y + taken.y) + i32::from(taken.height) - inset as i32)
+                .to_string(),
         ]);
         xdotool(&["mousedown", "1"]);
         let held = focus();
         xdotool(&["mouseup", "1"]);
         vec![
             ("a card with an action shows", true),
+            ("the card alone takes a press, not its clear room", alone),
+            ("a click above the card reaches the window below", above),
+            ("a click beside the card reaches the window below", beside),
+            (
+                "a click on the badge above the edge reaches the window below",
+                badge,
+            ),
+            ("a click on the card does not", kept),
             (
                 "a held press leaves the input focus where it was",
                 held == before.focus,
@@ -530,6 +588,12 @@ mod session {
                 hud.level() >= NSFloatingWindowLevel,
             ),
             ("it is not the key window", !hud.isKeyWindow()),
+            (
+                "its badge stands over it in a window that takes no click",
+                hud.childWindows().is_some_and(|all| {
+                    all.count() == 1 && all.iter().all(|badge| badge.ignoresMouseEvents())
+                }),
+            ),
         ]
     }
 }

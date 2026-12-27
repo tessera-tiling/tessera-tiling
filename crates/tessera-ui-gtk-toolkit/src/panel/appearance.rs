@@ -52,6 +52,9 @@ fn the_guide_distinguishes_actions_and_aligns_their_labels() {
     let scroll = guide
         .window
         .child()
+        .and_downcast::<gtk::Overlay>()
+        .unwrap()
+        .child()
         .and_downcast::<gtk::ScrolledWindow>()
         .unwrap();
     let canvas = scroll

@@ -10,7 +10,7 @@ The `qt_ui` binary: every Qt test that runs on the offscreen platform, in one pr
 | File | Description |
 |---|---|
 | `main.rs` | Binary entry, module list, `UNRUN` exit handling |
-| `escape.rs, hud.rs, locale.rs, question_dialog.rs, save_toast.rs, shim_load.rs, installed_probe.rs` | Single-topic modules: Escape handling, HUD, locale, question dialog, toast/failure band, shim loading, live-item probe of real pages |
+| `escape.rs, hud.rs, hud_button.rs, locale.rs, question_dialog.rs, save_toast.rs, shim_load.rs, installed_probe.rs` | Single-topic modules: Escape handling, HUD, the button of its card, locale, question dialog, toast/failure band, shim loading, live-item probe of real pages |
 | `icon_probe.rs` | The Qt dump reports only the image load states QML exposes |
 | `window_contract.rs` | The Qt window host obeys the `WindowController` contract |
 

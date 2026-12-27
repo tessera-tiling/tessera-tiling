@@ -15,8 +15,10 @@ use super::rules::RulesPageState;
 use super::settings_state::{SettingsState, sections};
 use super::shortcuts::ShortcutsPageState;
 use super::state::Snapshot;
+use crate::extension::SectionContribution;
 use crate::preferences::RulesState;
 use crate::preferences::WindowSession;
+use crate::preferences::edit::ControlId;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::window_controller::PageOpener;
 use crate::toolkit::id::NodeId;
@@ -56,6 +58,14 @@ impl<P: Profile + 'static> PageSet<P> {
         self
     }
 
+    fn contribution(&self, section: SectionId) -> Option<&dyn SectionContribution> {
+        self.session
+            .sections
+            .iter()
+            .map(AsRef::as_ref)
+            .find(|contribution| contribution.section() == section)
+    }
+
     fn draft(&self) -> Snapshot {
         let session = self.session.clone();
         Box::new(move || {
@@ -75,11 +85,7 @@ impl<P: Profile + 'static> PageSet<P> {
         let session = &self.session;
         let localizer = session.spoken();
         let snapshot = Rc::clone(&session.snapshot_provider);
-        if let Some(contribution) = session
-            .sections
-            .iter()
-            .find(|contribution| contribution.section() == section)
-        {
+        if let Some(contribution) = self.contribution(section) {
             return contribution.open(self.content.clone(), snapshot);
         }
         Ok(match section {
@@ -152,6 +158,11 @@ impl<P: Profile + 'static> PageOpener for PageSet<P> {
 
     fn snapshot(&self) -> Option<crate::preferences::PreferencesModel> {
         Some((self.session.snapshot_provider)())
+    }
+
+    fn restorable_controls(&self, section: SectionId) -> &'static [ControlId] {
+        self.contribution(section)
+            .map_or(&[], SectionContribution::restorable_controls)
     }
 
     fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {

@@ -76,19 +76,61 @@ pub fn control_and_rule_form_tree() -> Tree {
 pub const CONFORMANCE_COLOR: &str = "#336699";
 
 /// The fake contributed page with every node it can show: a refused text kept in its entry,
-/// the refusal under it and the running listener's line.
+/// the refusal under it, the running listener's line and the core's restore footer.
 pub fn contributed_page_tree() -> Tree {
-    use crate::preferences::{McpListenerState, PreferencesModel};
-    use crate::test_support::extension::fake_page;
-    use crate::toolkit::id::Surface;
-
-    let content = NodeId::root(Surface::Preferences)
-        .child("window")
-        .child("content");
-    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.general.mcp_listener = McpListenerState::Running;
+    use crate::SectionId;
+    use crate::extension::SectionContribution;
+    use crate::preferences::edit::ControlId;
+    use crate::preferences::pages::{
+        driver::PreferencesPage, notices::state::NoticesState, rows::RowsError,
+    };
+    use crate::preferences::window_controller::{PageOpener, WindowController, WindowInput};
+    use crate::preferences::{McpListenerState, PreferencesModel, SessionTerms};
+    use crate::test_support::extension::{FAKE_SECTION, FakeSection, fake_page};
     use crate::toolkit::component::{Level, Look, TextRef};
-    let page = fake_page(&content, &model, "draft", Some("refused"));
+    use crate::toolkit::id::Surface;
+    use std::rc::Rc;
+
+    struct Pages(PreferencesModel, NodeId);
+    impl PageOpener for Pages {
+        fn snapshot(&self) -> Option<PreferencesModel> {
+            Some(self.0.clone())
+        }
+
+        fn restorable_controls(&self, section: SectionId) -> &'static [ControlId] {
+            if section == FAKE_SECTION {
+                &[ControlId::McpEnabled]
+            } else {
+                &[]
+            }
+        }
+
+        fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+            let model = self.0.clone();
+            FakeSection.open(self.1.clone(), Rc::new(move || model.clone()))
+        }
+
+        fn set_localizer(&self, _: Rc<Localizer>) {}
+    }
+
+    let window = NodeId::root(Surface::Preferences).child("window");
+    let content = window.child("content");
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.mcp_listener = McpListenerState::Running;
+    let mut page = fake_page(&content, &model, "draft", Some("refused"));
+    let mut controller = WindowController::new(
+        NoticesState::new(window, content.clone(), true, false),
+        SessionTerms::default(),
+        localizer,
+    )
+    .with_pages(Box::new(Pages(model, content)));
+    let mut host = Vec::new();
+    controller.handle(WindowInput::Open { page: None }, &mut host);
+    controller.handle(WindowInput::SectionPicked(FAKE_SECTION), &mut host);
+    let finished = controller
+        .finished_page()
+        .expect("the contributed page opens");
     let levels = page.id.child("level");
     let mut group = TreeNode::new(levels.clone(), NodeKind::Group).with_look(Look::Levels);
     for (key, title) in [("none", "Nothing"), ("see", "See"), ("change", "Change")] {
@@ -107,12 +149,13 @@ pub fn contributed_page_tree() -> Tree {
         .with_shortcut_action(TextRef::verbatim("Set shortcut"))
         .with_subject(TextRef::verbatim("writing"))
         .with_state(NodeState::Text(String::new()));
-    Tree::new(
-        page.with_child(group)
-            .with_child(badge)
-            .with_child(shortcut),
-    )
-    .expect("the fake page ids are unique")
+    page.children.extend([group, badge, shortcut]);
+    for name in ["restore-help", "restore-page"] {
+        let id = page.id.child(name);
+        page.children
+            .push(finished.get(&id).expect("the core restore footer").clone());
+    }
+    Tree::new(page).expect("the fake page ids are unique")
 }
 
 /// The Layouts page as the core builds it with [`profile`](crate::toolkit::profile::Profile)

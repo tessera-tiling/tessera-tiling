@@ -9,7 +9,7 @@ pub mod text;
 
 use std::fmt::Write as _;
 
-use tessera_ui::hud::{HudCard, HudColor};
+use tessera_ui::hud::{BADGE, HudCard, HudColor};
 use tessera_ui::preview::{PreviewPalette, miniature_cells, thumbnail_plan};
 use tessera_ui::toolkit::component::{Level, Miniature};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -175,6 +175,60 @@ pub fn sign_svg(card: &HudCard, level: Level, resolve: &dyn Fn(ColorSpec) -> Hud
     document(side, side, painter.body())
 }
 
+/// The soft shadow of a `width` by `height` shape with corners of `radius`, in a picture that is
+/// `blur` larger on each side. The SVG of WinUI has no blur: shapes of one pixel less each time add
+/// up to it.
+fn shadow(
+    painter: &mut SvgPainter,
+    (width, height): (u32, u32),
+    radius: u32,
+    blur: u32,
+    color: HudColor,
+) {
+    let (width, height, blur_px) = (f64::from(width), f64::from(height), f64::from(blur));
+    let steps = 2 * blur;
+    let mut under = 0.0;
+    for step in 1..=steps {
+        let inset = f64::from(step - 1);
+        let part = f64::from(step) / f64::from(steps);
+        let reached = f64::from(color.alpha_percent) / 100.0 * part * part * (3.0 - 2.0 * part);
+        let place = RectF {
+            x: inset,
+            y: inset,
+            width: width + 2.0 * (blur_px - inset),
+            height: height + 2.0 * (blur_px - inset),
+        };
+        // A shape lower than the blur ends before the shadow is whole.
+        if place.width <= 0.0 || place.height <= 0.0 {
+            break;
+        }
+        let radius = (f64::from(radius) + blur_px - inset).max(0.0);
+        let layer = Rgba {
+            red: color.red,
+            green: color.green,
+            blue: color.blue,
+            alpha: 1.0 - (1.0 - reached) / (1.0 - under),
+        };
+        painter.fill_rounded_rect(place, radius, layer);
+        under = reached;
+    }
+}
+
+/// The shadow of the badge's tile, in a square that is `BADGE.shadow_blur` larger on each side.
+pub fn badge_shadow_svg() -> String {
+    let mut painter = SvgPainter::default();
+    let tile = (BADGE.side, BADGE.side);
+    shadow(
+        &mut painter,
+        tile,
+        BADGE.radius,
+        BADGE.shadow_blur,
+        BADGE.shadow,
+    );
+    let side = f64::from(BADGE.side + 2 * BADGE.shadow_blur);
+    document(side, side, painter.body())
+}
+
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.
 pub fn palette_of(drawn: &DrawnValues, scheme: ColorScheme) -> PreviewPalette {
     match scheme {
@@ -203,4 +257,26 @@ pub fn miniature_svg(
     let mut painter = SvgPainter::default();
     paint_area_miniature(&mut painter, &plan, &palette_of(drawn, scheme));
     Some(document(width, height, painter.body()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shadow_of_the_badge_adds_up_to_the_colour_of_the_core() {
+        let svg = badge_shadow_svg();
+        let clear: f64 = svg
+            .split("fill-opacity=\"")
+            .skip(1)
+            .map(|part| {
+                let alpha = part.split('"').next().expect("an opacity");
+                1.0 - alpha.parse::<f64>().expect("a number")
+            })
+            .product();
+        let wanted = f64::from(BADGE.shadow.alpha_percent) / 100.0;
+        assert!((1.0 - clear - wanted).abs() < 0.01, "{clear}");
+        let side = BADGE.side + 2 * BADGE.shadow_blur;
+        assert!(svg.contains(&format!("viewBox=\"0 0 {side} {side}\"")));
+    }
 }

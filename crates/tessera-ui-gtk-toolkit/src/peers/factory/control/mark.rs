@@ -66,14 +66,20 @@ impl GtkFactory {
         let area = gtk4::DrawingArea::builder()
             .accessible_role(picture_role(node))
             .build();
-        let size: fn(&DrawnValues) -> (i32, i32) = if node.id.surface() == TreeSurface::Hud {
+        let on_card = node.id.surface() == TreeSurface::Hud;
+        let size: fn(&DrawnValues) -> (i32, i32) = if on_card {
             hud::mark_size
         } else {
             brand_mark_size
         };
-        let icon = brand_icon(size(&node.drawn).0);
-        icon.add_css_class("tessera-about-mark");
-        let root = gtk4::Overlay::new();
+        let icon = if on_card {
+            crate::hud::badge()
+        } else {
+            let icon = brand_icon(size(&node.drawn).0);
+            icon.add_css_class("tessera-about-mark");
+            icon
+        };
+        let root = gtk4::Overlay::builder().can_target(!on_card).build();
         root.set_child(Some(&area));
         root.add_overlay(&icon);
         let name = TextSink::Name(area.clone().upcast());
