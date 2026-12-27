@@ -35,7 +35,7 @@ impl GtkFactory {
             move |field| {
                 let text = field.text();
                 // GTK writes a text in two steps, and the empty half of it is no input.
-                if !quiet.get() && !text.is_empty() && text.parse::<u32>().is_err() {
+                if !quiet.get() && tessera_ui::toolkit::input::numeric::refused_draft(&text) {
                     send(Edit::Text(text.into()));
                 }
             }
@@ -45,7 +45,7 @@ impl GtkFactory {
         // the value the box holds and stays shown; only the core rewrites it.
         let refused = |field: &gtk4::SpinButton| {
             let text = field.text();
-            !text.is_empty() && text.parse::<u32>().is_err()
+            tessera_ui::toolkit::input::numeric::refused_draft(&text)
         };
         field.connect_input(move |field| refused(field).then(|| Ok(field.value())));
         field.connect_output(move |field| {
@@ -309,9 +309,13 @@ impl GtkFactory {
                 .and_then(|page| page.downcast::<gtk4::ScrolledWindow>().ok())
             {
                 let adjustment = page.vadjustment();
-                let target = adjustment.value() + dy * adjustment.page_size().powf(2.0 / 3.0);
-                let top = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
-                adjustment.set_value(target.clamp(adjustment.lower(), top));
+                adjustment.set_value(tessera_ui::toolkit::input::numeric::scroll_over_slider(
+                    adjustment.value(),
+                    adjustment.lower(),
+                    adjustment.upper(),
+                    adjustment.page_size(),
+                    dy,
+                ));
             }
             gtk4::glib::Propagation::Stop
         });

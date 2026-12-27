@@ -378,7 +378,7 @@ fn show_number(knob: Option<&gtk4::Adjustment>, box_: &gtk4::SpinButton, number:
     box_.adjustment().configure(
         f64::from(number.value),
         f64::from(number.box_low()),
-        f64::from(u32::MAX),
+        f64::from(NumberState::BOX_HIGH),
         step,
         step,
         0.0,

@@ -28,6 +28,7 @@ mod list_row_metrics;
 mod native_exceptions;
 mod native_parity_contract;
 mod notification_section;
+mod numeric_editing;
 mod os_providers_contract_test;
 mod page_composition;
 mod page_declarations;

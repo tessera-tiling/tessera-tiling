@@ -105,7 +105,7 @@ pub(super) fn show(row: &gtk4::Widget, node: &ResolvedNode) -> usize {
             row.property::<gtk4::Adjustment>("adjustment").configure(
                 f64::from(*value),
                 f64::from(*low),
-                f64::from(u32::MAX),
+                f64::from(tessera_ui::toolkit::component::NumberState::BOX_HIGH),
                 step,
                 step,
                 0.0,
