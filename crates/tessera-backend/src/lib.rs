@@ -84,18 +84,19 @@ pub use facets::DecorationRefusal;
 pub use facets::ScreenSpace;
 pub use facets::{
     BindingCollision, BindingOwner, DecorationFacet, DecorationOutcome, Decorations, FocusOutcome,
-    FrameExtents, GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit,
+    FocusPlan, FrameExtents, GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit,
     GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyRegistrar,
-    HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord, MaximumClientSize,
-    MinimumClientSize, Modifiers, OutputEnumeration, OutputGeometry, OutputId, OutputInfo,
-    OutputStorageKey, PickerFacet, PlannedEntry, PlannedRegistration, PointerPosition,
-    ProtocolKeymap, ShortcutAction, Snapshot, UnresolvedReason, WarpOutcome, WindowAbove,
-    WindowAboveOutcome, WindowBackground, WindowBackgroundOutcome, WindowFacts, WindowFocusRead,
-    WindowFocusRequest, WindowInfo, WindowMaximize, WindowMetadata, WindowMinimize,
-    WindowSizeLimits, WindowSizeLimitsRead, WindowState, WindowSticky, WindowStickyOutcome,
-    WindowType, WindowWorkspaceMove, WindowWorkspaceMoveOutcome, WorkAreaSource,
-    WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration, confirm_focus,
-    plan_shortcut_registration, register_hotkeys, unregister_hotkeys,
+    HotkeyRepeatPolicy, HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord,
+    MaximumClientSize, MinimumClientSize, Modifiers, OutputEnumeration, OutputGeometry, OutputId,
+    OutputInfo, OutputStorageKey, PickerFacet, PlannedEntry, PlannedRegistration, PointerPosition,
+    ProtocolKeymap, RestoreFailurePolicy, ShortcutAction, Snapshot, UnresolvedReason, WarpOutcome,
+    WindowAbove, WindowAboveOutcome, WindowBackground, WindowBackgroundOutcome, WindowFacts,
+    WindowFocusRead, WindowFocusRequest, WindowInfo, WindowMaximize, WindowMetadata,
+    WindowMinimize, WindowSizeLimits, WindowSizeLimitsRead, WindowState, WindowSticky,
+    WindowStickyOutcome, WindowType, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
+    WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
+    confirm_focus, hotkey_repeat_policy, plan_focus, plan_shortcut_registration, register_hotkeys,
+    unregister_hotkeys,
 };
 pub use inspection::{
     AppDebugInfo, EnvironmentDebugInfo, InspectionFacet, InspectionRequest, InspectionScope,
@@ -109,7 +110,8 @@ pub use inventory::inventory_events;
 pub use ipc_fault::{IpcFault, fault_error};
 pub use ipc_trust::{PeerAttestor, PeerRefusal};
 pub use operation::{
-    DiagnosticCode, OperationId, OperationResult, SettleBudgets, SettlePolicy, Unanswered,
+    DiagnosticCode, OperationId, OperationRefusal, OperationResult, SettleBudgets, SettlePolicy,
+    Unanswered,
 };
 pub use package::{
     CompositorPackage, PackageDescriptor, PackageError, PackageInstallOutcome,

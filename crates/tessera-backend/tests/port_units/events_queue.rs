@@ -206,3 +206,24 @@ fn an_invalidation_that_follows_the_release_is_owed_its_own() {
     tracker.snapshot_read();
     assert_eq!(tracker.drained(epoch, Vec::new()), [ready(2)]);
 }
+#[test]
+fn neutral_event_kinds_control_coalescing_and_flood_protection() {
+    use tessera_backend::events::BackendEventKind;
+
+    assert!(BackendEventKind::WindowMovement.coalesces());
+    assert!(BackendEventKind::WindowRename.coalesces());
+    assert!(!BackendEventKind::Other.coalesces());
+    assert!(BackendEventKind::PickCompletion.survives_flood());
+    assert!(BackendEventKind::Shortcut.survives_flood());
+    assert!(BackendEventKind::ShellRestart.survives_flood());
+    assert!(!BackendEventKind::Other.survives_flood());
+}
+
+#[test]
+fn an_open_window_is_kept_only_when_unaccounted_and_its_rectangle_is_readable() {
+    use tessera_backend::events::retention::should_keep_open_window;
+
+    assert!(should_keep_open_window(false, true));
+    assert!(!should_keep_open_window(true, true));
+    assert!(!should_keep_open_window(false, false));
+}

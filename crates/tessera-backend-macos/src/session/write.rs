@@ -89,7 +89,6 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     return Ok(refusal);
                 }
 
-                // The window that already owns focus is left alone and the request says so.
                 let map_err = |e| {
                     map_window_error(
                         window,
@@ -99,11 +98,20 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
-                if !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)? {
-                    return Ok(OperationResult::applied(
-                        FocusOutcome::NoOp { window },
-                        self.clock.as_ref(),
-                    ));
+                let before =
+                    if !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)? {
+                        Some(window)
+                    } else {
+                        None
+                    };
+                let plan = tessera_backend::facets::plan_focus(
+                    window,
+                    before,
+                    false,
+                    tessera_backend::facets::RestoreFailurePolicy::Unconfirmed,
+                );
+                if matches!(plan, tessera_backend::facets::FocusPlan::NoOp { .. }) {
+                    return Ok(plan.result(None, None, self.clock.as_ref()));
                 }
 
                 if self.settable(
@@ -118,11 +126,20 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     });
                 }
 
-                // A hidden app also marks its windows minimized in the inventory.
-                // Only clear the window attribute when the window itself is in the Dock.
-                let restore =
+                // A hidden app can report cached minimized state for all its windows. Read the
+                // native attribute only after AXMain is known to be settable.
+                let minimized =
                     current.minimized && self.client.is_minimized(window).map_err(map_err)?;
-                if restore {
+                let plan = tessera_backend::facets::plan_focus(
+                    window,
+                    before,
+                    minimized,
+                    tessera_backend::facets::RestoreFailurePolicy::Unconfirmed,
+                );
+                if matches!(
+                    plan,
+                    tessera_backend::facets::FocusPlan::RestoreThenFocus { .. }
+                ) {
                     if let Err(e) = self.client.set_minimized(window, false) {
                         return ax_write_failure(
                             window,
@@ -131,7 +148,6 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                             "restore for focus",
                         );
                     }
-                    // Even if activation fails, the restore may have changed the inventory.
                     *lock(&self.last_snapshot) = None;
                 }
 
@@ -157,17 +173,14 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     .and_then(|w| Ok(!w.minimized && self.owns_keyboard_focus(&w)?))
                     .unwrap_or(false);
 
-                if is_now_focused && (!restore || self.client.is_minimized(window) == Ok(false)) {
-                    Ok(OperationResult::applied(
-                        FocusOutcome::Executed { window },
-                        self.clock.as_ref(),
-                    ))
-                } else {
-                    Ok(OperationResult::Partial {
-                        observed: Some(FocusOutcome::NoOp { window }),
-                        detail: DiagnosticCode::IncompleteObservation,
-                    })
-                }
+                let restored = (is_now_focused && minimized)
+                    .then(|| self.client.is_minimized(window) == Ok(false));
+                Ok(plan.result_with_unconfirmed_noop(
+                    window,
+                    is_now_focused.then_some(window),
+                    restored,
+                    self.clock.as_ref(),
+                ))
             }),
             context,
             |result, _| Judgment::from(result),

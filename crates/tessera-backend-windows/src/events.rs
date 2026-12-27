@@ -125,6 +125,29 @@ pub const fn is_shell_restart_message(message: u32, taskbar_created: u32) -> boo
 #[cfg(windows)]
 pub(crate) type EventSink = tessera_backend::EventSink<WinEvent>;
 
+fn backend_event_kind(event: &WinEvent) -> tessera_backend::events::BackendEventKind {
+    use tessera_backend::events::BackendEventKind as Kind;
+
+    match event {
+        WinEvent::Moved(_) => Kind::WindowMovement,
+        WinEvent::Renamed(_) => Kind::WindowRename,
+        WinEvent::PickEnded(_) => Kind::PickCompletion,
+        WinEvent::Hotkey(_) => Kind::Shortcut,
+        WinEvent::ShellRestarted => Kind::ShellRestart,
+        WinEvent::Created(_)
+        | WinEvent::Destroyed(_)
+        | WinEvent::Foreground(_)
+        | WinEvent::DragStarted(_)
+        | WinEvent::DragStartedAt(_, _, _)
+        | WinEvent::DragEnded(_)
+        | WinEvent::StateChanged(_)
+        | WinEvent::Cloaked(_)
+        | WinEvent::Uncloaked(_)
+        | WinEvent::DisplayChanged
+        | WinEvent::Lost => Kind::Other,
+    }
+}
+
 impl SinkEvent for WinEvent {
     type Key = Hwnd;
 
@@ -143,16 +166,11 @@ impl SinkEvent for WinEvent {
     }
 
     fn coalesces(&self) -> bool {
-        matches!(self, Self::Moved(_) | Self::Renamed(_))
+        backend_event_kind(self).coalesces()
     }
 
-    /// The end of a pick, a hotkey and a shell restart are owed exactly once, and none floods
-    /// (typing speed bounds a hotkey): a full queue evicts any other event before them.
     fn survives_flood(&self) -> bool {
-        matches!(
-            self,
-            Self::PickEnded(_) | Self::Hotkey(_) | Self::ShellRestarted
-        )
+        backend_event_kind(self).survives_flood()
     }
 
     fn lost() -> Self {

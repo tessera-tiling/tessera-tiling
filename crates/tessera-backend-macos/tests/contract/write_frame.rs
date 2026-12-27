@@ -716,3 +716,39 @@ fn minimized_target_with_stale_focus_is_restored_before_activation() {
         ]
     );
 }
+#[test]
+fn restored_window_is_not_applied_when_activation_is_refused() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    client.set_activation_refused(true);
+    let mut front = ax_window(407);
+    front.pid = Some(1);
+    front.focused = true;
+    front.focused_in_app = true;
+    let mut target = ax_window(408);
+    target.pid = Some(2);
+    target.minimized = true;
+    target
+        .settable_attributes
+        .extend([AxAttribute::Main, AxAttribute::Minimized]);
+    let window = target.window_id;
+    client.add_window(front);
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(
+        matches!(session.focus(window).expect("focus"), OperationResult::Partial { observed: Some(tessera_backend::FocusOutcome::NoOp { window: observed }), .. } if observed == window)
+    );
+    assert_eq!(
+        client.write_history(),
+        [
+            AxWriteAction::SetMinimized {
+                window,
+                minimized: false,
+            },
+            AxWriteAction::SetFocused { window },
+        ]
+    );
+}

@@ -21,6 +21,16 @@ impl GuideKey {
         self.released = None;
         !repeat
     }
+
+    fn press_action(
+        &mut self,
+        policy: Option<tessera_backend::HotkeyRepeatPolicy>,
+        action: tessera_backend::ShortcutAction,
+        code: u8,
+        time: u32,
+    ) -> bool {
+        policy.is_none_or(|policy| !policy.suppresses(action)) || self.press(code, time)
+    }
     fn release(&mut self, code: u8, time: u32) {
         if self.down == Some(code) {
             self.down = None;
@@ -407,13 +417,12 @@ impl Xfwm4Session {
                     .find(|g| g.grab.keycode == key_press.detail && g.grab.modifiers == clean_mods)
                     .map(|g| g.grab.action);
                 if let Some(action) = action {
-                    if action == tessera_backend::ShortcutAction::ShowShortcuts
-                        && !self
-                            .inner
-                            .borrow_mut()
-                            .guide_key
-                            .press(key_press.detail, key_press.time)
-                    {
+                    if !self.inner.borrow_mut().guide_key.press_action(
+                        tessera_backend::hotkey_repeat_policy(crate::adapter::XFWM4_SLUG),
+                        action,
+                        key_press.detail,
+                        key_press.time,
+                    ) {
                         return Ok(());
                     }
                     drain.events.push(BackendEvent::ShortcutTriggered(action));
@@ -594,5 +603,35 @@ mod guide_key_tests {
         assert!(!key.press(61, 3));
         key.release(61, 4);
         assert!(key.press(61, 16));
+    }
+    #[test]
+    fn repeat_suppression_applies_only_to_the_shortcuts_guide() {
+        let policy = tessera_backend::hotkey_repeat_policy(crate::adapter::XFWM4_SLUG);
+        let mut key = super::GuideKey::default();
+
+        assert!(key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::ShowShortcuts,
+            61,
+            1,
+        ));
+        assert!(!key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::ShowShortcuts,
+            61,
+            2,
+        ));
+        assert!(key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::FocusClockwise,
+            61,
+            2,
+        ));
+        assert!(key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::FocusClockwise,
+            61,
+            3,
+        ));
     }
 }

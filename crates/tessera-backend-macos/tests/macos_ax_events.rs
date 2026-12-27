@@ -521,13 +521,9 @@ fn a_refused_activation_is_no_focus_and_no_pointer_warp() {
     let session = MacOsAxSession::new(client.clone());
     let id = WindowId::new(2);
 
-    assert!(matches!(
-        session.focus(id).expect("focus"),
-        OperationResult::Partial {
-            observed: Some(FocusOutcome::NoOp { .. }),
-            ..
-        }
-    ));
+    assert!(
+        matches!(session.focus(id).expect("focus"), OperationResult::Partial { observed: Some(FocusOutcome::NoOp { window }), .. } if window == id)
+    );
     assert!(matches!(
         session.warp_pointer(id).expect("warp"),
         OperationResult::Applied {

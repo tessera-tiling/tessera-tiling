@@ -37,7 +37,10 @@ pub enum RequestStatus {
 pub use above::{WindowAbove, WindowAboveOutcome};
 pub use background::{WindowBackground, WindowBackgroundOutcome};
 pub use decorations::{DecorationFacet, DecorationOutcome, DecorationRefusal, Decorations};
-pub use focus::{FocusOutcome, WarpOutcome, WindowFocusRead, WindowFocusRequest, confirm_focus};
+pub use focus::{
+    FocusOutcome, FocusPlan, RestoreFailurePolicy, WarpOutcome, WindowFocusRead,
+    WindowFocusRequest, confirm_focus, plan_focus,
+};
 pub use fullscreen::WindowFullscreen;
 pub use geometry::{
     GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit, WindowMaximize,
@@ -55,13 +58,13 @@ pub use shortcuts::{
     BindingCollision, BindingOwner, ConflictDetection, GNOME_MEDIA_KEY_PREFIX,
     GNOME_OTHER_NON_TEXT_KEYSYMS, GNOME_SHORTCUT_SCRIPT, GlobalHotkeyRegister,
     GlobalHotkeyUnregister, GrabPlan, HotkeyRegisterOutcome, HotkeyRegistrar,
-    HotkeyReleaseEvidence, HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord,
-    LayoutKey, Modifiers, PlannedEntry, PlannedGrab, PlannedRegistration, ProtocolKeymap,
-    ShortcutAction, ShortcutForm, ShortcutQueryRequest, ShortcutQueryResult, ShortcutQueryState,
-    UnresolvedReason, account_hotkey_reply, command_outcome_unknown, entry_is_unchanged,
-    hotkey_registration_outcome, latin_keys, lock_mask_grab_verdict, normalize_reserved_shortcuts,
-    plan_grabs, plan_shortcut_registration, register_hotkeys, shortcut_query_deadline,
-    unregister_hotkeys,
+    HotkeyReleaseEvidence, HotkeyRepeatPolicy, HotkeyUnregisterOutcome, IndexedCollision,
+    KeyBinding, KeyChord, LayoutKey, Modifiers, PlannedEntry, PlannedGrab, PlannedRegistration,
+    ProtocolKeymap, ShortcutAction, ShortcutForm, ShortcutQueryRequest, ShortcutQueryResult,
+    ShortcutQueryState, UnresolvedReason, account_hotkey_reply, command_outcome_unknown,
+    entry_is_unchanged, hotkey_registration_outcome, hotkey_repeat_policy, latin_keys,
+    lock_mask_grab_verdict, normalize_reserved_shortcuts, plan_grabs, plan_shortcut_registration,
+    register_hotkeys, replace_hotkeys, shortcut_query_deadline, unregister_hotkeys,
 };
 pub use size_limits::{WindowSizeLimits, WindowSizeLimitsRead};
 pub use workspace::{

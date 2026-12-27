@@ -36,6 +36,7 @@ pub struct FakeWin32Client {
     restore_maximized: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Hwnd>>>,
     pub foreground: std::sync::Arc<std::sync::Mutex<Option<Hwnd>>>,
     pub hotkeys: std::sync::Arc<std::sync::Mutex<HashMap<i32, (u32, u32)>>>,
+    pub repeat_suppressed: std::sync::Arc<std::sync::Mutex<HashMap<i32, bool>>>,
     /// Windows `is_hung` reports as not responding.
     pub hung: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Hwnd>>>,
     /// Windows owned by an elevated process: every mutating call on them is refused.
@@ -424,7 +425,13 @@ impl Win32Client for FakeWin32Client {
         Ok(*self.cursor.lock().unwrap())
     }
 
-    fn register_hotkey(&self, id: i32, modifiers: u32, vk: u32) -> Result<(), Win32CallError> {
+    fn register_hotkey(
+        &self,
+        id: i32,
+        modifiers: u32,
+        vk: u32,
+        suppress_repeat: bool,
+    ) -> Result<(), Win32CallError> {
         let mut hotkeys = self.hotkeys.lock().unwrap();
         if hotkeys.values().any(|&(m, v)| m == modifiers && v == vk) {
             return Err(Win32CallError::ApiError {
@@ -433,6 +440,10 @@ impl Win32Client for FakeWin32Client {
             });
         }
         hotkeys.insert(id, (modifiers, vk));
+        self.repeat_suppressed
+            .lock()
+            .unwrap()
+            .insert(id, suppress_repeat);
         Ok(())
     }
 
@@ -445,6 +456,7 @@ impl Win32Client for FakeWin32Client {
         }
         let mut hotkeys = self.hotkeys.lock().unwrap();
         hotkeys.remove(&id);
+        self.repeat_suppressed.lock().unwrap().remove(&id);
         Ok(())
     }
 

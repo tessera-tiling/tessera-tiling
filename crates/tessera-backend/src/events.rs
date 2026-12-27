@@ -182,6 +182,34 @@ pub enum BackendEvent {
     },
 }
 
+/// The platform-neutral kind used to classify event queue behavior.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BackendEventKind {
+    WindowMovement,
+    WindowRename,
+    PickCompletion,
+    Shortcut,
+    ShellRestart,
+    Other,
+}
+
+impl BackendEventKind {
+    /// Whether adjacent events of this kind can collapse to one.
+    #[must_use]
+    pub const fn coalesces(self) -> bool {
+        matches!(self, Self::WindowMovement | Self::WindowRename)
+    }
+
+    /// Whether this event kind must survive a full producer queue.
+    #[must_use]
+    pub const fn survives_flood(self) -> bool {
+        matches!(
+            self,
+            Self::PickCompletion | Self::Shortcut | Self::ShellRestart
+        )
+    }
+}
+
 impl BackendEvent {
     /// Whether this event may have changed the window, output or workspace inventory.
     ///

@@ -172,9 +172,13 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                     crate::adapter::WINDOWS_SLUG,
                     &"operation refused: the target window outranks Tessera (UIPI)",
                 );
-                Ok(OperationResult::permission_required())
+                Ok(OperationResult::from_refusal(
+                    tessera_backend::OperationRefusal::PermissionRequired,
+                ))
             }
-            Win32CallError::Unresponsive(_) => Ok(OperationResult::refused()),
+            Win32CallError::Unresponsive(_) => Ok(OperationResult::from_refusal(
+                tessera_backend::OperationRefusal::Unresponsive,
+            )),
             err @ (Win32CallError::WindowGone(_) | Win32CallError::ApiError { .. }) => {
                 Err(err.backend_error(BackendOperation::WindowObserve))
             }

@@ -3,6 +3,12 @@ use crate::{ReadFailure, WindowId};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+/// Keeps an unlisted open window only while its rectangle can still be read.
+#[must_use]
+pub const fn should_keep_open_window(already_accounted: bool, rectangle_readable: bool) -> bool {
+    !already_accounted && rectangle_readable
+}
+
 /// Action after a failed window read.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ReadRetention {
