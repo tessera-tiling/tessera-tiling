@@ -17,6 +17,12 @@ QQC2.ApplicationWindow {
 
     property string logged: ""
     QQC2.Label { objectName: "log"; text: window.logged }
+    property string sampledDefaults: ""
+    function sampleDefaults() {
+        sampledDefaults = [ordered, swapped].map(prompt => prompt.customFooterActions
+            .filter(action => prompt.customFooterButton(action)?.Accessible.defaultButton)
+            .map(action => action.nodeId).join("+")).join(",");
+    }
 
     function node(key, names, failure, refusal, dialog) {
         return {
@@ -33,6 +39,7 @@ QQC2.ApplicationWindow {
     }
 
     QuestionPrompt {
+        id: ordered
         objectName: "ask-ordered"
         actionPrefix: "ask-ordered"
         question: window.node("a", ["cancel", "confirm"], true)
@@ -40,6 +47,7 @@ QQC2.ApplicationWindow {
     }
     QuestionPrompt {
         objectName: "ask-swapped"
+        id: swapped
         actionPrefix: "ask-swapped"
         question: window.node("b", ["confirm", "cancel"], false)
     }

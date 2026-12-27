@@ -79,11 +79,8 @@ Kirigami.PromptDialog {
             button.QQC2.DialogButtonBox.buttonBox.alignment = end;
     }
 
-    // The default button is the one the node names; a destructive question draws its last
-    // button in the negative colour. The highlight is applied before the cosmetic alignment
-    // and palette, each guarded: a button the box has not adopted yet must not keep the
-    // default from showing highlighted, and a dress that ran before the buttons existed
-    // retries until every action has one.
+    // A question names its default action. The style paints its default and focus states
+    // separately, and a destructive action uses the theme's negative text role.
     property int dressPasses: 0
     // Return and Enter activate the focused button, the default one until the focus moves:
     // Qt Quick buttons take only Space on most platform themes. Each button is wired once.
@@ -110,14 +107,14 @@ Kirigami.PromptDialog {
             }
             const isDefault = prompt.question && action.nodeId === prompt.question.defaultButton;
             button.objectName = action.objectName + "-button";
-            button.highlighted = isDefault;
+            button.Accessible.defaultButton = isDefault;
             if (isDefault)
                 button.forceActiveFocus();
             prompt.answerOnReturn(button, action);
             if (button.QQC2.DialogButtonBox.buttonBox)
                 prompt.lineUp(button);
-            if (button.palette)
-                button.palette.buttonText = prompt.question && prompt.question.failure && index === footerActions.count - 1 ? Translation.stateText(Kirigami.Theme.negativeTextColor, button.highlighted ? button.palette.highlight : button.palette.button) : Kirigami.Theme.textColor;
+            if (prompt.question && prompt.question.failure && index === footerActions.count - 1)
+                button.palette.buttonText = Qt.binding(() => Translation.colorDanger);
         }
         if (missing && prompt.dressPasses < 5) {
             prompt.dressPasses++;

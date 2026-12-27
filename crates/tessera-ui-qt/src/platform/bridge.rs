@@ -299,9 +299,6 @@ pub mod qobject {
             dark: bool,
             ground: &QString,
         ) -> QString;
-        #[qinvokable]
-        #[cxx_name = "onAccent"]
-        fn on_accent(self: &StyleCatalog, ground: &QString) -> QString;
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
         #[cxx_name = "keyHintInk"]
@@ -315,6 +312,7 @@ pub mod qobject {
             window: &QString,
             card: &QString,
             sidebar: &QString,
+            tints: &QStringList,
         ) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop

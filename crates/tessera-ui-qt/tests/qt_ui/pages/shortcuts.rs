@@ -79,6 +79,7 @@ crate::support::qt_tests! {
         use crate::support::fixtures::{PinnedAccent, PinnedScheme};
         use tessera_ui::accent::parse_hex_rgb;
         use tessera_ui::wcag::contrast_ratio;
+        use tessera_ui_qt::platform::bridge::{Announcement, announce};
 
         let _scheme = PinnedScheme::new(false);
         let _accent = PinnedAccent::new((0x35, 0x84, 0xe4));
@@ -87,12 +88,21 @@ crate::support::qt_tests! {
         let parse = |rgba: String| parse_hex_rgb(&rgba).expect("opaque RGB").map(f64::from);
         let field = format!("shortcuts-recfield-{}", row.key);
         let prompt = format!("shortcuts-recprompt-{}", row.key);
+        let native_edge = row.open.text(&field, "edge");
+        let native_ink = row.open.text(&prompt, "color");
+        assert_eq!(native_edge, tessera_ui::accent::to_hex([0x35, 0x84, 0xe4]));
+        announce(Announcement::FreeAccent(Some([0x35, 0x84, 0xe4])));
+        support::settle();
         let fill = parse(row.open.text(&field, "ground"));
         let edge = parse(row.open.text(&field, "edge"));
         let ink = parse(row.open.text(&prompt, "color"));
         assert!(contrast_ratio(ink, fill) >= 4.5, "recording prompt fades against its ground");
         assert!(contrast_ratio(edge, fill) >= 3.0, "focus edge fades against its ground");
         assert_ne!(ink, edge, "the focus edge has inherited the prompt ink");
+        announce(Announcement::FreeAccent(None));
+        support::settle();
+        assert_eq!(row.open.text(&field, "edge"), native_edge);
+        assert_eq!(row.open.text(&prompt, "color"), native_ink);
     }
 
     fn recorded_shortcut_speaks_the_action_and_keys_once() {

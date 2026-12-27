@@ -117,12 +117,12 @@ QtObject {
     readonly property string freeAccent: Bus.freeAccent
     readonly property color rawAccent: freeAccent || accentColor
     function accentMark(ground) {
-        return StyleCatalog.accentMark(String(rawAccent), dark, String(ground));
+        return freeAccent ? StyleCatalog.accentMark(freeAccent, dark, String(ground)) : accentColor;
     }
-    function onAccent(ground) {
-        return StyleCatalog.onAccent(String(ground));
-    }
-    readonly property color tagInk: StyleCatalog.tagInk(String(rawAccent), dark, String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar))
+    readonly property color tagInk: freeAccent ? StyleCatalog.tagInk(freeAccent, dark,
+        String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar),
+        [Translation.colorWindowBackground, Translation.colorCard, Translation.colorSidebar]
+            .map(ground => String(Qt.tint(ground, selectionColor)))) : Translation.colorLink
     // A hairline outline: the theme's own tint, on either scheme.
     function outline(onDark, alpha) {
         return Translation.colorOutline;
