@@ -8,6 +8,11 @@ on:
         description: The digest-pinned base images as JSON, by name
         type: string
         required: true
+      test_slices:
+        description: Number of isolated test slices per platform and Qt route
+        type: number
+        required: false
+        default: 2
 
 permissions:
   contents: read
@@ -18,22 +23,256 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# The macOS and Windows jobs share a dependency cache within each system.
-# One beta test slice per system may save; Linux stays uncached to limit storage.
+# The macOS and Windows build jobs write the dependency cache on beta pushes.
+# Their lint and test-slice jobs restore it read-only; Linux remains uncached here.
 jobs:
+  test-slices:
+    name: Plan test slices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+      linux: ${{ steps.plan.outputs.linux }}
+    steps:
+      - name: Plan partitions
+        id: plan
+        env:
+          TEST_SLICES: ${{ inputs.test_slices }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          n = int(os.environ['TEST_SLICES'])
+          if not 1 <= n <= 32:
+              raise ValueError('test_slices must be between 1 and 32')
+          tests = [{'part': 'tests', 'slice': f'{i}/{n}', 'first': i == 1} for i in range(1, n + 1)]
+          linux = tests + [{'part': 'Qt', 'slice': f'{i}/{n}', 'first': i == 1} for i in range(1, n + 1)]
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              for name, rows in [('tests', tests), ('linux', linux)]:
+                  print(f'{name}={json.dumps({"include": rows}, separators=(",", ":"))}', file=output)
+          PY
+
+  linux-build:
+    name: Linux (Debian 13), test build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ${{ fromJSON(inputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
+    env:
+      TESSERA_SANDBOX_ALLOW_SKIPS: "1"
+      TESSERA_REQUIRE_TOOLS: qt
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Install git for the checkout
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install build and test packages
+        uses: ./.github/actions/install-distro-packages # zizmor: ignore[self-repository]
+        with:
+          distro: debian
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          cache: "false"
+      - name: Install cargo-nextest
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+      - name: Give the checkout to a normal user
+        run: |
+          useradd --uid 1001 --home-dir "$HOME" --no-create-home tester
+          chown -R tester: "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+      - name: Build plugins and archive tests
+        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-build/plugins"
+          cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
+          for plugin in gtk iced qt; do
+            install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$RUNNER_TEMP/ci-build/plugins/"
+          done
+          printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
+          cargo nextest archive --locked --workspace --all-targets --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
+          cargo nextest archive --locked -p tessera-ui-qt --test qt_ui --test runtime --archive-file "$RUNNER_TEMP/ci-build/qt.tar.zst"
+      - name: Upload Linux test build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-tests-linux
+          path: ${{ runner.temp }}/ci-build
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  macos-build:
+    name: macOS arm64, test build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          targets: aarch64-apple-darwin
+          cache: "true"
+          cache-key: ci-test-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
+      - name: Install cargo-nextest
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+      - name: Archive tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-build"
+          printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
+          cargo nextest archive --locked --workspace --all-targets --target aarch64-apple-darwin --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
+      - name: Upload macOS test build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-tests-macos
+          path: ${{ runner.temp }}/ci-build
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  windows-build:
+    name: Windows x64, test build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep LF line endings in the checkout
+        run: git config --global core.autocrlf false
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          targets: x86_64-pc-windows-msvc
+          cache: "true"
+          cache-key: ci-test-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
+      - name: Install cargo-nextest
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+      - name: Archive tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-build"
+          printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
+          pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
+          cargo nextest archive --locked "${pkgs[@]}" --all-targets --target x86_64-pc-windows-msvc --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
+      - name: Upload Windows test build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-tests-windows
+          path: ${{ runner.temp }}/ci-build
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  linux-lint:
+    name: Linux (Debian 13), lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ${{ fromJSON(inputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
+    env:
+      TESSERA_SANDBOX_ALLOW_SKIPS: "1"
+      TESSERA_REQUIRE_TOOLS: qt
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Install git for the checkout
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install build and test packages
+        uses: ./.github/actions/install-distro-packages # zizmor: ignore[self-repository]
+        with:
+          distro: debian
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          cache: "false"
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          python3 .github/scripts/lint-own-main.py linux --run
+
+  macos-lint:
+    name: macOS arm64, lint
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          targets: aarch64-apple-darwin
+          cache: "true"
+          cache-key: ci-test-deps-v1
+          cache-save: "false"
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: |
+          cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+          python3 .github/scripts/lint-own-main.py macos --run --target aarch64-apple-darwin
+
+  windows-lint:
+    name: Windows x64, lint
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep LF line endings in the checkout
+        run: git config --global core.autocrlf false
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
+        with:
+          targets: x86_64-pc-windows-msvc
+          cache: "true"
+          cache-key: ci-test-deps-v1
+          cache-save: "false"
+      - name: Format check
+        shell: powershell
+        run: ./.github/scripts/check-rustfmt.ps1
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: |
+          cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+          python .github/scripts/lint-own-main.py windows --run --target x86_64-pc-windows-msvc
+
   linux:
     name: Linux (Debian 13), ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: ubuntu-24.04
+    needs: [linux-build, test-slices]
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - part: lint
-          - { part: tests, slice: 1/2 }
-          - { part: tests, slice: 2/2 }
-          - { part: Qt, slice: 1/2 }
-          - { part: Qt, slice: 2/2 }
+      matrix: ${{ fromJSON(needs.test-slices.outputs.linux) }}
     container:
       image: ${{ fromJSON(inputs.images)['debian-trixie'] }} # zizmor: ignore[unpinned-images]
     env:
@@ -46,6 +285,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_INCREMENTAL: "0"
       SLICE: ${{ matrix.slice }}
+      FIRST_SLICE: ${{ matrix.first }}
     steps:
       # The stock image ships without git, and actions/checkout then falls back to a
       # tarball without `.git`.
@@ -73,16 +313,6 @@ jobs:
         if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
-      - name: Format check
-        if: ${{ matrix.part == 'lint' }}
-        run: cargo fmt --all --check
-
-      - name: Lint
-        if: ${{ !cancelled() && matrix.part == 'lint' }}
-        run: |
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          python3 .github/scripts/lint-own-main.py linux --run
-
       # Root ignores file permissions, so the tests that take a permission away need a normal
       # user. Uid 1001 is the runner's own: it owns the folders the runner mounts.
       - name: Give the checkout to a normal user
@@ -91,9 +321,12 @@ jobs:
           useradd --uid 1001 --home-dir "$HOME" --no-create-home tester
           chown -R tester: "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 
-      - name: Build shipped UI plugins
-        if: ${{ !cancelled() && matrix.part == 'tests' }}
-        shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
+      - name: Download Linux test build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ci-tests-linux
+          path: ${{ runner.temp }}/ci-build
+      - name: Check the build workspace and plugins
         run: |
           cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
           plugins="$RUNNER_TEMP/ui-plugins"
@@ -111,8 +344,8 @@ jobs:
         run: |
           status=
           desk() { xvfb-run -a dbus-run-session -- "$@" 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=${status:-$?}; }
-          tests=(--profile tier3 --workspace --all-targets --locked --no-fail-fast)
-          if [ "$SLICE" = 1/2 ]; then
+          tests=(--profile tier3 --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast)
+          if [ "$FIRST_SLICE" = true ]; then
             desk cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)'
             desk cargo test --workspace --doc --locked --no-fail-fast
           fi
@@ -125,7 +358,7 @@ jobs:
       # main thread. `qt_ui` and `runtime` answer `--list`, so nextest runs their tests side by side,
       # each in a process of its own; `provider_core_values` stays one program.
       - name: Native route (Qt offscreen custom harness; Xvfb and a private D-Bus session)
-        if: ${{ !cancelled() && matrix.part == 'Qt' }}
+        if: ${{ success() && matrix.part == 'Qt' }}
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         env:
           # Without it the programs refuse to open windows and exit 3 (UNRUN).
@@ -133,10 +366,10 @@ jobs:
         run: |
           status=
           desk() { xvfb-run -a dbus-run-session -- "$@" 2>&1 | tee -a "$RUNNER_TEMP/native.log" || status=${status:-$?}; }
-          if [ "$SLICE" = 1/2 ]; then
+          if [ "$FIRST_SLICE" = true ]; then
             desk cargo test -p tessera-ui-qt --test provider_core_values --locked --no-fail-fast
           fi
-          desk cargo nextest run -p tessera-ui-qt --test qt_ui --test runtime --locked --no-fail-fast --success-output immediate --partition "slice:$SLICE"
+          desk cargo nextest run --archive-file "$RUNNER_TEMP/ci-build/qt.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast --success-output immediate --partition "slice:$SLICE"
           { grep '^ *UNRUN:' "$RUNNER_TEMP/native.log" || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"
 
@@ -152,17 +385,15 @@ jobs:
   macos:
     name: macOS arm64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: xcode-27
+    needs: [macos-build, test-slices]
     timeout-minutes: 60
     # GitHub runs at most five macOS jobs of one account at the same time, and the release build takes one.
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - part: lint
-          - { part: tests, slice: 1/2 }
-          - { part: tests, slice: 2/2 }
+      matrix: ${{ fromJSON(needs.test-slices.outputs.tests) }}
     env:
       SLICE: ${{ matrix.slice }}
+      FIRST_SLICE: ${{ matrix.first }}
     steps:
       - name: Check out the workspace
         uses: actions/checkout@v7
@@ -175,30 +406,32 @@ jobs:
           targets: aarch64-apple-darwin
           cache: "true"
           cache-key: ci-test-deps-v1
-          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/2' }}
+          cache-save: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
-      - name: Format check
-        if: ${{ matrix.part == 'lint' }}
-        run: cargo fmt --all --check
-
-      - name: Lint
-        if: ${{ !cancelled() && matrix.part == 'lint' }}
+      - name: Download macOS test build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ci-tests-macos
+          path: ${{ runner.temp }}/ci-build
+      - name: Check the build workspace
         run: |
-          cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
-          python3 .github/scripts/lint-own-main.py macos --run --target aarch64-apple-darwin
+          if [ "$(cat "$RUNNER_TEMP/ci-build/workspace.txt")" != "$GITHUB_WORKSPACE" ]; then
+            echo 'The archived tests were built in a different workspace path' >&2
+            exit 1
+          fi
 
       # The tests assert English messages: a runner locale must not pick another catalog.
       - name: Test (Tier 3)
-        if: ${{ !cancelled() && matrix.part == 'tests' }}
+        if: ${{ success() && matrix.part == 'tests' }}
         run: |
           status=
-          tests=(--profile tier3 --workspace --all-targets --locked --no-fail-fast --target aarch64-apple-darwin)
+          tests=(--profile tier3 --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast)
           # The test that must exist by name: nextest fails when it finds none.
-          [ "$SLICE" != 1/2 ] || env -u LANGUAGE -u TESSERA_LANG cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)' || status=$?
+          [ "$FIRST_SLICE" != true ] || env -u LANGUAGE -u TESSERA_LANG cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)' || status=$?
           env -u LANGUAGE -u TESSERA_LANG cargo nextest run "${tests[@]}" --partition "slice:$SLICE" || status=${status:-$?}
           exit "${status:-0}"
 
@@ -207,23 +440,20 @@ jobs:
       # explicit `cargo test` step on every trigger of this job until a native cadence
       # workflow exists.
       - name: Native route (tessera-ui-macos custom harness)
-        if: ${{ !cancelled() && matrix.slice == '1/2' }}
+        if: ${{ !cancelled() && matrix.first }}
         run: env -u LANGUAGE -u TESSERA_LANG cargo test -p tessera-ui-macos --all-targets --locked --no-fail-fast --target aarch64-apple-darwin
 
   windows:
     name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: windows-2025
+    needs: [windows-build, test-slices]
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - part: lint
-          - { part: tests, slice: 1/3 }
-          - { part: tests, slice: 2/3 }
-          - { part: tests, slice: 3/3 }
+      matrix: ${{ fromJSON(needs.test-slices.outputs.tests) }}
     env:
       SLICE: ${{ matrix.slice }}
+      FIRST_SLICE: ${{ matrix.first }}
     defaults:
       run:
         shell: bash
@@ -244,22 +474,23 @@ jobs:
           targets: x86_64-pc-windows-msvc
           cache-key: ci-test-deps-v1
           cache: "true"
-          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' && matrix.part == 'tests' && matrix.slice == '1/3' }}
+          cache-save: "false"
 
       - name: Install cargo-nextest (pinned in mise.toml)
         if: ${{ matrix.slice }}
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
 
-      - name: Format check
-        if: ${{ matrix.part == 'lint' }}
-        shell: powershell
-        run: ./.github/scripts/check-rustfmt.ps1
-
-      - name: Lint
-        if: ${{ !cancelled() && matrix.part == 'lint' }}
+      - name: Download Windows test build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ci-tests-windows
+          path: ${{ runner.temp }}/ci-build
+      - name: Check the build workspace
         run: |
-          cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
-          python .github/scripts/lint-own-main.py windows --run --target x86_64-pc-windows-msvc
+          if [ "$(cat "$RUNNER_TEMP/ci-build/workspace.txt")" != "$GITHUB_WORKSPACE" ]; then
+            echo 'The archived tests were built in a different workspace path' >&2
+            exit 1
+          fi
 
       # The live Windows tests launch the freshly built tessera.exe, whose manifest
       # names the self-contained runtime: the provider only serves when the pinned
@@ -320,12 +551,12 @@ jobs:
 
       # The first slice also runs what is not cut, as on Linux. The first red run gives the exit status.
       - name: Test (Tier 3 and doctests)
-        if: ${{ !cancelled() && matrix.part == 'tests' }}
+        if: ${{ success() && matrix.part == 'tests' }}
         run: |
           status=
           pkgs=(-p tessera-core -p tessera-backend -p tessera-backend-windows -p tessera-config -p tessera-i18n -p tessera-ui -p tessera-ui-platform-windows -p tessera-ui-windows -p tessera-app)
-          tests=(--profile tier3 "${pkgs[@]}" --all-targets --locked --no-fail-fast --target x86_64-pc-windows-msvc)
-          if [ "$SLICE" = 1/3 ]; then
+          tests=(--profile tier3 --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast)
+          if [ "$FIRST_SLICE" = true ]; then
             cargo nextest run "${tests[@]}" -E 'test(version_and_help_run_without_a_display_in_every_locale)' || status=${status:-$?}
             cargo test "${pkgs[@]}" --doc --locked --no-fail-fast --target x86_64-pc-windows-msvc || status=${status:-$?}
           fi
