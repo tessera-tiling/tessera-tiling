@@ -392,6 +392,8 @@ impl NativeWindow {
             self.show_overlay(bounds)?;
         } else {
             self.state.window.Activate()?;
+            // WinUI activates within its thread; User32 decides whether it can foreground the window.
+            let _ = unsafe { native::SetForegroundWindow(self.raw_handle()?.cast()) };
         }
         self.state.shown.set(true);
         if self
