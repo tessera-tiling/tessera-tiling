@@ -28,8 +28,7 @@ use tessera_ui::toolkit::recorder::RawKeyStroke;
 /// The title of a pane window, and the name of its accessibility root when the core names none.
 pub(crate) const PANE_TITLE: &str = "Tessera";
 
-/// How often the loop wakes when nothing else pokes it.
-pub(crate) const TICK: Duration = Duration::from_millis(30);
+pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]

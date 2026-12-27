@@ -91,10 +91,6 @@ impl GtkRuntimeAdapter {
     }
 }
 
-/// How long a clipboard offer is watched before the copy counts as done: a
-/// compositor that refuses it answers within a round trip.
-const CLIPBOARD_SETTLE: Duration = Duration::from_millis(150);
-
 impl AppLifecycle for GtkRuntimeAdapter {
     fn application_id(&self) -> Option<String> {
         self.app.application_id().map(|id| id.to_string())
@@ -181,7 +177,7 @@ pub(crate) fn copy_text(
     // window carries none) a round trip later, and another client may take
     // the clipboard: GDK then stops owning it, so confirm only what is still
     // ours after that.
-    gtk4::glib::timeout_add_local_once(CLIPBOARD_SETTLE, move || {
+    gtk4::glib::timeout_add_local_once(tessera_ui::application::CLIPBOARD_SETTLE, move || {
         done(if clipboard.is_local() {
             Ok(())
         } else {

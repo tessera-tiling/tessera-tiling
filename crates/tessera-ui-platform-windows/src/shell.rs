@@ -252,12 +252,6 @@ impl Drop for RunSessionRelease {
     }
 }
 
-/// How many times [`open_window`] waits for the shell mailbox, and how long each wait sleeps.
-#[cfg(windows)]
-const START_WAITS: u32 = 100;
-#[cfg(windows)]
-const START_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
-
 /// Whether the shell can run in this process: the WinUI runtime is there, the session is
 /// interactive and no earlier start failed.
 #[cfg(windows)]
@@ -304,26 +298,29 @@ pub fn start_shell() -> bool {
 pub fn open_window(key: &'static str, prepare: WindowFactory) -> Result<(), WinUiBootstrapError> {
     runtime().map_err(|unavailable| WinUiBootstrapError::Run(unavailable.to_string()))?;
     let mut pending = Some(prepare);
-    for _ in 0..START_WAITS {
-        if !start_shell() {
-            return Err(WinUiBootstrapError::Run(
-                "the WinUI shell cannot start".to_owned(),
-            ));
-        }
-        if native::has_remote() {
-            let factory = pending.take().expect("open_window factory consumed once");
-            if native::open_window(key, factory) {
-                return Ok(());
+    let ready = tessera_ui::application::SHELL_OPEN_WAIT.until(
+        || {
+            if !start_shell() {
+                return Some(Err(WinUiBootstrapError::Run(
+                    "the WinUI shell cannot start".to_owned(),
+                )));
             }
-            return Err(WinUiBootstrapError::Run(
-                "the WinUI shell did not come up".to_owned(),
-            ));
-        }
-        std::thread::sleep(START_WAIT);
+            native::has_remote()
+                .then(|| {
+                    let factory = pending.take().expect("open_window factory consumed once");
+                    native::open_window(key, factory)
+                })
+                .map(Ok)
+        },
+        std::thread::sleep,
+    );
+    match ready {
+        Some(Ok(true)) => Ok(()),
+        Some(Err(error)) => Err(error),
+        _ => Err(WinUiBootstrapError::Run(
+            "the WinUI shell did not come up".to_owned(),
+        )),
     }
-    Err(WinUiBootstrapError::Run(
-        "the WinUI shell did not come up".to_owned(),
-    ))
 }
 
 /// The failures the run thread reported since the last call, if any. This is

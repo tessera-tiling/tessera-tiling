@@ -273,7 +273,7 @@ impl Host {
                 let owner = owner.clone();
                 let services = services.clone();
                 let look = look.clone();
-                glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+                glib::timeout_add_local(tessera_ui::application::GTK_WELCOME_POLL, move || {
                     let Some(this) = owner.upgrade() else {
                         return glib::ControlFlow::Break;
                     };
