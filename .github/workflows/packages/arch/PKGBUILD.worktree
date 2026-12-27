@@ -10,7 +10,7 @@
 # shellcheck disable=SC2034,SC2154
 pkgbase=tessera-tiling
 pkgname=(tessera-tiling tessera-tiling-ui-gtk tessera-tiling-ui-qt)
-pkgver=0.1.0_alpha.4
+pkgver=1.0.0_beta.6
 pkgrel=1
 pkgdesc='Tiling application for Linux desktops'
 # Build only for the local host; this is not a cross-distribution support claim.

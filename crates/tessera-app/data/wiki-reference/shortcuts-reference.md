@@ -1,6 +1,6 @@
 # Shortcuts reference
 
-Made from the code, version 0.1.0-alpha.4. Do not edit by hand.
+Made from the code. Do not edit by hand.
 
 This page lists each action that can have a shortcut. For the names of the keys on your system and for examples, see [[Shortcuts|shortcuts]].
 
