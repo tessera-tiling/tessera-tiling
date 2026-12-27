@@ -19,6 +19,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+png = { workspace = true }
 windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
 windows-registry = { workspace = true }
 winappsdk-notifications = { version = "0.1.0", path = "vendor/winappsdk-notifications" }

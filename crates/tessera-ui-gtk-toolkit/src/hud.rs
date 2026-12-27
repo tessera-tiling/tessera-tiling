@@ -13,6 +13,7 @@
 
 mod badge;
 mod first_paint;
+pub(crate) use first_paint::after_map;
 pub mod paint;
 pub use badge::look_on;
 pub(crate) use badge::{badge, badge_shadow, place_badge};
@@ -46,6 +47,7 @@ use crate::peers::hud::show_sign;
 use crate::peers::px;
 use crate::preferences::GtkEnvironmentAppearance;
 
+mod shape;
 mod style;
 mod window;
 pub use style::*;
@@ -139,6 +141,12 @@ impl GtkHud {
     /// The HUD window, for callers that need to position it themselves.
     pub fn window(&self) -> &gtk4::Window {
         self.window.window()
+    }
+
+    /// The card after resolving the capabilities of its mounted display.
+    #[doc(hidden)]
+    pub fn card_look(&self) -> HudCard {
+        self.window.look().0
     }
 
     /// The driver that plays the core timeline on the HUD window.

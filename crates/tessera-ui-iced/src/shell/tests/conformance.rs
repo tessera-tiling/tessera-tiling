@@ -216,59 +216,102 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
 /// The thumbnail draws the windows of its layout wherever the card stands in its window.
 #[test]
 fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
-    use tessera_ui::hud::{Hud, HudNotice};
-    let localizer = tessera_i18n::Localizer::with_locale("en");
+    use tessera_ui::hud::{Hud, HudNotice, NoticeAction};
+    use tessera_ui::toolkit::component::TextRef;
+    use tessera_ui::tray::TrayAction;
+    use tessera_ui_test_support::conformance::hud::{
+        PaintedHudContrast, assert_painted_hud_contrast, painted_label_pair,
+    };
+    let localizer = tessera_i18n::Localizer::with_locale("de");
     let layout = tessera_core::layout::LayoutId::Tall;
-    let notice = HudNotice::layout_card(layout, Some("Desk"), Some(3), &localizer);
-    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    let mut hud = Realized {
-        runtime,
-        surface,
-        renderer: software(),
-        state: State::default(),
-        parts: Parts::default(),
-        around: Default::default(),
-    };
-    hud.show(&Hud::tree(&notice));
-    let slot = hud.state.slots.values_mut().next().expect("a card");
-    // Past the fade.
-    slot.shown = Instant::now()
-        .checked_sub(Duration::from_secs(5))
-        .expect("an earlier time");
-    let (_, size) = card_window::frame(slot).expect("fits");
-    let mut view = view(&hud.state, slot_window(&hud.state));
-    let mut tree = iced::advanced::widget::Tree::new(&view);
-    let limits = layout::Limits::new(iced::Size::ZERO, size);
-    let node = view
-        .as_widget_mut()
-        .layout(&mut tree, &hud.renderer, &limits);
-    let layout = Layout::new(&node);
-    let style = iced::advanced::renderer::Style {
-        text_color: iced::Color::WHITE,
-    };
-    view.as_widget().draw(
-        &tree,
-        &mut hud.renderer,
-        &iced::Theme::Dark,
-        &style,
-        layout,
-        iced::mouse::Cursor::Unavailable,
-        &layout.bounds(),
-    );
-    let (width, height) = (size.width as u32, size.height as u32);
-    let pixels = hud.renderer.screenshot(
-        iced::Size::new(width, height),
-        1.0,
-        iced::Color::TRANSPARENT,
-    );
-    let picture = hud.parts.of(PICTURE).expect("the thumbnail");
-    let pixel = |x: u32, y: u32| {
-        let at = 4 * ((picture.y() as u32 + y) * width + picture.x() as u32 + x) as usize;
-        <[u8; 4]>::try_from(&pixels[at..at + 4]).expect("a pixel")
-    };
-    // The main window takes the left part; the space at the corner stays the ground.
-    let (ground, main) = (pixel(0, 0), pixel(20, picture.height() / 2));
-    assert_ne!(ground, main, "the main window stands out from the ground");
+    let notice = HudNotice::layout_card(layout, Some("Arbeitsbereich"), Some(3), &localizer)
+        .with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Öffnen"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &localizer,
+        );
+    let tree = Hud::tree(&notice);
+    assert_painted_hud_contrast(|scheme, accent| {
+        tessera_ui::plugin::notify_accent(Some(accent));
+        let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), "de");
+        surface
+            .input()
+            .expect("card input")
+            .bind(std::sync::Arc::new(|_| {}));
+        let mut hud = Realized {
+            runtime,
+            surface,
+            renderer: software(),
+            state: State::default(),
+            parts: Parts::default(),
+            around: Default::default(),
+        };
+        hud.show(&tree);
+        let slot = hud.state.slots.values_mut().next().expect("a card");
+        // Past the fade.
+        slot.shown = Instant::now()
+            .checked_sub(Duration::from_secs(5))
+            .expect("an earlier time");
+        let (_, size) = card_window::frame(slot).expect("fits");
+        let mut view = view(&hud.state, slot_window(&hud.state));
+        let mut tree = iced::advanced::widget::Tree::new(&view);
+        let limits = layout::Limits::new(iced::Size::ZERO, size);
+        let node = view
+            .as_widget_mut()
+            .layout(&mut tree, &hud.renderer, &limits);
+        let layout = Layout::new(&node);
+        let style = iced::advanced::renderer::Style {
+            text_color: iced::Color::WHITE,
+        };
+        view.as_widget().draw(
+            &tree,
+            &mut hud.renderer,
+            if scheme.is_dark() {
+                &iced::Theme::Dark
+            } else {
+                &iced::Theme::Light
+            },
+            &style,
+            layout,
+            iced::mouse::Cursor::Unavailable,
+            &layout.bounds(),
+        );
+        let (width, height) = (size.width as u32, size.height as u32);
+        let pixels = hud.renderer.screenshot(
+            iced::Size::new(width, height),
+            1.0,
+            if scheme.is_dark() {
+                iced::Color::BLACK
+            } else {
+                iced::Color::WHITE
+            },
+        );
+        let picture = hud.parts.of(PICTURE).expect("the thumbnail");
+        let at = |x: usize, y: usize| {
+            let i = 4 * (y * width as usize + x);
+            [pixels[i], pixels[i + 1], pixels[i + 2]]
+        };
+        let label = hud
+            .parts
+            .texts
+            .iter()
+            .find(|(label, _)| label == "Öffnen")
+            .expect("the drawn action")
+            .1;
+        let label = painted_label_pair(
+            (label.y as usize..(label.y + label.height) as usize).flat_map(|y| {
+                (label.x as usize..(label.x + label.width) as usize).map(move |x| at(x, y))
+            }),
+        );
+        let x = picture.x() as usize;
+        let y = (picture.y() as u32 + picture.height() / 2) as usize;
+        let drawing = [at(x + picture.width() as usize / 4, y), at(x + 1, y)];
+        PaintedHudContrast { label, drawing }
+    });
+    tessera_ui::plugin::notify_accent(None);
 }
 
 fn slot_window(state: &State) -> window::Id {

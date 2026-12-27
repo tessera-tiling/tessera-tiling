@@ -49,3 +49,24 @@ impl HudWindow {
         })
     }
 }
+
+/// Run after X11 maps the window and the compositor has placed it.
+pub(crate) fn after_map(window: &gtk4::Window, place: Box<dyn FnOnce()>) {
+    let Some(clock) = window.frame_clock() else {
+        return;
+    };
+    let shown = window.downgrade();
+    let pending = Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
+    let ready = Rc::clone(&pending);
+    let id = clock.connect_after_paint(move |clock| {
+        let Some((id, place)) = ready.take() else {
+            return;
+        };
+        clock.disconnect(id);
+        if shown.upgrade().is_some_and(|window| window.is_mapped()) {
+            place();
+        }
+    });
+    pending.replace(Some((id, place)));
+    window.queue_draw();
+}

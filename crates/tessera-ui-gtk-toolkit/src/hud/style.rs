@@ -68,7 +68,15 @@ pub fn hud_shadow_margin(card: HudCard) -> u32 {
 /// `tests/hud_card_wm_shadow.rs`). The margin is the card's CSS margin, so
 /// the window measures it with the card.
 pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
-    let card = look_on(card, composited);
+    stylesheet(card, composited, false)
+}
+
+fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
+    let card = if cut {
+        card.for_shaped_window()
+    } else {
+        look_on(card, composited)
+    };
     // A CSS border would take room from the content; an inner shadow draws the same line without.
     let edge = (card.border_width > 0).then(|| {
         format!(
@@ -96,7 +104,13 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
     } else {
         let solid = css_color(card.background.alpha(100));
         let edge = edge.unwrap_or_else(|| "none".to_owned());
-        (solid.clone(), solid, edge, 0, 0)
+        (
+            solid.clone(),
+            solid,
+            edge,
+            card.radius,
+            if cut { hud_shadow_margin(card) } else { 0 },
+        )
     };
     let [x1, y1, x2, y2] = card.fade_in_points();
     format!(
@@ -212,10 +226,14 @@ pub(super) struct DisplayStyle {
 
 impl DisplayStyle {
     /// Adds the stylesheet of `card` to the default display, if there is one.
-    pub(super) fn install(card: HudCard) -> Option<Self> {
+    pub(super) fn install(card: HudCard, can_cut: bool) -> Option<Self> {
         let display = gtk4::gdk::Display::default()?;
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&hud_stylesheet(card, display.is_composited()));
+        let css = move |display: &gtk4::gdk::Display| {
+            let composited = display.is_composited();
+            stylesheet(card, composited, can_cut && !composited)
+        };
+        provider.load_from_string(&css(&display));
         gtk4::style_context_add_provider_for_display(
             &display,
             &provider,
@@ -227,7 +245,7 @@ impl DisplayStyle {
         let composited = display.connect_composited_notify({
             let provider = provider.clone();
             move |display| {
-                provider.load_from_string(&hud_stylesheet(card, display.is_composited()));
+                provider.load_from_string(&css(display));
             }
         });
 

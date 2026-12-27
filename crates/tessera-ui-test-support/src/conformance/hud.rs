@@ -203,6 +203,53 @@ pub fn assert_hud_notice_contrast(card: HudCard, resolve: impl Fn(ColorSpec) -> 
     }
 }
 
+/// Pixel pairs sampled from a realized card, after it is composited over the fixture background.
+pub struct PaintedHudContrast {
+    pub label: [[u8; 3]; 2],
+    pub drawing: [[u8; 3]; 2],
+}
+
+/// Measure both requirements on each installed theme and accent. The callback must render the
+/// requested case and sample its pixels, rather than returning palette declarations.
+pub fn assert_painted_hud_contrast(
+    mut paint: impl FnMut(ColorScheme, [u8; 3]) -> PaintedHudContrast,
+) {
+    for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+        for accent in [[255, 236, 0], [40, 0, 60], [220, 38, 38], [255, 149, 0]] {
+            let sample = paint(scheme, accent);
+            for (part, [ink, fill], limit) in [
+                ("button label", sample.label, AA_NORMAL_TEXT_RATIO),
+                ("layout drawing", sample.drawing, 3.0),
+            ] {
+                let ratio = contrast_ratio(ink.map(f64::from), fill.map(f64::from));
+                assert!(
+                    ratio >= limit,
+                    "{scheme:?} {accent:?} {part}: {ratio:.2}:1 (pixels {ink:?} on {fill:?}, requires {limit}:1)"
+                );
+            }
+        }
+    }
+}
+
+/// Sample a label crop that contains the glyphs and their fill, but no outline or corners.
+/// The fill occupies most pixels; the glyph pixel with the strongest contrast is the ink sample.
+pub fn painted_label_pair(pixels: impl IntoIterator<Item = [u8; 3]>) -> [[u8; 3]; 2] {
+    let mut counts = std::collections::BTreeMap::<[u8; 3], usize>::new();
+    for pixel in pixels {
+        *counts.entry(pixel).or_default() += 1;
+    }
+    let (&fill, _) = counts
+        .iter()
+        .max_by_key(|(_, count)| *count)
+        .expect("label pixels");
+    let ratio = |pixel: &[u8; 3]| contrast_ratio(pixel.map(f64::from), fill.map(f64::from));
+    let ink = counts
+        .into_keys()
+        .max_by(|left, right| ratio(left).total_cmp(&ratio(right)))
+        .expect("label ink");
+    [ink, fill]
+}
+
 /// An injected clock: the callbacks the driver schedules run only when the test steps them.
 #[derive(Default)]
 pub struct ManualTimers {

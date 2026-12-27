@@ -73,17 +73,38 @@ mod native {
             .contentView()
             .and_then(|view| view.subviews().firstObject());
         assert!(!image.expect("the image").isAccessibilityElement());
-        let en = Localizer::with_locale("en");
-        let layout = HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en);
+        let language = Localizer::with_locale("de");
+        let layout =
+            HudNotice::layout_card(LayoutId::Tall, Some("Arbeitsbereich"), Some(6), &language);
         hud.show(&Hud::tree(&layout));
         let content = card.contentView().expect("the card");
         let drawing = common::first_of::<NSImageView>(&content).expect("the drawing");
         let title = common::first_of::<NSTextField>(&content).expect("the title");
         let left = |view: &NSView| view.convertRect_toView(view.bounds(), None).min().x;
         assert!(left(&drawing) < left(&title), "the drawing leads the text");
+        common::walk(&content, &mut |view| {
+            let Some(text) = view
+                .downcast_ref::<NSTextField>()
+                .filter(|text| !text.isHidden())
+            else {
+                return;
+            };
+            let Some(cell) = text.cell() else {
+                return;
+            };
+            let size = text.bounds().size;
+            let mut unbounded = text.bounds();
+            unbounded.size.height = f64::MAX;
+            let needed = cell.cellSizeForBounds(unbounded);
+            assert!(
+                needed.width <= size.width + 1.0 && needed.height <= size.height + 1.0,
+                "clipped German label: {}",
+                text.stringValue()
+            );
+        });
         picture("layout", &[&card, &badge]);
         let warning = HudMessage::IgnoredSettings(2);
-        hud.show(&Hud::tree(&HudNotice::new(warning, &en)));
+        hud.show(&Hud::tree(&HudNotice::new(warning, &language)));
         picture("notice", &[&card, &badge]);
 
         // The next card has another width: the same badge moves with it.
@@ -184,6 +205,99 @@ mod native {
         std::fs::write(path, png.to_vec()).expect("the picture is written");
     }
 
+    fn painted_card_contrast(mtm: MainThreadMarker) {
+        use objc2_app_kit::{
+            NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
+            NSAppearanceNameDarkAqua, NSButton, NSColorSpace,
+        };
+        use tessera_ui::hud::NoticeAction;
+        use tessera_ui::toolkit::component::TextRef;
+        use tessera_ui::tray::TrayAction;
+        use tessera_ui_test_support::conformance::hud::{
+            PaintedHudContrast, assert_painted_hud_contrast, painted_label_pair,
+        };
+        let language = Localizer::with_locale("de");
+        let notice =
+            HudNotice::layout_card(LayoutId::Tall, Some("Arbeitsbereich"), Some(3), &language)
+                .with_actions(
+                    NoticeAction {
+                        label: TextRef::verbatim("Öffnen"),
+                        action: TrayAction::OpenPreferences,
+                    },
+                    None,
+                    &language,
+                );
+        let tree = Hud::tree(&notice);
+        let mut hud = MacHud::new(mtm, "de");
+        assert_painted_hud_contrast(|scheme, accent| {
+            let dark = scheme.is_dark();
+            // SAFETY: the appearance names are AppKit constants on this main-thread test.
+            let name = unsafe {
+                if dark {
+                    NSAppearanceNameDarkAqua
+                } else {
+                    NSAppearanceNameAqua
+                }
+            };
+            let appearance = NSAppearance::appearanceNamed(name).expect("an installed appearance");
+            tessera_ui::plugin::notify_accent(Some(accent));
+            hud.show(&tree);
+            let window = hud.card();
+            window.setAppearance(Some(&appearance));
+            common::spin_for(0.1);
+            let view = window.contentView().expect("the card");
+            let bounds = view.bounds();
+            let bitmap = view
+                .bitmapImageRepForCachingDisplayInRect(bounds)
+                .expect("view pixels");
+            view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+            #[allow(clippy::cast_precision_loss)]
+            let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
+            let display_bounds = |part: &NSView| {
+                let frame = part.convertRect_toView(part.bounds(), Some(&view));
+                let y = if view.isFlipped() {
+                    frame.origin.y
+                } else {
+                    bounds.size.height - frame.origin.y - frame.size.height
+                };
+                (frame.origin.x, y, frame.size.width, frame.size.height)
+            };
+            let pixel = |x: isize, y: isize| {
+                let color = bitmap
+                    .colorAtX_y(x, y)
+                    .expect("a sample")
+                    .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                    .expect("sRGB sample");
+                let alpha = color.alphaComponent();
+                let paper = if dark { 0.0 } else { 1.0 };
+                [
+                    color.redComponent(),
+                    color.greenComponent(),
+                    color.blueComponent(),
+                ]
+                .map(|channel| ((channel * alpha + paper * (1.0 - alpha)) * 255.0).round() as u8)
+            };
+            let px = |n: f64| (scale * n) as isize;
+            let button = common::first_of::<NSButton>(&view).expect("the action");
+            let (x, y, w, h) = display_bounds(&button);
+            let label =
+                painted_label_pair((px(y + h / 4.0)..px(y + 3.0 * h / 4.0)).flat_map(|y| {
+                    (px(x + w / 8.0)..px(x + 7.0 * w / 8.0)).map(move |x| pixel(x, y))
+                }));
+            let thumbnail = common::first_of::<NSImageView>(&view).expect("the drawing");
+            let (x, y, w, h) = display_bounds(&thumbnail);
+            PaintedHudContrast {
+                label,
+                drawing: [
+                    pixel(px(x + w / 4.0), px(y + h / 2.0)),
+                    pixel(px(x + 1.0), px(y + h / 2.0)),
+                ],
+            }
+        });
+        tessera_ui::plugin::notify_accent(None);
+        tessera_ui::HudSurface::destroy(&hud.surface);
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("the main thread");
         quiet::begin();
@@ -191,6 +305,7 @@ mod native {
         println!("test the_room_takes_no_click ... ok");
         a_card_has_its_badge_on_the_edge(mtm);
         println!("test a_card_has_its_badge_on_the_edge ... ok");
+        painted_card_contrast(mtm);
         the_shortcuts_panel_has_the_same_badge();
         println!("test the_shortcuts_panel_has_the_same_badge ... ok");
     }

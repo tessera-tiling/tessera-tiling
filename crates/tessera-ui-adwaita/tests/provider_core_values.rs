@@ -220,6 +220,7 @@ fn the_hud_shows_what_the_core_declares() {
             &hud,
             &tessera_ui_tables::adwaita::Libadwaita,
         );
+        hud.assert_painted_contrast(&localizer);
     });
 }
 

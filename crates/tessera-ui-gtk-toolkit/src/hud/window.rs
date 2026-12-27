@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! HudWindow: the GTK window of the HUD card, where it is placed and how it shows, fits and goes away.
 
+use super::shape::XShape;
 use super::*;
 
 /// The window of the HUD and what it does with it: its stylesheet, its size, where it shows, the
@@ -10,6 +11,7 @@ pub(crate) struct HudWindow {
     pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
     input: Rc<Cell<Option<i32>>>,
+    shape: Option<Rc<XShape>>,
     /// The card and, over its top edge, the badge: what enters and is shown as one.
     pub(super) root: gtk4::Overlay,
     pub(super) card: gtk4::Box,
@@ -69,9 +71,11 @@ impl HudWindow {
 
         let style = Rc::new(Cell::new(style));
         let root = gtk4::Overlay::builder().child(&card).build();
+        let shape = XShape::open(&WidgetExt::display(&root));
         place_badge(&root, {
             let (style, display) = (Rc::clone(&style), WidgetExt::display(&root));
-            move || look_on(style.get(), display.is_composited())
+            let can_cut = shape.is_some();
+            move || on_display(style.get(), display.is_composited(), can_cut)
         });
 
         let window = gtk4::Window::builder()
@@ -87,11 +91,22 @@ impl HudWindow {
         // `Some` holds the room around a card that takes a press; a card without one takes none.
         let input = Rc::new(Cell::new(None));
         let named = Rc::clone(&input);
+        let (cut, layout_style, layout_root) = (shape.clone(), Rc::clone(&style), root.downgrade());
         window.connect_realize(move |window| {
             if let Some(surface) = window.surface() {
                 let named = Rc::clone(&named);
+                let (cut, style, root) =
+                    (cut.clone(), Rc::clone(&layout_style), layout_root.clone());
                 surface.connect_layout(move |surface, width, height| {
                     surface.set_input_region(Some(&card_input(named.get(), width, height)));
+                    if let (Some(cut), Some(root)) = (&cut, root.upgrade()) {
+                        cut.set(
+                            surface,
+                            (width, height),
+                            style.get().for_shaped_window(),
+                            root.direction(),
+                        );
+                    }
                 });
             }
         });
@@ -99,7 +114,7 @@ impl HudWindow {
         // The card and its thumbnail read the theme through this window's style context:
         // install the stylesheet after it, so a fallback value is already themed.
         set_hud_context(&window);
-        let display_style = DisplayStyle::install(style.get());
+        let display_style = DisplayStyle::install(style.get(), shape.is_some());
 
         if let Some(parent) = app.active_window() {
             window.set_transient_for(Some(&parent));
@@ -108,6 +123,7 @@ impl HudWindow {
         Self {
             window,
             input,
+            shape,
             root,
             card,
             style,
@@ -140,7 +156,10 @@ impl HudWindow {
         if self.style.replace(style) == style {
             return;
         }
-        if let Some(old) = self.display_style.replace(DisplayStyle::install(style)) {
+        if let Some(old) = self
+            .display_style
+            .replace(DisplayStyle::install(style, self.shape.is_some()))
+        {
             old.remove();
         }
     }
@@ -176,14 +195,10 @@ impl HudWindow {
     }
 
     /// The card the display draws and the see-through room around it in the window.
-    fn look(&self) -> (HudCard, i32) {
+    pub(super) fn look(&self) -> (HudCard, i32) {
         let composited = WidgetExt::display(&self.window).is_composited();
-        let look = look_on(self.style.get(), composited);
-        let room = if composited {
-            hud_shadow_margin(look)
-        } else {
-            0
-        };
+        let look = on_display(self.style.get(), composited, self.shape.is_some());
+        let room = hud_shadow_margin(look);
         (look, px(room))
     }
 
@@ -331,15 +346,25 @@ impl HudWindow {
             let room = self.press.borrow().enabled().then_some(margin);
             self.input.set(room);
             let (width, height) = self.card_size.get();
+            let composited = WidgetExt::display(window).is_composited();
+            if let Some(mark) = self.root.last_child().and_downcast::<gtk4::Image>() {
+                mark.set_visible(composited || self.shape.is_some());
+            }
             surface.set_input_region(Some(&card_input(room, width, height)));
             // xfwm4 gives its frame the input shape of a window when that shape changes, not when
             // it maps the window: the shape is named again once the window is on the screen.
             let mapped = surface.downgrade();
+            let cut = self.shape.clone();
+            let direction = self.root.direction();
+            let card = self.style.get().for_shaped_window();
             self.after_map(Box::new(move || {
                 if let Some(surface) = mapped.upgrade() {
                     let (width, height) = (surface.width(), surface.height());
                     surface.set_input_region(Some(&gtk4::cairo::Region::create()));
                     surface.set_input_region(Some(&card_input(room, width, height)));
+                    if let Some(cut) = cut {
+                        cut.set(&surface, (width, height), card, direction);
+                    }
                 }
             }));
         }
@@ -446,33 +471,19 @@ impl HudWindow {
     }
 }
 
-/// X11 freezes the surface clock until MapNotify. A server round trip alone
-/// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
-pub(crate) fn after_map(window: &gtk4::Window, place: Box<dyn FnOnce()>) {
-    let Some(clock) = window.frame_clock() else {
-        return;
-    };
-    let shown = window.downgrade();
-    let pending = Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
-    let ready = Rc::clone(&pending);
-    let id = clock.connect_after_paint(move |clock| {
-        let Some((id, place)) = ready.take() else {
-            return;
-        };
-        clock.disconnect(id);
-        if shown.upgrade().is_some_and(|window| window.is_mapped()) {
-            place();
-        }
-    });
-    pending.replace(Some((id, place)));
-    window.queue_draw();
-}
-
 /// Takes a window that comes and goes by itself out of the taskbar, the pager and the window
 /// switcher.
 pub(crate) fn keep_unlisted(surface: &gdk4_x11::X11Surface) {
     surface.set_skip_taskbar_hint(true);
     surface.set_skip_pager_hint(true);
+}
+
+fn on_display(card: HudCard, composited: bool, can_cut: bool) -> HudCard {
+    if !composited && can_cut {
+        card.for_shaped_window()
+    } else {
+        look_on(card, composited)
+    }
 }
 
 /// The X11 window the backend moves, at `size` in application pixels; off X11 nothing can place

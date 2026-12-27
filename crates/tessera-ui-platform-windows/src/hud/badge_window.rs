@@ -75,7 +75,7 @@ impl Component for BadgeWindow {
         else {
             return StackPanel::new().into();
         };
-        let mut images = vec![card_shadow(&show.card, around.card)];
+        let mut images: Vec<_> = card_shadow(&show.card, around.card).into_iter().collect();
         images.extend(around.badge.into_iter().flat_map(badge_images));
         clear_view(TITLE, around.bounds, images, context)
     }

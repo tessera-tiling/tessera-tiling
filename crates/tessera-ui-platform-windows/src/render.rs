@@ -229,36 +229,6 @@ pub fn badge_shadow_svg() -> String {
     document(side, side, painter.body())
 }
 
-/// The shadow of `card`, `width` by `height`, in the room of the core around it. The place of the
-/// card stays clear: it is see-through itself.
-pub fn card_shadow_svg(card: &HudCard, (width, height): (u32, u32)) -> String {
-    let (top, side, bottom) = card.shadow_room();
-    let mut painter = SvgPainter::default();
-    let down = f64::from(top + card.shadow_offset_y) - f64::from(card.shadow_blur);
-    painter.save();
-    painter.translate(0.0, down);
-    shadow(
-        &mut painter,
-        (width, height),
-        card.radius,
-        card.shadow_blur,
-        card.shadow,
-    );
-    painter.restore();
-    let (whole, high) = (width + 2 * side, height + top + bottom);
-    let r = card.radius;
-    let (across, along) = (width.saturating_sub(2 * r), height.saturating_sub(2 * r));
-    let around = format!(
-        "<defs><clipPath id=\"around\"><path clip-rule=\"evenodd\" d=\"M0 0H{whole}V{high}H0Z\
-         M{} {top}h{across}a{r} {r} 0 0 1 {r} {r}v{along}a{r} {r} 0 0 1 -{r} {r}h-{across}\
-         a{r} {r} 0 0 1 -{r} -{r}v-{along}a{r} {r} 0 0 1 {r} -{r}Z\"/></clipPath></defs>\
-         <g clip-path=\"url(#around)\">{}</g>",
-        side + r,
-        painter.body()
-    );
-    document(whole.into(), high.into(), &around)
-}
-
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.
 pub fn palette_of(drawn: &DrawnValues, scheme: ColorScheme) -> PreviewPalette {
     match scheme {
@@ -292,16 +262,6 @@ pub fn miniature_svg(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_shadow_of_a_card_fills_the_room_of_the_core_and_leaves_the_card_clear() {
-        let card = tessera_ui::hud::HUD_CARD;
-        let svg = card_shadow_svg(&card, (300, 60));
-        assert!(svg.contains("viewBox=\"0 0 380 140\""), "{svg}");
-        assert!(svg.contains("M58 26h264a18 18 0 0 1 18 18v24"), "{svg}");
-        // The card is lower than the blur: no layer is turned inside out.
-        assert!(!svg.contains("height=\"-"), "{svg}");
-    }
 
     #[test]
     fn the_shadow_of_the_badge_adds_up_to_the_colour_of_the_core() {

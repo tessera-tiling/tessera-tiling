@@ -7,20 +7,28 @@ use windows_reactor::{
     EncodedImage, HorizontalAlignment, Image, KeyedView, Stretch, Thickness, VerticalAlignment,
 };
 
-use crate::render::{badge_shadow_svg, card_shadow_svg};
+use crate::render::badge_shadow_svg;
 
 /// The shadow of `card`, `size` large, for a `Grid` that fills a window with the room of the core
 /// around the card.
-pub(super) fn card_shadow(card: &HudCard, size: (u32, u32)) -> KeyedView {
-    let (top, side, bottom) = card.shadow_room();
+pub(super) fn card_shadow(card: &HudCard, size: (u32, u32)) -> Option<KeyedView> {
+    let shadow = tessera_ui::hud::card_shadow(card, size)?;
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, shadow.width, shadow.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .ok()?
+        .write_image_data(&shadow.pixels)
+        .ok()?;
     let picture = Image::new()
-        .source_svg(EncodedImage::new(card_shadow_svg(card, size).into_bytes()))
-        .width(f64::from(size.0 + 2 * side))
-        .height(f64::from(size.1 + top + bottom))
+        .source_data(EncodedImage::new(bytes))
+        .width(f64::from(shadow.width))
+        .height(f64::from(shadow.height))
         .stretch(Stretch::Uniform)
         .horizontal_alignment(HorizontalAlignment::Left)
         .vertical_alignment(VerticalAlignment::Top);
-    KeyedView::new("card-shadow", picture)
+    Some(KeyedView::new("card-shadow", picture))
 }
 
 /// The shadow of the badge and its image over it, for a `Grid` that fills the window. `place` is

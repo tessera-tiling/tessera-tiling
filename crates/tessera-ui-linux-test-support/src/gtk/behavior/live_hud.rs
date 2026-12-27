@@ -41,6 +41,82 @@ impl LiveHud {
         }
     }
 
+    /// Checks the label and the layout drawing from the rendered GTK card pixels.
+    pub fn assert_painted_contrast(&mut self, language: &tessera_i18n::Localizer) {
+        use tessera_core::layout::LayoutId;
+        use tessera_ui::color_scheme::SchemeChoice;
+        use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
+        use tessera_ui::plugin::{notify_accent, notify_scheme};
+        use tessera_ui::toolkit::component::TextRef;
+        use tessera_ui::tray::TrayAction;
+        use tessera_ui_test_support::conformance::hud::{
+            PaintedHudContrast, assert_painted_hud_contrast, painted_label_pair,
+        };
+        let notice =
+            HudNotice::layout_card(LayoutId::Tall, Some("Arbeitsbereich"), Some(3), language)
+                .with_actions(
+                    NoticeAction {
+                        label: TextRef::verbatim("Öffnen"),
+                        action: TrayAction::OpenPreferences,
+                    },
+                    None,
+                    language,
+                );
+        let tree = Hud::tree(&notice);
+        self.hud
+            .input()
+            .expect("a card input")
+            .bind(std::sync::Arc::new(|_| {}));
+        assert_painted_hud_contrast(|scheme, accent| {
+            let dark = scheme.is_dark();
+            notify_scheme(if dark {
+                SchemeChoice::Dark
+            } else {
+                SchemeChoice::Light
+            });
+            notify_accent(Some(accent));
+            self.hud.show(&tree);
+            settle_layout();
+            let card = self.card().expect("the live card");
+            let widgets = descendants(&card);
+            let button = widgets
+                .iter()
+                .find(|widget| widget.is::<gtk4::Button>())
+                .expect("the notice button");
+            let drawing = widgets
+                .iter()
+                .find(|widget| widget.is::<gtk4::DrawingArea>())
+                .expect("the layout drawing");
+            let button = button.compute_bounds(&card).expect("button bounds");
+            let drawing = drawing.compute_bounds(&card).expect("thumbnail bounds");
+            let texture = super::painted_pixels(&card);
+            let stride = card.width() as usize;
+            let paper = if dark { 0 } else { 255 };
+            let at = |x, y| {
+                let offset = 4 * (y * stride + x);
+                let [b, g, r, a]: [u8; 4] = texture[offset..offset + 4]
+                    .try_into()
+                    .expect("a paint pixel");
+                [r, g, b]
+                    .map(|value| value.saturating_add((paper * (255 - u32::from(a)) / 255) as u8))
+            };
+            let (x, y, w, h) = (button.x(), button.y(), button.width(), button.height());
+            let label = painted_label_pair(
+                ((y + h / 4.0) as usize..(y + 3.0 * h / 4.0) as usize).flat_map(|y| {
+                    ((x + w / 8.0) as usize..(x + 7.0 * w / 8.0) as usize).map(move |x| at(x, y))
+                }),
+            );
+            let (x, y) = (drawing.x(), drawing.y() + drawing.height() / 2.0);
+            let drawing = [
+                at((x + drawing.width() / 4.0) as usize, y as usize),
+                at((x + 1.0) as usize, y as usize),
+            ];
+            PaintedHudContrast { label, drawing }
+        });
+        notify_accent(None);
+        notify_scheme(SchemeChoice::System);
+    }
+
     pub(super) fn card(&self) -> Option<gtk4::Widget> {
         Some(crate::gtk::hud_card(&self.hud).upcast())
     }
@@ -62,7 +138,20 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
             .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
             .filter(|label| crate::gtk::is_shown(label.upcast_ref()) && !label.label().is_empty())
             // The word joiner holds the room of the sign and has no glyph.
-            .map(|label| label.label().replace('\u{2060}', ""))
+            .map(|label| {
+                let layout = label.layout();
+                let (width, height) = layout.pixel_size();
+                assert!(
+                    !layout.is_ellipsized()
+                        && width <= label.width() + 1
+                        && height <= label.height() + 1,
+                    "HUD label {:?} is clipped: layout {width}×{height}, widget {}×{}",
+                    label.label(),
+                    label.width(),
+                    label.height()
+                );
+                label.label().replace('\u{2060}', "")
+            })
             .collect()
     }
 
@@ -112,8 +201,7 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     }
 
     fn look(&self) -> tessera_ui::hud::HudCard {
-        let composited = WidgetExt::display(self.hud.window()).is_composited();
-        tessera_ui_gtk_toolkit::hud::look_on(tessera_ui::hud::HUD_CARD, composited)
+        self.hud.card_look()
     }
 
     fn accessible_text(&self) -> String {

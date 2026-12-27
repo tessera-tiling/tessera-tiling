@@ -21,6 +21,7 @@ mod card;
 mod message;
 mod notice;
 mod place;
+mod shadow;
 #[cfg(test)]
 mod tests;
 mod timeline;
@@ -36,6 +37,7 @@ pub use notice::{
     HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized, RestoreOutcome,
 };
 pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
+pub use shadow::card_shadow;
 pub use timeline::{
     HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, paint_hud_layer_card,
 };

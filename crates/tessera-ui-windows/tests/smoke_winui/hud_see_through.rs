@@ -850,3 +850,89 @@ fn a_card_in_portuguese_has_its_shadow_and_its_badge() {
     // SAFETY: the window belongs to this thread.
     let _ = unsafe { DestroyWindow(ground) };
 }
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_painted_german_layout_card_meets_contrast() {
+    use tessera_ui_test_support::conformance::hud::{
+        PaintedHudContrast, assert_painted_hud_contrast, painted_label_pair,
+    };
+
+    let _live = crate::common::uia::live_window();
+    let _mode = Mode::keep();
+    let below = ground(false);
+    let de = Arc::new(Localizer::with_locale("de"));
+    let layout = HudNotice::layout_card(LayoutId::Tall, Some("Arbeitsbereich"), Some(3), &de);
+    let notice = layout.clone().with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Öffnen"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &de,
+    );
+    let tree = Hud::tree(&notice);
+    let title = HSTRING::from(spoken_text(&tree, &de));
+    assert_painted_hud_contrast(|scheme, accent| {
+        Mode::set(!scheme.is_dark());
+        tessera_ui::plugin::notify_accent(Some(accent));
+        let hud = cards(&de);
+        hud.show(&tree);
+        let window = shown(PCWSTR(title.as_ptr()));
+        crate::common::uia::pump_for(Duration::from_secs(2));
+        let mut frame = RECT::default();
+        // SAFETY: a live window and a live out-pointer.
+        unsafe { GetWindowRect(window, &raw mut frame) }.expect("the card's place");
+        let place = |name: &str| {
+            crate::common::uia::with_uia(window, |automation, root| {
+                // SAFETY: plain queries over the live UI Automation tree.
+                unsafe {
+                    crate::common::uia::named_element(automation, root, name)?
+                        .CurrentBoundingRectangle()
+                }
+            })
+            .expect("a shown card part")
+        };
+        for text in [layout.title.as_deref(), layout.detail.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            let at = place(text);
+            assert!(
+                at.left >= frame.left
+                    && at.right <= frame.right
+                    && at.top >= frame.top
+                    && at.bottom <= frame.bottom
+                    && at.right > at.left
+                    && at.bottom > at.top,
+                "German text fits: {text}: {at:?}"
+            );
+        }
+        let pixels = shot(frame, "german-layout-contrast");
+        let stride = (frame.right - frame.left) as usize;
+        let at = |x: i32, y: i32| {
+            let pixel = pixels[(y - frame.top) as usize * stride + (x - frame.left) as usize];
+            [16, 8, 0].map(|shift| (pixel >> shift) as u8)
+        };
+        let b = place("Öffnen");
+        let (w, h) = (b.right - b.left, b.bottom - b.top);
+        let label = painted_label_pair(
+            (b.top + h / 4..b.bottom - h / 4)
+                .flat_map(|y| (b.left + w / 8..b.right - w / 8).map(move |x| at(x, y))),
+        );
+        let px = |logical| crate::common::uia::px(window, logical);
+        let x = frame.left + px(HUD_CARD.padding_left);
+        let y =
+            (frame.top + px(HUD_CARD.padding_top) + frame.bottom - px(HUD_CARD.padding_bottom)) / 2;
+        let drawing = [
+            at(x + px(HUD_CARD.thumbnail_width / 4), y),
+            at(x + px(1), y),
+        ];
+        hud.destroy();
+        crate::common::uia::pump_for(Duration::from_millis(200));
+        PaintedHudContrast { label, drawing }
+    });
+    tessera_ui::plugin::notify_accent(None);
+    // SAFETY: the ground window belongs to this thread.
+    let _ = unsafe { DestroyWindow(below) };
+}

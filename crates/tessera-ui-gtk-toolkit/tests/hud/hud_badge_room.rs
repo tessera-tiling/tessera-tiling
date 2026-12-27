@@ -183,6 +183,92 @@ fn a_click_in_the_room_of_a_card_with_a_button_reaches_the_window_below() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_uncomposited_badge_shape_survives_resize_and_a_second_card() {
+    use x11rb::protocol::shape::{ConnectionExt as _, SK};
+
+    const TEST: &str = "the_uncomposited_badge_shape_survives_resize_and_a_second_card";
+    if !test_env::require_profile(TEST, &["x11", "all"]) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let display = gtk4::gdk::Display::default().expect("a display");
+        assert!(
+            !display.is_composited(),
+            "the test requires an uncomposited desktop"
+        );
+        let app = support::application("app.tesseratiling.test.hud_bounding_shape");
+        let hud = GtkHud::with_options(
+            &app,
+            DrawnValues::DEFAULT,
+            Duration::from_secs(60),
+            &Localizer::with_locale("en"),
+        );
+        hud.input()
+            .expect("card input")
+            .bind(std::sync::Arc::new(|_| {}));
+        hud.place_within(crate::work_area());
+        let window = hud.window();
+        let (x11, _) = x11rb::connect(Some(display.name().as_str())).expect("the X display");
+        let shape = || {
+            let at = place(window);
+            let id = support::x11_window_id(window)
+                .parse()
+                .expect("the window id");
+            let contains = |kind, x, y| {
+                x11.shape_get_rectangles(id, kind)
+                    .expect("query X Shape")
+                    .reply()
+                    .expect("read X Shape")
+                    .rectangles
+                    .iter()
+                    .any(|r| {
+                        let (left, top) = (i32::from(r.x), i32::from(r.y));
+                        (left..left + i32::from(r.width)).contains(&x)
+                            && (top..top + i32::from(r.height)).contains(&y)
+                    })
+            };
+            let scale = window.scale_factor();
+            let x = (at.badge.x() + at.badge.width() as i32 / 2) * scale;
+            let y = (at.badge.y() + at.badge.height() as i32 / 4) * scale;
+            let card_y = at.card.y() * scale;
+            assert!(y < card_y, "the badge crosses the top edge");
+            assert!(contains(SK::BOUNDING, x, y), "the outer badge is visible");
+            assert!(!contains(SK::INPUT, x, y), "the outer badge takes no click");
+            assert!(
+                !contains(
+                    SK::BOUNDING,
+                    (at.card.x() + at.card.width() as i32 - 2) * scale,
+                    y
+                ),
+                "the room is clear"
+            );
+            assert!(
+                contains(SK::INPUT, x, card_y + scale),
+                "the card takes input"
+            );
+        };
+        let mut card = card_with_a_button();
+        hud.show(&card.tree());
+        support::spin(SETTLE);
+        shape();
+        let first = window.width();
+        window.set_resizable(true);
+        window.set_default_size(first + 40, window.height());
+        support::spin(SETTLE);
+        assert!(window.width() > first, "the test resized the live window");
+        shape();
+        window.set_resizable(false);
+        card.title = "A different working set and a larger window".into();
+        hud.show(&card.tree());
+        support::spin(SETTLE);
+        shape();
+        hud.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_click_in_the_room_of_the_shortcuts_panel_reaches_the_window_below() {
     const TEST: &str = "a_click_in_the_room_of_the_shortcuts_panel_reaches_the_window_below";
     gtk4::test_synced(|| {

@@ -6457,6 +6457,7 @@ dependencies = [
 name = "tessera-ui-platform-windows"
 version = "1.0.0-beta.6"
 dependencies = [
+ "png",
  "tessera-core",
  "tessera-i18n",
  "tessera-ui",
@@ -6505,6 +6506,7 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "percent-encoding",
+ "png",
  "serde",
  "serde_json",
  "tempfile",

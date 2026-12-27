@@ -99,6 +99,16 @@ impl HudCard {
         self
     }
 
+    /// A solid X11 card cut to its bounds and the badge. The clip cannot blend a shadow.
+    #[must_use]
+    pub const fn for_shaped_window(self) -> Self {
+        Self {
+            badge_outside: self.badge_outside,
+            padding_top: self.padding_top,
+            ..self.without_clear_window(Platform::Linux)
+        }
+    }
+
     /// The clear room `(top, side, bottom)` around the card that its shadow and its badge reach, for
     /// a library that draws both in a window of their own.
     pub const fn shadow_room(&self) -> (u32, u32, u32) {

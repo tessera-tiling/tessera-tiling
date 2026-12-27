@@ -208,6 +208,7 @@ fn the_hud_shows_what_the_core_declares() {
             &hud,
             &tessera_ui_tables::gtk::XfceGreybird,
         );
+        hud.assert_painted_contrast(&localizer);
     });
 }
 
