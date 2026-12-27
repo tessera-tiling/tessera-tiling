@@ -186,17 +186,21 @@ define_class!(
 /// Shift) with Up (126) or Down (125). The arrow keys also carry the function and numeric-pad
 /// flags, which are not modifiers the reader pressed.
 pub fn reorder_arrow(key_code: u16, flags: NSEventModifierFlags) -> Option<OrderArrow> {
+    use tessera_ui::preferences::chord::{ChordMods, NamedKey};
+    use tessera_ui::toolkit::event::reorder::{DirectionalOrder, order_arrow};
     let pressed = flags
         & NSEventModifierFlags::DeviceIndependentFlagsMask
         & !(NSEventModifierFlags::Function | NSEventModifierFlags::NumericPad);
-    if pressed != NSEventModifierFlags::Option {
-        return None;
-    }
-    match key_code {
-        126 => Some(OrderArrow::Up),
-        125 => Some(OrderArrow::Down),
-        _ => None,
-    }
+    let key = match key_code {
+        126 => NamedKey::Up,
+        125 => NamedKey::Down,
+        _ => return None,
+    };
+    let mods = ChordMods {
+        alt: pressed == NSEventModifierFlags::Option,
+        ..ChordMods::default()
+    };
+    order_arrow(key, mods, DirectionalOrder::Vertical)
 }
 
 /// Whether a click on `view` is the view's own: a view that can be pressed takes it, and so does
@@ -298,4 +302,14 @@ fn card_view(mtm: MainThreadMarker, drawn: &DrawnValues) -> Retained<CardView> {
         Some(f64::from(AppKitTable.metric(Measure::CardRadius))),
     );
     card
+}
+
+#[test]
+fn option_reorders_with_native_arrow_flags_but_not_with_shift() {
+    use NSEventModifierFlags as Flags;
+    let arrow = Flags::Option | Flags::Function | Flags::NumericPad;
+    assert_eq!(reorder_arrow(126, arrow), Some(OrderArrow::Up));
+    assert_eq!(reorder_arrow(125, arrow), Some(OrderArrow::Down));
+    assert_eq!(reorder_arrow(125, arrow | Flags::Shift), None);
+    assert_eq!(reorder_arrow(123, arrow), None);
 }

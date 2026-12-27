@@ -347,6 +347,7 @@ fn main() {
             "src/platform/layouts.rs",
             "src/platform/rules.rs",
             "src/platform/settings.rs",
+            "src/platform/shell_actions.rs",
             "src/platform/shortcuts.rs",
             "src/platform/about.rs",
         ])

@@ -6,12 +6,13 @@
 
 use std::pin::Pin;
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QSizeF, QString};
 use serde_json::json;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::event::reorder::{self, ORDER_REASONS};
 use tessera_ui::toolkit::id::NodeId;
 
 use crate::peers::json::{drawn_of, node_json};
@@ -28,6 +29,8 @@ pub struct RulesControllerRust {
 mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
+        include!("cxx-qt-lib/qsizef.h");
+        type QSizeF = cxx_qt_lib::QSizeF;
         type QString = cxx_qt_lib::QString;
     }
     extern "RustQt" {
@@ -84,10 +87,59 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "dropOnto"]
         fn drop_onto(self: Pin<&mut RulesController>, id: &QString, onto: &QString);
+        #[qinvokable]
+        #[cxx_name = "acceptsRowDrop"]
+        fn accepts_row_drop(
+            self: &RulesController,
+            same: bool,
+            source: &QString,
+            target: &QString,
+            earlier: bool,
+            later: bool,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "usesOrderKeycaps"]
+        fn uses_order_keycaps(self: &RulesController, group: &QString, has_hint: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "unorderedMoveSpace"]
+        fn unordered_move_space(
+            self: &RulesController,
+            has_order: bool,
+            wide: bool,
+            control: f64,
+            gap: f64,
+        ) -> QSizeF;
     }
 }
 
 impl qobject::RulesController {
+    fn accepts_row_drop(
+        &self,
+        same: bool,
+        source: &QString,
+        target: &QString,
+        earlier: bool,
+        later: bool,
+    ) -> bool {
+        reorder::accepts_rule_drop(
+            same,
+            &String::from(source),
+            &String::from(target),
+            earlier,
+            later,
+        )
+    }
+
+    fn uses_order_keycaps(&self, group: &QString, has_hint: bool) -> bool {
+        reorder::uses_order_keycaps(&String::from(group), has_hint)
+    }
+
+    fn unordered_move_space(&self, has_order: bool, wide: bool, control: f64, gap: f64) -> QSizeF {
+        let (width, height) =
+            reorder::unordered_move_space(has_order, wide, control, gap).unwrap_or_default();
+        QSizeF::new(width, height)
+    }
+
     fn load(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let open = app.controller().shown() == SectionId::Rules;
@@ -118,6 +170,7 @@ impl qobject::RulesController {
             "notice": app.page_notice(),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
             "orderHint": app.order_hint_json(),
+            "orderReasons": ORDER_REASONS,
         });
         // QML answers new data at once and can call back.
         drop(controller);

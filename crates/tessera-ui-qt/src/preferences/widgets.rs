@@ -130,30 +130,9 @@ pub fn rows_of_tree(tree: &Tree, localizer: &Localizer) -> Vec<PageRow> {
         .nodes()
         .map(|node| node.id.child("description"))
         .collect();
-    let layouts = tree.root().id.key("page") == Some(tessera_ui::SectionId::Layouts.id());
-    // The Layouts panel draws its cycle and the card beside it, "Where to use" and the
-    // custom-layouts subtrees itself (`LayoutGalleryPanel.qml`, `WhereToUse.qml`): the list
-    // leaves those subtrees out.
-    let apart: Vec<&NodeId> = tree
-        .nodes()
-        .filter(|node| layouts && matches!(node.id.name(), Some("split" | "where" | "custom")))
-        .map(|node| &node.id)
-        .collect();
-    let about = tree.root().id.key("page") == Some(tessera_ui::SectionId::About.id());
     let mut rows = Vec::new();
-    for node in tree.nodes() {
-        if apart
-            .iter()
-            .any(|root| node.id == **root || node.id.is_under(root))
-        {
-            continue;
-        }
+    for node in tessera_ui::preferences::page_composition::panel_list_nodes(tree) {
         let group = node.id.key("group").map(str::to_owned);
-        // The About page draws its session and hidden-capability cards itself (`SessionCard`,
-        // the hidden card): its list holds the rows of the log group only.
-        if about && matches!(group.as_deref(), Some("session" | "hidden")) {
-            continue;
-        }
         match node.kind {
             // A framed group is a titled list. A headed group with no children is only the
             // title over that list (`.group>h3`), so it is a heading too.

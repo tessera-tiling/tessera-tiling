@@ -227,11 +227,7 @@ pub(super) fn lay_out_board(wrap: &gtk4::FlowBox, read: &RefCell<Option<BoardRea
             )
         } else {
             let width = u32::try_from(scroll_room(wrap.upcast_ref()).max(0)).unwrap_or(u32::MAX);
-            let cols = if WindowSpec::PREFERENCES.is_compact(width) {
-                1
-            } else {
-                2
-            };
+            let cols = tessera_ui::toolkit::event::reorder::unmeasured_board_columns(width);
             (cols, cols)
         }
     };
@@ -245,8 +241,8 @@ pub(super) fn board(read: &Rc<RefCell<Option<BoardRead>>>) -> (Built, gtk4::Flow
     let wrap = gtk4::FlowBox::builder()
         .selection_mode(gtk4::SelectionMode::None)
         .homogeneous(true)
-        .min_children_per_line(2)
-        .max_children_per_line(2)
+        .min_children_per_line(tessera_ui::toolkit::event::reorder::INITIAL_BOARD_COLUMNS)
+        .max_children_per_line(tessera_ui::toolkit::event::reorder::INITIAL_BOARD_COLUMNS)
         .column_spacing(GnomeHig.spacing(Spacing::Related))
         .row_spacing(GnomeHig.spacing(Spacing::Related))
         .build();
@@ -440,7 +436,6 @@ pub(super) const DROP_ABOVE: &str = "tessera-drop-above";
 /// The class of a cycle row whose bottom edge shows where a dragged row lands.
 pub(super) const DROP_BELOW: &str = "tessera-drop-below";
 
-/// What a dragged cycle row carries: its node.
 type DraggedRow = NodeId;
 
 /// Marks the edge of `row` where `dragged` lands when dropped on it: the top edge of a row
@@ -448,12 +443,15 @@ type DraggedRow = NodeId;
 pub(super) fn mark_drop(row: &gtk4::Widget, dragged: &gtk4::Widget) {
     row.remove_css_class(DROP_ABOVE);
     row.remove_css_class(DROP_BELOW);
-    if row == dragged {
-        return;
+    use tessera_ui::toolkit::event::reorder::{DropEdge, sibling_drop_edge};
+    match sibling_drop_edge(row == dragged, || {
+        std::iter::successors(row.next_sibling(), gtk4::Widget::next_sibling)
+            .any(|next| next == *dragged)
+    }) {
+        Some(DropEdge::Top) => row.add_css_class(DROP_ABOVE),
+        Some(DropEdge::Bottom) => row.add_css_class(DROP_BELOW),
+        None => {}
     }
-    let before = std::iter::successors(row.next_sibling(), gtk4::Widget::next_sibling)
-        .any(|next| next == *dragged);
-    row.add_css_class(if before { DROP_ABOVE } else { DROP_BELOW });
 }
 
 thread_local! {
@@ -544,7 +542,10 @@ pub(super) fn attach_reorder(root: &gtk4::Widget, node: NodeId, sink: EventSink)
         };
         let dragged = carried.borrow::<DraggedRow>().clone();
         // A cancelled drag still drops on X11: `drag_cancel` ends only the source side.
-        if dragged == node || DRAGGING.with_borrow(|source| source.upgrade().is_none()) {
+        if !tessera_ui::toolkit::event::reorder::accepts_layout_drop(
+            dragged == node,
+            DRAGGING.with_borrow(|source| source.upgrade().is_some()),
+        ) {
             return false;
         }
         sink(UiEvent::Drop {
@@ -569,14 +570,15 @@ pub(super) fn attach_press(root: &gtk4::Widget, send: Rc<dyn Fn(Edit)>) {
         let root = root.downgrade();
         move |_, key, _, _| {
             let focused = root.upgrade().is_some_and(|root| root.is_focus());
-            let activates = matches!(
-                key,
-                gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter | gtk4::gdk::Key::space
-            );
-            if focused && activates {
+            use tessera_ui::preferences::chord::NamedKey;
+            use tessera_ui::toolkit::event::reorder::activates_focused_row;
+            let key = match key {
+                gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter => Some(NamedKey::Return),
+                gtk4::gdk::Key::space => Some(NamedKey::Space),
+                _ => None,
+            };
+            if key.is_some_and(|key| activates_focused_row(focused, key)) {
                 send(Edit::Press);
-            }
-            if focused && activates {
                 gtk4::glib::Propagation::Stop
             } else {
                 gtk4::glib::Propagation::Proceed

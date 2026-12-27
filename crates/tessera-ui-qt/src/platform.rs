@@ -9,6 +9,7 @@ pub mod instance;
 mod layouts;
 mod rules;
 mod settings;
+mod shell_actions;
 pub mod shim;
 mod shortcuts;
 pub mod wake;

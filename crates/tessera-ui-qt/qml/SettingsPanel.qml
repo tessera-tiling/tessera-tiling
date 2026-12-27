@@ -31,8 +31,8 @@ QQC2.ScrollView {
     readonly property alias scroller: scroller
     readonly property var page: model.tree
     readonly property var drawn: model.drawn
-    // A page whose rows carry a picture (Mouse) draws them as cards.
-    readonly property bool cards: Object.values(specs).some(item => Ui.part(item.node, "diagram") !== null)
+    // Report diagrams from the flattened specification, including delegates not yet instantiated.
+    readonly property bool cards: ShellActions.pageCards(Object.values(specs).some(item => Ui.part(item.node, "diagram") !== null), false)
     readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
     // The padding the tree gives its page (`Spacing::Page`, the compact inset when compact),
     // the margin it gives a card (the drawn values': outside the card's frame) and the padding

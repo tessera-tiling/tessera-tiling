@@ -37,12 +37,12 @@ DelegateChooser {
         visit(page);
         return items;
     }
-    // How many switches of the page carry a picture; any turns the page into cards.
+    // How many instantiated switches of the page carry a picture.
     property int pictures: 0
     // Rows a card of the page already holds (the About log group): they take the card row, a
     // bold title with its help and the control at the end, and draw no card of their own.
     property bool inCard: false
-    readonly property bool cards: pictures > 0 || inCard
+    readonly property bool cards: ShellActions.pageCards(pictures > 0, inCard)
     // The rows are Plasma form rows even inside a group's card (the Layouts page).
     property bool formRows: false
     // The folds of the page by the group they hide, as the tree declares them (the page that

@@ -35,14 +35,17 @@ impl QtApp {
     }
 
     /// How to reorder the area rules, as words and key caps.
-    pub fn order_hint_json(&self) -> serde_json::Value {
+    pub fn order_hint_json(&self) -> Option<serde_json::Value> {
         let hint = self.controller.borrow().order_hint();
-        hint.into_iter()
-            .map(|segment| match segment {
-                Segment::Text(text) => serde_json::json!({ "key": false, "text": text }),
-                Segment::Key(text) => serde_json::json!({ "key": true, "text": text }),
-            })
-            .collect()
+        let tail = tessera_ui::toolkit::event::reorder::order_keycap_tail(&hint)?;
+        Some(
+            tail.iter()
+                .map(|segment| match segment {
+                    Segment::Text(text) => serde_json::json!({ "key": false, "text": text }),
+                    Segment::Key(text) => serde_json::json!({ "key": true, "text": text }),
+                })
+                .collect(),
+        )
     }
 
     /// The Undo control of the page notice `toast` gained or lost the focus or the pointer; a
