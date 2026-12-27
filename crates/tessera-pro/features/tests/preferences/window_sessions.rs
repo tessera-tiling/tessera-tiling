@@ -910,7 +910,11 @@ fn saved_keys_precede_the_named_change_button_and_remove() {
     let [keys, change, remove] = &line.children[..] else {
         panic!("keys, Change, Remove")
     };
-    assert_eq!(keys.text.as_ref().unwrap().resolve(&en), "Ctrl+F9");
+    assert_eq!(
+        keys.accessible_name.as_ref().unwrap().resolve(&en),
+        "Ctrl+F9"
+    );
+    assert!(keys.children.iter().all(|part| part.decorative));
     assert_eq!(change.id, window_sessions::key_id(&page(), "work"));
     assert_eq!(change.kind, NodeKind::ShortcutRecorder);
     assert_eq!(change.state, NodeState::Text("<Control>F9".into()));
