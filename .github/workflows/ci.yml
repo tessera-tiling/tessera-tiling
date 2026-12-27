@@ -23,8 +23,8 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# The macOS and Windows build jobs write the dependency cache on beta pushes.
-# Their lint and test-slice jobs restore it read-only; Linux remains uncached here.
+# The build jobs write the dependency cache on beta pushes. Only macOS and
+# Windows lint and test-slice jobs restore it read-only.
 jobs:
   test-slices:
     name: Plan test slices
@@ -78,7 +78,9 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          cache: "false"
+          cache: "true"
+          cache-key: ci-test-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Install cargo-nextest
         uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
       - name: Give the checkout to a normal user
@@ -88,6 +90,7 @@ jobs:
       - name: Build plugins and archive tests
         shell: setpriv --reuid=tester --regid=tester --init-groups bash --noprofile --norc -eo pipefail {0}
         run: |
+          printf 'Linux cache build user: %s\n' "$(id -un)"
           mkdir -p "$RUNNER_TEMP/ci-build/plugins"
           cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
           for plugin in gtk iced qt; do
