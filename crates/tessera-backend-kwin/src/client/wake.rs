@@ -11,46 +11,6 @@ use tessera_backend::facets::{KeyChord, ProtocolKeymap as _};
 
 use crate::client::KWinIpcClient;
 use crate::hotkeys::KwinKeymap;
-use crate::protocol::WireHotkey;
-
-/// The shortcut triggered to wake the script, until its event has arrived. KWin can deliver it
-/// late, when this process has registered the same shortcut: that event must not act.
-#[derive(Debug, Default)]
-pub(crate) struct WokenShortcut {
-    sequence: Option<String>,
-    id: Option<u32>,
-}
-
-impl WokenShortcut {
-    fn triggered(&mut self, sequence: String) {
-        *self = Self {
-            sequence: Some(sequence),
-            id: None,
-        };
-    }
-
-    /// The shortcuts this process asks the script for from now on.
-    pub(crate) fn registered(&mut self, hotkeys: &[WireHotkey]) {
-        self.id = hotkeys
-            .iter()
-            .find(|hotkey| Some(&hotkey.sequence) == self.sequence.as_ref())
-            .map(|hotkey| hotkey.id);
-    }
-
-    /// The event arrived and was refused.
-    pub(crate) fn refused(&mut self) {
-        *self = Self::default();
-    }
-
-    /// Whether the event of shortcut `id` is the late one. True once at most.
-    pub(crate) fn is_late(&mut self, id: u32) -> bool {
-        let late = self.id == Some(id);
-        if late {
-            *self = Self::default();
-        }
-        late
-    }
-}
 
 impl KWinIpcClient {
     /// Triggers the shortcut of `chord` once, when the script has registered it and has no session
@@ -79,10 +39,11 @@ impl KWinIpcClient {
             }
             {
                 let mut state = self.shared.state();
-                if state.leaving || state.session.is_some() {
+                let has_session = state.session.is_some();
+                let leaving = state.leaving;
+                if !state.woken.begin_wake(has_session, leaving, sequence) {
                     return Ok(false);
                 }
-                state.woken.triggered(sequence);
             }
             let _: () = kwin.call("invokeShortcut", &(name,)).await?;
             Ok(true)
@@ -96,33 +57,6 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::sync::{Arc, Mutex};
     use tessera_backend::facets::Modifiers;
-
-    fn hotkey(id: u32, sequence: &str) -> WireHotkey {
-        WireHotkey {
-            id,
-            sequence: sequence.to_owned(),
-        }
-    }
-
-    #[test]
-    fn a_late_event_is_dropped_once_and_only_for_the_triggered_shortcut() {
-        let mut woken = WokenShortcut::default();
-        woken.triggered("Alt+Shift+I".to_owned());
-        assert!(!woken.is_late(7), "nothing is registered yet");
-        woken.registered(&[hotkey(7, "Alt+Shift+I"), hotkey(8, "Alt+Shift+T")]);
-        assert!(!woken.is_late(8), "another shortcut acts");
-        assert!(woken.is_late(7));
-        assert!(!woken.is_late(7), "the next press is the user's");
-    }
-
-    #[test]
-    fn a_refused_event_leaves_the_next_press_to_the_user() {
-        let mut woken = WokenShortcut::default();
-        woken.triggered("Alt+Shift+I".to_owned());
-        woken.refused();
-        woken.registered(&[hotkey(7, "Alt+Shift+I")]);
-        assert!(!woken.is_late(7));
-    }
 
     struct FakeShortcuts {
         names: Vec<String>,
@@ -190,5 +124,36 @@ mod tests {
     #[test]
     fn nothing_is_triggered_when_the_script_has_not_registered_the_shortcut() {
         assert!(triggered(&["Window Close", "tessera:Alt+Shift+T"]).is_empty());
+    }
+
+    #[test]
+    fn leaving_suppresses_waking_even_when_kwin_lists_the_shortcut() {
+        let invoked = Arc::new(Mutex::new(Vec::new()));
+        let shortcuts = FakeShortcuts {
+            names: vec!["tessera:Alt+Shift+I".to_owned()],
+            invoked: Arc::clone(&invoked),
+        };
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (_kwin, bus) = futures_lite::future::block_on(async {
+            let kwin = zbus::connection::Builder::unix_stream(theirs)
+                .server(zbus::Guid::generate())
+                .p2p()
+                .serve_at("/component/kwin", shortcuts)
+                .build();
+            let bus = zbus::connection::Builder::unix_stream(ours).p2p().build();
+            futures_lite::future::try_zip(kwin, bus).await.unwrap()
+        });
+        let client = KWinIpcClient::new();
+        client.shared.state().leaving = true;
+        let chord = KeyChord {
+            key: "i".to_owned(),
+            modifiers: Modifiers {
+                alt: true,
+                shift: true,
+                ..Modifiers::NONE
+            },
+        };
+        assert!(!client.wake_script(&bus, &chord).unwrap());
+        assert!(invoked.lock().unwrap().is_empty());
     }
 }
