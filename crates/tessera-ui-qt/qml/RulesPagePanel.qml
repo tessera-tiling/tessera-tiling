@@ -16,7 +16,7 @@ QQC2.ScrollView {
     id: root
     objectName: "rules-page"
 
-    property var model: ({ tree: null, dialog: null, drawn: null, notice: null, heard: ({ seq: 0, text: "", focus: "" }), orderHint: [] })
+    property var model: ({ tree: null, dialog: null, drawn: null, notice: null, heard: ({ seq: 0, text: "", focus: "" }), orderHint: null, orderReasons: [] })
 
     // The compact window has no room for the wide form of the page: its lines stack.
     readonly property bool compact: Ui.compact
@@ -254,7 +254,7 @@ QQC2.ScrollView {
                     id: hint
                     objectName: "rules-" + block.modelData.name + "-hint"
                     readonly property string text: block.hintText
-                    readonly property bool usesKeycaps: block.modelData.name === "areas" && root.model.orderHint && root.model.orderHint.length > 0
+                    readonly property bool usesKeycaps: rules.usesOrderKeycaps(block.modelData.name, root.model.orderHint != null)
                     Layout.fillWidth: true
                     spacing: Translation.values.spacingTight
 
@@ -278,8 +278,7 @@ QQC2.ScrollView {
                         Accessible.role: Accessible.StaticText
                         Accessible.name: Ui.text(block.hintMore ?? block.hintGroup)
                         Repeater {
-                            // The first part is the sentence above.
-                            model: hint.usesKeycaps ? root.model.orderHint.slice(1) : []
+                            model: hint.usesKeycaps ? root.model.orderHint : []
                             Loader {
                                 required property var modelData
                                 // Words longer than the line wrap in it.
@@ -350,6 +349,7 @@ QQC2.ScrollView {
                             group: block.modelData.name
                             drawn: root.drawn
                             compact: root.compact
+                            orderReasons: root.model.orderReasons ?? []
                             controller: rules
                             onEditAsked: ruleEditor.start()
                         }

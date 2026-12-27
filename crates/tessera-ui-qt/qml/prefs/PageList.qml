@@ -36,7 +36,7 @@ Item {
         // Rows of one group touch: the card behind them is one piece (CardSegment).
         spacing: Translation.spacingNone
         // The pages that draw their rows themselves have no copy here.
-        model: pageBox.panel === "about" || pageBox.panel === "layouts" ? null : pageBox.rowsModel
+        model: ShellActions.panelKeepsRowModel(pageBox.panel) ? pageBox.rowsModel : null
         reuseItems: false
         boundsBehavior: Flickable.StopAtBounds
         QQC2.ScrollBar.vertical: pageBar

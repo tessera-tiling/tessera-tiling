@@ -7,7 +7,7 @@
 use crate::WinUiTranslation;
 use crate::preferences::paint::{self, MonitorPaint, PlacedMonitor};
 use crate::preferences::svg::{BadgeLabel, badge_label, diagram_svg, miniature_svg, preview_svg};
-use crate::preferences::window::{Message, PreferencesWindow, dragged, order_arrow};
+use crate::preferences::window::{Message, PreferencesWindow};
 use std::cell::Cell;
 use std::rc::Rc;
 use tessera_i18n::Localizer;

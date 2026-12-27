@@ -3,6 +3,7 @@
 //! cancelled.
 
 use iced::window;
+use tessera_ui::toolkit::event::reorder::DragEnd;
 use tessera_ui::toolkit::id::NodeId;
 
 use super::{Message, PaneEvent, Panes, Shared, State};
@@ -30,7 +31,9 @@ pub(super) fn route(state: &mut State, message: &Message, shared: &Shared) -> bo
     match message {
         Message::Drag(window, step) => state.panes.drag(*window, step.clone()),
         Message::Left(window) => {
-            state.panes.scene_of(*window).map(|scene| scene.drag.take());
+            if let Some(scene) = state.panes.scene_of(*window) {
+                RowDrag::end(&mut scene.drag, DragEnd::Leave);
+            }
         }
         Message::Released(window) => {
             if let Some((node, onto)) = state.panes.release(*window) {
@@ -54,37 +57,17 @@ impl Panes {
         let Some(scene) = self.scene_of(window) else {
             return;
         };
-        match step {
-            Drag::Grab(node) => scene.drag = Some(RowDrag { node, over: None }),
-            Drag::Over(row) => {
-                if let Some(drag) = &mut scene.drag {
-                    drag.over = Some(row);
-                }
-            }
-            Drag::Out(row) => {
-                if let Some(drag) = &mut scene.drag
-                    && drag.over.as_ref() == Some(&row)
-                {
-                    drag.over = None;
-                }
-            }
-        }
+        RowDrag::step(&mut scene.drag, step);
     }
 
     /// Ends the drag in `window`: the dragged row and the other row it was released over, if any.
     pub(super) fn release(&mut self, window: window::Id) -> Option<(NodeId, NodeId)> {
-        let drag = self.scene_of(window)?.drag.take()?;
-        let onto = drag.over.filter(|onto| *onto != drag.node)?;
-        Some((drag.node, onto))
+        RowDrag::end(&mut self.scene_of(window)?.drag, DragEnd::Drop)
     }
 
     /// Ends every drag with no drop; whether one was in progress.
     pub(super) fn cancel_drag(&mut self) -> bool {
-        self.scenes
-            .values_mut()
-            .filter_map(|scene| scene.drag.take())
-            .count()
-            > 0
+        RowDrag::escape(self.scenes.values_mut().map(|scene| &mut scene.drag))
     }
 }
 
