@@ -43,6 +43,7 @@ fn click_install(bus: &Connection, pid: u32) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let wanted = Localizer::with_locale("en").text("ui-integration-tray-install");
     let mut saw_menu = false;
+    let mut owners = HashMap::new();
     loop {
         let items: Vec<String> = block_on(watcher.get_property("RegisteredStatusNotifierItems"))
             .expect("registered items");
@@ -55,9 +56,21 @@ fn click_install(bus: &Connection, pid: u32) {
                 "GetConnectionUnixProcessID",
                 &(service,),
             ))
-            .ok()
-            .and_then(|reply| reply.body().deserialize::<u32>().ok());
-            if owner_pid != Some(pid) {
+            .map_err(|error| error.to_string())
+            .and_then(|reply| {
+                reply
+                    .body()
+                    .deserialize::<u32>()
+                    .map_err(|error| error.to_string())
+            });
+            let ours = matches!(owner_pid, Ok(owner) if owner == pid);
+            if owners.get(&item) != Some(&owner_pid) {
+                eprintln!(
+                    "StatusNotifierWatcher item {item}: GetConnectionUnixProcessID={owner_pid:?}; test controller PID={pid}"
+                );
+                owners.insert(item.clone(), owner_pid);
+            }
+            if !ours {
                 continue;
             }
             let item_path = if item_path.is_empty() {
@@ -84,8 +97,11 @@ fn click_install(bus: &Connection, pid: u32) {
             let (_, root) = block_on(
                 menu.call::<_, _, (u32, Layout)>("GetLayout", &(0i32, -1i32, Vec::<String>::new())),
             )
-            .expect("GetLayout on the advertised dbusmenu");
-            saw_menu = true;
+            .unwrap_or_else(|error| panic!("GetLayout for {service}{path} failed: {error}"));
+            if !saw_menu {
+                eprintln!("GetLayout for {service}{path} returned a menu for PID {pid}");
+                saw_menu = true;
+            }
             if let Some(id) = label_id(root, &wanted) {
                 block_on(
                     menu.call::<_, _, ()>("Event", &(id, "clicked", Variant::from(0i32), 0u32)),
