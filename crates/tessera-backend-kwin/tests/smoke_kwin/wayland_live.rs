@@ -401,11 +401,26 @@ fn move_resize_matrix(client: &std::sync::Arc<KWinIpcClient>, epoch: u64, dir: &
                         // A tiled frame fits inside the maximized work area. Growing the
                         // full area itself would test an independent compositor size limit.
                         let half = Rect::new(f.x(), f.y(), f.width() / 2, f.height() / 2).unwrap();
-                        let wider = Rect::new(f.x(), f.y(), f.width() - f.width() / 4, half.height()).unwrap();
-                        let moved = Rect::new(f.x() + f.width() as i32 / 8, f.y() + f.height() as i32 / 8, wider.width(), wider.height()).unwrap();
-                        for (what, target) in [("half tile", half), ("wider tile", wider), ("move tile", moved)] {
+                        let wider =
+                            Rect::new(f.x(), f.y(), f.width() - f.width() / 4, half.height())
+                                .unwrap();
+                        let moved = Rect::new(
+                            f.x() + f.width() as i32 / 8,
+                            f.y() + f.height() as i32 / 8,
+                            wider.width(),
+                            wider.height(),
+                        )
+                        .unwrap();
+                        for (what, target) in [
+                            ("half tile", half),
+                            ("wider tile", wider),
+                            ("move tile", moved),
+                        ] {
                             probe.exact(what, target);
-                            assert!(!probe.maximized(), "{case}: {what} is still marked maximized");
+                            assert!(
+                                !probe.maximized(),
+                                "{case}: {what} is still marked maximized"
+                            );
                         }
                         probe.clamped("below the minimum", tiny);
                         probe.remaximize();
