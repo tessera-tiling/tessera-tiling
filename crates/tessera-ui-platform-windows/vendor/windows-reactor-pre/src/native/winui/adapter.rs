@@ -372,6 +372,9 @@ impl WinUiAdapter {
         object: ObjectId,
         completion: Callback<Result<bool, FocusError>>,
     ) -> Result<(), WinUiError> {
+        if self.kind(object)? == ObjectType::DataItem {
+            return self.answer_item_focus(object, completion);
+        }
         let element = self.ui_element(object)?;
         match self.focus(object) {
             Ok(true) => completion.call(Ok(true)),
@@ -854,7 +857,7 @@ impl WinUiAdapter {
     }
 }
 
-fn programmatic_focus(
+pub(super) fn programmatic_focus(
     element: &native::UIElement,
     pending_focus_states: &Rc<RefCell<HashMap<ObjectId, ElementFocusState>>>,
     object: ObjectId,

@@ -202,9 +202,13 @@ fn rapid_move_native_conformance() {
                 .filter(|held| *held)
             })
             .is_some();
-            let ranked = read_order().expect("native rows");
-            eprintln!("{section:?} {input:?} row rectangles and indices: {ranked:?}");
-            let order = std::array::from_fn(|at| ranked[at].2);
+            // WinUI animates row movement after it updates keyboard focus.
+            let mut order = [0, 1, 2];
+            let _ = uia::wait_until(timeout, || {
+                let ranked = read_order()?;
+                order = std::array::from_fn(|at| ranked[at].2);
+                (order == [1, 2, 0]).then_some(())
+            });
             rapid_moves::assert_native_move(section, input, &sent.borrow(), order, moved_has_focus);
             drop(adapter);
         }

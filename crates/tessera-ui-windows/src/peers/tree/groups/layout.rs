@@ -123,8 +123,12 @@ impl Painter<'_, '_> {
             .can_reorder_items(true)
             .allow_drop(true)
             .items(rows.iter().map(|row| {
-                DataItem::new(row.id.to_string(), self.spoken(row))
-                    .content(self.member(row, &node.children))
+                let item = DataItem::new(row.id.to_string(), self.spoken(row))
+                    .content(self.member(row, &node.children));
+                match &self.focus_button {
+                    Some((target, reference)) if *target == row.id => item.element_ref(*reference),
+                    _ => item,
+                }
             }))
             .on_reordered(move |after: Vec<Key>| {
                 if let Some((from, to)) = dragged(&before, &after) {
