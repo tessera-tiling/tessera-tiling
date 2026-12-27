@@ -164,7 +164,12 @@ fn the_longest_put_back_name_wraps_its_controls_in_a_compact_window() {
         .iter()
         .find(|row| row.command == "restore-window-positions")
         .unwrap();
-    let page = page(&content(), &model, &rows, &ShortcutsState::default());
+    let page = page(
+        &content(),
+        &model,
+        &rows,
+        &state_of(ShortcutFilter::All, ""),
+    );
     let tree = tree_of(page.clone());
     let viewport = WindowSpec::PREFERENCES.viewport(Size {
         width: COMPACT_WINDOW_WIDTH,
