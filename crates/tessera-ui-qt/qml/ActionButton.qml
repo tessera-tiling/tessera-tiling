@@ -27,7 +27,11 @@ QQC2.Button {
         border.color: button.palette.highlightedText
 
         RowLayout {
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: button.leftPadding
+            anchors.rightMargin: button.rightPadding
             spacing: Translation.values.spacingRelated
             Kirigami.Icon {
                 source: button.icon.name
@@ -38,6 +42,9 @@ QQC2.Button {
                 implicitHeight: implicitWidth
             }
             QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
                 text: button.text
                 font: button.font
                 textFormat: Text.PlainText

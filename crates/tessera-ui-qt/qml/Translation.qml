@@ -117,6 +117,7 @@ QtObject {
     readonly property color colorOutline: Qt.tint(colorWindowBackground, Qt.rgba(colorText.r, colorText.g, colorText.b, opacityOutlineSoft))
     readonly property color colorSeparator: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorAccent: Kirigami.Theme.highlightColor
+    readonly property color colorLink: Kirigami.Theme.linkColor
     readonly property color colorDanger: Kirigami.Theme.negativeTextColor
     readonly property color colorOnAccent: Kirigami.Theme.highlightedTextColor
     readonly property color colorField: Kirigami.Theme.backgroundColor

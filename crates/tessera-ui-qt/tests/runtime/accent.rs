@@ -174,6 +174,80 @@ QQC2.ApplicationWindow {
         notify_accent(None);
         probe.invoke("close");
     }
+
+    fn a_long_free_colour_caption_stays_inside_the_button() {
+        let _window = open_on_mouse();
+        let directory = tempfile::tempdir().expect("the button probe directory");
+        let file = directory.path().join("NarrowButton.qml");
+        std::fs::write(&file, r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    width: 470; height: 120; visible: true; color: "white"
+    Component.onCompleted: Bus.attach()
+    Rectangle { objectName: "overflow-left"; x: 0; y: 36; width: 168; height: 50; color: "white"; z: -1 }
+    Rectangle { objectName: "overflow-right"; x: 302; y: 36; width: 168; height: 50; color: "white"; z: -1 }
+    ActionButton {
+        objectName: "narrow-action"
+        x: 168; y: 36; width: 134; height: 50
+        primary: true
+        text: "Apply the saved configuration to the selected windows and workspaces"
+    }
+}"#).expect("the button probe is written");
+        let probe = shim::load(&format!("file://{}", file.display())).expect("the button probe loaded");
+        tessera_ui::plugin::notify_accent(Some([0xaf, 0xff, 0x00]));
+        support::settle();
+        assert_eq!(probe.items_painting("narrow-action", [0xaf, 0xff, 0x00]), Some(1), "the free-colour face is present");
+        assert_eq!(probe.items_painting("narrow-action", [0, 0, 0]), Some(1), "the caption paints within the button");
+        assert_eq!(probe.items_painting("overflow-", [0, 0, 0]), Some(0), "the long caption paints beyond the button");
+        tessera_ui::plugin::notify_accent(None);
+        probe.invoke("close");
+    }
+
+    fn a_chosen_combo_value_keeps_its_readable_ink_on_palette_change() {
+        use tessera_ui::accent::parse_hex_rgb;
+        use tessera_ui::color_scheme::SchemeChoice;
+        use tessera_ui::plugin::{notify_accent, notify_scheme};
+
+        let _window = open_on_mouse();
+        notify_scheme(SchemeChoice::Dark);
+        let directory = tempfile::tempdir().expect("the choice probe directory");
+        let file = directory.path().join("ChosenValue.qml");
+        std::fs::write(&file, r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: frame
+    width: 420; height: 120; visible: true
+    readonly property bool dark: true
+    Component.onCompleted: { Ui.host = frame; Bus.attach(); }
+    readonly property color text: Ui.textColor
+    ChoiceBox {
+        objectName: "chosen-value"
+        x: 20; y: 36; width: 350
+        model: ["Each display", "Selected workspace"]
+        selected: 1
+    }
+}"#).expect("the choice probe is written");
+        let probe = shim::load(&format!("file://{}", file.display())).expect("the choice probe loaded");
+        let name = "chosen-value";
+        let read = |role| probe.text_of(name, role).expect(role);
+        support::settle();
+        let ink = parse_hex_rgb(&read("palette.buttonText")).expect("ButtonText");
+        assert_eq!(read("palette.buttonText"), probe.text_of("", "text").expect("native field ink"));
+        let fill = parse_hex_rgb(&read("palette.button")).expect("Button");
+        assert!(tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from)) >= 4.5);
+        notify_accent(Some([0xaf, 0xff, 0x00]));
+        support::settle();
+        assert_eq!(read("displayText"), "Selected workspace");
+        assert_ne!(read("palette.highlightedText"), tessera_ui::accent::to_hex(ink));
+        assert_eq!(probe.items_painting(name, ink), Some(1), "the chosen caption did not paint in the readable field ink");
+        notify_accent(None);
+        probe.invoke("close");
+    }
+
     fn system_and_free_accents_keep_the_appropriate_native_palette_roles() {
         use std::fs;
         use tessera_ui::accent::{AccentPaint, to_hex};

@@ -27,6 +27,11 @@ QQC2.ComboBox {
     // own and the ring hides, so the style is untouched there.
     readonly property bool darkish: !!(QQC2.ApplicationWindow.window && QQC2.ApplicationWindow.window.dark)
     palette.button: darkish ? Ui.surfaceDark : Kirigami.Theme.backgroundColor
+    // The custom dark face takes its paired theme text, not the selection ink.
+    Binding on palette.buttonText {
+        when: box.darkish
+        value: Ui.textColor
+    }
     PrototypeOutline {
         id: outline
         parent: box

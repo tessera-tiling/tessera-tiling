@@ -144,9 +144,9 @@ Rectangle {
                     implicitWidth: Translation.iconSmall
                     implicitHeight: Translation.iconSmall
                     radius: Translation.measureControlRadius / 2
-                    color: pick.checked ? pick.mark : "transparent"
+                    color: pick.checked ? (Ui.freeAccent ? pick.palette.highlight : Translation.colorAccent) : "transparent"
                     border.width: Translation.values.measureCardBorder
-                    border.color: pick.checked ? pick.mark : Ui.mutedText
+                    border.color: pick.checked ? color : Ui.mutedText
                     Rectangle {
                         objectName: pick.objectName + "-focus"
                         visible: pick.visualFocus
@@ -164,7 +164,7 @@ Rectangle {
                         height: width
                         source: "checkmark-symbolic"
                         isMask: true
-                        color: Ui.onAccent(parent.color)
+                        color: Ui.freeAccent ? pick.palette.highlightedText : Translation.colorOnAccent
                         visible: pick.checked
                         Accessible.ignored: true
                     }

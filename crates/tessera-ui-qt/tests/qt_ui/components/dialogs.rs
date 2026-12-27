@@ -315,10 +315,8 @@ crate::support::qt_tests! {
         assert!(x("ask-ordered", "cancel") < x("ask-ordered", "confirm"));
         assert!(x("ask-swapped", "confirm") < x("ask-swapped", "cancel"));
         // The default is the button the node names (cancel), wherever it stands in the order.
-        assert_eq!(open.text("ask-ordered-cancel-button", "highlighted"), "true");
-        assert_eq!(open.text("ask-ordered-confirm-button", "highlighted"), "false");
-        assert_eq!(open.text("ask-swapped-cancel-button", "highlighted"), "true");
-        assert_eq!(open.text("ask-swapped-confirm-button", "highlighted"), "false");
+        assert!(open.root.invoke("sampleDefaults"));
+        assert_eq!(open.text("preferences", "sampledDefaults"), "cancel,cancel");
         // The title and the text of every button come from the node.
         assert_eq!(open.text("ask-ordered", "title"), "Delete it?");
         assert_eq!(open.text("ask-ordered-confirm", "text"), "Delete");

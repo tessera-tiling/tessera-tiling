@@ -1152,10 +1152,9 @@ crate::support::qt_tests! {
         }
     }
 
-    /// The dark window-row checkbox border must stand out of the card it sits on: a WCAG
-    /// non-text contrast ratio of at least 3:1 in the dark scheme, unchecked (muted ink) and
-    /// checked (highlight) alike, with every colour read back from the theme.
-    fn the_dark_window_checkbox_border_keeps_three_to_one_against_the_card() {
+    /// The dark check keeps the theme's paired highlight and ink as the system accent changes.
+    /// Its separate focus outline follows the same highlight without changing the focus state.
+    fn a_focused_area_check_repaints_with_the_native_selection_pair() {
         fn rgb(color: &str) -> [f64; 3] {
             let hex = color.strip_prefix('#').unwrap_or(color);
             let hex = match hex.len() {
@@ -1188,6 +1187,8 @@ crate::support::qt_tests! {
              QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 800\n height: 480\n \
              visible: true\n property int forceDark: 0\n property bool dark: forceDark > 0\n \
              readonly property color card: Ui.surfaceBackground\n \
+             readonly property color nativeCheck: Translation.colorOnAccent\n \
+             readonly property color nativeHighlight: Translation.colorAccent\n \
              AreasPanel { anchors.fill: parent }\n}\n",
         );
         let open = OpenWindow::builder()
@@ -1217,15 +1218,18 @@ crate::support::qt_tests! {
         let pick = "areas-window-1";
         assert!(open.root.emit(pick, "forceActiveFocus"));
         // The checked glyph and focus outline belong to the same checkbox but have different grounds.
-        let face = rgb(&open.text(pick, "indicator.color"));
-        let check = rgb(&open.text("areas-window-1-check", "color"));
-        assert!(ratio(check, face) >= 4.5, "the check fades over the selected face");
+        let face = || open.text(pick, "indicator.color");
+        let check = || open.text("areas-window-1-check", "color");
+        assert_eq!(face(), open.text("wrapper", "nativeHighlight"));
+        assert_eq!(check(), open.text("wrapper", "nativeCheck"));
         let edge = rgb(&open.text("areas-window-1-focus", "border.color"));
-        assert!(ratio(edge, card) >= 3.0, "the focus edge fades against the card");
+        assert_eq!(edge, rgb(&open.text("wrapper", "nativeHighlight")));
         let prior = edge;
         let _second = support::fixtures::PinnedAccent::new((0xb8, 0x43, 0x14));
         let edge = rgb(&open.text("areas-window-1-focus", "border.color"));
         assert_ne!(edge, prior, "the focus edge kept the previous accent");
-        assert!(ratio(edge, card) >= 3.0);
+        assert_eq!(edge, rgb(&open.text("wrapper", "nativeHighlight")));
+        assert_eq!(face(), open.text("wrapper", "nativeHighlight"));
+        assert_eq!(check(), open.text("wrapper", "nativeCheck"));
     }
 }

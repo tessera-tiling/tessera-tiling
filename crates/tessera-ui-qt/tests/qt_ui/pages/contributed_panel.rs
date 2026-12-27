@@ -618,10 +618,20 @@ QQC2.ApplicationWindow {{
             assert!(expected.iter().any(|pixel| pixel[0] == 255), "native {reference} did not paint");
             assert_eq!(pixels(open.root, actual), expected, "{actual} does not paint like {reference}");
         }
-        for (actual, reference) in [(&selected, "native-checked"), (&unselected, "native-unchecked")] {
+        let assert_caption = |actual, reference| {
             let ink = native.text_of(reference, "contentItem.color").expect("native caption ink");
             assert_eq!(open.text(actual, "contentItem.color"), ink, "{actual} caption does not paint like {reference}");
-        }
+        };
+        assert_caption(&selected, "native-checked");
+        assert_caption(&unselected, "native-unchecked");
+
+        open.click(&unselected, "choose the other permission level");
+        assert!(support::until(|| open.text(&unselected, "checked") == "true" && open.text(&selected, "checked") == "false"));
+        assert!(native.set_text("native-checked", "checked", "false"));
+        assert!(native.set_text("native-unchecked", "checked", "true"));
+        support::settle();
+        assert_caption(&selected, "native-checked");
+        assert_caption(&unselected, "native-unchecked");
     }
 
     fn agent_permissions_have_a_card_face() {
