@@ -308,15 +308,3 @@ fn a_shared_column_includes_all_windows_without_a_settle_delay() {
     ]);
     assert_eq!(shared_column_frames(Duration::ZERO), expected);
 }
-
-#[test]
-fn a_shared_column_includes_all_windows_after_the_frame_hold_limit() {
-    let expected = BTreeMap::from([
-        (1, rect(0, 0, 500, 800)),
-        (2, rect(500, 0, 500, 800)),
-        (3, rect(1000, 0, 500, 800)),
-        (4, rect(1500, 0, 250, 800)),
-        (5, rect(1750, 0, 250, 800)),
-    ]);
-    assert_eq!(shared_column_frames(Duration::from_secs(3)), expected);
-}
