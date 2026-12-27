@@ -242,7 +242,7 @@ crate::support::qt_tests! {
         open.click(&format!("layout-card-{first}"), "the cycle lists its first layout");
         let use_button = "layout-use";
         assert!(support::until(|| open.text(use_button, "visible") == "true"));
-        assert_eq!(open.text(use_button, "highlighted"), "true");
+        assert_eq!(open.text(use_button, "primary"), "true");
         assert_eq!(
             open.text(use_button, "text"),
             tessera_ui::preferences::layout_use_in_text(

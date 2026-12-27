@@ -124,7 +124,6 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             }
             _ => None,
         },
-        "primaryFill": f64::from(if node.prominent { record.drawn.primary_button_fill_alpha } else { 0 }) / 255.0,
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
         "text": record.text,

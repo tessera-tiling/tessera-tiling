@@ -97,6 +97,7 @@ pub mod qobject {
         #[qml_element]
         #[qml_singleton]
         #[qproperty(i32, revision)]
+        #[qproperty(QString, free_accent, cxx_name = "freeAccent")]
         type Bus = super::BusRust;
 
         /// The catalog text and the key sequences of the recorder.
@@ -399,17 +400,24 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "bodyPoints"]
         fn body_points(self: &StyleCatalog) -> f64;
-
         #[qinvokable]
         #[cxx_name = "reducedMotionForLongDuration"]
         fn reduced_motion_for_long_duration(self: &StyleCatalog, milliseconds: i32) -> bool;
-
+        #[qinvokable]
+        #[cxx_name = "accentMark"]
+        fn accent_mark(
+            self: &StyleCatalog,
+            accent: &QString,
+            dark: bool,
+            ground: &QString,
+        ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "onAccent"]
+        fn on_accent(self: &StyleCatalog, ground: &QString) -> QString;
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
-        /// The ink of a brand tag read on `ground` (both as `#rrggbb`): the core's small coloured
-        /// text rule, kept at 4.5:1 in every mode.
         #[qinvokable]
         #[cxx_name = "tagInk"]
         fn tag_ink(
@@ -580,6 +588,7 @@ pub struct RowsModelRust {
 #[derive(Default)]
 pub struct BusRust {
     revision: i32,
+    free_accent: QString,
 }
 
 fn variant(text: &str) -> QVariant {

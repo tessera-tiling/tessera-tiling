@@ -58,6 +58,13 @@ pub fn legible_user_accent(dark: bool) -> Option<[u8; 3]> {
     Some([painted.red, painted.green, painted.blue])
 }
 
+/// A native toolkit paints its own action while following the system. A free colour uses the
+/// shared labelled pair, instead of replacing the native roles with the reported system accent.
+#[must_use]
+pub fn free_action(dark: bool, ground: [u8; 3]) -> Option<([u8; 3], [u8; 3])> {
+    user_accent().map(|accent| AccentPaint::new(accent, dark, ground).action(true))
+}
+
 /// `accent`, a platform accent, as painted in `dark` or light: legible against the core's surfaces
 /// of that scheme ([`legible_accent`]); the user accent replaces it while one is in force.
 #[must_use]

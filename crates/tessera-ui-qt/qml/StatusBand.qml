@@ -37,7 +37,7 @@ FormCard.AbstractFormDelegate {
             isMask: true
             color: {
                 switch (root.symbol) {
-                case "level(info)": return Translation.colorAccent;
+                case "level(info)": return Ui.accentMark(Ui.surfaceBackground);
                 case "level(warning)": return Translation.colorWarning;
                 case "level(failure)": return Translation.colorDanger;
                 case "level(success)": return Translation.colorSuccess;

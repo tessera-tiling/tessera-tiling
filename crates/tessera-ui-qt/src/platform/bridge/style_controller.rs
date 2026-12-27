@@ -47,6 +47,10 @@ pub(crate) fn tag_text_ink(
     tessera_ui::accent::AccentPaint::in_preferences(accent, dark, window, card, sidebar).text()
 }
 
+fn rgb(color: &QString) -> Option<[u8; 3]> {
+    parse_hex_rgb(&color.to_string())
+}
+
 impl qobject::StyleCatalog {
     pub fn body_points(&self) -> f64 {
         QtTable::BODY_POINTS
@@ -64,6 +68,21 @@ impl qobject::StyleCatalog {
             values[name] = value.into();
         }
         QString::from(values.to_string().as_str())
+    }
+
+    pub fn accent_mark(&self, accent: &QString, dark: bool, ground: &QString) -> QString {
+        let (Some(raw), Some(face)) = (rgb(accent), rgb(ground)) else {
+            return accent.clone();
+        };
+        let mark = tessera_ui::accent::AccentPaint::new(raw, dark, face).mark();
+        QString::from(tessera_ui::accent::to_hex(mark).as_str())
+    }
+
+    pub fn on_accent(&self, ground: &QString) -> QString {
+        rgb(ground)
+            .map(tessera_ui::accent::on_accent)
+            .map(|rgb| QString::from(tessera_ui::accent::to_hex(rgb).as_str()))
+            .unwrap_or_default()
     }
 
     /// The ink of the key hint in the search field, as `#rrggbb`.

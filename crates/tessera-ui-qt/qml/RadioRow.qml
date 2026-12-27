@@ -169,13 +169,13 @@ Item {
                                 radius: width / 2
                                 color: "transparent"
                                 border.width: Translation.values.measureCardBorder
-                                border.color: option.checked ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityDescription)
+                                border.color: option.checked ? option.accentColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityDescription)
                                 Rectangle {
                                     anchors.centerIn: parent
                                     width: parent.width / 2
                                     height: width
                                     radius: width / 2
-                                    color: Kirigami.Theme.highlightColor
+                                    color: option.accentColor
                                     visible: option.checked
                                 }
                             }
@@ -218,7 +218,7 @@ Item {
                 function fontSize(f) { return f.pixelSize > 0 ? f.pixelSize : f.pointSize; }
                 // The ring's colour, and the accent a checked option must wear.
                 readonly property color indicatorColor: ring.border.color
-                readonly property color accentColor: Kirigami.Theme.highlightColor
+                readonly property color accentColor: Ui.accentMark(Ui.surfaceBackground)
                 readonly property real helpGap: description === "" ? 0 : descriptionLabel.y - line.height
                 // What the option's own parts add up to, for the tests: its line, the gap, the help.
                 readonly property real lineHeight: line.height

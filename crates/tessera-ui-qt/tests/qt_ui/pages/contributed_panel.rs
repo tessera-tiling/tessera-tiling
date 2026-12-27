@@ -581,17 +581,41 @@ crate::support::qt_tests! {
         }
     }
 
-    fn a_primary_action_paints_an_accent_face() {
-        if !in_the_child("a_primary_action_paints_an_accent_face") {
+    fn primary_and_permission_buttons_paint_the_native_default_and_checked_states() {
+        const NAME: &str = "primary_and_permission_buttons_paint_the_native_default_and_checked_states";
+        if !in_the_child(NAME) {
             return;
         }
-        let open = open("1120", "780");
-        let face = |part| {
-            let name = object(&["panel", "copy", part]);
-            let [_, _, _, height] = open.root.item_rect(&name).expect("the button is drawn");
-            open.root.item_pixel(&name, 5.0, height / 2.0).expect("the face is painted")
+        use crate::support::fixtures::QmlProbe;
+        use tessera_ui_qt::platform::shim;
+
+        let open = open("1120", "1600");
+        let primary = object(&["panel", "copy", "buy"]);
+        let selected = page().child("access").child("card").keyed("row", "levels")
+            .child("level").keyed("level", "see").to_string();
+        let label = open.text(&primary, "text");
+        let fixture = format!(r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+QQC2.ApplicationWindow {{
+    width: 420; height: 180; visible: true
+    Column {{
+        QQC2.Button {{ objectName: "native-default"; text: {}; Accessible.defaultButton: true }}
+        QQC2.Button {{ objectName: "native-checked"; text: "see"; checkable: true; checked: true }}
+    }}
+}}"#, serde_json::to_string(&label).expect("the caption is a QML string"));
+        let qml = QmlProbe::write_file("NativeButtonStates.qml", &fixture);
+        let native = shim::load(&qml.url).expect("native button reference");
+        support::settle();
+        let pixels = |root: shim::Root, name| {
+            let [_, _, _, height] = root.item_rect(name).expect("the button is drawn");
+            [7.0, 14.0].map(|x| root.item_pixel(name, x, height / 2.0).expect("button pixel"))
         };
-        assert_ne!(face("buy"), face("secondary"));
+        for (actual, reference) in [(&primary, "native-default"), (&selected, "native-checked")] {
+            let expected = pixels(native, reference);
+            assert!(expected.iter().any(|pixel| pixel[0] == 255), "native {reference} did not paint");
+            assert_eq!(pixels(open.root, actual), expected, "{actual} does not paint like {reference}");
+        }
     }
 
     fn agent_permissions_have_a_card_face() {

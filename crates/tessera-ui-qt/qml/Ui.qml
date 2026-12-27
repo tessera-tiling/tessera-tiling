@@ -114,7 +114,15 @@ QtObject {
     readonly property color groupHeadingColor: Translation.colorText
     readonly property color textColor: Translation.colorText
     readonly property color accentColor: Translation.colorAccent
-    readonly property color tagInk: StyleCatalog.tagInk(String(accentColor), dark, String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar))
+    readonly property string freeAccent: Bus.freeAccent
+    readonly property color rawAccent: freeAccent || accentColor
+    function accentMark(ground) {
+        return StyleCatalog.accentMark(String(rawAccent), dark, String(ground));
+    }
+    function onAccent(ground) {
+        return StyleCatalog.onAccent(String(ground));
+    }
+    readonly property color tagInk: StyleCatalog.tagInk(String(rawAccent), dark, String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar))
     // A hairline outline: the theme's own tint, on either scheme.
     function outline(onDark, alpha) {
         return Translation.colorOutline;
@@ -126,8 +134,8 @@ QtObject {
     // draw a translucent icon colour darker and opaque.
     readonly property color mutedText: Translation.colorSecondaryText
     // The selected and hovered fills: the live highlight at the prototype alphas, never a hex.
-    readonly property color selectionColor: Qt.alpha(accentColor, Translation.opacitySelection)
-    readonly property color hoverColor: Qt.alpha(accentColor, Translation.opacityNavHover)
+    readonly property color selectionColor: Qt.alpha(rawAccent, Translation.opacitySelection)
+    readonly property color hoverColor: Qt.alpha(rawAccent, Translation.opacityNavHover)
     // A hairline border: the theme's outline role.
     readonly property color borderColor: outline(dark, Translation.opacityOutline)
     // Measures.

@@ -1212,5 +1212,20 @@ crate::support::qt_tests! {
                  expected at least 3:1"
             );
         }
+        let _accent = support::fixtures::PinnedAccent::new((0x3d, 0xae, 0xe9));
+        support::settle();
+        let pick = "areas-window-1";
+        assert!(open.root.emit(pick, "forceActiveFocus"));
+        // The checked glyph and focus outline belong to the same checkbox but have different grounds.
+        let face = rgb(&open.text(pick, "indicator.color"));
+        let check = rgb(&open.text("areas-window-1-check", "color"));
+        assert!(ratio(check, face) >= 4.5, "the check fades over the selected face");
+        let edge = rgb(&open.text("areas-window-1-focus", "border.color"));
+        assert!(ratio(edge, card) >= 3.0, "the focus edge fades against the card");
+        let prior = edge;
+        let _second = support::fixtures::PinnedAccent::new((0xb8, 0x43, 0x14));
+        let edge = rgb(&open.text("areas-window-1-focus", "border.color"));
+        assert_ne!(edge, prior, "the focus edge kept the previous accent");
+        assert!(ratio(edge, card) >= 3.0);
     }
 }

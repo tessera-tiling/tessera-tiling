@@ -75,6 +75,26 @@ fn press_a_combination(row: &Shortcut) {
 }
 
 crate::support::qt_tests! {
+    fn recording_keeps_legible_text_and_a_distinct_focus_edge() {
+        use crate::support::fixtures::{PinnedAccent, PinnedScheme};
+        use tessera_ui::accent::parse_hex_rgb;
+        use tessera_ui::wcag::contrast_ratio;
+
+        let _scheme = PinnedScheme::new(false);
+        let _accent = PinnedAccent::new((0x35, 0x84, 0xe4));
+        let row = focus_main(None);
+        start(&row, &row.key);
+        let parse = |rgba: String| parse_hex_rgb(&rgba).expect("opaque RGB").map(f64::from);
+        let field = format!("shortcuts-recfield-{}", row.key);
+        let prompt = format!("shortcuts-recprompt-{}", row.key);
+        let fill = parse(row.open.text(&field, "ground"));
+        let edge = parse(row.open.text(&field, "edge"));
+        let ink = parse(row.open.text(&prompt, "color"));
+        assert!(contrast_ratio(ink, fill) >= 4.5, "recording prompt fades against its ground");
+        assert!(contrast_ratio(edge, fill) >= 3.0, "focus edge fades against its ground");
+        assert_ne!(ink, edge, "the focus edge has inherited the prompt ink");
+    }
+
     fn recorded_shortcut_speaks_the_action_and_keys_once() {
         let row = focus_main(None);
         let action = row.text("title", "text");
