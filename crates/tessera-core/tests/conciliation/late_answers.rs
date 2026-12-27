@@ -68,6 +68,36 @@ fn an_outcome_after_the_order_was_satisfied_is_ignored() {
     assert_eq!(r.corrections, vec![request(wid(1), wanted)]);
 }
 
+#[test]
+fn a_dragged_windows_late_answer_cannot_teach_a_floor() {
+    let t0 = Instant::now();
+    let old = rect(0, 0, 300, 100);
+    let next = rect(0, 0, 400, 100);
+    let observed = rect(0, 0, 500, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), old)]);
+    c.reconcile(&[seen(wid(1), observed)], &none(), t0);
+    c.forget(wid(1));
+    assert_eq!(
+        c.settle(outcome(wid(1), old, observed, SettleStatus::Clamped)),
+        Verdict::Nothing
+    );
+    c.plan_frames(&[place(wid(1), next)]);
+    c.reconcile(&[seen(wid(1), observed)], &none(), at(t0, 10));
+    assert_eq!(
+        c.settle(outcome(wid(1), old, observed, SettleStatus::Clamped)),
+        Verdict::Nothing
+    );
+    assert_eq!(
+        c.settle(outcome(wid(1), next, observed, SettleStatus::Clamped))
+            .floor(),
+        Some(tessera_core::overflow::LearnedMinimum {
+            width: 500,
+            height: 0
+        })
+    );
+}
+
 /// A request a drag paused is still out, so its answer counts.
 #[test]
 fn an_outcome_for_a_request_paused_by_a_drag_is_kept() {

@@ -43,6 +43,9 @@ impl App {
             }
             AppError::backend_operation(error)
         })?;
+        for window in self.backend.held_windows() {
+            self.frames.conciliator.forget(window);
+        }
         self.diagnostics
             .replace_observation_failures(tick.failures, &self.localizer);
         // A preferences session that had no window manager saw the extension again: the
