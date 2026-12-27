@@ -52,7 +52,7 @@ check_app() {
     # The bundle versions are the numeric core (0.1.0 for 0.1.0-alpha.1); --version reports the full one.
     [ "$(plist_value "$app" CFBundleShortVersionString)" = "${version%%-*}" ] || fail "$app: wrong CFBundleShortVersionString"
     [ "$(plist_value "$app" CFBundleVersion)" = "${version%%-*}" ] || fail "$app: wrong CFBundleVersion"
-    cmp -s "$app/Contents/Resources/LICENSE" "$licence" || fail "$app: Contents/Resources/LICENSE is not $licence"
+    python3 "$script_dir/../check-package-licence.py" "$edition" macos "$app" "$app"
     bash "$script_dir/../check-edition.sh" "$edition" "$app/Contents/MacOS/tessera"
     bash "$script_dir/../release/check-notices.sh" "$app/Contents/Resources"
     bash "$script_dir/../release/check-test-doubles.sh" "$app"

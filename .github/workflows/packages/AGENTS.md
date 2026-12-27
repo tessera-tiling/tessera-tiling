@@ -18,9 +18,10 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 | `find-native-package.sh` | Prints the single base native package (`deb`, `rpm` or `pacman`) in a directory; zero or several matches fail |
 | `assert-native-install.sh` | Asserts the installed base binary links no UI toolkit and can load a UI plugin; shared by the deb, rpm and arch install legs |
 | `check-edition.sh` | Checks an installed `core` or `official` program: the `tessera-layout-worker` companion and the license commands in `--help` must match the edition |
+| `check-package-licence.py` | Verifies a finished package or generated manifest against its edition. Checks the licence field where the format has one, packaged licence bytes, and the layout worker. |
 | `test-edition.sh` | Self-test of `check-edition.sh` with fake programs |
 | `arch/PKGBUILD.bin` | Installs the portable Linux tarballs of the release (x86_64, aarch64) and the release's `tessera.service`; splits into `tessera-tiling-bin`, `tessera-tiling-ui-gtk-bin` and `tessera-tiling-ui-qt-bin`; the release workflow replaces the `SKIP` checksums and generates `.SRCINFO`; publishing to the AUR is manual |
-| `arch/PKGBUILD.worktree` | Builds from a local checkout named by `TESSERA_SOURCE_DIR`, no tarball; `linux/package.sh` copies it as `PKGBUILD` |
+| `arch/PKGBUILD.worktree` | Builds from `TESSERA_SOURCE_DIR`. The official descriptor supplies the Arch licence label. A Core export keeps the GPL default. |
 | `flatpak/app.tesseratiling.Tessera.yml` | Flatpak manifest; `linux/package-portable.sh` stages the payload and runs `flatpak-builder` |
 | `homebrew/tessera.rb` | Cask template; the release workflow fills `@VERSION@` and `@DMG_SHA256@` |
 | `homebrew/README.md` | Tap README, including the unsigned-app note |
