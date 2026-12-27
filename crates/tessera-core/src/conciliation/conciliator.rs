@@ -10,7 +10,7 @@ use super::gate::Gate;
 use super::ledger::{Ledger, Slot, Wait};
 use super::order::{ObservedWindow, Order, StateOrder};
 use super::report::{Correction, Divergence, DivergenceKind, OrderView, OrderWait, Reconciliation};
-use super::settle::{RetryPolicy, SettleOutcome};
+use super::settle::{RetryPolicy, SettleOutcome, SettleStatus};
 use super::verdict::Verdict;
 
 mod tick;
@@ -182,11 +182,21 @@ impl LayoutConciliator {
         pending
     }
 
-    /// Reject a known older request while allowing an outcome with no recorded order.
+    /// Reject only a known older refusal; an applied frame remains evidence that a floor can fall.
     pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
-        self.last_sent
-            .get(&outcome.window)
-            .is_none_or(|sent| *sent == Some(outcome.requested))
+        self.last_sent.get(&outcome.window).is_none_or(|sent| {
+            matches!(sent, Some(frame) if *frame == outcome.requested)
+                || outcome.status == SettleStatus::Applied
+        })
+    }
+
+    /// Whether a newer frame order was sent after this outcome's request.
+    pub fn is_superseded(&self, outcome: SettleOutcome) -> bool {
+        outcome.status != SettleStatus::Applied
+            && self
+                .last_sent
+                .get(&outcome.window)
+                .is_some_and(|sent| matches!(sent, Some(frame) if *frame != outcome.requested))
     }
 
     /// Records a matching sent order; the verdict depends on the answer alone.
