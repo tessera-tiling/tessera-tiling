@@ -24,7 +24,7 @@ impl PreferencesWindow {
     fn recorder_input(&mut self, id: NodeId, report: Report) {
         let page = self.app.page_tree();
         let recording = page.as_ref().and_then(super::recording_recorder);
-        match input_of(id, report, recording.as_ref()) {
+        match report.into_input(id, recording.as_ref()) {
             Some(WindowInput::Edit(node, edit)) => self.edit(node, edit),
             Some(input) => self.app.post(input),
             None => {}

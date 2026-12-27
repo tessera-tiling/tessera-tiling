@@ -254,7 +254,9 @@ impl App {
                 controls::content_id(),
             )
             // The keys of the main menu answer in every app: the page refuses them first.
-            .with_reserved(Rc::new(crate::preferences::pages::app_menu_chord));
+            .with_reserved(Rc::new(
+                tessera_ui::toolkit::recorder::ShortcutCaptureMachine::app_menu_chord,
+            ));
             let inbox = {
                 let me = me.clone();
                 Rc::new(move |input| {
