@@ -50,13 +50,6 @@ impl App {
             self.diagnostics.record_geometry_external_change(&outcome);
             return Ok(());
         }
-        if self
-            .frames
-            .conciliator
-            .is_superseded(crate::wiring::effects::geometry::settle_outcome(outcome))
-        {
-            return self.apply_superseded_geometry(outcome);
-        }
         if !self
             .frames
             .conciliator
@@ -75,13 +68,6 @@ impl App {
         &mut self,
         outcome: tessera_backend::GeometryOutcome,
     ) -> Result<(), EffectFailure> {
-        if self
-            .frames
-            .conciliator
-            .is_superseded(crate::wiring::effects::geometry::settle_outcome(outcome))
-        {
-            return self.apply_superseded_geometry(outcome);
-        }
         if !self
             .frames
             .conciliator
@@ -96,28 +82,12 @@ impl App {
         )
     }
 
-    fn apply_superseded_geometry(
-        &mut self,
-        outcome: tessera_backend::GeometryOutcome,
-    ) -> Result<(), EffectFailure> {
-        if outcome.status != tessera_backend::GeometryStatus::Applied {
-            return Ok(());
-        }
-        self.learn_ceiling(outcome);
-        self.apply_verdict(
-            outcome,
-            Verdict::Fits(LearnedMinimum {
-                width: outcome.effective.width(),
-                height: outcome.effective.height(),
-            }),
-        )
-    }
-
     /// Judges an answer for a ceiling the window keeps (see
     /// `tessera_core::conciliation::CeilingWitness`) and retiles the output when
     /// the ceiling the layout sees changed: learned, or a confirming request
     /// that must reach the window.
     fn learn_ceiling(&mut self, outcome: tessera_backend::GeometryOutcome) {
+        // A backend that declares size limits is the authority: ceilings are learned from
         // clamps only where it cannot declare them (macOS, until KWin and GNOME are probed).
         if self.backend.window_size_limits().is_ok() {
             return;

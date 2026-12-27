@@ -190,15 +190,6 @@ impl LayoutConciliator {
         })
     }
 
-    /// Whether a newer frame order was sent after this outcome's request.
-    pub fn is_superseded(&self, outcome: SettleOutcome) -> bool {
-        outcome.status != SettleStatus::Applied
-            && self
-                .last_sent
-                .get(&outcome.window)
-                .is_some_and(|sent| matches!(sent, Some(frame) if *frame != outcome.requested))
-    }
-
     /// Records a matching sent order; the verdict depends on the answer alone.
     pub fn settle(&mut self, outcome: SettleOutcome) -> Verdict {
         if !self.accepts_outcome(outcome) {
@@ -368,6 +359,12 @@ impl LayoutConciliator {
         self.slow.remove(&window);
     }
 
+    /// Invalidates sent-order identity when the backend session is replaced.
+    pub fn reset_sent(&mut self) {
+        self.orders.clear();
+        self.slow.clear();
+        self.last_sent.values_mut().for_each(|sent| *sent = None);
+    }
     /// Invalidates a held window's old frame answers until a new request is sent.
     pub fn forget_drag(&mut self, window: WindowId) {
         self.forget(window);

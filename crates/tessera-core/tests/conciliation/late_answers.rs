@@ -159,6 +159,53 @@ fn an_untracked_refusal_still_teaches_and_a_rounded_answer_matches_its_request()
     assert!(c.accepts_outcome(outcome(window, requested, rounded, SettleStatus::Clamped)));
 }
 
+#[test]
+fn closing_a_window_removes_its_sent_order_identity() {
+    let now = Instant::now();
+    let window = wid(9);
+    let requested = rect(0, 0, 100, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(window, requested)]);
+    c.reconcile(&[seen(window, rect(0, 0, 80, 100))], &none(), now);
+    c.forget(window);
+    assert!(c.accepts_outcome(outcome(
+        window,
+        requested,
+        rect(0, 0, 120, 100),
+        SettleStatus::Clamped
+    )));
+}
+
+#[test]
+fn backend_reset_rejects_old_and_accepts_new_frame_answers() {
+    let now = Instant::now();
+    let window = wid(10);
+    let old = rect(0, 0, 100, 100);
+    let new = rect(0, 0, 120, 100);
+    let observed = seen(window, rect(0, 0, 80, 100));
+    let mut c = conciliator();
+    c.plan_frames(&[place(window, old)]);
+    c.reconcile(&[observed], &none(), now);
+    c.reset_sent();
+    assert!(!c.accepts_outcome(outcome(
+        window,
+        old,
+        rect(0, 0, 120, 100),
+        SettleStatus::Clamped
+    )));
+    c.plan_frames(&[place(window, new)]);
+    assert_eq!(
+        c.reconcile(&[observed], &none(), at(now, 1)).corrections,
+        vec![request(window, new)]
+    );
+    assert!(c.accepts_outcome(outcome(
+        window,
+        new,
+        rect(0, 0, 140, 100),
+        SettleStatus::Clamped
+    )));
+}
+
 /// A request a drag paused is still out, so its answer counts.
 #[test]
 fn an_outcome_for_a_request_paused_by_a_drag_is_kept() {

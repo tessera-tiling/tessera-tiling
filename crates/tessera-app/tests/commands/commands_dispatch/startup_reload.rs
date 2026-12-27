@@ -577,7 +577,7 @@ fn a_second_clamp_for_the_same_window_does_not_retile_twice() {
 }
 
 #[test]
-fn an_applied_frame_retires_the_pending_retile_of_its_window() {
+fn superseded_refusal_does_not_schedule_second_retile_after_applied_frame() {
     let mut fx = fixture_with(CONFIG, Some(narrow_second_output_snapshot()));
 
     fx.push_event(clamped_outcome(
@@ -588,8 +588,8 @@ fn an_applied_frame_retires_the_pending_retile_of_its_window() {
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(fx.session.overflow_retiles(), 1);
 
-    // The frame the manager accepted clears the pending retile, so the next
-    // refusal for the same window may ask for a re-tile again.
+    // The applied 638 frame retires the pending retile. The later 628 refusal is
+    // an answer to an older order and must not trigger overflow again.
     fx.shared
         .events
         .lock()
