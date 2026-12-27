@@ -52,7 +52,7 @@ pub fn native_session_facts() -> Option<tessera_backend::NativeSessionFacts> {
     // SAFETY: `info` is a valid out-pointer with its size field set.
     unsafe { RtlGetVersion(&mut info) }.ok().ok()?;
     Some(tessera_backend::NativeSessionFacts::Windows {
-        major: if info.dwBuildNumber >= 22_000 { 11 } else { 10 },
+        major: tessera_backend::inspection::windows_desktop_major(info.dwBuildNumber),
     })
 }
 

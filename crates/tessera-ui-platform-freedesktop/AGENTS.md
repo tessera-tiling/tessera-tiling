@@ -20,7 +20,7 @@ This crate must obey `tessera-ui`: it must decide nothing and hold no rule of it
 |`src/tray/menu.rs`|Maps the neutral menu model onto dbusmenu entries.|
 |`src/tray/pixmap.rs`|ARGB32 icon pixmaps and PNG layout thumbnails.|
 |`src/tray/gnome.rs`, `src/tray/gnome/{model,wire}.rs`|Tray provider for the panel indicator that the GNOME Shell extension draws, over the `tessera_ui::tray::ShellIndicatorChannel` port; the indicator model and limits (`model`), and the wire items of its menu (`wire`).|
-|`src/notification.rs`, `src/notification/`|`SystemNotificationBackend` over `org.freedesktop.Notifications`, capability probing (the body is escaped by `tessera_ui::notification::notification_body`); `DeliveryBreaker` in `notification/breaker.rs`; a notice with buttons and the wait for its answer in `notification/answer.rs`.|
+|`src/notification.rs`, `src/notification/answer.rs`|`SystemNotificationBackend` probes and sends over `org.freedesktop.Notifications`. The breaker and delivery policy come from `tessera-ui`.|
 |`src/autostart.rs`, `src/autostart/provider.rs`|`XdgSystemdAutostart`: the XDG entry and the systemd user unit enabled and disabled as one.|
 |`src/autostart/entry.rs`, `src/autostart/provider.rs`|Who owns a command line, the state, and the edit the entry gets. Known deviation: these rules belong in `tessera-ui`.|
 |`src/autostart/entry.rs`|The XDG autostart entry and the application-menu entry copy.|

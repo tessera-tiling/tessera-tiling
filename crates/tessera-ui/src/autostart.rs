@@ -3,6 +3,7 @@
 
 pub mod plan;
 pub mod service;
+pub mod startup;
 
 pub use plan::{Plan, controller_program, effective_state, is_controller_command, plan_autostart};
 pub use service::{
@@ -29,6 +30,9 @@ pub const CONTROLLER_PROGRAM: &str = "tessera";
 /// run on the interface thread, so an unanswered manager must not freeze it.
 pub const SERVICE_MANAGER_CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Time the service-manager adapter allows its killed child to be reaped.
+pub const SERVICE_MANAGER_REAP_GRACE: Duration = Duration::from_secs(2);
+
 /// Verified state of the OS login autostart entry.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum AutostartState {
@@ -44,6 +48,45 @@ impl AutostartState {
     /// Returns `true` when verified as [`Self::Enabled`].
     pub fn is_enabled(&self) -> bool {
         matches!(self, Self::Enabled)
+    }
+
+    /// Confirms a systemd login setting only when the readback matches the request.
+    /// A request the manager accepted but did not apply is a verification failure.
+    pub fn verify_requested(
+        unit: &str,
+        requested: bool,
+        observed: bool,
+    ) -> Result<Self, AutostartError> {
+        if requested != observed {
+            let word = |enabled| if enabled { "enabled" } else { "disabled" };
+            return Err(AutostartError::VerificationFailed(format!(
+                "{unit}: requested={}, is-enabled={}",
+                word(requested),
+                word(observed),
+            )));
+        }
+        Ok(if observed {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        })
+    }
+
+    /// Classifies the `systemctl is-enabled` word, or returns no answer for an unknown word.
+    ///
+    /// The [systemctl table](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#is-enabled%20UNIT%E2%80%A6)
+    /// distinguishes `linked` and `linked-runtime` from enabled units: a link to a unit outside
+    /// the search path does not start it at login. `bad` is documented as never printed.
+    #[must_use]
+    pub fn from_enabled_status(status: &str) -> Option<Self> {
+        match status.trim() {
+            "enabled" | "enabled-runtime" => Some(Self::Enabled),
+            "disabled" | "masked" | "masked-runtime" | "static" | "not-found" | "alias"
+            | "indirect" | "generated" | "transient" | "linked" | "linked-runtime" => {
+                Some(Self::Disabled)
+            }
+            _ => None,
+        }
     }
 }
 

@@ -567,3 +567,13 @@ fn a_pick_reuses_an_open_selector_and_ignores_repeated_starts() {
     assert_eq!(begin_pick_selector(true, false), None);
     assert_eq!(begin_pick_selector(true, true), None);
 }
+
+#[test]
+fn desktop_selection_prefers_a_known_foreground_over_inventory_order() {
+    use tessera_backend::inspection::observed_desktop;
+    let windows = [(1, Some(12)), (2, None), (3, Some(7))];
+    assert_eq!(observed_desktop(Some(3), windows), Some(7));
+    assert_eq!(observed_desktop(Some(2), windows), Some(12));
+    assert_eq!(observed_desktop(Some(4), windows), Some(12));
+    assert_eq!(observed_desktop(None, [(2, None::<u8>)]), None);
+}

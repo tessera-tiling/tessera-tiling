@@ -216,15 +216,7 @@ pub fn declared_maximum(
     frame: (i64, i64),
     system_default: (i32, i32),
 ) -> Option<MaximumClientSize> {
-    let axis = |track: i32, frame: i64, default: i32| {
-        if track <= 0 || track >= default {
-            return 0;
-        }
-        u32::try_from(i64::from(track) - frame).unwrap_or(0)
-    };
-    let width = axis(track.0, frame.0, system_default.0);
-    let height = axis(track.1, frame.1, system_default.1);
-    (width != 0 || height != 0).then_some(MaximumClientSize { width, height })
+    tessera_backend::facets::declared_track_maximum(track, frame, system_default)
 }
 
 #[cfg(test)]

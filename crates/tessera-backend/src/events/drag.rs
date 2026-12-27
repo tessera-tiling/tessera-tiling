@@ -43,6 +43,17 @@ pub enum DragStep {
     ResizeEnded { window: WindowId, notified: Rect },
 }
 
+/// Chooses the observed release frame, or the last notification when the read failed.
+pub fn resize_end_frame(notified: Rect, reread: Option<Rect>) -> Rect {
+    reread.unwrap_or(notified)
+}
+
+/// An inventory read must not replace frame observations during an active drag.
+/// Retiling while the user holds the mouse fights their drag.
+pub const fn emit_frame_change(drag_active: bool) -> bool {
+    !drag_active
+}
+
 /// A left-button press: which windows it could be dragging, and when it was seen released.
 #[derive(Clone, Debug)]
 struct Press {

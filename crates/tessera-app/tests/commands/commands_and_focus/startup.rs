@@ -6,9 +6,7 @@
 //! application identity when a display exists.
 
 #[cfg(target_os = "linux")]
-use std::path::Path;
-#[cfg(target_os = "linux")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "linux")]
 use crate::commands_and_focus::ui_plugin;

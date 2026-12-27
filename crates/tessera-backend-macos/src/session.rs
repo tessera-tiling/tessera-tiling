@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::confirm::{FrameRequestLedger, Signal, settle_pending};
+use tessera_backend::events::retention::StaleWatch;
 use tessera_backend::facets::{
     ApplicationName, FocusOutcome, GeometryOutcome, GeometryRequest, OutputEnumeration,
     OutputGeometry, OutputId, OutputInfo, ScreenSpace, Snapshot, WindowFocusRead,

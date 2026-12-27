@@ -33,6 +33,16 @@ fn pointer(point: Option<(i32, i32)>) -> impl Fn() -> Option<(i32, i32)> {
 }
 
 #[test]
+fn release_prefers_the_observed_frame_over_the_notified_frame() {
+    use tessera_backend::events::drag::resize_end_frame;
+
+    let notified = rect(0, 0, 300, 200);
+    let observed = rect(0, 0, 320, 240);
+    assert_eq!(resize_end_frame(notified, Some(observed)), observed);
+    assert_eq!(resize_end_frame(notified, None), notified);
+}
+
+#[test]
 fn a_press_can_only_hold_a_window_under_the_pointer_grown_by_the_grab_margin() {
     let frame = rect(100, 100, 200, 100);
     let on = frames(&[(1, frame)]);

@@ -22,6 +22,34 @@ fn drain(queue: &mut EventQueue<BackendEvent>) -> Vec<BackendEvent> {
 }
 
 #[test]
+fn an_opposite_window_transition_cancels_the_pending_removal() {
+    use std::time::{Duration, Instant};
+    use tessera_backend::events::lifecycle::{LifecycleTransition, WindowLifecycle};
+
+    let now = Instant::now();
+    let delay = Duration::from_millis(30);
+    let id = WindowId::new(7);
+    let mut lifecycle = WindowLifecycle::new(delay);
+    lifecycle.on_map(id, now);
+    assert!(
+        lifecycle
+            .poll(now + delay - Duration::from_millis(1))
+            .is_empty()
+    );
+    assert_eq!(
+        lifecycle.poll(now + delay),
+        [LifecycleTransition::Mapped(id)]
+    );
+    lifecycle.on_unmap(id, now + delay);
+    lifecycle.on_map(id, now + delay + Duration::from_millis(1));
+    assert!(lifecycle.poll(now + delay * 2).is_empty());
+    assert_eq!(
+        lifecycle.on_destroy(id),
+        Some(LifecycleTransition::Destroyed(id))
+    );
+}
+
+#[test]
 fn a_queue_without_events_drains_nothing() {
     let mut queue = queue();
     assert!(queue.is_empty());
@@ -177,4 +205,25 @@ fn an_invalidation_that_follows_the_release_is_owed_its_own() {
     );
     tracker.snapshot_read();
     assert_eq!(tracker.drained(epoch, Vec::new()), [ready(2)]);
+}
+#[test]
+fn neutral_event_kinds_control_coalescing_and_flood_protection() {
+    use tessera_backend::events::BackendEventKind;
+
+    assert!(BackendEventKind::WindowMovement.coalesces());
+    assert!(BackendEventKind::WindowRename.coalesces());
+    assert!(!BackendEventKind::Other.coalesces());
+    assert!(BackendEventKind::PickCompletion.survives_flood());
+    assert!(BackendEventKind::Shortcut.survives_flood());
+    assert!(BackendEventKind::ShellRestart.survives_flood());
+    assert!(!BackendEventKind::Other.survives_flood());
+}
+
+#[test]
+fn an_open_window_is_kept_only_when_unaccounted_and_its_rectangle_is_readable() {
+    use tessera_backend::events::retention::should_keep_open_window;
+
+    assert!(should_keep_open_window(false, true));
+    assert!(!should_keep_open_window(true, true));
+    assert!(!should_keep_open_window(false, false));
 }

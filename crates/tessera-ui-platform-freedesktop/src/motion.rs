@@ -3,9 +3,9 @@
 
 use crate::settings::{APPEARANCE, Setting, listen};
 use dbus::arg::{RefArg, cast};
-use std::sync::{
-    Arc, Weak,
-    atomic::{AtomicBool, Ordering},
+use std::sync::{Arc, Mutex, Weak};
+use tessera_ui::toolkit::appearance::{
+    reduced_motion_from_sources, should_read_gnome_motion_fallback,
 };
 
 const MOTION: &str = "reduced-motion";
@@ -21,36 +21,46 @@ pub fn watch_reduced_motion() -> impl Fn() -> bool {
                 let state = state.clone();
                 move |group, key, value| state.apply(group, key, value)
             },
-            || state.current.strong_count() != 0,
+            || state.facts.strong_count() != 0,
         );
     })
 }
 
 fn observe(worker: impl FnOnce(Preference) + Send + 'static) -> impl Fn() -> bool {
-    let current = Arc::new(AtomicBool::new(false));
+    let facts = Arc::new(Mutex::new(MotionFacts::default()));
     let state = Preference {
-        current: Arc::downgrade(&current),
-        has_portal_value: Arc::default(),
+        facts: Arc::downgrade(&facts),
     };
     let _ = std::thread::Builder::new()
         .name("notice-motion".into())
         .spawn(move || worker(state));
-    move || current.load(Ordering::Relaxed)
+    move || {
+        let facts = facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        reduced_motion_from_sources(facts.portal, facts.gnome_animations)
+    }
+}
+
+#[derive(Default)]
+struct MotionFacts {
+    portal: Option<u32>,
+    gnome_animations: Option<bool>,
 }
 
 #[derive(Clone)]
 struct Preference {
-    current: Weak<AtomicBool>,
-    // Only the bus thread writes the preference or selects its source.
-    has_portal_value: Arc<AtomicBool>,
+    facts: Weak<Mutex<MotionFacts>>,
 }
 
 impl Preference {
     fn initialize(&self, mut read: impl FnMut(&str, &str) -> Option<Setting>) {
-        if let Some(value) = read(APPEARANCE, MOTION) {
-            self.apply(APPEARANCE, MOTION, value.0.as_ref());
+        let portal =
+            read(APPEARANCE, MOTION).and_then(|value| cast::<u32>(value.0.as_ref()).copied());
+        if let Some(value) = portal {
+            self.apply(APPEARANCE, MOTION, &value);
         }
-        if !self.has_portal_value.load(Ordering::Relaxed)
+        if should_read_gnome_motion_fallback(portal)
             && let Some(value) = read(GNOME, ANIMATIONS)
         {
             self.apply(GNOME, ANIMATIONS, value.0.as_ref());
@@ -58,26 +68,25 @@ impl Preference {
     }
 
     fn apply(&self, namespace: &str, key: &str, value: &(dyn RefArg + 'static)) {
-        let Some(current) = self.current.upgrade() else {
+        let Some(facts) = self.facts.upgrade() else {
             return;
         };
-        let reduced = match (namespace, key) {
+        let mut facts = facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match (namespace, key) {
             (APPEARANCE, MOTION) => {
-                let Some(value) = cast::<u32>(value) else {
-                    return;
-                };
-                self.has_portal_value.store(true, Ordering::Relaxed);
-                *value == 1
+                if let Some(&value) = cast::<u32>(value) {
+                    facts.portal = Some(value);
+                }
             }
-            (GNOME, ANIMATIONS) if !self.has_portal_value.load(Ordering::Relaxed) => {
-                let Some(enabled) = cast::<bool>(value) else {
-                    return;
-                };
-                !*enabled
+            (GNOME, ANIMATIONS) => {
+                if let Some(&value) = cast::<bool>(value) {
+                    facts.gnome_animations = Some(value);
+                }
             }
-            _ => return,
-        };
-        current.store(reduced, Ordering::Relaxed);
+            _ => {}
+        }
     }
 }
 
@@ -106,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn a_setting_change_reaches_the_next_show() {
+    fn a_delayed_portal_value_overrides_the_conflicting_gnome_fallback() {
         let (send, receive) = mpsc::channel();
         let show = observe(move |state| send.send(state).unwrap());
         let state = receive.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -117,24 +126,31 @@ mod tests {
         state.apply(GNOME, ANIMATIONS, &false);
         state.apply(APPEARANCE, "color-scheme", &1_u32);
         assert!(!show());
+        state.apply(APPEARANCE, MOTION, &2_u32);
+        state.apply(GNOME, ANIMATIONS, &false);
+        assert!(!show());
         state.apply(APPEARANCE, MOTION, &1_u32);
         assert!(show());
     }
 
     #[test]
-    fn shows_return_the_default_while_the_portal_is_still_waiting() {
+    fn shows_return_the_default_until_the_delayed_portal_answer_arrives() {
         let (release, wait) = mpsc::channel();
         let (started, pending) = mpsc::channel();
+        let (initialized, finished) = mpsc::channel();
         let show = observe(move |state| {
             state.initialize(|_, _| {
                 started.send(()).unwrap();
                 let _ = wait.recv_timeout(Duration::from_secs(5));
                 Some(Variant(Box::new(1_u32)))
             });
+            initialized.send(()).unwrap();
         });
         pending.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(!show());
         assert!(!show());
         release.send(()).unwrap();
+        finished.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(show());
     }
 }

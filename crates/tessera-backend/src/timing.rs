@@ -63,6 +63,210 @@ pub const SCRIPT_FAREWELL: Duration = Duration::from_millis(250);
 pub fn walk_overran(elapsed: Duration, budget: Duration) -> bool {
     elapsed > budget
 }
+
+/// Starts a new rest when its target changes and returns an unresolved rest's start time.
+pub fn hover_candidate_since<T: PartialEq>(
+    candidate: &mut Option<(T, std::time::Instant)>,
+    resolved: &mut bool,
+    target: T,
+    now: std::time::Instant,
+) -> Option<std::time::Instant> {
+    match candidate {
+        Some((current, since)) if *current == target => (!*resolved).then_some(*since),
+        _ => {
+            *candidate = Some((target, now));
+            *resolved = false;
+            None
+        }
+    }
+}
+
+/// Whether the pointer has settled long enough to enter a window.
+/// A pointer sweeping across the screen reports nothing. Read the button only after the rest.
+pub fn hover_rest_due(
+    elapsed: Duration,
+    settle: Duration,
+    button_down: impl FnOnce() -> bool,
+) -> bool {
+    elapsed >= settle && !button_down()
+}
+
+/// Whether a hover has lasted long enough to focus its target.
+pub fn hover_focus_due(elapsed: Duration, delay: Duration) -> bool {
+    elapsed >= delay
+}
+
+/// Whether the pointer has stayed outside the post-warp hover guard.
+pub fn pointer_warp_guard_elapsed(elapsed: Duration, guard: Duration) -> bool {
+    elapsed >= guard
+}
+
+/// Whether a window may be refocused after the previous pointer-driven focus.
+/// Re-focusing the same window never waits for the cooldown.
+pub fn pointer_refocus_allowed(
+    target: crate::WindowId,
+    last_focus: Option<(crate::WindowId, std::time::Instant)>,
+    now: std::time::Instant,
+    cooldown: Duration,
+) -> bool {
+    last_focus.is_none_or(|(window, then)| {
+        window == target || now.saturating_duration_since(then) >= cooldown
+    })
+}
+
+/// When a pointer focus candidate may be focused, including a different-window cooldown.
+pub fn pointer_focus_deadline(
+    target: crate::WindowId,
+    since: std::time::Instant,
+    hover_delay: Duration,
+    last_focus: Option<(crate::WindowId, std::time::Instant)>,
+    cooldown: Duration,
+) -> std::time::Instant {
+    let due = since + hover_delay;
+    last_focus.map_or(due, |(window, then)| {
+        if window == target {
+            due
+        } else {
+            due.max(then + cooldown)
+        }
+    })
+}
+
+/// Whether the pointer may move while no button is held.
+pub fn pointer_warp_allowed(button_held: bool) -> bool {
+    !button_held
+}
+
+#[cfg(test)]
+mod pointer_focus_contract {
+    use super::*;
+
+    #[test]
+    fn hover_candidate_starts_again_on_change_and_resolves_only_once() {
+        let now = std::time::Instant::now();
+        let mut candidate = None;
+        let mut resolved = false;
+        assert_eq!(
+            hover_candidate_since(&mut candidate, &mut resolved, 1, now),
+            None
+        );
+        assert_eq!(
+            hover_candidate_since(&mut candidate, &mut resolved, 1, now),
+            Some(now)
+        );
+        resolved = true;
+        assert_eq!(
+            hover_candidate_since(&mut candidate, &mut resolved, 1, now),
+            None
+        );
+        let later = now + Duration::from_millis(1);
+        assert_eq!(
+            hover_candidate_since(&mut candidate, &mut resolved, 2, later),
+            None
+        );
+        assert_eq!(
+            hover_candidate_since(&mut candidate, &mut resolved, 2, later),
+            Some(later)
+        );
+    }
+
+    #[test]
+    fn hover_focus_waits_until_delay() {
+        let delay = Duration::from_millis(150);
+        assert!(!hover_focus_due(delay - Duration::from_millis(1), delay));
+        assert!(hover_focus_due(delay, delay));
+    }
+
+    #[test]
+    fn hover_rest_uses_the_shared_delay_and_suppresses_a_held_button() {
+        let settle = Duration::from_millis(60);
+        let mut checked_button = false;
+        assert!(!hover_rest_due(
+            settle - Duration::from_millis(1),
+            settle,
+            || {
+                checked_button = true;
+                false
+            }
+        ));
+        assert!(!checked_button, "do not inspect a button before settle");
+        assert!(!hover_rest_due(settle, settle, || true));
+        assert!(hover_rest_due(
+            settle + Duration::from_millis(1),
+            settle,
+            || false
+        ));
+    }
+
+    #[test]
+    fn hover_and_refocus_guards_allow_only_at_or_after_their_deadline() {
+        let guard = Duration::from_millis(250);
+        assert!(!pointer_warp_guard_elapsed(
+            guard - Duration::from_millis(1),
+            guard
+        ));
+        assert!(pointer_warp_guard_elapsed(guard, guard));
+        assert!(pointer_warp_guard_elapsed(
+            guard + Duration::from_millis(1),
+            guard
+        ));
+
+        let cooldown = Duration::from_millis(500);
+        let start = std::time::Instant::now();
+        let first = crate::WindowId::new(1);
+        let second = crate::WindowId::new(2);
+        assert!(pointer_refocus_allowed(first, None, start, cooldown));
+        assert!(pointer_refocus_allowed(
+            first,
+            Some((first, start)),
+            start,
+            cooldown
+        ));
+        assert!(!pointer_refocus_allowed(
+            second,
+            Some((first, start)),
+            start + cooldown - Duration::from_millis(1),
+            cooldown
+        ));
+        assert!(pointer_refocus_allowed(
+            second,
+            Some((first, start)),
+            start + cooldown,
+            cooldown
+        ));
+        assert!(pointer_refocus_allowed(
+            second,
+            Some((first, start)),
+            start + cooldown + Duration::from_millis(1),
+            cooldown
+        ));
+    }
+
+    #[test]
+    fn refocus_deadline_delays_only_a_different_window() {
+        let hover = Duration::from_millis(150);
+        let cooldown = Duration::from_millis(400);
+        let start = std::time::Instant::now();
+        let first = crate::WindowId::new(1);
+        let second = crate::WindowId::new(2);
+        let last_focus = Some((first, start + Duration::from_millis(10)));
+        let candidate = start + Duration::from_millis(20);
+        assert_eq!(
+            pointer_focus_deadline(first, candidate, hover, last_focus, cooldown),
+            candidate + hover
+        );
+        assert_eq!(
+            pointer_focus_deadline(second, candidate, hover, last_focus, cooldown),
+            start + Duration::from_millis(410)
+        );
+    }
+
+    #[test]
+    fn warp_requires_the_button_to_be_up() {
+        assert!(pointer_warp_allowed(false));
+        assert!(!pointer_warp_allowed(true));
+    }
+}
 /// The pause between two looks at a list a compositor writes back while a component is removed.
 pub const REMOVAL_SETTLE_PAUSE: Duration = Duration::from_millis(50);
 /// How long KWin may take to describe its own D-Bus interface.
@@ -100,6 +304,17 @@ pub struct BackendTimings {
     pub hello_backoff_max: Duration,
     pub liveness: Duration,
     pub script_poll: Duration,
+    /// How long the pointer must rest on a window before it takes focus.
+    pub hover_focus_delay: Duration,
+    /// How long the pointer must stay put before the window counts as entered.
+    /// This gives relayout a stable window to classify.
+    pub hover_settle: Duration,
+    /// Minimum time before the pointer may focus a different window.
+    pub refocus_cooldown: Duration,
+    /// Ignore hover for this long after a pointer warp.
+    pub warp_guard: Duration,
+    /// Refuse a pointer warp for this long after pointer-driven focus.
+    pub focus_guard: Duration,
 }
 
 impl BackendTimings {
@@ -120,6 +335,11 @@ impl BackendTimings {
         hello_backoff_max: HELLO_BACKOFF_MAX,
         liveness: SESSION_LIVENESS,
         script_poll: SCRIPT_POLL_WAIT,
+        hover_focus_delay: Duration::from_millis(150),
+        hover_settle: Duration::from_millis(60),
+        refocus_cooldown: Duration::ZERO,
+        warp_guard: Duration::from_millis(250),
+        focus_guard: Duration::from_millis(500),
     };
 }
 
@@ -231,6 +451,11 @@ mod tests {
         assert_eq!(timings.hello_backoff_max, Duration::from_secs(60));
         assert_eq!(timings.liveness, Duration::from_secs(30));
         assert_eq!(timings.script_poll, Duration::from_secs(20));
+        assert_eq!(timings.hover_focus_delay, Duration::from_millis(150));
+        assert_eq!(timings.hover_settle, Duration::from_millis(60));
+        assert_eq!(timings.refocus_cooldown, Duration::ZERO);
+        assert_eq!(timings.warp_guard, Duration::from_millis(250));
+        assert_eq!(timings.focus_guard, Duration::from_millis(500));
         assert_eq!(PICK_TICK, Duration::from_millis(50));
         assert_eq!(INTROSPECT_LIMIT, Duration::from_secs(2));
     }

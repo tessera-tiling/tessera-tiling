@@ -160,3 +160,28 @@ fn windows_factory_declares_aliases_tier_and_wm_class() {
         tessera_core::IdentityField::WmClass
     );
 }
+#[test]
+fn a_failed_open_is_retried_and_a_successful_client_is_retained() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let factory = WindowsUser32Factory::<FakeWin32Client>::with_opener(
+        {
+            let attempts = attempts.clone();
+            move || {
+                if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Err(Win32CallError::from_code(5, "first open fails"))
+                } else {
+                    Ok(Arc::new(FakeWin32Client::new()))
+                }
+            }
+        },
+        Arc::new(FakeClock::new()),
+    );
+
+    assert!(!factory.probe().is_available());
+    assert!(factory.probe().is_available());
+    let probe = factory.probe();
+    assert!(factory.open(&probe).is_ok());
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+}

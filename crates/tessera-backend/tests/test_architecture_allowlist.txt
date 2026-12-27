@@ -12,7 +12,7 @@ os-gate:crates/tessera-app/tests/cli/cli_debug/spawn.rs 3
 os-gate:crates/tessera-app/tests/cli/cli_debug.rs 2
 os-gate:crates/tessera-app/tests/commands/commands_and_focus/input_replay.rs 1
 os-gate:crates/tessera-app/tests/commands/commands_and_focus/shortcut_lifecycle_and_workspace_routing.rs 1
-os-gate:crates/tessera-app/tests/commands/commands_and_focus/startup.rs 8
+os-gate:crates/tessera-app/tests/commands/commands_and_focus/startup.rs 7
 os-gate:crates/tessera-app/tests/commands/commands_and_focus/wakeup.rs 1
 os-gate:crates/tessera-app/tests/commands/commands_and_focus.rs 4
 os-gate:crates/tessera-app/tests/commands/commands_dispatch/startup_reload.rs 3

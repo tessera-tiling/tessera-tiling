@@ -8,6 +8,7 @@ use std::time::Duration;
 
 mod backend;
 mod body;
+mod breaker;
 mod error;
 mod notifier;
 mod strategy;
@@ -29,6 +30,9 @@ pub const DELIVERY_FAILURE_WINDOW: Duration = Duration::from_secs(30);
 /// seconds per call, a refusal takes milliseconds.
 pub const DELIVERY_STALL_THRESHOLD: Duration = Duration::from_secs(1);
 
+/// Wait for a notification query or a delivery reply before proceeding.
+pub const DELIVERY_REPLY_TIMEOUT: Duration = Duration::from_secs(2);
+
 #[cfg(test)]
 pub use backend::InMemoryNotificationBackend;
 pub use backend::{
@@ -36,6 +40,10 @@ pub use backend::{
     NotificationAvailability, NotificationGate, UnsupportedNotificationBackend,
 };
 pub use body::notification_body;
+pub use breaker::DeliveryBreaker;
 pub use error::NotificationError;
 pub use notifier::Notifier;
-pub use strategy::{HudNotificationStrategy, NotificationStrategy};
+pub use strategy::{
+    BODY_ACTION_INDEX, HudNotificationStrategy, NotificationStrategy, body_action_index,
+    complete_queued_notice, freedesktop_body_action, notice_has_interactive_actions,
+};

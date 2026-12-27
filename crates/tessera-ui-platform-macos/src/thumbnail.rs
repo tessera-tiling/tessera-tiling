@@ -167,24 +167,10 @@ mod imp {
         }
     }
 
-    /// The `+N` pill of the notice thumbnail and the font of its text: as wide as the text
-    /// and its padding, its lower right corner where `badge` puts it.
+    /// The `+N` pill and the native font used to measure its text.
     pub fn badge_rect(badge: &HudBadgePlan) -> (RoundRect, Retained<NSFont>) {
         let font = weighted_font(badge.text_size, badge.weight.css().into());
-        let width = text_width(&badge.label, &font).ceil() + 2.0 * badge.padding;
-        let rect = tessera_ui::preview::PreviewRect {
-            x: badge.corner.0 - width,
-            y: badge.corner.1 - badge.height,
-            width,
-            height: badge.height,
-        };
-        (
-            RoundRect {
-                rect,
-                radius: badge.radius,
-            },
-            font,
-        )
+        (badge.shape(text_width(&badge.label, &font)), font)
     }
 
     /// Gives `item` its `image` and keeps it on screen: from macOS 27 AppKit hides a menu

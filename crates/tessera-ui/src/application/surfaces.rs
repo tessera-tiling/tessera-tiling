@@ -154,6 +154,25 @@ pub enum FatalAlertError {
     Failed,
 }
 
+/// Graphical alert tools in fallback order. Stop after the first successful delivery.
+pub fn run_freedesktop_fatal_alert(
+    mut run: impl FnMut(FreedesktopAlertTool) -> bool,
+) -> Result<(), FatalAlertError> {
+    use FreedesktopAlertTool::{Kdialog, NotifySend, Zenity};
+    [Zenity, Kdialog, NotifySend]
+        .into_iter()
+        .find(|&tool| run(tool))
+        .map_or(Err(FatalAlertError::Failed), |_| Ok(()))
+}
+
+/// Which native mechanism to try for a FreeDesktop fatal-start alert.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FreedesktopAlertTool {
+    Zenity,
+    Kdialog,
+    NotifySend,
+}
+
 /// Shows a fatal-start alert through a platform mechanism supplied by the composition root.
 pub trait FatalAlert {
     fn show_fatal_alert(&self, title: &str, message: &str) -> Result<(), FatalAlertError>;

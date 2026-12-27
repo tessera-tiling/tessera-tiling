@@ -8,6 +8,116 @@ use crate::scripted_x::*;
 use tessera_backend_x11::client::controller::XSession;
 
 #[test]
+fn a_held_button_does_not_send_an_x11_warp_request() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let script = Script {
+        pointer_mask: 1 << 8,
+        window_manager: true,
+        ..Script::default()
+    };
+    let (session, _, server, thread) = clocked_session(script);
+    let window = WindowId::new(0x0060_0005);
+    session.focus(window).expect("focus request");
+    session.warp_pointer(window).expect("warp request");
+    let server = server.lock().expect("server");
+    assert_eq!(
+        server.log.iter().filter(|&&op| op == X_SEND_EVENT).count(),
+        1
+    );
+    assert_eq!(
+        server
+            .log
+            .iter()
+            .filter(|&&op| op == X_WARP_POINTER)
+            .count(),
+        0
+    );
+    drop(server);
+    drop(session);
+    thread.join().expect("scripted server");
+}
+#[test]
+fn an_ewmh_property_read_requests_the_neutral_payload_limit() {
+    let (session, _, server, thread) = clocked_session(Script::default());
+    tessera_backend_x11::xfwm4::ewmh::read_property(
+        &session.connection,
+        ROOT,
+        session.atoms.net_wm_state,
+    )
+    .expect("property read");
+    assert_eq!(
+        server.lock().unwrap().property_lengths.last(),
+        Some(&u32::try_from(tessera_backend::limits::MAX_PROPERTY_PAYLOAD_BYTES / 4).unwrap())
+    );
+    drop(session);
+    thread.join().expect("scripted server");
+}
+#[test]
+fn a_decoration_restore_reads_frame_extents_once_and_keeps_missing_or_zero_frames_partial() {
+    use tessera_backend::{DecorationFacet, OperationResult};
+
+    let (session, _, server, thread) = clocked_session(Script::default());
+    let window = 0x0060_0005_u32;
+    let id = WindowId::new(u64::from(window));
+    let motif = session.atoms.motif_wm_hints;
+    {
+        let mut server = server.lock().unwrap();
+        server
+            .script
+            .properties
+            .insert((ROOT, "_NET_CLIENT_LIST".to_owned()), vec![window]);
+        server.script.properties.insert(
+            (window, "_TESSERA_SAVED_MOTIF_WM_HINTS".to_owned()),
+            vec![1, motif, 0, 0, 0, 0, 0],
+        );
+        server
+            .script
+            .properties
+            .insert((window, "_MOTIF_WM_HINTS".to_owned()), vec![2, 0, 0, 0, 0]);
+    }
+
+    for extents in [None, Some(vec![0, 0, 0, 0])] {
+        let mut guard = server.lock().unwrap();
+        if let Some(extents) = extents {
+            guard
+                .script
+                .properties
+                .insert((window, "_NET_FRAME_EXTENTS".to_owned()), extents);
+        } else {
+            guard
+                .script
+                .properties
+                .remove(&(window, "_NET_FRAME_EXTENTS".to_owned()));
+        }
+        guard.property_reads.clear();
+        drop(guard);
+
+        let results = session.restore_all(&[id]);
+        assert!(
+            matches!(
+                results.as_slice(),
+                [Ok(OperationResult::Partial { observed: None, .. })]
+            ),
+            "unexpected restore result: {results:?}"
+        );
+        let server = server.lock().unwrap();
+        assert_eq!(
+            server
+                .property_reads
+                .iter()
+                .filter(|&&(read_window, atom)| {
+                    read_window == window && atom == session.atoms.net_frame_extents
+                })
+                .count(),
+            1
+        );
+    }
+    drop(session);
+    thread.join().expect("scripted server");
+}
+
+#[test]
 fn the_x11_session_advertises_mouse_resize_events() {
     let (session, _, _, thread) = clocked_session(Script::default());
     assert!(session.reports_mouse_resize());

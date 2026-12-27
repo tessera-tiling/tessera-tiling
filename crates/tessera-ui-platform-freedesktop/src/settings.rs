@@ -6,12 +6,12 @@ use dbus::{
     blocking::Connection,
     message::MatchRule,
 };
-use std::{
-    sync::{
-        Once,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
+use std::sync::{
+    Once,
+    atomic::{AtomicBool, Ordering},
+};
+use tessera_ui::toolkit::appearance::{
+    SETTINGS_PORTAL_POLL_INTERVAL, SETTINGS_PORTAL_READ_TIMEOUT,
 };
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
@@ -68,13 +68,13 @@ pub(crate) fn listen(
     })?;
 
     // Subscribe first so a change during ReadOne is queued for process().
-    let portal = bus.with_proxy(PORTAL, PATH, Duration::from_secs(25));
+    let portal = bus.with_proxy(PORTAL, PATH, SETTINGS_PORTAL_READ_TIMEOUT);
     initialize(&|group, key| {
         let reply: Result<(Setting,), _> = portal.method_call(SETTINGS, "ReadOne", (group, key));
         reply.ok().map(|(value,)| value)
     });
     while watching() {
-        bus.process(Duration::from_secs(1))?;
+        bus.process(SETTINGS_PORTAL_POLL_INTERVAL)?;
     }
     Ok(())
 }

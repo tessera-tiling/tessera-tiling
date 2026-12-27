@@ -399,6 +399,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "bodyPoints"]
         fn body_points(self: &StyleCatalog) -> f64;
+
+        #[qinvokable]
+        #[cxx_name = "reducedMotionForLongDuration"]
+        fn reduced_motion_for_long_duration(self: &StyleCatalog, milliseconds: i32) -> bool;
+
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
         #[cxx_name = "keyHintInk"]

@@ -7,7 +7,7 @@
 //! module names the Win32 flags the Windows-only `system` module fills from the window styles, and
 //! maps them to the facts the rule takes, so the mapping is tested off Windows.
 
-use tessera_core::rules::{ManageabilityFacts, TitleKnowledge, WindowType};
+use tessera_core::rules::{ManageabilityFacts, TitleKnowledge};
 
 /// What the system says about one top-level window.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -48,13 +48,9 @@ impl WindowTraits {
             owned: self.owned,
             desktop: self.shell,
             title: self.title,
-            // A tool window is a helper above; an owned popup is a dialog, never tiled even
-            // when it asks for a taskbar button.
-            window_type: Some(if self.owned && self.popup {
-                WindowType::Dialog
-            } else {
-                WindowType::Normal
-            }),
+            window_type: Some(tessera_backend::inspection::owned_popup_window_type(
+                self.owned, self.popup,
+            )),
             transient: false,
             outranks_caller: self.outranks_us,
         }

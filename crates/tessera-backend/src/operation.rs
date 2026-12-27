@@ -133,6 +133,13 @@ impl fmt::Display for DiagnosticCode {
     }
 }
 
+/// Which kind of refusal the neutral operation reports.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OperationRefusal {
+    PermissionRequired,
+    Unresponsive,
+}
+
 /// What a mutating operation achieved.
 ///
 /// `Applied` is a statement about observed state, never about the request:
@@ -194,7 +201,14 @@ impl<T> OperationResult<T> {
             unchanged()
         }
     }
-
+    /// Converts neutral refusal evidence to its stable denial code.
+    #[must_use]
+    pub const fn from_refusal(refusal: OperationRefusal) -> Self {
+        match refusal {
+            OperationRefusal::PermissionRequired => Self::permission_required(),
+            OperationRefusal::Unresponsive => Self::refused(),
+        }
+    }
     /// The backend refused the request.
     #[must_use]
     pub const fn refused() -> Self {
@@ -257,7 +271,20 @@ impl<T> OperationResult<T> {
             detail: DiagnosticCode::IncompleteObservation,
         }
     }
-
+    /// The reread must equal the requested state before the result is applied.
+    #[must_use]
+    pub fn confirm_equal<S: PartialEq>(
+        observed: Option<&S>,
+        expected: &S,
+        outcome: T,
+        clock: &dyn Clock,
+    ) -> Self {
+        if observed == Some(expected) {
+            Self::applied(outcome, clock)
+        } else {
+            Self::unconfirmed()
+        }
+    }
     /// Whether the requested state was observed.
     #[must_use]
     pub const fn is_applied(&self) -> bool {

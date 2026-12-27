@@ -66,21 +66,20 @@ pub fn integration_for(
     Native::integration(facts)
 }
 
-/// Claims the process-wide single instance where the UI has no `GApplication`
-/// bus name (Windows, macOS); Linux is arbitrated by `claim_application`.
-///
-/// A relaunching process retries for two seconds: its predecessor is still
-/// exiting and holds the claim until it does. `Ok(true)` means this process
-/// owns the instance; `Ok(false)` means the running instance was told to open
-/// Preferences (when `open_preferences`) and this process must exit. Where the
-/// platform cannot reach the running instance, the claim fails with
-/// [`message_ids::ALREADY_RUNNING`].
+/// Linux toolkit brokers forward activation before the process claims the listener.
+pub(crate) const fn toolkit_claims_first() -> bool {
+    cfg!(target_os = "linux")
+}
+
+/// `Ok(true)` starts a controller. `Ok(false)` exits after handling a duplicate.
 pub fn claim_single_instance(open_preferences: bool) -> Result<bool, AppError> {
     const RELAUNCH_ATTEMPTS: u32 = 20;
     const RELAUNCH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
-    // Restart Manager supplies --autostart without the relaunch environment marker.
-    // Give that controller the same grace period for the previous mutex to disappear.
-    let attempts = if relaunched() || (cfg!(windows) && !open_preferences) {
+    // A relaunch retries for two seconds because its predecessor is still exiting and holds the claim.
+    // Linux can release its toolkit broker before its process claim. Windows Restart Manager supplies --autostart without a relaunch marker.
+    let relaunch = relaunched();
+    let attempts = if relaunch || cfg!(target_os = "linux") || (cfg!(windows) && !open_preferences)
+    {
         RELAUNCH_ATTEMPTS
     } else {
         1
@@ -89,7 +88,13 @@ pub fn claim_single_instance(open_preferences: bool) -> Result<bool, AppError> {
         attempts,
         Native::claim_single_instance,
         || std::thread::sleep(RELAUNCH_RETRY_PAUSE),
-        || forward_to_running_instance(open_preferences),
+        |last| {
+            if last || (cfg!(target_os = "linux") && open_preferences && !relaunch) {
+                forward_to_running_instance(open_preferences)
+            } else {
+                Ok(false)
+            }
+        },
     )
 }
 
@@ -98,18 +103,18 @@ fn claim_or_forward(
     attempts: u32,
     mut claim: impl FnMut() -> Result<bool, AppError>,
     mut wait: impl FnMut(),
-    forward: impl FnOnce() -> bool,
+    mut forward: impl FnMut(bool) -> Result<bool, AppError>,
 ) -> Result<bool, AppError> {
     for attempt in 1..=attempts {
         if claim()? {
             return Ok(true);
         }
+        if forward(attempt == attempts)? {
+            return Ok(false);
+        }
         if attempt < attempts {
             wait();
         }
-    }
-    if forward() {
-        return Ok(false);
     }
     Err(AppError::new(message_ids::ALREADY_RUNNING))
 }
@@ -117,28 +122,34 @@ fn claim_or_forward(
 /// Tells the running instance to open Preferences; `true` when this platform
 /// can reach it (macOS), so the duplicate exits cleanly.
 #[cfg(target_os = "macos")]
-fn forward_to_running_instance(open_preferences: bool) -> bool {
+fn forward_to_running_instance(open_preferences: bool) -> Result<bool, AppError> {
     if open_preferences {
         tessera_ui_platform_macos::reopen::signal_running_instance();
     }
-    true
+    Ok(true)
 }
 
-/// A second start hands off to the running instance through its control port and exits quietly:
-/// Preferences opens there when asked for, and a duplicate controller changes nothing. It never
-/// shows a window of its own, so it cannot take the foreground from the user. `false` only when
-/// the running instance cannot be reached (it then refuses with [`message_ids::ALREADY_RUNNING`]).
-#[cfg(windows)]
-fn forward_to_running_instance(open_preferences: bool) -> bool {
-    if open_preferences {
-        return super::request_open_preferences().is_ok_and(|reply| reply.ok);
+#[cfg(target_os = "linux")]
+fn forward_to_running_instance(open_preferences: bool) -> Result<bool, AppError> {
+    if !open_preferences {
+        return Ok(true);
     }
-    true
+    match super::request_open_preferences() {
+        Ok(reply) if reply.ok => Ok(true),
+        Ok(reply) => Err(reply.into_error("open_preferences")),
+        Err(error) if error.message_id() == message_ids::NOT_RUNNING => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-fn forward_to_running_instance(_open_preferences: bool) -> bool {
-    false
+#[cfg(windows)]
+fn forward_to_running_instance(open_preferences: bool) -> Result<bool, AppError> {
+    Ok(!open_preferences || super::request_open_preferences().is_ok_and(|reply| reply.ok))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn forward_to_running_instance(_open_preferences: bool) -> Result<bool, AppError> {
+    Ok(false)
 }
 
 /// One fact about the host the diagnostics print (`--debug-info`, the copied report).
@@ -392,21 +403,29 @@ mod tests {
     #[test]
     fn a_held_claim_forwards_and_exits_cleanly() {
         let mut waits = 0;
-        let claimed = claim_or_forward(3, held, || waits += 1, || true);
+        let claimed = claim_or_forward(3, held, || waits += 1, Ok);
         assert!(matches!(claimed, Ok(false)));
         assert_eq!(waits, 2, "waits between attempts, not after the last");
     }
 
     #[test]
     fn a_held_claim_without_a_way_to_forward_is_already_running() {
-        let error = claim_or_forward(1, held, || {}, || false).expect_err("nothing can be told");
+        let error =
+            claim_or_forward(1, held, || {}, |_| Ok(false)).expect_err("nothing can be told");
         assert_eq!(error.message_id(), message_ids::ALREADY_RUNNING);
     }
 
     #[test]
     fn a_free_claim_never_forwards() {
-        let claimed = claim_or_forward(1, || Ok(true), || {}, || panic!("forwarded"));
+        let claimed = claim_or_forward(1, || Ok(true), || {}, |_| panic!("forwarded"));
         assert!(matches!(claimed, Ok(true)));
+    }
+
+    #[test]
+    fn an_unreachable_owner_that_releases_the_claim_allows_startup() {
+        let locked = std::cell::Cell::new(true);
+        let result = claim_or_forward(2, || Ok(!locked.get()), || locked.set(false), |_| Ok(false));
+        assert!(matches!(result, Ok(true)));
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]

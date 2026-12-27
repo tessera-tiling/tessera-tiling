@@ -207,3 +207,43 @@ fn the_sink_classifies_hook_events_by_what_they_mean_for_a_window() {
     assert!(E::PickEnded(Some(A)).survives_flood() && E::Hotkey(1).survives_flood());
     assert!(!E::Moved(A).survives_flood());
 }
+#[test]
+fn the_sink_coalesces_only_moves_and_renames_and_keeps_critical_events() {
+    use tessera_backend::EVENT_QUEUE_LIMIT;
+    use tessera_backend::events::sink::EventSink;
+
+    let sink: EventSink<WinEvent> = EventSink::default();
+    sink.enumerate(|| Ok::<_, ()>(vec![A]), |window| window, |_| true)
+        .expect("seed the known window");
+    sink.push(WinEvent::Moved(A));
+    sink.push(WinEvent::Moved(A));
+    sink.push(WinEvent::Renamed(A));
+    sink.push(WinEvent::Renamed(A));
+    sink.push(WinEvent::StateChanged(A));
+    sink.push(WinEvent::StateChanged(A));
+    assert_eq!(
+        sink.take(),
+        [
+            WinEvent::Moved(A),
+            WinEvent::Renamed(A),
+            WinEvent::StateChanged(A),
+            WinEvent::StateChanged(A),
+        ]
+    );
+
+    for window in 1..=EVENT_QUEUE_LIMIT as u64 {
+        sink.push(WinEvent::Moved(Hwnd::new(window)));
+    }
+    let critical = [
+        WinEvent::PickEnded(None),
+        WinEvent::Hotkey(7),
+        WinEvent::ShellRestarted,
+    ];
+    for event in critical {
+        sink.push(event);
+    }
+
+    let drained = sink.take();
+    assert_eq!(drained.first(), Some(&WinEvent::Lost));
+    assert!(critical.iter().all(|event| drained.contains(event)));
+}

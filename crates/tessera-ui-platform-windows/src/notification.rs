@@ -43,10 +43,10 @@ impl AppNotificationPayload {
     }
 
     fn xml_for(&self, id: &str) -> String {
-        let mut launch = String::new();
+        let launch = tessera_ui::notification::body_action_index(self.actions.len())
+            .map_or_else(String::new, |index| format!(" launch=\"{id}:{index}\""));
         let mut buttons = String::new();
         if !self.actions.is_empty() {
-            launch = format!(" launch=\"{id}:0\"");
             buttons.push_str("<actions>");
             for (index, (label, _)) in self.actions.iter().enumerate() {
                 let label = xml_text(label).replace('"', "&quot;");

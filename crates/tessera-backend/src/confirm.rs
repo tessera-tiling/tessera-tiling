@@ -123,6 +123,13 @@ pub struct Reread {
     pub interval: Duration,
 }
 
+impl Reread {
+    /// Read once on every observation pass.
+    pub const EVERY_PASS: Self = Self {
+        interval: Duration::ZERO,
+    };
+}
+
 impl Observation for Reread {
     fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant> {
         Some(last_look.unwrap_or(sent_at) + self.interval)
@@ -131,6 +138,12 @@ impl Observation for Reread {
     fn accepts_signal(&self) -> bool {
         false
     }
+}
+
+/// Whether observed frame extents match the requested visible or hidden state.
+/// Each side is client-controlled. Compare the extents directly because a `u32` sum can wrap.
+pub fn frame_extents_match(observed: Option<FrameExtents>, shown: bool) -> bool {
+    observed.is_some_and(|extents| (extents != FrameExtents::default()) == shown)
 }
 
 /// Reads only when the platform signals a change (GNOME, KWin, X11 `ConfigureNotify`).

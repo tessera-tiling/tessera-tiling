@@ -24,6 +24,90 @@ use tessera_core::rules::{UnmanagedReason, WindowKind, WindowRuleSet};
 pub use tessera_core::inspection::{AppDebugInfo, UNKNOWN_APP};
 pub use tessera_core::text::REDACTED_TITLE;
 
+/// Prefers the foreground window's known desktop, then the first desktop in inventory order.
+/// A pinned window names no desktop.
+pub fn observed_desktop<W: PartialEq, D>(
+    foreground: Option<W>,
+    windows: impl IntoIterator<Item = (W, Option<D>)>,
+) -> Option<D> {
+    let mut first = None;
+    let mut foreground = foreground;
+    for (window, desktop) in windows {
+        if foreground.as_ref() == Some(&window) {
+            if desktop.is_some() {
+                return desktop;
+            }
+            foreground = None;
+        }
+        if first.is_none() {
+            first = desktop;
+        }
+    }
+    first
+}
+
+/// Allocate stable workspace IDs in native key order, independent of inventory order.
+pub fn desktop_registration_order<K: Ord>(keys: impl IntoIterator<Item = K>) -> Vec<K> {
+    let mut keys: Vec<_> = keys.into_iter().collect();
+    keys.sort_unstable();
+    keys
+}
+
+/// A desktop with no known windows leaves the inventory unless it is active.
+pub fn keep_discovered_desktop<T: PartialEq>(listed: bool, workspace: T, active: T) -> bool {
+    listed || workspace == active
+}
+
+/// A desktop can be active before any listed window names it.
+pub fn known_or_active_workspaces(
+    known: impl IntoIterator<Item = WorkspaceId>,
+    active: WorkspaceId,
+) -> Vec<WorkspaceId> {
+    let mut workspaces: Vec<_> = known.into_iter().collect();
+    if workspaces.is_empty() {
+        workspaces.push(active);
+    }
+    workspaces
+}
+
+/// Prefer the application description, its product name, then the executable name.
+pub fn resource_application_name<'a>(
+    description: Option<&'a str>,
+    product: Option<&'a str>,
+    executable: Option<&'a str>,
+) -> Option<&'a str> {
+    [description, product, executable]
+        .into_iter()
+        .flatten()
+        .find(|name| !name.trim().is_empty())
+}
+
+/// Prefer the published display name, then the EDID label, then the device name.
+pub fn observed_display_name(
+    friendly: Option<&str>,
+    identity: Option<&crate::EdidIdentity>,
+    device: &str,
+) -> String {
+    friendly.map_or_else(
+        || crate::EdidIdentity::name_on_screen(identity, device),
+        str::to_owned,
+    )
+}
+
+/// An owned popup is a dialog even when it asks for a taskbar button.
+pub const fn owned_popup_window_type(owned: bool, popup: bool) -> crate::facets::WindowType {
+    if owned && popup {
+        crate::facets::WindowType::Dialog
+    } else {
+        crate::facets::WindowType::Normal
+    }
+}
+
+/// The NT build number distinguishes the current Windows desktop releases.
+pub const fn windows_desktop_major(build: u32) -> u32 {
+    if build >= 22_000 { 11 } else { 10 }
+}
+
 /// Whether two observed frames can identify the same window after coordinate rounding.
 #[must_use]
 pub fn matching_observed_frames(a: Rect, b: Rect) -> bool {

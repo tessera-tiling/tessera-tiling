@@ -9,6 +9,9 @@ pub mod queue;
 pub mod shell;
 pub mod sink;
 
+pub mod lifecycle;
+pub mod move_size;
+pub mod retention;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tessera_core::WorkspaceId;
@@ -178,6 +181,34 @@ pub enum BackendEvent {
         epoch: tessera_core::handle::SessionEpoch,
         sequence: u64,
     },
+}
+
+/// The platform-neutral kind used to classify event queue behavior.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BackendEventKind {
+    WindowMovement,
+    WindowRename,
+    PickCompletion,
+    Shortcut,
+    ShellRestart,
+    Other,
+}
+
+impl BackendEventKind {
+    /// Whether adjacent events of this kind can collapse to one.
+    #[must_use]
+    pub const fn coalesces(self) -> bool {
+        matches!(self, Self::WindowMovement | Self::WindowRename)
+    }
+
+    /// Whether this event kind must survive a full producer queue.
+    #[must_use]
+    pub const fn survives_flood(self) -> bool {
+        matches!(
+            self,
+            Self::PickCompletion | Self::Shortcut | Self::ShellRestart
+        )
+    }
 }
 
 impl BackendEvent {

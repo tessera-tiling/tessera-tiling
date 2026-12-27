@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The delivery circuit breaker: after repeated stalls or failures the service stops asking the bus for a while.
 
-use super::*;
+use std::time::Instant;
+
+use super::{DELIVERY_FAILURE_WINDOW, DELIVERY_STALL_THRESHOLD, NotificationError};
 
 /// Whether the [`DeliveryBreaker`] lets a delivery reach the bus.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,8 +21,8 @@ pub(super) enum Admission {
 /// that call. A failure that came back sooner blocked nothing and leaves the
 /// bus open.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct DeliveryBreaker {
-    pub(super) failed_at: Option<Instant>,
+pub struct DeliveryBreaker {
+    failed_at: Option<Instant>,
 }
 
 impl DeliveryBreaker {
@@ -48,7 +50,7 @@ impl DeliveryBreaker {
     /// calling `send`, so the notifier hands the notice to the HUD. A send that fails
     /// returns its own error.
     // shortcut: still blocks once per window; trigger for async delivery (zbus + glib spawn_local) = a freeze report with a live daemon
-    pub(super) fn guard(
+    pub fn guard(
         &mut self,
         clock: impl Fn() -> Instant,
         send: impl FnOnce() -> Result<(), NotificationError>,

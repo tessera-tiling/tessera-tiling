@@ -10,6 +10,7 @@
 //! role: it only reads what the session already exposes.
 
 use std::fmt;
+use std::sync::{Arc, Mutex};
 
 use crate::capabilities::{AvailabilityReason, BackendOperation, CapabilityReport, OperationSet};
 use crate::session::Facet;
@@ -51,6 +52,38 @@ impl BackendSlug {
 impl fmt::Display for BackendSlug {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.0)
+    }
+}
+
+/// Retains a value after a successful initialization and leaves failures retryable.
+pub struct SuccessfulCache<T> {
+    value: Mutex<Option<Arc<T>>>,
+}
+
+impl<T> Default for SuccessfulCache<T> {
+    fn default() -> Self {
+        Self {
+            value: Mutex::new(None),
+        }
+    }
+}
+
+impl<T> SuccessfulCache<T> {
+    /// Returns the cached value or runs `open`. A failed `open` is not retained.
+    pub fn get_or_try_init<E>(
+        &self,
+        open: impl FnOnce() -> Result<Arc<T>, E>,
+    ) -> Result<Arc<T>, E> {
+        let mut value = self
+            .value
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cached) = value.as_ref() {
+            return Ok(Arc::clone(cached));
+        }
+        let opened = open()?;
+        *value = Some(Arc::clone(&opened));
+        Ok(opened)
     }
 }
 

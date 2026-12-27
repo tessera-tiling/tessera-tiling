@@ -315,3 +315,53 @@ fn state_requests_are_unconfirmed_when_sent_and_noop_when_the_helper_sends_nothi
         })
     );
 }
+
+#[test]
+fn show_state_is_applied_only_when_the_immediate_reread_matches() {
+    let clock = FakeClock::new();
+    let outcome = tessera_backend::facets::WindowStateOutcome {
+        window: WIN,
+        status: tessera_backend::facets::RequestStatus::Executed,
+    };
+
+    assert_eq!(
+        OperationResult::confirm_equal(Some(&2), &2, outcome, &clock),
+        OperationResult::Applied {
+            observed: outcome,
+            at: clock.now(),
+        }
+    );
+    assert_eq!(
+        OperationResult::<tessera_backend::facets::WindowStateOutcome>::confirm_equal(
+            Some(&1),
+            &2,
+            outcome,
+            &clock,
+        ),
+        OperationResult::unconfirmed()
+    );
+    assert_eq!(
+        OperationResult::<tessera_backend::facets::WindowStateOutcome>::confirm_equal(
+            None, &2, outcome, &clock,
+        ),
+        OperationResult::unconfirmed()
+    );
+}
+
+#[test]
+fn refusal_evidence_maps_to_neutral_denial_codes() {
+    use tessera_backend::operation::OperationRefusal;
+
+    assert_eq!(
+        OperationResult::<()>::from_refusal(OperationRefusal::PermissionRequired),
+        OperationResult::Denied {
+            reason: DiagnosticCode::PermissionRequired,
+        }
+    );
+    assert_eq!(
+        OperationResult::<()>::from_refusal(OperationRefusal::Unresponsive),
+        OperationResult::Denied {
+            reason: DiagnosticCode::RequestFailed,
+        }
+    );
+}

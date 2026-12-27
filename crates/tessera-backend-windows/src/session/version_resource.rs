@@ -107,11 +107,12 @@ fn display_name(
     product_name: Option<&str>,
     executable_name: Option<&str>,
 ) -> Option<String> {
-    file_description
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| product_name.filter(|value| !value.trim().is_empty()))
-        .or_else(|| executable_name.filter(|value| !value.trim().is_empty()))
-        .map(str::to_owned)
+    tessera_backend::inspection::resource_application_name(
+        file_description,
+        product_name,
+        executable_name,
+    )
+    .map(str::to_owned)
 }
 
 #[cfg(test)]

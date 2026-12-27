@@ -21,8 +21,8 @@ pub use lifecycle::{
     UiApplicationHold, UiRuntimeError, UiRuntimeFailure,
 };
 pub use surfaces::{
-    FatalAlert, FatalAlertError, HudHost, OpenError, OpenRequest, OpenTarget, Opener,
-    PreferencesHost, TrayHost, UnsupportedOpener,
+    FatalAlert, FatalAlertError, FreedesktopAlertTool, HudHost, OpenError, OpenRequest, OpenTarget,
+    Opener, PreferencesHost, TrayHost, UnsupportedOpener, run_freedesktop_fatal_alert,
 };
 pub use timers::{Timers, WakeRegistration, WakeTrigger};
 

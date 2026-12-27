@@ -50,6 +50,10 @@ impl qobject::StyleCatalog {
         QtTable::BODY_POINTS
     }
 
+    pub fn reduced_motion_for_long_duration(&self, milliseconds: i32) -> bool {
+        tessera_ui::toolkit::appearance::reduced_motion_for_long_duration(milliseconds)
+    }
+
     pub fn style_values(&self, units: &QString) -> QString {
         let units = serde_json::from_str(&units.to_string()).expect("Kirigami measurements");
         let table = QtTable::from_units(&units);

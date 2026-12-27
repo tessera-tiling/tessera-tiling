@@ -2,6 +2,7 @@
 //! The scripted server: interned atoms, the script it answers from, and the request log.
 
 use super::*;
+mod randr;
 
 /// The server side: interned atoms, the script, and the request log.
 #[derive(Default)]
@@ -10,6 +11,10 @@ pub struct Server {
     pub script: Script,
     /// Every opcode the session sent, in order.
     pub log: Vec<u8>,
+    /// `GetProperty` lengths requested by the client, in 32-bit units.
+    pub property_lengths: Vec<u32>,
+    /// Window and atom for each `GetProperty` request, in request order.
+    pub property_reads: Vec<(u32, u32)>,
 }
 
 impl Server {
@@ -230,7 +235,12 @@ impl Server {
                 let name = self.name(property);
                 if let Some(items) = self.script.properties.get(&(window, name)) {
                     reply[1] = 32;
-                    reply[8..12].copy_from_slice(&6_u32.to_le_bytes());
+                    let type_ = if self.atoms.get("_MOTIF_WM_HINTS") == Some(&property) {
+                        property
+                    } else {
+                        6
+                    };
+                    reply[8..12].copy_from_slice(&type_.to_le_bytes());
                     reply[16..20].copy_from_slice(&(items.len() as u32).to_le_bytes());
                     let bytes: Vec<u8> = items.iter().flat_map(|item| item.to_le_bytes()).collect();
                     extend_padded(&mut reply, &bytes);
@@ -340,6 +350,7 @@ impl Server {
             X_QUERY_POINTER => {
                 reply[1] = 1;
                 reply[8..12].copy_from_slice(&ROOT.to_le_bytes());
+                reply[24..26].copy_from_slice(&self.script.pointer_mask.to_le_bytes());
             }
             X_TRANSLATE_COORDINATES => {
                 reply[1] = 1;
@@ -378,142 +389,6 @@ impl Server {
         let extra = u32::try_from((reply.len() - 32) / 4).expect("short reply");
         reply[4..8].copy_from_slice(&extra.to_le_bytes());
         Some(reply)
-    }
-
-    /// One RandR reply, built from the typed reply and serialized by `x11rb`.
-    ///
-    /// The server negotiates RandR 1.4, so the session takes its physical-output path: one
-    /// monitor per connected output driving a CRTC, with no `GetMonitors`.
-    pub(super) fn answer_randr(&self, body: &[u8], sequence: u16) -> Option<Vec<u8>> {
-        use x11rb::protocol::randr::{
-            Connection, GET_CRTC_INFO_REQUEST, GET_OUTPUT_INFO_REQUEST, GET_OUTPUT_PRIMARY_REQUEST,
-            GET_OUTPUT_PROPERTY_REQUEST, GET_SCREEN_RESOURCES_REQUEST, GetCrtcInfoReply,
-            GetOutputInfoReply, GetOutputPrimaryReply, GetOutputPropertyReply,
-            GetScreenResourcesReply, QUERY_VERSION_REQUEST, QueryVersionReply,
-            Rotation as X11Rotation, SELECT_INPUT_REQUEST, SetConfig,
-        };
-        use x11rb::protocol::render::SubPixel;
-
-        let word = |offset: usize| u32::from_le_bytes(body[offset..offset + 4].try_into().unwrap());
-        let outputs = &self.script.outputs;
-        match body[1] {
-            // Selecting RandR events answers nothing; a reply here would desync the client.
-            SELECT_INPUT_REQUEST => None,
-            QUERY_VERSION_REQUEST => Some(finish(
-                QueryVersionReply {
-                    sequence,
-                    length: 0,
-                    major_version: 1,
-                    minor_version: 4,
-                }
-                .serialize()
-                .to_vec(),
-            )),
-            GET_SCREEN_RESOURCES_REQUEST => Some(finish(
-                GetScreenResourcesReply {
-                    sequence,
-                    length: 0,
-                    timestamp: 1,
-                    config_timestamp: 1,
-                    crtcs: outputs.iter().map(|output| output.crtc).collect(),
-                    outputs: outputs.iter().map(|output| output.id).collect(),
-                    modes: Vec::new(),
-                    names: Vec::new(),
-                }
-                .serialize(),
-            )),
-            GET_OUTPUT_PRIMARY_REQUEST => Some(finish(
-                GetOutputPrimaryReply {
-                    sequence,
-                    length: 0,
-                    output: outputs
-                        .iter()
-                        .find(|output| output.primary)
-                        .map_or(0, |output| output.id),
-                }
-                .serialize()
-                .to_vec(),
-            )),
-            GET_OUTPUT_INFO_REQUEST => {
-                let id = word(4);
-                // An output the script does not list is disconnected: a real answer the
-                // session skips, never a missing reply.
-                let output = outputs.iter().find(|output| output.id == id);
-                let (crtc, name, connection) =
-                    output.map_or((0, Vec::new(), Connection::DISCONNECTED), |output| {
-                        (
-                            output.crtc,
-                            output.name.as_bytes().to_vec(),
-                            Connection::CONNECTED,
-                        )
-                    });
-                Some(finish(
-                    GetOutputInfoReply {
-                        status: SetConfig::SUCCESS,
-                        sequence,
-                        length: 0,
-                        timestamp: 1,
-                        crtc,
-                        mm_width: 0,
-                        mm_height: 0,
-                        connection,
-                        subpixel_order: SubPixel::UNKNOWN,
-                        num_preferred: 0,
-                        crtcs: vec![crtc],
-                        modes: Vec::new(),
-                        clones: Vec::new(),
-                        name,
-                    }
-                    .serialize(),
-                ))
-            }
-            GET_CRTC_INFO_REQUEST => {
-                let id = word(4);
-                let output = outputs.iter().find(|output| output.crtc == id);
-                Some(finish(
-                    GetCrtcInfoReply {
-                        status: SetConfig::SUCCESS,
-                        sequence,
-                        length: 0,
-                        timestamp: 1,
-                        x: output.map_or(0, |output| output.x),
-                        y: output.map_or(0, |output| output.y),
-                        width: output.map_or(0, |output| output.width),
-                        height: output.map_or(0, |output| output.height),
-                        mode: 0,
-                        rotation: output.map_or(X11Rotation::ROTATE0, |output| output.rotation),
-                        rotations: output.map_or(X11Rotation::ROTATE0, |output| output.rotation),
-                        outputs: output.map_or_else(Vec::new, |output| vec![output.id]),
-                        possible: output.map_or_else(Vec::new, |output| vec![output.id]),
-                    }
-                    .serialize(),
-                ))
-            }
-            // An output without the property has the type `None`: an answer and not a failure.
-            GET_OUTPUT_PROPERTY_REQUEST => {
-                let edid = outputs
-                    .iter()
-                    .find(|output| output.id == word(4))
-                    .and_then(|output| output.edid.clone());
-                let type_ = edid
-                    .as_ref()
-                    .map_or(0, |_| u32::from(x11rb::protocol::xproto::AtomEnum::INTEGER));
-                let data = edid.unwrap_or_default();
-                Some(finish(
-                    GetOutputPropertyReply {
-                        format: 8,
-                        sequence,
-                        length: 0,
-                        type_,
-                        bytes_after: 0,
-                        num_items: u32::try_from(data.len()).unwrap(),
-                        data,
-                    }
-                    .serialize(),
-                ))
-            }
-            other => panic!("the scripted server cannot answer RandR minor opcode {other}"),
-        }
     }
 }
 

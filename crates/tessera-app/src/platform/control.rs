@@ -29,6 +29,11 @@ mod wire;
 use transport::{bind_and_spawn, send_wire_command};
 use wire::WireCommand;
 
+#[cfg(target_os = "linux")]
+pub(super) fn prepare_runtime(path: &Path) -> std::io::Result<()> {
+    transport::prepare_runtime(path)
+}
+
 use super::preferences_session::{PreferencesHub, SocketLink, preferences_channel};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{PreferencesService, RemoteSession};
@@ -550,7 +555,7 @@ pub fn send_control_request_in(
 
 /// Asks the running instance to open its Preferences window: what a second start does instead
 /// of refusing, so the user lands in the window of the instance that already runs.
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) fn request_open_preferences() -> Result<ControlReply, AppError> {
     let dirs = crate::platform::dirs()?;
     let runtime_dir = dirs

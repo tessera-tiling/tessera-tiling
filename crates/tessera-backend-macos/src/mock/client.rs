@@ -131,6 +131,7 @@ impl AxClient for MockAxClient {
 
     fn warp_pointer(&self, x: i32, y: i32) -> Result<(), AxError> {
         let mut guard = self.state();
+        guard.pointer_warp_calls += 1;
         if guard.fail_warp {
             return Err(AxError::Failure);
         }

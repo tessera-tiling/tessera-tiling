@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use tessera_backend::WindowId;
-use tessera_core::ops::{FOCUS_GUARD, HOVER_FOCUS_DELAY, REFOCUS_COOLDOWN, WARP_GUARD};
+use tessera_backend::timing::BackendTimings;
 
 /// Tunable time constants for focus-follows-mouse.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,19 +22,20 @@ pub struct MouseFocusConfig {
 }
 
 impl MouseFocusConfig {
-    pub const fn new(hover_delay: Duration) -> Self {
+    pub fn new(hover_delay: Duration) -> Self {
+        let timings = BackendTimings::DEFAULT;
         Self {
             hover_delay,
-            refocus_cooldown: REFOCUS_COOLDOWN,
-            warp_guard: WARP_GUARD,
-            focus_guard: FOCUS_GUARD,
+            refocus_cooldown: timings.refocus_cooldown,
+            warp_guard: timings.warp_guard,
+            focus_guard: timings.focus_guard,
         }
     }
 }
 
 impl Default for MouseFocusConfig {
     fn default() -> Self {
-        Self::new(HOVER_FOCUS_DELAY)
+        Self::new(BackendTimings::DEFAULT.hover_focus_delay)
     }
 }
 
@@ -76,45 +77,47 @@ impl MouseFocusFilter {
     /// Whether the pointer may be warped now: no button is held and no pointer-driven focus
     /// happened within the focus guard.
     pub fn can_warp(&self, button_held: bool, now: Instant) -> bool {
-        !button_held
+        tessera_backend::timing::pointer_warp_allowed(button_held)
             && self.last_focus.is_none_or(|(_, then)| {
-                now.saturating_duration_since(then) >= self.config.focus_guard
+                tessera_backend::timing::pointer_warp_guard_elapsed(
+                    now.saturating_duration_since(then),
+                    self.config.focus_guard,
+                )
             })
     }
 
     /// The pointer is over `target` at `now`; whether it takes focus now.
     pub fn should_focus(&mut self, target: WindowId, now: Instant) -> bool {
-        if self
-            .last_warp
-            .is_some_and(|then| now.saturating_duration_since(then) < self.config.warp_guard)
-        {
+        if self.last_warp.is_some_and(|then| {
+            !tessera_backend::timing::pointer_warp_guard_elapsed(
+                now.saturating_duration_since(then),
+                self.config.warp_guard,
+            )
+        }) {
             return false;
         }
-        match self.candidate {
-            Some((window, since)) if window == target => {
-                if !self.emitted
-                    && now.saturating_duration_since(since) >= self.config.hover_delay
-                    && self.cooldown_elapsed(target, now)
-                {
-                    self.emitted = true;
-                    self.last_focus = Some((target, now));
-                    return true;
-                }
-            }
-            _ => {
-                self.candidate = Some((target, now));
-                self.emitted = false;
-            }
+        let Some(since) = tessera_backend::timing::hover_candidate_since(
+            &mut self.candidate,
+            &mut self.emitted,
+            target,
+            now,
+        ) else {
+            return false;
+        };
+        if tessera_backend::timing::hover_focus_due(
+            now.saturating_duration_since(since),
+            self.config.hover_delay,
+        ) && tessera_backend::timing::pointer_refocus_allowed(
+            target,
+            self.last_focus,
+            now,
+            self.config.refocus_cooldown,
+        ) {
+            self.emitted = true;
+            self.last_focus = Some((target, now));
+            return true;
         }
         false
-    }
-
-    /// Hysteresis only guards a switch to another window; re-focusing the window that already
-    /// got pointer focus is never delayed.
-    fn cooldown_elapsed(&self, target: WindowId, now: Instant) -> bool {
-        self.last_focus.is_none_or(|(window, then)| {
-            window == target || now.saturating_duration_since(then) >= self.config.refocus_cooldown
-        })
     }
 
     pub fn candidate(&self) -> Option<WindowId> {
@@ -126,13 +129,13 @@ impl MouseFocusFilter {
     /// needs no term: a candidate is only taken outside it.
     pub fn next_deadline(&self) -> Option<Instant> {
         let (window, since) = self.candidate.filter(|_| !self.emitted)?;
-        let mut due = since + self.config.hover_delay;
-        if let Some((focused, then)) = self.last_focus
-            && focused != window
-        {
-            due = due.max(then + self.config.refocus_cooldown);
-        }
-        Some(due)
+        Some(tessera_backend::timing::pointer_focus_deadline(
+            window,
+            since,
+            self.config.hover_delay,
+            self.last_focus,
+            self.config.refocus_cooldown,
+        ))
     }
 }
 
@@ -145,10 +148,11 @@ mod tests {
     #[test]
     fn the_defaults_are_the_documented_timings() {
         let config = MouseFocusConfig::default();
-        assert_eq!(config.hover_delay, Duration::from_millis(150));
-        assert_eq!(config.refocus_cooldown, Duration::ZERO);
-        assert_eq!(config.warp_guard, Duration::from_millis(250));
-        assert_eq!(config.focus_guard, Duration::from_millis(500));
+        let timings = BackendTimings::DEFAULT;
+        assert_eq!(config.hover_delay, timings.hover_focus_delay);
+        assert_eq!(config.refocus_cooldown, timings.refocus_cooldown);
+        assert_eq!(config.warp_guard, timings.warp_guard);
+        assert_eq!(config.focus_guard, timings.focus_guard);
         assert_eq!(LIFECYCLE_DEBOUNCE, Duration::from_millis(30));
         assert_eq!(DRAG_POLL, Duration::from_millis(16));
     }
@@ -159,59 +163,65 @@ mod tests {
     fn a_hover_candidate_is_due_after_the_hover_delay() {
         let start = Instant::now();
         let window = WindowId::new(3);
+        let timings = BackendTimings::DEFAULT;
         let mut filter = MouseFocusFilter::new(MouseFocusConfig::default());
         assert_eq!(filter.next_deadline(), None);
 
         assert!(!filter.should_focus(window, start));
-        let due = start + HOVER_FOCUS_DELAY;
+        let due = start + timings.hover_focus_delay;
         assert_eq!(filter.next_deadline(), Some(due));
         assert!(!filter.should_focus(window, due - Duration::from_millis(1)));
         assert!(filter.should_focus(window, due));
         assert_eq!(filter.next_deadline(), None, "already focused");
 
         filter.record_warp(due);
-        assert!(!filter.should_focus(window, due + WARP_GUARD - Duration::from_millis(1)));
+        assert!(!filter.should_focus(window, due + timings.warp_guard - Duration::from_millis(1)));
         assert_eq!(filter.next_deadline(), None, "no candidate in the guard");
-        let after = due + WARP_GUARD;
+        let after = due + timings.warp_guard;
         assert!(
             !filter.should_focus(window, after),
             "the guard ended: a new rest starts"
         );
-        assert!(filter.should_focus(window, after + HOVER_FOCUS_DELAY));
+        assert!(filter.should_focus(window, after + timings.hover_focus_delay));
     }
 
     #[test]
     fn a_warp_is_refused_with_a_button_held_or_right_after_a_pointer_focus() {
         let start = Instant::now();
         let window = WindowId::new(9);
+        let timings = BackendTimings::DEFAULT;
         let mut filter = MouseFocusFilter::new(MouseFocusConfig::default());
         assert!(filter.can_warp(false, start));
         assert!(!filter.can_warp(true, start), "button held");
 
         filter.should_focus(window, start);
-        let focused = start + HOVER_FOCUS_DELAY;
+        let focused = start + timings.hover_focus_delay;
         assert!(filter.should_focus(window, focused));
-        assert!(!filter.can_warp(false, focused + FOCUS_GUARD - Duration::from_millis(1)));
-        assert!(filter.can_warp(false, focused + FOCUS_GUARD));
+        assert!(!filter.can_warp(
+            false,
+            focused + timings.focus_guard - Duration::from_millis(1)
+        ));
+        assert!(filter.can_warp(false, focused + timings.focus_guard));
     }
 
     #[test]
     fn the_refocus_cooldown_delays_only_a_switch_to_another_window() {
         let start = Instant::now();
         let (first, second) = (WindowId::new(1), WindowId::new(2));
+        let hover_delay = BackendTimings::DEFAULT.hover_focus_delay;
         let cooldown = Duration::from_millis(400);
         let mut filter = MouseFocusFilter::new(MouseFocusConfig {
             refocus_cooldown: cooldown,
             ..MouseFocusConfig::default()
         });
         filter.should_focus(first, start);
-        let focused = start + HOVER_FOCUS_DELAY;
+        let focused = start + hover_delay;
         assert!(filter.should_focus(first, focused));
 
         let hover = focused + Duration::from_millis(10);
         filter.should_focus(second, hover);
         assert_eq!(filter.next_deadline(), Some(focused + cooldown));
-        assert!(!filter.should_focus(second, hover + HOVER_FOCUS_DELAY));
+        assert!(!filter.should_focus(second, hover + hover_delay));
         assert!(filter.should_focus(second, focused + cooldown));
     }
 

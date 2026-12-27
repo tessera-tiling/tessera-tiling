@@ -240,10 +240,21 @@ impl Win32Client for SystemWin32Client {
         Ok(Point::new(at.x, at.y))
     }
 
-    fn register_hotkey(&self, id: i32, modifiers: u32, vk: u32) -> Result<(), Win32CallError> {
+    fn register_hotkey(
+        &self,
+        id: i32,
+        modifiers: u32,
+        vk: u32,
+        suppress_repeat: bool,
+    ) -> Result<(), Win32CallError> {
         self.on_pump(move |state| {
             crate::pump::ensure_hotkey_id_free(&state.hotkeys, id)?;
-            let mods = HOT_KEY_MODIFIERS(modifiers) | MOD_NOREPEAT;
+            let mods = HOT_KEY_MODIFIERS(modifiers)
+                | if suppress_repeat {
+                    MOD_NOREPEAT
+                } else {
+                    HOT_KEY_MODIFIERS(0)
+                };
             // SAFETY: a null window registers for this thread's queue, which is the hook thread.
             unsafe { RegisterHotKey(None, id, mods, vk) }.map_err(|e| fail_without_window(&e))?;
             state.hotkeys.push(id);

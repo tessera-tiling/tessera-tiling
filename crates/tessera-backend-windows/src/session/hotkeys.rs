@@ -3,7 +3,7 @@
 
 use tessera_backend::facets::{
     BindingOwner, GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome,
-    HotkeyRegistrar, HotkeyUnregisterOutcome, KeyBinding, register_hotkeys, unregister_hotkeys,
+    HotkeyRegistrar, HotkeyUnregisterOutcome, KeyBinding, replace_hotkeys, unregister_hotkeys,
 };
 use tessera_backend::operation::OperationResult;
 use tessera_backend::{BackendError, BackendOperation, FaultKind};
@@ -41,7 +41,13 @@ impl<C: Win32Client + 'static> HotkeyRegistrar for Win32HotkeyRegistrar<'_, C> {
                     "hotkey id space exhausted",
                 )
             })?;
-        match self.session.client.register_hotkey(id, mods, vk) {
+        let suppress_repeat = tessera_backend::hotkey_repeat_policy(crate::adapter::WINDOWS_SLUG)
+            .is_some_and(|policy| policy.suppresses(binding.action));
+        match self
+            .session
+            .client
+            .register_hotkey(id, mods, vk, suppress_repeat)
+        {
             Ok(()) => {
                 hotkeys.push((id, binding.action));
                 Ok(None)
@@ -93,11 +99,8 @@ impl<C: Win32Client + 'static> GlobalHotkeyRegister for WindowsUser32Session<C> 
         &self,
         bindings: &[KeyBinding],
     ) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
-        if self.unregister().is_err() {
-            return Ok(OperationResult::unconfirmed());
-        }
         let mut registrar = Win32HotkeyRegistrar { session: self };
-        register_hotkeys(&mut registrar, bindings, self.clock.as_ref())
+        replace_hotkeys(&mut registrar, bindings, self.clock.as_ref())
     }
 }
 
