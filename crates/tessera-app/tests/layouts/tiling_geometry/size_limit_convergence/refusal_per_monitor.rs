@@ -7,7 +7,8 @@ use super::*;
 
 /// The desk with a wide margin and a main column that leaves the eight windows of A no room.
 fn a_refuses() -> Fixture {
-    let config = format!("{DESK}window-margins: true\nwindow-margin-size: 10\n");
+    let config =
+        format!("{DESK}window-margins: true\nwindow-margin-size: 10\nwindow-minimum-width: 200\n");
     let mut fx = fixture_with(&config, Some(desk()));
     *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();

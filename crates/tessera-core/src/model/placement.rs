@@ -180,7 +180,9 @@ impl Session {
             LayoutId::TallRight => Some(LayoutId::ThreeColumnRight),
             _ => None,
         };
-        if three_column.is_none() && !layout.is_paned() {
+        if (three_column.is_none() && !layout.is_paned())
+            || matches!(layout, LayoutId::TwoPane | LayoutId::TwoPaneRight)
+        {
             return placements.map(|placements| (layout, options, placements));
         }
         let fits = |candidate: &[Placement], floors: &[u32]| {
