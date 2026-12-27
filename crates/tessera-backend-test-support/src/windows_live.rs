@@ -141,6 +141,7 @@ pub fn wait_for_clear_desktop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assert_eq;
 
     #[test]
     fn notification_grid_covers_the_work_area_corner_at_each_scale() {
