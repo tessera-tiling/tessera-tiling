@@ -65,7 +65,7 @@ fn an_installed_engine_is_offered_in_the_tray_and_selected_with_pro() {
 }
 
 #[test]
-fn an_active_custom_layout_keeps_declared_minimum_and_maximum_limits() {
+fn a_saved_custom_layout_keeps_declared_minimum_and_maximum_limits() {
     use tessera_core::overflow::{LearnedMaximum, LearnedMinimum};
 
     let (mut fx, _) = a_script_on_each_monitor("rows");
@@ -84,24 +84,33 @@ fn an_active_custom_layout_keeps_declared_minimum_and_maximum_limits() {
         },
     );
     fx.handle(Input::Tick).unwrap();
+    fx.write_scheduled_save();
 
-    let output = output_id(&fx.session, "A");
+    let answers = LayoutAnswers::default();
+    let mut restored = reopen(&fx.config, &fx.shared);
+    restored.install_custom_layouts(Box::new(
+        FakeCustomLayouts::with_scripts(&[("rows", "y"), ("spiral", "x")]).answered_by(&answers),
+    ));
+    restored.handle(Input::Reload).result.unwrap();
+    restored.handle(Input::Tick).result.unwrap();
+
+    let output = output_id(&restored, "A");
     assert_eq!(
-        fx.session.state().minimum_floor(WindowId::new(1)),
+        restored.state().minimum_floor(WindowId::new(1)),
         LearnedMinimum {
             width: 500,
             height: 300,
         }
     );
     assert_eq!(
-        fx.session.state().maximum_ceiling(WindowId::new(1)),
+        restored.state().maximum_ceiling(WindowId::new(1)),
         LearnedMaximum {
             width: 800,
             height: 600,
         }
     );
     assert_eq!(
-        fx.session
+        restored
             .custom_layout_of(Some(output))
             .map(|layout| layout.key.as_str()),
         Some("spiral")
