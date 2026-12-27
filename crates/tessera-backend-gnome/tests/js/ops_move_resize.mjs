@@ -65,6 +65,18 @@ for (const [horizontal, vertical] of [[true, false], [false, true], [true, true]
     assert.equal(restored, 1, `maximized axes ${horizontal}/${vertical}`);
     assert.equal(only(h).status, 'applied');
 }
+// Restoring makes the window smaller, but neither its old size nor its old origin replaces the request.
+for (const x of [TARGET.x, TARGET.x + 640]) {
+    const h = await boot({}, framed('at once'));
+    h.win.frame = { ...TARGET };
+    h.win.hMax = h.win.vMax = true;
+    const unmaximize = h.win.unmaximize;
+    h.win.unmaximize = () => { unmaximize(); h.win.frame = { ...START }; };
+    const frame = { ...TARGET, x };
+    await moveResize(h, { frame });
+    assert.deepEqual(h.win.requested, frame);
+    assert.deepEqual(only(h).detail.observed_frame, frame);
+}
 // An X11 window in Mutter: a size that Mutter fits to what the window accepts is applied from the old frame, the side
 // the window's gravity names held still, so the requested position is lost. A bare move keeps the size.
 const x11 = (fit, gravity) => w => {

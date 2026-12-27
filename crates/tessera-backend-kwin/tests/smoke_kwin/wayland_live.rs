@@ -276,6 +276,34 @@ impl Probe<'_> {
     }
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tiling_a_maximized_window_to_its_work_area_keeps_the_exact_frame() {
+    if !test_env::require_profile("wayland_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _isolated = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _service) = serving(Timeouts::default());
+    let mut keep_alive = Vec::new();
+    await_hello(&client, dir.path(), &mut keep_alive);
+    let (_window, window) = open_window(&client, dir.path(), Kind::QtWayland, Start::Maximized);
+    let target = settled_frame(&client, window);
+    let mut next = OperationId::FIRST.0;
+    let mut probe = Probe {
+        client: &client,
+        epoch: client.epoch(),
+        window,
+        next: &mut next,
+    };
+    probe.exact("one maximized window tiled to its work area", target);
+    let snapshot = client.fetch_snapshot().unwrap();
+    let info = snapshot.window(window).unwrap();
+    assert_eq!(info.state.maximized.known(), Some(&false));
+    assert_eq!(info.frame, target);
+}
+
 /// Move and resize work for every client kind in every start state KWin allows, and are
 /// refused with their own code where KWin forbids them.
 fn move_resize_matrix(client: &std::sync::Arc<KWinIpcClient>, epoch: u64, dir: &std::path::Path) {

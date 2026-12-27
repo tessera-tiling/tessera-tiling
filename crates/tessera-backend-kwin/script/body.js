@@ -248,7 +248,8 @@ function moveResize(p, reply) {
         return;
     }
     let current = rect(w.frameGeometry);
-    const requestedResize = p.frame.width !== current.width || p.frame.height !== current.height;
+    const changesSize = frame => p.frame.width !== frame.width || p.frame.height !== frame.height;
+    let requestedResize = changesSize(current);
     const requestedMove = p.frame.x !== current.x || p.frame.y !== current.y;
     if ((requestedResize && !w.resizeable) || (requestedMove && !w.moveable)) {
         deny(DENIED_WINDOW_FIXED);
@@ -257,6 +258,7 @@ function moveResize(p, reply) {
     if (UNMAXIMIZE_BEFORE_MOVE && w.maximizeMode) {
         w.setMaximize(false, false);
         current = rect(w.frameGeometry);
+        requestedResize = changesSize(current);
     }
     const client = w.clientGeometry;
     const min = w.minSize;
