@@ -129,7 +129,7 @@ fn applying_workspace_rule_releases_only_matching_deferred_floating_windows() {
         0,
         "editor".into(),
         RuleCondition::App,
-        RuleEffect::Workspace(0),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
         Default::default(),
     )
     .unwrap();
@@ -155,7 +155,7 @@ fn applying_workspace_rule_releases_only_matching_deferred_floating_windows() {
         &mut session,
         "editor".into(),
         RuleCondition::App,
-        RuleEffect::Workspace(0),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
     )
     .unwrap();
     session.observe_backend().unwrap();

@@ -301,7 +301,7 @@ fn changing_only_the_effect_of_a_rule_written_by_hand_keeps_its_expression() {
             title_position: 0,
             app: "org.gnome.Calculator".to_owned(),
             condition: RuleCondition::Regex("^Doc.*s$".to_owned()),
-            effect: RuleEffect::Both(0),
+            effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,

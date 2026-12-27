@@ -286,3 +286,64 @@ mod tests {
         assert!(app.layout.wrap, "the application line flows on when narrow");
     }
 }
+
+#[cfg(test)]
+mod monitor_selector_tests {
+    use std::rc::Rc;
+
+    use tessera_i18n::Localizer;
+
+    use super::*;
+    use crate::preferences::PreferencesModel;
+    use crate::toolkit::id::Surface;
+
+    #[test]
+    fn monitor_choice_follows_workspace_and_lists_any_first() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.rule_monitor_choices = vec![
+            tessera_core::rules::StableMonitor::new("one", "Display one").unwrap(),
+            tessera_core::rules::StableMonitor::new("two", "Display two").unwrap(),
+        ];
+        let form = RuleForm {
+            area: Some(1),
+            monitor: tessera_core::rules::DestinationMonitor::Any,
+            monitor_choices: model.rule_monitor_choices.clone(),
+            ..RuleForm::default()
+        };
+        let state = RulesState::new(
+            model,
+            Rc::clone(&localizer),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+        );
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let editor = dialog(&window, &form, &state, &EditorView::default());
+        let then_id = dialog_id(&window).child("then");
+        let then = editor
+            .children
+            .iter()
+            .find(|part| part.id == then_id)
+            .expect("the Then group exists");
+        let workspace = then
+            .children
+            .iter()
+            .position(|part| part.id == then_id.child("area"))
+            .expect("workspace choice exists");
+        let monitor = then
+            .children
+            .iter()
+            .position(|part| part.id == then_id.child("monitor"))
+            .expect("monitor choice exists below workspace choice");
+        assert!(workspace < monitor);
+        let choice = then.children[monitor]
+            .children
+            .iter()
+            .find(|part| part.id == then_id.child("monitor").child("choice"))
+            .expect("monitor choice control exists");
+        assert_eq!(
+            choice.options.first().map(|option| option.key.as_str()),
+            Some("any")
+        );
+    }
+}

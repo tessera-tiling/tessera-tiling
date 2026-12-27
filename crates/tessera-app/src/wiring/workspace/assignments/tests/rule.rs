@@ -31,7 +31,9 @@ fn rules(workspace: u32) -> WindowRuleSet {
             enabled: true,
             id: "editor*".into(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             scope: None,
         }],
         ..WindowRuleSet::default()
@@ -117,7 +119,9 @@ fn a_rule_refined_by_a_title_claims_only_the_windows_with_that_title() {
             enabled: true,
             id: "editor*".into(),
             window_titles: vec!["Inbox".into()],
-            workspace: 2,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            ),
             scope: None,
         }],
         ..WindowRuleSet::default()
@@ -193,7 +197,9 @@ fn a_rule_in_the_other_scopes_still_orders_the_move() {
             enabled: true,
             id: "editor*".into(),
             window_titles: vec!["Editor".into()],
-            workspace: 2,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            ),
             scope,
         }],
         ..WindowRuleSet::default()
@@ -243,7 +249,9 @@ fn a_rule_without_an_id_claims_nothing_and_the_next_rule_decides() {
                 enabled: true,
                 id: String::new(),
                 window_titles: Vec::new(),
-                workspace: 1,
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(1),
+                ),
                 scope: None,
             },
             WorkspaceRule::scoped("editor*", 2, WorkspaceScope::Global),
@@ -260,5 +268,42 @@ fn a_rule_without_an_id_claims_nothing_and_the_next_rule_decides() {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
         }]
+    );
+}
+#[test]
+fn a_stable_monitor_resolves_by_key_and_missing_monitor_falls_back_to_current() {
+    let current = OutputId::new(0);
+    let target = OutputId::new(1);
+    let keys = std::collections::BTreeMap::from([
+        (
+            current,
+            tessera_backend::OutputStorageKey {
+                key: "primary-key".into(),
+                names: vec!["HDMI-1".into()],
+                with_handle: None,
+            },
+        ),
+        (
+            target,
+            tessera_backend::OutputStorageKey {
+                key: "target-key".into(),
+                names: vec!["DP-2".into()],
+                with_handle: None,
+            },
+        ),
+    ]);
+    let selected = tessera_core::rules::RuleDestination::current_on(
+        tessera_core::rules::StableMonitor::new("target-key", "Display two").unwrap(),
+    );
+    assert_eq!(
+        super::super::resolve_monitor_output(&selected, current, &keys),
+        target
+    );
+    let missing = tessera_core::rules::RuleDestination::current_on(
+        tessera_core::rules::StableMonitor::new("missing-key", "Disconnected display").unwrap(),
+    );
+    assert_eq!(
+        super::super::resolve_monitor_output(&missing, current, &keys),
+        current
     );
 }

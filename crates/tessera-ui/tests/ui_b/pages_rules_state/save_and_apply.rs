@@ -121,7 +121,7 @@ fn editing_a_rule_opens_it_and_saving_rewrites_it_where_it_stands() {
             title_position: 0,
             app: "org.gnome.Calculator".to_owned(),
             condition: RuleCondition::App,
-            effect: RuleEffect::Both(0),
+            effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,

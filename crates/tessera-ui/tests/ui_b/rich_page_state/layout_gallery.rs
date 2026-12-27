@@ -464,7 +464,7 @@ fn a_rule_that_floats_and_assigns_a_workspace_is_listed_as_both() {
     let (rules, sent) = accepting_rules();
 
     assert_eq!(
-        rules.add_rule("org.a", RuleCondition::App, RuleEffect::Both(3)),
+        rules.add_rule("org.a", RuleCondition::App, RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(3)))),
         Ok(())
     );
 
@@ -475,7 +475,7 @@ fn a_rule_that_floats_and_assigns_a_workspace_is_listed_as_both() {
             .collect::<Vec<_>>(),
         [
             ("org.a", RuleEffect::Float),
-            ("org.a", RuleEffect::Workspace(3))
+            ("org.a", RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(3))))
         ],
         "floating first, then the assignment"
     );

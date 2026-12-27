@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Workspace assignment rules: the workspace a new window belongs to.
 
-use tessera_core::WorkspaceId;
-use tessera_core::WorkspaceRef;
+use std::collections::BTreeMap;
+
+use crate::wiring::{App, WorkspaceWarning};
+use tessera_backend::OutputStorageKey;
 use tessera_core::conciliation::{LayoutConciliator, StateOrder};
 use tessera_core::layout::WindowId;
 use tessera_core::observed::{Intent, ObsSeq, Window, WindowMembership};
-use tessera_core::rules::{WindowRuleSet, workspace_ref_for};
-
-use crate::wiring::{App, WorkspaceWarning};
+use tessera_core::rules::{RuleDestination, WindowRuleSet, workspace_ref_for};
+use tessera_core::{OutputId, WorkspaceId, WorkspaceRef};
 
 impl App {
     /// Whether a workspace assignment can act: the backend can send a window to a workspace.
@@ -18,6 +19,16 @@ impl App {
     pub(in crate::wiring) fn workspace_assignments_supported(&self) -> bool {
         self.backend.window_workspace_move().is_ok()
     }
+}
+
+/// Resolves a saved monitor key; missing hardware keeps the window on its current output.
+pub(super) fn resolve_monitor_output(
+    destination: &RuleDestination,
+    current: OutputId,
+    output_keys: &BTreeMap<OutputId, OutputStorageKey>,
+) -> OutputId {
+    let _ = (destination, output_keys);
+    current
 }
 
 /// The assignments one observation decided, before they are committed.

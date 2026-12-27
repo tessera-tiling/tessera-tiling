@@ -61,8 +61,8 @@ fn the_effect_keeps_the_area_the_reader_chose() {
         .effect()
     };
     assert_eq!(with(true, None), Some(RuleEffect::Float));
-    assert_eq!(with(false, Some(2)), Some(RuleEffect::Workspace(2)));
-    assert_eq!(with(true, Some(2)), Some(RuleEffect::Both(2)));
+    assert_eq!(with(false, Some(2)), Some(RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2)))));
+    assert_eq!(with(true, Some(2)), Some(RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2)))));
     assert_eq!(with(false, None), None);
 }
 
@@ -129,7 +129,7 @@ fn saving_an_edit_keeps_the_condition_the_reader_left_alone() {
         };
         for (form, effect) in [
             (untouched, RuleEffect::Float),
-            (effect_only, RuleEffect::Workspace(2)),
+            (effect_only, RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2)))),
         ] {
             assert_eq!(
                 form.save_change(target),
@@ -229,7 +229,7 @@ fn a_card_says_which_windows_and_what_the_rule_does() {
     let rule = RuleRow {
         app: "Mail".into(),
         condition: RuleCondition::TitleContains("inbox".into()),
-        effect: RuleEffect::Both(1),
+        effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
         source: RuleSource::Floating { index: 0 },
         enabled: true,
         open_in_main: false,

@@ -3,7 +3,6 @@
 
 use crate::preferences::rule_form::workspace_effect_unavailable;
 use crate::preferences::*;
-
 /// What the entry of an edited row holds before the edit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeldEntry {

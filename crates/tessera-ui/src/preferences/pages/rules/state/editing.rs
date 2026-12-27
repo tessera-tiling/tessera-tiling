@@ -12,7 +12,7 @@ impl RulesPageState {
     }
 
     pub(super) fn open_new(&mut self, opener: NodeId, app: Option<&str>, title: Option<&str>) {
-        let mut form = RulesState::new_rule_form(app);
+        let mut form = self.state.new_rule_form(app);
         if let Some(title) = title {
             form.match_by = RuleMatch::TitleContains;
             form.title = title.to_owned();

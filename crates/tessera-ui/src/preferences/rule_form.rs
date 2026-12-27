@@ -203,6 +203,23 @@ impl RuleForm {
         }
     }
 
+    /// Offers the selector with several monitors, or whenever a saved target must be kept visible.
+    pub fn monitor_choice_offered(&self) -> bool {
+        self.monitor_choices.len() > 1 || matches!(self.monitor, DestinationMonitor::Stable(_))
+    }
+
+    /// Index of the selected monitor choice after the leading Any option.
+    pub fn monitor_choice_selected(&self) -> usize {
+        match &self.monitor {
+            DestinationMonitor::Any => 0,
+            DestinationMonitor::Stable(selected) => self
+                .monitor_choices
+                .iter()
+                .position(|monitor| monitor.key() == selected.key())
+                .map_or(self.monitor_choices.len() + 1, |index| index + 1),
+        }
+    }
+
     /// The effect the form describes, when it describes one.
     pub fn effect(&self) -> Option<RuleEffect> {
         let destination = self.destination();
@@ -339,7 +356,7 @@ impl RuleEditorTexts {
             when: localizer.text("ui-rule-editor-when"),
             then: localizer.text("ui-rule-editor-then"),
             effect_area: localizer.text("ui-rule-editor-effect-area"),
-            effect_monitor: localizer.text("ui-rule-editor-effect-monitor"),
+            needs_app: localizer.text("ui-rule-editor-needs-app"),
             regex_note: localizer.text("ui-rule-editor-regex-note"),
             app_help: localizer.text("ui-rule-editor-app-help"),
             app_placeholder: localizer.text("ui-rule-editor-app-placeholder"),

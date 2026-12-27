@@ -44,7 +44,7 @@ fn rule_refusals_are_localized_and_leave_configuration_unchanged() {
             PreferencesChange::ApplyRuleToOpenWindows {
                 app: "Gimp".into(),
                 condition: RuleCondition::App,
-                effect: RuleEffect::Both(0),
+                effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
             },
             "error-app-rule-unsupported",
         ),

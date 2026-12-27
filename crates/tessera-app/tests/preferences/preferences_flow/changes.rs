@@ -1332,7 +1332,7 @@ fn saving_a_rule_does_not_move_open_windows() {
         PreferencesChange::AddRule {
             app: "Firefox".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(2),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1571,7 +1571,7 @@ fn replacing_a_rule_in_its_own_list_keeps_its_place_and_fields() {
             title_position: 0,
             app: "second".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(0),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1611,7 +1611,7 @@ fn replacing_a_rule_in_its_own_list_saves_the_edited_app() {
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains(String::new()),
-            effect: RuleEffect::Workspace(1),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1650,7 +1650,7 @@ workspace-assignments:
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(0),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1766,7 +1766,7 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     let rule = (
         "Firefox".to_owned(),
         RuleCondition::TitleContains("Inbox".to_owned()),
-        RuleEffect::Workspace(2),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
     );
     apply_change(
         &mut fx.session,

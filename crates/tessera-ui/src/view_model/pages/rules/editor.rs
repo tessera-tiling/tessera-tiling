@@ -22,8 +22,10 @@ pub struct RuleEditorPlan {
     pub groups: [String; 2],
     /// The caption of the exception box: what the rule does against the default.
     pub exception_label: String,
-    /// The caption of the area box; `None` without areas, and then the box is not there.
+    /// The area field caption, when the backend offers named workspaces.
     pub area_label: Option<String>,
+    /// The monitor field caption, when several outputs or a saved target require it.
+    pub monitor_label: Option<String>,
     pub save_enabled: bool,
     /// Why saving is off, in words.
     pub save_description: Option<String>,
@@ -49,11 +51,13 @@ pub struct RuleReach {
 
 impl RulesState {
     /// A new rule opens with the exception ticked, on `app` when the reader came from a window.
-    pub fn new_rule_form(app: Option<&str>) -> RuleForm {
-        RuleForm {
+    pub fn new_rule_form(&self, app: Option<&str>) -> RuleForm {
+        let mut form = RuleForm {
             app: app.unwrap_or_default().to_owned(),
             ..RuleForm::default()
-        }
+        };
+        form.monitor_choices = self.model.borrow().rule_monitor_choices.clone();
+        form
     }
 
     /// What the editor shows for `form` besides its fields.
@@ -72,6 +76,9 @@ impl RulesState {
             groups: [texts.when, texts.then],
             exception_label: self.effect_label(RuleEffect::Float),
             area_label: self.lists_areas().then_some(texts.effect_area),
+            monitor_label: form
+                .monitor_choice_offered()
+                .then_some(texts.effect_monitor),
             save_enabled: form.can_save(),
             save_description,
             click_pick: self.has_click_picker(),

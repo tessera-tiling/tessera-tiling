@@ -43,7 +43,7 @@ fn a_rule_without_titles_applies_to_the_whole_application() {
                 enabled: true,
                 app: "slack".to_owned(),
                 condition: RuleCondition::App,
-                effect: RuleEffect::Workspace(2),
+                effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
                 source: RuleSource::Assignment { index: 0 },
                 open_in_main: false,
                 sticky: false,
@@ -118,7 +118,7 @@ fn the_model_reads_its_rules_from_the_two_lists_it_holds() {
     let rules = model.rules();
     assert_eq!(rules.rows.len(), 2);
     assert_eq!(rules.rows[0].app, "firefox");
-    assert_eq!(rules.rows[1].effect, RuleEffect::Workspace(3));
+    assert_eq!(rules.rows[1].effect, RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(3))));
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn replacing_a_row_with_the_other_effect_moves_only_that_row() {
         0,
         "mail",
         &RuleCondition::TitleExact("Inbox".to_owned()),
-        RuleEffect::Workspace(1),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
         Default::default(),
     );
 
@@ -424,7 +424,7 @@ fn an_edit_that_moves_a_rule_keeps_its_switch() {
         0,
         "mail",
         &RuleCondition::App,
-        RuleEffect::Workspace(2),
+        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))),
         Default::default(),
     );
     let moved = model
