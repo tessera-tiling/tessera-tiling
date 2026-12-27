@@ -43,6 +43,8 @@ pub mod wire;
 mod change;
 mod commands;
 mod debug;
+mod fitting;
+pub use fitting::FittedHeight;
 pub(crate) mod labels;
 mod layout_cycle;
 mod model;
@@ -214,6 +216,63 @@ mod tests {
             }),
             1
         );
+    }
+
+    #[test]
+    fn window_fitting_tracks_areas_clipping_and_oversize_placement() {
+        use super::PreferencesWindowPolicy as Fit;
+        use crate::toolkit::layout::Size;
+        use tessera_core::geometry::Rect;
+
+        let first = Size {
+            width: 900,
+            height: 700,
+        };
+        let owner = Size {
+            width: 640,
+            height: 500,
+        };
+        assert_eq!(Fit::dialog_work_area(Some(owner), || Some(first)), owner);
+        assert_eq!(Fit::dialog_work_area(None, || Some(first)), first);
+        assert_eq!(
+            Fit::dialog_work_area(None, || None),
+            Size {
+                width: u32::MAX,
+                height: u32::MAX
+            }
+        );
+        let rect = |x, y, width, height| Rect::new(x, y, width, height).expect("test rectangle");
+        let asked = rect(750, 10, 250, 100);
+        assert_eq!(
+            Fit::clip_to_monitor(asked, rect(0, 0, 800, 700), || panic!(
+                "other monitor queried"
+            )),
+            None
+        );
+        assert_eq!(
+            Fit::clip_to_monitor(asked, rect(800, 0, 800, 700), || Some(rect(
+                800, 40, 800, 660
+            ))),
+            Some(rect(800, 40, 200, 70))
+        );
+        assert_eq!(Fit::inward((49, 1400), (0, 1268)), -49);
+        assert_eq!(Fit::inward((100, 900), (0, 1268)), 0);
+
+        assert!(Fit::retry_work_area(true, true));
+        assert!(!Fit::retry_work_area(false, true));
+        assert!(!Fit::retry_work_area(true, false));
+        assert!(!Fit::needs_refit(400.0, 400.49));
+        assert!(Fit::needs_refit(400.0, 400.5));
+        assert!(Fit::needs_refit(400.0, 399.5));
+        assert!(!Fit::overflows(400.5, 400.0));
+        assert!(Fit::overflows(400.51, 400.0));
+
+        let reports = [400.0, 400.25, 400.75, 400.5, 500.0];
+        let refits = reports
+            .windows(2)
+            .filter(|pair| Fit::needs_refit(pair[0], pair[1]))
+            .count();
+        assert_eq!(refits, 2);
     }
 }
 pub mod mcp_levels;
