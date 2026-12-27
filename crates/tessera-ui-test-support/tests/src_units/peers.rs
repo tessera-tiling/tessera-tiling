@@ -10,8 +10,8 @@ use tessera_ui::toolkit::layout::{
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui_test_support::conformance::{
-    PeerFacts, PeerInventory, PositionOwner, SweptPage, assert_patched_equals_fresh,
-    assert_peers_conform, layout_violations, peer_violations, transitions,
+    PeerFacts, PeerInventory, SweptPage, assert_patched_equals_fresh, assert_peers_conform,
+    peer_violations, transitions,
 };
 use tessera_ui_test_support::test_support::{Call, RecordingFactory};
 
@@ -78,11 +78,7 @@ impl Profile for Kinds {
 }
 
 /// What a library realized: one set of facts per node id.
-struct Fake(
-    HashMap<NodeId, PeerFacts<NodeKind>>,
-    Option<NodeId>,
-    HashSet<NodeId>,
-);
+struct Fake(HashMap<NodeId, PeerFacts<NodeKind>>, Option<NodeId>);
 
 impl PeerInventory for Fake {
     fn known_gap(&self, id: &NodeId) -> Option<&'static str> {
@@ -104,13 +100,6 @@ impl PeerInventory for Fake {
     }
     fn tolerance(&self) -> u32 {
         1
-    }
-    fn position_owner(&self, id: &NodeId) -> PositionOwner {
-        if self.2.contains(id) {
-            PositionOwner::NativeLayout
-        } else {
-            PositionOwner::Resolver
-        }
     }
     fn localizer(&self) -> Localizer {
         Localizer::with_locale("en")
@@ -196,7 +185,6 @@ fn conforming_with(tree: &Tree, table: &impl TranslationTable) -> Fake {
             })
             .collect(),
         None,
-        HashSet::new(),
     )
 }
 
@@ -213,19 +201,6 @@ fn only_violation(name: &'static str, change: impl FnOnce(&mut PeerFacts<NodeKin
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains(needle), "{found:?}");
     assert!(found[0].contains(name), "{found:?}");
-}
-#[test]
-fn a_native_layout_owned_peer_is_not_checked_against_solver_geometry() {
-    let tree = tree();
-    let mut inventory = conforming(&tree);
-    let id = root().child("save");
-    inventory.0.get_mut(&id).expect("save peer").rect.x = 10_000;
-    inventory.2.insert(id.clone());
-    assert!(violations(&tree, &inventory).is_empty());
-    assert!(layout_violations::<Kinds>(&tree, &Table, &inventory).is_empty());
-    inventory.2.remove(&id);
-    assert_eq!(violations(&tree, &inventory).len(), 1);
-    assert!(!layout_violations::<Kinds>(&tree, &Table, &inventory).is_empty());
 }
 
 #[test]
@@ -524,7 +499,7 @@ fn logged(calls: &[Call], update_writes_state: bool) -> Fake {
             }
         }
     }
-    Fake(peers, None, HashSet::new())
+    Fake(peers, None)
 }
 
 /// The calls a realizer makes for `pages`, realized in order in one window at their frames.
