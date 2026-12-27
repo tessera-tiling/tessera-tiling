@@ -398,11 +398,14 @@ impl GtkFactory {
             self.guard(node),
             node.id.clone(),
         );
+        let action_menu = node.kind == NodeKind::MenuButton;
         move |input| {
-            if quiet.get() || guard.is_shown(&input) {
+            if quiet.get() || (!action_menu && guard.is_shown(&input)) {
                 return;
             }
-            guard.remember(&input);
+            if !action_menu {
+                guard.remember(&input);
+            }
             sink(UiEvent::Control {
                 node: id.clone(),
                 input,

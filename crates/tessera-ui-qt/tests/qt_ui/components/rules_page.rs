@@ -37,6 +37,56 @@ fn find_node(value: &serde_json::Value, name: &str, kind: &str) -> Option<serde_
 }
 
 crate::support::qt_tests! {
+    fn rapid_move_native_conformance() {
+        use std::rc::Rc;
+        use tessera_ui::SectionId;
+        use tessera_ui_test_support::conformance::rapid_moves::{self, HoldFirst, LAYOUTS, MoveInput, RULES};
+
+        for section in [SectionId::Rules, SectionId::Layouts] {
+            for input in [MoveInput::Key, MoveInput::Button] {
+                let hold = Rc::new(HoldFirst::default());
+                let session = Rc::clone(&hold);
+                let window = OpenWindow::builder()
+                    .model(rapid_moves::model())
+                    .judge(move |_, _| { session.before_answer(); Ok(()) })
+                    .follow(rapid_moves::advance)
+                    .open();
+                window.show(section);
+                let root = window.root;
+                hold.press_twice(move || {
+                    assert!(match (section, input) {
+                        (SectionId::Rules, MoveInput::Key) => {
+                            let button = "rules-areas-move-later-0";
+                            let space = crate::support::fixtures::KEY_SPACE;
+                            assert!(root.set_text(button, "focus", "true"));
+                            root.type_key(space, 0, " ")
+                        },
+                        (SectionId::Rules, MoveInput::Button) => root.emit("rules-areas-move-later-0", "clicked"),
+                        (SectionId::Layouts, MoveInput::Key) => root.press_key(&format!("layout-card-{}", LAYOUTS[0].key()), KEY_DOWN, ALT, ""),
+                        (SectionId::Layouts, MoveInput::Button) => root.emit_int("layout-move", "activated", 0),
+                        _ => unreachable!(),
+                    });
+                });
+                support::settle();
+                let (order, focused) = if section == SectionId::Rules {
+                    let order = std::array::from_fn(|rank| {
+                        let name = root.accessible_name(&format!("rules-areas-row-{rank}")).expect("drawn row name").to_ascii_lowercase();
+                        RULES.iter().position(|rule| name.contains(&rule.rsplit('.').next().unwrap().to_ascii_lowercase())).unwrap_or_else(|| panic!("unexpected rule row {name:?}"))
+                    });
+                    (order, window.text("rules-areas-row-2", "activeFocus") == "true")
+                } else {
+                    let mut order = [0, 1, 2];
+                    order.sort_by(|a, b| {
+                        let y = |i: usize| window.number(&format!("layout-card-{}", LAYOUTS[i].key()), "y");
+                        y(*a).total_cmp(&y(*b))
+                    });
+                    (order, window.text(&format!("layout-card-{}", LAYOUTS[0].key()), "activeFocus") == "true")
+                };
+                rapid_moves::assert_native_move(section, input, &window.sent.borrow(), order, focused);
+            }
+        }
+    }
+
     fn the_page_has_one_list_per_kind_of_rule() {
         let page = Session::with(&["org.mozilla.firefox"])
             .assigned(&[("org.gnome.Terminal", 1)])

@@ -14,6 +14,8 @@ use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
 mod live_hud;
 mod notice_press;
+mod rapid_moves;
+pub use rapid_moves::check as assert_rapid_moves;
 mod session_recorder;
 mod shown_reason;
 pub use live_hud::{LiveHud, assert_hud_window_plays_timeline};

@@ -34,6 +34,14 @@ use tessera_ui_test_support::conformance::{
 use support::conformance::{application, hud_text, selected_of, text_of};
 
 #[test]
+#[ignore = "needs a GTK display"]
+fn rapid_move_native_conformance() {
+    live("rapid_move_native_conformance", || {
+        support::behavior::assert_rapid_moves(Rc::new(PlainLook::xfce()));
+    });
+}
+
+#[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_provider_repeats_no_value_the_core_decides() {
     gtk4::test_synced(|| {
