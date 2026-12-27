@@ -35,7 +35,7 @@ pub(super) fn best_ratio_plateau(
             best_error = error;
             first = milli;
             last = milli;
-        } else if error == best_error {
+        } else if error == best_error && milli == last + 1 {
             last = milli;
         }
     }

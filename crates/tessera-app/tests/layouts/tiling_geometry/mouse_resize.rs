@@ -547,6 +547,13 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         .unwrap()
         .windows
         .push(window(3, SCREEN, rect(1000, 605, 800, 600)));
+    fx.shared.held.lock().unwrap().insert(WindowId::new(1));
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[0];
+        window.frame = rect(5, 45, 945, 1119);
+        window.client = window.frame;
+    }
     let report = |fx: &Fixture, label: &str| {
         let inventory = fx.shared.inventory.lock().unwrap();
         for window in &inventory.as_ref().unwrap().windows {
@@ -567,11 +574,27 @@ fn tall_mouse_resize_preserves_observed_minimums() {
     };
     fx.handle(Input::Tick).unwrap();
     report(&fx, "arrival");
-    for (label, width) in [
-        ("drag-865", 865),
-        ("drag-945", 945),
-        ("drag-941", 941),
-        ("drag-772", 772),
+    assert_eq!(fx.session.state().minimum_floor(WindowId::new(1)).width, 0);
+    assert_eq!(
+        fx.session.state().minimum_floor(WindowId::new(2)).height,
+        600
+    );
+    fx.shared.held.lock().unwrap().remove(&WindowId::new(1));
+    fx.push_event(BackendEvent::GeometryReconciled(
+        tessera_backend::GeometryOutcome::new(
+            WindowId::new(1),
+            rect(5, 45, 822, 1119),
+            rect(5, 45, 945, 1119),
+            tessera_backend::GeometryStatus::Clamped,
+        ),
+    ));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(fx.session.state().minimum_floor(WindowId::new(1)).width, 0);
+    for (label, width, expected) in [
+        ("drag-865", 865, [865, 115, 800]),
+        ("drag-945", 945, [890, 90, 800]),
+        ("drag-941", 941, [890, 90, 800]),
+        ("drag-772", 772, [772, 208, 800]),
     ] {
         {
             let mut inventory = fx.shared.inventory.lock().unwrap();
@@ -592,21 +615,67 @@ fn tall_mouse_resize_preserves_observed_minimums() {
                 "{label}: a drag taught window {id} a minimum width"
             );
         }
-        let width = fx
-            .shared
-            .inventory
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .windows[1]
-            .frame
-            .width();
-        assert!(
-            width >= 200,
-            "{label}: the second window is {width} px wide"
-        );
+        let inventory = fx.shared.inventory.lock().unwrap();
+        let windows = &inventory.as_ref().unwrap().windows;
+        let actual = [
+            windows[0].frame.width(),
+            windows[1].frame.width(),
+            windows[2].frame.width(),
+        ];
+        assert_eq!(actual, expected, "{label}");
     }
+    let output = fx
+        .session
+        .state()
+        .window(WindowId::new(1))
+        .unwrap()
+        .output();
+    let before = fx
+        .session
+        .state()
+        .effective(Some(output))
+        .options
+        .main_pane_ratio;
+    let second = fx
+        .shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .windows[1]
+        .frame;
+    let dragged = rect(second.x(), second.y(), second.width() + 20, second.height());
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[1];
+        window.frame = dragged;
+        window.client = dragged;
+    }
+    let (_, printed) = tessera_app_test_support::harness::capture_logs("warn", || {
+        fx.push_event(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(2),
+            frame: dragged,
+        });
+        fx.handle(Input::Tick).unwrap();
+    });
+    let failed =
+        tessera_i18n::Localizer::with_locale("en").text("log-warning-events-mouse-resize-failed");
+    assert!(!printed.contains(&failed), "{printed}");
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio,
+        before
+    );
+    assert_eq!(fx.session.state().minimum_floor(WindowId::new(2)).width, 0);
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let windows = &inventory.as_ref().unwrap().windows;
+    assert!(windows[1].frame.intersection(windows[2].frame).is_none());
+    assert!(windows.iter().all(|window| window.frame.width() >= 90));
+    drop(inventory);
     fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
         .unwrap();
     fx.handle(Input::Tick).unwrap();
@@ -627,6 +696,28 @@ fn tall_mouse_resize_preserves_observed_minimums() {
     assert!(
         windows[1].frame.intersection(windows[2].frame).is_none(),
         "frames={windows:?}"
+    );
+    drop(inventory);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .retain(|window| window.window != WindowId::new(3));
+    fx.push_event(BackendEvent::WindowDisappeared(WindowId::new(3)));
+    fx.handle(Input::Tick).unwrap();
+    let placements = fx.session.state().placements_for_output(output).unwrap();
+    assert_eq!(placements.len(), 2);
+    assert!(
+        placements
+            .iter()
+            .all(|placement| placement.frame.height() == 1119)
+    );
+    assert_eq!(
+        fx.session.state().effective(Some(output)).layout(),
+        LayoutId::Tall
     );
 }
 #[test]

@@ -9,8 +9,7 @@
 use crate::geometry::Rect;
 use crate::layout::bsp::{BspTree, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO};
 use crate::layout::{
-    DEFAULT_WEIGHT, LayoutId, MAX_WEIGHT, MIN_WEIGHT, WindowId, compute_layout_with_floors,
-    scaled_down, weight_slot_count,
+    DEFAULT_WEIGHT, LayoutId, MAX_WEIGHT, MIN_WEIGHT, WindowId, scaled_down, weight_slot_count,
 };
 
 use super::{OutputId, Session};
@@ -43,6 +42,56 @@ impl Session {
         .then_some((snapshot, output))
     }
 
+    fn derived_inner_divider(&self, output: OutputId, window: WindowId, target: Rect) -> bool {
+        let options = self.effective(Some(output)).options;
+        let Ok((layout, shown_options, placements)) =
+            self.shown_arrangement(output, options, None, None)
+        else {
+            return false;
+        };
+        if layout == self.effective(Some(output)).layout()
+            || !matches!(
+                layout,
+                LayoutId::ThreeColumnLeft | LayoutId::ThreeColumnRight
+            )
+        {
+            return false;
+        }
+        let Some(index) = placements
+            .iter()
+            .position(|placement| placement.window == window)
+        else {
+            return false;
+        };
+        if index < shown_options.main_pane_count {
+            return false;
+        }
+        let frame = placements[index].frame;
+        let edge = |frame: Rect| i64::from(frame.x()) + i64::from(frame.width());
+        let left_moved = (i64::from(target.x()) - i64::from(frame.x())).abs() > RESIZE_TOLERANCE;
+        let right_moved = (edge(target) - edge(frame)).abs() > RESIZE_TOLERANCE;
+        if left_moved == right_moved {
+            return false;
+        }
+        let neighbor = placements
+            .iter()
+            .enumerate()
+            .filter(|(_, other)| {
+                if left_moved {
+                    edge(other.frame) <= i64::from(frame.x())
+                } else {
+                    i64::from(other.frame.x()) >= edge(frame)
+                }
+            })
+            .min_by_key(|(_, other)| {
+                if left_moved {
+                    i64::from(frame.x()) - edge(other.frame)
+                } else {
+                    i64::from(other.frame.x()) - edge(frame)
+                }
+            });
+        neighbor.is_some_and(|(neighbor, _)| neighbor >= shown_options.main_pane_count)
+    }
     /// The window whose size limit stopped a pointer resize, when the layout
     /// (after the solvers ran) still does not reproduce `target`.
     ///
@@ -90,6 +139,9 @@ impl Session {
         self.resizable_window(window)
             .and_then(|(snapshot, output)| {
                 let slack = landing_slack(self.output_work_area(output)?);
+                if self.derived_inner_divider(output, window, target) {
+                    return Some(false);
+                }
                 let placements = self.placements_for_output(output).ok()?;
                 let placed = placements.iter().find(|p| p.window == window)?.frame;
                 let previous = snapshot.observed.frame.unwrap_or(placed);
@@ -127,8 +179,9 @@ impl Session {
         let slack = landing_slack(work_area);
         let tree = self.reconciled_bsp_tree(output, &tiles);
         let frame_in = |tree: &BspTree| {
-            self.bsp_placements(output, work_area, &options, &tiles, tree)
+            self.shown_arrangement(output, options, Some(tree), None)
                 .ok()?
+                .2
                 .into_iter()
                 .find(|placement| placement.window == window)
                 .map(|placement| placement.frame)
@@ -210,8 +263,9 @@ impl Session {
         );
         let frames_in = |weights: &[u16]| -> Option<Vec<Rect>> {
             let placements = self
-                .weighted_placements(output, work_area, &options, &tiles, layout, weights)
-                .ok()?;
+                .shown_arrangement(output, options, None, Some(weights))
+                .ok()?
+                .2;
             Some(placements.iter().map(|placement| placement.frame).collect())
         };
         let frame_in = |weights: &[u16]| frames_in(weights)?.get(index).copied();
@@ -279,38 +333,24 @@ impl Session {
     /// ([`Self::resize_bsp_split`]).
     pub fn recommend_main_pane_ratio(&self, window: WindowId, target: Rect) -> Option<f64> {
         let (snapshot, output) = self.resizable_window(window)?;
+        if self.derived_inner_divider(output, window, target) {
+            return None;
+        }
         let work_area = self.output_work_area(output)?;
         let tiles = self.tiles_for_output(output);
         let index = tiles.iter().position(|tile| tile.window == window)?;
-        let layout = self.effective(Some(output)).layout();
         let options = self.effective(Some(output)).options;
-        let visible = self.tiled_window_count();
-        // The ratio is recovered from the same computation that places the
-        // windows — learned floors and the minimum size included — so the
-        // recommended ratio reproduces the frame the layout will really apply.
-        // A second, unconstrained model would recommend a ratio the applied
-        // layout cannot honour, and the next retile would disagree with it.
-        let floors = self.floors(
-            &tiles,
-            |minimum| minimum.width,
-            self.policy.window_minimum_size.width,
-        );
-        let height_floors = self.floors(
-            &tiles,
-            |minimum| minimum.height,
-            self.policy.window_minimum_size.height,
-        );
-        let ceilings = self.ceilings(&tiles, |maximum| maximum.width);
-        let height_ceilings = self.ceilings(&tiles, |maximum| maximum.height);
+        let (shown_layout, shown_options, _) =
+            self.shown_arrangement(output, options, None, None).ok()?;
+        let derived_main = (shown_layout != self.effective(Some(output)).layout()
+            || shown_options.main_pane_count != options.main_pane_count)
+            && index < shown_options.main_pane_count;
         let frame_at = |ratio: f64| {
             let mut options = options;
             options.main_pane_ratio = ratio;
-            let mut request =
-                self.layout_request(output, layout, work_area, &tiles, &options, visible);
-            request.ceiling_widths = &ceilings;
-            request.ceiling_heights = &height_ceilings;
-            compute_layout_with_floors(request, &floors, &height_floors)
+            self.shown_arrangement(output, options, None, None)
                 .ok()?
+                .2
                 .get(index)
                 .map(|placement| placement.frame)
         };
@@ -365,7 +405,7 @@ impl Session {
         }
         // The nearest ratio to a frame no ratio gives is a limit, not a drag.
         let slack = landing_slack(work_area);
-        if best_error > slack {
+        if best_error > slack && !derived_main {
             return None;
         }
         // Midpoint of the best plateau keeps the ratio stable across rounds.
@@ -375,6 +415,7 @@ impl Session {
         // observation, never move a split to fit just the opposite edge.
         if read_first
             && frame_distance(reached, target, drag.adjust_width, drag.adjust_height) > slack
+            && !derived_main
         {
             return None;
         }

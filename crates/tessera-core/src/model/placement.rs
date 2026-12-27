@@ -70,16 +70,26 @@ impl Session {
     /// [`crate::observed::Window::is_tiled_on`] the active workspace (a sticky
     /// window floats and holds no slot).
     pub fn placements_for_output(&self, output: OutputId) -> Result<Vec<Placement>, CoreError> {
+        let options = self.effective(Some(output)).options;
+        self.shown_arrangement(output, options, None, None)
+            .map(|(_, _, placements)| placements)
+    }
+
+    pub(super) fn shown_arrangement(
+        &self,
+        output: OutputId,
+        options: LayoutOptions,
+        tree: Option<&BspTree>,
+        weights: Option<&[u16]>,
+    ) -> Result<(LayoutId, LayoutOptions, Vec<Placement>), CoreError> {
         let work_area = self
             .output_work_area(output)
             .ok_or(CoreError::UnknownOutput(output))?;
+        let layout = self.effective(Some(output)).layout();
         if !self.policy.tiling_enabled {
-            return Ok(Vec::new());
+            return Ok((layout, options, Vec::new()));
         }
         let tiles = self.tiles_for_output(output);
-        let layout = self.effective(Some(output)).layout();
-        let options = self.effective(Some(output)).options;
-
         let global_visible_window_count = self.tiled_window_count();
         let floors_of = |tiles: &[WindowTile]| {
             self.floors(
@@ -122,79 +132,86 @@ impl Session {
                 &floors_of(&zoomed_tile),
                 &height_floors_of(&zoomed_tile),
             )
+            .map(|placements| (LayoutId::Maximized, options, placements))
             .map_err(CoreError::Layout);
         }
         if layout == LayoutId::Bsp {
-            let tree = self.reconciled_bsp_tree(output, &tiles);
+            let default_tree = self.reconciled_bsp_tree(output, &tiles);
+            let tree = tree.unwrap_or(&default_tree);
             return self
-                .bsp_placements(output, work_area, &options, &tiles, &tree)
+                .bsp_placements(output, work_area, &options, &tiles, tree)
+                .map(|placements| (layout, options, placements))
                 .map_err(CoreError::Layout);
         }
         let tile_floors = floors_of(&tiles);
         let tile_height_floors = height_floors_of(&tiles);
         let tile_ceilings = ceilings_of(&tiles);
         let tile_height_ceilings = height_ceilings_of(&tiles);
-        let weights = if let Some(slots) = weight_slot_count(layout, tiles.len()) {
-            self.areas
-                .get(&self.area_key(self.workspace, output))
-                .and_then(|area| area.weights.get(&layout))
-                .filter(|weights| weights.len() == slots)
-                .map_or(&[][..], Vec::as_slice)
-        } else {
-            &[][..]
-        };
-        let compute = |candidate_layout: LayoutId, candidate_options: &LayoutOptions| {
-            if candidate_layout == layout && weight_slot_count(layout, tiles.len()).is_some() {
-                return self.weighted_placements(
+        let stored = weight_slot_count(layout, tiles.len())
+            .and_then(|slots| {
+                self.areas
+                    .get(&self.area_key(self.workspace, output))
+                    .and_then(|area| area.weights.get(&layout))
+                    .filter(|weights| weights.len() == slots)
+            })
+            .map_or(&[][..], Vec::as_slice);
+        let weights = weights.unwrap_or(stored);
+        let compute =
+            |candidate_layout: LayoutId, candidate_options: &LayoutOptions, floors: &[u32]| {
+                let mut request = self.layout_request(
                     output,
-                    work_area,
-                    candidate_options,
-                    &tiles,
                     candidate_layout,
-                    weights,
+                    work_area,
+                    &tiles,
+                    candidate_options,
+                    global_visible_window_count,
                 );
-            }
-            let mut request = self.layout_request(
-                output,
-                candidate_layout,
-                work_area,
-                &tiles,
-                candidate_options,
-                global_visible_window_count,
-            );
-            request.ceiling_widths = &tile_ceilings;
-            request.ceiling_heights = &tile_height_ceilings;
-            compute_layout_with_floors(request, &tile_floors, &tile_height_floors)
-        };
-        let placements = compute(layout, &options).map_err(CoreError::Layout);
+                request.ceiling_widths = &tile_ceilings;
+                request.ceiling_heights = &tile_height_ceilings;
+                if candidate_layout == layout && weight_slot_count(layout, tiles.len()).is_some() {
+                    compute_layout_with_weights(request, floors, &tile_height_floors, weights)
+                } else {
+                    compute_layout_with_floors(request, floors, &tile_height_floors)
+                }
+            };
+        let placements = compute(layout, &options, &tile_floors).map_err(CoreError::Layout);
         let three_column = match layout {
             LayoutId::Tall => Some(LayoutId::ThreeColumnLeft),
             LayoutId::TallRight => Some(LayoutId::ThreeColumnRight),
             _ => None,
         };
         if three_column.is_none() && !layout.is_paned() {
-            return placements;
+            return placements.map(|placements| (layout, options, placements));
         }
-        let fits = |candidate: &[Placement]| {
+        let fits = |candidate: &[Placement], floors: &[u32]| {
             placements_fit(
                 work_area,
                 &tiles,
                 candidate,
-                &tile_floors,
+                floors,
                 &tile_height_floors,
                 &tile_ceilings,
                 &tile_height_ceilings,
             )
         };
-        if placements.as_ref().is_ok_and(|candidate| fits(candidate)) {
-            return placements;
+        if placements
+            .as_ref()
+            .is_ok_and(|candidate| fits(candidate, &tile_floors))
+        {
+            return placements.map(|placements| (layout, options, placements));
         }
+        let min_width =
+            (f64::from(work_area.width()) * crate::commands::MIN_MAIN_RATIO).ceil() as u32;
+        let derived_floors: Vec<u32> = tile_floors
+            .iter()
+            .map(|floor| (*floor).max(min_width))
+            .collect();
         if tiles.len() > 2
             && let Some(three_column) = three_column
-            && let Ok(candidate) = compute(three_column, &options)
-            && fits(&candidate)
+            && let Ok(candidate) = compute(three_column, &options, &derived_floors)
+            && fits(&candidate, &derived_floors)
         {
-            return Ok(candidate);
+            return Ok((three_column, options, candidate));
         }
         if layout.is_paned() {
             for expanded_count in options.main_pane_count.saturating_add(1)..tiles.len() {
@@ -202,14 +219,28 @@ impl Session {
                     main_pane_count: expanded_count,
                     ..options
                 };
-                if let Ok(candidate) = compute(layout, &expanded_options)
-                    && fits(&candidate)
+                if let Ok(candidate) = compute(layout, &expanded_options, &derived_floors)
+                    && fits(&candidate, &derived_floors)
                 {
-                    return Ok(candidate);
+                    return Ok((layout, expanded_options, candidate));
                 }
             }
         }
-        placements
+        match placements {
+            Err(error) => Err(error),
+            Ok(placements)
+                if placements.iter().enumerate().any(|(index, placement)| {
+                    placement.frame.width() < tile_floors[index]
+                        || placement.frame.height() < tile_height_floors[index]
+                        || placements[index + 1..]
+                            .iter()
+                            .any(|other| placement.frame.intersection(other.frame).is_some())
+                }) =>
+            {
+                Err(CoreError::Layout(LayoutError::FloorsExceedArea))
+            }
+            Ok(placements) => Ok((layout, options, placements)),
+        }
     }
 
     /// Computes the tiled placements for `output` and transforms their frames
@@ -303,45 +334,6 @@ impl Session {
                 |minimum| minimum.height,
                 self.policy.window_minimum_size.height,
             ),
-        )
-    }
-
-    /// Placements of a layout with resizable lines over `work_area`, sized by
-    /// `weights`.
-    pub(super) fn weighted_placements(
-        &self,
-        output: OutputId,
-        work_area: Rect,
-        options: &LayoutOptions,
-        tiles: &[WindowTile],
-        layout: LayoutId,
-        weights: &[u16],
-    ) -> Result<Vec<Placement>, LayoutError> {
-        let ceiling_widths = self.ceilings(tiles, |maximum| maximum.width);
-        let ceiling_heights = self.ceilings(tiles, |maximum| maximum.height);
-        let mut request = self.layout_request(
-            output,
-            layout,
-            work_area,
-            tiles,
-            options,
-            self.tiled_window_count(),
-        );
-        request.ceiling_widths = &ceiling_widths;
-        request.ceiling_heights = &ceiling_heights;
-        compute_layout_with_weights(
-            request,
-            &self.floors(
-                tiles,
-                |minimum| minimum.width,
-                self.policy.window_minimum_size.width,
-            ),
-            &self.floors(
-                tiles,
-                |minimum| minimum.height,
-                self.policy.window_minimum_size.height,
-            ),
-            weights,
         )
     }
 
