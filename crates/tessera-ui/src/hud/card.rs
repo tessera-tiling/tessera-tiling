@@ -312,7 +312,7 @@ pub const HUD_CARD: HudCard = HudCard {
     tile_border: ColorSpec::role(Color::Accent),
     tile_border_width: 1.5,
     tile_fill: ColorSpec::role(Color::Accent).alpha(20),
-    main_tile: ColorSpec::role(Color::Selection),
+    main_tile: ColorSpec::role(Color::OverlayAccent),
     tile_radius: 4,
     floating_tile_dash: (3.0, 2.0),
     vertical_center_percent: 44,

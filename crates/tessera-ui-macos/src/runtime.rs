@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::window_actions::{LANGUAGE_CHOSEN_ACTION, save_with_language_action};
 use tessera_ui::preferences::{
     OpenWindows, PreferencesChange, PreferencesModel, WindowPicker,
     navigation::{SectionId, preferences_page_action},
@@ -98,10 +99,6 @@ fn observe_system_colors(changed: impl Fn() + 'static) {
         unsafe { center.removeObserver(AsRef::<objc2::runtime::AnyObject>::as_ref(&*old)) };
     }
 }
-
-/// Run by the provider itself once a language chosen in the window was saved: the window words
-/// its texts again in the language the snapshot now speaks, with the same window and peers.
-const LANGUAGE_CHOSEN_ACTION: &str = "preferences-language-chosen";
 
 /// Destination for native clipboard writes.
 #[derive(Clone, Default)]
@@ -292,12 +289,9 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         let chosen = Rc::clone(&self.actions);
         let on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>> =
             Rc::new(move |change| {
-                let language = matches!(change, PreferencesChange::SetLanguage(_));
-                let result = on_change(change);
-                if language && result.is_ok() {
-                    chosen.run(LANGUAGE_CHOSEN_ACTION);
-                }
-                result
+                save_with_language_action(change, &*on_change, |action| {
+                    chosen.run(action);
+                })
             });
         let menu_snapshot = Rc::clone(&snapshot);
         let permission = match self.accessibility_probe.borrow().clone() {

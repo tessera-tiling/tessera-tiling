@@ -17,6 +17,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::toolkit::tray::{tray_items, tray_menu};
 use tessera_ui::tray::{
     TrayAction, TrayActionCallback, TrayError, TrayMenuItem, TrayMenuModel, TrayProvider,
+    UnsupportedTrayProvider, spawn_offered_or,
 };
 use tessera_ui_platform_freedesktop::sni_tray_provider;
 use zbus::{Connection, Proxy};
@@ -140,7 +141,7 @@ fn layout_dump(menu: &Proxy<'_>) -> String {
 /// children, a choice member publishes its radio mark, a checkable its check mark, and a
 /// hinted entry its shortcut. This asserts the protocol shape the adapter publishes.
 fn expected_dump() -> String {
-    let shortcut = tessera_ui::tray::TrayShortcut::parse("<Control><Alt><Shift>t");
+    let shortcut = tessera_ui::tray::TrayShortcut::parse("<Control><Alt><Shift>slash");
     let hinted = model().with_toggle_shortcut(shortcut);
     let localizer = Localizer::with_locale("en");
     let items = tray_items(&tray_menu(&hinted), &localizer);
@@ -242,15 +243,17 @@ fn spawn_fails_without_a_watcher_and_registers_with_one() {
     )
     .expect("connect fake watcher");
 
-    let handle = sni_tray_provider(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT)
-        .spawn(
-            model().icon(),
-            &tray_menu(&model()),
-            &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
-            localizer,
-            callback,
-        )
-        .expect("spawn succeeds with a StatusNotifierWatcher");
+    let drawn = &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT;
+    let handle = spawn_offered_or(
+        Some(&UnsupportedTrayProvider::new("gnome-indicator")),
+        &sni_tray_provider(drawn),
+        model().icon(),
+        &tray_menu(&model()),
+        drawn,
+        localizer,
+        callback,
+    )
+    .expect("the declined panel falls back to the registered SNI item");
     let service = {
         let items = items.lock().expect("items lock");
         assert_eq!(items.len(), 1);
@@ -328,7 +331,7 @@ fn spawn_fails_without_a_watcher_and_registers_with_one() {
     handle
         .set_localizer(Arc::new(Localizer::with_locale("en")))
         .expect("the live tray accepts the labels");
-    let shortcut = tessera_ui::tray::TrayShortcut::parse("<Control><Alt><Shift>t");
+    let shortcut = tessera_ui::tray::TrayShortcut::parse("<Control><Alt><Shift>slash");
     let hinted = model().with_toggle_shortcut(shortcut);
     handle
         .update(

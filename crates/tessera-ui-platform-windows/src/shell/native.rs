@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The WinUI shell: one reactor application that owns the notification icon, its flyout,
 //! the HUD overlay window, and an open slot for provider-declared windows. The icon is what holds
-//! the run up while no window is open (`lifetime::Anchor::ReactorTray`), so closing a provider
+//! the run up while no window is open, so closing a provider
 //! window destroys it and the tray's next open shows a new one.
 //!
 //! Other threads reach the shell through the reactor's remote mailbox: the owner thread
@@ -25,7 +25,7 @@ use windows_reactor::{
     RemoteSender, ScreenPoint,
 };
 
-use super::lifetime::{self, Anchor};
+use super::lifetime;
 use crate::hud::BadgeWindow;
 use crate::hud::window::{HudInput, HudShow, HudWindow};
 use crate::tray::flyout::flyout_menu;
@@ -198,20 +198,11 @@ pub(super) fn open_window(key: &'static str, prepare: WindowFactory) -> bool {
     send(Message::OpenWindow { key, prepare })
 }
 
-/// How many times [`send_when_up`] waits for the shell's mailbox, and how long each wait sleeps.
-const UP_WAITS: u32 = 200;
-const UP_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
-
 /// Queues `message` once the shell's mailbox is up: a run started a moment ago has none yet.
 fn send_when_up(message: Message) -> bool {
-    for _ in 0..UP_WAITS {
-        let remote = lock(&SHELL.remote).clone();
-        if let Some(remote) = remote {
-            return remote.send(message);
-        }
-        std::thread::sleep(UP_WAIT);
-    }
-    false
+    let remote = tessera_ui::application::SHELL_READY_WAIT
+        .until(|| lock(&SHELL.remote).clone(), std::thread::sleep);
+    remote.is_some_and(|remote| remote.send(message))
 }
 
 /// Queues `message` for the shell; false while its mailbox is not up yet or it is full.
@@ -289,11 +280,7 @@ impl Application for ShellApp {
         let remote = context.remote();
         let has_icon = lock(&SHELL.content).is_some();
         // Without an icon the preferences window is all that holds the run: it hides on close.
-        lifetime::set(if has_icon {
-            Anchor::ReactorTray
-        } else {
-            Anchor::HiddenWindow
-        });
+        lifetime::set(has_icon);
         // Content published before the mailbox existed is read by the first render; this
         // refresh covers a publish that landed between that render and the mailbox.
         let _ = remote.send(Message::Refresh);

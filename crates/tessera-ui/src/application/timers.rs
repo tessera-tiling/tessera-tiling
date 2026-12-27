@@ -9,6 +9,58 @@ use std::time::Duration;
 
 use super::lifecycle::UiRuntimeError;
 
+/// Polls the GTK welcome installation job.
+pub const GTK_WELCOME_POLL: Duration = Duration::from_millis(100);
+/// Polls the Qt welcome installation job while the surface is mounted.
+pub const QT_WELCOME_POLL: Duration = Duration::from_millis(80);
+/// Refreshes a preferences page that follows the session.
+pub const FOLLOW_REFRESH: Duration = Duration::from_secs(1);
+/// Gives the compositor time to accept or reject a clipboard offer.
+pub const CLIPBOARD_SETTLE: Duration = Duration::from_millis(150);
+/// Queues iced activation after the event loop starts.
+pub const ICED_ACTIVATION: Duration = Duration::from_millis(1);
+/// Polls iced preferences and shell callbacks.
+pub const ICED_TICK: Duration = Duration::from_millis(30);
+/// Limits how long a modal question can wait unanswered.
+pub const MODAL_ANSWER_LIMIT: Duration = Duration::from_secs(300);
+/// Samples the shell for a failure while a modal question is pending.
+pub const MODAL_FAILURE_POLL: Duration = Duration::from_millis(250);
+
+/// A bounded wait for a shell mailbox. A ready result stops all further polling.
+#[derive(Clone, Copy)]
+pub struct MailboxWait {
+    probes: u32,
+    interval: Duration,
+}
+
+/// Wait used when opening a provider window.
+pub const SHELL_OPEN_WAIT: MailboxWait = MailboxWait {
+    probes: 100,
+    interval: Duration::from_millis(100),
+};
+/// Wait used when sending a HUD or shell exit request.
+pub const SHELL_READY_WAIT: MailboxWait = MailboxWait {
+    probes: 200,
+    interval: Duration::from_millis(50),
+};
+
+impl MailboxWait {
+    /// Probes immediately, then sleeps on each miss, including the last.
+    pub fn until<T>(
+        self,
+        mut probe: impl FnMut() -> Option<T>,
+        mut sleep: impl FnMut(Duration),
+    ) -> Option<T> {
+        for _ in 0..self.probes {
+            if let Some(result) = probe() {
+                return Some(result);
+            }
+            sleep(self.interval);
+        }
+        None
+    }
+}
+
 /// UI-thread lifetime guard. Dropping it cancels queued and future wake-ups.
 pub struct WakeRegistration {
     active: Arc<AtomicBool>,
@@ -82,6 +134,60 @@ mod tests {
     use super::WakeRegistration;
     use std::cell::Cell;
     use std::rc::Rc;
+
+    use std::time::Duration;
+
+    #[test]
+    fn activation_refresh_and_clipboard_use_their_existing_deadlines() {
+        use super::{CLIPBOARD_SETTLE, FOLLOW_REFRESH, ICED_ACTIVATION, ICED_TICK};
+        let now = Cell::new(Duration::ZERO);
+        let ready = |deadline| now.get() >= deadline;
+        for (elapsed, expected) in [
+            (0, [false, false, false, false]),
+            (1, [true, false, false, false]),
+            (30, [true, true, false, false]),
+            (150, [true, true, true, false]),
+            (1000, [true, true, true, true]),
+        ] {
+            now.set(Duration::from_millis(elapsed));
+            assert_eq!(
+                [ICED_ACTIVATION, ICED_TICK, CLIPBOARD_SETTLE, FOLLOW_REFRESH].map(ready),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn the_mailbox_cancels_waits_after_a_reply_and_ignores_a_late_reply() {
+        use super::{SHELL_OPEN_WAIT, SHELL_READY_WAIT};
+        for (wait, expected_poll) in [(SHELL_OPEN_WAIT, 100), (SHELL_READY_WAIT, 50)] {
+            for available_at in [250, 10_000] {
+                let now = Cell::new(0);
+                let mut probes = Vec::new();
+                let mut sleeps = Vec::new();
+                let ready = wait.until(
+                    || {
+                        probes.push(now.get());
+                        (now.get() >= available_at).then_some(now.get())
+                    },
+                    |delay| {
+                        assert_eq!(delay, Duration::from_millis(expected_poll));
+                        sleeps.push(now.get());
+                        now.set(now.get() + expected_poll);
+                    },
+                );
+                if available_at == 250 {
+                    let accepted = 250_u64.div_ceil(expected_poll) * expected_poll;
+                    assert_eq!(ready, Some(accepted));
+                    assert_eq!(probes.split_last(), Some((&accepted, sleeps.as_slice())));
+                } else {
+                    assert_eq!(ready, None);
+                    assert_eq!(now.get(), 10_000);
+                    assert_eq!(probes, sleeps);
+                }
+            }
+        }
+    }
 
     #[test]
     fn wake_trigger_only_queues_and_unregistering_discards_pending_work() {

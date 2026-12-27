@@ -85,7 +85,7 @@ impl QtApp {
     pub(super) fn follow_tick(&self, generation: u64, section: SectionId) {
         let me = self.me.clone();
         (self.platform.after)(
-            Duration::from_secs(1),
+            tessera_ui::application::FOLLOW_REFRESH,
             Box::new(move || {
                 let Some(app) = me.upgrade() else {
                     return;

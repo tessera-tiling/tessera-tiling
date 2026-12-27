@@ -372,7 +372,7 @@ unsafe extern "system" fn preferences_window_proc(
     }
     match msg {
         WM_CLOSE => match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
-            tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
+            tessera_ui::preferences::window_actions::WindowClose::Hide => {
                 // SAFETY: `hwnd` is the window this subclass is attached to; the hide keeps it
                 // alive behind the notification area.
                 let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
@@ -380,7 +380,7 @@ unsafe extern "system" fn preferences_window_proc(
                 LRESULT(0)
             }
             // SAFETY: forwards the window's own message unchanged; the reactor tray holds the run.
-            tessera_ui_platform_windows::shell::lifetime::Close::Destroy => unsafe {
+            tessera_ui::preferences::window_actions::WindowClose::Destroy => unsafe {
                 DefSubclassProc(hwnd, msg, wparam, lparam)
             },
         },

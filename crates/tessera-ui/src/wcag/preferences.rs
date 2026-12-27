@@ -133,7 +133,7 @@ fn every_preferences_pair_meets_its_contrast() {
                     }
                     let (fill, ink) = paint.tag();
                     check("tag label", ink, fill, 4.5);
-                    check("switch symbol", paint.symbol(), accent, 3.);
+                    check("switch symbol", paint.symbol(), paint.control_mark(), 3.);
                     for surface in [Card, Field, Sidebar, WindowBackground] {
                         let ground = surface.srgb(dark);
                         let paint = AccentPaint::new(accent, dark, ground);

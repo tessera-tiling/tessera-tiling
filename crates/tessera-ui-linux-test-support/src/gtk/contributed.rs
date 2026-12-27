@@ -158,80 +158,104 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                     tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette.color(role, scheme);
                 [c.red, c.green, c.blue]
             };
-            let accent = tessera_ui::accent::accent_in_force(dark)
-                .unwrap_or_else(|| tessera_ui::accent::painted_accent(rgb(Color::Accent), dark));
+            let accent =
+                tessera_ui::accent::raw_accent_in_force(dark).unwrap_or_else(|| rgb(Color::Accent));
             let paint = tessera_ui::accent::AccentPaint::new(accent, dark, rgb(Color::Card));
-            let mut seen = [false; 2];
-            for level in super::descendants(&root(&open)) {
-                if !level.is_mapped() || !level.has_css_class("permission-level") {
-                    continue;
-                }
-                let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
-                    .and_downcast::<gtk4::Label>()
-                    .expect("the level has its name");
-                assert!(
-                    !label.layout().is_ellipsized(),
-                    "{:?} is ellipsized at {width}px, dark={dark}",
-                    label.text()
-                );
-                let (_, natural, _, _) = label.measure(gtk4::Orientation::Vertical, label.width());
-                assert!(
-                    label.height() >= natural,
-                    "{:?} allocated {}, natural {natural}, button {}, dark={dark}",
-                    label.text(),
-                    label.height(),
-                    level.height()
-                );
-                let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
-                seen[usize::from(chosen)] = true;
-                let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
-                let painted = super::behavior::paints(&level, fill);
-                if !painted {
-                    use gtk4::gdk::prelude::PaintableExt;
-                    let snapshot = gtk4::Snapshot::new();
-                    let paintable = gtk4::WidgetPaintable::new(Some(&level));
-                    paintable.snapshot(
-                        &snapshot,
-                        f64::from(level.width()),
-                        f64::from(level.height()),
+            let levels: Vec<_> = super::descendants(&root(&open))
+                .into_iter()
+                .filter(|widget| widget.is_mapped() && widget.has_css_class("permission-level"))
+                .map(|widget| {
+                    widget
+                        .downcast::<gtk4::ToggleButton>()
+                        .expect("a permission level")
+                })
+                .collect();
+            assert_eq!(levels.len(), 3);
+            for picked in &levels {
+                picked.emit_clicked();
+                assert!(wait_until(|| levels
+                    .iter()
+                    .all(|level| level.is_active() == (level == picked))));
+                for level in &levels {
+                    let level = level.upcast_ref::<gtk4::Widget>();
+                    let label = find_widget(level, &|w| w.is::<gtk4::Label>())
+                        .and_downcast::<gtk4::Label>()
+                        .expect("the level has its name");
+                    assert!(
+                        !label.layout().is_ellipsized(),
+                        "{:?} is ellipsized at {width}px, dark={dark}",
+                        label.text()
                     );
-                    if let Some(node) = snapshot.to_node() {
-                        let path =
-                            format!("/tmp/tessera-permission-{}-{dark}.node", std::process::id());
+                    let (_, natural, _, _) =
+                        label.measure(gtk4::Orientation::Vertical, label.width());
+                    assert!(
+                        label.height() >= natural,
+                        "{:?} allocated {}, natural {natural}, button {}, dark={dark}",
+                        label.text(),
+                        label.height(),
+                        level.height()
+                    );
+                    let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
+                    assert_eq!(chosen, level == picked.upcast_ref::<gtk4::Widget>());
+                    let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
+                    let painted = wait_until(|| super::behavior::paints(level, fill));
+                    if !painted {
+                        use gtk4::gdk::prelude::PaintableExt;
+                        let snapshot = gtk4::Snapshot::new();
+                        let paintable = gtk4::WidgetPaintable::new(Some(level));
+                        paintable.snapshot(
+                            &snapshot,
+                            f64::from(level.width()),
+                            f64::from(level.height()),
+                        );
+                        if let Some(node) = snapshot.to_node() {
+                            let path = format!(
+                                "/tmp/tessera-permission-{}-{dark}.node",
+                                std::process::id()
+                            );
+                            eprintln!(
+                                "permission render node {path}: {:?}",
+                                node.write_to_file(&path)
+                            );
+                        }
                         eprintln!(
-                            "permission render node {path}: {:?}",
-                            node.write_to_file(&path)
+                            "permission state={:?} widget_opacity={} parent_opacity={:?} root_classes={:?} expected_fill={fill:?} label_color={:?}",
+                            level.state_flags(),
+                            level.opacity(),
+                            level.parent().map(|widget| widget.opacity()),
+                            level.root().map(|root| root.css_classes()),
+                            label.color()
+                        );
+                        eprintln!(
+                            "measured {:?}",
+                            super::badge_contrast::painted_pill_colors(
+                                open.window.upcast_ref(),
+                                &label
+                            )
                         );
                     }
-                    eprintln!(
-                        "permission state={:?} widget_opacity={} parent_opacity={:?} root_classes={:?} expected_fill={fill:?} label_color={:?}",
-                        level.state_flags(),
-                        level.opacity(),
-                        level.parent().map(|widget| widget.opacity()),
-                        level.root().map(|root| root.css_classes()),
-                        label.color()
+                    assert!(painted, "level fill {chosen} {dark}");
+                    let actual = label.color();
+                    for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
+                        .into_iter()
+                        .zip(ink)
+                    {
+                        assert!(
+                            (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
+                            "level ink {chosen} {dark}"
+                        );
+                    }
+                    let ratio = super::badge_contrast::painted_badge_contrast(
+                        open.window.upcast_ref(),
+                        &label,
                     );
-                }
-                assert!(painted, "level fill {chosen} {dark}");
-                let actual = label.color();
-                for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
-                    .into_iter()
-                    .zip(ink)
-                {
                     assert!(
-                        (channel * 255.0 - f32::from(byte)).abs() <= 1.0,
-                        "level ink {chosen} {dark}"
+                        ratio >= 4.5,
+                        "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
+                        label.text()
                     );
                 }
-                let ratio =
-                    super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
-                assert!(
-                    ratio >= 4.5,
-                    "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
-                    label.text()
-                );
             }
-            assert_eq!(seen, [true, true]);
         }
     }
     tessera_ui::plugin::notify_accent(original_accent);

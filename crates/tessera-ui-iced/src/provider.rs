@@ -5,29 +5,17 @@
 //! probe says the session's desktop has its own toolkit, so the native
 //! providers keep serving unchanged.
 
-use tessera_ui::hud::HudPlacement;
+use tessera_ui::hud::{HudPlacement, session_placement};
 use tessera_ui::{
     ApplicationHandle, Platform, UiProbe, UiProviderFactory, UiProviderId, UiSessionFacts,
     UiUnavailableReason, provider::priority,
 };
 
-use crate::hud::placement_for;
 use crate::runtime::{IcedRenderer, IcedRuntime};
 
 /// Neither the GPU nor the software renderer could start.
 pub const RENDERERS_FAILED: tessera_i18n::Message =
     tessera_i18n::ids::ERROR_UI_PROVIDER_ICED_RENDERERS_FAILED;
-
-/// The typed refusal: iced was named, but neither renderer started. No
-/// arguments — the two start errors are logged, not carried, matching the
-/// WinUI runtime refusal that ships `args: Vec::new()`.
-const fn reason() -> UiUnavailableReason {
-    UiUnavailableReason::Provider {
-        provider: UiProviderId::ICED,
-        reason_id: RENDERERS_FAILED,
-        args: Vec::new(),
-    }
-}
 
 /// iced, realizing the whole neutral tree through the [`crate::MirrorStore`].
 ///
@@ -48,12 +36,9 @@ impl IcedProvider {
         wgpu: Result<T, String>,
         software: Result<T, String>,
     ) -> Result<T, UiUnavailableReason> {
-        wgpu.or_else(|wgpu_error| {
-            eprintln!("iced: wgpu renderer failed to start: {wgpu_error}");
-            software.map_err(|software_error| {
-                eprintln!("iced: software renderer failed to start: {software_error}");
-                reason()
-            })
+        tessera_ui::provider::availability::iced_renderer(wgpu, software, |gpu, error| {
+            let renderer = if gpu { "wgpu" } else { "software" };
+            eprintln!("iced: {renderer} renderer failed to start: {error}");
         })
     }
 
@@ -92,18 +77,7 @@ impl UiProviderFactory for IcedProvider {
     /// Available only when asked for by name; anywhere else the session's
     /// desktop has its own toolkit. Starts no renderer.
     fn probe(&self, facts: &UiSessionFacts<'_>) -> UiProbe {
-        let named = facts
-            .forced
-            .is_some_and(|name| name.eq_ignore_ascii_case(UiProviderId::ICED.as_str()));
-        if named {
-            UiProbe::Available
-        } else {
-            UiProbe::Unavailable {
-                reason: UiUnavailableReason::NotTheDesktopToolkit {
-                    desktop: facts.desktop.unwrap_or_default().to_owned(),
-                },
-            }
-        }
+        tessera_ui::provider::availability::iced_probe(facts)
     }
 
     /// Opens the iced application. A Linux session without a display is refused
@@ -111,10 +85,10 @@ impl UiProviderFactory for IcedProvider {
     /// on wgpu, falling back to the software renderer, and is refused with a
     /// typed reason when neither starts.
     fn open(&self, facts: &UiSessionFacts<'_>) -> Result<ApplicationHandle, UiUnavailableReason> {
-        if facts.os == Platform::Linux && facts.display.is_none_or(str::is_empty) {
+        if tessera_ui::provider::availability::iced_requires_display(facts) {
             return Err(UiUnavailableReason::NoDisplay);
         }
-        let placement = placement_for(facts);
+        let placement = session_placement(facts);
         Self::renderer_or_refusal(Self::start_wgpu(placement), Self::start_software(placement))
     }
 }

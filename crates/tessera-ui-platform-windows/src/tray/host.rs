@@ -38,7 +38,7 @@ impl Win32TrayHost {
 
 fn unavailable() -> TrayError {
     TrayError::ServiceUnavailable(TrayFailure::Host(
-        "the WinUI shell cannot run in this session".to_owned(),
+        tessera_ui::application::WINUI_TRAY_UNAVAILABLE.to_owned(),
     ))
 }
 

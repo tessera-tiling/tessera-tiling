@@ -31,7 +31,7 @@ mod window;
 pub use appearance::{
     Win32KeyCaptureTranslator, Win32KeyEvent, WindowsApplicationCatalog,
     WindowsEnvironmentAppearance, WindowsFatalAlert, WindowsSystemAppearance, contrast_theme,
-    publish_accent_in_force, system_accent,
+    publish_accent_in_force, system_accent, system_raw_accent,
 };
 pub use autostart::*;
 pub use error::{

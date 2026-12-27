@@ -71,9 +71,8 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`src/preferences.rs`|`page`, `group_frame`, `AdwDialogs`, `AdwPage`: the page frame, group frame and modal dialogs the GTK window asks of its look.|
 |`src/hud.rs`|GTK HUD look check; tests live in `src/hud/`.|
 |`src/test_support.rs`|`#[cfg(test)]` shim over `tessera-ui-linux-test-support::adwaita` for the unit tests.|
-|`src/platform/requirements.rs`|`ADW_CONTRACT` and version check, run before `adw_init`.|
-|`src/platform/loader.rs`|`LibraryLoader`, `LoadError`, `VersionError`: the only module with `unsafe`.|
-|`src/platform/loader/plan.rs`|Where libadwaita is searched and how a path is loaded.|
+|`src/platform/requirements.rs`|Native contract observations, run before `adw_init`.|
+|`src/platform/loader.rs`|Native library discovery and loading behind the shared provider policy.|
 |`src/platform/loader/privilege.rs`|File-trust check of the library path.|
 |`src/platform/loader/adw/`|Resolved libadwaita C calls (`dialogs.rs`, `style.rs`, `toasts.rs`).|
 |`src/platform/loader/adw.rs`|`Adw`: the wrapper and typed calls through the loaded library; declares the modules in `src/platform/loader/adw/`.|

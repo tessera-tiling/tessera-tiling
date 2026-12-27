@@ -151,13 +151,12 @@ Item {
         id: buttonPart
 
         ActionButton {
-            primaryFill: view.node.primaryFill ?? 0
+            primary: view.node.prominent === true
             objectName: view.node.id
             text: view.label
             checkable: view.kind === "Radio" || view.kind === "Chip"
             checked: view.node.checked === true
             enabled: view.node.enabled
-            highlighted: view.node.prominent
             Accessible.name: text
             // Qt clears the mark on a press; the page decides which entry is chosen.
             onClicked: {

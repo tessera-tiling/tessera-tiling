@@ -18,6 +18,7 @@ use crate::toolkit::drawn::DrawnValues;
 mod bad_news;
 mod badge;
 mod card;
+mod lifetime;
 mod message;
 mod notice;
 mod place;
@@ -31,6 +32,10 @@ pub use badge::{
 };
 pub use card::{
     HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HudButton, HudCard, HudColor, LINES_GAP,
+};
+pub use lifetime::{
+    HudGeneration, HudLoad, UNOPENED_WINDOW, expiry_after, screen_holds_work_area,
+    session_placement,
 };
 pub use message::{HudMessage, hud_text};
 pub use notice::{

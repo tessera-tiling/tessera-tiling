@@ -2,9 +2,9 @@
 //! The WinUI provider opens no Win32 Preferences window: the registry holds no
 //! legacy provider, so a missing runtime refuses the start instead of opening.
 
+use tessera_ui::provider::availability::WinUiUnavailable as Unavailable;
 use tessera_ui::provider::{Platform, UiSessionFacts};
 use tessera_ui::{UiError, UiRegistry};
-use tessera_ui_platform_windows::shell::probe::Unavailable;
 use tessera_ui_windows::WINUI_PROVIDER_ID;
 use tessera_ui_windows::provider::WinUiProviderFactory;
 

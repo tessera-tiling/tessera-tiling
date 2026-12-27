@@ -301,14 +301,14 @@ fn the_ink_on_the_accent_fill_reaches_four_point_five_to_one() {
 #[test]
 fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_take_one() {
     for dark in [false, true] {
-        let drawn = DrawnValues::for_design(Design::Windows);
-        let scheme = if dark { drawn.dark } else { drawn.light };
+        let card = rgb(Win32Translation::role(Role::Card, dark));
+        let raw = tessera_ui_platform_windows::system_raw_accent(dark);
+        let [r, g, b] = std::array::from_fn(|i| {
+            (f64::from([card.r, card.g, card.b][i]) * 0.84 + f64::from(raw[i]) * 0.16).round() as u8
+        });
         let fx = tag_paint(Look::Effect, dark);
         assert_eq!(fx.border_width, 0);
-        assert_eq!(
-            fx.fill,
-            Some(rgb(Win32Translation::color(scheme.accent_soft, dark)))
-        );
+        assert_eq!(fx.fill, Some(Color::rgb(r, g, b)));
         // The pill is a tint, not the flat accent of the call to action's fill.
         assert_ne!(
             fx.fill,
@@ -651,18 +651,26 @@ fn accent_primary_and_tag_follow_the_core() {
                         color(paint.action(false).0)
                     )
             );
+            let ground = |role| {
+                let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
+                [r, g, b]
+            };
+            let raw = tessera_ui::accent::raw_accent_in_force(dark).unwrap();
+            let expected = tessera_ui::accent::AccentPaint::in_preferences(
+                raw,
+                dark,
+                ground(Role::WindowBackground),
+                ground(Role::Card),
+                ground(Role::Sidebar),
+            );
             assert_eq!(
                 tag_paint(Look::Tag(TagTone::Brand), dark).ink,
-                color(paint.text())
+                color(expected.text())
             );
             let effect = tag_paint(Look::Effect, dark);
-            let tint = effect.fill.unwrap();
-            let expected = tessera_ui::accent::AccentPaint::new(
-                tessera_ui::accent::accent_in_force(dark).unwrap(),
-                dark,
-                [tint.r, tint.g, tint.b],
-            );
-            assert_eq!(effect.ink, color(expected.text()));
+            let (tint, tint_ink) = expected.tag();
+            assert_eq!(effect.fill, Some(color(tint)));
+            assert_eq!(effect.ink, color(tint_ink));
             for (role, expected) in [
                 (Role::Selection, paint.action(true).0),
                 (Role::OnSelection, paint.action(true).1),

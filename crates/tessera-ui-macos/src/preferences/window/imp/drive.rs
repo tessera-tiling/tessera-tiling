@@ -68,12 +68,11 @@ impl App {
                     change,
                     Box::new(move |outcome| {
                         if let Some(app) = me.upgrade() {
-                            let saved = outcome.is_ok();
-                            app.post(WindowInput::ChangeAnswered(sent, outcome));
-                            // The session holds the new value: the page reads its model again.
-                            if saved {
-                                app.post(WindowInput::ModelChanged);
-                            }
+                            tessera_ui::preferences::window_actions::report_change(
+                                sent,
+                                outcome,
+                                |input| app.post(input),
+                            );
                         }
                     }),
                 );
@@ -100,19 +99,17 @@ impl App {
         if self.busy.replace(true) {
             return;
         }
-        let mut after: Vec<NodeId> = Vec::new();
         loop {
             let Some(task) = self.queue.borrow_mut().pop_front() else {
                 break;
             };
             let mut commands: Vec<WindowCommand> = Vec::new();
-            // A box the reader flipped keeps what the tree says, whatever the page did
-            // with the input (a refused edit changes nothing in the tree).
-            if let Task::Input(input) = &task
-                && let WindowInput::Edit(node, Edit::Press | Edit::Toggle(_)) = input.as_ref()
-            {
-                after.push(node.clone());
-            }
+            let after = match &task {
+                Task::Input(input) => {
+                    tessera_ui::preferences::window_actions::control_to_refresh(input).cloned()
+                }
+                Task::Listed(_) => None,
+            };
             {
                 let mut controller = self.controller.borrow_mut();
                 match task {
@@ -127,7 +124,7 @@ impl App {
             if self.ctx.voice().is_some() {
                 self.with_prefs(|prefs| prefs.toast.refresh());
             }
-            for node in after.drain(..) {
+            if let Some(node) = after {
                 self.apply(WindowCommand::Refresh(node));
             }
         }

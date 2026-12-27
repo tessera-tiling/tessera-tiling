@@ -32,7 +32,7 @@ pub mod view;
 mod window_state;
 
 pub use factory::IcedFactory;
-pub use hud::{IcedHud, placement_for};
+pub use hud::IcedHud;
 pub use mirror::{IcedPeer, MirrorStore};
 pub use profile::IcedProfile;
 pub use provider::IcedProvider;

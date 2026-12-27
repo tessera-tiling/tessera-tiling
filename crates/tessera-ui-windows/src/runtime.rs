@@ -22,10 +22,6 @@ mod winui;
 pub use preferences::*;
 pub use winui::*;
 
-/// How often an open Preferences window is handed the session for a page that follows it.
-#[cfg(windows)]
-const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
-
 /// Win32 implementation of the runtime duty traits ([`AppLifecycle`], ...).
 #[derive(Default)]
 pub struct Win32RuntimeAdapter {
@@ -266,20 +262,21 @@ impl PreferencesHost for Win32RuntimeAdapter {
             // A page that follows the session (the MCP listener line, the Mouse shortcut) reads it
             // again while it is shown: the session gives no event, so an open window is handed
             // the snapshot once a second and reads it when its page follows what changed.
-            self.runtime.every(FOLLOW_INTERVAL, {
-                let open_windows = Rc::clone(&open_windows);
-                let requests = requests.clone();
-                let trigger = trigger.clone();
-                Box::new(move || {
-                    crate::platform::follow(
-                        &follow_model(),
-                        open_windows(),
-                        requests.clone(),
-                        trigger.clone(),
-                    );
-                    true
-                })
-            });
+            self.runtime
+                .every(tessera_ui::application::FOLLOW_REFRESH, {
+                    let open_windows = Rc::clone(&open_windows);
+                    let requests = requests.clone();
+                    let trigger = trigger.clone();
+                    Box::new(move || {
+                        crate::platform::follow(
+                            &follow_model(),
+                            open_windows(),
+                            requests.clone(),
+                            trigger.clone(),
+                        );
+                        true
+                    })
+                });
             self.add_action(tessera_ui::PREFERENCES_ACTION, {
                 let snapshot = Rc::clone(&snapshot);
                 let open_windows = Rc::clone(&open_windows);

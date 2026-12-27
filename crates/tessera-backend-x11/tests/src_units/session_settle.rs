@@ -1085,3 +1085,73 @@ fn user_drag_after_settle_deadline_is_still_held() {
     drop(session);
     thread.join().expect("the scripted server");
 }
+
+#[test]
+fn an_inventory_refresh_does_not_replace_the_held_resize_frame() {
+    use tessera_core::geometry::Rect;
+    use x11rb::protocol::xproto::ConfigureNotifyEvent;
+
+    let client = 0x0060_0011;
+    let id = WindowId::new(u64::from(client));
+    let mut script = Script::default();
+    script_desktops(&mut script, &[client]);
+    script.frames.insert(client, [10, 20, 400, 300]);
+    let (session, _, server, thread) = clocked_session(script);
+    let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
+    drain(&session, &server, refresh());
+    assert_eq!(
+        session.inner.borrow().frames[&id],
+        Rect::new(10, 20, 400, 300).unwrap()
+    );
+
+    server.lock().unwrap().script.pointer_mask = 1 << 8;
+    let frame = Rect::new(10, 20, 480, 300).unwrap();
+    let mut pressed = tessera_backend_x11::session_internals::EventDrain {
+        button_mask: 1 << 8,
+        ..Default::default()
+    };
+    session.handle_configure_notify(
+        id,
+        &ConfigureNotifyEvent {
+            response_type: 22,
+            event: ROOT,
+            window: client + 1,
+            x: 10,
+            y: 20,
+            width: 480,
+            height: 300,
+            ..Default::default()
+        },
+        &mut pressed,
+    );
+    assert_eq!(session.inner.borrow().drag.held_window(), Some(id));
+
+    // The inventory sees a newer size without a notification from the frame window.
+    let polled = Rect::new(10, 20, 520, 300).unwrap();
+    server
+        .lock()
+        .unwrap()
+        .script
+        .frames
+        .insert(client, [10, 20, 520, 300]);
+    // The client notification invalidates the read cache but does not carry the outer frame.
+    let mut updates = vec![EventSpec::Configure(client)];
+    updates.extend(refresh());
+    let during = drain(&session, &server, updates);
+    assert!(!during.iter().any(|event| matches!(event, BackendEvent::WindowFrameChanged { window, .. } if *window == id)), "{during:?}");
+    assert_eq!(session.inner.borrow().observed[&id].frame, polled);
+    assert_eq!(session.inner.borrow().frames[&id], frame);
+
+    server.lock().unwrap().script.pointer_mask = 0;
+    let released = drain(&session, &server, vec![]);
+    assert_eq!(
+        released
+            .into_iter()
+            .filter(|event| names_window(event, id))
+            .collect::<Vec<_>>(),
+        [BackendEvent::WindowResizedByMouse { window: id, frame }],
+    );
+    assert_eq!(session.inner.borrow().frames[&id], polled);
+    drop(session);
+    thread.join().expect("the scripted server");
+}

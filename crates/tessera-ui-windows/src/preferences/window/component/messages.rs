@@ -319,10 +319,11 @@ impl PreferencesWindow {
                 {
                     apply_preferences_size(window, false);
                 }
-                self.welcome = model.welcome.is_some();
+                let shown = tessera_ui::preferences::welcome::opened(model.welcome);
+                self.welcome = shown.is_some();
                 self.app.open_page(page, *model, open_windows, channel);
-                if self.welcome {
-                    self.app.submit(PreferencesChange::WelcomeShown);
+                if let Some(change) = shown {
+                    self.app.submit(change);
                 }
             }
             Message::Remote(RemoteEvent::Reload {
@@ -363,8 +364,9 @@ impl PreferencesWindow {
     }
 
     pub(super) fn handle_external_ask(&mut self, question: ConfirmDialog, reply: Sender<NodeId>) {
-        if self.external_ask.is_some() || self.app.host().question_open() {
-            // One question at a time: a second one is answered as cancelled.
+        use tessera_ui::preferences::pages::dialogs::external_question_may_open;
+        if !external_question_may_open(self.external_ask.is_some(), self.app.host().question_open())
+        {
             let _ = reply.send(question.cancel.0);
             return;
         }

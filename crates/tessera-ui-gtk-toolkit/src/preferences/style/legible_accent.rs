@@ -8,7 +8,7 @@ use std::cell::RefCell;
 
 use gtk4::prelude::*;
 use tessera_ui::EnvironmentAppearance;
-use tessera_ui::accent::{AccentPaint, accent_in_force, painted_accent, to_hex};
+use tessera_ui::accent::{AccentPaint, raw_accent_in_force, to_hex};
 use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
@@ -24,6 +24,16 @@ thread_local! {
 
 pub(super) fn card(dark: bool) -> [u8; 3] {
     theme(Color::Card, dark)
+}
+
+pub(super) fn preference_paint(accent: [u8; 3], dark: bool) -> AccentPaint {
+    AccentPaint::in_preferences(
+        accent,
+        dark,
+        theme(Color::WindowBackground, dark),
+        card(dark),
+        theme(Color::Sidebar, dark),
+    )
 }
 
 fn theme(role: Color, dark: bool) -> [u8; 3] {
@@ -107,10 +117,11 @@ pub(super) fn user_preference_rules(w: &str, paint: AccentPaint, dark: bool) -> 
     )
 }
 
-fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
+fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
+    let paint = preference_paint(raw, dark);
+    let accent = paint.control_mark();
     let a = to_hex(accent);
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
-    let paint = AccentPaint::new(accent, dark, card(dark));
     let labels = label_rules(&scope_window, accent, paint)
         + &preference_rules(
             &scope_window,
@@ -136,7 +147,7 @@ fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
 
 /// The stylesheet of `system`, the accent the window resolves, legible in both schemes.
 pub(crate) fn rules(system: [u8; 3]) -> String {
-    rules_of(painted_accent(system, false), painted_accent(system, true))
+    rules_of(system, system)
 }
 
 /// The stylesheet that paints `light` in the light scheme and `dark` in the dark one.
@@ -148,7 +159,7 @@ fn rules_of(light: [u8; 3], dark: [u8; 3]) -> String {
 /// The stylesheet of the accent in force the core resolved ([`accent_in_force`]); before the
 /// core knows one, the accent the theme of `widget` names.
 fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
-    if let (Some(light), Some(dark)) = (accent_in_force(false), accent_in_force(true)) {
+    if let (Some(light), Some(dark)) = (raw_accent_in_force(false), raw_accent_in_force(true)) {
         return Some(rules_of(light, dark));
     }
     widget.map(|widget| {
@@ -239,23 +250,27 @@ mod tests {
     fn accent_system_and_free_colours_reach_both_gtk_looks() {
         let blue = [53, 132, 228];
         for dark in [false, true] {
-            let ground = card(dark);
-            check(
-                &rules(blue),
-                AccentPaint::new(painted_accent(blue, dark), dark, ground),
+            check(&rules(blue), preference_paint(blue, dark));
+            tessera_ui_test_support::conformance::assert_accent_paint(
+                dark,
+                card(dark),
+                |expected| {
+                    let css = super::super::user_accent::rules();
+                    let scope = if dark {
+                        format!(".{DARK_CLASS} {{ --accent-color")
+                    } else {
+                        format!(".{WINDOW_CLASS} {{ --accent-color")
+                    };
+                    let (_, rules) = css.split_once(&scope).unwrap();
+                    let pick = tessera_ui::accent::user_accent().unwrap();
+                    check(rules, preference_paint(pick, dark));
+                    let (_, value) = rules.split_once("--accent-bg-color: ").unwrap();
+                    let fill = tessera_ui::accent::parse_hex_rgb(value.split_once(';').unwrap().0)
+                        .unwrap();
+                    assert_eq!(fill, expected.action(true).0);
+                    fill
+                },
             );
-            tessera_ui_test_support::conformance::assert_accent_paint(dark, ground, |paint| {
-                let css = super::super::user_accent::rules();
-                let scope = if dark {
-                    format!(".{DARK_CLASS} {{ --accent-color")
-                } else {
-                    format!(".{WINDOW_CLASS} {{ --accent-color")
-                };
-                let (_, rules) = css.split_once(&scope).unwrap();
-                check(rules, paint);
-                let (_, value) = rules.split_once("--accent-bg-color: ").unwrap();
-                tessera_ui::accent::parse_hex_rgb(value.split_once(';').unwrap().0).unwrap()
-            });
         }
     }
 

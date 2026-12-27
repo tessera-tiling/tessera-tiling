@@ -93,13 +93,16 @@ impl Question {
 
     /// Shows the question `request` names, whose tree is `tree`, over `parent`.
     pub(super) fn show(&self, request: &DialogRequest, tree: &Tree, parent: Option<&gtk4::Window>) {
-        let owner_hosted = matches!(request, DialogRequest::AddToCycle { .. });
+        use tessera_ui::preferences::pages::dialogs::{
+            CANCEL_KEY, question_focus, requests_owner_sheet,
+        };
+        let owner_hosted = requests_owner_sheet(request);
         let root_node = tree.root().clone();
         let root = root_node.id.clone();
         let default = default_button(&root_node);
         let escape_target = behavior(&root_node)
             .and_then(|declared| declared.escape)
-            .unwrap_or_else(|| root.child("cancel"));
+            .unwrap_or_else(|| root.child(CANCEL_KEY));
         let drawn = (self.session.snapshot_provider)().drawn;
         let spoken = self.session.spoken();
         let realized =
@@ -160,14 +163,14 @@ impl Question {
                 scroll.set_focusable(true);
                 Some(scroll.upcast::<gtk4::Widget>())
             });
-        let focus = scroller.or_else(|| {
-            self.realizer
-                .borrow()
-                .native(&escape_target)
-                .or_else(|| self.realizer.borrow().native(&root.child("cancel")))
-        });
         let default = default.and_then(|id| self.realizer.borrow().native(&id));
-        let focus = focus.or(default.clone());
+        let focus = question_focus(
+            scroller,
+            Some(&escape_target),
+            &root,
+            default.clone(),
+            |id| self.realizer.borrow().native(id),
+        );
         let mounted = || {
             self.realizer.borrow_mut().mounted();
         };

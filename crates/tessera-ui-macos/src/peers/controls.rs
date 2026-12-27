@@ -81,6 +81,12 @@ pub(crate) fn accent_rgb(dark: bool) -> [u8; 3] {
         .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
 }
 
+pub(super) fn raw_accent_rgb(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::raw_accent_in_force(dark)
+        .or_else(system_accent_rgb)
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
+}
+
 pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
     hex_of_color(&NSColor::controlBackgroundColor())
         .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
@@ -88,7 +94,7 @@ pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
 }
 
 pub(super) fn accent_paint(dark: bool, ground: [u8; 3]) -> tessera_ui::accent::AccentPaint {
-    tessera_ui::accent::AccentPaint::new(accent_rgb(dark), dark, ground)
+    tessera_ui::accent::AccentPaint::new(raw_accent_rgb(dark), dark, ground)
 }
 
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
@@ -417,6 +423,10 @@ mod accent_paint {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
             tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
                 assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
+                assert_eq!(
+                    super::accent_paint(dark, card).action(true).1,
+                    paint.action(true).1
+                );
                 super::accent_paint(dark, card).action(true).0
             });
         }

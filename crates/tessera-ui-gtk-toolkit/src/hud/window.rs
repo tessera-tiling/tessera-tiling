@@ -27,7 +27,7 @@ pub(crate) struct HudWindow {
     /// Whether the tree of the last announcement declares a thumbnail: the core says it, the
     /// widgets are not asked.
     pub(super) thumbnail: Cell<bool>,
-    pub(super) generation: Rc<Cell<u64>>,
+    generation: tessera_ui::hud::HudGeneration,
     pub(super) timeout: Cell<Duration>,
     /// Taken off the display by `destroy`.
     pub(super) display_style: RefCell<Option<DisplayStyle>>,
@@ -130,7 +130,7 @@ impl HudWindow {
             work: Cell::new(None),
             press: Default::default(),
             card_size: Cell::new((1, 1)),
-            generation: Rc::new(Cell::new(0)),
+            generation: Default::default(),
             timeout: Cell::new(HUD_TIMEOUT),
             display_style: RefCell::new(display_style),
             thumbnail: Cell::new(false),
@@ -286,8 +286,7 @@ impl HudWindow {
 
     pub(super) fn announce_spoken(&self, spoken: &str) {
         self.speak_card(spoken);
-        let expected = self.generation.get().wrapping_add(1);
-        self.generation.set(expected);
+        let expected = self.generation.restart();
         let parity = (expected % 2) as usize;
         self.root.remove_css_class(ENTRANCE[1 - parity]);
         self.root.add_css_class(ENTRANCE[parity]);
@@ -436,9 +435,8 @@ impl HudWindow {
     pub(super) fn present(&self, spoken: &str, work: Rect) {
         self.speak_card(spoken);
 
-        let generation = Rc::clone(&self.generation);
-        let expected = generation.get().wrapping_add(1);
-        generation.set(expected);
+        let generation = self.generation.clone();
+        let expected = generation.restart();
         // Every announcement fades in again.
         // The class goes on before the window maps, so the first frame already
         // starts the animation instead of showing the finished card first.
@@ -453,7 +451,7 @@ impl HudWindow {
 
         let window = self.window.clone();
         glib::timeout_add_local_once(self.timeout.get(), move || {
-            if generation.get() == expected {
+            if generation.is_current(expected) {
                 window.set_visible(false);
             }
         });
