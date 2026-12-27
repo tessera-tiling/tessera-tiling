@@ -16,6 +16,8 @@
 //!                                  (`tessera_ui::preferences::capture`; `list` prints the names);
 //!                                  its steps drive the real widgets and the PNG is the window, or
 //!                                  the sheet a `Shot::Sheet` state opens
+//!   `TESSERA_PREVIEW_FOCUS`        focus a button or list row whose name contains this text
+//!                                  without activating it
 //!   `TESSERA_PREVIEW_ANY_COLLAPSE` accept the window in whichever (wide or compact) form it settles
 //!   `TESSERA_PREVIEW_HOLD`         seconds the window stays open after the capture
 //!   `TESSERA_PREVIEW_SCROLL`       `bottom` or a point offset: scrolls the page that far before
@@ -209,6 +211,11 @@ pub(crate) mod imp {
                 capture::missing_gnome_integration(&mut model);
             }
         }
+        tessera_ui::plugin::notify_accent(
+            (!model.general.accent_follow)
+                .then(|| tessera_ui::accent::parse_hex_rgb(&model.general.accent_color))
+                .flatten(),
+        );
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
         let kept = Rc::clone(&snapshot);
@@ -420,6 +427,13 @@ pub(crate) mod imp {
             while std::time::Instant::now() < until {
                 settle();
                 std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+        if let Some(label) = cfg.get("TESSERA_PREVIEW_FOCUS") {
+            if let Err(error) = driver::focus_button(window.upcast_ref(), shown.upcast_ref(), label)
+            {
+                eprintln!("preview focus failed: {error}");
+                std::process::exit(1);
             }
         }
         render_png(&shown, shot_width, shot_height, &out);
