@@ -58,10 +58,7 @@ impl DecorationOutcome {
         ours: bool,
         unchanged: bool,
     ) -> Option<Self> {
-        let reached = match decorations {
-            Decorations::Hidden => hidden,
-            Decorations::Restored => !decoration_restore_needed(hidden, ours),
-        };
+        let reached = decorations.reached(hidden, ours);
         match (reached, unchanged) {
             (false, _) => None,
             (true, true) => Some(Self::NoOp {
@@ -146,6 +143,50 @@ pub enum Decorations {
     /// frame ([`DecorationOutcome::NoOp`]). The set is the daemon's
     /// knowledge; a peer reports only whether a window is hidden.
     Restored,
+}
+impl Decorations {
+    /// Whether the observed border state already satisfies this request.
+    #[must_use]
+    pub const fn reached(self, hidden: bool, ours: bool) -> bool {
+        match self {
+            Self::Hidden => hidden,
+            Self::Restored => !decoration_restore_needed(hidden, ours),
+        }
+    }
+
+    /// Why this request cannot write the compositor's border state from its observed facts.
+    #[must_use]
+    pub const fn write_refusal(
+        self,
+        fullscreen: bool,
+        decorated: bool,
+    ) -> Option<DecorationRefusal> {
+        if fullscreen {
+            Some(DecorationRefusal::Fullscreen)
+        } else if matches!(self, Self::Hidden) && !decorated {
+            Some(DecorationRefusal::ClientSide)
+        } else {
+            None
+        }
+    }
+
+    /// Lookup table indexed by requested hidden state, observed hidden state and Tessera ownership.
+    #[must_use]
+    pub fn reached_by_state() -> [[[bool; 2]; 2]; 2] {
+        [Self::Restored, Self::Hidden].map(|request| {
+            [false, true].map(|hidden| [false, true].map(|ours| request.reached(hidden, ours)))
+        })
+    }
+
+    /// Lookup table indexed by requested hidden state, fullscreen state and decoration presence.
+    #[must_use]
+    pub fn write_refusal_by_state() -> [[[Option<DecorationRefusal>; 2]; 2]; 2] {
+        [Self::Restored, Self::Hidden].map(|request| {
+            [false, true].map(|fullscreen| {
+                [false, true].map(|decorated| request.write_refusal(fullscreen, decorated))
+            })
+        })
+    }
 }
 
 /// Why an adapter that has [`DecorationFacet`] refused one window.

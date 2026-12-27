@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::facets::{
-    BindingCollision, ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome,
-    KeyBinding, OutputId, OutputInfo, PickerFacet, WindowMetadata,
+    ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, OutputId,
+    OutputInfo, PickerFacet, WindowMetadata,
 };
 use tessera_backend::link::suspend_for_loss;
 use tessera_backend::operation::{Clock, OperationResult, SystemClock};

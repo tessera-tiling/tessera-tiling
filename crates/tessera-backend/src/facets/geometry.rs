@@ -46,10 +46,9 @@ pub fn fit_frame_request(
     let extra_height = frame.height().saturating_sub(window.client.height());
     let minimum = limits.minimum.map_or((0, 0), |min| (min.width, min.height));
     let maximum = limits.maximum.map_or((0, 0), |max| (max.width, max.height));
-    // A maximum of 0 on an axis is no limit on that axis.
     let clamp = |value: u32, min: u32, max: u32, extra: u32| {
         let value = value.max(min.saturating_add(extra));
-        if max == 0 {
+        if max == 0 || max >= crate::limits::UNLIMITED_WINDOW_EXTENT {
             value
         } else {
             value.min(max.saturating_add(extra))
