@@ -33,3 +33,14 @@ pub fn submitted<T>(
         .unwrap_or_else(PoisonError::into_inner);
     result.map_err(|(GnomeBridgeError::Snapshot(error) | GnomeBridgeError::Mutation(error))| error)
 }
+
+/// Asserts that the new connection's captured wire events start at one, with no gaps.
+pub fn assert_wire_sequence(client: &mut GnomeIpcClient, epoch: u64) {
+    // The gate deliberately omits obsolete frame events from its application drain.
+    assert_eq!(client.epoch(), epoch);
+    let wire = client.take_wire_sequence().expect("wire capture started");
+    assert!(!wire.is_empty(), "the connection pushed no event");
+    for (index, &(event_epoch, seq)) in wire.iter().enumerate() {
+        assert_eq!((event_epoch, seq), (epoch, index as u64 + 1), "{wire:?}");
+    }
+}

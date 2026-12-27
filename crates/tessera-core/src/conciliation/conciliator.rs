@@ -180,12 +180,13 @@ impl LayoutConciliator {
         pending
     }
 
-    /// Records the answer to a frame request and returns what it teaches
-    /// ([`Verdict`]). An outcome for a frame that is not the window's current
-    /// frame order arrived late and is not recorded, and so is one for an
-    /// order with no request out: never sent, or already satisfied by the
-    /// observation. An answer cannot explain a window nothing was asked of.
-    /// The verdict depends on the answer alone, recorded or not.
+    /// Whether an outcome answers a sent request for the current frame order.
+    pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
+        self.current(outcome.window, &Order::Frame(outcome.requested))
+            .is_some_and(|ledger| !matches!(ledger.wait(), Wait::Unsent))
+    }
+
+    /// Records a matching sent order; the verdict depends on the answer alone.
     pub fn settle(&mut self, outcome: SettleOutcome) -> Verdict {
         if let Some(frame) = self.frame_ledger(outcome.window) {
             frame.record_outcome(outcome);
