@@ -30,6 +30,7 @@ fn ids(b: &Bench, key: &str) -> Vec<NodeId> {
                             | "undo-last-agent-action"
                             | "remove"
                             | "retry"
+                            | "restore-page"
                     )
                 ),
                 "undriven {}",
@@ -176,6 +177,27 @@ fn refused_permissions(b: &mut Bench, open: &dyn Fn() -> Bench) {
         assert_eq!(fresh.saved(), before);
         assert!(fresh.model().general.mcp_tool_is_allowed("select_layout"));
     }
+}
+
+#[test]
+fn restoring_agents_saves_only_agent_defaults() {
+    use tessera_settings::McpMode;
+    use tessera_ui::preferences::pages::dialogs::confirm_button_id;
+
+    running().with_restart(SECTION, |b, open| {
+        let restore = one(b, "restore-page");
+        let layout_cycle = b.model().layouts.active_cycle;
+        press(b, restore.clone());
+        let confirm = confirm_button_id(&b.tree().root().id);
+        press(b, confirm);
+        let fresh = restart(b, open);
+        let model = fresh.model();
+        assert!(!model.general.mcp_enabled);
+        assert_eq!(model.general.mcp_mode, McpMode::ReadOnly);
+        assert!(model.general.mcp_allows_every_tool());
+        assert_eq!(model.layouts.active_cycle, layout_cycle);
+        assert!(!fresh.tree().get(&restore).unwrap().enabled);
+    });
 }
 
 #[test]
