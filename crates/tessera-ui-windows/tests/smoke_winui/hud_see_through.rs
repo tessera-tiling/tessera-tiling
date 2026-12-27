@@ -38,6 +38,26 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
+#[path = "hud_see_through/fade.rs"]
+mod fade;
+
+/// The visible contrast-theme surface still gives its corners to the ground.
+pub(super) fn contrast_corners(name: &str, shadow: bool, capture: &str) {
+    let title = HSTRING::from(name);
+    let window = shown(PCWSTR(title.as_ptr()));
+    let at = fade::window_rect(window);
+    let pixels = shot(at, capture);
+    let expected = if shadow {
+        fade::shadow_corners(window, at, GROUND)
+    } else {
+        [GROUND; 4]
+    };
+    for ((x, y), expected) in fade::corners(at).into_iter().zip(expected) {
+        let i = ((y - at.top) * (at.right - at.left) + x - at.left) as usize;
+        fade::close_colour(pixels[i], expected, if shadow { 2 } else { 0 }, capture);
+    }
+}
+
 static CLICKS: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "system" fn ground_proc(
@@ -58,7 +78,7 @@ const GROUND: u32 = 0x0060_90a0;
 
 /// A window in that colour, of this thread, over the whole work area, which counts its clicks. A click makes
 /// it the window in front only if it `takes_front`.
-fn ground(takes_front: bool) -> HWND {
+pub(super) fn ground(takes_front: bool) -> HWND {
     let style = if takes_front {
         WS_EX_TOPMOST
     } else {
