@@ -55,7 +55,9 @@ fn area_rules_without_areas_are_a_counted_notice_line() {
     model.workspace_assignment_rows = vec![WorkspaceAssignmentRow {
         id: "firefox".into(),
         window_titles: Vec::new(),
-        destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
         enabled: true,
     }];
     model
@@ -154,7 +156,9 @@ fn reference_session(localizer: &Localizer) -> PreferencesModel {
         .map(|index| WorkspaceAssignmentRow {
             id: format!("app-{index}"),
             window_titles: vec!["Secret document".into()],
-            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
             enabled: true,
         })
         .collect();

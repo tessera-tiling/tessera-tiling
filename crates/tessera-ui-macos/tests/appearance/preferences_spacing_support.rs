@@ -50,7 +50,9 @@ fn model() -> PreferencesModel {
             enabled: true,
             id: id.to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
         })
         .collect();
     model.general.mcp_enabled = true;

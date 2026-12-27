@@ -26,7 +26,9 @@ fn assigned_model(apps: &[&str], assigned: &[(&str, u32)]) -> PreferencesModel {
             |(app, area)| tessera_ui::preferences::WorkspaceAssignmentRow {
                 id: (*app).to_owned(),
                 window_titles: Vec::new(),
-                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(*area)),
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(*area),
+                ),
                 enabled: true,
             },
         )

@@ -51,7 +51,9 @@ fn model_with_everything(localizer: &Localizer) -> PreferencesModel {
         enabled: true,
         id: "Browser".into(),
         window_titles: vec!["Invoice *".into()],
-        destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
     }];
     model.floating.add_application("org.example.App");
     model
