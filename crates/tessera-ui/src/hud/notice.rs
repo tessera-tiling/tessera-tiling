@@ -333,9 +333,6 @@ impl HudNotice {
             None => HudMessage::WindowsUnavailable,
         };
         let notice = Self::new(key, localizer);
-        if outcome.is_none() {
-            return notice;
-        }
         notice.with_actions(
             NoticeAction {
                 label: TextRef::new(tessera_i18n::ids::UI_ARRANGE_AGAIN),
