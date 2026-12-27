@@ -148,6 +148,51 @@ fn a_monitor_and_a_window_in_one_tick_run_only_the_reload() {
     assert_eq!(ran.take(), [tessera_ui::PREFERENCES_RELOADED_ACTION]);
 }
 
+/// Trace the real observation boundary into the provider action. This proves the shared
+/// output-change route, not that KDE startup used it for the reported second reload.
+#[test]
+fn an_output_observation_traces_one_provider_reload_action() {
+    let (_dir, mut session) = session_with_config("");
+    let mut snapshot = session.backend().snapshot().expect("fake inventory");
+    let output = |name: &str| tessera_backend::OutputInfo {
+        identity: None,
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::Unsupported,
+        ),
+        output: tessera_backend::OutputId::new(1),
+        name: name.to_owned(),
+        connector: None,
+        frame: Some(tessera_core::geometry::Rect::new(0, 0, 800, 600).unwrap()),
+        primary: true,
+        connected: true,
+    };
+    snapshot.outputs = vec![output("first monitor")];
+    session.observe_backend_snapshot(snapshot.clone()).unwrap();
+    session.take_preferences_changes();
+    let before = crate::wiring::preferences_model(&session).monitors;
+
+    snapshot.outputs = vec![output("late monitor")];
+    session.observe_backend_snapshot(snapshot).unwrap();
+    let after = crate::wiring::preferences_model(&session).monitors;
+    let session = RefCell::new(session);
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![
+            tessera_ui::PREFERENCES_RELOADED_ACTION,
+            tessera_ui::SESSION_CHANGED_ACTION,
+        ],
+    ));
+
+    assert_ne!(
+        before, after,
+        "the observed output label changes the UI model"
+    );
+    assert!(follow_session_changes(&session, &application));
+    assert!(!follow_session_changes(&session, &application));
+    assert_eq!(ran.take(), [tessera_ui::PREFERENCES_RELOADED_ACTION]);
+}
+
 /// What the provider ran when the tray asked to confirm "Reset layouts".
 fn actions_run_by_a_confirm(also: Option<&'static str>) -> Vec<String> {
     let ran = Rc::new(RefCell::new(Vec::new()));

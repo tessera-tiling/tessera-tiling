@@ -252,6 +252,7 @@ pub fn pump_frames(window: &impl IsA<gtk4::Window>, frames: usize) {
     if !timed_out.get() {
         timer.remove();
     }
+    assert!(!timed_out.get(), "frame wait timed out after 5 seconds");
     settle();
 }
 

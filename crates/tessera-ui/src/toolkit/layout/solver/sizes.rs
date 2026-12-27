@@ -102,8 +102,8 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .zip(&naturals)
             .map(|(child, natural)| {
                 // A flow whose children do not share its main extent, or whose main extent is
-                // not known yet (measured, not placed), lays them out each at its own size: a
-                // rule that shares the extent out has no meaning there.
+                // not known yet (measured, not placed), lays them out each at its own size,
+                // except a `Fill` part of a wrapping row, which takes what its line leaves.
                 let rule = match (size_along(child, axis), child.layout.min_width) {
                     // A field that fills a wrapping line (`flex: 1; min-width`) starts at its
                     // least; `share_line` then gives it the room its line leaves.
@@ -114,6 +114,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     {
                         SizeRule::AtLeast(least)
                     }
+                    (SizeRule::Fill, _) if wrap && axis == Axis::Horizontal => SizeRule::Fill,
                     (SizeRule::Fill | SizeRule::Fraction(..), _)
                         if !shares || main_space.is_none() =>
                     {

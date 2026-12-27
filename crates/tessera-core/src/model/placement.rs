@@ -129,26 +129,64 @@ impl Session {
                 .weighted_placements(output, work_area, &options, &tiles, layout, weights)
                 .map_err(CoreError::Layout);
         }
+        let tile_floors = floors_of(&tiles);
+        let tile_height_floors = height_floors_of(&tiles);
         let tile_ceilings = ceilings_of(&tiles);
         let tile_height_ceilings = height_ceilings_of(&tiles);
-        compute_layout_with_floors(
+        let compute = |candidate_layout: LayoutId, candidate_options: &LayoutOptions| {
+            let mut request = self.layout_request(
+                output,
+                candidate_layout,
+                work_area,
+                &tiles,
+                candidate_options,
+                global_visible_window_count,
+            );
+            request.ceiling_widths = &tile_ceilings;
+            request.ceiling_heights = &tile_height_ceilings;
+            compute_layout_with_floors(request, &tile_floors, &tile_height_floors)
+        };
+        let placements = compute(layout, &options).map_err(CoreError::Layout);
+        let Some(three_column) = (match layout {
+            LayoutId::Tall => Some(LayoutId::ThreeColumnLeft),
+            LayoutId::TallRight => Some(LayoutId::ThreeColumnRight),
+            _ => None,
+        }) else {
+            return placements;
+        };
+        let fits = |candidate: &[Placement]| {
+            placements_fit(
+                work_area,
+                &tiles,
+                candidate,
+                &tile_floors,
+                &tile_height_floors,
+                &tile_ceilings,
+                &tile_height_ceilings,
+            )
+        };
+        if placements.as_ref().is_ok_and(|candidate| fits(candidate)) {
+            return placements;
+        }
+        if tiles.len() > 2
+            && let Ok(candidate) = compute(three_column, &options)
+            && fits(&candidate)
+        {
+            return Ok(candidate);
+        }
+        let expanded_count = options.main_pane_count.saturating_add(1);
+        if expanded_count > options.main_pane_count && expanded_count < tiles.len() {
+            let expanded_options = LayoutOptions {
+                main_pane_count: expanded_count,
+                ..options
+            };
+            if let Ok(candidate) = compute(layout, &expanded_options)
+                && fits(&candidate)
             {
-                let mut request = self.layout_request(
-                    output,
-                    layout,
-                    work_area,
-                    &tiles,
-                    &options,
-                    global_visible_window_count,
-                );
-                request.ceiling_widths = &tile_ceilings;
-                request.ceiling_heights = &tile_height_ceilings;
-                request
-            },
-            &floors_of(&tiles),
-            &height_floors_of(&tiles),
-        )
-        .map_err(CoreError::Layout)
+                return Ok(candidate);
+            }
+        }
+        placements
     }
 
     /// Computes the tiled placements for `output` and transforms their frames
@@ -332,4 +370,40 @@ impl Session {
             .map(|tile| dimension(&self.maximum_ceiling(tile.window)))
             .collect()
     }
+}
+fn placements_fit(
+    area: Rect,
+    tiles: &[WindowTile],
+    placements: &[Placement],
+    width_floors: &[u32],
+    height_floors: &[u32],
+    width_ceilings: &[u32],
+    height_ceilings: &[u32],
+) -> bool {
+    if placements.len() != tiles.len() {
+        return false;
+    }
+    for (index, placement) in placements.iter().enumerate() {
+        let frame = placement.frame;
+        if placement.window != tiles[index].window
+            || area.intersection(frame) != Some(frame)
+            || frame.width() < width_floors.get(index).copied().unwrap_or(0)
+            || frame.height() < height_floors.get(index).copied().unwrap_or(0)
+            || width_ceilings
+                .get(index)
+                .is_some_and(|ceiling| *ceiling > 0 && frame.width() > *ceiling)
+            || height_ceilings
+                .get(index)
+                .is_some_and(|ceiling| *ceiling > 0 && frame.height() > *ceiling)
+        {
+            return false;
+        }
+        if placements[index + 1..]
+            .iter()
+            .any(|other| frame.intersection(other.frame).is_some())
+        {
+            return false;
+        }
+    }
+    true
 }

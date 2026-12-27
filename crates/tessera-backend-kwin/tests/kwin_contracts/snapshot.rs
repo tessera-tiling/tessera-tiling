@@ -13,7 +13,7 @@ use tessera_backend::operation::OperationId;
 use tessera_backend::registry::BackendFactory;
 use tessera_backend::registry::{BackendEvent, DropTarget};
 use tessera_backend_bridge::WireRect;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_bridge::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 use tessera_backend_kwin::Timeouts;
 use tessera_backend_kwin::error::KWinIpcError;
@@ -195,7 +195,7 @@ fn a_page_over_the_window_limit_is_rejected_and_gates_mutations_until_a_clean_re
         other => panic!("unexpected {other:?}"),
     });
     daemon.client.fetch_snapshot().expect("a clean resnapshot");
-    submit_geometry(
+    submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId::FIRST,
@@ -218,7 +218,7 @@ fn a_page_over_the_window_limit_is_rejected_and_gates_mutations_until_a_clean_re
     );
     oversized.join().expect("the script thread ends");
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -245,7 +245,7 @@ fn a_page_over_the_window_limit_is_rejected_and_gates_mutations_until_a_clean_re
         other => panic!("unexpected {other:?}"),
     });
     daemon.client.fetch_snapshot().expect("a clean resnapshot");
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId::FIRST,
@@ -441,7 +441,7 @@ fn a_new_hello_demands_a_fresh_snapshot_before_any_mutation() {
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let mutate = |epoch| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -488,7 +488,7 @@ fn a_wire_invalidation_gates_mutations_until_a_snapshot_is_read() {
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let mutate = || {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,

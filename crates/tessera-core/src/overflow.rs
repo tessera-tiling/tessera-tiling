@@ -53,6 +53,23 @@ impl LearnedMaximum {
     }
 }
 
+/// Keeps an overflow-floated frame in the work area where its minimum permits.
+#[must_use]
+pub fn overflow_float_frame(frame: Rect, area: Rect, floor: LearnedMinimum) -> Rect {
+    let width = frame.width().min(area.width()).max(floor.width);
+    let height = frame.height().min(area.height()).max(floor.height);
+    let origin = |position: i32, start: i32, available: u32, size: u32| {
+        let last = i64::from(start) + i64::from(available.saturating_sub(size));
+        i32::try_from(i64::from(position).clamp(i64::from(start), last)).unwrap_or(start)
+    };
+    Rect::new(
+        origin(frame.x(), area.x(), area.width(), width),
+        origin(frame.y(), area.y(), area.height(), height),
+        width,
+        height,
+    )
+    .expect("a window frame remains non-empty")
+}
 /// What to do with a window that does not fit its tiled slot.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum OverflowPolicy {
