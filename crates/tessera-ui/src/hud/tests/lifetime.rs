@@ -58,3 +58,47 @@ fn a_gnome_alias_in_a_desktop_list_has_no_layer_surface() {
         HudPlacement::Surface
     );
 }
+
+#[test]
+fn hud_placement_per_session() {
+    use crate::hud::{HudPlacement, UNOPENED_WINDOW};
+    let placement = |os, desktop, session| {
+        session_placement(
+            &UiSessionFacts::new(os)
+                .with_desktop(desktop)
+                .with_session_type(session),
+        )
+    };
+    let windowed = HudPlacement::WindowManager(UNOPENED_WINDOW);
+    for desktop in [None, Some("GNOME"), Some("KDE"), Some("ubuntu:GNOME")] {
+        assert_eq!(
+            placement(Platform::Linux, desktop, Some("x11")),
+            windowed,
+            "X11: {desktop:?}"
+        );
+    }
+    for desktop in ["KDE", "Hyprland", "Sway", "labwc", "niri"] {
+        assert_eq!(
+            placement(Platform::Linux, Some(desktop), Some("wayland")),
+            HudPlacement::Surface,
+            "Wayland: {desktop}"
+        );
+    }
+    for desktop in [None, Some("GNOME"), Some("ubuntu:GNOME")] {
+        assert_eq!(
+            placement(Platform::Linux, desktop, Some("wayland")),
+            HudPlacement::Unsupported,
+            "Wayland: {desktop:?}"
+        );
+    }
+    for session in [None, Some("tty")] {
+        assert_eq!(
+            placement(Platform::Linux, Some("KDE"), session),
+            HudPlacement::Unsupported,
+            "Session: {session:?}"
+        );
+    }
+    for os in [Platform::MacOs, Platform::Windows] {
+        assert_eq!(placement(os, None, None), windowed, "OS: {os:?}");
+    }
+}
