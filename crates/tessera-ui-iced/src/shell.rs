@@ -25,8 +25,7 @@ use crate::surface_draw::{self, Drag, Item, Msg, Report, RowDrag};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::recorder::RawKeyStroke;
 
-/// The title of a pane window, and the name of its accessibility root when the core names none.
-pub(crate) const PANE_TITLE: &str = "Tessera";
+use tessera_ui::application::ICED_PANE_TITLE as PANE_TITLE;
 
 pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
@@ -301,7 +300,7 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
             // Not the title of a card, by which the dress finds those.
             String::new()
         } else {
-            "Tessera HUD".to_string()
+            tessera_ui::application::ICED_HUD_TITLE.to_owned()
         }
     })
     .theme(window_theme)

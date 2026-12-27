@@ -18,10 +18,10 @@ pub struct RuntimeFacts {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum Unavailable {
     /// The manifest declares the runtime beside the executable, and it is not there.
-    #[error("self-contained runtime files are missing")]
+    #[error("{}", tessera_ui::application::WINUI_RUNTIME_FILES_MISSING)]
     RuntimeFilesMissing,
     /// No self-contained runtime and no installed framework package.
-    #[error("the Windows App Runtime framework package is not installed")]
+    #[error("{}", tessera_ui::application::WINUI_FRAMEWORK_NOT_INSTALLED)]
     FrameworkNotInstalled,
 }
 
@@ -38,4 +38,17 @@ pub fn decide(facts: RuntimeFacts) -> Result<(), Unavailable> {
         .framework_installed
         .then_some(())
         .ok_or(Unavailable::FrameworkNotInstalled)
+}
+
+#[cfg(test)]
+#[test]
+fn native_runtime_refusals_keep_the_english_diagnostic_bytes() {
+    assert_eq!(
+        Unavailable::RuntimeFilesMissing.to_string(),
+        "self-contained runtime files are missing"
+    );
+    assert_eq!(
+        Unavailable::FrameworkNotInstalled.to_string(),
+        "the Windows App Runtime framework package is not installed"
+    );
 }

@@ -208,7 +208,7 @@ fn dress(interactive: bool) -> bool {
     };
     let app = NSApplication::sharedApplication(mtm);
     for window in app.windows().iter() {
-        let titled = window.title().to_string() == "Tessera HUD";
+        let titled = window.title().to_string() == tessera_ui::application::ICED_HUD_TITLE;
         if !titled {
             continue;
         }
@@ -245,17 +245,17 @@ fn dress(interactive: bool) -> bool {
 #[cfg(target_os = "windows")]
 fn hud_windows() -> Vec<windows::Win32::Foundation::HWND> {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId};
-    use windows::core::{PCWSTR, w};
+    use windows::core::{HSTRING, PCWSTR};
 
     let mut found = Vec::new();
-    // SAFETY: the title is a static NUL-terminated string, and the window to go on from is one
-    // the same call returned.
+    let title = HSTRING::from(tessera_ui::application::ICED_HUD_TITLE);
+    // SAFETY: `title` lives through the call, and the window to go on from came from this API.
     while let Ok(next) = unsafe {
         FindWindowExW(
             None,
             found.last().copied(),
             PCWSTR::null(),
-            w!("Tessera HUD"),
+            PCWSTR(title.as_ptr()),
         )
     } {
         // The order of the windows can change during the walk.
@@ -374,7 +374,7 @@ fn find_hud(conn: &x11rb::rust_connection::RustConnection, root: u32) -> Option<
         conn.get_property(false, window, net_name, utf8, 0, 64)
             .ok()
             .and_then(|reply| reply.reply().ok())
-            .is_some_and(|reply| reply.value == b"Tessera HUD")
+            .is_some_and(|reply| reply.value == tessera_ui::application::ICED_HUD_TITLE.as_bytes())
     };
     let children = conn.query_tree(root).ok()?.reply().ok()?.children;
     for child in children {
