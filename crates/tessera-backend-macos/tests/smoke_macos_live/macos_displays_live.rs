@@ -18,6 +18,7 @@ mod native {
     use objc2_core_graphics::{CGDisplayIsBuiltin, CGMainDisplayID};
     use objc2_foundation::{NSNumber, NSString};
     use tessera_backend::output_id_from_identity;
+    use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_core::geometry::RationalScale;
 
     use crate::common::top_left;
