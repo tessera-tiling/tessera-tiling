@@ -108,13 +108,15 @@ impl App {
             let mut commands: Vec<WindowCommand> = Vec::new();
             // A box the reader flipped keeps what the tree says, whatever the page did
             // with the input (a refused edit changes nothing in the tree).
-            if let Task::Input(WindowInput::Edit(node, Edit::Press | Edit::Toggle(_))) = &task {
+            if let Task::Input(input) = &task
+                && let WindowInput::Edit(node, Edit::Press | Edit::Toggle(_)) = input.as_ref()
+            {
                 after.push(node.clone());
             }
             {
                 let mut controller = self.controller.borrow_mut();
                 match task {
-                    Task::Input(input) => controller.handle(input, &mut commands),
+                    Task::Input(input) => controller.handle(*input, &mut commands),
                     Task::Listed(listed) => controller.set_permission_listed(listed),
                 }
             }
