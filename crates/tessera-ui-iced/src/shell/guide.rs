@@ -20,6 +20,8 @@ pub(crate) struct GuideWindow {
     /// The values of the badge, for a window with or without a clear part.
     pub look: HudCard,
     pub(super) shaped: bool,
+    /// A new native window can report that it has lost focus before it is shown.
+    pub(super) received_focus: bool,
     /// Whether the keyboard is on the one control of the guide.
     pub focused: bool,
     /// The window of the badge, where it has one of its own.
@@ -61,6 +63,7 @@ impl GuideWindow {
             canvas,
             look,
             shaped: false,
+            received_focus: false,
             focused: false,
             badge: None,
         }

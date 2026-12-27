@@ -199,3 +199,21 @@ fn opening_the_guide_registers_its_dialog_before_paint() {
     assert_eq!(root.role(), accesskit::Role::Dialog);
     assert_eq!(root.label(), Some(guide.title.as_str()));
 }
+
+#[test]
+fn the_guide_closes_on_focus_loss_only_after_receiving_focus() {
+    let mut state = State {
+        guide: Some(guide()),
+        ..State::default()
+    };
+    let id = state.guide.as_ref().unwrap().id;
+    let shared = Shared::new();
+    let _ = super::super::update(&mut state, Message::Blur(id), &shared);
+    assert!(state.guide.is_some(), "a new window starts unfocused");
+    let _ = super::super::update(&mut state, Message::Focused(id), &shared);
+    let _ = super::super::update(&mut state, Message::Blur(id), &shared);
+    assert!(
+        state.guide.is_none(),
+        "a shown guide closes when focus leaves it"
+    );
+}

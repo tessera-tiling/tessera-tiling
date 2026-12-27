@@ -22,6 +22,10 @@ use tessera_ui_iced::runtime::IcedRenderer;
 /// How long the card shows before the check runs: enough for the window to open and be dressed.
 const SETTLE: Duration = Duration::from_secs(5);
 
+#[cfg(target_os = "linux")]
+#[path = "smoke_hud_live/card_badge.rs"]
+mod card_badge;
+
 #[cfg(windows)]
 #[path = "smoke_hud_live/card_order.rs"]
 mod card_order;
@@ -30,6 +34,10 @@ mod card_order;
 mod card_room;
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(result) = card_badge::requested() {
+        return result;
+    }
     #[cfg(windows)]
     if let Some(result) = card_order::requested().or_else(card_room::requested) {
         return result;
