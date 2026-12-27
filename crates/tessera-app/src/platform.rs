@@ -33,7 +33,7 @@
 pub use tessera_backend::SessionFacts;
 
 pub(crate) use control::ControlPort;
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) use control::request_open_preferences;
 pub use control::{ControlReply, send_control_request, send_control_request_in};
 pub use desktop::{autostart_provider, tray_backend};
@@ -229,7 +229,6 @@ pub use dirs::{
     BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, layout_kept_in_both,
     migrate_config_dir, use_session_folders,
 };
-pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use entry::service_io_failure;
 pub use entry::{
@@ -237,6 +236,7 @@ pub use entry::{
     connect_integrations_for, host_facts, integration_for, leave_integrations, run_gnome_extension,
     run_kwin_script, run_service, serve_integrations, serve_integrations_for,
 };
+pub(crate) use entry::{loaded_ui_plugins, toolkit_claims_first};
 pub(crate) use env::RUNNING_OS;
 #[cfg(unix)]
 pub use env::privilege;

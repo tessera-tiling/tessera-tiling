@@ -381,15 +381,24 @@ impl NativePlatform for Native {
         registry
     }
 
-    /// `GApplication` registration on the session bus arbitrates the instance.
     fn claim_single_instance() -> Result<bool, AppError> {
-        use tessera_ui::{InstanceClaim, SingleInstancePort};
-        match tessera_ui_platform_freedesktop::contracts::LinuxSingleInstancePort
+        use tessera_ui::{InstanceClaim, SingleInstanceGuard, SingleInstancePort};
+        thread_local! {
+            static HELD: std::cell::OnceCell<Box<dyn SingleInstanceGuard>> = const { std::cell::OnceCell::new() };
+        }
+        let failed = |error: &dyn std::fmt::Display| {
+            AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
+        };
+        let runtime = super::dirs()?
+            .runtime_dir()
+            .map_err(|error| failed(&error))?;
+        super::control::prepare_runtime(runtime).map_err(|error| failed(&error))?;
+        let path = runtime.join("tessera-controller.lock");
+        match tessera_ui_platform_freedesktop::contracts::LinuxSingleInstancePort(&path)
             .acquire()
-            .map_err(|error| {
-                AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
-            })? {
-            InstanceClaim::Primary(_) => Ok(true),
+            .map_err(|error| failed(&error))?
+        {
+            InstanceClaim::Primary(guard) => Ok(HELD.with(|held| held.set(guard).is_ok())),
             InstanceClaim::AlreadyRunning => Ok(false),
         }
     }
