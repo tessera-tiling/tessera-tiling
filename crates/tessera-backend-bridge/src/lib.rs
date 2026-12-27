@@ -41,10 +41,12 @@ pub use kernel_edid::{KERNEL_PORTS, kernel_edid};
 pub use policy::ExtensionPolicy;
 pub use prelude::{SCRIPT_PRELUDE, render_prelude_module};
 pub use session::{BridgeSessionCore, CompositorBridgeClient, bridge_event};
+#[cfg(feature = "test-doubles")]
+pub use transport::test_doubles::submit_and_observe_geometry;
 pub use transport::{
     BridgeCommand, BridgeMutationTransport, BridgeSignal, not_applied, submit_activate_workspace,
-    submit_decoration, submit_focus, submit_fullscreen, submit_geometry, submit_maximize,
-    submit_minimize, submit_move_to_workspace, submit_sticky,
+    submit_decoration, submit_focus, submit_fullscreen, submit_maximize, submit_minimize,
+    submit_move_to_workspace, submit_sticky,
 };
 pub use window_type::WireWindowType;
 pub use wire::{

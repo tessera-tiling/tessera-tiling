@@ -771,6 +771,53 @@ fn at_430px_a_long_row_title_wraps_in_the_width_left_by_its_controls() {
     );
 }
 
+#[test]
+fn a_filling_group_shares_a_wrapping_line_with_its_buttons() {
+    let mut layout = LayoutSpec::of(NodeKind::Group);
+    layout.axis = Axis::Horizontal;
+    layout.wrap = true;
+    let hint = tessera_ui::toolkit::layout::container_form(
+        &layout,
+        Look::Plain,
+        false,
+        &DrawnValues::DEFAULT,
+    );
+    assert!(hint.shares, "a wrapping line shares a Fill child's width");
+    let cards = [
+        FlowCard {
+            kind: NodeKind::Group,
+            layout: LayoutSpec {
+                size: SizeRule::Fill,
+                ..LayoutSpec::of(NodeKind::Group)
+            },
+        },
+        FlowCard {
+            kind: NodeKind::Button,
+            layout: LayoutSpec::of(NodeKind::Button),
+        },
+    ];
+    let frames = flow_frames(
+        FlowCards {
+            hint,
+            cards: &cards,
+            margin: 0,
+            grid: None,
+        },
+        &TestTable::new(),
+        &DrawnValues::DEFAULT,
+        200,
+        |index, limit| {
+            if index == 0 {
+                size(190.min(limit), if limit < 190 { 40 } else { 20 })
+            } else {
+                size(40, 20)
+            }
+        },
+    );
+    assert_eq!(frames[0].y, frames[1].y);
+    assert_eq!(frames[1].x + frames[1].width, 200);
+    assert_eq!(frames[0].height, 40);
+}
 /// A search field that fills its line (`flex: 1; min-width`) shares the line with a segmented
 /// control that takes only what it needs: the field gets what the control leaves, never under
 /// its least, and the control stands at the end of the line.

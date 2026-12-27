@@ -7,7 +7,7 @@
 
 use crate::support;
 use tessera_backend::IpcFault;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use std::os::unix::net::UnixStream;
@@ -440,7 +440,7 @@ fn a_clean_snapshot_after_a_failed_one_lowers_the_mutation_gate() {
     client.fetch_snapshot().expect("a clean snapshot");
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(t, epoch, OperationId::FIRST, WindowId::new(7), target)
+        submit_and_observe_geometry(t, epoch, OperationId::FIRST, WindowId::new(7), target)
     })
     .expect("not gated after a clean snapshot");
     assert!(result.is_applied(), "{result:?}");

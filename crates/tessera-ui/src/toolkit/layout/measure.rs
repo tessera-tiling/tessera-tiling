@@ -132,13 +132,11 @@ pub const fn wraps(layout: &LayoutSpec, compact: bool) -> bool {
         && matches!(axis_of(layout, compact), Axis::Horizontal)
 }
 
-/// Whether the children of a node of `layout` share its main extent in the form (`compact` or
-/// wide): a part ([`SizeRule::Fill`], [`SizeRule::Fraction`]) takes its share of what the
-/// others leave. A stacked row puts one child under the other, each at its own height, and a
-/// flow that wraps gives each line its own, so there a part keeps its natural size. [`solve`]
-/// and the [`ContainerHint`] a library reads both answer with this rule.
+/// Whether the children of `layout` share their main extent in the form (`compact` or wide): a
+/// part ([`SizeRule::Fill`], [`SizeRule::Fraction`]) takes what its line leaves. Stacked children
+/// keep their natural size, and a compact stack does not share its vertical extent.
 pub const fn shares_extent(layout: &LayoutSpec, compact: bool) -> bool {
-    !(compact && matches!(layout.compact, Compact::Stack)) && !wraps(layout, compact)
+    !(compact && matches!(layout.compact, Compact::Stack))
 }
 
 /// Whether the child `id` of `kind` is a line the titled row `row` says under its title: its

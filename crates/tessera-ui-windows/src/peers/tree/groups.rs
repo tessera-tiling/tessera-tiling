@@ -169,7 +169,7 @@ impl Painter<'_, '_> {
                     .iter()
                     .map(|child| match self.child_hint(child).size {
                         // A field that fills or spans the compact wrapping line asks for the whole line.
-                        SizeRule::Fill => room,
+                        SizeRule::Fill => self.part_width(child),
                         _ if compact_wrap && self.child_hint(child).own_line => room,
                         _ => self.part_width(child),
                     })
@@ -224,6 +224,35 @@ impl Painter<'_, '_> {
                                 )
                             })
                             .collect();
+                        views.push(KeyedView::new(
+                            format!("line-{line}"),
+                            Grid::new()
+                                .columns(columns)
+                                .column_spacing(f64::from(gap))
+                                .keyed_children(cells),
+                        ));
+                        continue;
+                    }
+                    if run
+                        .iter()
+                        .any(|child| self.child_hint(child).size == SizeRule::Fill)
+                    {
+                        let columns = run.iter().map(|child| {
+                            if self.child_hint(child).size == SizeRule::Fill {
+                                GridLength::Star(1.0)
+                            } else {
+                                GridLength::Auto
+                            }
+                        });
+                        let cells = run.iter().enumerate().map(|(column, child)| {
+                            KeyedView::new(
+                                child.id.to_string(),
+                                Border::new()
+                                    .grid_column(column as i32)
+                                    .vertical_alignment(VerticalAlignment::Center)
+                                    .content(self.member(child, &node.children)),
+                            )
+                        });
                         views.push(KeyedView::new(
                             format!("line-{line}"),
                             Grid::new()

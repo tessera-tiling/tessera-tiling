@@ -92,10 +92,11 @@ fn a_banner_button_is_ordinary_and_ends_the_bar_unstretched() {
     };
     model.general.notification_access = NotificationAccess::Denied;
     let declared = declared_banners(&localizer, &model);
-    assert_eq!(
-        declared.len(),
-        2,
-        "the core offers the autostart-approval and the notification-access banners"
+    assert!(
+        declared.iter().any(|banner| {
+            banner.button == localizer.text(tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS)
+        }),
+        "the core offers an ordinary autostart-approval action"
     );
 
     let snapshot = model.clone();

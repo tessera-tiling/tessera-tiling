@@ -5,7 +5,7 @@ use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::thread;
 use tessera_backend::IpcFault;
-use tessera_backend_bridge::{submit_focus, submit_geometry};
+use tessera_backend_bridge::{submit_and_observe_geometry, submit_focus};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
@@ -63,7 +63,7 @@ fn a_missing_extension_leaves_every_mutating_operation_unsupported() {
     let target = r(0, 0, 800, 600);
     let epoch = client.epoch();
     let res = submitted(&mut client, |t| {
-        submit_geometry(t, epoch, OperationId::FIRST, window, target)
+        submit_and_observe_geometry(t, epoch, OperationId::FIRST, window, target)
     })
     .expect("returns result without transport panic");
 
@@ -276,7 +276,7 @@ fn lost_health_suspends_capabilities_immediately() {
     // Client returns Unsupported
     let epoch = client.epoch();
     let res = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -397,7 +397,7 @@ fn reconnect_binds_new_epoch_and_rejects_stale_epoch_replay() {
     assert!(client.epoch() > initial_epoch);
 
     let stale_err = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             initial_epoch,
             OperationId::FIRST,
@@ -513,7 +513,7 @@ fn handshake_session_epoch_is_used_for_snapshot_and_moves() {
 
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
