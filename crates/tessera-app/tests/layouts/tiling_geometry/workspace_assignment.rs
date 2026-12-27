@@ -94,6 +94,39 @@ fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move(
 }
 
 #[test]
+fn a_new_window_that_lands_gets_one_monitor_destination_request() {
+    let mut fx = fixture(
+        "float-small-windows: false\nworkspace-assignments:\n  - id: Example\n    monitor: {key: port-b, name: B}\n",
+    );
+    let id = WindowId::new(4);
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    *fx.shared.inventory.lock().unwrap() = Some(arriving_snapshot());
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.shared.take();
+
+    let mut requests = fx.tick();
+    // Publish the successful move before the next observation. A stale source frame is a retry case.
+    let mut landed = arriving_snapshot();
+    *landed.windows.last_mut().unwrap() = window(4, SCREEN_B, rect(1000, 0, 300, 300));
+    *fx.shared.inventory.lock().unwrap() = Some(landed);
+    requests.extend(fx.tick());
+    requests.extend(fx.tick());
+
+    let moves = requests
+        .iter()
+        .filter(|line| *line == "geometry:4:1000,0,300x300")
+        .count();
+    assert_eq!(
+        moves, 1,
+        "the destination request was not issued once: {requests:?}"
+    );
+}
+
+#[test]
 fn a_monitor_move_gives_up_before_the_window_joins_its_source_layout() {
     let mut fx = fixture(
         "float-small-windows: false\nworkspace-assignments:\n  - id: Example\n    monitor: {key: port-b, name: B}\n",
