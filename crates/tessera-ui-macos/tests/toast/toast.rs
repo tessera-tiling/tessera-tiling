@@ -13,7 +13,7 @@
 mod native {
     use crate::common::{grant, placed, settle, spin_for};
     use tessera_ui::preferences::pages::notices::{
-        failure_band, Failure, TOAST_ACTION_LIFETIME, TOAST_LIFETIME,
+        Failure, TOAST_ACTION_LIFETIME, TOAST_LIFETIME, failure_band,
     };
 
     use std::cell::{Cell, RefCell};
@@ -31,6 +31,8 @@ mod native {
     use objc2_foundation::NSSize;
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
+    use tessera_ui::PreferencesHost;
+    use tessera_ui::UnsupportedOpener;
     use tessera_ui::preferences::navigation::SectionId;
     use tessera_ui::preferences::{
         ChangeFailure, OpenWindows, PreferencesChange, PreferencesModel, WorkspaceLayoutRow,
@@ -41,10 +43,8 @@ mod native {
     use tessera_ui::toolkit::layout::TranslationTable;
     use tessera_ui::toolkit::names::{ColorSpec, Measure};
     use tessera_ui::toolkit::realize::{Placement, Realizer};
-    use tessera_ui::PreferencesHost;
-    use tessera_ui::UnsupportedOpener;
-    use tessera_ui_macos::peers::AppKitFactory;
     use tessera_ui_macos::AppKitRuntimeAdapter;
+    use tessera_ui_macos::peers::AppKitFactory;
     use tessera_ui_tables::macos::AppKitTable;
 
     const DRAWN: DrawnValues = DrawnValues::DEFAULT;
