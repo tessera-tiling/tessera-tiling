@@ -57,6 +57,8 @@ pub struct DrawnValues {
     pub screen: ScreenValues,
     /// A card.
     pub card: CardValues,
+    /// Size rule for a default list row measured as a whole native control.
+    pub whole_list_row_size: super::layout::SizeRule,
     /// A row of a sidebar.
     pub sidebar_item: SidebarItemValues,
     /// The line before the untitled last group of a sidebar (`.nav-sep`).

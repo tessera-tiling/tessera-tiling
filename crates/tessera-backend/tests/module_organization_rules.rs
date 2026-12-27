@@ -29,6 +29,8 @@
 //! `#[cfg(test)]` (with its children) belong to `test_architecture_rules`.
 
 mod crate_roles;
+#[path = "qt_state_text_source.rs"]
+mod qt_state_text_source;
 
 use std::collections::BTreeMap;
 use std::fs;

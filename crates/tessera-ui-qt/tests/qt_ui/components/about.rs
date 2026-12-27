@@ -101,6 +101,29 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
+    fn failure_text_reads_on_its_drawn_ground_in_both_schemes() {
+        use crate::support::fixtures::{OpenWindow, PinnedScheme};
+        use crate::support::colour::read_contrast;
+        let fixture = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/StateTextContrast.qml"));
+        for dark in [false, true] {
+            let _scheme = PinnedScheme::new(dark);
+            let probe = QmlProbe::write_file("StateTextContrast.qml", fixture);
+            let open = OpenWindow::builder().open_at(&probe.url);
+            for (label, ground, property) in [
+                ("about-status", "state-text-window", "pageGround"),
+                ("diag-problem-contrast", "diag-warnings-card", "fill"),
+                ("settings-row-contrast-reason", "state-text-window", "pageGround"),
+                ("tree-failure", "state-text-window", "pageGround"),
+            ] {
+                assert!(support::until(|| open.root.text_of(label, "visible").as_deref() == Some("true")), "{label} is not drawn; dark={dark}");
+                let ink = open.text(label, "color");
+                let fill = open.text(ground, property);
+                let ratio = read_contrast(&ink, &fill, [if dark { 30.0 } else { 252.0 }; 3]);
+                assert!(ratio >= 4.5, "{label}: {ink} on {fill} is {ratio:.2}:1; dark={dark}");
+            }
+        }
+    }
+
     fn the_update_notice_opens_release_notes() {
         use crate::support::fixtures::OpenWindow;
         use std::rc::Rc;
