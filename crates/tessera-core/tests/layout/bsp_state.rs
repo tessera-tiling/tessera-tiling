@@ -320,7 +320,7 @@ fn stateful_bsp_reports_a_minimum_size_the_tree_cannot_honour() {
     });
     assert_eq!(
         s.placements_for_output(OutputId::new(0)),
-        Err(CoreError::Layout(LayoutError::DegenerateGeometry))
+        Err(CoreError::Layout(LayoutError::FloorsExceedArea))
     );
 }
 
