@@ -102,10 +102,17 @@ impl Session {
     /// that is not a limit.
     #[must_use]
     pub fn resize_clamp(&self, window: WindowId, target: Rect) -> Option<WindowId> {
-        let (_, output) = self.resizable_window(window)?;
+        let (snapshot, output) = self.resizable_window(window)?;
         let placements = self.placements_for_output(output).ok()?;
         let frame = placements.iter().find(|p| p.window == window)?.frame;
-        if frame_distance(frame, target, true, true) <= RESIZE_TOLERANCE {
+        let previous = snapshot.observed.frame.unwrap_or(frame);
+        let blocked = |width, height| {
+            frame_distance(previous, target, width, height) > RESIZE_TOLERANCE
+                && frame_distance(frame, target, width, height) > RESIZE_TOLERANCE
+        };
+        let width_blocked = blocked(true, false);
+        let height_blocked = blocked(false, true);
+        if !width_blocked && !height_blocked {
             return None;
         }
         let beyond = |id: WindowId, width: u32, height: u32| {
@@ -113,16 +120,16 @@ impl Session {
             let outside = |value: u32, low: u32, high: u32| {
                 (high > 0 && value > high) || (low > 0 && value < low)
             };
-            outside(width, floor.width, ceiling.width)
-                || outside(height, floor.height, ceiling.height)
+            (width_blocked && outside(width, floor.width, ceiling.width))
+                || (height_blocked && outside(height, floor.height, ceiling.height))
         };
         if beyond(window, target.width(), target.height()) {
             return Some(window);
         }
         let pinned = |id: WindowId| {
             let (floor, ceiling) = (self.minimum_floor(id), self.maximum_ceiling(id));
-            (ceiling.width > 0 && floor.width == ceiling.width)
-                || (ceiling.height > 0 && floor.height == ceiling.height)
+            (width_blocked && ceiling.width > 0 && floor.width == ceiling.width)
+                || (height_blocked && ceiling.height > 0 && floor.height == ceiling.height)
         };
         placements
             .iter()

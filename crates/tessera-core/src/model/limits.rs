@@ -221,22 +221,18 @@ impl Session {
         win.model.learned_maximum = Some(entry);
     }
 
-    /// Raises the learned maximum of `window` to a frame it demonstrably accepted.
-    ///
-    /// A ceiling only tightens through [`Self::record_learned_maximum`]; a frame
-    /// the window manager applied wider (or taller) than the ceiling proves that
-    /// dimension of the ceiling wrong, so it is raised to the accepted size.
-    pub fn raise_learned_maximum(
-        &mut self,
-        window: WindowId,
-        accepted: crate::overflow::LearnedMaximum,
-    ) {
+    /// Drops only the learned ceiling axes that `accepted` exceeds.
+    pub fn disprove_learned_maximum(&mut self, window: WindowId, accepted: crate::geometry::Rect) {
         let Some(win) = self.window_mut(window) else {
             return;
         };
         if let Some(mut entry) = win.model.learned_maximum {
-            entry.width = entry.width.max(accepted.width);
-            entry.height = entry.height.max(accepted.height);
+            if accepted.width() > entry.width {
+                entry.width = 0;
+            }
+            if accepted.height() > entry.height {
+                entry.height = 0;
+            }
             win.model.learned_maximum = (!entry.is_unknown()).then_some(entry);
         }
     }

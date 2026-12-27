@@ -491,15 +491,7 @@ fn fixed_width_placement_after_acceptance(
     frame: tessera_core::geometry::Rect,
 ) -> tessera_core::geometry::Rect {
     use tessera_core::geometry::Rect;
-    use tessera_core::overflow::LearnedMaximum;
-
-    session.raise_learned_maximum(
-        window,
-        LearnedMaximum {
-            width: frame.width(),
-            height: frame.height(),
-        },
-    );
+    session.disprove_learned_maximum(window, frame);
     let ceiling = session.maximum_ceiling(window);
     let area = Rect::new(0, 0, 1795, 1119).unwrap();
     compute(

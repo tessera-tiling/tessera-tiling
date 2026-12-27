@@ -124,13 +124,8 @@ impl App {
                 // A frame the manager applied proves the floor wrong when it is smaller.
                 let before = self.state.learned_minimum(outcome.window);
                 self.state.cap_learned_minimum(outcome.window, size);
-                // The same frame proves a learned ceiling wrong when it is larger.
-                let accepted_max = tessera_core::overflow::LearnedMaximum {
-                    width: size.width,
-                    height: size.height,
-                };
                 self.state
-                    .raise_learned_maximum(outcome.window, accepted_max);
+                    .disprove_learned_maximum(outcome.window, outcome.effective);
                 if self.state.learned_minimum(outcome.window) != before {
                     self.frames
                         .conciliator
