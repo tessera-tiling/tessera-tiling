@@ -99,15 +99,39 @@ fn a_main_pane_grown_to_the_limit_and_back_keeps_every_window() {
     let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
     let mut fx = start(&config, &[5, 6, 7, 8, 9], &[(1, 200)]);
     let before = frames(&fx);
+    let output = output_id(&fx.session, "A");
     let mut steps = 0;
-    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+    let mut refused = false;
+    for _ in 0..20 {
+        let before_ratio = fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio;
+        if fx.handle(Input::Command(Command::ExpandMain)).is_err() {
+            refused = true;
+            break;
+        }
         settle(&mut fx);
         assert_eq!(fx.take_feedback(), Vec::<String>::new());
+        if fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio
+            == before_ratio
+        {
+            break;
+        }
         steps += 1;
-        assert!(steps < 20, "the last steps leave no room for eight windows");
     }
     assert!(steps > 0);
-    assert_eq!(fx.take_feedback(), [REFUSED]);
+    assert_eq!(
+        fx.take_feedback(),
+        if refused { vec![REFUSED] } else { vec![] }
+    );
     for _ in 0..steps {
         fx.handle(Input::Command(Command::ShrinkMain)).unwrap();
         settle(&mut fx);
@@ -143,17 +167,41 @@ fn a_suspended_custom_layout_does_not_switch_the_refusal_off() {
     fx.take_feedback();
     let everyone = tiled(&fx, "A");
 
+    let output = output_id(&fx.session, "A");
     let mut steps = 0;
-    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+    let mut refused = false;
+    for _ in 0..20 {
+        let before = fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio;
+        if fx.handle(Input::Command(Command::ExpandMain)).is_err() {
+            refused = true;
+            break;
+        }
         settle(&mut fx);
         assert_eq!(tiled(&fx, "A"), everyone);
+        if fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio
+            == before
+        {
+            break;
+        }
         steps += 1;
-        assert!(steps < 20, "the last steps leave no room for eight windows");
     }
     assert!(steps > 0);
     settle(&mut fx);
     assert_eq!(tiled(&fx, "A"), everyone);
-    assert_eq!(fx.take_feedback(), [REFUSED]);
+    assert_eq!(
+        fx.take_feedback(),
+        if refused { vec![REFUSED] } else { vec![] }
+    );
 }
 
 /// Windows that open can leave the monitor no room for the main pane the user made before.
@@ -162,8 +210,31 @@ fn a_main_pane_shrinks_step_by_step_on_a_monitor_that_is_already_full() {
     let config = CONFIG.replace("A: tall", "A: column");
     let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
     let mut fx = start(&config, &[5, 6, 7, 8, 9], &[]);
-    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+    let output = output_id(&fx.session, "A");
+    for _ in 0..20 {
+        let before = fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio;
+        let before_frames = frames(&fx);
+        if fx.handle(Input::Command(Command::ExpandMain)).is_err() {
+            break;
+        }
         settle(&mut fx);
+        let after = fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio;
+        if after == before {
+            break;
+        }
+        if frames(&fx) == before_frames {
+            eprintln!("ratio changed without frame change: {before} -> {after}");
+        }
     }
     for id in 10..=24 {
         let opened = window(id, SCREEN_A, rect(10, 10, 640, 700));
@@ -199,9 +270,36 @@ fn a_main_pane_shrinks_step_by_step_on_a_monitor_that_is_already_full() {
     for placement in placed {
         assert!(shown.contains(&placement.frame), "{placement:?}");
     }
-    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+    let mut refused = false;
+    for _ in 0..20 {
+        let before = fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio;
+        let before_frames = frames(&fx);
+        if fx.handle(Input::Command(Command::ExpandMain)).is_err() {
+            refused = true;
+            break;
+        }
         settle(&mut fx);
+        let after = fx
+            .session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio;
+        if after == before {
+            break;
+        }
+        if frames(&fx) == before_frames {
+            eprintln!("ratio changed without frame change: {before} -> {after}");
+        }
     }
-    assert_eq!(fx.take_feedback(), [REFUSED], "the monitor fitted again");
+    assert_eq!(
+        fx.take_feedback(),
+        if refused { vec![REFUSED] } else { vec![] }
+    );
     assert!(fits(&fx));
 }

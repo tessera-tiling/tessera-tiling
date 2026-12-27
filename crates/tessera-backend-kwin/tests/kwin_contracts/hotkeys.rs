@@ -307,6 +307,59 @@ fn a_lost_registration_reply_drops_the_session_and_allows_reregistration() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_unsupported_release_forgets_shortcut_routes() {
+    let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    let thread = answer(&script, epoch, 2, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        KWinCommand::UnregisterHotkeys { operation_id, .. } => crate::outcome(
+            tessera_backend_kwin::protocol::OperationReply::Unsupported {
+                operation_id: *operation_id,
+                reason: "no such operation".to_owned(),
+            },
+        ),
+        other => panic!("unexpected {other:?}"),
+    });
+    driver
+        .hotkey_register()
+        .unwrap()
+        .register(&[binding("k", ShortcutAction::ToggleFloat)])
+        .unwrap();
+    assert!(matches!(
+        driver.hotkey_unregister().unwrap().unregister().unwrap(),
+        OperationResult::Unsupported { .. }
+    ));
+    let sent = thread.join().expect("script answered");
+    let KWinCommand::RegisterHotkeys { hotkeys, .. } = &sent[0] else {
+        panic!("expected registration")
+    };
+    assert_eq!(
+        script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+            seq: 1,
+            epoch,
+            hotkey_id: hotkeys[0].id,
+        })),
+        KWinReply::Accepted
+    );
+    let events = driver.events().expect("events");
+    assert!(
+        !events.contains(&BackendEvent::ShortcutTriggered(
+            ShortcutAction::ToggleFloat
+        )),
+        "{events:?}"
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn unregistering_releases_the_grabs_and_a_later_press_triggers_nothing() {
     let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
         return;

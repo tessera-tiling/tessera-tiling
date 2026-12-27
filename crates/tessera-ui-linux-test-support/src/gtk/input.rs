@@ -109,6 +109,15 @@ pub struct KeyboardInput {
 
 impl KeyboardInput {
     pub fn new(window: &impl IsA<gtk4::Window>) -> Self {
+        Self::with_pointer_parking(window, true)
+    }
+
+    /// Opens a key route without moving a pointer controlled by another input fixture.
+    pub fn keeping_pointer(window: &impl IsA<gtk4::Window>) -> Self {
+        Self::with_pointer_parking(window, false)
+    }
+
+    fn with_pointer_parking(window: &impl IsA<gtk4::Window>, park: bool) -> Self {
         let window = window.upcast_ref::<gtk4::Window>().clone();
         let display = gtk4::gdk::Display::default().expect("GTK display is available");
         let mutter = match display.type_().name() {
@@ -116,7 +125,9 @@ impl KeyboardInput {
                 focus_window(&window);
                 // A pointer resting over a popup hover-selects its rows and fights the keys:
                 // the X server clamps the motion to the bottom-right corner of the screen.
-                run_xdotool(&["mousemove", "100000", "100000"]);
+                if park {
+                    run_xdotool(&["mousemove", "100000", "100000"]);
+                }
                 None
             }
             "GdkWaylandDisplay" => {
@@ -127,7 +138,9 @@ impl KeyboardInput {
                 );
                 let mutter = MutterKeyboard::new();
                 // A pointer resting over a popup hover-selects its rows and fights the keys.
-                mutter.park_pointer();
+                if park {
+                    mutter.park_pointer();
+                }
                 Some(mutter)
             }
             backend => panic!("keyboard test input does not support {backend}"),

@@ -325,9 +325,40 @@ fn compute_layout_from(
         return Err(LayoutError::DegenerateGeometry);
     }
     let overlapping = layout == LayoutId::Maximized;
+    let frames = clamp_to_ceilings(frames, &plan);
     let frames = centre_capped(frames, &plan, overlapping);
 
     finish_placements(&request, floors, &plan, &frames)
+}
+fn clamp_to_ceilings(mut frames: Vec<Rect>, plan: &super::margins::MarginPlan) -> Vec<Rect> {
+    let right = i64::from(plan.area.x()) + i64::from(plan.area.width());
+    let bottom = i64::from(plan.area.y()) + i64::from(plan.area.height());
+    for (index, frame) in frames.iter_mut().enumerate() {
+        let width = plan.ceiling_columns.get(index).copied().unwrap_or(0);
+        let height = plan.ceiling_rows.get(index).copied().unwrap_or(0);
+        let width_floor = plan.floor_columns.get(index).copied().unwrap_or(0);
+        let height_floor = plan.floor_rows.get(index).copied().unwrap_or(0);
+        let mut x = frame.x();
+        let mut y = frame.y();
+        let mut frame_width = frame.width();
+        let mut frame_height = frame.height();
+        if width > 0 && width >= width_floor && frame_width > width {
+            if i64::from(x) + i64::from(frame_width) == right {
+                x = i32::try_from(right - i64::from(width)).unwrap_or(x);
+            }
+            frame_width = width;
+        }
+        if height > 0 && height >= height_floor && frame_height > height {
+            if i64::from(y) + i64::from(frame_height) == bottom {
+                y = i32::try_from(bottom - i64::from(height)).unwrap_or(y);
+            }
+            frame_height = height;
+        }
+        if let Some(capped) = Rect::new(x, y, frame_width, frame_height) {
+            *frame = capped;
+        }
+    }
+    frames
 }
 
 /// Centres every slot a ceiling holds below its size, on the axis the cap
@@ -367,21 +398,55 @@ fn centre_capped(
     for (index, frame) in originals.iter().enumerate() {
         let wide = plan.ceiling_columns.get(index).copied().unwrap_or(0);
         let high = plan.ceiling_rows.get(index).copied().unwrap_or(0);
-        let (mut x, mut y, mut width, mut height) =
-            (frame.x(), frame.y(), frame.width(), frame.height());
-        if wide > 0 && width >= wide && alone(index, true) {
-            width = wide;
-            x = area.x() + i32::try_from((area.width() - wide) / 2).unwrap_or(0);
-        }
-        if high > 0 && height >= high && alone(index, false) {
-            height = high;
-            y = area.y() + i32::try_from((area.height() - high) / 2).unwrap_or(0);
-        }
-        if let Some(centred) = Rect::new(x, y, width, height) {
-            frames[index] = centred;
+        let center_width = wide > 0 && frame.width() >= wide && alone(index, true);
+        let center_height = high > 0 && frame.height() >= high && alone(index, false);
+        let centered_x = if center_width {
+            area.x() + i32::try_from((area.width() - wide) / 2).unwrap_or(0)
+        } else {
+            frame.x()
+        };
+        let centered_y = if center_height {
+            area.y() + i32::try_from((area.height() - high) / 2).unwrap_or(0)
+        } else {
+            frame.y()
+        };
+        let (x, y, width, height) = (frame.x(), frame.y(), frame.width(), frame.height());
+        let candidates = [
+            (center_width && center_height)
+                .then(|| Rect::new(centered_x, centered_y, wide, high))
+                .flatten(),
+            center_width
+                .then(|| Rect::new(centered_x, y, wide, height))
+                .flatten(),
+            center_height
+                .then(|| Rect::new(x, centered_y, width, high))
+                .flatten(),
+        ];
+        if let Some(candidate) = candidates.into_iter().flatten().find(|candidate| {
+            overlapping || clear_of_other_slots(index, *candidate, &originals, &frames)
+        }) {
+            frames[index] = candidate;
         }
     }
     frames
+}
+
+fn clear_of_other_slots(
+    index: usize,
+    candidate: Rect,
+    originals: &[Rect],
+    placed: &[Rect],
+) -> bool {
+    originals.iter().enumerate().all(|(other, original)| {
+        other == index
+            || candidate
+                .intersection(if other < index {
+                    placed[other]
+                } else {
+                    *original
+                })
+                .is_none()
+    })
 }
 
 /// Floating layouts produce no placements. `FloatingLayout` returns

@@ -7,7 +7,8 @@ use common::*;
 use std::collections::BTreeMap;
 use std::time::Duration;
 use tessera_app::wiring::App;
-use tessera_core::layout::LayoutId;
+use tessera_core::geometry::Rect;
+use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::model::OutputLayout;
 use tessera_core::{ArrangementMode, Command, OutputId, Session, WorkspaceId};
 use tessera_ui::PreferencesChange;
@@ -213,6 +214,11 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     );
     let clock = fx.manual_clock();
     *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), Duration::from_secs(1));
     let status = |app: &App| {
         let state = app.state();
         let window = state
@@ -224,7 +230,11 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
             window.float_cause(),
         )
     };
-    fx.handle(Input::Tick).unwrap();
+    let initial = fx.tick();
+    assert!(
+        initial.iter().any(|entry| entry.starts_with("geometry:3:")),
+        "{initial:?}"
+    );
     let initial_status = status(&fx.session);
     let initial_window_three_output = fx
         .shared
@@ -239,7 +249,20 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
         .unwrap()
         .output;
     assert_eq!(initial_window_three_output, Some(SCREEN_B));
+
     clock.advance(delay);
+    if delay == Duration::from_millis(500) {
+        let log = fx.tick();
+        assert!(
+            !log.iter().any(|entry| entry.starts_with("geometry:3:")),
+            "pending backend deadline must suppress the first core retry: {log:?}"
+        );
+    }
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .remove(&WindowId::new(3));
     apply_change(
         &mut fx.session,
         PreferencesChange::SetWorkspaceLayout {
@@ -249,8 +272,35 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     )
     .unwrap();
     let change_status = status(&fx.session);
-    fx.handle(Input::Tick).unwrap();
+    let frame = rect(1000, 0, 500, 800);
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = inventory
+            .as_mut()
+            .unwrap()
+            .windows
+            .iter_mut()
+            .find(|window| window.window.raw() == 3)
+            .unwrap();
+        window.frame = frame;
+        window.client = frame;
+    }
+    fx.push_event(tessera_backend::BackendEvent::GeometryReconciled(
+        tessera_backend::GeometryOutcome::new(
+            WindowId::new(3),
+            frame,
+            frame,
+            tessera_backend::GeometryStatus::Applied,
+        ),
+    ));
+    fx.tick();
     let final_status = status(&fx.session);
+    assert!(
+        fx.take_feedback()
+            .iter()
+            .all(|notice| !notice.contains("Could not place")),
+        "delay={delay:?}"
+    );
     let final_window_three_output = fx
         .shared
         .inventory
@@ -307,4 +357,214 @@ fn a_shared_column_includes_all_windows_without_a_settle_delay() {
         (5, rect(1750, 0, 250, 800)),
     ]);
     assert_eq!(shared_column_frames(Duration::ZERO), expected);
+}
+fn pending_step_fixture() -> (Fixture, ManualClock, Rect, Rect) {
+    let stepped = rect(0, 32, 1918, 1042);
+    let requested = rect(0, 32, 1920, 1048);
+    let inventory = single_output_snapshot(
+        rect(0, 0, 1920, 1080),
+        vec![window(1, SCREEN_A, stepped)],
+        1,
+    );
+    let mut fx = fixture_with("layouts: [tall]\nscreen-padding-top: 32\n", Some(inventory));
+    let clock = fx.manual_clock();
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(1), Duration::from_secs(1));
+    (fx, clock, requested, stepped)
+}
+
+fn answer_size_step(fx: &mut Fixture, requested: Rect, stepped: Rect) -> Vec<String> {
+    fx.push_event(tessera_backend::BackendEvent::GeometryReconciled(
+        tessera_backend::GeometryOutcome::new(
+            tessera_backend::WindowId::new(1),
+            requested,
+            stepped,
+            tessera_backend::GeometryStatus::Clamped,
+        ),
+    ));
+    fx.tick()
+}
+
+#[test]
+fn a_pending_step_answer_at_900ms_does_not_spend_a_retry() {
+    let (mut fx, clock, requested, stepped) = pending_step_fixture();
+    let first = fx.tick();
+    assert!(
+        first
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048")
+    );
+
+    clock.advance(Duration::from_millis(500));
+    let still_pending = fx.tick();
+    assert!(
+        !still_pending
+            .iter()
+            .any(|entry| entry.starts_with("geometry:")),
+        "{still_pending:?}"
+    );
+
+    clock.advance(Duration::from_millis(400));
+    let settled = answer_size_step(&mut fx, requested, stepped);
+    assert!(
+        !settled.iter().any(|entry| entry.starts_with("geometry:")),
+        "{settled:?}"
+    );
+    let feedback = fx.take_feedback();
+    assert!(
+        feedback
+            .iter()
+            .all(|notice| !notice.contains("Could not place")),
+        "{feedback:?}"
+    );
+    assert!(
+        fx.session
+            .state()
+            .maximum_ceiling(WindowId::new(1))
+            .is_unknown()
+    );
+}
+
+#[test]
+fn a_pending_step_answer_just_after_1s_does_not_report_the_order_lost() {
+    let (mut fx, clock, requested, stepped) = pending_step_fixture();
+    let first = fx.tick();
+    assert!(
+        first
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048")
+    );
+
+    clock.advance(Duration::from_millis(500));
+    let still_pending = fx.tick();
+    assert!(
+        !still_pending
+            .iter()
+            .any(|entry| entry.starts_with("geometry:")),
+        "{still_pending:?}"
+    );
+    clock.advance(Duration::from_millis(501));
+
+    let settled = answer_size_step(&mut fx, requested, stepped);
+    assert!(
+        !settled.iter().any(|entry| entry.starts_with("geometry:")),
+        "{settled:?}"
+    );
+    let feedback = fx.take_feedback();
+    assert!(
+        feedback
+            .iter()
+            .all(|notice| !notice.contains("Could not place")),
+        "{feedback:?}"
+    );
+    assert!(
+        fx.session
+            .state()
+            .maximum_ceiling(WindowId::new(1))
+            .is_unknown()
+    );
+}
+
+#[test]
+fn a_shared_column_includes_all_windows_after_delayed_frames() {
+    let expected = BTreeMap::from([
+        (1, rect(0, 0, 500, 800)),
+        (2, rect(500, 0, 500, 800)),
+        (3, rect(1000, 0, 500, 800)),
+        (4, rect(1500, 0, 250, 800)),
+        (5, rect(1750, 0, 250, 800)),
+    ]);
+    for delay in [
+        Duration::ZERO,
+        Duration::from_millis(500),
+        Duration::from_secs(2),
+        Duration::from_secs(3),
+    ] {
+        assert_eq!(shared_column_frames(delay), expected, "delay={delay:?}");
+    }
+}
+#[test]
+fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
+    use tessera_backend::{BackendEvent, GeometryOutcome, GeometryStatus, SessionInvalidation};
+    use tessera_core::SessionEpoch;
+    use tessera_core::layout::WindowId;
+
+    let stepped = rect(0, 32, 1918, 1042);
+    let requested = rect(0, 32, 1920, 1048);
+    let inventory = single_output_snapshot(
+        rect(0, 0, 1920, 1080),
+        vec![window(1, SCREEN_A, stepped)],
+        1,
+    );
+    let make_fixture = || {
+        fixture_with(
+            "layouts: [tall]\nscreen-padding-top: 32\n",
+            Some(inventory.clone()),
+        )
+    };
+    let assert_settled = |fx: &mut Fixture| {
+        fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
+            WindowId::new(1),
+            requested,
+            stepped,
+            GeometryStatus::Clamped,
+        )));
+        let log = fx.tick();
+        assert!(
+            !log.iter().any(|entry| entry.starts_with("geometry:")),
+            "size-step answer did not settle: {log:?}"
+        );
+        assert!(
+            fx.take_feedback()
+                .iter()
+                .all(|notice| !notice.contains("Could not place"))
+        );
+        assert!(
+            fx.session
+                .state()
+                .maximum_ceiling(WindowId::new(1))
+                .is_unknown()
+        );
+    };
+
+    let mut first = make_fixture();
+    let first_log = first.tick();
+    assert!(
+        first_log
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048"),
+        "{first_log:?}"
+    );
+    assert_settled(&mut first);
+
+    let mut reopened = make_fixture();
+    let initial = reopened.tick();
+    assert!(
+        initial
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048"),
+        "{initial:?}"
+    );
+    reopened.push_event(BackendEvent::SessionInvalidated {
+        epoch: SessionEpoch::initial(),
+        reason: SessionInvalidation::PermissionGranted,
+    });
+    assert!(
+        reopened
+            .tick()
+            .iter()
+            .all(|entry| !entry.starts_with("geometry:")),
+        "invalidated backend must not use stale orders"
+    );
+    let resumed = reopened.tick();
+    assert!(
+        resumed
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048"),
+        "{resumed:?}"
+    );
+    assert_settled(&mut reopened);
 }

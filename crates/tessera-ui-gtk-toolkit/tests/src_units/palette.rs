@@ -364,6 +364,95 @@ fn verdict_fills_core_accent_soft_while_chips_follow_system_accent() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn cycle_and_add_focus_rings_use_the_custom_accent() {
+    display_test("cycle_and_add_focus_rings_use_the_custom_accent", || {
+        let _guard = StyleProviderGuard::install_at(
+            &stylesheet(&custom_drawn()),
+            Some(
+                "@define-color accent_color #0066ff;\n@define-color accent_bg_color #0066ff;\nrow.tessera-cycle-row, button.tessera-add-row { transition: none; }",
+            ),
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        );
+        install_user_accent();
+        tessera_ui::plugin::notify_accent(Some([0x7b, 0x3f, 0xb3]));
+        for (dark, adwaita) in [(false, false), (true, false), (false, true), (true, true)] {
+            let win = scheme_window(dark);
+            if adwaita {
+                use_system_accent(&win.window);
+            }
+            let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            let list = gtk4::ListBox::new();
+            let row = gtk4::ListBoxRow::new();
+            row.set_size_request(stand_in::ROW.0, stand_in::ROW.1);
+            row.add_css_class("tessera-cycle-row");
+            row.set_child(Some(&gtk4::Label::new(Some("First layout"))));
+            list.append(&row);
+            let add = gtk4::Button::with_label("Add layout");
+            add.add_css_class("tessera-add-row");
+            column.append(&list);
+            column.append(&add);
+            win.window.set_child(Some(&column));
+            win.present_and_settle();
+            let [r, g, b] = tessera_ui::toolkit::focus_ring::color(dark);
+            for (name, widget) in [
+                ("cycle", row.upcast_ref::<gtk4::Widget>()),
+                ("add", add.upcast_ref::<gtk4::Widget>()),
+            ] {
+                assert!(widget.grab_focus(), "{name} takes focus");
+                win.window.set_focus_visible(true);
+                settle_frames();
+                assert!(widget.has_visible_focus(), "{name} has visible focus");
+                let bounds = widget
+                    .compute_bounds(&win.window)
+                    .expect("focused widget is in the window");
+                let (pixels, width, _) = paint_widget(&win.window, &win.window);
+                let sample_x = bounds.x().floor() as usize + 1;
+                let sample_y = (bounds.y() + bounds.height() / 2.0).floor() as usize;
+                let sample = pixel_rgb(&pixels, width, sample_x, sample_y);
+                if sample != [r, g, b] {
+                    let from = sample_x.saturating_sub(1);
+                    let to = (sample_x + 4).min(width);
+                    eprintln!(
+                        "{name} ring x={from}..{to} at y={sample_y}: {:?}",
+                        (from..to)
+                            .map(|x| pixel_rgb(&pixels, width, x, sample_y))
+                            .collect::<Vec<_>>()
+                    );
+                    let paintable = gtk4::WidgetPaintable::new(Some(&win.window));
+                    let snapshot = gtk4::Snapshot::new();
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(win.window.width()),
+                        f64::from(win.window.height()),
+                    );
+                    let node = snapshot.to_node().expect("focused window paints");
+                    let texture = win
+                        .window
+                        .native()
+                        .and_then(|native| native.renderer())
+                        .expect("window renderer")
+                        .render_texture(node, None);
+                    let path = format!(
+                        "/tmp/tessera-focus-ring-{}-{name}-{dark}-{adwaita}.png",
+                        std::process::id()
+                    );
+                    eprintln!(
+                        "focused window capture {path}: {:?}",
+                        texture.save_to_png(&path)
+                    );
+                }
+                assert_rgb_near(
+                    sample,
+                    PreviewColor(r, g, b),
+                    &format!("{name} focus ring, dark={dark}, adwaita={adwaita}"),
+                );
+            }
+        }
+        tessera_ui::plugin::notify_accent(None);
+    });
+}
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
     display_test(
         "system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring",

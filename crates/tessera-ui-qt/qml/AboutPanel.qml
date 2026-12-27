@@ -113,7 +113,9 @@ QQC2.ScrollView {
             }
         };
         for (const node of tree ? tree.children : []) {
-            if (node.name === "card" && node.key === "identity") {
+            if (node.kind === "Banner") {
+                add("banner", node);
+            } else if (node.name === "card" && node.key === "identity") {
                 add("identity", node);
             } else if (node.name === "health") {
                 add("heading", node, "diag-health-heading");
@@ -353,6 +355,25 @@ QQC2.ScrollView {
             id: partsChooser
             role: "type"
 
+            DelegateChoice {
+                roleValue: "banner"
+
+                StatusBand {
+                    required property string key
+                    readonly property var node: root.specs[key]?.node ?? null
+                    readonly property var lines: Ui.parts(Ui.part(node, "text"), "line")
+                    readonly property var bannerAction: node?.children.find(child => child.kind === "Button") ?? null
+                    readonly property string nodeId: node?.id ?? ""
+                    objectName: "about-banner-" + (node?.key ?? "")
+                    Layout.fillWidth: true
+                    text: Ui.text(lines[0] ?? null)
+                    detail: lines.slice(1).map(line => Ui.text(line)).join("\n")
+                    symbol: node?.symbol ?? ""
+                    actionText: Ui.text(bannerAction)
+                    onActionClicked: if (bannerAction) about.press(bannerAction.id)
+                }
+            }
+
             // The product at a glance, in one card: its mark, name, version and license, the
             // environment as chips, and the copy of all of it at the right.
             DelegateChoice {
@@ -393,7 +414,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingTight
                     text: Ui.text(node)
                     wrapMode: Text.Wrap
-                    color: node && node.level === "failure" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    color: node && node.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, Kirigami.Theme.backgroundColor) : Kirigami.Theme.textColor
                     Accessible.name: text
                     Accessible.role: Accessible.StatusBar
                 }

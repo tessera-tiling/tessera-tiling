@@ -11,7 +11,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use tessera_backend_bridge::{submit_and_observe_geometry, submit_decoration, submit_focus};
+use tessera_backend_bridge::{
+    submit_and_observe_geometry, submit_decoration, submit_focus, submit_maximize,
+};
 use tessera_backend_kwin::fake_script::transport;
 
 use tessera_backend::facets::{
@@ -201,6 +203,36 @@ impl Probe<'_> {
             .frame
     }
 
+    fn maximized(&self) -> bool {
+        *self
+            .client
+            .fetch_snapshot()
+            .unwrap()
+            .window(self.window)
+            .unwrap()
+            .state
+            .maximized
+            .known()
+            .expect("KWin reports the maximize state")
+    }
+
+    fn remaximize(&mut self) {
+        *self.next += 1;
+        applied(
+            submit_maximize(
+                &mut transport(self.client),
+                self.epoch,
+                OperationId(*self.next),
+                self.window,
+                true,
+            )
+            .unwrap(),
+        );
+        wait_for("the window is maximized again", || {
+            self.maximized().then_some(())
+        });
+    }
+
     /// The request is Applied exactly and the frame stays there.
     fn exact(&mut self, what: &str, target: Rect) {
         let outcome = applied(self.submit(target));
@@ -276,6 +308,34 @@ impl Probe<'_> {
     }
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tiling_a_maximized_window_to_its_work_area_keeps_the_exact_frame() {
+    if !test_env::require_profile("wayland_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _isolated = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _service) = serving(Timeouts::default());
+    let mut keep_alive = Vec::new();
+    await_hello(&client, dir.path(), &mut keep_alive);
+    let (_window, window) = open_window(&client, dir.path(), Kind::QtWayland, Start::Maximized);
+    let target = settled_frame(&client, window);
+    let mut next = OperationId::FIRST.0;
+    let mut probe = Probe {
+        client: &client,
+        epoch: client.epoch(),
+        window,
+        next: &mut next,
+    };
+    probe.exact("one maximized window tiled to its work area", target);
+    let snapshot = client.fetch_snapshot().unwrap();
+    let info = snapshot.window(window).unwrap();
+    assert_eq!(info.state.maximized.known(), Some(&false));
+    assert_eq!(info.frame, target);
+}
+
 /// Move and resize work for every client kind in every start state KWin allows, and are
 /// refused with their own code where KWin forbids them.
 fn move_resize_matrix(client: &std::sync::Arc<KWinIpcClient>, epoch: u64, dir: &std::path::Path) {
@@ -336,6 +396,35 @@ fn move_resize_matrix(client: &std::sync::Arc<KWinIpcClient>, epoch: u64, dir: &
                     Start::Fixed => {
                         probe.exact_or_window_fixed("move", moved);
                         probe.denied("grow", grown, DiagnosticCode::WindowFixed);
+                    }
+                    Start::Maximized => {
+                        // A tiled frame fits inside the maximized work area. Growing the
+                        // full area itself would test an independent compositor size limit.
+                        let half = Rect::new(f.x(), f.y(), f.width() / 2, f.height() / 2).unwrap();
+                        let wider =
+                            Rect::new(f.x(), f.y(), f.width() - f.width() / 4, half.height())
+                                .unwrap();
+                        let moved = Rect::new(
+                            f.x() + f.width() as i32 / 8,
+                            f.y() + f.height() as i32 / 8,
+                            wider.width(),
+                            wider.height(),
+                        )
+                        .unwrap();
+                        for (what, target) in [
+                            ("half tile", half),
+                            ("wider tile", wider),
+                            ("move tile", moved),
+                        ] {
+                            probe.exact(what, target);
+                            assert!(
+                                !probe.maximized(),
+                                "{case}: {what} is still marked maximized"
+                            );
+                        }
+                        probe.clamped("below the minimum", tiny);
+                        probe.remaximize();
+                        println!("{case}: exact in-work-area frames, restored, maximized again");
                     }
                     _ => {
                         probe.exact("move", moved);

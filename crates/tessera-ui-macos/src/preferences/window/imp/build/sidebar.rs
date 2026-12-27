@@ -85,6 +85,7 @@ pub(super) fn sidebar_of(
     search: &SearchBox,
     rows: Vec<SidebarRow>,
     selected: usize,
+    drawn: DrawnValues,
 ) -> (Sidebar, f64) {
     let sidebar_width = sidebar_width(mtm, &rows);
     let sidebar = Sidebar::new(
@@ -93,6 +94,7 @@ pub(super) fn sidebar_of(
         Some(search.view()),
         rows,
         selected,
+        drawn,
         // A programmatic selection already moved what the window shows: only a click differs.
         super::super::pick,
     );

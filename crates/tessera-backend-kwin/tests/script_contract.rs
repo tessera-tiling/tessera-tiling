@@ -420,6 +420,65 @@ fn the_unknown_target_denial_reasons_match_the_protocol_module() {
     assert_eq!(reasons(&runs[3]), [DENIED_FULLSCREEN]);
 }
 
+#[test]
+fn a_partial_maximize_is_removed_before_a_geometry_write() {
+    let target = WireRect::new(20, 30, 90, 80);
+    for world in ["maximized-horizontal", "maximized-vertical"] {
+        let run = run_script(vec![scenario(
+            world,
+            vec![KWinCommand::MoveResizeWindow {
+                epoch: 7,
+                operation_id: 1,
+                window_id: 1,
+                frame: target,
+            }],
+        )]);
+        let KWinResponse::OperationOutcome(OperationReply::Applied {
+            observed_frame: Some(observed),
+            ..
+        }) = &run[0].responses[0]
+        else {
+            panic!(
+                "{world}: expected frame observation: {:?}",
+                run[0].responses
+            );
+        };
+        assert_eq!(*observed, target, "{world}");
+    }
+}
+
+#[test]
+fn tiling_to_the_maximized_frame_does_not_keep_the_restore_size() {
+    assert_tiling_at_maximized_size(WireRect::new(0, 0, 100, 100));
+}
+
+#[test]
+fn tiling_at_the_maximized_size_on_another_output_keeps_the_requested_frame() {
+    assert_tiling_at_maximized_size(WireRect::new(100, 0, 100, 100));
+}
+
+fn assert_tiling_at_maximized_size(target: WireRect) {
+    let run = run_script(vec![scenario(
+        "maximized-full",
+        vec![KWinCommand::MoveResizeWindow {
+            epoch: 7,
+            operation_id: 1,
+            window_id: 1,
+            frame: target,
+        }],
+    )]);
+    let [
+        KWinResponse::OperationOutcome(OperationReply::Applied {
+            observed_frame: Some(observed),
+            ..
+        }),
+    ] = run[0].responses.as_slice()
+    else {
+        panic!("expected one observed frame: {:?}", run[0].responses);
+    };
+    assert_eq!(*observed, target);
+}
+
 /// Every window-state action is handled: none answers `unsupported`, and each reads back the
 /// state it was meant to reach.
 #[test]

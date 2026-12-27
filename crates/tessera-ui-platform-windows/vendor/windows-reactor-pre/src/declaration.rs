@@ -1874,6 +1874,7 @@ pub(crate) struct Declaration {
     pub reference: Option<ElementRef>,
     pub exit_transition: Option<ExitTransition>,
     pub window_title_bar: Option<WindowTitleBarHeight>,
+    pub automation_raw: bool,
     pub attachments: Option<Box<DeclaredAttachments>>,
     pub properties: SharedList<Property>,
     pub events: SharedList<Event>,
@@ -2171,6 +2172,7 @@ impl Declaration {
             reference: self.reference.clone(),
             exit_transition: self.exit_transition,
             window_title_bar: self.window_title_bar,
+            automation_raw: self.automation_raw,
             attachments,
             properties: self.properties.clone(),
             events: self.events.clone(),
@@ -2187,6 +2189,7 @@ impl Declaration {
             reference: None,
             exit_transition: None,
             window_title_bar: None,
+            automation_raw: false,
             attachments: None,
             properties: SharedList::Empty,
             events: SharedList::Empty,
@@ -2695,6 +2698,12 @@ pub(crate) mod generated_declarations {
     impl ReferenceElement for TextBlock {}
     impl TextBlock {
         reference_methods!(TextBlock);
+
+        /// Excludes this text from the UI Automation control and content views.
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
     }
     // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
     impl Sealed for DropDownButton {}

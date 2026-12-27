@@ -21,6 +21,7 @@ impl DrawnValues {
         };
         Self {
             card,
+            whole_list_row_size: super::super::layout::SizeRule::Intrinsic,
             notice_fill_percent: 12,
             notice_outline_percent: 70,
             banner: CardValues {

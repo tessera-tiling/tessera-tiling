@@ -91,6 +91,8 @@ fn an_extension_that_does_not_announce_the_indicator_has_none() {
         matches!(result, Err(IndicatorChannelError::Unsupported)),
         "{result:?}"
     );
+    link.remove()
+        .expect("removing an unsupported indicator is already complete");
 }
 
 #[test]

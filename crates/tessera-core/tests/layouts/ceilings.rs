@@ -93,6 +93,29 @@ fn a_tall_ceiling_caps_the_main_column_and_widens_the_secondary() {
 }
 
 #[test]
+fn two_pane_secondary_maximum_caps_the_shared_frame() {
+    let area = tessera_core::geometry::Rect::new(0, 0, 2000, 800).unwrap();
+    let placements = compute(
+        LayoutId::TwoPane,
+        area,
+        1,
+        0.5,
+        0,
+        &[UNLIMITED, (0, 400), UNLIMITED],
+    )
+    .unwrap();
+    assert_eq!(placements[1].frame.height(), 400, "{placements:?}");
+    assert_eq!(placements[2].frame.height(), 400, "{placements:?}");
+    assert_eq!(placements[1].frame.y(), area.y(), "{placements:?}");
+    assert!(
+        placements[1]
+            .frame
+            .intersection(placements[2].frame)
+            .is_some()
+    );
+}
+
+#[test]
 fn every_layout_that_splits_columns_honours_a_width_ceiling() {
     let area = tessera_core::geometry::Rect::new(0, 0, 2400, 1600).unwrap();
     let layouts = [

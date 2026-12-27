@@ -199,7 +199,7 @@ QQC2.ScrollView {
                     // `.sc-row.rec` shows no conflict (the prototype swaps it for the recording error).
                     visible: row.conflict !== null && !recorder.recording
                     wrapMode: Text.Wrap
-                    color: Kirigami.Theme.negativeTextColor
+                    color: Translation.stateText(Kirigami.Theme.negativeTextColor)
                     text: Ui.text(row.conflict)
                     Accessible.name: text
                     Accessible.role: Accessible.AlertMessage
@@ -216,7 +216,7 @@ QQC2.ScrollView {
                         Kirigami.Icon {
                             source: Ui.symbol(row.duplicate ? row.duplicate.symbol : "")
                             isMask: true
-                            color: Kirigami.Theme.neutralTextColor
+                            color: Kirigami.Theme.neutralTextColor // state-color: non-text
                             Layout.preferredWidth: Translation.iconSmall
                             Layout.preferredHeight: Translation.iconSmall
                             Accessible.ignored: true
@@ -227,7 +227,7 @@ QQC2.ScrollView {
                             readonly property string nodeId: row.duplicate ? row.duplicate.id : ""
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            color: Kirigami.Theme.neutralTextColor
+                            color: Translation.stateText(Kirigami.Theme.neutralTextColor)
                             text: Ui.text(row.duplicate)
                             Accessible.name: text
                             Accessible.role: Accessible.StaticText
@@ -249,7 +249,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     visible: row.refusal !== null
                     wrapMode: Text.Wrap
-                    color: Kirigami.Theme.negativeTextColor
+                    color: Translation.stateText(Kirigami.Theme.negativeTextColor)
                     text: Ui.text(row.refusal)
                     Accessible.name: text
                     Accessible.role: Accessible.AlertMessage
@@ -790,7 +790,7 @@ QQC2.ScrollView {
                             Layout.fillWidth: true
                             visible: Ui.part(modelData, "refusal") !== null
                             wrapMode: Text.Wrap
-                            color: Kirigami.Theme.negativeTextColor
+                            color: Translation.stateText(Kirigami.Theme.negativeTextColor)
                             text: Ui.text(Ui.part(modelData, "refusal"))
                             Accessible.name: text
                             Accessible.role: Accessible.AlertMessage

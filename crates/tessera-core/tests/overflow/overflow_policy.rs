@@ -925,7 +925,12 @@ fn configured_and_learned_widths_have_different_remedies() {
 #[test]
 fn overflow_float_stays_in_its_output_or_overhangs_only_at_the_far_edge() {
     use tessera_core::overflow::overflow_float_frame;
-    let area = Rect::new(1000, 40, 500, 400).unwrap();
+    let mut state = Session::default();
+    let large_output = OutputId::new(0);
+    let small_output = OutputId::new(1);
+    state.set_work_area(large_output, rect(0, 0, 1920, 1080));
+    state.set_work_area(small_output, rect(1000, 40, 500, 400));
+    let area = state.output_work_area(small_output).unwrap();
     let frame = Rect::new(1300, 350, 800, 600).unwrap();
     for (floor, expected) in [
         (

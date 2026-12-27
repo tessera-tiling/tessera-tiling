@@ -577,7 +577,7 @@ fn a_second_clamp_for_the_same_window_does_not_retile_twice() {
 }
 
 #[test]
-fn an_applied_frame_retires_the_pending_retile_of_its_window() {
+fn an_applied_frame_retires_pending_retile_and_ignores_superseded_refusal() {
     let mut fx = fixture_with(CONFIG, Some(narrow_second_output_snapshot()));
 
     fx.push_event(clamped_outcome(
@@ -588,8 +588,8 @@ fn an_applied_frame_retires_the_pending_retile_of_its_window() {
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(fx.session.overflow_retiles(), 1);
 
-    // The frame the manager accepted clears the pending retile, so the next
-    // refusal for the same window may ask for a re-tile again.
+    // The applied 638 frame retires the pending retile. The later 628 refusal is
+    // an answer to an older order and must not trigger overflow again.
     fx.shared
         .events
         .lock()
@@ -611,8 +611,8 @@ fn an_applied_frame_retires_the_pending_retile_of_its_window() {
     fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(
         fx.session.overflow_retiles(),
-        2,
-        "an applied frame allows one more retile"
+        1,
+        "the superseded 628 refusal must not trigger another retile"
     );
 }
 
@@ -659,11 +659,18 @@ fn the_default_policy_moves_a_window_that_does_not_fit_to_the_output_with_room()
         inventory.windows[0].frame = rect(0, 0, 638, 800);
         inventory.windows[0].client = rect(0, 0, 638, 800);
     }
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
+    let output = fx.session.state().window(OVERFLOW_WINDOW).unwrap().output();
+    let requested = fx
+        .session
+        .state()
+        .placements_for_output(output)
+        .unwrap()
+        .into_iter()
+        .find(|placement| placement.window == OVERFLOW_WINDOW)
+        .unwrap()
+        .frame;
+    let effective = rect(requested.x(), requested.y(), 638, requested.height());
+    fx.push_event(clamped_outcome(OVERFLOW_WINDOW, requested, effective));
     fx.session.handle(Input::Tick).result.unwrap();
 
     // The window left the output it was on and joined the one with room, so

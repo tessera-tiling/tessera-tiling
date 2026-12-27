@@ -1,6 +1,6 @@
 # Settings reference
 
-Made from the code, version 0.1.0-alpha.4. Do not edit by hand.
+Made from the code. Do not edit by hand.
 
 This page lists each setting of `tessera.yml`, except the shortcuts. For the place of the file and for examples, see [[Configuration reference|configuration]]. For the shortcuts, see [[Shortcuts reference|shortcuts-reference]].
 

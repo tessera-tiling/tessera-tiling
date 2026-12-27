@@ -94,6 +94,12 @@ unsafe extern "C" {
         out: *mut c_char,
         capacity: c_int,
     ) -> c_int;
+    fn tessera_qt_accessible_names(
+        root: *mut c_void,
+        name: *const c_char,
+        out: *mut c_char,
+        capacity: c_int,
+    ) -> c_int;
     fn tessera_qt_accessible_description(
         root: *mut c_void,
         name: *const c_char,
@@ -265,6 +271,15 @@ impl Root {
         copy_text(|out, capacity| {
             // SAFETY: `out` has `capacity` bytes.
             unsafe { tessera_qt_accessible_name(self.0, name.as_ptr(), out, capacity) }
+        })
+    }
+
+    /// The names in the visible accessibility subtree, one per line.
+    pub fn accessible_names(self, object_name: &str) -> Option<String> {
+        let name = c_string(object_name);
+        copy_text(|out, capacity| {
+            // SAFETY: `out` has `capacity` bytes.
+            unsafe { tessera_qt_accessible_names(self.0, name.as_ptr(), out, capacity) }
         })
     }
 

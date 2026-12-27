@@ -172,7 +172,7 @@ fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {
 
 #[rstest]
 #[case::already_full(300, true)]
-#[case::loses_room(1280, false)]
+#[case::derived_fit(1280, true)]
 fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] accepted: bool) {
     let mut inventory = desk();
     inventory.screen = rect(0, 0, AREA + width, 800);
@@ -181,8 +181,7 @@ fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] 
         window.frame = rect(AREA as i32, 0, width, 700);
         window.client = window.frame;
     }
-    // Column gives A two 320 px secondary slots and B three of at most 214 px.
-    // A configured minimum grows frames after the split, unlike a learned floor.
+    // A shared selection must retain existing crowding and use derived fits where available.
     let mut fx = fixture_with(
         // Silence the successful selection HUD so any feedback here is unexpected.
         "enables-layout-hud: false\nlayouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 310\nfloat-small-windows: false\n",
@@ -194,7 +193,10 @@ fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] 
     fx.take_feedback();
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
-    assert_eq!(tessera_core::floors_fit(fx.session.state(), b), !accepted);
+    assert_eq!(
+        tessera_core::floors_fit(fx.session.state(), b),
+        width != 300
+    );
     let before = frames(&fx);
     let result = fx.handle(Input::Preferences(PreferencesChange::OnOutput {
         output: a.raw(),
@@ -203,7 +205,11 @@ fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] 
     assert_eq!(result.is_ok(), accepted, "{result:?}");
     settle(&mut fx);
     let after = frames(&fx);
-    assert_eq!(before[3..], after[3..]);
+    if width == 300 {
+        assert_eq!(before[3..], after[3..]);
+    } else {
+        assert_ne!(before[3..], after[3..]);
+    }
     assert_eq!(tiled(&fx, "B"), [4, 5, 6, 7]);
     if accepted {
         assert_ne!(before[..3], after[..3]);

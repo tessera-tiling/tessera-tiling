@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The picture of a layout on its card: the plan of the layout list in Preferences, in the
 //! colours of the panel.
-use crate::accent::on_accent;
+use crate::accent::{main_tile_fill, on_accent};
 use crate::preferences::pages::previews::{picture_plan_settled, thumbnail_preview};
 use crate::preview::{PicturePlan, PreviewColor, PreviewPalette, WindowColors};
 use crate::toolkit::drawn::{DrawnValues, PREVIEW_AREA};
@@ -38,15 +38,15 @@ impl Picture {
     }
 }
 
-/// The colours of Preferences in dark with `accent`. The outlines and "+N" take `mark`, the tone
-/// of the accent that is read as text. The main window keeps `accent` as it is: the panel already
-/// made it legible on its cards, and a shade for its ink takes that away.
-pub(super) fn palette(accent: [u8; 3], mark: [u8; 3]) -> PreviewPalette {
+/// The colours of Preferences in dark with `accent`. Keep the main tile at 3:1 on each of its cards;
+/// derive its dots from that fill so the label stays readable after the shade changes.
+pub(super) fn palette(accent: [u8; 3], mark: [u8; 3], grounds: &[[u8; 3]]) -> PreviewPalette {
     let color = |[r, g, b]: [u8; 3]| PreviewColor(r, g, b);
     let dark = DrawnValues::DEFAULT.dark.preview;
     let mut palette = dark.with_accent(color(accent));
-    palette.accent.fill = color(accent);
-    palette.accent.dots = color(on_accent(accent));
+    let fill = main_tile_fill(accent, grounds);
+    palette.accent.fill = color(fill);
+    palette.accent.dots = color(on_accent(fill));
     palette.window.stroke = color(mark);
     palette
 }

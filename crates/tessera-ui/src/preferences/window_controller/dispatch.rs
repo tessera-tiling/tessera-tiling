@@ -70,6 +70,12 @@ impl WindowController {
                     && model.welcome.is_none()
                     && let Some(handle) = model.debug.integration
                 {
+                    if !self.open
+                        || self.shell.permission_open()
+                        || self.shown() != SectionId::Session
+                    {
+                        self.open(Some(SectionId::Session.id()), host);
+                    }
                     match handle.fresh_status() {
                         Some(status) if status.state == crate::IntegrationState::Absent => {
                             self.ask(
@@ -85,7 +91,6 @@ impl WindowController {
                         // A state that could not be read now may name an install that is done:
                         // the page that offers the change shows its own failure.
                         None => {
-                            self.navigate(SectionId::Session, host);
                             self.pending_integration = Some(crate::IntegrationAction::Install);
                             self.dispatch(
                                 WindowInput::IntegrationEnded(Err(crate::IntegrationError {

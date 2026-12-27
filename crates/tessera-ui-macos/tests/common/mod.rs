@@ -34,6 +34,55 @@ use tessera_ui_macos::AppKitRuntimeAdapter;
 use tessera_ui_macos::profile::AppKitRole;
 use tessera_ui_test_support::conformance::{PeerFacts, PeerInventory};
 
+/// Check the same label ink in both drawing appearances without changing system settings.
+pub(super) fn assert_drawn_secondary_ink(ink: &NSColor, label: &str) {
+    use block2::StackBlock;
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColorSpace, NSWorkspace,
+    };
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui::wcag::{composite, readable};
+
+    let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+    // SAFETY: AppKit's appearance-name constants are valid for the process lifetime.
+    for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+        let colors = Cell::default();
+        NSAppearance::appearanceNamed(name)
+            .expect("a system appearance")
+            .performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                let space = NSColorSpace::sRGBColorSpace();
+                colors.set(
+                    [
+                        ink,
+                        &NSColor::secondaryLabelColor(),
+                        &NSColor::controlBackgroundColor(),
+                    ]
+                    .map(|color| color.colorUsingColorSpace(&space)),
+                );
+            }));
+        let [paint, native, ground] = colors.into_inner().map(|color| color.expect("sRGB ink"));
+        let rgb = |color: &NSColor| {
+            [
+                color.redComponent(),
+                color.greenComponent(),
+                color.blueComponent(),
+            ]
+            .map(|value| {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let byte = (value * 255.0).round() as u8;
+                byte
+            })
+        };
+        let ground = rgb(&ground);
+        let system_ink = composite(rgb(&native), ground, native.alphaComponent());
+        tessera_backend_test_support::assert_eq!(
+            composite(rgb(&paint), ground, paint.alphaComponent()),
+            readable(Color::SecondaryText, system_ink, &[ground], high),
+            "{label} in {name}"
+        );
+    }
+}
+
 /// The empty model of a Mac session, drawn with the macOS design as the application wires it.
 pub fn mac_model(localizer: &Localizer) -> PreferencesModel {
     let mut model = PreferencesModel::new(localizer);

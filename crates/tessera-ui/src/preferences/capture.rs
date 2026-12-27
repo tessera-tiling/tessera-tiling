@@ -213,7 +213,7 @@ fn follow_moves(model: &mut PreferencesModel) {
 
 fn own_accent(model: &mut PreferencesModel) {
     model.general.accent_follow = false;
-    model.general.accent_color = "#336699".to_owned();
+    model.general.accent_color = "#7B3FB3".to_owned();
 }
 
 fn access_denied(model: &mut PreferencesModel) {

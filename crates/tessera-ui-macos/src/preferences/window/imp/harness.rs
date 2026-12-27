@@ -41,6 +41,20 @@ impl MacHarness {
         on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
         sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
     ) -> Self {
+        Self::with_permission(
+            snapshot,
+            on_change,
+            sections,
+            crate::preferences::permission::system_permission(),
+        )
+    }
+
+    fn with_permission(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+        permission: crate::preferences::permission::SystemPermission,
+    ) -> Self {
         let localizer = tessera_i18n::Localizer::with_locale((snapshot)().locale);
         let host = PrefsHost {
             snapshot,
@@ -51,7 +65,7 @@ impl MacHarness {
             pasteboard: PasteboardTarget::Named("tessera-window-contract".to_owned()),
             opener: Rc::new(tessera_ui::UnsupportedOpener),
             sections,
-            permission: crate::preferences::permission::system_permission(),
+            permission,
         };
         Self {
             app: App::new(host, &localizer),
@@ -65,6 +79,20 @@ impl MacHarness {
         self
     }
 
+    /// Builds the native Preferences window for inspection without ordering or activating it.
+    pub fn build_offscreen(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        width: u32,
+        section: SectionId,
+    ) -> Self {
+        use tessera_ui::preferences::pages::permission::UnsupportedProbe;
+        let permission = crate::preferences::permission::permission_with(Rc::new(UnsupportedProbe));
+        let harness = Self::with_permission(snapshot, Rc::new(|_| Ok(())), Vec::new(), permission);
+        harness.app.host.work_area_width.set(Some(width));
+        harness.post(WindowInput::Width(width));
+        harness.app.build_window(Some(Some(section)));
+        harness
+    }
     /// A closed controller over the notices of this window, with no pages: the kit scripts its
     /// inputs and this window carries out the commands.
     #[must_use]

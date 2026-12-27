@@ -498,11 +498,8 @@ fn reduce(
     // Leave existing crowding alone even when the caller permits new overflow.
     if layout_command && state.policy.arrangement == ArrangementMode::Shared {
         for effect in &mut effects {
-            if let Effect::Retile { output } = *effect
-                && let Ok(kept @ Effect::KeepCrowded { .. }) =
-                    retile_after_change(before, state, output)
-            {
-                *effect = kept;
+            if let Effect::Retile { output } = *effect {
+                *effect = retile_after_change(before, state, output)?;
             }
         }
     }

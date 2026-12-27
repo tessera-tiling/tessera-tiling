@@ -77,6 +77,8 @@ fn manager() -> Result<AppNotificationManager, NotificationError> {
                 );
                 if let Some((callback, action)) = activation {
                     callback(action);
+                } else if !argument.is_empty() {
+                    tracing::warn!("Windows notice action did not match a pending action");
                 }
             }
             Ok(())

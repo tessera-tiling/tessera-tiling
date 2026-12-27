@@ -80,7 +80,13 @@ crate::support::qt_tests! {
         let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
             .expect("the first page loads");
         let drawn = tessera_ui_qt::peers::json::drawn_json(&DrawnValues::DEFAULT);
-        let line = |label: &str| serde_json::json!({"label": label, "keys": ["Alt", "Shift", "K"], "spoken": label});
+        let line = |label: &str| serde_json::json!({
+            "label": {"text": label, "decorative": true},
+            "parts": (["Alt", "+", "Shift", "+", "K"].into_iter().enumerate().map(|(i, text)|
+                serde_json::json!({"text": text, "keycap": i % 2 == 0, "decorative": true})
+            ).collect::<Vec<_>>()),
+            "spoken": label,
+        });
         let payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
             "width": 640, "title": "Welcome to Tessera",
@@ -122,6 +128,35 @@ crate::support::qt_tests! {
         support::fixtures::keep_both_schemes(page, "welcome");
         page.invoke("deleteLater");
         shim::flush_deferred_deletes();
+    }
+    fn welcome_shortcuts_expose_one_command_and_chord() {
+        if let Some(reason) = support::unrun_reason() {
+            reason.skip("welcome_shortcuts_expose_one_command_and_chord");
+            return;
+        }
+        let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts offscreen");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::preferences::PreferencesModel::new(&localizer);
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            start_at_login: Some(true),
+            can_arrange: true,
+            needs_permission: false,
+        });
+        let services = tessera_ui_qt::preferences::window::Services::new(
+            model.drawn,
+            Rc::new(move || model.clone()),
+            Rc::new(|_| Ok(())),
+        );
+        let page = tessera_ui_qt::runtime::open_first_start(services).expect("welcome window");
+        support::settle();
+        let names = page.accessible_names("welcome-shortcut-0");
+        let all = page.accessible_names("welcome-all");
+        let cap = page.text_of("welcome-shortcut-0-key-0", "text");
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
+        assert_eq!(names.as_deref(), Some("Cycle layout forward   Alt+Shift+Space"));
+        assert_eq!(all.as_deref(), Some("All shortcuts   Alt+Shift+/"));
+        assert_eq!(cap.as_deref(), Some("Alt"));
     }
 
     /// The first page refuses each close of its window, also after it was put away. A stop of the

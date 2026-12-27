@@ -25,7 +25,7 @@ use objc2_foundation::{
 
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::{Measure, Spacing};
+use tessera_ui::toolkit::names::{Color, Measure, Spacing};
 
 use super::{activate, titlebar_height};
 use tessera_ui::provider::Design;
@@ -63,10 +63,11 @@ pub enum SidebarRow {
 }
 
 define_class!(
-    // SAFETY: `NSTableRowView` may be subclassed; the class adds no ivar and no `Drop`.
+    // SAFETY: `NSTableRowView` supports subclassing; the class stores only colour roles.
     #[unsafe(super(NSTableRowView, NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "TesseraAccentRowView"]
+    #[ivars = Option<[Color; 2]>]
     pub struct AccentRowView;
 
     impl AccentRowView {
@@ -75,14 +76,14 @@ define_class!(
             // SAFETY: `layout` takes and returns nothing.
             let () = unsafe { msg_send![super(self), layout] };
             self.tint();
-            cell::outline_selected(self);
+            self.update_badge_outline();
         }
 
         #[unsafe(method(setSelected:))]
         fn set_selected(&self, selected: bool) {
             // SAFETY: `setSelected:` takes a flag and returns nothing.
             let () = unsafe { msg_send![super(self), setSelected: selected] };
-            cell::outline_selected(self);
+            self.update_badge_outline();
         }
 
         #[unsafe(method(setEmphasized:))]
@@ -90,7 +91,7 @@ define_class!(
             // SAFETY: `setEmphasized:` takes a flag and returns nothing.
             let () = unsafe { msg_send![super(self), setEmphasized: emphasized] };
             self.tint();
-            cell::outline_selected(self);
+            self.update_badge_outline();
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
@@ -137,10 +138,17 @@ impl AccentRowView {
         }
     }
 
+    fn update_badge_outline(&self) {
+        if let Some(roles) = self.ivars() {
+            cell::outline_selected(self, roles[usize::from(self.isEmphasized())]);
+        }
+    }
+
     /// The row view of a sidebar row: the delegate hands it to the table for every row.
-    pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
+    pub(crate) fn new(mtm: MainThreadMarker, outline_ink: Option<[Color; 2]>) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(outline_ink);
         // SAFETY: `NSView`'s `init` is valid for a freshly allocated subclass instance.
-        unsafe { msg_send![Self::alloc(mtm), init] }
+        unsafe { msg_send![super(this), init] }
     }
 
     /// Fills the selection of every row `table` shows again, in the accent in force now.
@@ -160,6 +168,7 @@ pub struct SidebarIvars {
     rows: std::cell::RefCell<Vec<SidebarRow>>,
     on_select: Box<dyn Fn(usize)>,
     reloading: std::cell::Cell<bool>,
+    drawn: DrawnValues,
 }
 
 define_class!(
@@ -212,7 +221,9 @@ define_class!(
                     mtm,
                     title,
                     Some(symbol),
-                    badge.as_ref().map(|(text, level)| (text.as_str(), *level)),
+                    badge
+                        .as_ref()
+                        .map(|(text, level)| (text.as_str(), *level, &self.ivars().drawn)),
                     accessible.as_deref(),
                 ),
             };
@@ -225,7 +236,12 @@ define_class!(
         // icons in the muted ink the cell sets. It is never selected, nor is the separator.
         #[unsafe(method(tableView:rowViewForRow:))]
         fn row_view_for_row(&self, _table: &NSTableView, _row: NSInteger) -> *mut NSTableRowView {
-            Retained::autorelease_return(Retained::into_super(AccentRowView::new(self.mtm())))
+            let drawn = &self.ivars().drawn;
+            let outline_ink = [false, true].map(|emphasized| drawn.badge_outline_ink(emphasized));
+            Retained::autorelease_return(Retained::into_super(AccentRowView::new(
+                self.mtm(),
+                Some(outline_ink),
+            )))
         }
 
         #[unsafe(method(tableView:shouldSelectRow:))]
@@ -337,6 +353,7 @@ impl Sidebar {
         header: Option<&NSView>,
         rows: Vec<SidebarRow>,
         selected: usize,
+        drawn: DrawnValues,
         on_select: impl Fn(usize) + 'static,
     ) -> Self {
         let row_of_page = rows_of_pages(&rows);
@@ -345,6 +362,7 @@ impl Sidebar {
                 rows: std::cell::RefCell::new(rows),
                 on_select: Box::new(on_select),
                 reloading: std::cell::Cell::new(false),
+                drawn,
             });
             // SAFETY: `NSObject`'s `init` is valid for a freshly allocated subclass instance.
             unsafe { msg_send![super(this), init] }

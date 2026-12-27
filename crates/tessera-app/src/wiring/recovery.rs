@@ -264,6 +264,7 @@ impl App {
                 self.localizer.text("ui-config-paused"),
             );
         }
+        notice.always = true;
         notice
     }
 

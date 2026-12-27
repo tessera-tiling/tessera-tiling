@@ -69,6 +69,7 @@ impl Planner<'_> {
             reference: declaration.reference.clone(),
             exit_transition: declaration.exit_transition,
             window_title_bar: declaration.window_title_bar,
+            automation_raw: declaration.automation_raw,
             attachments: None,
             properties: declaration.properties.clone(),
             baselines: Vec::new(),
@@ -89,6 +90,10 @@ impl Planner<'_> {
             object,
             kind: declaration.kind,
         });
+        if declaration.automation_raw {
+            self.mutations
+                .push(Mutation::SetAutomationRaw { object, raw: true });
+        }
         let set = properties_before_relations(declaration.kind, declaration.properties.as_slice());
         if !set.is_empty() {
             self.mutations.push(Mutation::SetProperties {
@@ -136,6 +141,7 @@ impl Planner<'_> {
             reference: declaration.reference.clone(),
             exit_transition: declaration.exit_transition,
             window_title_bar: declaration.window_title_bar,
+            automation_raw: declaration.automation_raw,
             attachments: None,
             properties: declaration.properties.clone(),
             baselines: Vec::new(),
@@ -165,6 +171,10 @@ impl Planner<'_> {
             object,
             kind: declaration.kind,
         });
+        if declaration.automation_raw {
+            self.mutations
+                .push(Mutation::SetAutomationRaw { object, raw: true });
+        }
         let set = properties_before_relations(declaration.kind, declaration.properties.as_slice());
         if !set.is_empty() {
             self.mutations.push(Mutation::SetProperties {
@@ -230,6 +240,13 @@ impl Planner<'_> {
         }
         if self.retained.get(object).unwrap().exit_transition != declaration.exit_transition {
             self.retained.get_mut(object).exit_transition = declaration.exit_transition;
+        }
+        if self.retained.get(object).unwrap().automation_raw != declaration.automation_raw {
+            self.retained.get_mut(object).automation_raw = declaration.automation_raw;
+            self.mutations.push(Mutation::SetAutomationRaw {
+                object,
+                raw: declaration.automation_raw,
+            });
         }
         let previous_title_bar = self.retained.get(object).unwrap().window_title_bar;
         if previous_title_bar != declaration.window_title_bar {
