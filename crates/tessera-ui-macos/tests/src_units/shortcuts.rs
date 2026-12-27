@@ -5,7 +5,7 @@
 use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::preferences::parse_shortcut;
 use tessera_ui::toolkit::recorder::{CaptureTransition, RawKeyStroke, ShortcutCaptureMachine};
-use tessera_ui_macos::preferences::pages::shortcuts::{KEYS, app_menu_chord, chord_key};
+use tessera_ui_macos::preferences::pages::shortcuts::{KEYS, chord_key};
 
 const SPACE: u16 = 49;
 const F5: u16 = 96;
@@ -163,45 +163,5 @@ fn every_recorded_chord_is_one_the_shared_validator_accepts() {
             .is_ok(),
             "{accelerator} is refused by the validator"
         );
-    }
-}
-
-#[test]
-fn an_app_menu_combination_is_reserved() {
-    // Every app's menu answers these: a global hotkey would take them from all apps.
-    for chord in [
-        "<Super>q",
-        "<Super>w",
-        "<Super>h",
-        "<Super>m",
-        "<Super>comma",
-    ] {
-        assert!(app_menu_chord(chord), "{chord}");
-    }
-    // With another modifier it is no longer the menu's.
-    assert!(!app_menu_chord("<Control><Super>q"));
-    assert!(!app_menu_chord("<Super>j"));
-    assert!(!app_menu_chord(""));
-}
-
-#[test]
-fn every_key_of_the_main_menu_is_reserved() {
-    let keys = tessera_ui::tray::app_menu::AppMenuModel::MENU
-        .iter()
-        .flat_map(|submenu| submenu.entries)
-        .filter_map(|entry| match entry {
-            tessera_ui::tray::app_menu::AppMenuEntry::Item(spec) if !spec.key.is_empty() => {
-                Some(spec)
-            }
-            _ => None,
-        });
-    for spec in keys {
-        let key = if spec.key == "," { "comma" } else { spec.key };
-        let chord = format!(
-            "{}{}<Super>{key}",
-            if spec.option { "<Alt>" } else { "" },
-            if spec.shift { "<Shift>" } else { "" },
-        );
-        assert!(app_menu_chord(&chord), "{chord}");
     }
 }

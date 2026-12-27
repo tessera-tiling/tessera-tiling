@@ -22,14 +22,7 @@ impl ShortcutsPageState {
             })
             .collect::<Vec<_>>();
         let bases = [(BASES_ANCHOR.to_owned(), page.child("bases").child("toggle"))];
-        let keys = (1..=BASE_GROUP_COUNT).flat_map(|number| {
-            BASE_KEYS.map(|(key, _)| {
-                (
-                    base_key_anchor(number, key),
-                    base_key_id(&page, number, key),
-                )
-            })
-        });
+        let keys = base_key_anchors(&page);
         let rows = self
             .tree
             .get(&page.child("list"))

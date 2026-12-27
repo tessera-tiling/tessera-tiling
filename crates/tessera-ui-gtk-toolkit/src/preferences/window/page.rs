@@ -27,12 +27,12 @@ use tessera_ui::preferences::pages::integration;
 use tessera_ui::preferences::pages::layouts::{detail_id, remove_id};
 use tessera_ui::preferences::pages::rules::new_id;
 use tessera_ui::preferences::pages::shortcuts::{
-    BASES_ANCHOR, SEARCH_ANCHOR, base_key_anchor, base_key_id, bases_toggle_id, chip_anchor,
-    chip_id, command_anchor, filter_key, recorder_id, search_id,
+    BASES_ANCHOR, SEARCH_ANCHOR, base_key_anchors, bases_toggle_id, chip_anchor, chip_id,
+    command_anchor, filter_key, recorder_id, search_id,
 };
 use tessera_ui::preferences::sections::ShortcutFilter;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::preferences::{OrderArrow, Segment, WindowSession};
+use tessera_ui::preferences::{Segment, WindowSession};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;
@@ -387,10 +387,7 @@ impl PageView {
         self.realizing.set(true);
         let outcome = body.realize(tree, &drawn, &spoken, Placement::Containers);
         if outcome.is_ok() {
-            if matches!(
-                self.section,
-                SectionId::Application | SectionId::Spacing | SectionId::Mouse | SectionId::Session
-            ) {
+            if tessera_ui::preferences::page_composition::page_miniatures(self.section) {
                 body.show_miniatures(tree);
             }
             // New containers are made in the wide form: the narrow window stacks them again.

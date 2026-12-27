@@ -6,6 +6,7 @@
 //! sheet needs more.
 
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::preferences::pages::dialogs::{DIALOG_HEAD_KEY, FOOTER_KEY, insert_dialog_heading};
 use tessera_ui::toolkit::component::{Level, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -21,15 +22,6 @@ use crate::factory::IcedFactory;
 use crate::mirror::MirrorStore;
 use crate::surface_draw::{self, Item};
 use crate::view;
-
-/// The width of the dialog window, and the least height it opens with over a window as tall.
-const SIZE: (u32, u32) = {
-    use tessera_ui::toolkit::{design_values::DesignValues, names::Measure};
-    (
-        DesignValues::metric(Measure::FormDialogWidth).expect("form width"),
-        DesignValues::metric(Measure::FormDialogMinHeight).expect("form height"),
-    )
-};
 
 /// What the painter draws in the dialog window, and the size the window opens with.
 pub(crate) type Painted = (Vec<Item>, (u32, u32));
@@ -57,13 +49,15 @@ pub(crate) fn paint_tree(
     width: Option<u32>,
     most: u32,
 ) -> Painted {
-    let width = width.unwrap_or(SIZE.0);
+    let Size {
+        width,
+        height: least,
+    } = PreferencesWindowPolicy::dialog_open_size(width, most);
     let tree = &with_lines(tree, width, localizer, drawn);
     let viewport = |height| Viewport {
         size: Size { width, height },
         compact: false,
     };
-    let least = SIZE.1.min(most);
     let measure = |node: &TreeNode, width: u32| {
         if node.kind == NodeKind::Button && node.id.key(ANSWERS_KEY).is_some() {
             let pad = iced::widget::button::DEFAULT_PADDING;
@@ -85,23 +79,18 @@ pub(crate) fn paint_tree(
         drawn,
         measure,
     );
-    let root = &tree.root().id;
-    let footer = root.child(FOOTER_KEY);
-    let form = frames
-        .iter()
-        .filter(|frame| frame.id != *root && frame.id != footer && !frame.id.is_under(&footer))
-        .map(|frame| frame.rect.y + frame.rect.height)
-        .max()
-        .unwrap_or(0);
     let gap = container_hints(tree.root(), false, drawn)
         .gap
         .map_or(0, |gap| IcedTable.spacing(gap));
-    let height = frames
-        .iter()
-        .find(|frame| frame.id == footer)
-        .map_or(least, |footer| {
-            (least + (form + gap).saturating_sub(footer.rect.y)).min(most)
-        });
+    let root = &tree.root().id;
+    let height = PreferencesWindowPolicy::dialog_height(
+        root,
+        &root.child(FOOTER_KEY),
+        &frames,
+        gap,
+        least,
+        most,
+    );
     let realized = view::draw(
         realizer,
         tree,

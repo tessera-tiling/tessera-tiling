@@ -13,12 +13,11 @@
 use crate::view_model::{ReservedChord, ShortcutsSnapshot, ShortcutsState};
 use std::rc::Rc;
 
-use tessera_i18n::{BASE_KEYS, Localizer};
+use tessera_i18n::Localizer;
 
 use super::{
-    BASES_ANCHOR, Bindings, Message, SEARCH_ANCHOR, anchor_command, base_key_anchor, base_key_id,
-    bound_page, chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page_id,
-    search_id,
+    BASES_ANCHOR, Bindings, Message, SEARCH_ANCHOR, anchor_command, base_key_anchors, bound_page,
+    chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page_id, search_id,
 };
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::awaiting::Awaiting;
@@ -30,8 +29,8 @@ use crate::preferences::sections::{
     shortcut_change, shortcut_filter_choices,
 };
 use crate::preferences::{
-    BASE_GROUP_COUNT, ChangeFailure, ModifierGroupError, PreferencesChange, PreferencesModel,
-    ShortcutsPaneModel, combination_label, parse_shortcut,
+    ChangeFailure, ModifierGroupError, PreferencesChange, PreferencesModel, ShortcutsPaneModel,
+    combination_label, parse_shortcut,
 };
 use crate::toolkit::component::{TextArg, TextRef, Tree};
 use crate::toolkit::id::NodeId;

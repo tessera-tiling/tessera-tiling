@@ -20,21 +20,22 @@ use objc2_app_kit::{
     NSWindow,
 };
 use objc2_foundation::{NSArray, NSEdgeInsets, NSString};
-use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::page_composition;
 use tessera_ui::preferences::pages::dialogs;
 use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
-use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, row_id, search_id};
+use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, search_id};
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::{Level, NodeKind, TextArg, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
-    Hang, LayoutSpec, Size, SizeRule, TranslationTable, floated_reserve, hung_reserve, page_foot,
+    Hang, Size, TranslationTable, floated_reserve, hung_reserve, page_foot,
 };
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::realize::{Placement, RealizeError, Realizer};
+use tessera_ui::toolkit::recorder::RecordingSheet;
 use tessera_ui_tables::macos::AppKitTable;
 
 use crate::peers::{AppKitFactory, EscapeHook, begin_capture, editable_field, focus_in};
@@ -48,15 +49,6 @@ pub(crate) type Post = Rc<dyn Fn(WindowInput)>;
 /// The node the pages hang under.
 fn window_id() -> NodeId {
     NodeId::root(Surface::Preferences).child("window")
-}
-
-/// Whether the tree of `section` is wrapped under the window and content nodes, as its dialogs
-/// and the ids its nodes name as parents ask.
-fn wrapped(section: SectionId) -> bool {
-    !matches!(
-        section,
-        SectionId::Session | SectionId::About | SectionId::Shortcuts
-    )
 }
 
 /// The sheet that carries a recording of a page row.
@@ -124,12 +116,9 @@ impl PageView {
                 }
                 match event {
                     UiEvent::Control { node, input } => {
-                        let target = stand_in(&recording, &node);
-                        if input == Edit::Press && node != target {
-                            post(cancel_recording(&target));
-                        } else {
-                            post(WindowInput::Edit(target, input));
-                        }
+                        let input =
+                            RecordingSheet::control(recording.borrow().as_ref(), &node, input);
+                        post(input);
                     }
                     UiEvent::Reorder { node, arrow } => post(WindowInput::Reorder { node, arrow }),
                     UiEvent::Drop { node, onto } => post(WindowInput::Drop { node, onto }),
@@ -160,7 +149,7 @@ impl PageView {
             realizer.set_compact(compact);
             realizer
         };
-        let float = (section == SectionId::Session).then(|| make(false));
+        let float = page_composition::separate_floating_tree(section).then(|| make(false));
         Self {
             ctx: ctx.clone(),
             post: Rc::clone(post),
@@ -200,50 +189,37 @@ impl PageView {
     }
 
     fn tree_of(page: &dyn PreferencesPage, banded: Tree) -> Tree {
-        let mut body = banded.root().clone();
-        // A contributed sheet belongs to the page. A window-owned dialog is
-        // its sibling under the window, as declared by its node path.
-        let dialog = active_sheet(None, Some(page)).map(Tree::root);
-        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&body.id)) {
-            body.children.push(node.clone());
-            if !wrapped(page.section()) {
-                return Tree::of(body);
-            }
-        } else if !wrapped(page.section()) && dialog.is_none() {
-            return banded;
-        }
-        let content = TreeNode::new(content_id(), NodeKind::Group).with_child(body);
-        let mut root = TreeNode::new(window_id(), NodeKind::Group).with_child(content);
-        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&root.id)) {
-            root.children.push(node.clone());
-        }
-        Tree::of(root)
+        page_composition::with_page_dialog(
+            page.section(),
+            banded,
+            active_sheet(None, Some(page)).map(Tree::root),
+            &window_id(),
+            &content_id(),
+        )
     }
 
     fn render_tree(&mut self, tree: &Tree) -> Result<(), RealizeError> {
         let drawn = (self.ctx.snapshot_provider)().drawn;
         let spoken = self.ctx.spoken();
         self.realizing.set(true);
-        let outcome = if let Some(float) = &mut self.float {
-            let (body, over) = split_float(tree);
+        let (outcome, foot) = if let Some(float) = &mut self.float {
+            let (body, over) = page_composition::split_page_float(tree);
             let done = self
                 .body
                 .realize(&body, &drawn, &spoken, Placement::Containers)
                 .and_then(|()| float.realize(&over, &drawn, &spoken, Placement::Containers));
             self.floating = Some(over);
-            done
+            (done, page_foot(body.root()))
         } else {
-            self.body
-                .realize(tree, &drawn, &spoken, Placement::Containers)
+            (
+                self.body
+                    .realize(tree, &drawn, &spoken, Placement::Containers),
+                page_foot(tree.root()),
+            )
         };
         self.realizing.set(false);
         outcome?;
-        let root = if self.float.is_some() {
-            split_float(tree).0.root().clone()
-        } else {
-            tree.root().clone()
-        };
-        self.foot = page_foot(&root);
+        self.foot = foot;
         self.tree = Some(tree.clone());
         self.name_tools();
         match self.section {
@@ -431,21 +407,6 @@ fn reserve(over: &NSView, room: f64) {
     scroll.setContentInsets(NSEdgeInsets { bottom: room, ..at });
 }
 
-/// The tree of the Areas page, split in two: the page body, and the bar of the selection and
-/// the notice of the move, which float over the scroll area under a second node of the page id.
-fn split_float(tree: &Tree) -> (Tree, Tree) {
-    let mut body = tree.root().clone();
-    let page = body.id.clone();
-    let floating = [page.child("selection"), page.keyed("toast", "moved")];
-    let (float, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut body.children)
-        .into_iter()
-        .partition(|child| floating.contains(&child.id));
-    body.children = kept;
-    let mut over = TreeNode::new(page, NodeKind::Group);
-    over.children = float;
-    (Tree::of(body), Tree::of(over))
-}
-
 /// The sheet window of a realized question: the one native window its peers hold.
 pub(crate) fn sheet_of(body: &Realizer<AppKitFactory>) -> Option<Retained<NSWindow>> {
     body.factory().peers().iter().find_map(|record| {
@@ -455,40 +416,6 @@ pub(crate) fn sheet_of(body: &Realizer<AppKitFactory>) -> Option<Retained<NSWind
             .downcast_ref::<NSWindow>()
             .map(|window| window.retain())
     })
-}
-
-/// The sheet stands in for the exact recorder declared by the page.
-fn stand_in(recording: &RefCell<Option<NodeId>>, node: &NodeId) -> NodeId {
-    let question = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-    if (*node == question.child("recorder") || *node == question.child(dialogs::CANCEL_KEY))
-        && let Some(target) = recording.borrow().as_ref()
-    {
-        return target.clone();
-    }
-    node.clone()
-}
-
-fn cancel_recording(target: &NodeId) -> WindowInput {
-    let page = shortcuts_page(&content_id());
-    if target.is_under(&page)
-        && let Some(command) = target.key("row")
-    {
-        return WindowInput::Edit(
-            row_id(&page, command).child("controls").child("cancel"),
-            Edit::Press,
-        );
-    }
-    WindowInput::Edit(target.clone(), Edit::Toggle(false))
-}
-
-fn recording_of(node: &TreeNode) -> Option<(NodeId, TextRef)> {
-    if node.kind == NodeKind::ShortcutRecorder && node.recording {
-        return Some((
-            node.id.clone(),
-            node.subject.clone().or_else(|| node.text.clone())?,
-        ));
-    }
-    node.children.iter().find_map(recording_of)
 }
 
 /// A page realized on its own, for the native runner: the view of the page node and what keeps

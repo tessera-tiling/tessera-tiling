@@ -59,7 +59,10 @@ fn follow_width(column: &NSView) -> Retained<ProtocolObject<dyn NSObjectProtocol
     let block = RcBlock::new(move |_notification: NonNull<NSNotification>| {
         let Some(column) = weak.load() else { return };
         let width = column.frame().size.width;
-        if (width - fitted_at.replace(width)).abs() < 0.5 {
+        if !tessera_ui::preferences::PreferencesWindowPolicy::needs_refit(
+            fitted_at.replace(width),
+            width,
+        ) {
             return;
         }
         crate::platform::runloop::once_after(
@@ -142,10 +145,7 @@ pub(super) fn mount(
     // The last body gives the document its height; the scroll area does the rest.
     close_column(&page, &line_top, f64::from(view.foot()));
     let scroller = scrollable(&page, mtm, *page_top);
-    if matches!(
-        section,
-        SectionId::Session | SectionId::Rules | SectionId::Shortcuts
-    ) {
+    if tessera_ui::preferences::page_composition::floating_scroller(section) {
         view.float_over(&scroller);
     }
     pin_below(&scroller, content, top, 0.0);

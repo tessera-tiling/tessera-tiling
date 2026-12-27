@@ -16,7 +16,7 @@ RowLayout {
     objectName: "style-restart"
     Layout.fillWidth: true
     Layout.fillHeight: false
-    visible: !restart.panelOpen && restart.rows.restartPending
+    visible: ShellActions.panelShowsRestart(restart.panelOpen, restart.rows.restartPending)
     spacing: Translation.values.spacingTight
 
     QQC2.Label {

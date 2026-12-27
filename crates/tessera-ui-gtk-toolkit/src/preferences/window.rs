@@ -386,21 +386,13 @@ impl App {
     pub(crate) fn open(&self, look: &dyn GtkLook, page: Option<&str>) {
         self.follow_language();
         let visible = self.ui().is_some_and(|ui| ui.visible());
-        let page = if visible {
-            page.map(str::to_owned)
-        } else {
-            let last = self.ui().and(self.memory.recall());
-            page.map(str::to_owned)
-                .or_else(|| last.map(|section| section.id().to_owned()))
-                .or_else(|| {
-                    Some(
-                        (self.session.snapshot_provider)()
-                            .active_tab
-                            .id()
-                            .to_owned(),
-                    )
-                })
-        };
+        let page = tessera_ui::preferences::page_composition::opening_page(
+            visible,
+            page,
+            || self.ui().and(self.memory.recall()),
+            || (self.session.snapshot_provider)().active_tab,
+        )
+        .map(str::to_owned);
         if visible {
             // A window on screen comes forward as it is, showing what changed outside it.
             self.post(WindowInput::ModelChanged);

@@ -8,6 +8,7 @@ impl GtkFactory {
     /// owner is on, else the first one. Where none is known nothing limits it, and the core's
     /// size stands.
     pub(super) fn visible_area(&self, node: &ResolvedNode) -> Size {
+        use tessera_ui::preferences::PreferencesWindowPolicy;
         let owner = self.owner_surface(node).map(|owner| match owner {
             Surface::Window(window) => window.upcast::<gtk4::Widget>(),
             Surface::Layer(layer) => layer,
@@ -18,21 +19,17 @@ impl GtkFactory {
         let monitor = owner
             .and_then(|owner| owner.native()?.surface())
             .zip(display.clone())
-            .and_then(|(surface, display)| display.monitor_at_surface(&surface))
-            .or_else(|| display?.monitors().item(0)?.downcast().ok());
-        monitor.map_or(
+            .and_then(|(surface, display)| display.monitor_at_surface(&surface));
+        let size = |monitor: gtk4::gdk::Monitor| {
+            let area = work_area(&monitor);
             Size {
-                width: u32::MAX,
-                height: u32::MAX,
-            },
-            |monitor| {
-                let area = work_area(&monitor);
-                Size {
-                    width: area.width().unsigned_abs(),
-                    height: area.height().unsigned_abs(),
-                }
-            },
-        )
+                width: area.width().unsigned_abs(),
+                height: area.height().unsigned_abs(),
+            }
+        };
+        PreferencesWindowPolicy::dialog_work_area(monitor.map(size), || {
+            display?.monitors().item(0)?.downcast().ok().map(size)
+        })
     }
 
     /// The surface a window of the tree belongs to: the nearest one above its node.

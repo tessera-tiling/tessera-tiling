@@ -31,7 +31,8 @@ pub fn adwaita_probe<L, E>(
     contract(&library).map_err(|error| AdwaitaProbeFailure::Contract(found, error))
 }
 
-/// Elevated discovery omits local directories and prefers this architecture's libraries.
+/// Elevated discovery omits `/usr/local/lib` so it loads only distribution-installed libraries.
+/// Prefer the distribution directory for this architecture.
 pub fn adwaita_system_dirs(arch: &str, hard_float: bool, little_endian: bool) -> Vec<PathBuf> {
     let multiarch = match arch {
         "x86_64" => Some("x86_64-linux-gnu"),
@@ -65,6 +66,8 @@ pub fn plan_adwaita_library(path: &str, elevated: bool, system_dirs: &[PathBuf])
     if path != ADWAITA_LIBRARY {
         LibraryTarget::File(PathBuf::from(path))
     } else if elevated {
+        // Under sudo or a saved-ID divergence AT_SECURE can be zero. Never let dlopen
+        // search a bare soname there: it would honor LD_LIBRARY_PATH and RUNPATH.
         LibraryTarget::SystemDirs(system_dirs.iter().map(|dir| dir.join(path)).collect())
     } else {
         LibraryTarget::Soname

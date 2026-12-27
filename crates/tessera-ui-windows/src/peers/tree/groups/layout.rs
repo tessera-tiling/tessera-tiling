@@ -2,6 +2,9 @@
 //! Layout methods for group headers, framed groups and reorderable lists.
 
 use super::*;
+use tessera_ui::toolkit::event::reorder::{
+    checked_order_row, cycle_selection, dragged, selects_cycle_row,
+};
 
 impl Painter<'_, '_> {
     /// The header line under the native title bar: the status line and the switch in core
@@ -136,17 +139,15 @@ impl Painter<'_, '_> {
                 }
             });
         // Native selection covers keyboard and pointer input. Only cycle rows have a detail view.
-        let list = if rows.first().is_some_and(|row| row.look == Look::CycleRow) {
-            let selected = rows
-                .iter()
-                .position(|row| row.state == NodeState::Checked(true));
+        let selected = checked_order_row(&rows);
+        let list = if selects_cycle_row(rows.first().copied()) {
             let targets: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
             let sender = self.context.sender();
             list.selection_mode(ListViewSelectionMode::Single)
                 .selected_index(selected)
                 .on_selection_changed(move |index: Option<usize>| {
-                    if let Some(id) = index.and_then(|i| targets.get(i)) {
-                        let _ = sender.send(Message::Control(id.clone(), Edit::Press));
+                    if let Some((id, edit)) = cycle_selection(&targets, index) {
+                        let _ = sender.send(Message::Control(id, edit));
                     }
                 })
         } else {
@@ -161,10 +162,7 @@ impl Painter<'_, '_> {
         let frame = self.card_frame(Border::new());
         // shortcut: the `ListView` binding reports no focused item, so Alt + an arrow moves the
         // shown row (the one a press picks); track the focused item once the binding exposes it.
-        let frame = match rows
-            .iter()
-            .find(|row| row.state == NodeState::Checked(true))
-        {
+        let frame = match selected.map(|index| rows[index]) {
             Some(shown_row) => {
                 let id = shown_row.id.clone();
                 let sender = self.context.sender();
@@ -212,4 +210,30 @@ impl Painter<'_, '_> {
             .min_height(f64::from(self.table.metric(Measure::SingleRowHeight)))
             .into()
     }
+}
+
+fn order_arrow(virtual_key: u32, mods: ChordMods) -> Option<tessera_ui::preferences::OrderArrow> {
+    use tessera_ui::preferences::chord::NamedKey;
+    use tessera_ui::toolkit::event::reorder::{DirectionalOrder, order_arrow};
+    let key = match virtual_key {
+        0x26 => NamedKey::Up,
+        0x28 => NamedKey::Down,
+        _ => return None,
+    };
+    order_arrow(key, mods, DirectionalOrder::Vertical)
+}
+
+#[test]
+fn only_alt_with_up_or_down_asks_for_a_move() {
+    use tessera_ui::preferences::OrderArrow;
+    let alt = ChordMods {
+        alt: true,
+        ..ChordMods::default()
+    };
+    assert_eq!(order_arrow(0x26, alt), Some(OrderArrow::Up));
+    assert_eq!(order_arrow(0x28, alt), Some(OrderArrow::Down));
+    assert_eq!(order_arrow(0x26, ChordMods::default()), None);
+    assert_eq!(order_arrow(0x25, alt), None);
+    let alt_shift = ChordMods { shift: true, ..alt };
+    assert_eq!(order_arrow(0x28, alt_shift), None);
 }

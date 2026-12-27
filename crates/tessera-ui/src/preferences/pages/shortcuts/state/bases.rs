@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Editing the base combinations.
 
+use super::super::base_key_id;
 use super::*;
+use tessera_i18n::BASE_KEYS;
 
 impl ShortcutsPageState {
     /// One box of a base combination: the whole group goes to the session, unless the group it

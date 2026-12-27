@@ -38,34 +38,9 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
     }
 
     let mut root = page.root().clone();
-    // The window draws the head of the page above this panel, and the panel the suggestion in it
-    // or, in the compact form, the buttons of the page.
-    for head in &mut root.children {
-        if head.id.name() != Some("page-head") {
-            continue;
-        }
-        let band = head
-            .children
-            .iter()
-            .position(|part| part.id.key("banner") == Some("layout-suggestion"))
-            .map(|at| head.children.remove(at));
-        if band.is_some() || whole(&head.id.to_string()) {
-            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_children(band);
-        }
-    }
-    // What a panel draws beside the nodes of the core: what the last input said, at the top of the
-    // page, and the rule editor, under the test of the rules.
-    for (name, above) in [("said", "page-head"), ("editor", "test")] {
-        let id = root.id.child(name);
-        if whole(&id.to_string()) {
-            let at = root
-                .children
-                .iter()
-                .position(|part| part.id.name() == Some(above))
-                .map_or(0, |at| at + 1);
-            root.children.insert(at, TreeNode::new(id, NodeKind::Group));
-        }
-    }
+    tessera_ui::preferences::page_composition::place_panel_overlays(&mut root, |id| {
+        whole(&id.to_string())
+    });
     as_drawn(&mut root, drawn, &whole);
     // The outer ScrollView contains the whole page, including its padding.
     let viewport = LayoutSpec {

@@ -50,9 +50,6 @@ mod reads;
 mod recorder;
 #[cfg(windows)]
 pub(crate) use recorder::*;
-mod reorder;
-#[cfg(windows)]
-pub(crate) use reorder::*;
 
 mod change_port;
 mod host;

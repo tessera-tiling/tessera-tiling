@@ -30,6 +30,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
 use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
+use tessera_ui::toolkit::recorder::CaptureReport as Report;
 use tessera_ui::{OpenError, OpenRequest};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
 use tessera_ui_platform_windows::guard::guarded_winui;

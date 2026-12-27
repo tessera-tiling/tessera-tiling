@@ -94,6 +94,12 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "dropOnto"]
         fn drop_onto(self: Pin<&mut LayoutsController>, id: &QString, onto: &QString);
+        #[qinvokable]
+        #[cxx_name = "acceptsRowDrop"]
+        fn accepts_row_drop(self: &LayoutsController, same: bool, has_node: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "markerAtTop"]
+        fn marker_at_top(self: &LayoutsController, target: i32, source: i32) -> bool;
         /// The picture of the layout `key` as a data URI, drawn with the main pane as the
         /// session holds it, in the `dark` or the light colors; `""` when it has none.
         #[qinvokable]
@@ -107,6 +113,15 @@ mod qobject {
 }
 
 impl qobject::LayoutsController {
+    fn accepts_row_drop(&self, same: bool, has_node: bool) -> bool {
+        tessera_ui::toolkit::event::reorder::accepts_layout_drop(same, has_node)
+    }
+
+    fn marker_at_top(&self, target: i32, source: i32) -> bool {
+        use tessera_ui::toolkit::event::reorder::{DropEdge, drop_edge};
+        drop_edge(i64::from(target), i64::from(source)) == DropEdge::Top
+    }
+
     fn load(self: Pin<&mut Self>) {
         if let Some(app) = bridge::app() {
             let shown = app.controller().shown() == SectionId::Layouts;

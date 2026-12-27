@@ -125,7 +125,7 @@ impl PageView {
     /// The sheet follows the recording the core holds: one opens when it starts and ends when it
     /// stops.
     pub(super) fn settle_dialog(&mut self, tree: &Tree) {
-        let Some((target, name)) = recording_of(tree.root()) else {
+        let Some((target, name)) = RecordingSheet::target(tree.root()) else {
             self.close_dialog();
             self.recording.borrow_mut().take();
             return;
@@ -144,47 +144,14 @@ impl PageView {
     pub(super) fn open_dialog(&mut self, target: NodeId, name: TextRef) {
         let Some(parent) = self.window() else {
             // Without a window the recording ends as if the reader had cancelled it.
-            (self.post)(cancel_recording(&target));
+            (self.post)(RecordingSheet::cancel(&target));
             return;
         };
-        let question = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-        let recorder = question.child("recorder");
-        let cancel = question.child(dialogs::CANCEL_KEY);
-        let root = TreeNode::new(question, NodeKind::Question)
-            .with_text(name.clone())
-            .with_level(Level::Info)
-            .with_layout(LayoutSpec {
-                title_gap: LayoutSpec::of(NodeKind::Question).title_gap,
-                pad: LayoutSpec::of(NodeKind::Question).pad,
-                buttons: LayoutSpec::of(NodeKind::Question).buttons,
-                // A question uses the plain sheet width.
-                size: SizeRule::Metric(Measure::FormDialogWidth),
-                ..LayoutSpec::of(NodeKind::Dialog)
-            })
-            .with_child(
-                TreeNode::new(recorder.clone(), NodeKind::ShortcutRecorder)
-                    .with_text(TextRef::new(
-                        tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT,
-                    ))
-                    .with_accessible_name(
-                        TextRef::new(tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR)
-                            .arg("action", TextArg::Text(name.clone())),
-                    )
-                    .with_subject(name.clone())
-                    .with_recording(true),
-            )
-            .with_child(
-                TreeNode::new(cancel, NodeKind::Button)
-                    .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUT_CANCEL))
-                    .with_accessible_name(
-                        TextRef::new(tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR)
-                            .arg("action", TextArg::Text(name)),
-                    ),
-            );
+        let (root, recorder) = RecordingSheet::question(name);
         let mut window = TreeNode::new(dialogs::window_id(), NodeKind::Group);
         window.children.push(root.clone());
         let Some(tree) = Tree::whole(window) else {
-            (self.post)(cancel_recording(&target));
+            (self.post)(RecordingSheet::cancel(&target));
             return;
         };
         *self.recording.borrow_mut() = Some(target.clone());
@@ -202,7 +169,7 @@ impl PageView {
             .expect("the containers of AppKit need no frame");
         self.realizing.set(false);
         let Some(window) = sheet_of(&body) else {
-            (self.post)(cancel_recording(&target));
+            (self.post)(RecordingSheet::cancel(&target));
             return;
         };
         let field = body.factory().view_of(&recorder);
@@ -234,7 +201,7 @@ impl PageView {
         }
         sheet.window.orderOut(None);
         if self.recording.borrow().as_ref() == Some(&target) {
-            (self.post)(cancel_recording(&target));
+            (self.post)(RecordingSheet::cancel(&target));
         }
     }
 
