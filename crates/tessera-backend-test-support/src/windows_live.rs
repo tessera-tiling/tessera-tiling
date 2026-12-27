@@ -59,7 +59,7 @@ fn notification_points(area: RECT, dpi: u32) -> impl Iterator<Item = POINT> {
     })
 }
 
-pub fn banner_visible() -> bool {
+fn visible_banner() -> Option<HWND> {
     let mut area = RECT::default();
     // SAFETY: SPI_GETWORKAREA writes one RECT to the provided pointer.
     unsafe {
@@ -74,30 +74,55 @@ pub fn banner_visible() -> bool {
     // This test helper checks the primary monitor's default notification corner only.
     // SAFETY: GetDpiForSystem only reads the system DPI.
     let dpi = unsafe { GetDpiForSystem() };
-    notification_points(area, dpi).any(|point| {
+    notification_points(area, dpi).find_map(|point| {
         // SAFETY: these APIs read desktop window state and write to local buffers.
         unsafe {
             let window = GetAncestor(WindowFromPoint(point), GA_ROOT);
             if window.is_invalid() || !IsWindowVisible(window).as_bool() {
-                return false;
+                return None;
             }
             let mut class = [0u16; 256];
             let len = GetClassNameW(window, &mut class) as usize;
             let class = String::from_utf16_lossy(&class[..len]);
             if class != CORE {
-                return false;
+                return None;
             }
             let mut cloak = 0u32;
-            DwmGetWindowAttribute(
+            (DwmGetWindowAttribute(
                 window,
                 DWMWA_CLOAKED,
                 std::ptr::from_mut(&mut cloak).cast(),
                 size_of::<u32>() as u32,
             )
             .is_ok()
-                && process_image(window).is_some_and(|image| is_banner(true, cloak, &class, &image))
+                && process_image(window)
+                    .is_some_and(|image| is_banner(true, cloak, &class, &image)))
+            .then_some(window)
         }
     })
+}
+
+pub fn banner_visible() -> bool {
+    visible_banner().is_some()
+}
+
+fn log_and_close_banner(window: HWND) -> bool {
+    let script = format!(
+        "$bannerHandle = [IntPtr]{}\n{}",
+        window.0 as isize,
+        include_str!("windows_live/dismiss_banner.ps1")
+    );
+    std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &script,
+        ])
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -120,8 +145,35 @@ pub fn readiness(banner: bool, elapsed: Duration) -> Readiness {
 
 pub fn wait_for_clear_desktop() {
     let start = Instant::now();
+    let disposable = std::env::var_os("TESSERA_DISPOSABLE_DESKTOP").is_some_and(|flag| flag == "1");
+    let mut tried_close = false;
+    let mut closed = false;
+    let mut clear_since = None;
     loop {
-        match readiness(banner_visible(), start.elapsed()) {
+        let banner = visible_banner();
+        if let Some(window) = banner {
+            assert!(
+                clear_since.is_none(),
+                "a Windows notification returned immediately after dismissal"
+            );
+            if disposable && !tried_close {
+                tried_close = true;
+                closed = log_and_close_banner(window);
+                if !closed {
+                    eprintln!(
+                        "Windows notification has no accessible dismiss button; waiting for it to clear"
+                    );
+                }
+            }
+        }
+        match readiness(banner.is_some(), start.elapsed()) {
+            Readiness::Ready if closed => {
+                let clear = clear_since.get_or_insert_with(Instant::now);
+                if clear.elapsed() >= Duration::from_millis(300) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
             Readiness::Ready => return,
             Readiness::Wait(delay) => std::thread::sleep(delay),
             Readiness::TimedOut => {
