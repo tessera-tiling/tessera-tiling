@@ -12,7 +12,9 @@ use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendFactory;
 use tessera_backend::registry::{BackendEvent, UnavailableReason};
 use tessera_backend::{EVENT_QUEUE_LIMIT, SessionInvalidation, Slot};
-use tessera_backend_bridge::{submit_activate_workspace, submit_focus, submit_geometry};
+use tessera_backend_bridge::{
+    submit_activate_workspace, submit_and_observe_geometry, submit_focus,
+};
 use tessera_backend_kwin::Timeouts;
 use tessera_backend_kwin::error::KWinIpcError;
 use tessera_backend_kwin::fake_script::transport;
@@ -132,7 +134,7 @@ fn events_arrive_in_order_and_a_sequence_gap_gates_mutations_until_a_resnapshot(
     );
     assert!(daemon.client.drain_events().is_empty());
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -184,7 +186,7 @@ fn a_replayed_sequence_never_rewinds_the_expected_one() {
         "the replay is dropped"
     );
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -243,7 +245,7 @@ fn reconnecting_binds_a_new_epoch_and_refuses_everything_stamped_with_the_old_on
     let late_event = KWinPush::Event(KWinEvent::OutputsChanged { seq: 1, epoch: old });
     assert!(refused(script.push(&late_event)).contains("stale event epoch"));
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             old,
             OperationId::FIRST,
@@ -281,7 +283,7 @@ fn a_command_that_gets_no_answer_drops_the_session_and_is_not_replayed_into_the_
 
     // Nobody polls, so nobody answers.
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             old,
             OperationId::FIRST,
@@ -383,7 +385,7 @@ fn a_silent_script_is_dropped_after_the_liveness_timeout_and_mutations_stop() {
     clock.advance(Duration::from_millis(151));
     assert!(!daemon.client.is_connected());
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -609,7 +611,7 @@ fn kwin_event_backlog_is_bounded_and_an_overflow_demands_a_resnapshot() {
     assert_eq!(events.first().map(KWinEvent::seq), Some(11));
     assert_eq!(events.last().map(KWinEvent::seq), Some(total));
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,

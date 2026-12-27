@@ -101,7 +101,11 @@ impl Platform {
 }
 
 impl FrameTransport for Platform {
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError> {
+    fn send(
+        &self,
+        window: WindowId,
+        target: Rect,
+    ) -> Result<tessera_backend::confirm::FrameReply, BackendError> {
         if *self.refuse_sends.borrow() {
             return Err(BackendError::protocol(
                 BackendOperation::WindowMove,
@@ -109,7 +113,7 @@ impl FrameTransport for Platform {
             ));
         }
         self.sent.borrow_mut().push((window, target));
-        Ok(())
+        Ok(tessera_backend::confirm::FrameReply::Sent)
     }
 }
 

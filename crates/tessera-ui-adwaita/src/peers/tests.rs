@@ -85,6 +85,97 @@ use tessera_ui_gtk_toolkit::preferences::LookFactory;
 
 use super::*;
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn controls_share_a_line_when_the_row_has_room() {
+    if !crate::test_env::require_profile(
+        "controls_share_a_line_when_the_row_has_room",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let Some(adw) = initialized() else { return };
+        let app = test_app("ControlsFit");
+        let factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("factory");
+        let mut realizer = Realizer::new(factory);
+        let list = NodeId::root(Surface::Preferences).child("list");
+        let row = list.keyed("row", "conflict");
+        let controls = row.child("controls");
+        let first = controls.child("first");
+        let second = controls.child("second");
+        let group = TreeNode::new(controls, NodeKind::Group)
+            .with_layout(LayoutSpec {
+                axis: tessera_ui::toolkit::layout::Axis::Horizontal,
+                gap: Some(tessera_ui::toolkit::names::Spacing::OptionColumn),
+                wrap: true,
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_child(
+                TreeNode::new(first.clone(), NodeKind::Button)
+                    .with_text(TextRef::verbatim("Keep this one")),
+            )
+            .with_child(
+                TreeNode::new(second.clone(), NodeKind::Button)
+                    .with_text(TextRef::verbatim("Use the one from laptop")),
+            );
+        let copy = row.child("copy");
+        let lines = [
+            TreeNode::new(copy.child("key"), NodeKind::Info)
+                .with_text(TextRef::verbatim("Your layout cycle")),
+            TreeNode::new(copy.child("here"), NodeKind::Note).with_text(TextRef::verbatim(
+                "Here: Main on left, Main on top, Columns, Maximized",
+            )),
+            TreeNode::new(copy.child("there"), NodeKind::Note)
+                .with_text(TextRef::verbatim("laptop: Main on left, Columns")),
+        ];
+        let mut form = tessera_ui::preferences::pages::rows::form_row(row.clone(), lines, [group]);
+        form.children[0].layout.give_way = tessera_ui::toolkit::layout::GiveWay::Early;
+        form.layout.compact = tessera_ui::toolkit::layout::Compact::Stack;
+        let tree = Tree::new(TreeNode::new(list, NodeKind::List).with_child(form)).expect("tree");
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(Design::Gnome),
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+            )
+            .expect("realize");
+        let first = realizer.factory().native(&first).expect("first button");
+        let second = realizer.factory().native(&second).expect("second button");
+        let row = realizer.factory().native(&row).expect("row");
+        for width in [670, 800] {
+            let height = row.measure(gtk4::Orientation::Vertical, width).1;
+            row.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+            let a = first.compute_bounds(&row).expect("first allocated");
+            let b = second.compute_bounds(&row).expect("second allocated");
+            assert_eq!(
+                a.y(),
+                b.y(),
+                "width {width}: buttons should share the line: {a:?} {b:?}"
+            );
+        }
+        realizer.factory().set_compact(true);
+        let height = row.measure(gtk4::Orientation::Vertical, 430).1;
+        row.size_allocate(&gtk4::Allocation::new(0, 0, 430, height), -1);
+        let a = first
+            .compute_bounds(&row)
+            .expect("first allocated in compact form");
+        let b = second
+            .compute_bounds(&row)
+            .expect("second allocated in compact form");
+        assert!(a.width() > 0.0 && b.width() > 0.0);
+        assert!(a.x() + a.width() <= 430.0 && b.x() + b.width() <= 430.0);
+        assert!(a.y() + a.height() <= b.y() || a.x() + a.width() <= b.x());
+    });
+}
+
 fn initialized() -> Option<Adw> {
     gtk4::init().expect("GTK display is available");
     let adw = crate::test_support::widget_suite_look_or_unrun("peers tests")?.adw();

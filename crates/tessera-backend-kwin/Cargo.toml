@@ -31,7 +31,7 @@ tessera-core = { workspace = true }
 
 [features]
 # The fake KWin script of `src/fake_script.rs`, for tests only; no shipped target enables it.
-test-doubles = []
+test-doubles = ["tessera-backend-bridge/test-doubles"]
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 tracing.workspace = true
