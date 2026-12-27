@@ -299,8 +299,11 @@ fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_window
 #[test]
 fn a_shared_column_pick_uses_derived_fit_for_each_output() {
     let (a, b) = (OutputId::new(0), OutputId::new(1));
-    for (width, minimum, already_full) in [(300, 310, true), (1280, 310, false), (1280, 350, false)]
-    {
+    for (width, minimum, already_full, accepted) in [
+        (300, 310, true, true),
+        (1280, 310, false, true),
+        (1280, 350, false, false),
+    ] {
         let mut state = state();
         state.set_work_area(a, Rect::new(0, 0, 1280, 800).unwrap());
         state.set_work_area(b, Rect::new(1280, 0, width, 800).unwrap());
@@ -314,7 +317,15 @@ fn a_shared_column_pick_uses_derived_fit_for_each_output() {
             output: a,
             command: Box::new(Command::SelectLayout(LayoutId::Column)),
         };
-        let effects = apply_command(&mut state, pick).unwrap();
+        let before = state.effective(Some(a)).layout();
+        let result = apply_command(&mut state, pick);
+        if !accepted {
+            assert!(result.is_err());
+            assert_eq!(state.effective(Some(a)).layout(), before);
+            assert_eq!(state.effective(Some(b)).layout(), before);
+            continue;
+        }
+        let effects = result.unwrap();
         assert!(
             effects
                 .iter()
