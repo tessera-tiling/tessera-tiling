@@ -23,8 +23,8 @@ use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui_qt::profile::{QtProfile, QtRole};
 use tessera_ui_test_support::conformance::{
-    PeerFacts, PeerInventory, PositionOwner, SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState,
-    dump_swept_page, layout_violations, order_violations, peer_violations, sweep, swept_session,
+    PeerFacts, PeerInventory, SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, dump_swept_page,
+    layout_violations, order_violations, peer_violations, sweep, swept_session,
 };
 
 use tessera_ui_tables::qt::QtTable;
@@ -41,7 +41,6 @@ struct Item {
     whole: bool,
     wraps: bool,
     number_step: Option<u32>,
-    native_layout: bool,
 }
 
 struct Window<'a> {
@@ -78,14 +77,6 @@ impl PeerInventory for Window<'_> {
             selected: node.selected,
             enabled: node.enabled,
         })
-    }
-
-    fn position_owner(&self, id: &NodeId) -> PositionOwner {
-        if self.items.get(id).is_some_and(|item| item.native_layout) {
-            PositionOwner::NativeLayout
-        } else {
-            PositionOwner::Resolver
-        }
     }
 
     fn viewport(&self) -> Viewport {
@@ -215,7 +206,6 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
                     whole: frame["whole"] == true,
                     wraps: frame["wraps"] == true,
                     number_step: frame["step"].as_u64().and_then(|n| u32::try_from(n).ok()),
-                    native_layout: frame["nativeLayout"] == true,
                     implicit: Size {
                         width: whole_pixels(number(frame, "iw")),
                         height: whole_pixels(number(frame, "ih")),
