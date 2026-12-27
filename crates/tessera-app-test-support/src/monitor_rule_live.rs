@@ -11,7 +11,7 @@ use tessera_i18n::ids;
 mod fixture;
 use crate::undo_live::Desk;
 use fixture::{
-    assert_empty, launch, named, neighbors, sample, tick, wait_for_first_observation,
+    assert_empty, launch, named, neighbors, open_live, sample, tick, wait_for_first_observation,
     wait_neighbors,
 };
 
@@ -45,12 +45,21 @@ fn unavailable(app: &App, message: tessera_i18n::Message) -> bool {
 /// Check the disabled negative control and every monitor destination against one live backend.
 /// The elapsed samples are inventory observations, not compositor paint counts.
 pub fn exercise() {
+    run(false);
+}
+
+#[cfg(windows)]
+pub fn exercise_mixed_scale() {
+    run(true);
+}
+
+fn run(require_mixed_scale: bool) {
     const BASE: &str = "tiling-enabled: true\nfloat-small-windows: false\nlayouts: [tall]\nenables-layout-hud: false\n";
     let desk = Desk::live().expect("live placement backend");
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("tessera.yml");
     std::fs::write(&config, BASE).unwrap();
-    let (probe, _) = App::load_with_registry(config.clone(), "en", &desk.registry).unwrap();
+    let probe = open_live(&config, &desk.registry);
     assert_empty(&probe);
     let snapshot = sample(&probe);
     let connected: Vec<_> = snapshot
@@ -75,7 +84,9 @@ pub fn exercise() {
     {
         let geometry = probe.backend().output_geometry().expect("monitor geometry");
         let scales = (geometry.scale(source).ok(), geometry.scale(target).ok());
-        if !matches!(scales, (Some(first), Some(second)) if first != second) {
+        eprintln!("measured monitor scales: {scales:?}");
+        if require_mixed_scale && !matches!(scales, (Some(first), Some(second)) if first != second)
+        {
             crate::test_env::skip(
                 "monitor_rule_live",
                 "requires two Windows monitors with different measured scales",
@@ -104,13 +115,18 @@ pub fn exercise() {
     let source_spans = spans(source);
     drop(probe);
     let quote = |text: &str| serde_json::to_string(text).unwrap();
-    for case in [
-        Case::Disabled,
-        Case::Monitor,
-        Case::Combined,
-        Case::Disconnected,
-        Case::Maximized,
-    ] {
+    let cases: &[Case] = if require_mixed_scale {
+        &[Case::Monitor]
+    } else {
+        &[
+            Case::Disabled,
+            Case::Monitor,
+            Case::Combined,
+            Case::Disconnected,
+            Case::Maximized,
+        ]
+    };
+    for &case in cases {
         let uses_workspace = matches!(case, Case::Combined | Case::Disconnected);
         if uses_workspace && workspace_move && named_workspace.is_none() {
             crate::test_env::skip(
@@ -131,9 +147,7 @@ pub fn exercise() {
         };
         std::fs::write(&config, format!("{BASE}workspace-assignments:\n  - id: '*'\n    window-titles: ['^{TARGET}$']\n    workspace: {workspace}\n    enabled: {}\n    monitor: {{key: {}, name: 'Rule target monitor'}}\n", case != Case::Disabled, quote(key))).unwrap();
         let fixtures = NEIGHBORS.map(|title| launch(title, source_frame, false));
-        let (mut app, diagnostics) =
-            App::load_with_registry(config.clone(), "en", &desk.registry).unwrap();
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let mut app = open_live(&config, &desk.registry);
         app.handle(Input::Start).result.expect("start live tiling");
         let before = wait_neighbors(&mut app, source);
         if !uses_workspace && named_workspace.is_none() {
@@ -242,7 +256,7 @@ pub fn exercise() {
             std::thread::sleep(POLL);
         }
         drop((fixture, fixtures, app));
-        let (clean, _) = App::load_with_registry(config.clone(), "en", &desk.registry).unwrap();
+        let clean = open_live(&config, &desk.registry);
         assert_empty(&clean);
     }
 }

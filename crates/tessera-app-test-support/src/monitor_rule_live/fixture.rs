@@ -1,14 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use tessera_app::wiring::{App, Input};
-use tessera_backend::{BackendSession, OutputId, Snapshot, WindowInfo};
+use tessera_backend::{
+    BackendError, BackendRegistry, BackendSession, OutputId, Snapshot, WindowInfo,
+};
 use tessera_core::geometry::Rect;
 
 use super::{DEADLINE, NEIGHBORS, POLL, QUIET};
 use crate::live_client::Client;
+
+pub(super) fn open_live(config: &Path, registry: &BackendRegistry) -> App {
+    let started = Instant::now();
+    loop {
+        let (app, diagnostics) =
+            App::load_with_registry(config.to_owned(), "en", registry).unwrap();
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        match app.backend().snapshot() {
+            Ok(_) => return app,
+            Err(BackendError::NoInventory) if started.elapsed() < DEADLINE => {
+                std::thread::sleep(POLL)
+            }
+            Err(error) => panic!(
+                "{} never supplied the live inventory: {error}",
+                app.backend().id()
+            ),
+        }
+    }
+}
 
 pub(super) fn sample(app: &App) -> Snapshot {
     app.backend().snapshot().expect("live backend snapshot")

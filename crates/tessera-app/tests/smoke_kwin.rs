@@ -104,6 +104,7 @@ fn kde_monitor_rule_live() {
         "kde_monitor_rule_live",
         &["kwin-wayland"],
     ) {
+        kwin_drag_retile_live::reload_kwin_script();
         tessera_app_test_support::monitor_rule_live::exercise();
     }
 }

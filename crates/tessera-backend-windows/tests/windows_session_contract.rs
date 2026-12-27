@@ -1425,6 +1425,24 @@ fn primary_100_and_secondary_150_to_the_right_share_one_logical_desktop() {
 }
 
 #[test]
+fn a_window_moves_from_100_percent_to_150_percent_with_the_target_frame() {
+    let (client, session) = session_with_monitors(vec![
+        dpi_monitor(1, "P", RawRect::new(0, 0, 1920, 1080), 96, true),
+        dpi_monitor(2, "S", RawRect::new(1920, 0, 4800, 1620), 144, false),
+    ]);
+    plain_window(&client, 803, 1, RawRect::new(100, 100, 500, 400));
+    assert_eq!(
+        request_and_read_physical(
+            &client,
+            &session,
+            803,
+            Rect::new(2000, 100, 400, 300).unwrap()
+        ),
+        RawRect::new(2040, 150, 2640, 600),
+    );
+}
+
+#[test]
 fn primary_150_and_secondary_100_to_the_right_share_one_logical_desktop() {
     // Primary 2880x1620 physical at 150% = 1920x1080 logical; secondary 1920x1080 at 100%.
     let (client, session) = session_with_monitors(vec![

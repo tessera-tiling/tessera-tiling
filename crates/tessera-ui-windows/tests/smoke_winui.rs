@@ -69,3 +69,10 @@ fn windows_monitor_rule_live() {
     let _live = common::uia::live_window();
     tessera_app_test_support::monitor_rule_live::exercise();
 }
+
+#[test]
+#[ignore = "requires an interactive Windows desktop with mixed monitor scales"]
+fn windows_monitor_rule_mixed_scale_live() {
+    let _live = common::uia::live_window();
+    tessera_app_test_support::monitor_rule_live::exercise_mixed_scale();
+}
