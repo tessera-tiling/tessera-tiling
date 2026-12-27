@@ -176,8 +176,7 @@ QQC2.ScrollView {
             parent: !root.compact && root.headerSlot ? root.headerSlot : body
             visible: root.newRule !== null
 
-            // The filled accent button of the title row (`.btn.primary`): tinted blue, with its plus.
-            QQC2.Button {
+            ActionButton {
                 id: newButton
                 objectName: "rules-new"
                 readonly property string nodeId: root.newRule ? root.newRule.id : ""
@@ -185,16 +184,8 @@ QQC2.ScrollView {
                 icon.name: "list-add-symbolic"
                 icon.color: Ui.textColor
                 text: Ui.text(root.newRule)
-                // The core marks the call to action of the surface (`prominent`): the button
-                // draws that emphasis instead of highlighting every button by default.
-                highlighted: root.newRule ? root.newRule.prominent === true : false
+                primary: root.newRule?.prominent === true
                 Accessible.name: text
-                background: Rectangle {
-                    radius: Translation.measureControlRadius
-                    color: Qt.alpha(Ui.accentColor, newButton.down ? Translation.opacitySelection * 2 : Translation.opacitySelection)
-                    border.width: Translation.values.measureCardBorder
-                    border.color: Ui.accentColor
-                }
                 onClicked: {
                     root.press(root.newRule.id);
                     ruleEditor.start();

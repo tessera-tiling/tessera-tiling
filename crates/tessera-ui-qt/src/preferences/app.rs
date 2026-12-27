@@ -73,14 +73,12 @@ impl Platform {
     /// The Qt event loop and clipboard, with `opener` for the links.
     #[must_use]
     pub fn qt(opener: Rc<dyn Opener>) -> Self {
-        /// A clipboard offer is kept or cancelled within a round trip of the compositor.
-        const SETTLE: Duration = Duration::from_millis(150);
         Self {
             after: Rc::new(crate::platform::shim::once),
             copy: Rc::new(|text, kept| {
                 crate::platform::shim::clipboard_set(text);
                 crate::platform::shim::once(
-                    SETTLE,
+                    tessera_ui::application::CLIPBOARD_SETTLE,
                     Box::new(move || kept(crate::platform::shim::clipboard_owned())),
                 );
             }),

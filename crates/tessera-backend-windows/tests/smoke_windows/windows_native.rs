@@ -602,7 +602,7 @@ fn the_output_frame_is_the_physical_size_over_the_system_scale() {
     );
 }
 
-fn press_chord(virtual_keys: &[u16]) {
+fn press_chord(virtual_keys: &[u16], repeats: usize) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
     };
@@ -619,6 +619,13 @@ fn press_chord(virtual_keys: &[u16]) {
     let inputs: Vec<INPUT> = virtual_keys
         .iter()
         .map(|&vk| key(vk, KEYBD_EVENT_FLAGS(0)))
+        .chain(std::iter::repeat_n(
+            key(
+                *virtual_keys.last().expect("the chord has a key"),
+                KEYBD_EVENT_FLAGS(0),
+            ),
+            repeats,
+        ))
         .chain(
             virtual_keys
                 .iter()
@@ -665,12 +672,12 @@ fn a_registered_shortcut_fires_from_a_real_key_press_and_again_after_a_reload() 
     let session = session();
     GlobalHotkeyRegister::register(&session, std::slice::from_ref(&binding))
         .expect("the chord registers");
-    press_chord(&[CONTROL, ALT, KEY_J]);
+    press_chord(&[CONTROL, ALT, KEY_J], 0);
     fired(&session);
 
     GlobalHotkeyUnregister::unregister(&session).expect("the chord is released");
     let _ = session.events().expect("the events drain");
-    press_chord(&[CONTROL, ALT, KEY_J]);
+    press_chord(&[CONTROL, ALT, KEY_J], 0);
     std::thread::sleep(Duration::from_secs(1));
     assert!(
         !session
@@ -683,9 +690,53 @@ fn a_registered_shortcut_fires_from_a_real_key_press_and_again_after_a_reload() 
 
     GlobalHotkeyRegister::register(&session, std::slice::from_ref(&binding))
         .expect("the chord registers again");
-    press_chord(&[CONTROL, ALT, KEY_J]);
+    press_chord(&[CONTROL, ALT, KEY_J], 0);
     fired(&session);
     GlobalHotkeyUnregister::unregister(&session).expect("the chord is released at the end");
+}
+
+#[test]
+fn held_guide_and_ordinary_chords_each_deliver_once_until_released() {
+    use tessera_backend::facets::{
+        GlobalHotkeyRegister, KeyBinding, KeyChord, Modifiers, ShortcutAction,
+    };
+
+    const CONTROL: u16 = 0x11;
+    const ALT: u16 = 0x12;
+    let chords = [
+        ("j", 0x4A, ShortcutAction::FocusMain),
+        ("k", 0x4B, ShortcutAction::ShowShortcuts),
+    ];
+    let bindings = chords.map(|(key, _, action)| KeyBinding {
+        chord: KeyChord {
+            key: key.into(),
+            modifiers: Modifiers {
+                control: true,
+                alt: true,
+                ..Modifiers::NONE
+            },
+        },
+        action,
+    });
+    windows_live::wait_for_clear_desktop();
+    let session = session();
+    GlobalHotkeyRegister::register(&session, &bindings).expect("both chords register");
+    for [(_, vk, action), (_, marker_vk, marker_action)] in [chords, [chords[1], chords[0]]] {
+        let triggered = BackendEvent::ShortcutTriggered(action);
+        let marker = BackendEvent::ShortcutTriggered(marker_action);
+        // Extra key-downs without a key-up model keyboard auto-repeat. The other chord
+        // marks when the complete held press has passed through the message loop.
+        for _ in 0..2 {
+            press_chord(&[CONTROL, ALT, vk], 4);
+            press_chord(&[CONTROL, ALT, marker_vk], 0);
+            let received = wait_for(&session, |event| *event == marker);
+            assert_eq!(
+                received.iter().filter(|&&event| event == triggered).count(),
+                1,
+                "{action:?}: {received:?}",
+            );
+        }
+    }
 }
 
 unsafe extern "system" fn collect_monitor(

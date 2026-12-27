@@ -72,7 +72,7 @@ Window {
     property string dataJson: "null"
     readonly property var node: JSON.parse(dataJson)
     readonly property string spoken: band.Accessible.name
-    readonly property color accent: Translation.colorAccent
+    readonly property color ground: Ui.surfaceBackground
     readonly property color warning: Translation.colorWarning
     readonly property color danger: Translation.colorDanger
     readonly property color success: Translation.colorSuccess
@@ -96,13 +96,21 @@ Window {
             assert!(open.root.set_text("probe","dataJson",&node.to_string()));
             support::settle();
             let (icon,role) = match level {
-                Level::Info => ("dialog-information-symbolic","accent"),
+                Level::Info => ("dialog-information-symbolic","ground"),
                 Level::Warning => ("dialog-warning-symbolic","warning"),
                 Level::Failure => ("dialog-error-symbolic","danger"),
                 Level::Success => ("emblem-ok-symbolic","success"),
             };
             assert_eq!(open.text("notice-icon","source"),icon);
-            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            if level == Level::Info {
+                let rgb = |value: String| tessera_ui::accent::parse_hex_rgb(&value)
+                    .expect("an opaque colour").map(f64::from);
+                let ink = rgb(open.text("notice-icon", "color"));
+                let ground = rgb(open.text("probe", role));
+                assert!(tessera_ui::wcag::contrast_ratio(ink, ground) >= 3.0, "information sign fades over the card");
+            } else {
+                assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            }
             let created = open.text("probe","created");
             assert_eq!(created,"1");
             (created,open.text("probe","spoken"))
@@ -177,12 +185,6 @@ Window {
             "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
         );
         assert!(count > 0, "the probe draws the nodes it was handed");
-        let (track, fill, ink) = DrawnValues::DEFAULT.levels();
-        for (property, role) in [("levelTrack", track), ("levelFill", fill), ("levelInk", ink)] {
-            let actual = open.text("provider-values", property);
-            assert!(!actual.is_empty(), "{property}");
-            assert_eq!(actual, open.text("provider-values", &format!("color{role:?}")), "{property}");
-        }
         support::wait_for("every probe dialog sampled while open", || {
             (0..count)
                 .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")

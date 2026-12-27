@@ -235,7 +235,7 @@ impl AppLifecycle for IcedRuntime {
         {
             let actions = Rc::clone(&self.actions);
             self.shared.once_after(
-                Duration::from_millis(1),
+                tessera_ui::application::ICED_ACTIVATION,
                 Box::new(move || actions.activate()),
             );
         }
@@ -468,7 +468,7 @@ impl PreferencesHost for IcedRuntime {
         // The daemon thread reports the controls and Escape; this tick, on the same thread,
         // hands them to the page.
         self.every(
-            Duration::from_millis(30),
+            tessera_ui::application::ICED_TICK,
             Box::new(move || {
                 let Ok(mut host) = host.try_borrow_mut() else {
                     return true;

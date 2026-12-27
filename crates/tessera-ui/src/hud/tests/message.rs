@@ -9,7 +9,7 @@ use tessera_i18n::Localizer;
 
 use super::super::*;
 use crate::preferences::layout_label;
-use crate::toolkit::component::TextArg;
+use crate::toolkit::component::{Level, TextArg};
 use crate::toolkit::tray::message_text;
 
 /// A catalog whose counts pick a plural form by category, as a translator may write them.
@@ -87,11 +87,9 @@ fn a_count_selects_the_plural_form_of_its_catalog() {
     );
 }
 
-/// One message of every variant. The match has no wildcard: a variant added to
-/// [`HudMessage`] stops compiling here until it is listed too.
-// shortcut: the samples are listed by hand, std cannot enumerate variants; upgrade to a derive if a second enum needs it.
+/// Samples for the message catalog and severity contract.
 fn one_of_each() -> Vec<HudMessage<'static>> {
-    let all = vec![
+    vec![
         HudMessage::TilingLeftOff,
         HudMessage::LayoutChanged(LayoutId::Tall),
         HudMessage::LayoutChangedIn {
@@ -178,68 +176,85 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         },
         HudMessage::ProfileSwitched(Some("evening")),
         HudMessage::ProfileSwitched(None),
-    ];
-    for message in &all {
-        match message {
-            HudMessage::TilingLeftOff
-            | HudMessage::FirstArrangement { .. }
-            | HudMessage::LayoutChanged(_)
-            | HudMessage::LayoutChangedIn { .. }
-            | HudMessage::CardDetail { .. }
-            | HudMessage::SizesUnsaved
-            | HudMessage::WriteRefused
-            | HudMessage::ShortcutKeysHeld
-            | HudMessage::FirstArrangementFailed
-            | HudMessage::SeeDiagnostics
-            | HudMessage::RefusedShortcuts(_)
-            | HudMessage::IgnoredSettings(_)
-            | HudMessage::StartupProblems(_)
-            | HudMessage::PresentationProblems(_)
-            | HudMessage::Problems(_)
-            | HudMessage::CardLayout
-            | HudMessage::ScopeChanged(_)
-            | HudMessage::ArrangementChanged(_)
-            | HudMessage::GeometryAdjusted { .. }
-            | HudMessage::GeometryRejected { .. }
-            | HudMessage::WindowCount(_)
-            | HudMessage::WindowNotPlaced { .. }
-            | HudMessage::McpAgentsChanged(_)
-            | HudMessage::OverflowApplied { .. }
-            | HudMessage::SizeLimitFloated { .. }
-            | HudMessage::WindowsDoNotFit { .. }
-            | HudMessage::MinimumSizeDoesNotFit { .. }
-            | HudMessage::ResizeClamped { .. }
-            | HudMessage::Reorganized(_)
-            | HudMessage::ReorganizedNothing
-            | HudMessage::ArrangeTray
-            | HudMessage::WindowsUnavailable
-            | HudMessage::WindowsEmpty
-            | HudMessage::WindowsAlready
-            | HudMessage::WindowsRestored
-            | HudMessage::ReorganizedReturned { .. }
-            | HudMessage::ReorganizedWaiting { .. }
-            | HudMessage::ReorganizedBlocked { .. }
-            | HudMessage::PermissionRevoked
-            | HudMessage::PermissionGranted
-            | HudMessage::ShortcutNeedsAccessibility { .. }
-            | HudMessage::FocusFollowsMouseChanged(_)
-            | HudMessage::TilingSwitched(_)
-            | HudMessage::NewWindowsToMainChanged(_)
-            | HudMessage::PresentationModeChanged(_)
-            | HudMessage::RuleSaved { .. }
-            | HudMessage::RuleNotSaved
-            | HudMessage::MonitorOutsideScope
-            | HudMessage::ScratchpadEmpty
-            | HudMessage::WindowMaximumChanged(_)
-            | HudMessage::ScratchpadAssigned { .. }
-            | HudMessage::ZoomToggled(_)
-            | HudMessage::NewVersion { .. }
-            | HudMessage::LayoutSuggestion { .. }
-            | HudMessage::ProfileSwitched(_) => {}
-        }
-    }
+    ]
+}
 
-    all
+/// An exhaustive oracle: a new variant needs both a severity and a sample below.
+fn expected_level(message: HudMessage<'_>) -> Level {
+    match message {
+        HudMessage::SizesUnsaved
+        | HudMessage::WriteRefused
+        | HudMessage::ShortcutKeysHeld
+        | HudMessage::FirstArrangementFailed
+        | HudMessage::RefusedShortcuts(_)
+        | HudMessage::StartupProblems(_)
+        | HudMessage::PresentationProblems(_)
+        | HudMessage::Problems(_)
+        | HudMessage::GeometryRejected { .. }
+        | HudMessage::WindowsUnavailable
+        | HudMessage::PermissionRevoked
+        | HudMessage::ShortcutNeedsAccessibility { .. } => Level::Failure,
+        HudMessage::IgnoredSettings(_)
+        | HudMessage::WindowNotPlaced { .. }
+        | HudMessage::SizeLimitFloated { .. }
+        | HudMessage::WindowsDoNotFit { .. }
+        | HudMessage::MinimumSizeDoesNotFit { .. }
+        | HudMessage::ReorganizedWaiting { .. }
+        | HudMessage::ReorganizedBlocked { .. }
+        | HudMessage::RuleNotSaved => Level::Warning,
+        HudMessage::TilingLeftOff
+        | HudMessage::FirstArrangement { .. }
+        | HudMessage::LayoutChanged(_)
+        | HudMessage::LayoutChangedIn { .. }
+        | HudMessage::CardDetail { .. }
+        | HudMessage::SeeDiagnostics
+        | HudMessage::CardLayout
+        | HudMessage::ScopeChanged(_)
+        | HudMessage::ArrangementChanged(_)
+        | HudMessage::GeometryAdjusted { .. }
+        | HudMessage::WindowCount(_)
+        | HudMessage::McpAgentsChanged(_)
+        | HudMessage::OverflowApplied { .. }
+        | HudMessage::ResizeClamped { .. }
+        | HudMessage::Reorganized(_)
+        | HudMessage::ReorganizedNothing
+        | HudMessage::ArrangeTray
+        | HudMessage::WindowsEmpty
+        | HudMessage::WindowsAlready
+        | HudMessage::WindowsRestored
+        | HudMessage::ReorganizedReturned { .. }
+        | HudMessage::PermissionGranted
+        | HudMessage::FocusFollowsMouseChanged(_)
+        | HudMessage::TilingSwitched(_)
+        | HudMessage::NewWindowsToMainChanged(_)
+        | HudMessage::PresentationModeChanged(_)
+        | HudMessage::RuleSaved { .. }
+        | HudMessage::MonitorOutsideScope
+        | HudMessage::ScratchpadEmpty
+        | HudMessage::WindowMaximumChanged(_)
+        | HudMessage::ScratchpadAssigned { .. }
+        | HudMessage::ZoomToggled(_)
+        | HudMessage::NewVersion { .. }
+        | HudMessage::LayoutSuggestion { .. }
+        | HudMessage::ProfileSwitched(_) => Level::Info,
+    }
+}
+
+#[test]
+fn every_hud_message_draws_the_sign_of_its_severity() {
+    let en = Localizer::with_locale("en");
+    for message in one_of_each() {
+        let expected = expected_level(message);
+        let notice = HudNotice::new(message, &en);
+        let tree = Hud::tree(&notice);
+        let parts = crate::toolkit::hud::HudParts::of(&tree).expect("notice card");
+        assert_eq!(notice.level, expected, "{message:?}");
+        assert_eq!(
+            parts.sign(),
+            (expected != Level::Info).then_some(expected),
+            "{message:?}"
+        );
+    }
 }
 
 /// [`HUD_IDS`] is what the variants render plus the window title and the frames that say who

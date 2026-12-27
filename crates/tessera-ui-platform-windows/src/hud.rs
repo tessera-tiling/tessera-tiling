@@ -135,7 +135,7 @@ impl HudSurface for Win32HudSurface {
             card.alpha = Arc::clone(&self.layer.alpha);
             if !shell::show_hud(card) {
                 self.layer.errors.record(Win32UiError::HudOpen(
-                    "the WinUI shell cannot run".to_owned(),
+                    tessera_ui::application::WINUI_HUD_UNAVAILABLE.to_owned(),
                 ));
             }
         }

@@ -198,20 +198,11 @@ pub(super) fn open_window(key: &'static str, prepare: WindowFactory) -> bool {
     send(Message::OpenWindow { key, prepare })
 }
 
-/// How many times [`send_when_up`] waits for the shell's mailbox, and how long each wait sleeps.
-const UP_WAITS: u32 = 200;
-const UP_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
-
 /// Queues `message` once the shell's mailbox is up: a run started a moment ago has none yet.
 fn send_when_up(message: Message) -> bool {
-    for _ in 0..UP_WAITS {
-        let remote = lock(&SHELL.remote).clone();
-        if let Some(remote) = remote {
-            return remote.send(message);
-        }
-        std::thread::sleep(UP_WAIT);
-    }
-    false
+    let remote = tessera_ui::application::SHELL_READY_WAIT
+        .until(|| lock(&SHELL.remote).clone(), std::thread::sleep);
+    remote.is_some_and(|remote| remote.send(message))
 }
 
 /// Queues `message` for the shell; false while its mailbox is not up yet or it is full.

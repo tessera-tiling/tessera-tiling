@@ -477,7 +477,7 @@ FocusScope {
                 Accessible.name: text
                 onClicked: dialog.controller.press(actionNode.id)
             }
-            QQC2.Button {
+            ActionButton {
                 id: saveButton
             objectName: "rules-save"
             KeyNavigation.tab: appField
@@ -485,9 +485,7 @@ FocusScope {
                 Layout.margins: Translation.values.spacingRelated
                 enabled: actionNode ? actionNode.enabled : false
                 // The button Enter presses is the one the core names for the editor.
-                readonly property bool isDefault: !!actionNode && actionNode.id === dialog.node.defaultButton
-                highlighted: isDefault
-                Accessible.defaultButton: isDefault
+                primary: !!actionNode && actionNode.id === dialog.node.defaultButton
                 text: Ui.text(actionNode)
                 Accessible.name: text
                 onClicked: dialog.controller.press(actionNode.id)

@@ -113,30 +113,18 @@ Item {
                 Layout.fillWidth: true
                 Repeater {
                     model: Ui.part(cell.node, "level").children
-                    QQC2.Button {
+                    ActionButton {
                         required property var modelData
                         // `Ui.redraw` gives the focus back by this name.
                         objectName: modelData.id
                         text: Ui.text(modelData)
                         checked: modelData.checked === true
                         checkable: true
-                        highlighted: checked
-                        contentItem: QQC2.Label {
-                            text: parent.text
-                            textFormat: Text.PlainText
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            color: parent.checked ? Translation.colorOnAccent : Ui.textColor
-                        }
                         Accessible.name: Ui.text(cell.heading) + " " + text
                         // Qt clears the mark on a press; the page decides which level is chosen.
                         onClicked: {
                             checked = Qt.binding(() => modelData.checked === true);
                             cell.controller.press(modelData.id);
-                        }
-                        background: Rectangle {
-                            radius: Translation.measureControlRadius
-                            color: parent.checked ? Ui.accentColor : Ui.surfaceBackground
                         }
                     }
                 }
@@ -369,7 +357,7 @@ Item {
 
                     ActionButton {
                         required property var modelData
-                        primaryFill: modelData.primaryFill ?? 0
+                        primary: modelData.prominent === true
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
                         enabled: modelData.enabled
@@ -670,7 +658,7 @@ Item {
 
             ActionButton {
                 id: plain
-                primaryFill: cell.node?.primaryFill ?? 0
+                primary: cell.node?.prominent === true
                 readonly property string nodeId: cell.node?.id ?? ""
                 objectName: "settings-button-" + cell.anchor
                 text: Ui.text(cell.node)
@@ -686,12 +674,11 @@ Item {
 
         ActionButton {
             readonly property var entry: parent ? parent.entry : null
-            primaryFill: entry?.primaryFill ?? 0
+            primary: entry?.prominent === true
             readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             enabled: entry ? entry.enabled : false
-            highlighted: entry ? entry.prominent === true : false
             icon.name: entry && entry.link ? "go-next" : ""
             Accessible.name: entry?.accessibleName || text
             onClicked: cell.controller.press(entry.id)

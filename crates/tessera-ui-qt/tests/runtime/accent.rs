@@ -60,9 +60,9 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
     assert!(strokes(), "the diagram did not return to the accent");
 }
 
-    /// The spacing preview of the Appearance page draws the accent in force, not a fixed colour:
-    /// its gradient starts in that accent and the open window follows a new one the theme
-    /// publishes.
+    /// The first stop of the spacing preview uses the theme's unaltered Highlight; its
+    /// other stop uses the core preview palette. Both can follow the system without writing
+    /// an adjusted accent into the native control palette.
     fn an_open_window_repaints_the_spacing_preview_in_the_accent_the_theme_publishes() {
         let theme = shim::native_highlight();
         let (red, green, blue) = theme;
@@ -75,18 +75,15 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
             let text = support::wait_for(property, || window.text_of(gradient, property));
             text[text.len() - 6..].to_owned()
         };
-        let hex = |[r, g, b]: [u8; 3]| format!("{r:02x}{g:02x}{b:02x}");
-        let start = rgb("startColor");
-        assert_eq!(start, hex(in_force(window)), "the fill starts in the accent in force");
-        let before = in_force(window);
+        let hex = |(r, g, b): (u8, u8, u8)| format!("{r:02x}{g:02x}{b:02x}");
+        assert_eq!(rgb("startColor"), hex(theme), "the first stop uses the native Highlight");
         shim::set_highlight(rotated);
         support::settle();
-        let after = in_force(window);
         let followed = rgb("startColor");
         shim::set_highlight(theme);
         support::settle();
-        assert_ne!(before, after, "the core did not follow the published accent");
-        assert_eq!(followed, hex(after), "the fill did not start in the accent in force");
+        assert_eq!(followed, hex(rotated), "the first stop follows the published Highlight");
+        assert_eq!(rgb("startColor"), hex(theme), "the first stop restores the theme's Highlight");
     }
 
     /// The live change the theme publishes: a window open already re-reads the roles its QML
@@ -122,5 +119,107 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
             Some(dark(face).to_string()),
             "the window did not return to the theme's roles"
         );
+    }
+
+    fn a_held_number_slider_repaints_both_parts_without_the_button_fill() {
+        use tessera_ui::accent::{AccentPaint, parse_hex_rgb};
+        use tessera_ui::color_scheme::SchemeChoice;
+        use tessera_ui::plugin::{notify_accent, notify_scheme};
+
+        let _window = open_on_mouse();
+        notify_scheme(SchemeChoice::Dark);
+        let directory = tempfile::tempdir().expect("the slider probe directory");
+        let file = directory.path().join("HeldNumber.qml");
+        std::fs::write(&file, r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: window
+    objectName: "slider-probe"
+    width: 550; height: 120; visible: true
+    readonly property bool dark: true
+    readonly property color card: Ui.surfaceBackground
+    Component.onCompleted: { Ui.host = window; Bus.attach(); }
+    NumberRow { objectName: "probe-number"; width: parent.width; label: "Spacing"; from: 0; to: 10; value: 5 }
+}"#).expect("the slider probe is written");
+        let probe = shim::load(&format!("file://{}", file.display())).expect("the slider probe loaded");
+        let slider = "probe-number-slider";
+        let read = |property: &str| probe.text_of(slider, property).expect(property);
+        let ratio = |part: &str| read(part).parse::<f64>().expect(part);
+        let painted = || {
+            let y = ratio("height") / 2.0;
+            let track = probe.item_pixel(slider, ratio("background.x") + 6.0, y).expect("track pixel");
+            let knob = probe.item_pixel(slider, ratio("handle.x") + ratio("handle.width") / 2.0, y).expect("handle pixel");
+            [track, knob]
+        };
+        support::settle();
+        assert!(probe.point_at(slider, true));
+        assert_eq!(read("pressed"), "true");
+        let ground = parse_hex_rgb(&probe.text_of("slider-probe", "card").expect("card face")).expect("card RGB");
+        let mut previous = None;
+        for pick in [[0x35, 0x84, 0xe4], [0xaf, 0xff, 0x00]] {
+            notify_accent(Some(pick));
+            support::settle();
+            assert_eq!(read("pressed"), "true", "the new palette ended the drag");
+            let paint = AccentPaint::new(pick, true, ground);
+            let [r, g, b] = paint.mark();
+            assert_ne!(previous, Some([r, g, b]));
+            assert_eq!(painted(), [[255, r, g, b]; 2], "track and knob must both redraw");
+            previous = Some([r, g, b]);
+            if pick[0] == 0x35 {
+                assert_ne!(paint.mark(), paint.action(true).0, "the blue must distinguish the mark from the action");
+            }
+        }
+        notify_accent(None);
+        probe.invoke("close");
+    }
+    fn system_and_free_accents_keep_the_appropriate_native_palette_roles() {
+        use std::fs;
+        use tessera_ui::accent::{AccentPaint, to_hex};
+        use tessera_ui::color_scheme::SchemeChoice;
+        use tessera_ui::plugin::{notify_accent, notify_scheme};
+
+        let _window = open_on_mouse();
+        let directory = tempfile::tempdir().expect("the palette probe directory");
+        let qml = directory.path().join("PaletteProbe.qml");
+        fs::write(&qml, r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+QQC2.ApplicationWindow {
+    objectName: "sample"
+    readonly property color selection: palette.active.highlight
+    readonly property color selectionText: palette.active.highlightedText
+    readonly property color buttonFace: palette.active.button
+    readonly property color buttonInk: palette.active.buttonText
+}"#).expect("the palette probe is written");
+        let sample = shim::load(&format!("file://{}", qml.display())).expect("the palette probe loaded");
+        let read = || ["selection", "selectionText", "buttonFace", "buttonInk"]
+            .map(|role| sample.text_of("sample", role).expect(role));
+        let free = [0xaf, 0xff, 0x00];
+        for (scheme, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+            notify_scheme(scheme);
+            support::settle();
+            shim::restore_native_accent();
+            support::settle();
+            let mut native = read();
+
+            // This blue is distinct from its labelled action fill.
+            let blue = [0x35, 0x84, 0xe4];
+            shim::set_highlight((blue[0], blue[1], blue[2]));
+            support::settle();
+            native[0] = to_hex(blue);
+            assert_eq!(read(), native, "{scheme:?}: changing the native accent");
+
+            notify_accent(Some(free));
+            support::settle();
+            let (r, g, b) = shim::window_background();
+            let (fill, ink) = AccentPaint::new(free, dark, [r, g, b]).action(true);
+            assert_eq!(read(), [to_hex(fill), to_hex(ink), native[2].clone(), native[3].clone()], "{scheme:?}: free colour");
+
+            notify_accent(None);
+            support::settle();
+            assert_eq!(read(), native, "{scheme:?}: return to system");
+        }
     }
 }

@@ -187,3 +187,47 @@ impl Opener for UnsupportedOpener {
         Err(std::io::Error::from(std::io::ErrorKind::Unsupported).into())
     }
 }
+
+/// The title of an iced pane and its unnamed accessibility root.
+pub const ICED_PANE_TITLE: &str = "Tessera";
+/// The fixed HUD title also used by iced to find its native card windows.
+pub const ICED_HUD_TITLE: &str = "Tessera HUD";
+/// The fixed diagnostic for an unavailable WinUI tray.
+pub const WINUI_TRAY_UNAVAILABLE: &str = "the WinUI shell cannot run in this session";
+/// The fixed diagnostic for a rejected WinUI HUD.
+pub const WINUI_HUD_UNAVAILABLE: &str = "the WinUI shell cannot run";
+/// The native diagnostic when self-contained WinUI files are missing.
+pub const WINUI_RUNTIME_FILES_MISSING: &str = "self-contained runtime files are missing";
+/// The native diagnostic when the WinUI framework is not installed.
+pub const WINUI_FRAMEWORK_NOT_INSTALLED: &str =
+    "the Windows App Runtime framework package is not installed";
+
+#[cfg(test)]
+#[test]
+fn surface_labels_preserve_fixed_native_text_and_localize_permissions() {
+    use tessera_i18n::{Localizer, ids};
+
+    let english = Localizer::with_locale("en");
+    let portuguese = Localizer::with_locale("pt-BR");
+    for words in [&english, &portuguese] {
+        assert_eq!(ICED_PANE_TITLE, words.text(ids::UI_NAV_BRAND));
+    }
+    assert_eq!(ICED_HUD_TITLE, english.text(ids::HUD_WINDOW_TITLE));
+    assert_ne!(ICED_HUD_TITLE, portuguese.text(ids::HUD_WINDOW_TITLE));
+    let permission = crate::preferences::pages::permission::GROUP_TITLE;
+    assert_eq!(english.text(permission), "Permissions");
+    assert_eq!(portuguese.text(permission), "Permissões");
+    assert_eq!(
+        WINUI_TRAY_UNAVAILABLE,
+        "the WinUI shell cannot run in this session"
+    );
+    assert_eq!(WINUI_HUD_UNAVAILABLE, "the WinUI shell cannot run");
+    assert_eq!(
+        WINUI_RUNTIME_FILES_MISSING,
+        "self-contained runtime files are missing"
+    );
+    assert_eq!(
+        WINUI_FRAMEWORK_NOT_INSTALLED,
+        "the Windows App Runtime framework package is not installed"
+    );
+}

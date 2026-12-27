@@ -11,18 +11,27 @@
 #![allow(unsafe_code)]
 
 mod adw;
-mod plan;
 mod privilege;
 #[cfg(test)]
 mod tests;
 
 pub use adw::{AddFunction, Adw};
-pub use plan::{LibraryTarget, plan_library, system_library_dirs};
 pub use privilege::verify;
+pub use tessera_ui::provider::availability::{LibraryTarget, plan_adwaita_library as plan_library};
 pub use tessera_ui::trust::{FileFacts, FileKind, ProcessTrust, TrustError, Verified, judge};
 
 use gtk4::glib;
 use tessera_ui::provider::UiUnavailableReason;
+
+/// The system directories for this build's architecture, in loader order.
+#[must_use]
+pub fn system_library_dirs() -> Vec<std::path::PathBuf> {
+    tessera_ui::provider::availability::adwaita_system_dirs(
+        std::env::consts::ARCH,
+        cfg!(target_abi = "eabihf"),
+        cfg!(target_endian = "little"),
+    )
+}
 
 /// What the probe asks of a loaded libadwaita.
 ///

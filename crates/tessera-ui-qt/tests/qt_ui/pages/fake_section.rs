@@ -267,19 +267,19 @@ crate::support::qt_tests! {
             "guide",
         );
         let card = |rank: &str| sheet.keyed("card", rank).to_string();
-        let check = |chosen: String, other: String| {
-            for name in [&chosen, &other] {
+        let check = |chosen: String, other: String, selects_other: bool| {
+            for (name, moves) in [(&chosen, false), (&other, selects_other)] {
                 assert!(open.root.emit(name, "toggle"), "{name}");
                 open.click(name, "press an entry");
                 support::settle();
-                assert_eq!(open.text(&chosen, "checked"), "true", "after {name}");
-                assert_eq!(open.text(&other, "checked"), "false", "after {name}");
+                assert_eq!(open.text(&chosen, "checked"), (!moves).to_string(), "after {name}");
+                assert_eq!(open.text(&other, "checked"), moves.to_string(), "after {name}");
             }
         };
-        check(level("selected"), level("other"));
+        check(level("selected"), level("other"), true);
         open.click(&page().child("connect").to_string(), "open the sheet");
         assert!(support::until(|| drawn(&open, &card("0"))));
-        check(card("0"), card("1"));
+        check(card("0"), card("1"), false);
     }
 
     fn a_search_answer_focuses_a_button_of_the_page_itself() {

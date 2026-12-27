@@ -85,7 +85,7 @@ programs:tessera-ui-iced 9
 programs:tessera-ui-macos 9
 programs:tessera-ui-platform-freedesktop 14
 programs:tessera-ui-platform-macos 4
-programs:tessera-ui-platform-windows 4
+programs:tessera-ui-platform-windows 3
 programs:tessera-ui-plugin-qt 1
 programs:tessera-ui-qt 7
 programs:tessera-ui-test-support 1

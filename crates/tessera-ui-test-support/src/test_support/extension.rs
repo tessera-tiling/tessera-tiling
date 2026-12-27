@@ -169,6 +169,7 @@ pub fn fake_page(
     model: &PreferencesModel,
     text: &str,
     refusal: Option<&str>,
+    selected_level: &str,
 ) -> TreeNode {
     use tessera_ui::toolkit::layout::LayoutSpec;
     let id = fake_page_id(content);
@@ -181,24 +182,22 @@ pub fn fake_page(
                     wrap: true,
                     ..LayoutSpec::of(NodeKind::Group)
                 })
-                .with_child(
-                    TreeNode::new(
-                        fake_panel_id(&id)
-                            .child("levels")
-                            .keyed("level", "selected"),
-                        NodeKind::Chip,
-                    )
-                    .with_text(TextRef::verbatim("See"))
-                    .with_state(NodeState::Checked(true))
-                    .with_prominent(),
-                )
-                .with_child(
-                    TreeNode::new(
-                        fake_panel_id(&id).child("levels").keyed("level", "other"),
-                        NodeKind::Chip,
-                    )
-                    .with_text(TextRef::verbatim("Change"))
-                    .with_state(NodeState::Checked(false)),
+                .with_children(
+                    [("none", "None"), ("selected", "See"), ("other", "Change")].map(
+                        |(key, title)| {
+                            let chip = TreeNode::new(
+                                fake_panel_id(&id).child("levels").keyed("level", key),
+                                NodeKind::Chip,
+                            )
+                            .with_text(TextRef::verbatim(title))
+                            .with_state(NodeState::Checked(key == selected_level));
+                            if key == selected_level {
+                                chip.with_prominent()
+                            } else {
+                                chip
+                            }
+                        },
+                    ),
                 ),
         )
         .with_child(
@@ -290,6 +289,7 @@ pub struct FakePage {
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     text: String,
     refusal: Option<String>,
+    selected_level: String,
     tree: Tree,
 }
 
@@ -297,7 +297,7 @@ impl FakePage {
     /// The page under `content`, reading the session through `snapshot`.
     #[must_use]
     pub fn new(content: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
-        let tree = Tree::new(fake_page(&content, &snapshot(), "", None))
+        let tree = Tree::new(fake_page(&content, &snapshot(), "", None, "selected"))
             .expect("the fake page ids are unique");
         Self {
             content,
@@ -306,6 +306,7 @@ impl FakePage {
             sheet: None,
             back: false,
             refusal: None,
+            selected_level: "selected".into(),
             tree,
         }
     }
@@ -316,6 +317,7 @@ impl FakePage {
             &(self.snapshot)(),
             &self.text,
             self.refusal.as_deref(),
+            &self.selected_level,
         ))
         .expect("the fake page ids are unique");
         vec![PageEffect::Realize]
@@ -401,6 +403,10 @@ impl PreferencesPage for FakePage {
                     return Some(self.rebuild());
                 }
                 Vec::new()
+            }
+            Edit::Press if node.key("level").is_some() => {
+                self.selected_level = node.key("level").unwrap().to_owned();
+                self.rebuild()
             }
             Edit::Press if *node == fake_submit_id(&page) => {
                 vec![PageEffect::Submit(fake_text_change(&self.text))]

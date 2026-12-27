@@ -45,7 +45,7 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: Math.max(row.implicitHeight + Translation.spacingComfortable, line.drawn.windowRow.minHeight)
     // The chosen windows take the selection colour over the whole line.
-    color: select && select.checked ? Qt.alpha(Kirigami.Theme.highlightColor, Translation.opacitySelection) : "transparent"
+    color: select && select.checked ? Ui.selectionColor : "transparent"
 
     // The node under `node` the tree calls `name` (the row holds its parts in two groups),
     // `null` when it has none.
@@ -133,6 +133,7 @@ Rectangle {
             }
             QQC2.CheckBox {
                 id: pick
+                readonly property color mark: Ui.accentMark(Ui.surfaceBackground)
                 padding: 0
                 spacing: Translation.spacingNone
                 contentItem: null
@@ -143,16 +144,27 @@ Rectangle {
                     implicitWidth: Translation.iconSmall
                     implicitHeight: Translation.iconSmall
                     radius: Translation.measureControlRadius / 2
-                    color: pick.checked ? Kirigami.Theme.highlightColor : "transparent"
+                    color: pick.checked ? pick.mark : "transparent"
                     border.width: Translation.values.measureCardBorder
-                    border.color: pick.checked ? Kirigami.Theme.highlightColor : Ui.mutedText
+                    border.color: pick.checked ? pick.mark : Ui.mutedText
+                    Rectangle {
+                        objectName: pick.objectName + "-focus"
+                        visible: pick.visualFocus
+                        anchors.fill: parent
+                        anchors.margins: -Translation.measureControlBorder - Translation.spacingHairline
+                        radius: parent.radius - anchors.margins
+                        color: "transparent"
+                        border.width: Translation.measureControlBorder
+                        border.color: pick.mark
+                    }
                     Kirigami.Icon {
+                        objectName: pick.objectName + "-check"
                         anchors.centerIn: parent
                         width: parent.width - 2
                         height: width
                         source: "checkmark-symbolic"
                         isMask: true
-                        color: Kirigami.Theme.highlightedTextColor
+                        color: Ui.onAccent(parent.color)
                         visible: pick.checked
                         Accessible.ignored: true
                     }

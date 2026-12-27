@@ -72,7 +72,7 @@ impl App {
 
     pub(super) fn update_listing(prefs: &Prefs, words: &Localizer, listing: Listing) {
         prefs.sections.replace(listing.positions());
-        let permission = words.text("ui-permissions-title");
+        let permission = words.text(tessera_ui::preferences::pages::permission::GROUP_TITLE);
         *prefs.heads.borrow_mut() = listing
             .sections
             .iter()

@@ -213,7 +213,7 @@ impl App {
         ui.show_form(self.narrow.get());
         let me = self.me.clone();
         *ui.tick.borrow_mut() = Some(glib::timeout_add_local(
-            Duration::from_millis(1000),
+            tessera_ui::application::FOLLOW_REFRESH,
             move || {
                 me.upgrade()
                     .map_or(glib::ControlFlow::Break, |app| app.tick())

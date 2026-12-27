@@ -366,7 +366,7 @@ QQC2.ScrollView {
     component RatioSlider: QQC2.Slider {
         id: bar
 
-        // The accent in force: the theme highlight keeps the platform accent under a custom one.
+        // A track and its handle use the same mark, not the labelled action fill.
         required property color fill
 
         implicitHeight: Translation.iconSmall
@@ -1256,14 +1256,14 @@ QQC2.ScrollView {
                                 Accessible.name: text
                             }
 
-                            QQC2.Button {
+                            ActionButton {
                                 readonly property string nodeId: node?.id ?? ""
                                 objectName: "layout-use"
                                 readonly property var useRow: Ui.part(detail.head, "use-row")
                                 readonly property var node: useRow ? Ui.part(useRow, "use") : null
                                 Layout.alignment: Qt.AlignLeft
                                 visible: node !== null
-                                highlighted: true
+                                primary: node?.prominent === true
                                 text: node ? node.text : ""
                                 Accessible.name: text
                                 onClicked: layouts.press(node.id)
@@ -1439,7 +1439,7 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: root.pictureStroke
+                                        fill: Ui.freeAccent ? Ui.accentMark(Ui.surfaceBackground) : root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled

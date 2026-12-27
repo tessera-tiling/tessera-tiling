@@ -21,6 +21,7 @@
 
 use tessera_i18n::Message;
 
+pub mod availability;
 mod design;
 mod id;
 mod platform;
@@ -85,3 +86,38 @@ pub const UI_LOOKS: [UiLook; 6] = [
         provider: UiProviderId::ICED,
     },
 ];
+
+#[cfg(test)]
+#[test]
+fn provider_refusal_precedence_preserves_existing_runtime_policy() {
+    use availability::*;
+
+    let low_version = || Ok((1, 4, 99));
+    let failure = adwaita_probe(
+        || Ok::<_, ()>(()),
+        |_| low_version(),
+        |_| panic!("below the floor"),
+    );
+    assert!(matches!(
+        failure,
+        Err(AdwaitaProbeFailure::TooOld((1, 4, 99)))
+    ));
+
+    let load: Result<(), _> = first_loadable([0, 1, 2], |candidate| match candidate {
+        0 => Ok(None::<()>),
+        1 => Err("first non-missing"),
+        _ => Err("later"),
+    })
+    .map(|_| ());
+    assert_eq!(load, Err("first non-missing"));
+
+    assert_eq!(
+        winui_runtime(true, false, || true),
+        Err(WinUiUnavailable::RuntimeFilesMissing)
+    );
+    assert!(!winui_shell_available(
+        true,
+        || panic!("prior failure is first"),
+        || true
+    ));
+}

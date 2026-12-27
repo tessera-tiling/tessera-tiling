@@ -12,9 +12,7 @@ use tessera_ui::provider::{UiProbe, UiUnavailableReason};
 use crate::error::reason;
 use loader::{LibraryLoader, ProcessTrust};
 use requirements::{Contract, MINIMUM_VERSION};
-
-/// The soname loaded when [`LIBRARY_PATH_VARIABLE`] is unset.
-pub const DEFAULT_LIBRARY: &str = "libadwaita-1.so.0";
+pub use tessera_ui::provider::availability::ADWAITA_LIBRARY as DEFAULT_LIBRARY;
 
 /// The environment variable that names another libadwaita to load.
 pub const LIBRARY_PATH_VARIABLE: &str = "TESSERA_LIBADWAITA_PATH";
@@ -39,35 +37,31 @@ pub fn probe_with(
     trust: &ProcessTrust<'_>,
     contract: &Contract,
 ) -> UiProbe {
-    let library = match loader.load(path, trust) {
-        Ok(library) => library,
-        Err(error) => {
-            return UiProbe::Unavailable {
-                reason: UiUnavailableReason::from(error),
-            };
-        }
+    use tessera_ui::provider::availability::{AdwaitaProbeFailure as Failure, adwaita_probe};
+
+    let failure = match adwaita_probe(
+        || loader.load(path, trust),
+        |library| library.version().map_err(|error| error.to_string()),
+        |library| {
+            contract
+                .check(library.as_ref())
+                .map_err(|error| error.to_string())
+        },
+    ) {
+        Ok(()) => return UiProbe::Available,
+        Err(failure) => failure,
     };
-    let (major, minor, micro) = match library.version() {
-        Ok(version) => version,
-        Err(error) => {
-            return UiProbe::Unavailable {
-                reason: reason::no_version(path.to_owned(), error.to_string()),
-            };
+    let version = |(major, minor, micro)| format!("{major}.{minor}.{micro}");
+    let reason = match failure {
+        Failure::Load(error) => UiUnavailableReason::from(error),
+        Failure::Version(error) => reason::no_version(path.to_owned(), error),
+        Failure::TooOld(found) => {
+            let (major, minor) = MINIMUM_VERSION;
+            reason::too_old(version(found), format!("{major}.{minor}"))
         }
+        Failure::Contract(found, error) => reason::lacks(version(found), error),
     };
-    let version = format!("{major}.{minor}.{micro}");
-    if (major, minor) < MINIMUM_VERSION {
-        let (floor_major, floor_minor) = MINIMUM_VERSION;
-        return UiProbe::Unavailable {
-            reason: reason::too_old(version, format!("{floor_major}.{floor_minor}")),
-        };
-    }
-    if let Err(missing) = contract.check(library.as_ref()) {
-        return UiProbe::Unavailable {
-            reason: reason::lacks(version, missing.to_string()),
-        };
-    }
-    UiProbe::Available
+    UiProbe::Unavailable { reason }
 }
 
 /// `libadwaita 1.6.3`: what the About page names as the toolkit, read from the version

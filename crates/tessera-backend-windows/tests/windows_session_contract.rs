@@ -867,6 +867,33 @@ fn the_discovered_desktops_are_listed_in_id_order_and_reported_by_the_environmen
 }
 
 #[test]
+fn reversing_desktop_enumeration_keeps_the_same_ids_and_labels() {
+    let [first, second, third] = [1, 2, 3].map(|n| DesktopGuid::new([n; 16]));
+    let read = |elsewhere| {
+        let (client, _clock, session) = setup_test_session();
+        client.insert_window(window(1, Some(second)));
+        client.set_foreground(Some(Hwnd::new(1)));
+        *client.cloaked_desktops.lock().unwrap() = elsewhere;
+
+        let snapshot = session.snapshot().expect("inventory with cloaked desktops");
+        let environment = session.inspection().unwrap().environment().unwrap();
+        assert_eq!(environment.desktop_names, snapshot.workspace_names);
+        // The foreground is registered first. The remaining IDs are allocated in GUID order.
+        assert_eq!(
+            snapshot.workspace_keys,
+            [second, first, third].map(|guid| guid.to_string())
+        );
+        assert_eq!(snapshot.workspace, snapshot.workspaces[0]);
+        (
+            snapshot.workspaces,
+            snapshot.workspace_keys,
+            snapshot.workspace_names,
+        )
+    };
+    assert_eq!(read(vec![first, third]), read(vec![third, first]));
+}
+
+#[test]
 fn a_closed_desktop_leaves_the_snapshot_and_the_others_keep_their_ids() {
     let (client, _clock, session) = setup_test_session();
     let guids: Vec<DesktopGuid> = (1..=3).map(|n| DesktopGuid::new([n; 16])).collect();
