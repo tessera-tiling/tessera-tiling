@@ -201,7 +201,9 @@ impl HudWindow {
             work.height().saturating_sub(reserved),
         )
         .unwrap_or(work);
-        let lines = self.card.last_child().expect("the card holds the lines");
+        let Some(lines) = self.card.last_child() else {
+            return (1, 1);
+        };
         let thumbnail = self.thumbnail.get();
         let room = fit_card(&look, work, thumbnail, None).text_room;
         let (_, widest, _, _) = lines.measure(gtk4::Orientation::Horizontal, -1);

@@ -203,6 +203,7 @@ fn the_hud_shows_what_the_core_declares() {
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
         hud.assert_notice_contrast();
         tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(
+            TEST,
             &hud,
             &tessera_ui_tables::gtk::XfceGreybird,
         );

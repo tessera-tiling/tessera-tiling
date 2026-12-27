@@ -125,6 +125,18 @@ fn check(name: &str, window: &gtk4::Window, presses: &Cell<u32>) {
     );
 }
 
+fn card_with_a_button() -> Card {
+    Card {
+        title: "Desk".into(),
+        placed: 0,
+        total: 1,
+        lines: vec!["Mail".into()],
+        action: Some("Try again".into()),
+        close: Some("Close".into()),
+        speak: true,
+    }
+}
+
 fn composited(test: &str) -> bool {
     if !test_env::require_profile(test, &["x11", "x11-xfwm4-compositor", "all"]) {
         return false;
@@ -160,15 +172,7 @@ fn a_click_in_the_room_of_a_card_with_a_button_reaches_the_window_below() {
         let input = hud.input().expect("a card takes a press");
         input.bind(std::sync::Arc::new(|_| {}));
         hud.place_within(crate::work_area());
-        let card = Card {
-            title: "Desk".into(),
-            placed: 0,
-            total: 1,
-            lines: vec!["Mail".into()],
-            action: Some("Try again".into()),
-            close: Some("Close".into()),
-            speak: true,
-        };
+        let card = card_with_a_button();
         hud.show(&card.tree());
         support::spin(SETTLE);
         check("card", hud.window(), &presses);
@@ -216,4 +220,82 @@ fn a_click_in_the_room_of_the_shortcuts_panel_reaches_the_window_below() {
         guide.close();
         below.destroy();
     });
+}
+
+const REGION_CHILD: &str = "TESSERA_BADGE_REGION_CHILD";
+
+/// The last input region the client named in a log of `WAYLAND_DEBUG`: its rectangles.
+fn last_input_region(log: &str) -> Option<Vec<String>> {
+    let (before, named) = log.rsplit_once(".set_input_region(wl_region#")?;
+    let id = named.split_once(')')?.0;
+    let made = before.rfind(&format!("create_region(new id wl_region#{id})"))?;
+    let add = format!("wl_region#{id}.add(");
+    Some(
+        before[made..]
+            .lines()
+            .filter_map(|line| Some(line.split_once(&add)?.1.trim_end_matches(')').to_owned()))
+            .collect(),
+    )
+}
+
+/// A test cannot click at a place under Wayland, so it reads what the compositor received: a
+/// click outside the input region of a surface belongs to the window below.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn on_wayland_only_a_card_with_a_button_takes_a_click_and_never_its_room() {
+    const TEST: &str = "on_wayland_only_a_card_with_a_button_takes_a_click_and_never_its_room";
+    if !test_env::require_profile(TEST, &["gnome-wayland"]) {
+        return;
+    }
+    if let Ok(button) = std::env::var(REGION_CHILD) {
+        support::synced(move || {
+            let app = support::application("app.tesseratiling.test.hud_badge_region");
+            let hud = GtkHud::with_options(
+                &app,
+                DrawnValues::DEFAULT,
+                Duration::from_secs(60),
+                &Localizer::with_locale("en"),
+            );
+            hud.place_within(crate::work_area());
+            if button == "yes" {
+                let input = hud.input().expect("a card takes a press");
+                input.bind(std::sync::Arc::new(|_| {}));
+                hud.show(&card_with_a_button().tree());
+            } else {
+                support::show_text(&hud, "Mail");
+            }
+            support::spin(SETTLE);
+            let over = hud.window().child().and_downcast::<gtk4::Overlay>();
+            let card = over.and_then(|over| over.child()).expect("the card");
+            let card = support::bounds_in(&card, hud.window().upcast_ref());
+            assert!(card.y() > 0, "the badge has room above the card");
+            println!(
+                "CARD {}, {}, {}, {}",
+                card.x(),
+                card.y(),
+                card.width(),
+                card.height()
+            );
+            hud.destroy();
+        });
+        return;
+    }
+    for button in ["yes", "no"] {
+        let output = Command::new(std::env::current_exe().expect("the test program"))
+            .args(["--exact", &crate::child::exact_name(module_path!(), TEST)])
+            .args(["--ignored", "--nocapture"])
+            .env(REGION_CHILD, button)
+            .env("WAYLAND_DEBUG", "client")
+            .output()
+            .expect("the child runs");
+        crate::child::assert_ran_one_test(&output, "the card");
+        let out = String::from_utf8_lossy(&output.stdout);
+        let card = out
+            .lines()
+            .find_map(|line| Some(line.split_once("CARD ")?.1.to_owned()))
+            .expect("the child names the card");
+        let expected = if button == "yes" { vec![card] } else { vec![] };
+        let region = last_input_region(&String::from_utf8_lossy(&output.stderr));
+        assert_eq!(region, Some(expected), "a card with a button: {button}");
+    }
 }

@@ -58,10 +58,26 @@ impl Guide {
             .resizable(true)
             .accessible_role(gtk::AccessibleRole::Dialog)
             .build();
+        if WidgetExt::display(&window).is_composited() {
+            style(&window, "* { background: transparent; box-shadow: none; }");
+        }
+        // The room for the badge takes no click: it belongs to the window below.
         window.connect_realize(|window| {
-            if let Some(x11) = window.surface().and_downcast_ref() {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            if let Some(x11) = surface.downcast_ref() {
                 crate::hud::keep_unlisted(x11);
             }
+            let window = window.downgrade();
+            surface.connect_layout(move |surface, width, height| {
+                let Some(window) = window.upgrade() else {
+                    return;
+                };
+                let room = px(edge(&window).badge_room());
+                let panel = gtk::cairo::RectangleInt::new(0, room, width, height - 2 * room);
+                surface.set_input_region(Some(&gtk::cairo::Region::create_rectangle(&panel)));
+            });
         });
         // Wayland gives a client no such request: the Shell extension of GNOME knows the panel by
         // this id. GTK names the application when it maps the window, so this one follows it.
@@ -72,24 +88,6 @@ impl Guide {
             {
                 toplevel.set_application_id(tessera_core::shell::PANEL_APPLICATION_ID);
             }
-        });
-        if WidgetExt::display(&window).is_composited() {
-            style(&window, "* { background: transparent; box-shadow: none; }");
-        }
-        // The room for the badge takes no click: it belongs to the window below.
-        window.connect_realize(|window| {
-            let Some(surface) = window.surface() else {
-                return;
-            };
-            let window = window.downgrade();
-            surface.connect_layout(move |surface, width, height| {
-                let Some(window) = window.upgrade() else {
-                    return;
-                };
-                let room = px(edge(&window).badge_room());
-                let panel = gtk::cairo::RectangleInt::new(0, room, width, height - 2 * room);
-                surface.set_input_region(Some(&gtk::cairo::Region::create_rectangle(&panel)));
-            });
         });
         let event = Rc::new(Cell::new(None));
         let out = event.clone();
