@@ -38,13 +38,13 @@ impl Picture {
     }
 }
 
-/// The colours of Preferences in dark with `accent`. Keep the main tile at 3:1 on its card;
+/// The colours of Preferences in dark with `accent`. Keep the main tile at 3:1 on each of its cards;
 /// derive its dots from that fill so the label stays readable after the shade changes.
-pub(super) fn palette(accent: [u8; 3], mark: [u8; 3], ground: [u8; 3]) -> PreviewPalette {
+pub(super) fn palette(accent: [u8; 3], mark: [u8; 3], grounds: &[[u8; 3]]) -> PreviewPalette {
     let color = |[r, g, b]: [u8; 3]| PreviewColor(r, g, b);
     let dark = DrawnValues::DEFAULT.dark.preview;
     let mut palette = dark.with_accent(color(accent));
-    let fill = main_tile_fill(accent, ground);
+    let fill = main_tile_fill(accent, grounds);
     palette.accent.fill = color(fill);
     palette.accent.dots = color(on_accent(fill));
     palette.window.stroke = color(mark);

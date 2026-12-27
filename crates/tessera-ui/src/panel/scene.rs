@@ -123,7 +123,7 @@ impl Colors {
                 soft: SOFT,
                 key: [66, 66, 72],
                 card: CARD,
-                picture: picture::palette(panel.accent, mark, CARD),
+                picture: picture::palette(panel.accent, mark, &[CARD, used]),
                 mark,
                 accent: panel.accent,
                 hold: (panel.fill, panel.ink),

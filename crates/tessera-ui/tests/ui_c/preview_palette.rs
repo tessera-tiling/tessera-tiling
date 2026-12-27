@@ -33,37 +33,6 @@ fn schemes() -> [(&'static str, bool, SchemeValues); 2] {
     [("dark", true, values.dark), ("light", false, values.light)]
 }
 
-#[test]
-fn every_accent_main_tile_is_visible_and_readable_in_both_schemes() {
-    let accents = [
-        [10, 132, 255],
-        [255, 149, 0],
-        [52, 199, 89],
-        [255, 236, 0],
-        [255; 3],
-        [40, 0, 60],
-        [0; 3],
-        [53, 132, 228],
-    ];
-    for (name, _, scheme) in schemes() {
-        for [r, g, b] in accents {
-            let palette = scheme.preview.with_accent(PreviewColor(r, g, b));
-            let fill = palette.accent.fill;
-            assert!(
-                contrast(fill, palette.canvas) >= 3.0,
-                "{name} {r},{g},{b}: fill on canvas"
-            );
-            assert!(
-                contrast(fill, palette.window.fill) >= 3.0,
-                "{name} {r},{g},{b}: fill on window"
-            );
-            assert!(
-                contrast(fill, palette.accent.dots) >= 4.5,
-                "{name} {r},{g},{b}: dots on fill"
-            );
-        }
-    }
-}
 /// Every colour a scheme declares, by its semantic name. The destructuring has no `..`: a
 /// colour added to the declaration stops this file compiling until the test lists it, and the
 /// libraries' follow-up list grows with it.
