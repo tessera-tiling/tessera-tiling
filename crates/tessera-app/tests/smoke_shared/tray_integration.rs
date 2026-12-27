@@ -42,11 +42,12 @@ fn click_install(bus: &Connection, pid: u32) {
         .expect("real watcher");
     let deadline = Instant::now() + Duration::from_secs(30);
     let wanted = Localizer::with_locale("en").text("ui-integration-tray-install");
+    let mut saw_menu = false;
     loop {
         let items: Vec<String> = block_on(watcher.get_property("RegisteredStatusNotifierItems"))
             .expect("registered items");
         for item in items {
-            let service = item.split('/').next().unwrap_or_default();
+            let (service, item_path) = item.split_at(item.find('/').unwrap_or(item.len()));
             let owner_pid = block_on(bus.call_method(
                 Some("org.freedesktop.DBus"),
                 "/org/freedesktop/DBus",
@@ -59,19 +60,32 @@ fn click_install(bus: &Connection, pid: u32) {
             if owner_pid != Some(pid) {
                 continue;
             }
-            let Ok(menu) = block_on(Proxy::new(
+            let item_path = if item_path.is_empty() {
+                "/StatusNotifierItem"
+            } else {
+                item_path
+            };
+            let notifier = block_on(Proxy::new(
                 bus,
                 service,
-                "/MenuBar",
+                item_path,
+                "org.kde.StatusNotifierItem",
+            ))
+            .expect("watcher's registered StatusNotifierItem");
+            let path: zbus::OwnedObjectPath = block_on(notifier.get_property("Menu"))
+                .expect("StatusNotifierItem's advertised Menu");
+            let menu = block_on(Proxy::new(
+                bus,
+                service,
+                path.as_str(),
                 "com.canonical.dbusmenu",
-            )) else {
-                continue;
-            };
-            let Ok((_, root)) = block_on(
+            ))
+            .expect("advertised dbusmenu");
+            let (_, root) = block_on(
                 menu.call::<_, _, (u32, Layout)>("GetLayout", &(0i32, -1i32, Vec::<String>::new())),
-            ) else {
-                continue;
-            };
+            )
+            .expect("GetLayout on the advertised dbusmenu");
+            saw_menu = true;
             if let Some(id) = label_id(root, &wanted) {
                 block_on(
                     menu.call::<_, _, ()>("Event", &(id, "clicked", Variant::from(0i32), 0u32)),
@@ -82,20 +96,20 @@ fn click_install(bus: &Connection, pid: u32) {
         }
         assert!(
             Instant::now() < deadline,
-            "the test process never published its install tray entry"
+            "install tray entry was not found for PID {pid}; read its advertised menu: {saw_menu}"
         );
         std::thread::sleep(Duration::from_millis(100));
     }
 }
 
-fn cancel_question(pid: u32, title: &str) {
+fn cancel_question(pid: u32, title: &str, page: &str) {
     let status = Command::new("timeout").args(["30", "python3", "-c", r#"
 import sys, time
 from pathlib import Path
 import gi
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi, GLib
-pid, title = int(sys.argv[1]), sys.argv[2]
+pid, title, page = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 Atspi.init()
 def descendants(node):
     yield node
@@ -121,13 +135,13 @@ while time.monotonic() < end:
                 if action and action.get_n_actions() and action.do_action(0):
                     clicked = True
                     break
-        elif clicked and title not in names:
+        elif clicked and title not in names and page in names:
             sys.exit(0)
     except GLib.Error:
         pass
     time.sleep(.1)
-raise SystemExit('consent did not open and close after Cancel')
-"#, &pid.to_string(), title]).status().expect("AT-SPI probe");
+raise SystemExit('consent did not open and leave Preferences visible after Cancel')
+"#, &pid.to_string(), title, page]).status().expect("AT-SPI probe");
     assert!(status.success(), "the consent did not open and close");
 }
 
@@ -267,16 +281,20 @@ pub fn run(profile: &str, desktop: &str) {
         data.join("kwin/scripts/tessera-kwin-wayland")
     };
     assert!(!installed.exists());
-    click_install(&bus, process.0.id());
-    let title = Localizer::with_locale("en").text(if desktop == "GNOME" {
+    let localizer = Localizer::with_locale("en");
+    let title = localizer.text(if desktop == "GNOME" {
         "ui-integration-shell-question-install"
     } else {
         "ui-integration-script-question-install"
     });
-    cancel_question(process.0.id(), &title);
-    assert!(
-        !installed.exists(),
-        "Cancel must not install the integration"
-    );
+    let page = localizer.text("ui-tab-session");
+    for window in ["closed", "already open"] {
+        click_install(&bus, process.0.id());
+        cancel_question(process.0.id(), &title, &page);
+        assert!(
+            !installed.exists(),
+            "Cancel must not install the integration when Preferences was {window}"
+        );
+    }
     assert!(process.alive(), "the controller must remain running");
 }
