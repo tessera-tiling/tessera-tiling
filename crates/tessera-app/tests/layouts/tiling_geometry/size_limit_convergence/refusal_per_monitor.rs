@@ -31,7 +31,7 @@ fn a_refuses() -> Fixture {
     fx
 }
 
-const REFUSED: &str = "The windows of monitor A do not fit";
+const REFUSED: &str = "The minimum window size in the preferences does not fit monitor A";
 
 fn frame_of(fx: &Fixture, id: u64) -> Rect {
     let inventory = fx.shared.inventory.lock().unwrap();
