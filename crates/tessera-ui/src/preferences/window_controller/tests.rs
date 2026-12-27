@@ -1240,24 +1240,31 @@ pub(super) mod with_pages {
         assert!(delivered.next().is_none());
     }
 
-    /// An [`IntegrationProvider`] in a fixed state that moves like the real one on apply.
-    pub(super) struct FakeIntegration(std::sync::Mutex<crate::IntegrationState>);
+    pub(super) struct FakeIntegration {
+        kind: crate::IntegrationKind,
+        state: std::sync::Mutex<crate::IntegrationState>,
+    }
 
     impl FakeIntegration {
+        const SHELL: crate::IntegrationKind = crate::IntegrationKind::new(
+            tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
+            tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+            tessera_i18n::ids::UI_SECTION_INTEGRATION,
+        );
+
         fn new(state: crate::IntegrationState) -> std::sync::Arc<Self> {
-            std::sync::Arc::new(Self(std::sync::Mutex::new(state)))
+            std::sync::Arc::new(Self {
+                kind: Self::SHELL,
+                state: std::sync::Mutex::new(state),
+            })
         }
     }
 
     impl crate::IntegrationProvider for FakeIntegration {
         fn status(&self) -> crate::IntegrationStatus {
             crate::IntegrationStatus {
-                kind: crate::IntegrationKind::new(
-                    tessera_i18n::ids::UI_INTEGRATION_GNOME_TITLE,
-                    tessera_i18n::ids::UI_INTEGRATION_GNOME_DESCRIPTION,
-                    tessera_i18n::ids::UI_SECTION_INTEGRATION,
-                ),
-                state: self.0.lock().unwrap().clone(),
+                kind: self.kind,
+                state: self.state.lock().unwrap().clone(),
                 location: String::new(),
             }
         }
@@ -1275,51 +1282,67 @@ pub(super) mod with_pages {
         }
     }
 
-    #[test]
-    fn tray_integration_install_requires_consent_and_current_absent_state() {
-        use crate::preferences::pages::dialogs::confirm_button_id;
-        for state in [
-            crate::IntegrationState::Absent,
-            crate::IntegrationState::Installed,
-        ] {
-            let mut window = controller_with_integration(Some(crate::IntegrationHandle::new(
-                FakeIntegration::new(state.clone()),
-            )));
-            let mut host = Vec::new();
-            window.handle(
-                WindowInput::Open {
-                    page: Some(SectionId::Session.id().into()),
-                },
-                &mut host,
-            );
-            host.clear();
-            window.handle(WindowInput::AskIntegrationInstall, &mut host);
-            if state != crate::IntegrationState::Absent {
-                assert!(window.question().is_none());
-                continue;
-            }
-            assert!(window.question().is_some());
-            assert!(
-                !host
-                    .iter()
-                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
-            );
-            window.handle(WindowInput::Escape, &mut host);
-            assert!(
-                !host
-                    .iter()
-                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
-            );
-            window.handle(WindowInput::AskIntegrationInstall, &mut host);
-            let confirm = confirm_button_id(&window.question().expect("consent").root().id);
-            window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
-            assert_eq!(
-                host.iter()
-                    .filter(|c| matches!(c, WindowCommand::RunIntegration(_)))
-                    .count(),
-                1
-            );
-        }
+    #[rstest::rstest]
+    #[case::gnome(
+        FakeIntegration::SHELL,
+        tessera_i18n::ids::UI_INTEGRATION_SHELL_QUESTION_INSTALL
+    )]
+    #[case::kde(
+        crate::IntegrationKind::script(),
+        tessera_i18n::ids::UI_INTEGRATION_SCRIPT_QUESTION_INSTALL
+    )]
+    fn tray_integration_install_requires_consent_for_the_desktop(
+        #[case] kind: crate::IntegrationKind,
+        #[case] title: tessera_i18n::Message,
+    ) {
+        use crate::preferences::pages::dialogs::{CANCEL_KEY, confirm_button_id};
+
+        let integration = std::sync::Arc::new(FakeIntegration {
+            kind,
+            state: std::sync::Mutex::new(crate::IntegrationState::Absent),
+        });
+        let mut window =
+            controller_with_integration(Some(crate::IntegrationHandle::new(integration)));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Rules.id().into()),
+            },
+            &mut host,
+        );
+        assert_eq!(window.shown(), SectionId::Rules);
+        host.clear();
+
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert_eq!(window.shown(), SectionId::Session);
+        let question = window.question().expect("one press opens consent");
+        assert_eq!(question.root().text, Some(TextRef::new(title)));
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_))),
+            "opening consent does not install"
+        );
+        let cancel = question.root().id.child(CANCEL_KEY);
+        window.handle(WindowInput::Edit(cancel, Edit::Press), &mut host);
+        assert!(window.question().is_none());
+        assert!(
+            !host
+                .iter()
+                .any(|c| matches!(c, WindowCommand::RunIntegration(_))),
+            "Cancel does not install"
+        );
+
+        window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        let confirm = confirm_button_id(&window.question().expect("consent").root().id);
+        window.handle(WindowInput::Edit(confirm.clone(), Edit::Press), &mut host);
+        window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+        let mut actions = host.into_iter().filter_map(|command| match command {
+            WindowCommand::RunIntegration(confirmed) => Some(confirmed.action()),
+            _ => None,
+        });
+        assert_eq!(actions.next(), Some(crate::IntegrationAction::Install));
+        assert_eq!(actions.next(), None);
     }
 
     #[test]
@@ -1356,16 +1379,17 @@ pub(super) mod with_pages {
     fn tray_integration_install_rechecks_a_stale_status() {
         let fake = FakeIntegration::new(crate::IntegrationState::Absent);
         let handle = crate::IntegrationHandle::new(fake.clone());
-        *fake.0.lock().unwrap() = crate::IntegrationState::Installed;
+        *fake.state.lock().unwrap() = crate::IntegrationState::Installed;
         let mut window = controller_with_integration(Some(handle));
         let mut host = Vec::new();
         window.handle(
             WindowInput::Open {
-                page: Some(SectionId::Session.id().into()),
+                page: Some(SectionId::Rules.id().into()),
             },
             &mut host,
         );
         window.handle(WindowInput::AskIntegrationInstall, &mut host);
+        assert_eq!(window.shown(), SectionId::Session);
         assert!(window.question().is_none());
         assert!(
             !host

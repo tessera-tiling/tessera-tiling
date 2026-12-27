@@ -442,6 +442,10 @@ impl PillSurface {
     }
 }
 
+pub(crate) fn pill_surface(mtm: MainThreadMarker, radius: f64) -> Retained<NSBox> {
+    Retained::into_super(PillSurface::new(mtm, radius))
+}
+
 /// A pill around one line of text: a stack padded by the drawn values, over a surface of their
 /// radius and outline. Answers the stack, the view a parent arranges, and the label that
 /// shows the node's text.
@@ -461,9 +465,7 @@ pub(super) fn pill(
         bottom: block,
         right: inline,
     });
-    let surface = PillSurface::new(mtm, f64::from(values.radius));
-    // The box asks for the radius the core declares and draws what it can show of it.
-    let surface: Retained<NSBox> = Retained::into_super(surface);
+    let surface = pill_surface(mtm, f64::from(values.radius));
     widgets::style_surface(
         &surface,
         look.fill.as_deref(),

@@ -302,7 +302,7 @@ pub(super) fn build(
         &picker_titles,
         selected,
     );
-    let (sidebar, sidebar_width) = sidebar_of(mtm, localizer, &search, rows, selected);
+    let (sidebar, sidebar_width) = sidebar_of(mtm, localizer, &search, rows, selected, model.drawn);
     let window = window_of(
         localizer,
         &sidebar,

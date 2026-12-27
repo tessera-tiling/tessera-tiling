@@ -199,6 +199,17 @@ class PackageScript(unittest.TestCase):
 
 
 class PinnedRuntime(unittest.TestCase):
+    def test_the_installer_shows_the_tessera_logo(self) -> None:
+        wxs = (HERE / "tessera.wxs").read_text()
+        for variable, name, size in (
+            ("WixUIDialogBmp", "installer-dialog.bmp", (493, 312)),
+            ("WixUIBannerBmp", "installer-banner.bmp", (493, 58)),
+        ):
+            self.assertIn(f'Id="{variable}" Value="$(sys.SOURCEFILEDIR){name}"', wxs)
+            bmp = (HERE / name).read_bytes()
+            self.assertEqual(bmp[:2], b"BM")
+            self.assertEqual(tuple(int.from_bytes(bmp[i : i + 4], "little") for i in (18, 22)), size)
+
     def test_msi_recipe_covers_the_pinned_runtime(self):
         lock = (HERE / "runtime.lock").read_text()
         files = [line[len("file ") :] for line in lock.splitlines() if line.startswith("file ")]
