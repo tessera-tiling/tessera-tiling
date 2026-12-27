@@ -21,6 +21,14 @@ use common::uia::{largest_live_named, process_window, wait_until, with_uia};
 
 #[test]
 fn command_starts_below_the_tabs_and_copy_stays_inside_the_window() {
+    let _live = common::uia::live_window();
+    for compact in [false, true] {
+        check_command(compact);
+    }
+}
+
+fn check_command(compact: bool) {
+    let _area = compact.then(common::work_area::narrow_work_area);
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
@@ -77,4 +85,8 @@ fn command_starts_below_the_tabs_and_copy_stays_inside_the_window() {
     // SAFETY: only close the Preferences window opened by this test.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .expect("the close is posted");
+    wait_until(Duration::from_secs(30), || {
+        (process_window() != Some(window)).then_some(())
+    })
+    .expect("window closes");
 }
