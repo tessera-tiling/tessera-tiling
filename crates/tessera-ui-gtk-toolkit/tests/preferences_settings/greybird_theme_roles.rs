@@ -110,7 +110,11 @@ fn xfce_window_roles_follow_greybird_and_greybird_dark() {
         "xfce_window_roles_follow_greybird_and_greybird_dark",
         &["x11-bare", "x11", "all"],
     ) {
-        return;
+        crate::test_env::unrun(
+            "xfce_window_roles_follow_greybird_and_greybird_dark",
+            "x11-bare|x11|all",
+            "unsupported session profile",
+        );
     }
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
