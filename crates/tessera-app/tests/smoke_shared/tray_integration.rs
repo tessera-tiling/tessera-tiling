@@ -38,8 +38,15 @@ fn label_id((id, props, children): Layout, wanted: &str) -> Option<i32> {
 }
 
 fn click_install(bus: &Connection, pid: u32) {
-    let watcher = block_on(Proxy::new(bus, WATCHER, "/StatusNotifierWatcher", WATCHER))
-        .expect("real watcher");
+    let watcher: Proxy<'_> = block_on(
+        zbus::proxy::Builder::new(bus)
+            .destination(WATCHER)
+            .path("/StatusNotifierWatcher")
+            .interface(WATCHER)
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build(),
+    )
+    .expect("real watcher");
     let deadline = Instant::now() + Duration::from_secs(30);
     let wanted = Localizer::with_locale("en").text("ui-integration-tray-install");
     let mut saw_menu = false;
