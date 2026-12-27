@@ -9,8 +9,7 @@ use tessera_ui::preferences::pages::shell::{ShellOptions, section_badges, shell_
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::{LayoutSpec, SizeRule, container_hints};
-use tessera_ui::toolkit::names::Measure;
+use tessera_ui::toolkit::layout::{LayoutSpec, container_hints};
 use tessera_ui::{SectionId, build_search_index};
 use tessera_ui_platform_freedesktop::icon_dir::registered_icon_file;
 
@@ -30,16 +29,7 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
             diagram.height = drawn.diagram.height;
         }
         if whole(&node.id.to_string()) {
-            node.children.clear();
-            if node.kind == NodeKind::ListRow
-                && node.layout.size == SizeRule::AtLeast(Measure::MinRowHeight)
-            {
-                node.layout.size = SizeRule::Intrinsic;
-            }
-            node.layout = LayoutSpec {
-                min_height: None,
-                ..node.layout
-            };
+            node.measure_as_whole(drawn);
         }
         for child in &mut node.children {
             as_drawn(child, drawn, whole);
