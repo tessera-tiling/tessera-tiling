@@ -585,6 +585,27 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         });
         fx.handle(Input::Tick).unwrap();
         report(&fx, label);
+        for id in [1, 2] {
+            assert_eq!(
+                fx.session.state().minimum_floor(WindowId::new(id)).width,
+                0,
+                "{label}: a drag taught window {id} a minimum width"
+            );
+        }
+        let width = fx
+            .shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .windows[1]
+            .frame
+            .width();
+        assert!(
+            width >= 200,
+            "{label}: the second window is {width} px wide"
+        );
     }
     fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
         .unwrap();
