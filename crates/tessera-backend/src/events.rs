@@ -9,6 +9,8 @@ pub mod queue;
 pub mod shell;
 pub mod sink;
 
+pub mod lifecycle;
+pub mod retention;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tessera_core::WorkspaceId;

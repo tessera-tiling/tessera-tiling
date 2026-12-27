@@ -15,15 +15,6 @@ use tessera_backend::confirm::{
 use tessera_backend::driver::{Judgment, Mechanism, RequestDecision, drive};
 use tessera_backend::timing::BackendTimings;
 
-/// The X connection, root and atoms: constants of a session, borrowed
-/// together so a request does not thread them one by one.
-#[derive(Clone, Copy)]
-pub struct XSession<'a> {
-    pub connection: &'a RustConnection,
-    pub root: Window,
-    pub atoms: &'a crate::xfwm4::ewmh::Atoms,
-}
-
 impl FrameTransport for XSession<'_> {
     fn send(&self, window: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
         send_frame(*self, crate::client::raw_window(window)?, target).map(|()| FrameReply::Sent)

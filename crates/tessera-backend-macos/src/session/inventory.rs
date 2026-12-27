@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use tessera_core::observed::WindowMembership;
-use tessera_core::ops::{IDLE_SNAPSHOT_INTERVAL, STALE_HOLD_LIMIT};
+use tessera_core::ops::IDLE_SNAPSHOT_INTERVAL;
 
 /// What one read of the window list gave: the windows, whether it listed no other app at all,
 /// and every window the client knew then ([`AxClient::tracked_windows`]).
@@ -179,40 +179,6 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
         })
         .ok()?;
     Some(InventoryHandle(shared))
-}
-
-/// How long each window has been unreadable, and which ones the hold was already released for.
-#[derive(Default)]
-pub(crate) struct StaleWatch {
-    pub(super) since: HashMap<WindowId, Instant>,
-    pub(super) released: HashSet<WindowId>,
-}
-
-impl StaleWatch {
-    /// The windows of `stale` still worth holding at `now`. A window that stops being stale
-    /// (read recovered, or gone) forgets its count; one past the limit is released.
-    pub(super) fn held(&mut self, stale: HashSet<WindowId>, now: Instant) -> HashSet<WindowId> {
-        self.since.retain(|id, _| stale.contains(id));
-        self.released.retain(|id| stale.contains(id));
-        stale
-            .into_iter()
-            .filter(|id| {
-                let since = *self.since.entry(*id).or_insert(now);
-                let holds = now.saturating_duration_since(since) < STALE_HOLD_LIMIT;
-                if !holds {
-                    self.released.insert(*id);
-                }
-                holds
-            })
-            .collect()
-    }
-
-    /// The windows released and still unreadable, in id order.
-    pub(super) fn released(&self) -> Vec<WindowId> {
-        let mut released: Vec<WindowId> = self.released.iter().copied().collect();
-        released.sort_unstable();
-        released
-    }
 }
 
 /// Whether an inventory read may reuse a cached observed window list or must query AX directly.

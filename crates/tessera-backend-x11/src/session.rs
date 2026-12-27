@@ -176,7 +176,7 @@ pub struct SessionInner {
     pub frames: HashMap<WindowId, Rect>,
     /// Whether the drop is polled: raw button releases are not selected.
     pub(crate) drag_polled: bool,
-    pub(crate) lifecycle: controller::WindowLifecycle,
+    pub(crate) lifecycle: tessera_backend::events::lifecycle::WindowLifecycle,
     pub(crate) grabs: Vec<RegisteredGrab>,
     pub(crate) frame_to_client: HashMap<Window, WindowId>,
     /// The metadata of every client of the last snapshot.
@@ -242,7 +242,7 @@ impl SessionInner {
             drag: tessera_backend::DragTracker::default(),
             frames: HashMap::new(),
             drag_polled: false,
-            lifecycle: controller::WindowLifecycle::new(LIFECYCLE_DEBOUNCE),
+            lifecycle: tessera_backend::events::lifecycle::WindowLifecycle::new(LIFECYCLE_DEBOUNCE),
             grabs: Vec::new(),
             frame_to_client: HashMap::new(),
             metadata: HashMap::new(),

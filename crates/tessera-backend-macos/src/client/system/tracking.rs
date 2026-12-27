@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
+use tessera_backend::events::retention::{ReadRetention, failed_read};
 use tessera_backend::{ReadFailure, WindowId};
 
 /// What one inventory read of a tracked window settled on.
@@ -55,26 +56,17 @@ impl<S: Clone> LastKnown<S> {
                 Settled::Fresh(state)
             }
             Err(error) => {
-                match classify(&error) {
-                    ReadFailure::Gone => {
+                match failed_read(classify(&error), self.states.contains_key(&id), is_gone) {
+                    ReadRetention::Gone => {
                         self.forget(id);
-                        return Settled::Gone;
+                        Settled::Gone
                     }
-                    ReadFailure::Transient => {}
-                    ReadFailure::Other => {
-                        if is_gone() {
-                            self.forget(id);
-                            return Settled::Gone;
-                        }
-                    }
-                }
-                match self.states.get(&id) {
-                    Some(state) => {
+                    ReadRetention::Replay => {
                         tracing::debug!(window = ?id, ?error, "window read failed; keeping the last known state");
                         self.stale.insert(id);
-                        Settled::Stale(state.clone())
+                        Settled::Stale(self.states[&id].clone())
                     }
-                    None => {
+                    ReadRetention::Omit => {
                         tracing::warn!(window = ?id, ?error, "window read failed; window left out of the inventory");
                         Settled::Unread
                     }
@@ -241,4 +233,6 @@ mod tests {
             Settled::Unread
         );
     }
+
+    mod trace;
 }

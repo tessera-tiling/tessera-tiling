@@ -6,9 +6,8 @@
 use std::time::{Duration, Instant};
 
 use tessera_backend::WindowId;
-use tessera_backend_x11::client::controller::{
-    LifecycleState, LifecycleTransition, WindowLifecycle,
-};
+use tessera_backend::events::lifecycle::{LifecycleState, LifecycleTransition, WindowLifecycle};
+
 use tessera_core::ops::LIFECYCLE_DEBOUNCE;
 
 fn ms(base: Instant, millis: u64) -> Instant {

@@ -292,10 +292,12 @@ impl<C: AxClient> MacOsAxSession<C> {
             DragStep::ResizeEnded { window, notified } => {
                 // The notifications can trail the live resize: the frame the window has at the
                 // release is the user's, and the last one notified is only the fallback.
-                let frame = self
+                let reread = self
                     .client
                     .window(window)
-                    .map_or(notified, |snapshot| snapshot.frame);
+                    .ok()
+                    .map(|snapshot| snapshot.frame);
+                let frame = tessera_backend::events::drag::resize_end_frame(notified, reread);
                 state.last.insert(window, frame);
                 BackendEvent::WindowResizedByMouse { window, frame }
             }
