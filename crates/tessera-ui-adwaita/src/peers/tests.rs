@@ -150,11 +150,17 @@ fn controls_share_a_line_when_the_row_has_room() {
         let first = realizer.factory().native(&first).expect("first button");
         let second = realizer.factory().native(&second).expect("second button");
         let row = realizer.factory().native(&row).expect("row");
-        let height = row.measure(gtk4::Orientation::Vertical, 670).1;
-        row.size_allocate(&gtk4::Allocation::new(0, 0, 670, height), -1);
-        let a = first.compute_bounds(&row).expect("first allocated");
-        let b = second.compute_bounds(&row).expect("second allocated");
-        assert_eq!(a.y(), b.y(), "buttons should share the line: {a:?} {b:?}");
+        for width in [670, 800] {
+            let height = row.measure(gtk4::Orientation::Vertical, width).1;
+            row.size_allocate(&gtk4::Allocation::new(0, 0, width, height), -1);
+            let a = first.compute_bounds(&row).expect("first allocated");
+            let b = second.compute_bounds(&row).expect("second allocated");
+            assert_eq!(
+                a.y(),
+                b.y(),
+                "width {width}: buttons should share the line: {a:?} {b:?}"
+            );
+        }
         realizer.factory().set_compact(true);
         let height = row.measure(gtk4::Orientation::Vertical, 430).1;
         row.size_allocate(&gtk4::Allocation::new(0, 0, 430, height), -1);
