@@ -123,17 +123,34 @@ mod native {
         }
     }
 
+    #[derive(Default)]
+    struct Grant {
+        given: Cell<bool>,
+        requests: Cell<u32>,
+    }
+
+    impl tessera_ui::preferences::pages::permission::PermissionProbe for Grant {
+        fn is_trusted(&self) -> bool {
+            self.given.get()
+        }
+
+        fn is_trusted_prompting(&self) -> bool {
+            self.requests.set(self.requests.get() + 1);
+            self.given.get()
+        }
+    }
+
     /// "Give permission…" asks the system in one press: no Preferences window opens, the card
     /// says what to do, and the grant alone turns the button into "Arrange my windows".
     fn one_press_asks_for_the_permission(mtm: MainThreadMarker) {
-        let given = Rc::new(crate::common::Given(Cell::new(false)));
+        let given = Rc::new(Grant::default());
         let read = Rc::clone(&given);
         let asking = move || {
             let mut model = model();
             model.welcome = Some(Welcome {
                 start_at_login: Some(false),
-                needs_permission: !read.0.get(),
-                can_arrange: read.0.get(),
+                needs_permission: !read.given.get(),
+                can_arrange: read.given.get(),
             });
             model
         };
@@ -162,6 +179,7 @@ mod native {
         // SAFETY: the run loop owns the main thread; performClick takes no sender.
         unsafe { ask.performClick(None) };
         crate::common::spin_for(0.3);
+        assert_eq!(given.requests.get(), 1, "the press asks for access once");
         assert_eq!(
             panes.0.load(std::sync::atomic::Ordering::SeqCst),
             1,
@@ -175,7 +193,7 @@ mod native {
         let hint = words.text("ui-welcome-missing-asked");
         assert!(crate::common::find_text(&content, &hint).is_some());
 
-        given.0.set(true);
+        given.given.set(true);
         adapter.activate_action(tessera_ui::SESSION_CHANGED_ACTION);
         spin();
         assert!(crate::common::find_text(&content, &hint).is_none());

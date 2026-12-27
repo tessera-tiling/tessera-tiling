@@ -66,7 +66,7 @@ impl DrawnValues {
             light: SchemeValues {
                 // `--win` #ececec: the system window white pulled toward the ink, so the white card rises.
                 page: Some(ColorSpec::role(Color::WindowBackground).mixed(Color::Text, 7)),
-                inset_fill: ColorSpec::role(Color::Inset),
+                inset_fill: ColorSpec::role(Color::Field),
                 // `--field`: #fff.
                 field: ColorSpec::role(Color::Field),
                 ..base.light

@@ -277,13 +277,17 @@ mod native {
                     .backgroundColor()
                     .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
                     .expect("an sRGB sheet");
-                let behind = background.redComponent() * 255.0;
-                let shade = behind * (1.0 - fill.alphaComponent())
-                    + fill.redComponent() * 255.0 * fill.alphaComponent();
-                if (shade - behind).abs() < 5.0 {
-                    problems.push(format!(
-                        "the reach box {shade} is indistinct from sheet {behind}"
-                    ));
+                for (appearance, behind) in [
+                    ("local Aqua", background.redComponent() * 255.0),
+                    ("hosted Aqua", 240.74887990951538),
+                ] {
+                    let shade = behind * (1.0 - fill.alphaComponent())
+                        + fill.redComponent() * 255.0 * fill.alphaComponent();
+                    if (shade - behind).abs() < 5.0 {
+                        problems.push(format!(
+                            "in {appearance}, the reach box {shade} is indistinct from sheet {behind}"
+                        ));
+                    }
                 }
             }
         }
@@ -417,7 +421,10 @@ mod native {
             ),
         ];
         let mut failed = Vec::new();
-        for (name, run) in &tests {
+        let filters = tessera_backend_test_support::runner::sub_filters();
+        for (name, run) in tests.iter().filter(|(name, _)| {
+            filters.is_empty() || filters.iter().any(|filter| name.contains(filter))
+        }) {
             if !run_case(mtm, name, run) {
                 failed.push(*name);
             }

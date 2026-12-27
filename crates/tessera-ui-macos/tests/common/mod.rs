@@ -370,6 +370,11 @@ impl PeerInventory for Inventory {
     }
 }
 
+/// The visible frame of the screen used to fit the Preferences window, in whole points.
+pub(super) fn visible_screen_height(mtm: MainThreadMarker) -> Option<f64> {
+    objc2_app_kit::NSScreen::mainScreen(mtm).map(|screen| screen.visibleFrame().size.height.floor())
+}
+
 /// Lays `window` out over and over, with a turn of the run loop between passes, until wrapping
 /// labels and redrawn boards have settled: three passes in a row leave every frame as it was
 /// (at most twelve passes).

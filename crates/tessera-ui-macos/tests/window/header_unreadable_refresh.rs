@@ -26,6 +26,7 @@ mod native {
 
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::pages::permission::PermissionProbe;
     use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
     use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost};
     use tessera_ui_macos::AppKitRuntimeAdapter;
@@ -75,11 +76,8 @@ mod native {
     /// machine is.
     const TIMER_SILENT: Duration = Duration::from_secs(30);
 
-    /// Runs the run loop until the header shows `want`; returns what it shows last. `reads`
-    /// counts the timer's reads of the model. The wait ends early only on evidence: after two
-    /// reads the header still shows another state (the window read the model and did not
-    /// redraw), or the timer was silent for [`TIMER_SILENT`]. A slow machine delays the reads,
-    /// it never makes this give up.
+    /// Runs the loop until the header shows `want`, two permission polls complete, or the polls
+    /// stop. Startup can read the model several times before the first timer tick.
     fn wait_until(
         window: &NSWindow,
         localizer: &Localizer,
@@ -94,9 +92,30 @@ mod native {
             if reads.get() != seen {
                 (seen, heard) = (reads.get(), Instant::now());
             }
-            if shown == want || seen - first >= 2 || heard.elapsed() >= TIMER_SILENT {
+            let polls = seen - first;
+            if shown == want {
                 return shown;
             }
+            if polls >= 2 || heard.elapsed() >= TIMER_SILENT {
+                panic!(
+                    "header shows {shown:?}, expected {want:?} after {polls} polls; visible={}",
+                    window.isVisible()
+                );
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct Polls(Cell<usize>);
+
+    impl PermissionProbe for Polls {
+        fn is_trusted(&self) -> bool {
+            self.0.set(self.0.get() + 1);
+            true
+        }
+
+        fn is_trusted_prompting(&self) -> bool {
+            panic!("refresh must not ask for permission")
         }
     }
 
@@ -109,11 +128,9 @@ mod native {
         assert_ne!(active, warning, "the two states read differently");
 
         let unreadable = Rc::new(Cell::new(false));
-        let reads = Rc::new(Cell::new(0_usize));
         let model = {
-            let (unreadable, reads) = (Rc::clone(&unreadable), Rc::clone(&reads));
+            let unreadable = Rc::clone(&unreadable);
             move || {
-                reads.set(reads.get() + 1);
                 let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
                 model.tiling_enabled = true;
                 model.window_lists_unreadable = unreadable.get();
@@ -121,7 +138,8 @@ mod native {
             }
         };
         let adapter = AppKitRuntimeAdapter::new();
-        crate::common::grant(&adapter);
+        let polls = Rc::new(Polls::default());
+        adapter.set_accessibility_probe_for_test(polls.clone());
         adapter.configure_preferences(
             model(),
             Rc::new(model),
@@ -141,13 +159,13 @@ mod native {
         // The timer: the windows stop being readable; nothing tells the window.
         unreadable.set(true);
         assert_eq!(
-            wait_until(&window, &localizer, &reads, &warning),
+            wait_until(&window, &localizer, &polls.0, &warning),
             warning,
             "the open window's own timer shows the warning"
         );
         unreadable.set(false);
         assert_eq!(
-            wait_until(&window, &localizer, &reads, &active),
+            wait_until(&window, &localizer, &polls.0, &active),
             active,
             "the open window's own timer goes back to the active text on recovery"
         );

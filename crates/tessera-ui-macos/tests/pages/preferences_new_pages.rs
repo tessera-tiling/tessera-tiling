@@ -150,12 +150,11 @@ mod native {
 
     /// Visits the visible views under `view`, recording what is cut, what scrolls sideways and
     /// what has no name.
-    fn inspect_views(
+    fn inspect_geometry(
         content: &NSView,
         scope: &str,
         cuts: &mut Findings,
         sideways: &mut Findings,
-        unnamed: &mut Findings,
     ) {
         walk(content, &mut |view| {
             if view.isHiddenOrHasHiddenAncestor() {
@@ -204,6 +203,16 @@ mod native {
                     cuts.add(scope, view, "is cut");
                 }
             }
+        });
+    }
+
+    fn inspect_names(window: &NSWindow, scope: &str) -> Findings {
+        let mut unnamed = Findings::default();
+        let content = window.contentView().expect("the window has content");
+        walk(&content, &mut |view| {
+            if view.isHiddenOrHasHiddenAncestor() {
+                return;
+            }
             let needs_name = view.isAccessibilityElement()
                 && (view.downcast_ref::<NSButton>().is_some()
                     || view.downcast_ref::<NSSegmentedControl>().is_some()
@@ -217,16 +226,11 @@ mod native {
                 unnamed.add(scope, view, "has no name");
             }
         });
+        unnamed
     }
 
-    /// Looks at the whole window (and the sheet on it, if any) as `scope` and returns what is
-    /// cut, what scrolls sideways and what has no name.
-    fn inspect(window: &NSWindow, scope: &str) -> (Findings, Findings, Findings) {
-        let (mut cuts, mut sideways, mut unnamed) = (
-            Findings::default(),
-            Findings::default(),
-            Findings::default(),
-        );
+    fn inspect_fit(window: &NSWindow, scope: &str) -> Findings {
+        let (mut cuts, mut sideways) = (Findings::default(), Findings::default());
         let minimum = window.contentMinSize().width;
         let content = window.contentView().expect("the window has content");
         let width = content.frame().size.width;
@@ -237,20 +241,21 @@ mod native {
                 &format!("is {width} pt wide: the pages need more than the {minimum} pt minimum"),
             );
         }
-        inspect_views(&content, scope, &mut cuts, &mut sideways, &mut unnamed);
+        inspect_geometry(&content, scope, &mut cuts, &mut sideways);
         rows_fit_their_text(&content, scope, &mut cuts);
 
-        (cuts, sideways, unnamed)
+        cuts.0.extend(sideways.0);
+        cuts
     }
 
-    /// What each new page offers beyond its first sight, opened one by one, and what the walk
-    /// found on every state of the page: `(state, cuts, sideways, unnamed)`.
+    /// Visits each state once and records the findings of the requested inspection.
     fn page_states(
         window: &NSWindow,
         localizer: &Localizer,
         section: SectionId,
         scope: &str,
-    ) -> Vec<(Findings, Findings, Findings)> {
+        inspect: fn(&NSWindow, &str) -> Findings,
+    ) -> Vec<Findings> {
         let content = window.contentView().expect("the window has content");
         settle(window);
         let mut seen = vec![inspect(window, &format!("{scope}, {section:?}"))];
@@ -348,14 +353,14 @@ mod native {
             for section in NEW_PAGES {
                 let window = present(adapter, section);
                 let minimum = window.contentMinSize().width;
-                for (cuts, sideways, _) in page_states(
+                for findings in page_states(
                     &window,
                     &adapter.localizer(),
                     section,
                     &format!("{locale} at {minimum} pt"),
+                    inspect_fit,
                 ) {
-                    problems.0.extend(cuts.0);
-                    problems.0.extend(sideways.0);
+                    problems.0.extend(findings.0);
                 }
                 window.close();
             }
@@ -373,8 +378,14 @@ mod native {
             adapter.switch_to(locale);
             for section in NEW_PAGES {
                 let window = present(adapter, section);
-                for (_, _, unnamed) in page_states(&window, &adapter.localizer(), section, locale) {
-                    problems.0.extend(unnamed.0);
+                for findings in page_states(
+                    &window,
+                    &adapter.localizer(),
+                    section,
+                    locale,
+                    inspect_names,
+                ) {
+                    problems.0.extend(findings.0);
                 }
                 window.close();
             }
