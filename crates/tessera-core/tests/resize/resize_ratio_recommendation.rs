@@ -574,3 +574,41 @@ fn last_resize_step_without_motion_keeps_the_ratio() {
         None
     );
 }
+
+#[test]
+fn derived_tall_main_drag_follows_pointer_and_stops_at_floor() {
+    use tessera_core::overflow::LearnedMinimum;
+
+    let mut state = state(LayoutId::Tall, 3);
+    state.set_declared_minimum(
+        WindowId::new(1),
+        LearnedMinimum {
+            width: 0,
+            height: 600,
+        },
+    );
+    state.set_declared_minimum(
+        WindowId::new(2),
+        LearnedMinimum {
+            width: 800,
+            height: 600,
+        },
+    );
+    for placement in state.placements_for_output(OutputId::new(0)).unwrap() {
+        state.window_mut(placement.window).unwrap().observed.frame = Some(placement.frame);
+    }
+    let ratio = state
+        .recommend_main_pane_ratio(WindowId::new(0), rect(0, 0, 900, 1000))
+        .unwrap();
+    set_ratio(&mut state, ratio);
+    assert_eq!(frame_of(&state, 0).width(), 900);
+    assert_eq!(frame_of(&state, 1).width(), 300);
+    assert_eq!(frame_of(&state, 2).width(), 800);
+    let ratio = state
+        .recommend_main_pane_ratio(WindowId::new(0), rect(0, 0, 1500, 1000))
+        .unwrap();
+    set_ratio(&mut state, ratio);
+    assert_eq!(frame_of(&state, 0).width(), 1100);
+    assert_eq!(frame_of(&state, 1).width(), 100);
+    assert_eq!(frame_of(&state, 2).width(), 800);
+}

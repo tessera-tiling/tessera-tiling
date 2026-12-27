@@ -348,7 +348,7 @@ impl ConformanceHarness for KwinHarness {
     }
 
     fn clock(&self) -> FakeClock {
-        FakeClock::new()
+        self.script_clock.clone()
     }
 
     fn timings(&self) -> BackendTimings {
@@ -436,7 +436,7 @@ impl ConformanceHarness for KwinHarness {
             let _ = driver.events();
         }
         Ok(OpenedSession {
-            subject: ContractSubject::from_driver(driver),
+            subject: ContractSubject::from_driver(driver).with_timeline(&self.script_clock),
             fixture: ContractFixture {
                 window: WindowId::new(7),
                 gone_window: WindowId::new(99),

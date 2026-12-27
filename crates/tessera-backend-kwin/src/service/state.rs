@@ -25,7 +25,8 @@ pub(crate) struct Watch {
 /// The signals one settling command waits on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Watched {
-    /// The frame signals of one window.
+    /// The frame signals of one window in direct IPC tests.
+    #[cfg(feature = "test-doubles")]
     Frame { window_id: u64 },
     /// The observations the script reports for one state command.
     Operation { operation_id: u64 },
@@ -34,6 +35,7 @@ pub(crate) enum Watched {
 /// One signal a settling command heard.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Heard {
+    #[cfg(feature = "test-doubles")]
     Frame(tessera_core::geometry::Rect),
     State(crate::protocol::Observation),
 }
@@ -49,6 +51,7 @@ impl Watch {
     /// Keeps `event` when it is a signal this watch listens for; whether it did.
     pub(crate) fn offer(&mut self, event: &KWinEvent) -> bool {
         let heard = match (self.on, event) {
+            #[cfg(feature = "test-doubles")]
             (
                 Watched::Frame { window_id },
                 KWinEvent::WindowFrameChanged {
@@ -86,6 +89,11 @@ impl Session {
     }
 }
 
+pub(crate) enum Awaiting {
+    Other,
+    Frame { window_id: u64, operation_id: u64 },
+}
+
 pub(crate) struct State {
     /// Monotonic counter; bumped by every accepted `Hello`.
     pub(crate) epoch: u64,
@@ -104,8 +112,10 @@ pub(crate) struct State {
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     pub(crate) gate: EventGate<KWinEvent>,
+    #[cfg(feature = "test-doubles")]
+    pub(crate) wire_sequence: Option<Vec<(u64, u64)>>,
     /// A command was delivered to the script and its response is still outstanding.
-    pub(crate) awaiting: bool,
+    pub(crate) awaiting: Option<Awaiting>,
     pub(crate) last_seen: Option<Instant>,
     /// The signals the command now settling listens for; none between commands.
     pub(crate) watch: Option<Watch>,
@@ -140,8 +150,10 @@ impl State {
             output_geometries: HashMap::new(),
             latest_pages: Vec::new(),
             gate: EventGate::new(),
+            #[cfg(feature = "test-doubles")]
+            wire_sequence: None,
 
-            awaiting: false,
+            awaiting: None,
             last_seen: None,
             watch: None,
             last_refused_hello: None,
@@ -370,7 +382,7 @@ impl Shared {
     pub(crate) fn poison_for_test(&self) {
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut state = self.state.lock().expect("fresh lock");
-            state.awaiting = true;
+            state.awaiting = Some(Awaiting::Other);
             panic!("interrupt the exchange");
         }));
     }
@@ -397,7 +409,7 @@ pub(crate) fn close_session(state: &mut State) {
         old.response_tx.close();
     }
     state.gate.restart(true);
-    state.awaiting = false;
+    state.awaiting = None;
     state.watch = None;
     state.reports_mouse_resize = false;
     state.announced = OperationSet::empty();

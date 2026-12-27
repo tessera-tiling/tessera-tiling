@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use tessera_backend_bridge::{submit_decoration, submit_focus, submit_geometry};
+use tessera_backend_bridge::{submit_and_observe_geometry, submit_decoration, submit_focus};
 use tessera_backend_kwin::fake_script::transport;
 
 use tessera_backend::facets::{
@@ -182,7 +182,7 @@ struct Probe<'a> {
 impl Probe<'_> {
     fn submit(&mut self, target: Rect) -> OperationResult<GeometryOutcome> {
         *self.next += 1;
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(self.client),
             self.epoch,
             OperationId(*self.next),
@@ -387,7 +387,11 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     let dir = tempfile::tempdir().unwrap();
     // The daemon installs the same executable gate (`OwnerProcessOrigin`); here the live run also
     // proves `/proc/<pid>/exe` of the real compositor passes it.
-    let (client, _service) = serving(Timeouts::default());
+    let origin = tessera_backend_kwin::OwnerProcessOrigin::for_session_bus()
+        .expect("own uid readable from /proc/self");
+    let client = KWinIpcClient::with_origin(Timeouts::default(), Arc::new(origin));
+    client.capture_wire_sequence();
+    let (client, _service) = kwin_live::serve_client(client);
     let mut clients = vec![Client::spawn_kind(
         dir.path(),
         Kind::QtWayland,
@@ -435,7 +439,8 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     let start = settled_frame(&client, first.window);
     let grown = Rect::new(start.x(), start.y(), 700, 600).unwrap();
     let grew = applied(
-        submit_geometry(&mut transport(&client), epoch, id(), first.window, grown).unwrap(),
+        submit_and_observe_geometry(&mut transport(&client), epoch, id(), first.window, grown)
+            .unwrap(),
     );
     assert_eq!(grew.effective, grown, "{grew:?}");
 
@@ -448,7 +453,8 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     )
     .unwrap();
     let outcome: GeometryOutcome = applied(
-        submit_geometry(&mut transport(&client), epoch, id(), first.window, moved).unwrap(),
+        submit_and_observe_geometry(&mut transport(&client), epoch, id(), first.window, moved)
+            .unwrap(),
     );
     assert_eq!(outcome.status, GeometryStatus::Applied, "{outcome:?}");
     assert_eq!(outcome.effective, moved);
@@ -461,7 +467,7 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
 
     // A size the client refuses is reported Clamped from the settled frame, never Applied.
     let too_small = Rect::new(moved.x(), moved.y(), MIN_WIDTH / 2, MIN_HEIGHT / 2).unwrap();
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&client),
         epoch,
         id(),
@@ -499,17 +505,12 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     assert_eq!(focus, FocusOutcome::Executed { window: target });
     assert_eq!(client.fetch_snapshot().unwrap().active_window, Some(target));
 
-    // The epoch is stable for the connection and the pushed events count from 1 without gaps.
+    // The gate may omit obsolete frame and command-only events from its application drain.
     assert_eq!(client.epoch(), epoch);
-    let events = client.drain_events();
-    assert!(!events.is_empty(), "moving and focusing pushed no event");
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(event.epoch(), epoch, "{event:?}");
-        assert_eq!(
-            event.seq(),
-            index as u64 + 1,
-            "gap in the event sequence: {events:?}"
-        );
+    let wire = client.take_wire_sequence().expect("wire capture started");
+    assert!(!wire.is_empty(), "moving and focusing pushed no event");
+    for (index, &(event_epoch, seq)) in wire.iter().enumerate() {
+        assert_eq!((event_epoch, seq), (epoch, index as u64 + 1), "{wire:?}");
     }
 
     // Every client kind and start state.
@@ -987,8 +988,9 @@ fn the_pointer_entering_a_window_pushes_one_pointer_entered_per_entry() {
         let id = OperationId(next);
         next += 1;
         let frame = Rect::new(x, y, win_w, win_h).unwrap();
-        let outcome: GeometryOutcome =
-            applied(submit_geometry(&mut transport(&client), epoch, id, window, frame).unwrap());
+        let outcome: GeometryOutcome = applied(
+            submit_and_observe_geometry(&mut transport(&client), epoch, id, window, frame).unwrap(),
+        );
         assert_eq!(outcome.effective, frame, "{outcome:?}");
     };
     place(a, wa.x(), wa.y());
@@ -1797,7 +1799,7 @@ fn the_script_clamps_a_resize_by_the_maximum_of_the_window() {
             max_height.map_or(700, |max: u32| 700.min(max + extra.1)),
         );
         next += 1;
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&client),
             epoch,
             OperationId(next),

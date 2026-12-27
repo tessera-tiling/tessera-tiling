@@ -164,12 +164,17 @@ impl<P: CompositorPlatform> GeometryRequest for BridgeSessionDriver<P> {
             Ok(sent) => sent,
             Err(reason) => return Ok(OperationResult::Denied { reason }),
         };
-        let result = self.mutate(|client, epoch, op| {
-            // A reconnect must not rebind a known window to a different peer.
-            let window_epoch = known.map_or(epoch, |(snapshot_epoch, _)| snapshot_epoch);
-            crate::transport::submit_geometry(client, window_epoch, op, window, sent)
-        })?;
-        Ok(GeometryOutcome::against_request(result, target))
+        let (epoch, baseline) = known.map_or((None, None), |(epoch, info)| {
+            (Some(epoch), Some(info.frame))
+        });
+        self.core.request_geometry(
+            epoch,
+            window,
+            target,
+            sent,
+            baseline,
+            self.platform.held_windows().contains(&window),
+        )
     }
 }
 

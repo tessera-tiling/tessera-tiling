@@ -12,12 +12,14 @@ use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendFactory;
 use tessera_backend::registry::{BackendEvent, UnavailableReason};
 use tessera_backend::{EVENT_QUEUE_LIMIT, SessionInvalidation, Slot};
-use tessera_backend_bridge::{submit_activate_workspace, submit_focus, submit_geometry};
+use tessera_backend_bridge::{
+    submit_activate_workspace, submit_and_observe_geometry, submit_focus,
+};
 use tessera_backend_kwin::Timeouts;
 use tessera_backend_kwin::error::KWinIpcError;
 use tessera_backend_kwin::fake_script::transport;
 use tessera_backend_kwin::protocol::{
-    KWinCommand, KWinEvent, KWinPush, KWinReply, KWinResponse, OperationReply,
+    KWinEvent, KWinPush, KWinReply, KWinResponse, OperationReply,
 };
 use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;
@@ -132,7 +134,7 @@ fn events_arrive_in_order_and_a_sequence_gap_gates_mutations_until_a_resnapshot(
     );
     assert!(daemon.client.drain_events().is_empty());
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -184,7 +186,7 @@ fn a_replayed_sequence_never_rewinds_the_expected_one() {
         "the replay is dropped"
     );
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -243,7 +245,7 @@ fn reconnecting_binds_a_new_epoch_and_refuses_everything_stamped_with_the_old_on
     let late_event = KWinPush::Event(KWinEvent::OutputsChanged { seq: 1, epoch: old });
     assert!(refused(script.push(&late_event)).contains("stale event epoch"));
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             old,
             OperationId::FIRST,
@@ -281,7 +283,7 @@ fn a_command_that_gets_no_answer_drops_the_session_and_is_not_replayed_into_the_
 
     // Nobody polls, so nobody answers.
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             old,
             OperationId::FIRST,
@@ -383,7 +385,7 @@ fn a_silent_script_is_dropped_after_the_liveness_timeout_and_mutations_stop() {
     clock.advance(Duration::from_millis(151));
     assert!(!daemon.client.is_connected());
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,
@@ -525,10 +527,11 @@ fn a_lost_script_releases_the_window_a_drag_was_holding() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_adapter_is_available_only_while_the_script_is_connected() {
-    let adapter = admitting_adapter();
-    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+    let clock = Arc::new(tessera_backend_test_support::FakeClock::new());
+    let Some(daemon) = Daemon::start_with_clock(QUICK, clock.clone()) else {
         return;
     };
+    let adapter = tessera_backend_kwin::KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
     let script = crate::fake_script::connect_script();
     assert_eq!(
         adapter.probe().reason(),
@@ -544,28 +547,10 @@ fn the_adapter_is_available_only_while_the_script_is_connected() {
         .open(&probe)
         .expect("an available probe opens a session");
 
-    let script_thread = answer(&script, epoch, 2, move |command| match command {
-        KWinCommand::RequestSnapshotPage { .. } => {
-            KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(7)]))
-        }
-        KWinCommand::MoveResizeWindow {
-            operation_id,
-            frame,
-            ..
-        } => outcome(OperationReply::Applied {
-            operation_id: *operation_id,
-            observed_frame: Some(*frame),
-            signal_monotonic_us: None,
-        }),
-        other => panic!("unexpected {other:?}"),
+    let script_thread = answer(&script, epoch, 1, move |_| {
+        KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(7)]))
     });
     assert_eq!(driver.snapshot().expect("a snapshot").windows.len(), 1);
-    let result = driver
-        .geometry_request()
-        .expect("the driver moves windows")
-        .request(WindowId::new(7), rect(0, 0, 800, 600))
-        .expect("a result");
-    assert!(result.is_applied());
     script_thread.join().expect("the script thread ends");
 
     assert_eq!(
@@ -576,6 +561,14 @@ fn the_adapter_is_available_only_while_the_script_is_connected() {
     assert!(
         matches!(events.as_slice(), [BackendEvent::WindowAppeared(id)] if *id == WindowId::new(7)),
         "unexpected events: {events:?}"
+    );
+
+    clock.advance(QUICK.liveness + Duration::from_millis(1));
+    assert_eq!(
+        adapter.probe().reason(),
+        Some(&UnavailableReason::IntegrationAbsent {
+            kind: tessera_backend::IntegrationKind::CompositorScript
+        })
     );
 }
 
@@ -609,7 +602,7 @@ fn kwin_event_backlog_is_bounded_and_an_overflow_demands_a_resnapshot() {
     assert_eq!(events.first().map(KWinEvent::seq), Some(11));
     assert_eq!(events.last().map(KWinEvent::seq), Some(total));
     assert_eq!(
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId::FIRST,

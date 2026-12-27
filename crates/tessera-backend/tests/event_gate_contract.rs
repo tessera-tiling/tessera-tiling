@@ -130,6 +130,40 @@ fn each_effect_changes_only_what_it_names() {
 }
 
 #[test]
+fn a_frame_reply_supersedes_only_frames_received_before_it_for_its_window() {
+    let mut gate = EventGate::new();
+    let frame = |seq, window, x| {
+        with(
+            seq,
+            EventEffect::Frame {
+                window,
+                frame: Some(rect(x)),
+            },
+        )
+    };
+    use tessera_backend::Slot;
+    gate.ingest(frame(1, 7, 1)).unwrap();
+    gate.ingest(frame(2, 8, 2)).unwrap();
+    gate.ingest(event(3)).unwrap();
+    gate.accept_frame_reply(7, rect(3));
+    assert_eq!(gate.frame(7), Some(rect(3)));
+    gate.ingest(frame(4, 7, 4)).unwrap();
+    assert_eq!(
+        gate.drain(),
+        [
+            Slot::Event(frame(2, 8, 2)),
+            Slot::Event(event(3)),
+            Slot::Event(frame(4, 7, 4)),
+        ]
+    );
+    assert_eq!(gate.frame(7), Some(rect(4)));
+    gate.restart(false);
+    gate.ingest(frame(1, 7, 5)).unwrap();
+    assert_eq!(drained(&mut gate), [1]);
+    assert_eq!(gate.frame(7), Some(rect(5)));
+}
+
+#[test]
 fn a_full_backlog_drops_the_oldest_and_demands_a_resnapshot() {
     let mut gate = EventGate::new();
     let limit = EVENT_QUEUE_LIMIT as u64;

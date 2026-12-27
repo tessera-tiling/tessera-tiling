@@ -360,7 +360,21 @@ impl KWinService {
         let Some(command) = next else {
             return KWinReply::Idle;
         };
-        self.shared.state().awaiting = true;
+        let mut state = self.shared.state();
+        if !state.owns(&session) {
+            return refused("superseded");
+        }
+        state.awaiting = Some(match command {
+            KWinCommand::MoveResizeWindow {
+                window_id,
+                operation_id,
+                ..
+            } => Awaiting::Frame {
+                window_id,
+                operation_id,
+            },
+            _ => Awaiting::Other,
+        });
         KWinReply::Command(command)
     }
 
@@ -392,19 +406,42 @@ impl KWinService {
                     ));
                 }
                 // A response with no outstanding command is late; accept and drop it.
-                if !std::mem::take(&mut state.awaiting) {
+                let Some(awaiting) = state.awaiting.take() else {
                     tessera_backend::trace::log_lost_integration(
                         crate::adapter::KWIN_WAYLAND_SLUG,
                         &format_args!("late KWin response dropped: no command outstanding"),
                     );
                     return KWinReply::Accepted;
+                };
+                let frame = match (&awaiting, &response) {
+                    (
+                        Awaiting::Frame {
+                            window_id,
+                            operation_id,
+                        },
+                        KWinResponse::OperationOutcome(crate::protocol::OperationReply::Applied {
+                            operation_id: answered,
+                            observed_frame: Some(frame),
+                            ..
+                        }),
+                    ) if operation_id == answered => {
+                        frame.to_rect().map(|frame| (*window_id, frame))
+                    }
+                    _ => None,
+                };
+                if session.response_tx.try_send(response).is_err() {
+                    return refused("response not accepted: channel full or closed");
                 }
-                match session.response_tx.try_send(response) {
-                    Ok(()) => KWinReply::Accepted,
-                    Err(_) => refused("response not accepted: channel full or closed"),
+                if let Some((window, frame)) = frame {
+                    state.gate.accept_frame_reply(window, frame);
                 }
+                KWinReply::Accepted
             }
             KWinPush::Event(event) => {
+                #[cfg(feature = "test-doubles")]
+                if let Some(sequence) = &mut state.wire_sequence {
+                    sequence.push((event.epoch(), event.seq()));
+                }
                 if event.epoch() != session.epoch {
                     return refused(format!(
                         "stale event epoch {} (active {})",
@@ -529,7 +566,10 @@ mod lifecycle_and_poison_tests {
         assert!(shared.is_poisoned());
 
         let state = shared.state();
-        assert!(!state.awaiting, "recovery closes the stale session");
+        assert!(
+            state.awaiting.is_none(),
+            "recovery closes the stale session"
+        );
         assert!(!shared.is_poisoned(), "recovery clears the poison");
     }
 

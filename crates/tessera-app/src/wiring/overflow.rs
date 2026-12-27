@@ -50,6 +50,9 @@ impl App {
             self.diagnostics.record_geometry_external_change(&outcome);
             return Ok(());
         }
+        if !self.frames.accept_drag_outcome(outcome) {
+            return Ok(());
+        }
         let verdict = self.record_geometry_settle(outcome);
         self.learn_ceiling(outcome);
         self.apply_verdict(outcome, verdict)
@@ -61,6 +64,9 @@ impl App {
         &mut self,
         outcome: tessera_backend::GeometryOutcome,
     ) -> Result<(), EffectFailure> {
+        if !self.frames.accept_drag_outcome(outcome) {
+            return Ok(());
+        }
         self.learn_ceiling(outcome);
         self.apply_verdict(
             outcome,
@@ -296,6 +302,19 @@ impl App {
             .is_some_and(|snapshot| snapshot.model.set_overflow_float(float));
         if floats {
             self.overflow.note_floated(window);
+            if let Some(snapshot) = self.state.window(window)
+                && let Some(frame) = snapshot.observed.frame
+                && let Some(area) = self.state.output_work_area(snapshot.output())
+            {
+                let target = tessera_core::overflow::overflow_float_frame(
+                    frame,
+                    area,
+                    self.state.minimum_floor(window),
+                );
+                if target != frame {
+                    self.frames.conciliator.order_frame(window, target);
+                }
+            }
         }
         if let Some(output) = self.state.window(window).map(Window::output) {
             self.queue_retile(output);

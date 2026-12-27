@@ -11,8 +11,8 @@
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::process::Command;
-use tessera_backend_bridge::{submit_focus, submit_geometry, submit_maximize};
-use tessera_backend_gnome::doubles::transport::submitted;
+use tessera_backend_bridge::{submit_and_observe_geometry, submit_focus, submit_maximize};
+use tessera_backend_gnome::doubles::transport::{assert_wire_sequence, submitted};
 
 use tessera_backend::facets::{
     FocusOutcome, GeometryOutcome, GeometryStatus, MinimumClientSize, WindowInfo, WindowMetadata,
@@ -52,7 +52,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     assert_eq!(meta.permissions().mode() & 0o777, 0o600);
 
     // Handshake with the real extension.
-    let (mut client, epoch) = connect(&path);
+    let (mut client, epoch) = connect_capturing_sequence(&path);
     assert_ne!(epoch, 0);
     assert!(client.is_connected());
     assert!(!client.announced_operations().is_empty());
@@ -87,7 +87,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     .unwrap();
     let outcome: GeometryOutcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(t, epoch, id(), first.window, moved)
+            submit_and_observe_geometry(t, epoch, id(), first.window, moved)
         })
         .unwrap(),
     );
@@ -110,7 +110,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     let sent = GnomeTraceClock.trace_now();
     let outcome: GeometryOutcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(t, epoch, id(), first.window, wider)
+            submit_and_observe_geometry(t, epoch, id(), first.window, wider)
         })
         .unwrap(),
     );
@@ -131,7 +131,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     // A size below the client's minimum is reported Clamped from the settled frame.
     let too_small = Rect::new(moved.x(), moved.y(), MIN_WIDTH / 2, MIN_HEIGHT / 2).unwrap();
     let result = submitted(&mut client, |t| {
-        submit_geometry(t, epoch, id(), first.window, too_small)
+        submit_and_observe_geometry(t, epoch, id(), first.window, too_small)
     })
     .unwrap();
     let outcome = result
@@ -157,18 +157,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     assert_eq!(focus, FocusOutcome::Executed { window: target });
     assert_eq!(client.fetch_snapshot().unwrap().active_window, Some(target));
 
-    // This connection's events count from 1 without a gap, under its own epoch.
-    assert_eq!(client.epoch(), epoch);
-    let events = client.drain_events();
-    assert!(!events.is_empty(), "moving and resizing pushed no event");
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(event.epoch(), epoch, "{event:?}");
-        assert_eq!(
-            event.seq(),
-            index as u64 + 1,
-            "gap in the event sequence: {events:?}"
-        );
-    }
+    assert_wire_sequence(&mut client, epoch);
 
     // While this controller is attached a second one is refused by name.
     let mut intruder = tessera_backend_gnome::client::GnomeIpcClient::new();
@@ -189,7 +178,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     // Losing the controller frees the slot; the next connection gets a new epoch and its own
     // seq from 1; the first connection's counter does not leak into it (no spurious resnapshot).
     drop(client);
-    let (mut late, late_epoch) = connect(&path);
+    let (mut late, late_epoch) = connect_capturing_sequence(&path);
     assert!(late_epoch > epoch, "a reconnect must never reuse an epoch");
     let back = Rect::new(
         moved.x() - 10,
@@ -200,16 +189,24 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     .unwrap();
     applied(
         submitted(&mut late, |t| {
-            submit_geometry(t, late_epoch, id(), first.window, back)
+            submit_and_observe_geometry(t, late_epoch, id(), first.window, back)
         })
         .unwrap(),
     );
     late.fetch_snapshot()
         .expect("the late connection reads the first event as seq 1");
-    let late_events = late.drain_events();
-    assert!(!late_events.is_empty(), "the late connection saw no event");
-    assert_eq!(late_events[0].seq(), 1, "{late_events:?}");
-    assert!(late_events.iter().all(|e| e.epoch() == late_epoch));
+    assert_wire_sequence(&mut late, late_epoch);
+}
+
+fn connect_capturing_sequence(path: &std::path::Path) -> (GnomeIpcClient, u64) {
+    let mut client = GnomeIpcClient::new();
+    client.capture_wire_sequence();
+    match gnome_live::dial(path, &mut client) {
+        tessera_backend_gnome::connector::ConnectorState::Connected { epoch, .. } => {
+            (client, epoch)
+        }
+        other => panic!("could not connect to the shipped extension: {other:?}"),
+    }
 }
 
 /// An observer reads the Shell next to the attached controller: it takes no slot and no token, and
@@ -419,7 +416,7 @@ fn goes_to_the_requested_place(
     let window = resting(client, title);
     let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
     submitted(client, |t| {
-        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
+        submit_and_observe_geometry(t, epoch, OperationId::FIRST, window.window, asked)
     })
     .unwrap();
     let frame = resting(client, title).frame;
@@ -483,7 +480,7 @@ fn an_xwayland_window_is_listed_and_settles_a_move() {
     .unwrap();
     let outcome: GeometryOutcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(t, epoch, OperationId::FIRST, window.window, moved)
+            submit_and_observe_geometry(t, epoch, OperationId::FIRST, window.window, moved)
         })
         .unwrap(),
     );

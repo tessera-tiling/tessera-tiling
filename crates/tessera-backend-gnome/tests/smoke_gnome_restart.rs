@@ -11,10 +11,10 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::json;
 use tessera_backend::facets::GeometryStatus;
 use tessera_backend::operation::OperationId;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::GnomeIpcClient;
 use tessera_backend_gnome::connector::ConnectorState;
-use tessera_backend_gnome::doubles::transport::submitted;
+use tessera_backend_gnome::doubles::transport::{assert_wire_sequence, submitted};
 use tessera_backend_gnome::protocol::REASON_STALE_EPOCH;
 use tessera_core::geometry::Rect;
 
@@ -134,6 +134,7 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
         "{outcome}"
     );
     drop(peer);
+    client.capture_wire_sequence();
     let (epoch, _) = wait_for("the raw peer's controller slot to be free", || {
         match dial(&socket(), &mut client) {
             ConnectorState::Connected { epoch, .. } => Some((epoch, ())),
@@ -155,7 +156,7 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     )
     .unwrap();
     let stale = submitted(&mut client, |t| {
-        submit_geometry(t, former, OperationId::FIRST, window.window, moved)
+        submit_and_observe_geometry(t, former, OperationId::FIRST, window.window, moved)
     });
     assert!(
         !matches!(&stale, Ok(result) if result.is_applied()),
@@ -163,7 +164,7 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     );
     let outcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(
+            submit_and_observe_geometry(
                 t,
                 epoch,
                 OperationId(OperationId::FIRST.0 + 1),
@@ -175,14 +176,5 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     );
     assert_eq!(outcome.status, GeometryStatus::Applied, "{outcome:?}");
     assert_eq!(outcome.effective, moved);
-    let events = client.drain_events();
-    assert!(!events.is_empty(), "the new session pushed no event");
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(
-            event.epoch(),
-            epoch,
-            "an event of the old session leaked: {event:?}"
-        );
-        assert_eq!(event.seq(), index as u64 + 1, "{events:?}");
-    }
+    assert_wire_sequence(&mut client, epoch);
 }

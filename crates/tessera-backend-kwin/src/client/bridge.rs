@@ -12,7 +12,7 @@ use crate::protocol::{
 use crate::service::Watched;
 use crate::session::{DesktopsSeen, session_epoch};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tessera_backend::HeldDrags;
 use tessera_backend::IpcFault;
 use tessera_backend::Unanswered;
@@ -282,7 +282,9 @@ impl BridgeMutationTransport for KwinBridgeClient {
         command: BridgeCommand,
     ) -> Result<Result<OperationReply, Unanswered>, KWinIpcError> {
         let (command, needs, watched) = kwin_command(epoch, operation_id.0, command);
-        self.ipc.watch(watched);
+        if let Some(watched) = watched {
+            self.ipc.watch(watched);
+        }
         Ok(self
             .ipc
             .dispatch(epoch, needs, operation_id, command)?
@@ -320,10 +322,6 @@ impl BridgeMutationTransport for KwinBridgeClient {
         KwinSettlePolicy.timings()
     }
 
-    fn confirmation_timeout(&self) -> Duration {
-        self.ipc.shared.timeouts.command
-    }
-
     fn previous_frame(&self, window: WindowId) -> Option<Rect> {
         self.ipc.shared.state().gate.frame(window.raw())
     }
@@ -339,7 +337,7 @@ fn kwin_command(
     epoch: u64,
     operation_id: u64,
     command: BridgeCommand,
-) -> (KWinCommand, &'static [BackendOperation], Watched) {
+) -> (KWinCommand, &'static [BackendOperation], Option<Watched>) {
     let state = |window: WindowId, action| KWinCommand::SetWindowState {
         epoch,
         operation_id,
@@ -355,9 +353,12 @@ fn kwin_command(
                 frame: WireRect::from_rect(target),
             };
             let needs = &[BackendOperation::WindowMove, BackendOperation::WindowResize];
-            let watched = Watched::Frame {
+            #[cfg(feature = "test-doubles")]
+            let watched = Some(Watched::Frame {
                 window_id: window.raw(),
-            };
+            });
+            #[cfg(not(feature = "test-doubles"))]
+            let watched = None;
             return (command, needs, watched);
         }
         BridgeCommand::Focus { window } => (
@@ -440,5 +441,5 @@ fn kwin_command(
             ],
         ),
     };
-    (command, needs, Watched::Operation { operation_id })
+    (command, needs, Some(Watched::Operation { operation_id }))
 }

@@ -509,3 +509,306 @@ fn a_mouse_resize_the_layout_follows_reports_nothing() {
         tessera_i18n::Localizer::with_locale("en").text("log-warning-events-mouse-resize-failed");
     assert!(!printed.contains(&failed), "{printed}");
 }
+#[test]
+fn tall_mouse_resize_preserves_observed_minimums() {
+    let area = rect(0, 40, 1800, 1129);
+    let windows = vec![
+        window(1, SCREEN, rect(5, 45, 822, 1119)),
+        window(2, SCREEN, rect(832, 45, 963, 600)),
+    ];
+    let desk = common::single_output_snapshot(area, windows, 1);
+    let mut fx = common::fixture_with(
+        "layouts: [tall]\nwindow-margins: true\nwindow-margin-size: 5\nmouse-resizes-windows: true\nfloat-small-windows: true\nsmall-window-size: 500\n",
+        Some(desk),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.shared
+        .min_heights
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(2), 600);
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), 800);
+    fx.shared
+        .min_heights
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), 600);
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.55)))
+        .unwrap();
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .push(window(3, SCREEN, rect(1000, 605, 800, 600)));
+    fx.shared.held.lock().unwrap().insert(WindowId::new(1));
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[0];
+        window.frame = rect(5, 45, 945, 1119);
+        window.client = window.frame;
+    }
+    let report = |fx: &Fixture, label: &str| {
+        let inventory = fx.shared.inventory.lock().unwrap();
+        for window in &inventory.as_ref().unwrap().windows {
+            let id = window.window;
+            eprintln!(
+                "{label}: window={} frame={:?} minimum={:?} maximum={:?} verdict={:?} waits={:?}",
+                id.raw(),
+                window.frame,
+                fx.session.state().minimum_floor(id),
+                fx.session.state().maximum_ceiling(id),
+                fx.session.state().placement_class(id),
+                fx.session
+                    .state()
+                    .window(id)
+                    .map(|window| window.waits_for_space())
+            );
+        }
+    };
+    fx.handle(Input::Tick).unwrap();
+    report(&fx, "arrival");
+    assert_eq!(fx.session.state().minimum_floor(WindowId::new(1)).width, 0);
+    assert_eq!(
+        fx.session.state().minimum_floor(WindowId::new(2)).height,
+        600
+    );
+    fx.shared.held.lock().unwrap().remove(&WindowId::new(1));
+    fx.push_event(BackendEvent::GeometryReconciled(
+        tessera_backend::GeometryOutcome::new(
+            WindowId::new(1),
+            rect(5, 45, 822, 1119),
+            rect(5, 45, 945, 1119),
+            tessera_backend::GeometryStatus::Clamped,
+        ),
+    ));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(fx.session.state().minimum_floor(WindowId::new(1)).width, 0);
+    for (label, width, expected) in [
+        ("drag-865", 865, [865, 115, 800]),
+        ("drag-945", 945, [890, 90, 800]),
+        ("drag-941", 941, [890, 90, 800]),
+        ("drag-772", 772, [772, 208, 800]),
+    ] {
+        {
+            let mut inventory = fx.shared.inventory.lock().unwrap();
+            let window = &mut inventory.as_mut().unwrap().windows[0];
+            window.frame = rect(5, 45, width, 1119);
+            window.client = window.frame;
+        }
+        fx.push_event(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(1),
+            frame: rect(5, 45, width, 1119),
+        });
+        fx.handle(Input::Tick).unwrap();
+        report(&fx, label);
+        for id in [1, 2] {
+            assert_eq!(
+                fx.session.state().minimum_floor(WindowId::new(id)).width,
+                0,
+                "{label}: a drag taught window {id} a minimum width"
+            );
+        }
+        let inventory = fx.shared.inventory.lock().unwrap();
+        let windows = &inventory.as_ref().unwrap().windows;
+        let actual = [
+            windows[0].frame.width(),
+            windows[1].frame.width(),
+            windows[2].frame.width(),
+        ];
+        assert_eq!(actual, expected, "{label}");
+    }
+    let output = fx
+        .session
+        .state()
+        .window(WindowId::new(1))
+        .unwrap()
+        .output();
+    let before = fx
+        .session
+        .state()
+        .effective(Some(output))
+        .options
+        .main_pane_ratio;
+    let second = fx
+        .shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .windows[1]
+        .frame;
+    let dragged = rect(second.x(), second.y(), second.width() + 20, second.height());
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[1];
+        window.frame = dragged;
+        window.client = dragged;
+    }
+    let (_, printed) = tessera_app_test_support::harness::capture_logs("warn", || {
+        fx.push_event(BackendEvent::WindowResizedByMouse {
+            window: WindowId::new(2),
+            frame: dragged,
+        });
+        fx.handle(Input::Tick).unwrap();
+    });
+    let failed =
+        tessera_i18n::Localizer::with_locale("en").text("log-warning-events-mouse-resize-failed");
+    assert!(!printed.contains(&failed), "{printed}");
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio,
+        before
+    );
+    assert_eq!(fx.session.state().minimum_floor(WindowId::new(2)).width, 0);
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let windows = &inventory.as_ref().unwrap().windows;
+    assert!(windows[1].frame.intersection(windows[2].frame).is_none());
+    assert!(windows.iter().all(|window| window.frame.width() >= 90));
+    drop(inventory);
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
+        .unwrap();
+    fx.handle(Input::Tick).unwrap();
+    report(&fx, "ratio-command");
+    let bounds = rect(0, 40, 1800, 1129);
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let windows = &inventory.as_ref().unwrap().windows;
+    assert!(
+        windows
+            .iter()
+            .all(|w| bounds.intersection(w.frame) == Some(w.frame)),
+        "frames={windows:?}"
+    );
+    assert!(
+        windows[2].frame.width() >= 800 && windows[2].frame.height() >= 600,
+        "frames={windows:?}"
+    );
+    assert!(
+        windows[1].frame.intersection(windows[2].frame).is_none(),
+        "frames={windows:?}"
+    );
+    drop(inventory);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .retain(|window| window.window != WindowId::new(3));
+    fx.push_event(BackendEvent::WindowDisappeared(WindowId::new(3)));
+    fx.handle(Input::Tick).unwrap();
+    let placements = fx.session.state().placements_for_output(output).unwrap();
+    assert_eq!(placements.len(), 2);
+    assert!(
+        placements
+            .iter()
+            .all(|placement| placement.frame.height() == 1119)
+    );
+    assert_eq!(
+        fx.session.state().effective(Some(output)).layout(),
+        LayoutId::Tall
+    );
+}
+#[test]
+fn tall_window_that_grows_after_an_applied_frame_keeps_neighbours_disjoint() {
+    let area = rect(0, 40, 1800, 1129);
+    let windows = vec![
+        window(1, SCREEN, rect(5, 45, 822, 1119)),
+        window(2, SCREEN, rect(832, 45, 963, 557)),
+    ];
+    let desk = common::single_output_snapshot(area, windows, 1);
+    let mut fx = common::fixture_with(
+        "layouts: [tall]\nwindow-margins: true\nwindow-margin-size: 5\nmouse-resizes-windows: true\nfloat-small-windows: true\nsmall-window-size: 500\n",
+        Some(desk),
+    );
+    let clock = fx.manual_clock();
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
+        .unwrap();
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .push(window(3, SCREEN, rect(832, 605, 963, 557)));
+    fx.handle(Input::Tick).unwrap();
+    let print = |fx: &Fixture, stage: &str| {
+        let inventory = fx.shared.inventory.lock().unwrap();
+        for w in &inventory.as_ref().unwrap().windows {
+            eprintln!(
+                "{stage}: id={} frame={:?} min={:?} max={:?} verdict={:?}",
+                w.window.raw(),
+                w.frame,
+                fx.session.state().minimum_floor(w.window),
+                fx.session.state().maximum_ceiling(w.window),
+                fx.session.state().placement_class(w.window)
+            );
+        }
+    };
+    print(&fx, "accepted");
+    clock.advance(std::time::Duration::from_millis(500));
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), 800);
+    fx.shared
+        .min_heights
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), 600);
+    let grown = {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let w = &mut inventory.as_mut().unwrap().windows[2];
+        let frame = rect(w.frame.x(), w.frame.y(), w.frame.width().max(800), 600);
+        w.frame = frame;
+        w.client = frame;
+        frame
+    };
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(3),
+        frame: grown,
+    });
+    fx.handle(Input::Tick).unwrap();
+    print(&fx, "grew");
+    eprintln!(
+        "after first tick: calls={:?}, reconciliation={:?}, orders={:?}",
+        fx.shared.take(),
+        fx.session.last_reconciliation(),
+        fx.session.orders_view()
+    );
+    for step in 2..=3 {
+        clock.advance(std::time::Duration::from_millis(500));
+        fx.handle(Input::Tick).unwrap();
+        print(&fx, &format!("tick-{step}"));
+        eprintln!(
+            "tick-{step}: calls={:?}, reconciliation={:?}, orders={:?}",
+            fx.shared.take(),
+            fx.session.last_reconciliation(),
+            fx.session.orders_view()
+        );
+    }
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let windows = &inventory.as_ref().unwrap().windows;
+    assert!(
+        area.intersection(windows[2].frame) == Some(windows[2].frame),
+        "frames={windows:?}"
+    );
+    assert!(
+        windows[1].frame.intersection(windows[2].frame).is_none(),
+        "frames={windows:?}"
+    );
+}

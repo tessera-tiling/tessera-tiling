@@ -89,3 +89,34 @@ fn a_drag_the_layout_reproduces_names_no_limit() {
     let frame = frame_of(&state, 1);
     assert_eq!(state.resize_clamp(WindowId::new(1), frame), None);
 }
+
+#[test]
+fn tall_maximum_only_keeps_configured_placements_with_and_without_gaps() {
+    for count in [1, 3] {
+        for gaps in [false, true] {
+            let mut session = state(LayoutId::Tall, count);
+            session.set_declared_minimum(WindowId::new(0), LearnedMinimum::default());
+            session.set_declared_maximum(
+                WindowId::new(0),
+                LearnedMaximum {
+                    width: 400,
+                    height: 300,
+                },
+            );
+            session.update_policy(|policy| {
+                policy.window_frame_margins = tessera_core::layout::WindowFrameMargins {
+                    enabled: gaps,
+                    smart: false,
+                    size: 5,
+                }
+            });
+            let placements = session.placements_for_output(OUTPUT).unwrap();
+            assert_eq!(placements.len(), count as usize);
+            assert!(
+                placements
+                    .iter()
+                    .all(|placement| placement.frame.width() > 0 && placement.frame.height() > 0)
+            );
+        }
+    }
+}
