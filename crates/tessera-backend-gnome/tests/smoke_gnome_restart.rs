@@ -134,6 +134,7 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
         "{outcome}"
     );
     drop(peer);
+    client.capture_wire_sequence();
     let (epoch, _) = wait_for("the raw peer's controller slot to be free", || {
         match dial(&socket(), &mut client) {
             ConnectorState::Connected { epoch, .. } => Some((epoch, ())),
@@ -175,14 +176,5 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     );
     assert_eq!(outcome.status, GeometryStatus::Applied, "{outcome:?}");
     assert_eq!(outcome.effective, moved);
-    let events = client.drain_events();
-    assert!(!events.is_empty(), "the new session pushed no event");
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(
-            event.epoch(),
-            epoch,
-            "an event of the old session leaked: {event:?}"
-        );
-        assert_eq!(event.seq(), index as u64 + 1, "{events:?}");
-    }
+    gnome_live::assert_wire_sequence(&mut client, epoch);
 }

@@ -246,7 +246,19 @@ pub fn serving_with_origin(
     timeouts: Timeouts,
     origin: Arc<dyn PeerOrigin>,
 ) -> (Arc<KWinIpcClient>, zbus::Connection) {
-    let client = Arc::new(KWinIpcClient::with_origin(timeouts, origin));
+    serve_client(KWinIpcClient::with_origin(timeouts, origin))
+}
+
+/// Opens the real endpoint after starting the pre-gate event capture.
+pub fn serving_capturing_sequence(timeouts: Timeouts) -> (Arc<KWinIpcClient>, zbus::Connection) {
+    let origin = OwnerProcessOrigin::for_session_bus().expect("own uid readable from /proc/self");
+    let client = KWinIpcClient::with_origin(timeouts, Arc::new(origin));
+    client.capture_wire_sequence();
+    serve_client(client)
+}
+
+fn serve_client(client: KWinIpcClient) -> (Arc<KWinIpcClient>, zbus::Connection) {
+    let client = Arc::new(client);
     let service = match client.serve(zbus::connection::Builder::session()) {
         Ok(service) => service,
         Err(tessera_backend_kwin::KWinIpcError::NameTaken) => {

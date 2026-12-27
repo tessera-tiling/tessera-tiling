@@ -157,7 +157,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     assert_eq!(focus, FocusOutcome::Executed { window: target });
     assert_eq!(client.fetch_snapshot().unwrap().active_window, Some(target));
 
-    assert_wire_sequence(&mut client, epoch);
+    gnome_live::assert_wire_sequence(&mut client, epoch);
 
     // While this controller is attached a second one is refused by name.
     let mut intruder = tessera_backend_gnome::client::GnomeIpcClient::new();
@@ -195,7 +195,7 @@ fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
     );
     late.fetch_snapshot()
         .expect("the late connection reads the first event as seq 1");
-    assert_wire_sequence(&mut late, late_epoch);
+    gnome_live::assert_wire_sequence(&mut late, late_epoch);
 }
 
 fn connect_capturing_sequence(path: &std::path::Path) -> (GnomeIpcClient, u64) {
@@ -206,16 +206,6 @@ fn connect_capturing_sequence(path: &std::path::Path) -> (GnomeIpcClient, u64) {
             (client, epoch)
         }
         other => panic!("could not connect to the shipped extension: {other:?}"),
-    }
-}
-
-fn assert_wire_sequence(client: &mut GnomeIpcClient, epoch: u64) {
-    // The gate deliberately omits obsolete frame events from its application drain.
-    assert_eq!(client.epoch(), epoch);
-    let wire = client.take_wire_sequence().expect("wire capture started");
-    assert!(!wire.is_empty(), "moving and resizing pushed no event");
-    for (index, &(event_epoch, seq)) in wire.iter().enumerate() {
-        assert_eq!((event_epoch, seq), (epoch, index as u64 + 1), "{wire:?}");
     }
 }
 
