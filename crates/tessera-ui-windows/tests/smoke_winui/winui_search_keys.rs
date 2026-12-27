@@ -20,7 +20,7 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
-    VK_CONTROL, VK_DOWN, VK_RETURN,
+    VK_CONTROL, VK_DOWN, VK_IME_ON, VK_RETURN,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow;
 
@@ -229,6 +229,7 @@ fn ime_confirmation_does_not_open_a_search_result() {
     let open = open(SectionId::Rules);
     open.press(&[VIRTUAL_KEY(u16::from(b'K'))], true);
     open.wait_for("Ctrl+K focuses search", || open.in_search());
+    open.press(&[VK_IME_ON], false);
     open.press(&[VIRTUAL_KEY(u16::from(b'P'))], false);
     let composition = uia::wait_until(Duration::from_secs(3), || {
         uia::with_uia(open.window, |automation, _| {
