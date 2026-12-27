@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use std::io;
+use tessera_ui::autostart::startup::SmAppServiceStatus;
 use tessera_ui::autostart::{AutostartError, AutostartProvider, AutostartState};
 use tessera_ui_platform_macos::autostart::agent::{
     FilesystemLaunchAgentBackend, MACOS_LAUNCH_AGENT_LABEL as LABEL, MacOsAutostartBackend,
-    MacOsLaunchAgentAutostartProvider, SmAppServiceOp, SmAppServiceStatus,
-    is_managed_launch_agent_plist, launch_agent_plist_path_for_home, render_launch_agent_plist,
-    sm_error_is_settled,
+    MacOsLaunchAgentAutostartProvider, is_managed_launch_agent_plist,
+    launch_agent_plist_path_for_home, render_launch_agent_plist,
 };
 use tessera_ui_platform_macos::autostart::service::{Launchctl, LaunchctlOutput};
 use tessera_ui_test_support::conformance;
@@ -447,22 +447,6 @@ fn macos_sm_app_service_repeat_idempotence_and_approval_disabling() {
     );
 }
 
-/// The native backend maps these `SMAppService` codes to success through
-/// `sm_error_is_settled`; the numbers are those of `objc2-service-management` 0.3.2
-/// `SMErrors.rs` (JobNotFound=6, LaunchDeniedByUser=11, AlreadyRegistered=12).
-#[test]
-fn sm_app_service_error_codes_settle_only_the_matching_operation() {
-    assert!(sm_error_is_settled(SmAppServiceOp::Register, 12));
-    assert!(sm_error_is_settled(SmAppServiceOp::Unregister, 6));
-    assert!(!sm_error_is_settled(SmAppServiceOp::Register, 6));
-    assert!(!sm_error_is_settled(SmAppServiceOp::Unregister, 12));
-    // LaunchDeniedByUser and the unrelated codes are real failures.
-    for op in [SmAppServiceOp::Register, SmAppServiceOp::Unregister] {
-        for code in [0, 1, 2, 5, 11, 13, -1] {
-            assert!(!sm_error_is_settled(op, code), "{op:?} {code}");
-        }
-    }
-}
 #[test]
 fn macos_launch_agent_preserves_foreign_plist_without_clobbering() {
     let temp_home = tempfile::tempdir().expect("creates temp dir");

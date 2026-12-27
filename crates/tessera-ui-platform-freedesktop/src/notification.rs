@@ -8,9 +8,9 @@ use std::time::Instant;
 
 use tessera_i18n::Localizer;
 use tessera_ui::notification::{
-    DELIVERY_FAILURE_WINDOW, DELIVERY_STALL_THRESHOLD, NativeNotificationBackend,
-    NativeNotificationProvider, NotificationAvailability, NotificationError, NotificationStrategy,
-    notification_body,
+    DeliveryBreaker, NativeNotificationBackend, NativeNotificationProvider,
+    NotificationAvailability, NotificationError, NotificationStrategy, freedesktop_body_action,
+    notice_has_interactive_actions, notification_body,
 };
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::{DrawnValues, NoticeValues};
@@ -21,8 +21,6 @@ use tessera_ui::toolkit::tray::{notification_text, notification_text_without_but
 use crate::translation::notification_icon_of;
 
 mod answer;
-mod breaker;
-use breaker::*;
 
 /// The session bus's notification service, as `tessera-ui` drives it: it is the
 /// notification node's peer and the backend of a [`NativeNotificationProvider`].
@@ -135,14 +133,6 @@ impl SystemNotificationBackend {
     }
 }
 
-/// Whether the server draws the action of a press on the text as a button too, which would have no
-/// label. The one of Xfce does, and a press on the text only closes its notice
-/// (xfce4-notifyd 0.9.7, `xfce-notify-window.c`). No capability tells it.
-fn draws_the_default_action() -> Result<bool, NotificationError> {
-    let server = answer::server_name().map_err(delivery_failed)?;
-    Ok(server == "Xfce Notify Daemon")
-}
-
 impl NativeNotificationBackend for SystemNotificationBackend {
     /// A missing server shows when a notice is posted, as a delivery failure the
     /// notifier hands to the HUD.
@@ -166,11 +156,7 @@ impl NativeNotificationBackend for SystemNotificationBackend {
                 .notification(tree, localizer, self.body_markup())
                 .ok_or(NotificationError::UnsupportedPlatform)?;
             let buttons = tessera_ui::toolkit::tray::notification_actions(tree, localizer);
-            if !buttons.is_empty() && self.actions.get().is_none() {
-                return Err(delivery_failed("the server does not say what it can do"));
-            }
-            let interactive = !buttons.is_empty() && self.actions.get() == Some(&true);
-            if !interactive {
+            if !notice_has_interactive_actions(buttons.len(), self.actions.get().copied())? {
                 if let Some((_, body)) = notification_text_without_buttons(tree, localizer) {
                     card.body(&notification_body(&body, self.body_markup()));
                 }
@@ -179,8 +165,11 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             card.timeout(notify_rust::Timeout::Milliseconds(
                 self.times.action_timeout_ms,
             ));
-            let takes_the_text = !draws_the_default_action()?;
-            if takes_the_text {
+            let body_action = freedesktop_body_action(
+                &answer::server_name().map_err(delivery_failed)?,
+                buttons.len(),
+            );
+            if body_action.is_some() {
                 card.action("default", "");
             }
             for (i, (label, _)) in buttons.iter().enumerate() {
@@ -190,12 +179,12 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             std::thread::Builder::new()
                 .spawn(move || {
                     let index = match shown.answer().as_deref() {
-                        Some("default") if takes_the_text => 0,
-                        Some("0") => 0,
-                        Some("1") => 1,
-                        _ => return,
+                        Some("default") => body_action,
+                        Some("0") => Some(0),
+                        Some("1") => Some(1),
+                        _ => None,
                     };
-                    if let Some((_, action)) = buttons.get(index) {
+                    if let Some((_, action)) = index.and_then(|index| buttons.get(index)) {
                         callback(action.clone());
                     }
                 })

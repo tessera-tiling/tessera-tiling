@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use tessera_ui::autostart::startup::SmAppServiceStatus;
 use tessera_ui::autostart::{AUTOSTART_ARG, AutostartError, AutostartProvider, AutostartState};
 
 use crate::autostart::service::{Launchctl, bootout_agent};
@@ -31,45 +32,6 @@ pub fn launch_agent_label(bundle_identifier: Option<&str>) -> &str {
                     .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
         })
         .unwrap_or(MACOS_LAUNCH_AGENT_LABEL)
-}
-
-/// Simulated or native `SMAppService` authorization state on macOS.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SmAppServiceStatus {
-    /// Service is not managed via `SMAppService` (uses LaunchAgent plist file).
-    NotFound,
-    /// Service is registered and enabled.
-    Enabled,
-    /// Service is not registered.
-    NotRegistered,
-    /// User or MDM denied background item permission in System Settings.
-    RequiresApproval,
-}
-
-/// `SMAppService` operation whose error code is being classified.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SmAppServiceOp {
-    /// `registerAndReturnError`.
-    Register,
-    /// `unregisterAndReturnError`.
-    Unregister,
-}
-
-/// `kSMErrorJobNotFound` (`objc2-service-management` `SMErrors.rs`).
-pub const SM_ERROR_JOB_NOT_FOUND: isize = 6;
-/// `kSMErrorAlreadyRegistered` (`objc2-service-management` `SMErrors.rs`).
-pub const SM_ERROR_ALREADY_REGISTERED: isize = 12;
-/// `kSMErrorLaunchDeniedByUser` (`objc2-service-management` `SMErrors.rs`): the user switched
-/// the login item off in System Settings, so registering needs their approval.
-pub const SM_ERROR_LAUNCH_DENIED: isize = 11;
-
-/// Whether an `SMAppService` error already leaves the requested state in place:
-/// registering an already registered service, or unregistering one that is not registered.
-pub const fn sm_error_is_settled(op: SmAppServiceOp, code: isize) -> bool {
-    match op {
-        SmAppServiceOp::Register => code == SM_ERROR_ALREADY_REGISTERED,
-        SmAppServiceOp::Unregister => code == SM_ERROR_JOB_NOT_FOUND,
-    }
 }
 
 /// Injectable backend seam for macOS LaunchAgents / `SMAppService`.
@@ -422,15 +384,8 @@ impl MacOsLaunchAgentAutostartProvider {
 
 impl AutostartProvider for MacOsLaunchAgentAutostartProvider {
     fn state(&self) -> AutostartState {
-        match self.backend.sm_app_service_status() {
-            SmAppServiceStatus::RequiresApproval => {
-                return AutostartState::Unavailable {
-                    reason: AutostartError::ApprovalRequired,
-                };
-            }
-            SmAppServiceStatus::Enabled => return AutostartState::Enabled,
-            SmAppServiceStatus::NotRegistered => return AutostartState::Disabled,
-            SmAppServiceStatus::NotFound => {}
+        if let Some(state) = self.backend.sm_app_service_status().state() {
+            return state;
         }
         match self.backend.read_plist() {
             Ok(Some(contents)) => {
@@ -448,21 +403,19 @@ impl AutostartProvider for MacOsLaunchAgentAutostartProvider {
     }
 
     fn try_enable(&self) -> Result<AutostartState, AutostartError> {
-        if matches!(
-            self.backend.sm_app_service_status(),
-            SmAppServiceStatus::Enabled | SmAppServiceStatus::NotRegistered
-        ) {
+        if self
+            .backend
+            .sm_app_service_status()
+            .register_instead_of_writing_plist()
+        {
             self.backend.sm_register()?;
             self.drop_stale_launch_agent()?;
-            return match self.backend.sm_app_service_status() {
-                SmAppServiceStatus::Enabled => Ok(AutostartState::Enabled),
-                SmAppServiceStatus::RequiresApproval => Err(AutostartError::ApprovalRequired),
-                _ => Err(AutostartError::VerificationFailed(
-                    self.backend.label().to_owned(),
-                )),
-            };
+            return self
+                .backend
+                .sm_app_service_status()
+                .verify_registration(self.backend.label(), true);
         }
-        if self.backend.sm_app_service_status() == SmAppServiceStatus::RequiresApproval {
+        if self.backend.sm_app_service_status().requires_approval() {
             return Err(AutostartError::ApprovalRequired);
         }
         let previous = self.backend.read_plist()?;
@@ -479,22 +432,17 @@ impl AutostartProvider for MacOsLaunchAgentAutostartProvider {
     }
 
     fn try_disable(&self) -> Result<AutostartState, AutostartError> {
-        if matches!(
-            self.backend.sm_app_service_status(),
-            SmAppServiceStatus::Enabled
-                | SmAppServiceStatus::NotRegistered
-                | SmAppServiceStatus::RequiresApproval
-        ) {
+        if self
+            .backend
+            .sm_app_service_status()
+            .unregister_instead_of_removing_plist()
+        {
             self.backend.sm_unregister()?;
             self.drop_stale_launch_agent()?;
-            return match self.backend.sm_app_service_status() {
-                SmAppServiceStatus::NotRegistered | SmAppServiceStatus::NotFound => {
-                    Ok(AutostartState::Disabled)
-                }
-                _ => Err(AutostartError::VerificationFailed(
-                    self.backend.label().to_owned(),
-                )),
-            };
+            return self
+                .backend
+                .sm_app_service_status()
+                .verify_registration(self.backend.label(), false);
         }
         let previous = self.backend.read_plist()?;
         if let Some(existing) = &previous
@@ -510,11 +458,7 @@ impl AutostartProvider for MacOsLaunchAgentAutostartProvider {
     }
 
     fn try_toggle(&self) -> Result<AutostartState, AutostartError> {
-        // When SMAppService reports `RequiresApproval`, the service was
-        // registered and remains in the login items until unregister is
-        // called. Toggling must unregister instead of failing with
-        // `PermissionDenied`, allowing the user to opt back out.
-        if self.backend.sm_app_service_status() == SmAppServiceStatus::RequiresApproval {
+        if self.backend.sm_app_service_status().requires_approval() {
             return self.try_disable();
         }
         if self.is_enabled()? {

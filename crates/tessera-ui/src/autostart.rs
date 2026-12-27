@@ -3,6 +3,7 @@
 
 pub mod plan;
 pub mod service;
+pub mod startup;
 
 pub use plan::{Plan, controller_program, effective_state, is_controller_command, plan_autostart};
 pub use service::{
