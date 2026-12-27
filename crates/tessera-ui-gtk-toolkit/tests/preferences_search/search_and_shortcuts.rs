@@ -152,6 +152,41 @@ fn real_search_shortcut_and_return_open_the_first_result() {
     });
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_search_key_does_nothing_over_the_restore_question() {
+    gtk4::test_synced(|| {
+        use gtk4::prelude::RootExt;
+
+        let (app, window) = open_preferences("en", |_| Ok(()));
+        let root = window.child().expect("the window has a root");
+        let search = search_of(&root);
+        app.activate_action(tessera_ui::RESET_LAYOUTS_ACTION, None);
+        let question = || {
+            gtk4::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Window>().ok())
+                .find(|dialog| {
+                    dialog.is_visible()
+                        && dialog.transient_for().as_ref() == Some(window.upcast_ref())
+                })
+        };
+        assert!(
+            wait_until(|| question().is_some()),
+            "the restore question opens"
+        );
+        let question = question().expect("the restore question");
+        let keyboard = support::KeyboardInput::new(&question);
+        let focus = RootExt::focus(&question).expect("the question has keyboard focus");
+        keyboard.press_held(&["ctrl"], "k");
+
+        assert!(question.is_visible() && question.is_active());
+        assert_eq!(RootExt::focus(&question), Some(focus));
+        assert!(!support::focus_is_inside(&window, &search));
+        window.destroy();
+    });
+}
+
 /// Typing a localized term narrows the list to hits labelled in that
 /// language, and choosing the first hit opens the section that owns it.
 #[test]
