@@ -45,6 +45,7 @@ $held = $a
 $expectedHit = 11 # HTRIGHT
 $x = $cellA[2]-3
 $delta = -200
+if ($Fixture -eq 'resize-minimum') { $delta = $cellA[0] + $limitWidth - 120 - $cellA[2] }
 if ($Fixture -eq 'resize-left') {
     $held = $b
     $expectedHit = 10 # HTLEFT
@@ -90,11 +91,22 @@ try {
     }
     Start-Sleep -Milliseconds 500
     $null = Assert-ResizeLoop 'after pull'
+    if ($Fixture -eq 'resize-minimum') {
+        $edge = (Frame $a)[2]
+        $width = $edge - $cellA[0]
+        if ($width -lt $limitWidth -or $width -gt $limitWidth + 10) {
+            Fail-Resize "held width $width did not stop at $limitWidth"
+        }
+        $wantB[0] += $edge - $wantA[2]
+        $wantA[2] = $edge
+    }
     if ($Fixture -eq 'resize-open') {
         if (!(Near (Frame $a) $wantA)) {
             Fail-Resize "held window missed target before open: $(Frame $a) / $(Frame $b), wanted $wantA"
         }
-        $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',"putback-$PID-c")
+        # Starting a new console or activating the form cancels the native resize.
+        $childArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',"putback-$PID-c",'-NoActivate')
+        $children += Start-Process powershell.exe -NoNewWindow -PassThru -ArgumentList $childArgs -RedirectStandardOutput (Join-Path $Dir "putback-$PID-c.out") -RedirectStandardError (Join-Path $Dir "putback-$PID-c.err")
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
         do {
             Start-Sleep -Milliseconds 100
@@ -103,6 +115,7 @@ try {
             if ([DateTime]::UtcNow -gt $deadline) { Fail-Resize 'third window did not open' }
         } while ($c -eq [IntPtr]::Zero)
         Start-Sleep -Milliseconds 500
+        if ([MouseTest]::GetForegroundWindow() -ne $held) { Fail-Resize 'the third window took focus from the held tile' }
         $null = Assert-ResizeLoop 'after open'
         if (!(Near (Frame $a) $wantA)) { Fail-Resize "held window moved on open: $(Frame $a) / $(Frame $b), wanted $wantA" }
         [void][MouseTest]::SetCursorPos(($x+$delta+40),$y)
@@ -114,6 +127,15 @@ try {
         if ($Fixture -eq 'resize-off') { $wantB = $cellB }
         if (!(Near (Frame $a) $wantA) -or !(Near (Frame $b) $wantB)) {
             Fail-Resize "held split: $(Frame $a) / $(Frame $b), wanted $wantA / $wantB"
+        }
+        if ($Fixture -eq 'resize-escape') {
+            [MouseTest]::Escape()
+            $deadline = [DateTime]::UtcNow.AddSeconds(2)
+            while ([MouseTest]::MoveSizeWindow($held) -ne [IntPtr]::Zero) {
+                if ([DateTime]::UtcNow -ge $deadline) { Fail-Resize 'Escape did not end the resize loop' }
+                Start-Sleep -Milliseconds 50
+            }
+            $wantA,$wantB = $cellA,$cellB
         }
     }
 } finally {
@@ -138,4 +160,19 @@ if ($Fixture -eq 'resize-open') {
     if (!(Near (Frame $a) $wantA) -or !(Near (Frame $b) $wantB)) {
         Fail-Resize "released split: $(Frame $a) / $(Frame $b), wanted $wantA / $wantB"
     }
+}
+if ($Fixture -eq 'resize-right') {
+    $area = [System.Windows.Forms.Screen]::FromHandle($a).WorkingArea
+    $expectedRatio = 0.5 + $delta / $area.Width
+    $config = Join-Path $env:APPDATA 'tessera\tessera.yml'
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        $match = Select-String -Path $config -Pattern 'main-pane-ratio:\s*(\d+(?:\.\d+)?)' | Select-Object -First 1
+        if ($match) {
+            $ratio = [double]::Parse($match.Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+            if ([Math]::Abs($ratio - $expectedRatio) -le 0.005) { break }
+        }
+        if ([DateTime]::UtcNow -ge $deadline) { Fail-Resize "saved ratio $ratio did not describe the split $expectedRatio" }
+        Start-Sleep -Milliseconds 100
+    } while ($true)
 }

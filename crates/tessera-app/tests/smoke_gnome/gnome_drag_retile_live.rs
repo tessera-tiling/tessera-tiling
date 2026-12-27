@@ -277,15 +277,20 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     if let Some(case) = resize {
         let mut ids = ids;
         let mut third = None;
-        case.check(&mut pointer, &cells, |open| {
-            if open {
-                let title = "tessera-retile-c";
-                third = Some(Client::spawn(&[], &dir, title));
-                let (mut observer, _) = connect_observer(&socket());
-                ids.push(window_titled(&mut observer, title).window.raw());
-            }
-            observed_frames(&socket(), &ids).unwrap()
-        });
+        case.check(
+            &mut pointer,
+            &cells,
+            &config.join("tessera/tessera.yml"),
+            |open| {
+                if open {
+                    let title = "tessera-retile-c";
+                    third = Some(Client::spawn(&[], &dir, title));
+                    let (mut observer, _) = connect_observer(&socket());
+                    ids.push(window_titled(&mut observer, title).window.raw());
+                }
+                observed_frames(&socket(), &ids).unwrap()
+            },
+        );
         drop(third);
         return;
     }

@@ -48,6 +48,18 @@ fn mouse_resize_open() {
 
 #[test]
 #[ignore = "private Windows desktop"]
+fn mouse_resize_minimum() {
+    run("mouse_resize_minimum", "resize-minimum");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
+fn mouse_resize_escape() {
+    run("mouse_resize_escape", "resize-escape");
+}
+
+#[test]
+#[ignore = "private Windows desktop"]
 fn mouse_resize_failure_includes_log_tail() {
     if !common::test_env::require_profile("mouse_resize_failure_includes_log_tail", &["windows"]) {
         return;
@@ -107,7 +119,7 @@ pub(super) fn run(test: &'static str, mode: &str) {
     );
     let hit = match mode {
         "resize-left" => 10,
-        "resize-right" | "resize-off" | "resize-open" => 11,
+        "resize-right" | "resize-off" | "resize-open" | "resize-minimum" | "resize-escape" => 11,
         _ => return,
     };
     let expected = format!("resize press owner=True hit={hit} loop=True");
@@ -120,13 +132,24 @@ pub(super) fn run(test: &'static str, mode: &str) {
 }
 
 const SCRIPT: &str = r#"
-param($App, $Dir, $Fixture)
+param($App, $Dir, $Fixture, [switch]$NoActivate, [int]$MinimumWidth)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 if ($Fixture -notlike "resize-*" -and $Fixture -notin @("drag","restore","welcome")) {
-    $form = New-Object System.Windows.Forms.Form
+    if ($NoActivate) {
+        Add-Type -ReferencedAssemblies System.Windows.Forms @'
+using System.Windows.Forms;
+public sealed class BackgroundResizeFixture : Form {
+    protected override bool ShowWithoutActivation { get { return true; } }
+}
+'@
+        $form = New-Object BackgroundResizeFixture
+    } else {
+        $form = New-Object System.Windows.Forms.Form
+    }
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
+    if ($MinimumWidth) { $form.MinimumSize = New-Object System.Drawing.Size($MinimumWidth, 0) }
     if ($env:TESSERA_SNAP_DIR) {
         # The shell can snap and Tessera can retile between two parent observations.
         $form.Add_ResizeBegin({ $script:dragHeight = $form.Height })
@@ -176,9 +199,11 @@ public static class MouseTest {
         return (info.flags & GUI_INMOVESIZE) != 0 ? info.moveSize : IntPtr.Zero;
     }
     [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public UIntPtr extra; }
-    [StructLayout(LayoutKind.Explicit)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public MOUSEINPUT mouse; }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Explicit)] public struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public MOUSEINPUT mouse; [FieldOffset(8)] public KEYBDINPUT key; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int width, int height, uint flags);
     public static bool Raise(IntPtr h) {
@@ -190,6 +215,12 @@ public static class MouseTest {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern uint SendInput(uint count, INPUT[] input, int size);
     public static void Button(uint flags) { var i = new INPUT { type=0, mouse=new MOUSEINPUT { flags=flags } }; if (SendInput(1, new[]{i}, Marshal.SizeOf(typeof(INPUT))) != 1) throw new Exception("SendInput failed"); }
+    public static void Escape() {
+        const ushort VK_ESCAPE = 0x1b;
+        const uint KEYEVENTF_KEYUP = 2;
+        var input = new[] { new INPUT { type=1, key=new KEYBDINPUT { vk=VK_ESCAPE } }, new INPUT { type=1, key=new KEYBDINPUT { vk=VK_ESCAPE, flags=KEYEVENTF_KEYUP } } };
+        if (SendInput(2, input, Marshal.SizeOf(typeof(INPUT))) != 2) throw new Exception("SendInput Escape failed");
+    }
 }
 '@
 function Frame($handle) {
@@ -225,8 +256,11 @@ $children = @(); $daemon = $null
 try {
     $titles = @("putback-$PID-a","putback-$PID-b")
     if ($Fixture -eq 'resize-snap') { $env:TESSERA_SNAP_DIR = $Dir }
+    $limitWidth = 500
     foreach ($title in $titles) {
-        $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',$title) -RedirectStandardOutput (Join-Path $Dir "$title.out") -RedirectStandardError (Join-Path $Dir "$title.err")
+        $childArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',$title)
+        if ($Fixture -eq 'resize-minimum') { $childArgs += @('-MinimumWidth', $limitWidth) }
+        $children += Start-Process powershell.exe -PassThru -ArgumentList $childArgs -RedirectStandardOutput (Join-Path $Dir "$title.out") -RedirectStandardError (Join-Path $Dir "$title.err")
     }
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     do {

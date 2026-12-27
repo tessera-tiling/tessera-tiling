@@ -1261,7 +1261,8 @@ fn frames_read_at_144_dpi_are_logical() {
     let snapshot = session.snapshot().expect("snapshot");
     let window = &snapshot.windows[0];
     assert_eq!(window.frame, Rect::new(200, 200, 800, 600).unwrap());
-    assert_eq!(window.client, Rect::new(192, 192, 816, 616).unwrap());
+    assert_eq!(window.client, window.frame);
+    assert_eq!(window.extents, None);
     assert_eq!(snapshot.screen, Rect::new(0, 0, 1920, 1080).unwrap());
 
     client.push_event(WinEvent::Moved(Hwnd::new(701)));
