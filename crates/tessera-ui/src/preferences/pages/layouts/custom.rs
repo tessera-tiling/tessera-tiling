@@ -192,6 +192,7 @@ pub(super) fn custom(
                 .with_layout(LayoutSpec {
                     // `.codeline code { min-width: 160px }`: past it the command wraps.
                     size: SizeRule::AtLeast(Measure::AgentCommandMinWidth),
+                    give_way: crate::toolkit::layout::GiveWay::Early,
                     wrap: true,
                     ..LayoutSpec::of(NodeKind::Info)
                 })
