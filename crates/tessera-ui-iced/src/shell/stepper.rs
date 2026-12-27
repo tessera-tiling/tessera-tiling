@@ -242,4 +242,25 @@ mod tests {
         );
         assert!(state.panes.scenes[&1].typed.is_none());
     }
+
+    #[test]
+    fn a_typed_field_commit_reaches_the_core_once_before_focus_loss() {
+        let typed = IcedInput::Text("3".to_owned());
+        let (state, _, events) = after(|window| {
+            let mut messages = typing("3")(window);
+            messages.push(Message::Control(window, Msg(count(), typed.clone())));
+            messages.push(Message::EntryFocus(window, None));
+            messages
+        });
+        assert!(
+            matches!(events.as_slice(), [PaneEvent::Control(Msg(id, sent))] if *id == count() && *sent == typed),
+            "submit plus focus loss forwards one typed value: {events:?}"
+        );
+        assert!(state.panes.scenes[&1].typed.is_none());
+        assert_eq!(
+            shown(&state),
+            "2",
+            "the in-use number remains until answered"
+        );
+    }
 }

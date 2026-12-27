@@ -7,6 +7,47 @@ use tessera_ui::toolkit::layout::{Axis, Compact, Weight};
 use tessera_ui_test_support::assert_eq;
 
 #[test]
+fn return_and_focus_loss_submit_the_same_typed_main_count_once() {
+    let session = Session::new();
+    let mut page = session.state().page;
+    let count_id = count_row().child("control");
+    let mut submitted = Vec::new();
+
+    // Return and focus loss can both report the text while its first answer is pending.
+    for _ in 0..2 {
+        submitted.extend(
+            page.on_event(&count_id, Edit::Text("3".to_owned()))
+                .into_iter()
+                .filter_map(|effect| match effect {
+                    PageEffect::Submit(change) => Some(change),
+                    _ => None,
+                }),
+        );
+    }
+
+    assert_eq!(submitted.len(), 1, "the same commit is sent only once");
+    let count = match &submitted[0] {
+        PreferencesChange::SetMainPaneCount(count) => *count,
+        PreferencesChange::OnOutput { change, .. } => match change.as_ref() {
+            PreferencesChange::SetMainPaneCount(count) => *count,
+            other => panic!("expected a main-pane count, got {other:?}"),
+        },
+        other => panic!("expected a main-pane count, got {other:?}"),
+    };
+    assert_eq!(count, 3);
+    assert_eq!(
+        session.model().main_pane_count,
+        1,
+        "the session has not answered"
+    );
+    let NodeState::Number(number) = &node(&page, &count_id).expect("the count field").state else {
+        panic!("the main-pane count is a number field");
+    };
+    assert_eq!(number.value, 1);
+    assert_eq!(number.draft.as_deref(), Some("3"));
+}
+
+#[test]
 fn layout_in_use_line_marks_success_in_the_ink_of_the_accent() {
     let session = Session::new();
     let state = session.state();

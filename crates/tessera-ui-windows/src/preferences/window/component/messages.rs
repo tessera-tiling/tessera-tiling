@@ -7,6 +7,11 @@ use tessera_ui::preferences::navigation::result_to_open;
 use tessera_ui::preferences::pages::areas::drop_edit;
 use tessera_ui::toolkit::component::NodeState;
 
+fn focus_left() -> Option<Typing> {
+    tessera_ui::toolkit::input::box_act(tessera_ui::toolkit::input::BoxKey::FocusLeft, true)
+        .map(Typing::from)
+}
+
 impl PreferencesWindow {
     fn edit(&mut self, node: NodeId, edit: Edit) {
         // Entering or leaving the recorder is not a new attempt at a chord.
@@ -97,12 +102,9 @@ impl PreferencesWindow {
                 self.field_focus = on;
                 if !on
                     && let Some((id, _)) = self.typed.clone()
-                    && let Some(act) = tessera_ui::toolkit::input::box_act(
-                        tessera_ui::toolkit::input::BoxKey::FocusLeft,
-                        true,
-                    )
+                    && let Some(typing) = focus_left()
                 {
-                    self.typing(id, act.into());
+                    self.typing(id, typing);
                 }
             }
             Message::Typing(id, typing) => self.typing(id, typing),
@@ -110,6 +112,7 @@ impl PreferencesWindow {
                 self.width = width;
                 self.app.post(WindowInput::Width(width));
             }
+
             Message::Section(Some(slug)) => {
                 if let Some(section) = SectionId::from_id(&slug)
                     && section != self.app.shown()
@@ -365,5 +368,15 @@ impl PreferencesWindow {
             request: DialogRequest::ResetLayouts,
             focus_return: None,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_loss_forwards_edited_text_as_neutral_keep() {
+        assert_eq!(focus_left(), Some(Typing::Keep));
     }
 }
