@@ -171,7 +171,10 @@ pub(super) fn snapshot(entry: &Entry<Element>) -> Result<AxWindowSnapshot, AxErr
         .filter(|a| settable(el, &CFString::from_str(a.as_str())).unwrap_or(false))
         .collect();
     let size_settable = settable_attributes.contains(&AxAttribute::Size);
-    let resizable = is_resizable(size_settable, !size_settable && zoom_button_enabled(el));
+    let resizable = tessera_backend::window_is_resizable(
+        size_settable,
+        !size_settable && zoom_button_enabled(el),
+    );
     let kind = window_kind(el).unwrap_or_default();
     let app_hidden = i32::try_from(entry.pid).is_ok_and(|pid| {
         // SAFETY: a valid pid; the call has no other preconditions.
@@ -246,24 +249,18 @@ pub(super) fn clickable_window(el: &AXUIElement) -> bool {
     )
 }
 
-// Check the native role before classification folds sheets into dialogs.
 pub(super) fn clickable(
     role: Option<&str>,
     subrole: Option<&str>,
     identifier: Option<&str>,
 ) -> bool {
-    if role != Some("AXWindow")
-        || matches!(
+    tessera_backend::inspection::eligible_pick_target(
+        role == Some("AXWindow"),
+        matches!(
             subrole,
             Some("AXSheet" | "AXDrawer" | "AXAttached" | "AXFloatingWindow")
-        )
-    {
-        return false;
-    }
-    let kind = AxWindowKind::from_ax(role, subrole, identifier).map(AxWindowKind::window_kind);
-    matches!(
-        is_app_window(Ok::<_, ()>(kind)),
-        AppWindowVerdict::AppWindow
+        ),
+        AxWindowKind::from_ax(role, subrole, identifier).map(AxWindowKind::window_kind),
     )
 }
 

@@ -23,28 +23,11 @@ pub(crate) struct RootReads {
 /// is read from the connection.
 pub(crate) struct RootSource<'a>(pub(crate) &'a Xfwm4Session);
 
-/// Selects the client list for window inventory, prioritizing the bottom-to-top
-/// stacking order from `_NET_CLIENT_LIST_STACKING` when present and non-empty,
-/// and falling back to `_NET_CLIENT_LIST` if absent or empty.
-pub fn select_client_list<F>(
-    stacking: Option<Vec<WindowId>>,
-    fallback: F,
-) -> Result<Vec<WindowId>, BackendError>
-where
-    F: FnOnce() -> Result<Vec<WindowId>, BackendError>,
-{
-    match stacking {
-        Some(clients) if !clients.is_empty() => Ok(clients),
-        _ => fallback(),
-    }
-}
-
 impl Xfwm4Session {
-    /// The observed clients of the tick, bottom to top when the stacking list
-    /// is published ([`select_client_list`]).
+    /// The observed clients of the tick, bottom to top when the stacking list is published.
     pub(crate) fn client_list(&self) -> Result<Vec<WindowId>, BackendError> {
         let source = RootSource(self);
-        select_client_list(
+        tessera_backend::select_client_list(
             ewmh::read_client_list_stacking(&source, self.root, &self.atoms)?,
             || ewmh::read_client_list(&source, self.root, &self.atoms),
         )
@@ -362,21 +345,12 @@ pub(crate) fn read_client(
     outputs: &[OutputInfo],
     atoms: &Atoms,
 ) -> Result<ClientRead, BackendError> {
-    match read_window_info(replies, metadata, id, active, outputs, atoms) {
-        Err(BackendError::Malformed { property, detail }) => {
-            tessera_backend::trace::log_event_detail(
-                crate::adapter::XFWM4_SLUG,
-                &format_args!(
-                    "malformed property; window skipped window={} property={} detail={}",
-                    id.raw(),
-                    property,
-                    detail
-                ),
-            );
-            Ok(ClientRead::Skipped)
-        }
-        other => other,
-    }
+    Ok(tessera_backend::skip_malformed_window(
+        crate::adapter::XFWM4_SLUG,
+        id,
+        read_window_info(replies, metadata, id, active, outputs, atoms).map(Some),
+    )?
+    .unwrap_or(ClientRead::Skipped))
 }
 
 fn read_window_info(

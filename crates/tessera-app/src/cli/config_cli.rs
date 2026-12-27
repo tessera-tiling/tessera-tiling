@@ -182,6 +182,25 @@ mod tests {
         assert!(diff_json["differences"].is_array());
     }
 
+    #[rstest::rstest]
+    #[case::not_connected("another-machine-output", true)]
+    #[case::blank_key(" ", false)]
+    fn doctor_validates_monitor_rule_syntax_without_requiring_a_live_monitor(
+        #[case] key: &str,
+        #[case] valid: bool,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        std::fs::write(&path, format!("workspace-assignments:\n  - id: editor\n    monitor: {{key: '{key}', name: Studio}}\n")).unwrap();
+        let mut output = Vec::new();
+        run_doctor_at(&path, true, &mut output).unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(report["ok"], valid);
+        if !valid {
+            assert_eq!(report["diagnostics"][0]["field"], "workspace-assignments");
+        }
+    }
+
     /// The keys `tessera config diff` lists for a file that holds `text` alone.
     fn listed(text: &str) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();

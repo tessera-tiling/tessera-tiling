@@ -2,7 +2,6 @@
 use super::*;
 use crate::outputs::*;
 use tessera_backend::facets::{OutputGeometry, OutputId};
-use tessera_backend_macos::client::output_id_of;
 use tessera_backend_test_support::contract::{
     ContractFixture, NativeFacts, chord, inspection_violations, no_display_violations,
     window_state_violations,
@@ -69,20 +68,4 @@ fn a_rotation_that_cannot_be_read_is_an_error_and_stays_unknown_in_the_space() {
     assert!(session.rotation(id).is_err());
     let space = session.coordinate_space(id).expect("space").expect("some");
     assert_eq!(space.rotation(), None);
-}
-
-#[test]
-fn a_display_name_is_used_when_uuid_is_unavailable() {
-    assert_eq!(
-        output_id_of(None, Some("Color LCD")),
-        Ok(OutputId::from_stable_key("Color LCD"))
-    );
-}
-
-#[test]
-fn a_display_without_uuid_or_name_has_unknown_identity() {
-    assert!(matches!(
-        output_id_of(None, None),
-        Err(tessera_backend_macos::error::DisplayReadError::IdentityUnknown)
-    ));
 }

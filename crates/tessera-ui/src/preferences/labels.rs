@@ -324,17 +324,34 @@ pub fn rule_effect_label(
     workspace_name: impl Fn(u32) -> String,
 ) -> String {
     use super::RuleEffect;
-    let mut args = FluentArgs::new();
+    use tessera_core::rules::{DestinationMonitor, DestinationWorkspace};
+
+    let destination_label = |destination: &tessera_core::rules::RuleDestination,
+                             effect_id: &str| {
+        let mut args = FluentArgs::new();
+        let workspace = match destination.workspace {
+            DestinationWorkspace::Current => localizer.text("ui-rule-editor-current-workspace"),
+            DestinationWorkspace::Named(workspace) => workspace_name(workspace.raw()),
+        };
+        args.set("workspace", workspace);
+        let base = localizer.text_with(effect_id, &args);
+        match &destination.monitor {
+            DestinationMonitor::Any => base,
+            DestinationMonitor::Stable(monitor) => {
+                let mut args = FluentArgs::new();
+                args.set("effect", base);
+                args.set("monitor", monitor.name());
+                localizer.text_with("ui-rules-effect-on-monitor", &args)
+            }
+        }
+    };
+
     match effect {
         RuleEffect::Float => rule_exception_text(is_blacklist).resolve(localizer),
-        RuleEffect::Workspace(workspace) => {
-            args.set("workspace", workspace_name(workspace));
-            localizer.text_with("ui-rules-effect-workspace", &args)
+        RuleEffect::Workspace(destination) => {
+            destination_label(&destination, "ui-rules-effect-workspace")
         }
-        RuleEffect::Both(workspace) => {
-            args.set("workspace", workspace_name(workspace));
-            localizer.text_with("ui-rules-effect-both", &args)
-        }
+        RuleEffect::Both(destination) => destination_label(&destination, "ui-rules-effect-both"),
     }
 }
 #[cfg(test)]

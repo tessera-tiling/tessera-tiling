@@ -92,6 +92,18 @@ fn workspace_warning_row(warning: &WorkspaceWarning) -> DiagnosticRow {
             message_id: ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES,
             args: vec![("window", window_code(window))],
         },
+        WorkspaceWarning::AssignmentCapability { window, operation } => DiagnosticRow {
+            message_id: if operation == tessera_backend::BackendOperation::WindowMove {
+                ids::UI_DEBUG_RULE_MONITOR_UNAVAILABLE
+            } else {
+                ids::UI_DEBUG_RULE_WORKSPACE_UNAVAILABLE
+            },
+            args: vec![("window", window_code(window))],
+        },
+        WorkspaceWarning::AssignmentAmbiguousMonitor { window } => DiagnosticRow {
+            message_id: ids::UI_DEBUG_RULE_MONITOR_AMBIGUOUS,
+            args: vec![("window", window_code(window))],
+        },
     }
 }
 
@@ -399,14 +411,41 @@ fn preferences_model_with(
     model.workspace_output_layouts = live.chain(saved).collect();
     model.active_workspace = state.workspace.raw();
     model.layout_suggestions = session.layout_suggestion_rows();
+    model.rule_monitor_choices = session
+        .translator
+        .output_keys()
+        .iter()
+        .filter_map(|(output, key)| {
+            let name = session.translator.output_names().get(output)?;
+            tessera_core::rules::StableMonitor::new(key.key.clone(), name.clone())
+        })
+        .collect();
     model.workspace_assignment_rows = config
         .window_workspaces()
         .into_iter()
         .map(|rule| tessera_ui::preferences::WorkspaceAssignmentRow {
             id: rule.id,
             window_titles: rule.window_titles,
-            workspace: rule.workspace,
+            destination: rule.destination.clone(),
             enabled: rule.enabled,
+        })
+        .collect();
+    let output_keys = session.translator.output_keys();
+    model.rule_monitor_aliases = model
+        .workspace_assignment_rows
+        .iter()
+        .filter_map(|row| {
+            use tessera_backend::RuleMonitorResolution;
+            let tessera_core::DestinationMonitor::Stable(saved) = &row.destination.monitor else {
+                return None;
+            };
+            match tessera_backend::resolve_rule_monitor(&row.destination.monitor, output_keys) {
+                RuleMonitorResolution::Ambiguous => Some((saved.key().to_owned(), None)),
+                RuleMonitorResolution::Connected(id) if output_keys[&id].key != saved.key() => {
+                    Some((saved.key().to_owned(), Some(output_keys[&id].key.clone())))
+                }
+                _ => None,
+            }
         })
         .collect();
     model.arrangement = match state.policy.arrangement {

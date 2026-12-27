@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
+use tessera_backend::output_id_from_identity;
 use tessera_backend::registry::{BackendError, BackendEvent, BackendFactory};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
@@ -13,7 +14,7 @@ use tessera_backend::{
     SupportProfile, WindowId,
 };
 use tessera_backend_macos::client::{
-    AxAttribute, AxClient, AxDisplaySnapshot, AxWindowSnapshot, AxWindowState, output_id_of,
+    AxAttribute, AxClient, AxDisplaySnapshot, AxWindowSnapshot, AxWindowState,
 };
 use tessera_backend_macos::hotkeys::SystemHotkey;
 use tessera_backend_macos::mock::{MockAxClient, ax_window};
@@ -168,7 +169,7 @@ fn display(uuid: &str, x: i32, rotation: Rotation) -> AxDisplaySnapshot {
     let full = Rect::new(x, 0, 1920, 1080).expect("rect");
     AxDisplaySnapshot {
         size_mm: (0, 0),
-        output_id: output_id_of(Some(uuid), None).expect("UUID identity"),
+        output_id: output_id_from_identity(Some(uuid), None).expect("UUID identity"),
         name: uuid.to_owned(),
         full_area: full,
         work_area: Ok(full),

@@ -57,7 +57,9 @@ fn window_on(locale: &'static str, outputs: &[&str]) -> OpenWindow {
         .map(|(app, workspace)| WorkspaceAssignmentRow {
             id: app.to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             enabled: true,
         })
         .collect();

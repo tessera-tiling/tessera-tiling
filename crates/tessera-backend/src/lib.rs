@@ -23,8 +23,11 @@
 
 pub mod capabilities;
 mod monitor_identity;
+pub use monitor_identity::PRIMARY_OUTPUT_SCRIPT;
 pub use monitor_identity::{
-    EdidIdentity, OutputHandle, Redacted, hide_serial_numbers, output_storage_keys, parse_edid,
+    EdidIdentity, OutputHandle, Redacted, TESSERA_COMPUTED_WORK_AREA_SOURCE, X11_PIXEL_SCALE,
+    first_active_rotation, first_output_identity, fullscreen_output_for_frame, hide_serial_numbers,
+    output_id_from_identity, output_storage_keys, parse_edid,
 };
 mod classify;
 pub mod confirm;
@@ -48,6 +51,7 @@ pub mod operation;
 pub mod package;
 pub mod pipeline;
 pub mod registry;
+mod rule_destination;
 mod session;
 pub mod snapshot_cache;
 pub mod timing;
@@ -95,8 +99,11 @@ pub use facets::{
 };
 pub use inspection::{
     AppDebugInfo, EnvironmentDebugInfo, InspectionFacet, InspectionRequest, InspectionScope,
-    MonitorDebugInfo, REDACTED_TITLE, RawInspectedWindow, RawInspectionSource, TitleVisibility,
-    UNKNOWN_APP, WindowDebugInfo, evaluate_inspected_window,
+    MAX_DESKTOPS, MonitorDebugInfo, REDACTED_TITLE, RawInspectedWindow, RawInspectionSource,
+    TitleVisibility, UNKNOWN_APP, WindowDebugInfo, evaluate_inspected_window,
+    every_foreign_app_unlisted, inspected_window_kind, resolve_window_workspace,
+    resolved_application_name, select_client_list, skip_malformed_window, sort_outputs_by_id,
+    validated_desktop_count, window_is_resizable, window_membership_or_active,
 };
 pub use inventory::inventory_events;
 pub use ipc_fault::{IpcFault, fault_error};
@@ -115,6 +122,10 @@ pub use registry::{
     ObservationStage, PermissionGate, PermissionStatus, Probe, SessionDriver, SessionFacts,
     SupportTier, UnavailableReason, UnsupportedReason, unknown_output, unsupported_operation,
     validate_required_operations,
+};
+pub use rule_destination::{
+    RuleDestinationCapability, RuleDestinationPlan, RuleDestinationStep,
+    RuleDestinationUnavailable, RuleMonitorResolution, RuleWorkspaceReach, resolve_rule_monitor,
 };
 #[cfg(any(unix, windows))]
 pub use session::WakeDescriptor;

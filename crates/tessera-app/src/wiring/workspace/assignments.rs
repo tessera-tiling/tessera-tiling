@@ -1,16 +1,103 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Workspace assignment rules: the workspace a new window belongs to.
 
-use tessera_core::WorkspaceId;
-use tessera_core::WorkspaceRef;
+use crate::wiring::{App, WorkspaceWarning};
 use tessera_core::conciliation::{LayoutConciliator, StateOrder};
 use tessera_core::layout::WindowId;
 use tessera_core::observed::{Intent, ObsSeq, Window, WindowMembership};
-use tessera_core::rules::{WindowRuleSet, workspace_ref_for};
+use tessera_core::rules::{RuleDestination, WindowRuleSet, workspace_ref_for};
+use tessera_core::{OutputId, WorkspaceId, WorkspaceRef};
 
-use crate::wiring::{App, WorkspaceWarning};
+mod placement;
+pub(in crate::wiring) use placement::{PendingDestination, advance_destination, queue_destination};
 
 impl App {
+    pub(crate) fn monitor_rule_views(&self) -> Vec<tessera_control::MonitorAssignmentView> {
+        use tessera_backend::{
+            RuleDestinationCapability, RuleDestinationUnavailable, RuleMonitorResolution,
+            RuleWorkspaceReach, resolve_rule_monitor,
+        };
+        use tessera_control::{
+            MonitorAssignmentView, MonitorStatus, TitlePatterns, WorkspaceStatus,
+        };
+        let mut assignments = self.config().monitor_workspace_assignments();
+        let Some(first) = assignments.next() else {
+            return Vec::new();
+        };
+        let capability = RuleDestinationCapability::from_report(&self.backend.capabilities());
+        std::iter::once(first)
+            .chain(assignments)
+            .filter_map(|rule| {
+                let monitor = rule.monitor()?;
+                let resolution =
+                    resolve_rule_monitor(&rule.destination.monitor, self.translator.output_keys());
+                let workspace = rule.named_workspace();
+                let reach = match workspace {
+                    Some(id)
+                        if !self
+                            .state
+                            .workspaces
+                            .iter()
+                            .any(|workspace| workspace.id == id) =>
+                    {
+                        RuleWorkspaceReach::Missing
+                    }
+                    _ if capability.monitor
+                        && resolution
+                            .output()
+                            .is_some_and(|id| self.state.spans_workspaces(id)) =>
+                    {
+                        RuleWorkspaceReach::OnEveryWorkspace
+                    }
+                    _ => RuleWorkspaceReach::Available,
+                };
+                let plan = capability.plan(&rule.destination, resolution, reach);
+                let mut monitor_status = match resolution {
+                    RuleMonitorResolution::Ambiguous => MonitorStatus::Ambiguous,
+                    RuleMonitorResolution::Connected(_) => MonitorStatus::Connected,
+                    _ => MonitorStatus::Disconnected,
+                };
+                let mut workspace_status = if workspace.is_some() {
+                    WorkspaceStatus::Available
+                } else {
+                    WorkspaceStatus::Current
+                };
+                for reason in plan.unavailable() {
+                    match reason {
+                        RuleDestinationUnavailable::MonitorMove => {
+                            monitor_status = MonitorStatus::Unsupported
+                        }
+                        RuleDestinationUnavailable::MonitorAmbiguous => {
+                            monitor_status = MonitorStatus::Ambiguous
+                        }
+                        RuleDestinationUnavailable::WorkspaceMove => {
+                            workspace_status = WorkspaceStatus::Unsupported
+                        }
+                        RuleDestinationUnavailable::WorkspaceMissing(_) => {
+                            workspace_status = WorkspaceStatus::Missing
+                        }
+                        RuleDestinationUnavailable::WorkspaceOnOutput => {
+                            workspace_status = WorkspaceStatus::MonitorSpansWorkspaces
+                        }
+                    }
+                }
+                let name = tessera_backend::hide_serial_numbers(monitor.name());
+                Some(MonitorAssignmentView {
+                    id: rule.id,
+                    enabled: rule.enabled,
+                    window_titles: TitlePatterns::redacting(&rule.window_titles),
+                    workspace: workspace.map(WorkspaceId::raw),
+                    monitor: tessera_core::text::sanitize_text(
+                        &name,
+                        tessera_core::text::WINDOW_LABEL_MAX_CHARS,
+                    ),
+                    monitor_status,
+                    workspace_status,
+                })
+            })
+            .collect()
+    }
+
     /// Whether a workspace assignment can act: the backend can send a window to a workspace.
     /// Without it (macOS has one virtual workspace and no public Spaces API) a rule would be
     /// stored and never obeyed, and one naming a second workspace would blame the user for an
@@ -18,6 +105,11 @@ impl App {
     pub(in crate::wiring) fn workspace_assignments_supported(&self) -> bool {
         self.backend.window_workspace_move().is_ok()
     }
+}
+
+pub(in crate::wiring) fn supports_destination(app: &App, destination: &RuleDestination) -> bool {
+    tessera_backend::RuleDestinationCapability::from_report(&app.backend.capabilities())
+        .supports_any(destination)
 }
 
 /// The assignments one observation decided, before they are committed.

@@ -38,7 +38,9 @@ fn rules() -> RulesState {
         .map(|(app, workspace)| WorkspaceAssignmentRow {
             id: (*app).to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             enabled: true,
         })
         .collect();

@@ -78,7 +78,9 @@ fn a_refusal_after_some_steps_shows_the_rules_that_did_move() {
         .map(|(id, workspace)| WorkspaceAssignmentRow {
             id: (*id).to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             enabled: true,
         })
         .collect();
@@ -142,7 +144,7 @@ fn a_second_rule_move_moves_the_same_rule_again() {
         .push(WorkspaceAssignmentRow {
             id: "c.C".into(),
             window_titles: vec![],
-            workspace: 2,
+            destination: tessera_core::RuleDestination::named(tessera_core::WorkspaceId::new(2)),
             enabled: true,
         });
     let (mut state, asked) = Session::default().page_over(model);

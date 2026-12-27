@@ -13,7 +13,7 @@ use crate::rules::seams::*;
 use tessera_core::geometry::Rect;
 use tessera_core::model::{OutputId, WorkspaceId};
 use tessera_core::observed::Window;
-use tessera_core::rules::{WindowRuleSet, WorkspaceRule, literal_class_pattern};
+use tessera_core::rules::{RuleDestination, WindowRuleSet, WorkspaceRule, literal_class_pattern};
 
 fn classed_window(class: &str) -> Window {
     let mut w = window_on(1, OutputId::new(0), WorkspaceId::new(0));
@@ -31,7 +31,7 @@ fn claims(pattern: &str, class: &str) -> bool {
             enabled: true,
             id: pattern.to_owned(),
             window_titles: Vec::new(),
-            workspace: 2,
+            destination: RuleDestination::named(WorkspaceId::new(2)),
             scope: None,
         }],
         ..WindowRuleSet::default()

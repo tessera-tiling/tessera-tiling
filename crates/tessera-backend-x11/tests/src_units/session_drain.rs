@@ -223,6 +223,25 @@ fn an_absurd_desktop_count_is_malformed_not_allocated() {
     thread.join().expect("the scripted server");
 }
 
+#[test]
+fn a_malformed_client_property_removes_only_that_client_from_inventory() {
+    let (bad, good) = (0x0060_0008_u32, 0x0060_0009_u32);
+    let mut script = Script::default();
+    script_desktops(&mut script, &[bad, good]);
+    script.properties.insert(
+        (bad, "WM_NORMAL_HINTS".to_owned()),
+        vec![(1 << 4) | (1 << 5)],
+    );
+    let (session, _server, thread) = session(script);
+
+    let snapshot = session
+        .snapshot()
+        .expect("a single malformed client leaves the rest of the inventory intact");
+    let ids: Vec<WindowId> = snapshot.windows.iter().map(|w| w.window).collect();
+    assert_eq!(ids, vec![WindowId::new(u64::from(good))]);
+    drop(session);
+    thread.join().expect("the scripted server");
+}
 /// The pointer entering a child of a client sends the client `LeaveNotify`
 /// with detail `Inferior`, and no `EnterNotify` follows while it rests there
 /// (the child selects no crossing events; observed live on Xvfb). The pointer

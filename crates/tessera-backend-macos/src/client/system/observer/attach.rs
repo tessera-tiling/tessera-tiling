@@ -7,8 +7,8 @@ use std::time::Instant;
 use tessera_core::ops::UNSUPPORTED_ATTACH_ATTEMPTS;
 
 use super::*;
-use crate::client::system::tracking::RetryBudget;
-use crate::client::system::{AX_APP_SCAN_TIMEOUT_SECONDS, read_apps};
+use crate::client::system::read_apps;
+use tessera_backend::timing::RetryBudget;
 
 /// One app's observer and its run-loop source. Lives and dies on the observer thread.
 pub(super) struct AppObserver {
@@ -36,7 +36,13 @@ impl AppObserver {
         // The app answered a moment ago; one that stops now must not hold the other apps'
         // notifications for the default limit.
         // SAFETY: a live token and a positive timeout.
-        check(unsafe { app.set_messaging_timeout(AX_APP_SCAN_TIMEOUT_SECONDS) })?;
+        check(unsafe {
+            app.set_messaging_timeout(
+                tessera_backend::timing::BackendTimings::DEFAULT
+                    .application_scan_budget(true)
+                    .as_secs_f32(),
+            )
+        })?;
         for kind in APP_NOTIFICATIONS {
             // SAFETY: valid observer, element and name; `ctx` outlives the observer.
             let code = unsafe {

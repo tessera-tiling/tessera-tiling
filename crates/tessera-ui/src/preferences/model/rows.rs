@@ -2,6 +2,7 @@
 //! The rows of the model that name a workspace, an output or an assignment.
 
 use tessera_core::layout::LayoutId;
+use tessera_core::rules::RuleDestination;
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WorkspaceLayoutRow {
@@ -29,7 +30,7 @@ pub struct LayoutSuggestionRow {
 pub struct WorkspaceAssignmentRow {
     pub id: String,
     pub window_titles: Vec<String>,
-    pub workspace: u32,
+    pub destination: RuleDestination,
     /// Whether the assignment applies to new windows (absent in the file means enabled).
     pub enabled: bool,
 }

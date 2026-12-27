@@ -379,6 +379,7 @@ pub struct WindowModel {
     rule_float: FloatReason,
     overflow_float: Option<OverflowFloat>,
     pub deferred_rules: Option<Arc<WindowRuleSet>>,
+    pub waiting_for_rule_destination: bool,
     pub initial: Option<InitialFrame>,
     pub learned_minimum: Option<LearnedMinimum>,
     pub declared_minimum: Option<LearnedMinimum>,

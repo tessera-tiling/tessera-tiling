@@ -35,6 +35,7 @@ fn unrun(reason: &str) -> ! {
 }
 
 #[test]
+#[ignore = "Tier 4: needs a Windows app notification registration"]
 fn the_toast_is_delivered_or_refused_as_unsupported_never_lost() {
     let adapter = Win32RuntimeAdapter::new();
     // The shell run bootstraps the Windows App Runtime in this process, which the toast service

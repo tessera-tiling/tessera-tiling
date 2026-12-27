@@ -22,7 +22,9 @@ fn undo_steps_rule_follows_content_and_never_recreates_a_removed_rule() {
     let mut m = Model::new(&tessera_i18n::Localizer::with_locale("en"));
     let row = p::WorkspaceAssignmentRow {
         id: "Mail".into(),
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
         window_titles: vec![],
         enabled: true,
     };

@@ -33,7 +33,9 @@ pub fn model() -> PreferencesModel {
         .map(|(id, workspace)| WorkspaceAssignmentRow {
             id: (*id).into(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::RuleDestination::named(tessera_core::WorkspaceId::new(
+                workspace,
+            )),
             enabled: true,
         })
         .collect();

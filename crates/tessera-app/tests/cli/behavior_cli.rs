@@ -68,7 +68,7 @@ fn config_doctor_and_diff_json_report_clean_state_for_valid_config() {
     let home = tempfile::tempdir().expect("tempdir");
     let cfg_dir = isolated_config_dir(home.path());
     fs::create_dir_all(&cfg_dir).expect("create config dir");
-    fs::write(cfg_dir.join("tessera.yml"), "window-max-count: 4\n").expect("write tessera.yml");
+    fs::write(cfg_dir.join("tessera.yml"), "window-max-count: 4\nworkspace-assignments:\n  - id: editor\n    workspace: current\n    monitor: {key: another-machine-output, name: Studio}\n").expect("write tessera.yml");
 
     let doctor_out = tessera_cmd(home.path())
         .args(["config", "doctor", "--json"])
@@ -91,7 +91,17 @@ fn config_doctor_and_diff_json_report_clean_state_for_valid_config() {
         .stdout
         .clone();
     let diff: serde_json::Value = serde_json::from_slice(&diff_out).expect("valid diff JSON");
-    assert!(diff["differences"].is_array());
+    let rule = diff["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["key"] == "workspace-assignments")
+        .unwrap();
+    assert_eq!(rule["current"][0]["workspace"], "current");
+    assert_eq!(
+        rule["current"][0]["monitor"],
+        serde_json::json!({"key": "another-machine-output", "name": "Studio"})
+    );
 }
 
 #[test]

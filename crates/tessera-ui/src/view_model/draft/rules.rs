@@ -39,9 +39,12 @@ impl PreferencesDraft {
                         "{}: {}, {}",
                         row.app,
                         rule_condition_label(localizer, &row.condition),
-                        rule_effect_label(localizer, row.effect, is_blacklist, |workspace| {
-                            prefs.workspace_name(localizer, workspace)
-                        })
+                        rule_effect_label(
+                            localizer,
+                            row.effect.clone(),
+                            is_blacklist,
+                            |workspace| { prefs.workspace_name(localizer, workspace) }
+                        )
                     );
                     if !row.enabled {
                         text.push_str(&format!(" ({})", localizer.text("ui-rules-card-disabled")));

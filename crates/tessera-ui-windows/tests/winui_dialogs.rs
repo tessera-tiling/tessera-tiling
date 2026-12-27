@@ -703,7 +703,9 @@ fn the_rules_page_realizes_every_part_of_a_rule_row() {
     model.workspace_assignment_rows = vec![tessera_ui::preferences::WorkspaceAssignmentRow {
         id: "org.mozilla.firefox".to_owned(),
         window_titles: vec!["Mozilla Firefox".to_owned()],
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
         enabled: true,
     }];
     let mut bundle = tessera_settings::FloatingBundle::new("org.gnome.Terminal");
@@ -802,7 +804,9 @@ fn removing_a_rule_posts_an_undo_notice_and_undo_restores_it() {
     model.workspace_assignment_rows = vec![tessera_ui::preferences::WorkspaceAssignmentRow {
         id: "org.mozilla.firefox".to_owned(),
         window_titles: vec!["Mozilla Firefox".to_owned()],
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
         enabled: true,
     }];
     let model_copy = model.clone();

@@ -196,6 +196,51 @@ fn pick_at(
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_pick_cursor_has_black_and_white_pixels() {
+    use x11rb::protocol::xfixes::ConnectionExt as _;
+
+    let Some(_live) = common::live_or_unrun() else {
+        return;
+    };
+    let (connection, screen_num) = common::connect();
+    connection
+        .xfixes_query_version(5, 0)
+        .expect("XFixes request")
+        .reply()
+        .expect("XFixes version");
+    let root = connection.setup().roots[screen_num].root;
+    let _pointer = save_pointer(&connection, root);
+    let session = select_xfwm4();
+    begin_pick(&session);
+    let image = connection
+        .xfixes_get_cursor_image()
+        .expect("cursor request")
+        .reply()
+        .expect("cursor image");
+    let visible: Vec<_> = image
+        .cursor_image
+        .into_iter()
+        .filter(|pixel| pixel >> 24 != 0)
+        .collect();
+    assert!(
+        visible.iter().any(|pixel| pixel & 0x00ff_ffff == 0),
+        "cursor has black pixels: {visible:x?}"
+    );
+    assert!(
+        visible
+            .iter()
+            .any(|pixel| pixel & 0x00ff_ffff == 0x00ff_ffff),
+        "cursor has white pixels: {visible:x?}"
+    );
+    session
+        .picker()
+        .expect("picker")
+        .cancel_pick()
+        .expect("cancel pick");
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_click_on_a_managed_window_resolves_its_client() {
     if !xdotool_available("a_click_on_a_managed_window_resolves_its_client") {
         return;

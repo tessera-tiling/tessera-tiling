@@ -55,16 +55,14 @@ pub(super) fn add_rule(
             defer_open_windows(session, &previous_rules);
         }
         RuleEffect::Workspace(workspace) => {
-            // A backend that cannot send a window to a workspace refuses the rule instead of
-            // saving one that never acts (the editor hides the choice for the same reason).
-            if !session.workspace_assignments_supported() {
+            if !crate::wiring::workspace::assignments::supports_destination(session, &workspace) {
                 return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
             }
             let mut rules = session.store.config.window_workspaces();
             rules.push(tessera_core::rules::WorkspaceRule {
                 id: app.to_owned(),
                 window_titles: titles,
-                workspace,
+                destination: workspace,
                 scope: None,
                 enabled: true,
             });
@@ -102,7 +100,7 @@ pub(super) fn replace_rule(
     if app.is_empty() {
         return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
     }
-    match effect {
+    match &effect {
         RuleEffect::Both(_) => {
             return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
         }
@@ -131,19 +129,26 @@ pub(super) fn replace_rule(
                     titles: bundle.window_titles.len(),
                     enabled: bundle.enabled,
                     app: bundle.bundle_id.clone(),
-                    workspace: None,
+                    destination: None,
                 })
         }
         RuleSource::Assignment { index } => assignments.get(index).map(|rule| HeldEntry {
             titles: rule.window_titles.len(),
             enabled: rule.enabled,
             app: rule.id.clone(),
-            workspace: Some(rule.workspace),
+            destination: Some(rule.destination.clone()),
         }),
     }
     .ok_or_else(|| AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED))?;
 
-    match ReplacePlan::new(&held, source, &app, &condition, effect) {
+    if let RuleEffect::Workspace(destination) = &effect
+        && held.destination.as_ref() != Some(destination)
+        && !crate::wiring::workspace::assignments::supports_destination(session, destination)
+    {
+        return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
+    }
+
+    match ReplacePlan::new(&held, source, &app, &condition, effect.clone()) {
         ReplacePlan::InPlace { sole, app, titles } => {
             let first = titles.first().cloned().unwrap_or_default();
             let (entry_app, entry_titles) = match source {
@@ -158,8 +163,8 @@ pub(super) fn replace_rule(
                 RuleSource::Assignment { index } => {
                     assignments_changed = true;
                     let entry = &mut assignments[index];
-                    if let RuleEffect::Workspace(workspace) = effect {
-                        entry.workspace = workspace;
+                    if let RuleEffect::Workspace(destination) = &effect {
+                        entry.destination = destination.clone();
                     }
                     (&mut entry.id, &mut entry.window_titles)
                 }
@@ -215,11 +220,11 @@ pub(super) fn replace_rule(
                         float_placement: behavior.float_placement,
                     });
                 }
-                RuleEffect::Workspace(workspace) => {
+                RuleEffect::Workspace(destination) => {
                     assignments.push(tessera_core::rules::WorkspaceRule {
                         id: app,
                         window_titles: titles,
-                        workspace,
+                        destination,
                         scope: None,
                         enabled,
                     });

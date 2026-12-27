@@ -147,6 +147,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::PerWorkspaceLayouts
         | K::SmartGaps
         | K::WorkspaceAutoBackAndForth
+        | K::WorkspaceAssignments
         | K::Profiles
         | K::Presets
         | K::Binding => SyncClass::Shared,
@@ -165,7 +166,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::NotifyNewVersion
         | K::WindowSessionsLaunch
         | K::TesseraWorkspaceLayouts
-        | K::WorkspaceAssignments
         | K::ScreenPaddingTop
         | K::ScreenPaddingBottom
         | K::ScreenPaddingLeft

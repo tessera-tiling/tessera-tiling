@@ -83,6 +83,8 @@ pub fn main_js() -> &'static [u8] {
         let mut script = constants();
         script.push_str(SCRIPT_PRELUDE);
         script.push('\n');
+        script.push_str(tessera_backend::PRIMARY_OUTPUT_SCRIPT);
+        script.push('\n');
         script.push_str(BODY);
         script.into_bytes()
     })

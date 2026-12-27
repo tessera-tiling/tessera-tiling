@@ -203,4 +203,37 @@ pub struct FloatingRuleView {
 pub struct RulesView {
     pub floating_is_blacklist: bool,
     pub floating: Vec<FloatingRuleView>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub monitor_assignments: Vec<MonitorAssignmentView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MonitorAssignmentView {
+    pub id: String,
+    pub enabled: bool,
+    pub window_titles: TitlePatterns,
+    /// None keeps the current workspace.
+    pub workspace: Option<u32>,
+    pub monitor: String,
+    pub monitor_status: MonitorStatus,
+    pub workspace_status: WorkspaceStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MonitorStatus {
+    Connected,
+    Disconnected,
+    Ambiguous,
+    Unsupported,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkspaceStatus {
+    Current,
+    Available,
+    Missing,
+    Unsupported,
+    MonitorSpansWorkspaces,
 }

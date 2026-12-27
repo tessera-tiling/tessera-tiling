@@ -32,8 +32,8 @@ mod view;
 pub use arrangement::ArrangementSnapshot;
 pub use confirm::{EffectNeed, Expectation, required_operation};
 pub use view::{
-    FloatingRuleView, Frame, OutputLayoutView, PresetView, REDACTED, RulesView, StateView,
-    TitlePatterns, WindowView,
+    FloatingRuleView, Frame, MonitorAssignmentView, MonitorStatus, OutputLayoutView, PresetView,
+    REDACTED, RulesView, StateView, TitlePatterns, WindowView, WorkspaceStatus,
 };
 
 /// The wire answer to `get_reconciliation`.
@@ -299,6 +299,7 @@ pub trait SessionFacts {
     fn floating_is_blacklist(&self) -> bool;
     /// Each floating rule's id with its window-title patterns.
     fn floating_rules(&self) -> Vec<(&str, &[String])>;
+    fn monitor_assignments(&self) -> Vec<MonitorAssignmentView>;
     /// The effective preferences, or `None` when they do not decode.
     fn preferences_json(&self) -> Option<serde_json::Value>;
 }
@@ -398,6 +399,7 @@ pub fn read_response(facts: &impl SessionFacts, request: &ReadRequest) -> Respon
             )
         }
         ReadRequest::ReadRules => Response::Rules(RulesView {
+            monitor_assignments: facts.monitor_assignments(),
             floating_is_blacklist: facts.floating_is_blacklist(),
             floating: facts
                 .floating_rules()

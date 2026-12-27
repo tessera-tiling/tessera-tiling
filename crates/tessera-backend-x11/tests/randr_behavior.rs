@@ -270,6 +270,7 @@ struct FakeReads {
     edid: Option<Vec<u8>>,
     polls: std::cell::Cell<u32>,
     names: std::cell::RefCell<Vec<(u32, u32)>>,
+    edid_reads: std::cell::RefCell<Vec<u32>>,
 }
 
 impl FakeReads {
@@ -279,6 +280,7 @@ impl FakeReads {
             edid,
             polls: std::cell::Cell::new(0),
             names: std::cell::RefCell::new(Vec::new()),
+            edid_reads: std::cell::RefCell::new(Vec::new()),
         }
     }
 }
@@ -309,7 +311,8 @@ impl MonitorReads for FakeReads {
             }),
         }
     }
-    fn edid(&self, _output: u32) -> Result<Option<Vec<u8>>, Self::Error> {
+    fn edid(&self, output: u32) -> Result<Option<Vec<u8>>, Self::Error> {
+        self.edid_reads.borrow_mut().push(output);
         match self.fail {
             Some("edid") => Err("RandRGetOutputProperty failed"),
             _ => Ok(self.edid.clone()),
@@ -361,6 +364,19 @@ fn a_missing_edid_is_not_a_failure() {
         observed.edid,
         tessera_backend::parse_edid(&edid("DEL", 0x4123, 77))
     );
+}
+
+#[test]
+fn logical_monitor_reads_only_the_first_connector_edid() {
+    let reads = FakeReads::new(None, Some(edid("DEL", 0x4123, 77)));
+    let mut monitor = monitor_info();
+    monitor.outputs = vec![0x42, 0x43];
+    let observed = observe_monitor(&monitor, &reads, 77).expect("monitor read");
+    assert_eq!(
+        observed.edid,
+        tessera_backend::parse_edid(&edid("DEL", 0x4123, 77))
+    );
+    assert_eq!(*reads.edid_reads.borrow(), vec![0x42]);
 }
 
 #[test]

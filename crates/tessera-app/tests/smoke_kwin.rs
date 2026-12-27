@@ -96,3 +96,26 @@ fn windows_return_with_the_script_of_an_earlier_release() {
 
 #[path = "smoke_kwin/kwin_first_start_live.rs"]
 mod kwin_first_start_live;
+
+#[test]
+#[ignore = "requires an isolated live two-monitor desktop"]
+fn kde_monitor_rule_live() {
+    if tessera_app_test_support::test_env::require_profile(
+        "kde_monitor_rule_live",
+        &["kwin-wayland"],
+    ) {
+        if std::env::var_os("TESSERA_KWIN_RULE_WORKSPACE_READY").is_some() {
+            kwin_drag_retile_live::reload_kwin_script();
+            tessera_app_test_support::monitor_rule_live::exercise_after_inventory(|snapshot| {
+                snapshot.workspaces.len() >= 2
+            });
+        } else {
+            let status = std::process::Command::new("python3")
+                .args(["-c", include_str!("smoke_kwin/monitor_rule_workspace.py")])
+                .arg(std::env::current_exe().expect("test executable"))
+                .status()
+                .expect("KDE workspace fixture");
+            assert!(status.success(), "KDE workspace fixture: {status}");
+        }
+    }
+}

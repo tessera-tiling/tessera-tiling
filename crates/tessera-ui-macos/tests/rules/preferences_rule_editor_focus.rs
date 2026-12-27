@@ -399,7 +399,9 @@ mod native {
                     |(id, workspace)| tessera_ui::preferences::WorkspaceAssignmentRow {
                         id: (*id).to_owned(),
                         window_titles: Vec::new(),
-                        workspace,
+                        destination: tessera_core::rules::RuleDestination::named(
+                            tessera_core::model::WorkspaceId::new(workspace),
+                        ),
                         enabled: true,
                     },
                 )

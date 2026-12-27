@@ -30,7 +30,7 @@ impl CompositorPlatform for KwinPlatform {
     }
 
     fn work_area_source(&self) -> tessera_backend::facets::WorkAreaSource {
-        KWIN_WORK_AREA_SOURCE
+        tessera_backend::TESSERA_COMPUTED_WORK_AREA_SOURCE
     }
 
     fn reports_mouse_resize(&self) -> bool {

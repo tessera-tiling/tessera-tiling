@@ -35,6 +35,8 @@ pub(super) struct FrameConciliation {
     /// The latest layout answer of each output on the active workspace.
     /// Together they are the frame plan the conciliator receives.
     planned: BTreeMap<OutputId, OutputPlan>,
+    pub(super) rule_destinations:
+        BTreeMap<WindowId, super::workspace::assignments::PendingDestination>,
     /// Windows the window limit ordered iconified and that got no tile
     /// since. The limit orders each one once: the core asks again on every
     /// re-tile while the window is over the limit, and a window the user
@@ -75,6 +77,7 @@ impl Default for FrameConciliation {
             observed: Vec::new(),
             unobserved_outcomes: Vec::new(),
             planned: BTreeMap::new(),
+            rule_destinations: BTreeMap::new(),
             window_limit_iconified: LimitIconified::default(),
             membership: None,
             owed: None,

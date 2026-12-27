@@ -406,7 +406,7 @@ impl<C: AxClient> MacOsAxSession<C> {
                 state: AxWindowState::from(win).into(),
                 membership: WindowMembership::One(default_workspace),
                 output: if win.fullscreen {
-                    full_screen_output_of(win.frame, &outputs)
+                    tessera_backend::fullscreen_output_for_frame(win.frame, &outputs)
                 } else {
                     tessera_backend::facets::assign_output(win.frame, &outputs, None)
                 },
