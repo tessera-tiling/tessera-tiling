@@ -306,6 +306,10 @@ mod preferences_radio_slider_parity;
 mod preferences_rebuild_collapse;
 
 #[cfg(target_os = "macos")]
+#[path = "provider/core_values.rs"]
+mod provider_core_values;
+
+#[cfg(target_os = "macos")]
 #[path = "rules/preferences_rule_editor_focus.rs"]
 mod preferences_rule_editor_focus;
 
@@ -586,6 +590,24 @@ fn main() -> std::process::ExitCode {
             (
                 "preferences_rebuild_collapse",
                 preferences_rebuild_collapse::run,
+            ),
+            ("appkit_provider_core_values", || {
+                let name = "appkit_provider_core_values";
+                use tessera_backend_test_support::live_session::{needs_disposable_desktop, unrun};
+                needs_disposable_desktop(name);
+                if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
+                    unrun(name, "GitHub Actions", "only the hosted Mac runs this case");
+                    return;
+                }
+                provider_core_values::run();
+            }),
+            (
+                "macos_monitor_rule_live",
+                tessera_app_test_support::macos_monitor_rule_live::move_to_monitor,
+            ),
+            (
+                "macos_monitor_rule_workspace_fallback_live",
+                tessera_app_test_support::macos_monitor_rule_live::keep_source,
             ),
             (
                 "preferences_rule_editor_focus",

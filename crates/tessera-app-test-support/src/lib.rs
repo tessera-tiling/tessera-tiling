@@ -9,6 +9,8 @@ pub mod extension;
 pub mod harness;
 pub mod launcher;
 pub mod live_client;
+#[cfg(target_os = "macos")]
+pub mod macos_monitor_rule_live;
 pub mod mcp_listener;
 #[cfg(any(target_os = "linux", windows))]
 pub mod monitor_rule_live;
