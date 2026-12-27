@@ -73,7 +73,9 @@ mod native {
                 enabled,
                 id: id.to_owned(),
                 window_titles: Vec::new(),
-                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(1),
+                ),
             })
             .collect();
         model

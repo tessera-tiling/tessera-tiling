@@ -55,7 +55,9 @@ pub(super) fn controls(platform: Platform, off: bool) -> PreferencesModel {
             enabled: true,
             id: (*id).to_owned(),
             window_titles: Vec::new(),
-            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
         })
         .collect();
     model

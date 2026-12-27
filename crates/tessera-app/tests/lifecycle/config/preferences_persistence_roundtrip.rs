@@ -53,7 +53,9 @@ fn edits() -> Vec<PreferencesChange> {
             enabled: true,
             id: "Browser".into(),
             window_titles: vec!["Invoice .*".into()],
-            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2)),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            ),
         }]),
         // Margins
         PreferencesChange::SetMargins(Margins {
