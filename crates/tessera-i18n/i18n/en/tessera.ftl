@@ -885,8 +885,11 @@ ui-operation-output-observe = watching displays
 ui-debug-config-preferences-undecodable = Stored preferences could not be read, so the defaults are shown. The stored values are kept.
 ui-debug-config-bindings-undecodable = Stored shortcuts could not be read, so none are shown. The stored values are kept.
 ui-debug-workspace-index-out-of-range = A saved layout names workspace index { $index }, which this desktop does not have. It is ignored.
-ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have. It stays where it opened.
-ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace. It stays where it opened.
+ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have.
+ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace.
+ui-debug-rule-monitor-unavailable = The rule could not move window { $window } to its monitor.
+ui-debug-rule-workspace-unavailable = The rule could not move window { $window } to its workspace.
+ui-debug-rule-monitor-ambiguous = More than one connected monitor matches the rule for window { $window }.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spacing
@@ -1612,6 +1615,7 @@ ui-rule-editor-effect-area = Open on workspace
 ui-rule-editor-effect-monitor = Open on monitor
 ui-rule-editor-monitor-any = Any monitor
 ui-rule-editor-monitor-missing = Saved monitor not connected: { $monitor }
+ui-rule-editor-monitor-ambiguous = Several connected monitors match { $monitor }
 ui-rule-editor-current-workspace = Current workspace
 ui-rules-badge-monitor = Monitor: { $monitor }
 ui-rules-effect-on-monitor = { $effect } on { $monitor }

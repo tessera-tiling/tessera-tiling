@@ -883,8 +883,11 @@ ui-operation-output-observe = osservare gli schermi
 ui-debug-config-preferences-undecodable = Le preferenze salvate non sono leggibili, quindi vengono mostrati i valori predefiniti. I valori salvati vengono conservati.
 ui-debug-config-bindings-undecodable = Le scorciatoie salvate non sono leggibili, quindi non ne viene mostrata nessuna. I valori salvati vengono conservati.
 ui-debug-workspace-index-out-of-range = Un layout salvato indica lo spazio di lavoro con indice { $index }, che questo desktop non ha. Viene ignorato.
-ui-debug-workspace-assignment-out-of-range = La finestra { $window } è assegnata allo spazio di lavoro con indice { $index }, che questo desktop non ha. Resta dove è stata aperta.
-ui-debug-workspace-assignment-without-workspaces = La finestra { $window } è assegnata a uno spazio di lavoro, ma il suo schermo mostra le stesse finestre in tutti. Resta dove è stata aperta.
+ui-debug-workspace-assignment-out-of-range = La finestra { $window } è assegnata allo spazio di lavoro con indice { $index }, che questo desktop non ha.
+ui-debug-workspace-assignment-without-workspaces = La finestra { $window } è assegnata a uno spazio di lavoro, ma il suo schermo mostra le stesse finestre in tutti.
+ui-debug-rule-monitor-unavailable = La regola non ha potuto spostare la finestra { $window } sul suo monitor.
+ui-debug-rule-workspace-unavailable = La regola non ha potuto spostare la finestra { $window } nel suo spazio di lavoro.
+ui-debug-rule-monitor-ambiguous = Più monitor collegati corrispondono alla regola per la finestra { $window }.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spaziatura
@@ -1602,8 +1605,9 @@ ui-rule-editor-effect-area = Apri nello spazio di lavoro
 ui-rule-editor-effect-monitor = Apri su un monitor
 ui-rule-editor-monitor-any = Qualsiasi monitor
 ui-rule-editor-monitor-missing = Monitor salvato non connesso: { $monitor }
+ui-rule-editor-monitor-ambiguous = Più monitor collegati corrispondono a { $monitor }
 ui-rule-editor-current-workspace = Spazio di lavoro corrente
-ui-rules-badge-monitor = Monitor: { $monitor }
+ui-rules-badge-monitor = Schermo: { $monitor }
 ui-rules-effect-on-monitor = { $effect } su { $monitor }
 ui-rules-verdict-monitor-open = Si apre su { $monitor }
 ui-rule-editor-effect-float-help = La finestra resta fuori dal layout.

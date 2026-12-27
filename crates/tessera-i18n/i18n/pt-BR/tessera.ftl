@@ -888,8 +888,11 @@ ui-operation-output-observe = observar monitores
 ui-debug-config-preferences-undecodable = As preferências salvas não puderam ser lidas, então os padrões são exibidos. Os valores salvos são mantidos.
 ui-debug-config-bindings-undecodable = Os atalhos salvos não puderam ser lidos, então nenhum é exibido. Os valores salvos são mantidos.
 ui-debug-workspace-index-out-of-range = Um layout salvo cita a área de trabalho de índice { $index }, que não existe nesta sessão. Ele é ignorado.
-ui-debug-workspace-assignment-out-of-range = A janela { $window } está atribuída à área de trabalho de índice { $index }, que não existe nesta sessão. Ela fica onde abriu.
-ui-debug-workspace-assignment-without-workspaces = A janela { $window } está atribuída a uma área de trabalho, mas o monitor dela mostra as mesmas janelas em todas. Ela fica onde abriu.
+ui-debug-workspace-assignment-out-of-range = A janela { $window } está atribuída à área de trabalho de índice { $index }, que não existe nesta sessão.
+ui-debug-workspace-assignment-without-workspaces = A janela { $window } está atribuída a uma área de trabalho, mas o monitor dela mostra as mesmas janelas em todas.
+ui-debug-rule-monitor-unavailable = A regra não conseguiu mover a janela { $window } para o monitor escolhido.
+ui-debug-rule-workspace-unavailable = A regra não conseguiu mover a janela { $window } para a área de trabalho escolhida.
+ui-debug-rule-monitor-ambiguous = Mais de um monitor conectado corresponde à regra da janela { $window }.
 
 # Sinônimos da busca, indexados no idioma ativo
 ui-search-synonym-spacing = espaçamento
@@ -1617,8 +1620,9 @@ ui-rule-editor-effect-area = Abrir na área
 ui-rule-editor-effect-monitor = Abrir no monitor
 ui-rule-editor-monitor-any = Qualquer monitor
 ui-rule-editor-monitor-missing = Monitor salvo não está conectado: { $monitor }
+ui-rule-editor-monitor-ambiguous = Vários monitores conectados correspondem a { $monitor }
 ui-rule-editor-current-workspace = Área atual
-ui-rules-badge-monitor = Monitor: { $monitor }
+ui-rules-badge-monitor = Tela: { $monitor }
 ui-rules-effect-on-monitor = { $effect } no { $monitor }
 ui-rules-verdict-monitor-open = Abre no { $monitor }
 ui-rule-editor-effect-float-help = A janela fica fora do layout.

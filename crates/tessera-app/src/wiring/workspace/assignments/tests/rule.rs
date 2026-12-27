@@ -296,14 +296,14 @@ fn a_stable_monitor_resolves_by_key_and_missing_monitor_falls_back_to_current() 
         tessera_core::rules::StableMonitor::new("target-key", "Display two").unwrap(),
     );
     assert_eq!(
-        super::super::resolve_monitor_output(&selected, current, &keys),
-        target
+        tessera_backend::resolve_rule_monitor(&selected.monitor, &keys),
+        tessera_backend::RuleMonitorResolution::Connected(target)
     );
     let missing = tessera_core::rules::RuleDestination::current_on(
         tessera_core::rules::StableMonitor::new("missing-key", "Disconnected display").unwrap(),
     );
     assert_eq!(
-        super::super::resolve_monitor_output(&missing, current, &keys),
-        current
+        tessera_backend::resolve_rule_monitor(&missing.monitor, &keys),
+        tessera_backend::RuleMonitorResolution::Disconnected
     );
 }

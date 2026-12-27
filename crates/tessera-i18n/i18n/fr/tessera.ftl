@@ -883,8 +883,11 @@ ui-operation-output-observe = observer les écrans
 ui-debug-config-preferences-undecodable = Les préférences enregistrées sont illisibles ; les valeurs par défaut sont affichées et les valeurs enregistrées sont conservées.
 ui-debug-config-bindings-undecodable = Les raccourcis enregistrés sont illisibles ; aucun n’est affiché et les valeurs enregistrées sont conservées.
 ui-debug-workspace-index-out-of-range = Une disposition enregistrée mentionne l’espace de travail d’indice { $index }, que ce bureau n’a pas ; elle est ignorée.
-ui-debug-workspace-assignment-out-of-range = La fenêtre { $window } est affectée à l’espace de travail d’indice { $index }, que ce bureau n’a pas ; elle reste là où elle s’est ouverte.
-ui-debug-workspace-assignment-without-workspaces = La fenêtre { $window } est affectée à un espace de travail, mais son écran affiche les mêmes fenêtres sur tous ; elle reste là où elle s’est ouverte.
+ui-debug-workspace-assignment-out-of-range = La fenêtre { $window } est affectée à l’espace de travail d’indice { $index }, que ce bureau n’a pas.
+ui-debug-workspace-assignment-without-workspaces = La fenêtre { $window } est affectée à un espace de travail, mais son écran affiche les mêmes fenêtres sur tous.
+ui-debug-rule-monitor-unavailable = La règle n’a pas pu déplacer la fenêtre { $window } vers son écran.
+ui-debug-rule-workspace-unavailable = La règle n’a pas pu déplacer la fenêtre { $window } vers son espace de travail.
+ui-debug-rule-monitor-ambiguous = Plusieurs écrans connectés correspondent à la règle de la fenêtre { $window }.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = espacement
@@ -1605,6 +1608,7 @@ ui-rule-editor-effect-area = Ouvrir sur l’espace
 ui-rule-editor-effect-monitor = Ouvrir sur un moniteur
 ui-rule-editor-monitor-any = N’importe quel moniteur
 ui-rule-editor-monitor-missing = Moniteur enregistré déconnecté : { $monitor }
+ui-rule-editor-monitor-ambiguous = Plusieurs écrans connectés correspondent à { $monitor }
 ui-rule-editor-current-workspace = Espace actuel
 ui-rules-badge-monitor = Moniteur : { $monitor }
 ui-rules-effect-on-monitor = { $effect } sur { $monitor }

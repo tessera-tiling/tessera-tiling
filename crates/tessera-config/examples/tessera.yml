@@ -566,6 +566,10 @@ per-workspace-layouts: true
 # Folder sync shares these rules. Add workspace-assignments to sync-local-keys
 # if the rules should apply only on this machine.
 # workspace-assignments: []
+# workspace-assignments:
+#   - id: Example
+#     workspace: current
+#     monitor: {key: port-dp-1, name: Studio monitor}
 
 # Check the public release list daily. The server sees your internet address.
 notify-new-version: false

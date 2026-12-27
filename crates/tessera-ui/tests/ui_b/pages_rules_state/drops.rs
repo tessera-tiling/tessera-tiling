@@ -2,8 +2,8 @@
 //! The page hooks the window controller drives for the order of the area rules.
 
 use super::*;
-use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::Segment;
+use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 
 /// What the rows of the area list show, in order (their ids are positions, not rules).
 fn areas(state: &RulesPageState) -> Vec<String> {
@@ -144,7 +144,7 @@ fn a_second_rule_move_moves_the_same_rule_again() {
         .push(WorkspaceAssignmentRow {
             id: "c.C".into(),
             window_titles: vec![],
-            workspace: 2,
+            destination: tessera_core::RuleDestination::named(tessera_core::WorkspaceId::new(2)),
             enabled: true,
         });
     let (mut state, asked) = Session::default().page_over(model);

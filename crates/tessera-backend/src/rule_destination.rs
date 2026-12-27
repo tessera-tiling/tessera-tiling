@@ -7,36 +7,66 @@ use tessera_core::{OutputId, WorkspaceId};
 
 use crate::{BackendOperation, CapabilityReport, OutputStorageKey};
 
-/// Resolve a saved storage key against the currently connected outputs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuleMonitorResolution {
+    Any,
+    Disconnected,
+    Ambiguous,
+    Connected(OutputId),
+}
+
+impl RuleMonitorResolution {
+    pub const fn output(self) -> Option<OutputId> {
+        match self {
+            Self::Connected(output) => Some(output),
+            _ => None,
+        }
+    }
+}
+
 pub fn resolve_rule_monitor(
     monitor: &DestinationMonitor,
     outputs: &BTreeMap<OutputId, OutputStorageKey>,
-) -> Option<OutputId> {
+) -> RuleMonitorResolution {
+    use RuleMonitorResolution::{Ambiguous, Any, Connected, Disconnected};
     let DestinationMonitor::Stable(monitor) = monitor else {
-        return None;
+        return Any;
     };
     let key = monitor.key();
-    if let Some((&output, _)) = outputs.iter().find(|(_, identity)| identity.key == key) {
-        return Some(output);
+    let mut exact = outputs.iter().filter(|(_, identity)| identity.key == key);
+    if let Some((&output, _)) = exact.next() {
+        return if exact.next().is_some() {
+            Ambiguous
+        } else {
+            Connected(output)
+        };
     }
-    let mut matches = outputs.iter().filter_map(|(&output, identity)| {
-        identity
-            .names
-            .iter()
-            .any(|name| name == key)
-            .then_some(output)
-    });
-    matches.next().filter(|_| matches.next().is_none())
+    let mut aliases = outputs
+        .iter()
+        .filter(|(_, identity)| identity.names.iter().any(|name| name == key));
+    match (aliases.next(), aliases.next()) {
+        (Some(_), Some(_)) => Ambiguous,
+        (Some((&output, _)), None) => Connected(output),
+        _ => Disconnected,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuleDestinationUnavailable {
     MonitorMove,
+    MonitorAmbiguous,
     WorkspaceMove,
     WorkspaceOnOutput,
+    WorkspaceMissing(WorkspaceId),
 }
 
-/// The operations the selected backend can attempt for a rule destination.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuleWorkspaceReach {
+    Available,
+    OnEveryWorkspace,
+    Missing,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RuleDestinationCapability {
     pub monitor: bool,
@@ -52,34 +82,48 @@ impl RuleDestinationCapability {
         }
     }
 
+    pub fn supports_any(self, destination: &RuleDestination) -> bool {
+        self.monitor && matches!(destination.monitor, DestinationMonitor::Stable(_))
+            || self.workspace && matches!(destination.workspace, DestinationWorkspace::Named(_))
+    }
+
     pub fn plan(
         self,
         destination: &RuleDestination,
-        monitor: Option<OutputId>,
-        workspace_on_output: bool,
-    ) -> Result<RuleDestinationPlan, RuleDestinationUnavailable> {
-        if monitor.is_some() && !self.monitor {
-            return Err(RuleDestinationUnavailable::MonitorMove);
-        }
-        let workspace = match destination.workspace {
-            DestinationWorkspace::Current => None,
-            DestinationWorkspace::Named(_) if !self.workspace => {
-                return Err(RuleDestinationUnavailable::WorkspaceMove);
-            }
-            DestinationWorkspace::Named(_) if !workspace_on_output => {
-                return Err(RuleDestinationUnavailable::WorkspaceOnOutput);
-            }
-            DestinationWorkspace::Named(workspace) => Some(workspace),
+        monitor: RuleMonitorResolution,
+        workspace_reach: RuleWorkspaceReach,
+    ) -> RuleDestinationPlan {
+        use RuleDestinationUnavailable as Why;
+        let (monitor, monitor_issue) = match monitor {
+            RuleMonitorResolution::Connected(output) if self.monitor => (Some(output), None),
+            RuleMonitorResolution::Connected(_) => (None, Some(Why::MonitorMove)),
+            RuleMonitorResolution::Ambiguous => (None, Some(Why::MonitorAmbiguous)),
+            _ => (None, None),
         };
-        Ok(RuleDestinationPlan { monitor, workspace })
+        let (workspace, workspace_issue) = match destination.workspace {
+            DestinationWorkspace::Current => (None, None),
+            DestinationWorkspace::Named(_) if !self.workspace => (None, Some(Why::WorkspaceMove)),
+            DestinationWorkspace::Named(workspace) => match workspace_reach {
+                RuleWorkspaceReach::Available => (Some(workspace), None),
+                RuleWorkspaceReach::OnEveryWorkspace => (None, Some(Why::WorkspaceOnOutput)),
+                RuleWorkspaceReach::Missing => (None, Some(Why::WorkspaceMissing(workspace))),
+            },
+        };
+        RuleDestinationPlan {
+            monitor,
+            workspace,
+            monitor_issue,
+            workspace_issue,
+        }
     }
 }
 
-/// An ordered placement, reevaluated only against observed window state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RuleDestinationPlan {
     monitor: Option<OutputId>,
     workspace: Option<WorkspaceId>,
+    monitor_issue: Option<RuleDestinationUnavailable>,
+    workspace_issue: Option<RuleDestinationUnavailable>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,6 +134,14 @@ pub enum RuleDestinationStep {
 }
 
 impl RuleDestinationPlan {
+    pub const fn output(self) -> Option<OutputId> {
+        self.monitor
+    }
+
+    pub fn unavailable(self) -> impl Iterator<Item = RuleDestinationUnavailable> {
+        self.monitor_issue.into_iter().chain(self.workspace_issue)
+    }
+
     #[must_use]
     pub const fn without_monitor(self) -> Self {
         Self {

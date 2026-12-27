@@ -92,6 +92,18 @@ fn workspace_warning_row(warning: &WorkspaceWarning) -> DiagnosticRow {
             message_id: ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES,
             args: vec![("window", window_code(window))],
         },
+        WorkspaceWarning::AssignmentCapability { window, operation } => DiagnosticRow {
+            message_id: if operation == tessera_backend::BackendOperation::WindowMove {
+                ids::UI_DEBUG_RULE_MONITOR_UNAVAILABLE
+            } else {
+                ids::UI_DEBUG_RULE_WORKSPACE_UNAVAILABLE
+            },
+            args: vec![("window", window_code(window))],
+        },
+        WorkspaceWarning::AssignmentAmbiguousMonitor { window } => DiagnosticRow {
+            message_id: ids::UI_DEBUG_RULE_MONITOR_AMBIGUOUS,
+            args: vec![("window", window_code(window))],
+        },
     }
 }
 
@@ -416,6 +428,24 @@ fn preferences_model_with(
             window_titles: rule.window_titles,
             destination: rule.destination.clone(),
             enabled: rule.enabled,
+        })
+        .collect();
+    let output_keys = session.translator.output_keys();
+    model.rule_monitor_aliases = model
+        .workspace_assignment_rows
+        .iter()
+        .filter_map(|row| {
+            use tessera_backend::RuleMonitorResolution;
+            let tessera_core::DestinationMonitor::Stable(saved) = &row.destination.monitor else {
+                return None;
+            };
+            match tessera_backend::resolve_rule_monitor(&row.destination.monitor, output_keys) {
+                RuleMonitorResolution::Ambiguous => Some((saved.key().to_owned(), None)),
+                RuleMonitorResolution::Connected(id) if output_keys[&id].key != saved.key() => {
+                    Some((saved.key().to_owned(), Some(output_keys[&id].key.clone())))
+                }
+                _ => None,
+            }
         })
         .collect();
     model.arrangement = match state.policy.arrangement {

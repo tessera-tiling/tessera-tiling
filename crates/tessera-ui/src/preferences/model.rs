@@ -166,6 +166,8 @@ pub struct PreferencesModel {
     /// Connected monitor identities available to rule destinations.
     #[serde(default)]
     pub rule_monitor_choices: Vec<tessera_core::rules::StableMonitor>,
+    #[serde(default)]
+    pub rule_monitor_aliases: std::collections::BTreeMap<String, Option<String>>,
     /// One row per connected output: its shape, its width and the layout suggested for it.
     #[serde(default)]
     pub layout_suggestions: Vec<LayoutSuggestionRow>,
@@ -582,6 +584,7 @@ impl PreferencesModel {
             active_workspace: 0,
             workspace_assignment_rows: Vec::new(),
             rule_monitor_choices: Vec::new(),
+            rule_monitor_aliases: Default::default(),
             layout_suggestions: Vec::new(),
             drawn: DrawnValues::DEFAULT,
             welcome: None,

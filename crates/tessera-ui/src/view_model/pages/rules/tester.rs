@@ -98,12 +98,20 @@ impl RulesState {
     /// What the rules do to `window`; `small` says it is below the small-window size.
     pub fn verdict(&self, window: &OpenWindowRow, small: bool) -> RuleVerdict {
         let model = self.model.borrow();
+        let lists_areas = self.lists_areas();
         let destination =
             self.area_rows()
                 .iter()
                 .enumerate()
                 .find_map(|(position, row)| match &row.effect {
-                    RuleEffect::Workspace(destination) if row_reaches(row, window) => {
+                    RuleEffect::Workspace(destination)
+                        if row_reaches(row, window)
+                            && (lists_areas
+                                || matches!(
+                                    destination.monitor,
+                                    tessera_core::DestinationMonitor::Stable(_)
+                                )) =>
+                    {
                         Some((destination.clone(), position))
                     }
                     _ => None,
@@ -188,6 +196,9 @@ impl RulesState {
             why: cause,
         }];
         let Some((destination, position)) = verdict.destination else {
+            if !self.lists_areas() {
+                return lines;
+            }
             lines.push(VerdictLine {
                 what: self.localizer.text("ui-rules-verdict-area-current"),
                 why: self.localizer.text("ui-rules-cause-area-none"),
@@ -213,19 +224,29 @@ impl RulesState {
                 &[("area", model.workspace_name(&self.localizer, area.raw()))],
             ),
         };
-        lines.push(VerdictLine {
-            what: area_what,
-            why: why.clone(),
-        });
-        if let tessera_core::rules::DestinationMonitor::Stable(monitor) = destination.monitor {
-            lines.push(VerdictLine {
-                what: text(
+        let what = match &destination.monitor {
+            tessera_core::DestinationMonitor::Any => area_what,
+            tessera_core::DestinationMonitor::Stable(monitor)
+                if !self.lists_areas()
+                    || matches!(
+                        destination.workspace,
+                        tessera_core::DestinationWorkspace::Current
+                    ) =>
+            {
+                text(
                     "ui-rules-verdict-monitor-open",
                     &[("monitor", monitor.name().to_owned())],
-                ),
-                why,
-            });
-        }
+                )
+            }
+            tessera_core::DestinationMonitor::Stable(monitor) => text(
+                "ui-rules-effect-on-monitor",
+                &[
+                    ("effect", area_what),
+                    ("monitor", monitor.name().to_owned()),
+                ],
+            ),
+        };
+        lines.push(VerdictLine { what, why });
         lines
     }
 

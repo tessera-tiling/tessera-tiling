@@ -55,11 +55,7 @@ pub(super) fn add_rule(
             defer_open_windows(session, &previous_rules);
         }
         RuleEffect::Workspace(workspace) => {
-            if matches!(
-                workspace.workspace,
-                tessera_core::DestinationWorkspace::Named(_)
-            ) && !session.workspace_assignments_supported()
-            {
+            if !crate::wiring::workspace::assignments::supports_destination(session, &workspace) {
                 return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
             }
             let mut rules = session.store.config.window_workspaces();
@@ -112,6 +108,14 @@ pub(super) fn replace_rule(
             return Err(AppError::new(
                 tessera_i18n::ids::ERROR_APP_RULE_FLOATING_WHITELIST,
             ));
+        }
+        RuleEffect::Workspace(destination)
+            if !crate::wiring::workspace::assignments::supports_destination(
+                session,
+                destination,
+            ) =>
+        {
+            return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
         }
         RuleEffect::Float | RuleEffect::Workspace(_) => {}
     }

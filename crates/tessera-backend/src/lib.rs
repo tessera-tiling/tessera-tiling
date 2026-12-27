@@ -119,7 +119,7 @@ pub use registry::{
 };
 pub use rule_destination::{
     RuleDestinationCapability, RuleDestinationPlan, RuleDestinationStep,
-    RuleDestinationUnavailable, resolve_rule_monitor,
+    RuleDestinationUnavailable, RuleMonitorResolution, RuleWorkspaceReach, resolve_rule_monitor,
 };
 #[cfg(any(unix, windows))]
 pub use session::WakeDescriptor;

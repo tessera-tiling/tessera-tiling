@@ -2,7 +2,10 @@
 
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
-use tessera_backend::{RuleDestinationCapability, RuleDestinationPlan, RuleDestinationStep};
+use tessera_backend::{
+    BackendOperation, RuleDestinationCapability, RuleDestinationPlan, RuleDestinationStep,
+    RuleDestinationUnavailable, RuleMonitorResolution, RuleWorkspaceReach,
+};
 use tessera_core::conciliation::Order;
 use tessera_core::geometry::translate_frame;
 use tessera_core::observed::Output;
@@ -10,7 +13,7 @@ use tessera_core::observed::Output;
 #[derive(Clone, Copy)]
 pub(in crate::wiring) struct PendingDestination {
     plan: RuleDestinationPlan,
-    output: OutputId,
+    output: Option<OutputId>,
     order: Option<Order>,
 }
 
@@ -20,35 +23,68 @@ pub(in crate::wiring) fn queue_destination(
     destination: &RuleDestination,
     outputs: &[Output],
     workspaces: &[WorkspaceId],
-) -> Result<Option<bool>, tessera_backend::RuleDestinationUnavailable> {
-    let Some(output) =
-        tessera_backend::resolve_rule_monitor(&destination.monitor, app.translator.output_keys())
-    else {
-        return Ok(None);
-    };
-    let workspace_on_output = !app.translator.backend_output_id(output).is_some_and(|id| {
+) -> Option<bool> {
+    let monitor =
+        tessera_backend::resolve_rule_monitor(&destination.monitor, app.translator.output_keys());
+    if monitor == RuleMonitorResolution::Any {
+        return None;
+    }
+    let mut capability = RuleDestinationCapability::from_report(&app.backend.capabilities());
+    if monitor.output() != Some(window.observed.output) && native_owns_frame(window) {
+        capability.monitor = false;
+    }
+    let output = monitor
+        .output()
+        .filter(|_| capability.monitor)
+        .unwrap_or(window.observed.output);
+    let spans = app.translator.backend_output_id(output).is_some_and(|id| {
         app.backend
             .output_geometry()
             .is_ok_and(|geometry| geometry.spans_workspaces(id))
     });
-    let capability = RuleDestinationCapability::from_report(&app.backend.capabilities());
-    let plan = capability.plan(destination, Some(output), workspace_on_output)?;
-    if let tessera_core::rules::DestinationWorkspace::Named(workspace) = destination.workspace
-        && !workspaces.contains(&workspace)
-    {
-        app.diagnostics
-            .add_assignment_warnings(vec![WorkspaceWarning::AssignmentOutOfRange {
-                window: window.id(),
-                index: workspace.raw(),
-            }]);
-        return Ok(Some(false));
-    }
+    let reach = match destination.workspace {
+        tessera_core::DestinationWorkspace::Named(workspace)
+            if !workspaces.contains(&workspace) =>
+        {
+            RuleWorkspaceReach::Missing
+        }
+        _ if spans => RuleWorkspaceReach::OnEveryWorkspace,
+        _ => RuleWorkspaceReach::Available,
+    };
+    let plan = capability.plan(destination, monitor, reach);
+    let window_id = window.id();
+    let warnings = plan
+        .unavailable()
+        .map(|reason| match reason {
+            RuleDestinationUnavailable::WorkspaceMissing(workspace) => {
+                WorkspaceWarning::AssignmentOutOfRange {
+                    window: window_id,
+                    index: workspace.raw(),
+                }
+            }
+            RuleDestinationUnavailable::WorkspaceOnOutput => {
+                WorkspaceWarning::AssignmentWithoutWorkspaces { window: window_id }
+            }
+            RuleDestinationUnavailable::MonitorMove => WorkspaceWarning::AssignmentCapability {
+                window: window_id,
+                operation: BackendOperation::WindowMove,
+            },
+            RuleDestinationUnavailable::WorkspaceMove => WorkspaceWarning::AssignmentCapability {
+                window: window_id,
+                operation: BackendOperation::WindowWorkspaceMove,
+            },
+            RuleDestinationUnavailable::MonitorAmbiguous => {
+                WorkspaceWarning::AssignmentAmbiguousMonitor { window: window_id }
+            }
+        })
+        .collect();
+    app.diagnostics.add_assignment_warnings(warnings);
     let pending = PendingDestination {
         plan,
-        output,
+        output: plan.output(),
         order: None,
     };
-    Ok(Some(advance(app, window, outputs, pending)))
+    Some(advance(app, window, outputs, pending))
 }
 
 pub(in crate::wiring) fn advance_destination(
@@ -62,6 +98,10 @@ pub(in crate::wiring) fn advance_destination(
         app.frames.owe(RelayoutCause::WindowTopology);
     }
     Some(keep)
+}
+
+fn native_owns_frame(window: &Window) -> bool {
+    window.observed.maximized.is_known_true() || window.observed.fullscreen.is_known_true()
 }
 
 fn advance(
@@ -80,7 +120,18 @@ fn advance(
         _ => None,
     };
     let output = window.observed.output;
-    let target = outputs.iter().find(|output| output.id == pending.output);
+    let target = pending
+        .output
+        .and_then(|id| outputs.iter().find(|output| output.id == id));
+    if target.is_some_and(|target| target.id != output) && native_owns_frame(window) {
+        app.diagnostics
+            .add_assignment_warnings(vec![WorkspaceWarning::AssignmentCapability {
+                window: id,
+                operation: BackendOperation::WindowMove,
+            }]);
+        pending.plan = pending.plan.without_monitor();
+        pending.output = None;
+    }
     if target.is_none() {
         pending.plan = pending.plan.without_monitor();
     }

@@ -322,18 +322,18 @@ mod tests {
             ),
             (
                 row(std::slice::from_ref(&id)),
-                "requires a non-negative workspace index or a monitor destination",
+                "workspace must be a non-negative index or 'current'; a monitor can omit it",
             ),
             (
                 row(&[id.clone(), ("workspace", RawValue::Integer(-1))]),
-                "requires a non-negative workspace index or a monitor destination",
+                "workspace must be a non-negative index or 'current'; a monitor can omit it",
             ),
             (
                 row(&[
                     id.clone(),
                     ("workspace", RawValue::Unsigned(u64::from(u32::MAX) + 1)),
                 ]),
-                "requires a non-negative workspace index or a monitor destination",
+                "workspace must be a non-negative index or 'current'; a monitor can omit it",
             ),
             (
                 row(&[

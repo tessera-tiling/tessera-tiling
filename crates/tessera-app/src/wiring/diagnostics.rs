@@ -222,7 +222,9 @@ impl Diagnostics {
     pub fn retain_assignment_warnings(&mut self, mut keep: impl FnMut(WindowId) -> bool) {
         self.assignment_warnings.retain(|warning| match *warning {
             WorkspaceWarning::AssignmentOutOfRange { window, .. }
-            | WorkspaceWarning::AssignmentWithoutWorkspaces { window } => keep(window),
+            | WorkspaceWarning::AssignmentWithoutWorkspaces { window }
+            | WorkspaceWarning::AssignmentCapability { window, .. }
+            | WorkspaceWarning::AssignmentAmbiguousMonitor { window } => keep(window),
             WorkspaceWarning::LayoutIndexOutOfRange { .. } => true,
         });
     }

@@ -231,6 +231,20 @@ impl RulesPageState {
                     editor.form.area = chosen.or(editor.form.area);
                 }
             }
+            Field::Monitor => {
+                if let Edit::Choice(index) = input {
+                    match index.checked_sub(1) {
+                        None => editor.form.monitor = tessera_core::DestinationMonitor::Any,
+                        Some(index)
+                            if let Some(monitor) = editor.form.monitor_choices.get(index) =>
+                        {
+                            editor.form.monitor =
+                                tessera_core::DestinationMonitor::Stable(monitor.clone());
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
             Field::Window => {
                 if let Edit::Choice(index) = input
                     && let Some(row) = self.state.open_window_choices().get(index)

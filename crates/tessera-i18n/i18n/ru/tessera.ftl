@@ -908,8 +908,11 @@ ui-operation-output-observe = наблюдение за дисплеями
 ui-debug-config-preferences-undecodable = Сохранённые настройки не удалось прочитать, поэтому показаны значения по умолчанию. Сохранённые значения не изменены.
 ui-debug-config-bindings-undecodable = Сохранённые сочетания клавиш не удалось прочитать, поэтому ни одно не показано. Сохранённые значения не изменены.
 ui-debug-workspace-index-out-of-range = Сохранённая раскладка указывает рабочее пространство с индексом { $index }, которого нет на этом рабочем столе. Она игнорируется.
-ui-debug-workspace-assignment-out-of-range = Окно { $window } назначено рабочему пространству с индексом { $index }, которого нет на этом рабочем столе. Оно остаётся там, где открылось.
-ui-debug-workspace-assignment-without-workspaces = Окно { $window } назначено рабочему пространству, но его дисплей показывает одни и те же окна во всех рабочих пространствах. Оно остаётся там, где открылось.
+ui-debug-workspace-assignment-out-of-range = Окно { $window } назначено рабочему пространству с индексом { $index }, которого нет на этом рабочем столе.
+ui-debug-workspace-assignment-without-workspaces = Окно { $window } назначено рабочему пространству, но его дисплей показывает одни и те же окна во всех рабочих пространствах.
+ui-debug-rule-monitor-unavailable = Правило не смогло переместить окно { $window } на заданный монитор.
+ui-debug-rule-workspace-unavailable = Правило не смогло переместить окно { $window } на заданное рабочее пространство.
+ui-debug-rule-monitor-ambiguous = Правилу для окна { $window } соответствует несколько подключённых мониторов.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = промежутки интервалы
@@ -1665,6 +1668,7 @@ ui-rule-editor-effect-area = Открывать на рабочем простр
 ui-rule-editor-effect-monitor = Открывать на мониторе
 ui-rule-editor-monitor-any = Любой монитор
 ui-rule-editor-monitor-missing = Сохранённый монитор не подключён: { $monitor }
+ui-rule-editor-monitor-ambiguous = Монитору { $monitor } соответствует несколько подключённых экранов
 ui-rule-editor-current-workspace = Текущее рабочее пространство
 ui-rules-badge-monitor = Монитор: { $monitor }
 ui-rules-effect-on-monitor = { $effect } на { $monitor }

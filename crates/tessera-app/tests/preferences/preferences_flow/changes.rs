@@ -1488,9 +1488,14 @@ fn editing_keeps_unknown_fields() {
 
 #[test]
 fn removing_a_workspace_rule_can_be_undone() {
-    let (mut session, config_path, _dir) = yaml_session("assignment_undo", ASSIGNMENTS_YAML);
+    let text = ASSIGNMENTS_YAML.replace(
+        "workspace: 0",
+        "workspace: 0\n    monitor: {key: another-machine-output, name: Studio}",
+    );
+    let (mut session, config_path, _dir) = yaml_session("assignment_undo", &text);
     let before = assignment_ids(&session);
     let removed = preferences_model(&session).workspace_assignment_rows[0].clone();
+    let destination = removed.destination.clone();
 
     apply_change(
         &mut session,
@@ -1514,6 +1519,8 @@ fn removing_a_workspace_rule_can_be_undone() {
         "the rule is back at its original position"
     );
     let saved = std::fs::read_to_string(&config_path).unwrap();
+    let (loaded, _) = tessera_config::load_config(&config_path).unwrap();
+    assert_eq!(loaded.window_workspaces()[0].destination, destination);
     assert!(
         saved.contains("note: keep-me"),
         "the other rule kept its field through remove and restore: {saved}"

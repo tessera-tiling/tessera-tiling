@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use crate::wiring::workspace::assignments::queue_destination;
-use tessera_core::rules::{DestinationWorkspace, workspace_rule_for};
+use tessera_core::rules::workspace_rule_for;
 use tessera_ui::preferences::{RuleCondition, RuleEffect};
 
 /// Applies one rule to already-open windows, keeping workspace assignment on
@@ -66,9 +66,7 @@ pub(super) fn apply_rule_to_open_windows(
             session.retile_all(RelayoutCause::Preferences)?;
         }
         RuleEffect::Workspace(workspace) => {
-            if matches!(workspace.workspace, DestinationWorkspace::Named(_))
-                && !session.workspace_assignments_supported()
-            {
+            if !crate::wiring::workspace::assignments::supports_destination(session, &workspace) {
                 return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
             }
             let rules = tessera_core::rules::WindowRuleSet {
@@ -106,13 +104,10 @@ pub(super) fn apply_rule_to_open_windows(
                 if let Some(w) = session.state.window_mut(window.id()) {
                     w.model.deferred_rules = None;
                 }
-                match queue_destination(session, &window, &rule.destination, &outputs, &workspaces)
+                if queue_destination(session, &window, &rule.destination, &outputs, &workspaces)
+                    .is_some()
                 {
-                    Ok(Some(_)) => continue,
-                    Ok(None) => {}
-                    Err(_) => {
-                        return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
-                    }
+                    continue;
                 }
                 if session.state.spans_workspaces(window.output()) {
                     batch.consider_without_workspaces(&window, &rules, &title);

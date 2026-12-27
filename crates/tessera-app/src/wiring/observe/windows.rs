@@ -151,26 +151,21 @@ impl App {
                 if newly_opened || pending == Some(false) {
                     let matched_rule =
                         tessera_core::rules::matching_window_rule(&state, &rules, Some(&title));
-                    if newly_opened && !matched_rule.is_some_and(|rule| rule.sticky) {
-                        if let Some(rule) =
+                    if newly_opened
+                        && !matched_rule.is_some_and(|rule| rule.sticky)
+                        && let Some(rule) =
                             tessera_core::rules::workspace_rule_for(&state, &rules, Some(&title))
-                        {
-                            match queue_destination(
-                                self,
-                                &state,
-                                &rule.destination,
-                                outputs,
-                                &snapshot.workspaces,
-                            ) {
-                                Ok(Some(true)) => return Some(state),
-                                Ok(None) => legacy_assignment = true,
-                                Ok(Some(false)) => {}
-                                Err(reason) => tracing::debug!(
-                                    ?reason,
-                                    window = id.raw(),
-                                    "rule destination unavailable"
-                                ),
-                            }
+                    {
+                        match queue_destination(
+                            self,
+                            &state,
+                            &rule.destination,
+                            outputs,
+                            &snapshot.workspaces,
+                        ) {
+                            Some(true) => return Some(state),
+                            None => legacy_assignment = true,
+                            Some(false) => {}
                         }
                     }
                     if let Some(matched_rule) = matched_rule {

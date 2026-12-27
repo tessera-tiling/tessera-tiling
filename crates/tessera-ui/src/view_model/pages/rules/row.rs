@@ -319,10 +319,24 @@ impl RulesState {
         workspace_effect_unavailable(&self.model.borrow()).is_none()
     }
 
+    pub(crate) fn workspace_effect_reason(&self) -> Option<String> {
+        workspace_effect_unavailable(&self.model.borrow()).map(str::to_owned)
+    }
+
+    pub(crate) fn monitor_alias(&self, key: &str) -> Option<Option<String>> {
+        self.model.borrow().rule_monitor_aliases.get(key).cloned()
+    }
+
     /// The lists of the page: the area rules (when the system has areas), then the exceptions.
     pub fn groups(&self) -> Vec<RuleGroup> {
         let (mut areas, mut exceptions) = (Vec::new(), Vec::new());
+        let lists_areas = self.lists_areas();
         for (position, row) in self.rows().into_iter().enumerate() {
+            if !lists_areas
+                && matches!(&row.effect, RuleEffect::Workspace(destination) if matches!(destination.monitor, tessera_core::DestinationMonitor::Any))
+            {
+                continue;
+            }
             let line = RuleLine {
                 name: self.row_label(&row),
                 app: row.app.clone(),
@@ -344,7 +358,7 @@ impl RulesState {
             }
         }
         let mut groups = Vec::new();
-        if self.lists_areas() {
+        if lists_areas || !areas.is_empty() {
             let (title, hint) = self.area_empty_text();
             groups.push(RuleGroup {
                 title: self.localizer.text("ui-rules-area-title"),

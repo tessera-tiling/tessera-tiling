@@ -13,22 +13,60 @@ fn arriving_snapshot() -> Snapshot {
     next
 }
 
-#[test]
-fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move() {
-    let mut fx = fixture(
-        "workspace-assignments:\n  - id: Example\n    workspace: 2\n    monitor: {key: port-b, name: B}\n",
-    );
+#[rstest::rstest]
+#[case::ordinary(false)]
+#[case::maximized(true)]
+fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move(
+    #[case] maximized: bool,
+) {
+    let workspace = if maximized { "current" } else { "2" };
+    let mut fx = fixture(&format!(
+        "float-small-windows: false\nworkspace-assignments:\n  - id: Example\n    workspace: {workspace}\n    monitor: {{key: port-b, name: B}}\n"
+    ));
     let id = WindowId::new(4);
     fx.shared
         .metadata
         .lock()
         .unwrap()
         .insert(id, example_metadata());
-    *fx.shared.inventory.lock().unwrap() = Some(arriving_snapshot());
+    let mut arriving = arriving_snapshot();
+    arriving.windows.last_mut().unwrap().state.maximized =
+        tessera_core::observed::Observed::Known(maximized);
+    *fx.shared.inventory.lock().unwrap() = Some(arriving);
     fx.shared.take();
     fx.push_event(BackendEvent::WindowAppeared(id));
     fx.handle(Input::Tick).unwrap();
     let sent = fx.shared.take();
+    if maximized {
+        assert!(
+            !sent.iter().any(|line| line.starts_with("geometry:4:")),
+            "{sent:?}"
+        );
+        let summary = preferences_model(&fx.session)
+            .debug
+            .diagnostic_summary
+            .unwrap();
+        assert!(
+            summary
+                .workspace_assignment_diagnostics
+                .iter()
+                .any(|row| row.message_id == tessera_i18n::ids::UI_DEBUG_RULE_MONITOR_UNAVAILABLE)
+        );
+        let unmaximized = arriving_snapshot();
+        fx.push_event(BackendEvent::WindowStateChanged {
+            window: id,
+            state: unmaximized.windows.last().unwrap().state,
+        });
+        *fx.shared.inventory.lock().unwrap() = Some(unmaximized);
+        fx.handle(Input::Tick).unwrap();
+        let sent = fx.shared.take();
+        assert!(
+            sent.iter()
+                .any(|line| line.starts_with("geometry:4:") && line != "geometry:4:1000,0,300x300"),
+            "{sent:?}"
+        );
+        return;
+    }
     assert!(
         sent.iter().any(|line| line == "geometry:4:1000,0,300x300"),
         "{sent:?}"
