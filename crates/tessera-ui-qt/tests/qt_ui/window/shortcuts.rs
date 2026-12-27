@@ -209,6 +209,18 @@ crate::support::qt_tests! {
         );
     }
 
+    fn the_search_key_stays_with_the_shortcut_recorder() {
+        let shortcut = Shortcut::new(None);
+        let recorder = shortcut.part("recorder");
+        assert!(shortcut.open.root.emit(&recorder, "forceActiveFocus"));
+        assert!(shortcut.open.root.emit(&recorder, "startCapturing"));
+        assert!(support::until(|| shortcut.open.text(&recorder, "recording") == "true"));
+        assert!(shortcut.open.root.press_key("", KEY_K, CONTROL, ""));
+        support::settle();
+        assert_eq!(shortcut.open.text("search", "activeFocus"), "false");
+        assert_eq!(shortcut.open.sent(), [set_shortcut("<Control>k")]);
+    }
+
     /// More is a combo box (named for the action) with Restore default and Disable; each
     /// choice sends its change at once.
     fn more_is_a_box_with_restore_default_and_disable() {
