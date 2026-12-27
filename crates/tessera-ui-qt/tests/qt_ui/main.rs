@@ -27,6 +27,7 @@ mod escape;
 mod guide;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud_button;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod icon_probe;
