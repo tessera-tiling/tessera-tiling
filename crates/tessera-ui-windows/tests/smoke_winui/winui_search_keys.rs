@@ -221,7 +221,7 @@ fn a_result_opens_by_the_keyboard_in_the_narrow_window() {
 }
 
 #[test]
-#[ignore = "Tier 4: requires a live Windows desktop with an active Japanese IME"]
+#[ignore = "Tier 4: requires a live Windows desktop with a Japanese IME active"]
 fn ime_confirmation_does_not_open_a_search_result() {
     use tessera_app_test_support::test_env::unrun;
     const TEST: &str = "ime_confirmation_does_not_open_a_search_result";
@@ -229,51 +229,70 @@ fn ime_confirmation_does_not_open_a_search_result() {
     let open = open(SectionId::Rules);
     open.press(&[VIRTUAL_KEY(u16::from(b'K'))], true);
     open.wait_for("Ctrl+K focuses search", || open.in_search());
-    uia::with_uia(open.window, |automation, _| {
-        // SAFETY: the focused element is read and edited on the initialized UIA apartment.
-        unsafe {
-            automation
-                .GetFocusedElement()?
-                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
-                .SetValue(&windows::core::BSTR::from(QUERY))?;
-        }
-        Ok(())
-    })
-    .expect("set the search query");
-    let first = open.shown(0);
-    open.wait_for("the matching search result appears", || {
-        // SAFETY: the desktop window is always live.
-        uia::has_named_element(unsafe { GetDesktopWindow() }, &first)
-    });
-    open.press(
-        &[VIRTUAL_KEY(u16::from(b'K')), VIRTUAL_KEY(u16::from(b'A'))],
-        false,
-    );
-    let composing = uia::wait_until(Duration::from_secs(3), || {
+    open.press(&[VIRTUAL_KEY(u16::from(b'P'))], false);
+    let composition = uia::wait_until(Duration::from_secs(3), || {
         uia::with_uia(open.window, |automation, _| {
-            // SAFETY: the focused element and its pattern are read on the UIA apartment.
+            // SAFETY: the focused element and pattern are read on the UIA apartment.
             unsafe {
-                let pattern = automation
+                Ok(automation
                     .GetFocusedElement()?
-                    .GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId)?;
-                Ok(pattern.GetActiveComposition().is_ok())
+                    .GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId)?
+                    .GetActiveComposition()
+                    .is_ok())
             }
         })
         .filter(|active| *active)
     });
-    if composing.is_none() {
+    if composition.is_none() {
         unrun(
             TEST,
-            "active IME composition",
-            "the focused search did not expose an active composition",
+            "active Japanese IME composition",
+            "the focused search did not expose a composition after a real P key press",
         );
     }
+    let query = uia::with_uia(open.window, |automation, _| {
+        // SAFETY: the focused search field exposes a read-only value pattern.
+        unsafe {
+            automation
+                .GetFocusedElement()?
+                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
+                .CurrentValue()
+        }
+    })
+    .unwrap_or_else(|| {
+        unrun(
+            TEST,
+            "search value",
+            "UIA could not read the composing field",
+        )
+    })
+    .display()
+    .to_string();
+    let model = PreferencesModel::new(&open.texts);
+    let Some(first) = build_search_index(&open.texts)
+        .offered(&model)
+        .search(&query)
+        .first()
+        .map(|hit| {
+            format!(
+                "{} \u{b7} {}",
+                hit.entry.label,
+                hit.entry.section.title(&open.texts)
+            )
+        })
+    else {
+        unrun(
+            TEST,
+            "visible search hit",
+            "IME composition left no matching result",
+        )
+    };
     // SAFETY: the desktop window is always live.
     if !uia::has_named_element(unsafe { GetDesktopWindow() }, &first) {
         unrun(
             TEST,
-            "visible search result",
-            "the IME replaced the matching query during composition",
+            "visible search hit",
+            "no result remained visible during composition",
         );
     }
     open.press(&[VK_RETURN], false);
