@@ -256,7 +256,7 @@ Item {
                     Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline)
+                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline) // state-color: non-text
                     Accessible.ignored: true
 
                     Kirigami.Icon {
@@ -362,7 +362,7 @@ Item {
                             height: Translation.iconSmall
                             source: Ui.symbol(line.shadowedNode ? line.shadowedNode.symbol : "")
                             isMask: true
-                            color: Kirigami.Theme.neutralTextColor
+                            color: Kirigami.Theme.neutralTextColor // state-color: non-text
                             Accessible.ignored: true
                         }
                         QQC2.Label {

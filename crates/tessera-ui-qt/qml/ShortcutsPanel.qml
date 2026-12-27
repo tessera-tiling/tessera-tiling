@@ -216,7 +216,7 @@ QQC2.ScrollView {
                         Kirigami.Icon {
                             source: Ui.symbol(row.duplicate ? row.duplicate.symbol : "")
                             isMask: true
-                            color: Kirigami.Theme.neutralTextColor
+                            color: Kirigami.Theme.neutralTextColor // state-color: non-text
                             Layout.preferredWidth: Translation.iconSmall
                             Layout.preferredHeight: Translation.iconSmall
                             Accessible.ignored: true
