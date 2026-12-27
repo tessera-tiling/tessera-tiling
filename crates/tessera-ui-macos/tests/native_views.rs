@@ -162,6 +162,10 @@ mod layouts_matrix_popups;
 mod menu_accelerator;
 
 #[cfg(target_os = "macos")]
+#[path = "status_item/main_menu_about.rs"]
+mod main_menu_about;
+
+#[cfg(target_os = "macos")]
 #[path = "status_item/menubar_parity.rs"]
 mod menubar_parity;
 
@@ -538,6 +542,7 @@ fn main() -> std::process::ExitCode {
             ("layouts_frames_solve", layouts_frames_solve::run),
             ("layouts_matrix_popups", layouts_matrix_popups::run),
             ("menu_accelerator", menu_accelerator::run),
+            ("appkit_main_menu_about_dispatches", main_menu_about::run),
             ("menubar_parity", menubar_parity::run),
             ("mouse_diagram_color", mouse_diagram_color::run),
             ("native_failure_text", native_failure_text::run),

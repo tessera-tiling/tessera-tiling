@@ -59,7 +59,7 @@ mod imp {
         #[thread_kind = MainThreadOnly]
         #[name = "TesseraAppDelegate"]
         #[ivars = Handlers]
-        struct AppDelegate;
+        pub struct AppDelegate;
 
         // SAFETY: `NSObjectProtocol` has no extra requirements.
         unsafe impl NSObjectProtocol for AppDelegate {}
@@ -158,7 +158,7 @@ mod imp {
     );
 
     /// What the delegate does on the events [`run`] hands it.
-    struct Handlers {
+    pub struct Handlers {
         /// What a reopen request does.
         reopen: RefCell<Option<Rc<dyn Fn()>>>,
         /// What the first launch does.
@@ -166,7 +166,8 @@ mod imp {
     }
 
     impl AppDelegate {
-        fn new(
+        /// Creates the application's responder for menu and lifecycle actions.
+        pub fn new(
             mtm: MainThreadMarker,
             reopen: Rc<dyn Fn()>,
             launch: Rc<dyn Fn()>,
@@ -528,6 +529,9 @@ const KEY_AE_PROP_DATA: u32 = u32::from_be_bytes(*b"prdt");
 fn is_login_item_launch(event_id: u32, prop_data: Option<u32>) -> bool {
     event_id == u32::from_be_bytes(*b"oapp") && prop_data == Some(u32::from_be_bytes(*b"lgit"))
 }
+
+#[cfg(target_os = "macos")]
+pub use imp::AppDelegate;
 
 /// Installs the main menu worded in `localizer`, at start and again when the language changes.
 /// It needs the main thread: anywhere else nothing is installed.
