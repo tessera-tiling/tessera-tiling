@@ -475,13 +475,12 @@ fn picker_action(compact: bool, title: &str) -> f64 {
                     }
                     if String::from_utf16_lossy(&item.CurrentName()?)
                         .contains("example-application")
+                        && let Ok(pattern) = item.GetCurrentPattern(UIA_SelectionItemPatternId)
                     {
-                        if let Ok(pattern) = item.GetCurrentPattern(UIA_SelectionItemPatternId) {
-                            pattern
-                                .cast::<IUIAutomationSelectionItemPattern>()?
-                                .Select()?;
-                            return Ok(true);
-                        }
+                        pattern
+                            .cast::<IUIAutomationSelectionItemPattern>()?
+                            .Select()?;
+                        return Ok(true);
                     }
                 }
                 Ok(false)
