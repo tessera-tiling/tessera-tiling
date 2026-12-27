@@ -28,7 +28,7 @@ QQC2.ApplicationWindow {
     readonly property bool panelOpen: panel !== "" && !inlinePanel
 
     // Whether the window draws the live dark theme.
-    readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    readonly property bool dark: ShellActions.panelDark(false, Kirigami.Theme.backgroundColor.hslLightness)
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
     Kirigami.Theme.inherit: false
 

@@ -131,6 +131,9 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "showOrganizationStatus"]
         fn show_organization_status(self: &ShellActions, compact: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "panelDark"]
+        fn panel_dark(self: &ShellActions, host_dark: bool, lightness: f64) -> bool;
         /// How many card columns the Areas board lays out at the window width, as the core counts.
         #[qinvokable]
         #[cxx_name = "boardColumns"]
@@ -329,6 +332,10 @@ impl qobject::ShellActions {
 
     pub fn show_organization_status(&self, compact: bool) -> bool {
         PreferencesWindowPolicy::show_organization_status(compact, false)
+    }
+
+    pub fn panel_dark(&self, host_dark: bool, lightness: f64) -> bool {
+        tessera_ui::toolkit::appearance::panel_dark(host_dark, lightness)
     }
 
     /// The space under the last row of the page shown; the core computes it from its tree.
