@@ -48,8 +48,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The SPDX id of the official build. crates/tessera-pro/packaging.env names its licence file.
-  TESSERA_LICENSE_SPDX: LicenseRef-Tessera-EULA
 
 jobs:
   # Squash merges make the title of a pull request the commit that semantic-release reads.
@@ -624,6 +622,13 @@ jobs:
 
       - name: Build the packages
         run: .github/workflows/packages/linux/package.sh dist
+
+      - name: Verify the Arch package licences and payloads
+        shell: bash
+        run: |
+          for artifact in dist/*.pkg.tar.zst; do
+            python3 .github/workflows/packages/check-package-licence.py official arch "$artifact"
+          done
 
       - name: Upload the packages for the installation test
         uses: actions/upload-artifact@v7

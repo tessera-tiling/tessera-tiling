@@ -9,13 +9,13 @@ Scripts that the release workflow runs as steps, and their tests.
 ## Key Files
 | File | Description |
 |---|---|
-| `assert-binary-versions.sh` | Fails when a binary from the built `.deb` or `.rpm` reports another version or is not the official edition |
+| `assert-binary-versions.sh` | Verifies release package licences and payloads on the read-only runner. Also checks the reported binary versions of the native Linux packages. |
 | `base-images.sh` | Reads the `FROM` line of each `containers/base-*/Containerfile` into the step output |
 | `check-release-text.mjs` | Renders `releaseBodyTemplate` after the dry run and stops the release before the tag when GitHub would refuse the text as too long |
 | `check-test-doubles.sh` | Refuses an extracted package or an archive that holds the text of a test double of the gate; a new double adds its text there |
 | `core-source.sh` | Builds the GPL core source archive from the committed tree and checks it |
-| `fill-manifests.sh` | Fills the winget and Flathub templates with checksums |
-| `generate-aur.sh` | Writes the `tessera-tiling-bin` PKGBUILD and `.SRCINFO` |
+| `fill-manifests.sh` | Fills the WinGet and Flathub manifests and verifies the licence metadata and WinGet installer digests. |
+| `generate-aur.sh` | Writes and checks the official licence and hashes in the `tessera-tiling-bin` PKGBUILD and `.SRCINFO`. |
 | `install-runtime-libs.sh` | Installs the libraries the packaged binary links against |
 | `macos-text.py` | Puts the links and the signature of the macOS files on the page of a release that is already public |
 | `notify-downstream.sh` | Sends a `tessera-release` dispatch to the named downstream repositories; skips without a token |
