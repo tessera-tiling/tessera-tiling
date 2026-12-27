@@ -68,8 +68,83 @@ pub fn control_and_rule_form_tree() -> Tree {
             .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_ACCENT_COLOR))
             .with_state(NodeState::Text(CONFORMANCE_COLOR.to_owned())),
     );
+    children.extend(rule_monitor_choices(&group));
     let root = TreeNode::new(group, NodeKind::Group).with_children(children);
     Tree::new(root).expect("the control ids are unique")
+}
+
+fn rule_monitor_choices(group: &NodeId) -> Vec<TreeNode> {
+    use std::rc::Rc;
+    use tessera_core::{RuleDestination, StableMonitor};
+    use tessera_ui::PreferencesModel;
+    use tessera_ui::preferences::edit::Edit;
+    use tessera_ui::preferences::pages::rules::RulesPageState;
+    use tessera_ui::preferences::{OpenWindows, RulesState, WorkspaceAssignmentRow};
+    use tessera_ui::toolkit::id::Surface;
+
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let mut nodes = Vec::new();
+    for (key, count, saved, expected) in [
+        ("single", 1, false, None),
+        ("connected", 2, false, Some(0)),
+        ("disconnected", 1, true, Some(2)),
+    ] {
+        let mut model = PreferencesModel::new(&localizer);
+        model.rule_monitor_choices = [("port-a", "Studio"), ("port-b", "Portrait")]
+            .into_iter()
+            .take(count)
+            .map(|(key, name)| StableMonitor::new(key, name).unwrap())
+            .collect();
+        if saved {
+            model
+                .workspace_assignment_rows
+                .push(WorkspaceAssignmentRow {
+                    id: "Example".into(),
+                    window_titles: Vec::new(),
+                    enabled: true,
+                    destination: RuleDestination::current_on(
+                        StableMonitor::new("port-absent", "Travel monitor").unwrap(),
+                    ),
+                });
+        }
+        let state = RulesState::new(
+            model.clone(),
+            Rc::clone(&localizer),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+        );
+        let mut page = RulesPageState::new(
+            NodeId::root(Surface::Preferences).child("window"),
+            state,
+            Box::new(move || model.clone()),
+        );
+        if saved {
+            let edit = page
+                .tree()
+                .nodes()
+                .find(|node| node.id.to_string().ends_with("/controls/edit"))
+                .expect("saved monitor rule has an edit button")
+                .id
+                .clone();
+            page.on_event(&edit, Edit::Press);
+        } else {
+            page.open_new_rule(Some("Example"), None);
+        }
+        let choice = page
+            .dialog()
+            .expect("rule editor")
+            .nodes()
+            .find(|node| node.id.to_string().ends_with("/then/monitor/choice"));
+        assert_eq!(choice.and_then(|node| node.selected), expected);
+        if let Some(choice) = choice {
+            let mut choice = choice.clone();
+            choice.id = group.keyed("rule-monitor", key);
+            nodes.push(choice);
+        } else {
+            assert!(expected.is_none());
+        }
+    }
+    nodes
 }
 
 /// The colour the conformance tree's picker shows.

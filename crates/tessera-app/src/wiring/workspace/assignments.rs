@@ -14,31 +14,25 @@ pub(in crate::wiring) use placement::{PendingDestination, advance_destination, q
 impl App {
     pub(crate) fn monitor_rule_views(&self) -> Vec<tessera_control::MonitorAssignmentView> {
         use tessera_backend::{
-            RuleDestinationCapability, RuleMonitorResolution, resolve_rule_monitor,
+            RuleDestinationCapability, RuleDestinationUnavailable, RuleMonitorResolution,
+            RuleWorkspaceReach, resolve_rule_monitor,
         };
         use tessera_control::{
             MonitorAssignmentView, MonitorStatus, TitlePatterns, WorkspaceStatus,
         };
+        let mut assignments = self.config().monitor_workspace_assignments();
+        let Some(first) = assignments.next() else {
+            return Vec::new();
+        };
         let capability = RuleDestinationCapability::from_report(&self.backend.capabilities());
-        self.config()
-            .window_workspaces()
-            .into_iter()
+        std::iter::once(first)
+            .chain(assignments)
             .filter_map(|rule| {
                 let monitor = rule.monitor()?;
                 let resolution =
                     resolve_rule_monitor(&rule.destination.monitor, self.translator.output_keys());
-                let monitor_status = match resolution {
-                    RuleMonitorResolution::Connected(_) if capability.monitor => {
-                        MonitorStatus::Connected
-                    }
-                    RuleMonitorResolution::Connected(_) => MonitorStatus::Unsupported,
-                    RuleMonitorResolution::Ambiguous => MonitorStatus::Ambiguous,
-                    _ => MonitorStatus::Disconnected,
-                };
                 let workspace = rule.named_workspace();
-                let workspace_status = match workspace {
-                    None => WorkspaceStatus::Current,
-                    Some(_) if !capability.workspace => WorkspaceStatus::Unsupported,
+                let reach = match workspace {
                     Some(id)
                         if !self
                             .state
@@ -46,18 +40,47 @@ impl App {
                             .iter()
                             .any(|workspace| workspace.id == id) =>
                     {
-                        WorkspaceStatus::Missing
+                        RuleWorkspaceReach::Missing
                     }
-                    Some(_)
-                        if capability.monitor
-                            && resolution
-                                .output()
-                                .is_some_and(|id| self.state.spans_workspaces(id)) =>
+                    _ if capability.monitor
+                        && resolution
+                            .output()
+                            .is_some_and(|id| self.state.spans_workspaces(id)) =>
                     {
-                        WorkspaceStatus::MonitorSpansWorkspaces
+                        RuleWorkspaceReach::OnEveryWorkspace
                     }
-                    Some(_) => WorkspaceStatus::Available,
+                    _ => RuleWorkspaceReach::Available,
                 };
+                let plan = capability.plan(&rule.destination, resolution, reach);
+                let mut monitor_status = match resolution {
+                    RuleMonitorResolution::Ambiguous => MonitorStatus::Ambiguous,
+                    RuleMonitorResolution::Connected(_) => MonitorStatus::Connected,
+                    _ => MonitorStatus::Disconnected,
+                };
+                let mut workspace_status = if workspace.is_some() {
+                    WorkspaceStatus::Available
+                } else {
+                    WorkspaceStatus::Current
+                };
+                for reason in plan.unavailable() {
+                    match reason {
+                        RuleDestinationUnavailable::MonitorMove => {
+                            monitor_status = MonitorStatus::Unsupported
+                        }
+                        RuleDestinationUnavailable::MonitorAmbiguous => {
+                            monitor_status = MonitorStatus::Ambiguous
+                        }
+                        RuleDestinationUnavailable::WorkspaceMove => {
+                            workspace_status = WorkspaceStatus::Unsupported
+                        }
+                        RuleDestinationUnavailable::WorkspaceMissing(_) => {
+                            workspace_status = WorkspaceStatus::Missing
+                        }
+                        RuleDestinationUnavailable::WorkspaceOnOutput => {
+                            workspace_status = WorkspaceStatus::MonitorSpansWorkspaces
+                        }
+                    }
+                }
                 let name = tessera_backend::hide_serial_numbers(monitor.name());
                 Some(MonitorAssignmentView {
                     id: rule.id,

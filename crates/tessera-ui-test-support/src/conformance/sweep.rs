@@ -28,7 +28,7 @@ use crate::preferences::{
 };
 use crate::toolkit::component::{Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
-use crate::toolkit::layout::{Axis, Direction, Rect, Size, Viewport, WindowSpec};
+use crate::toolkit::layout::{Axis, Direction, Rect, Region, Size, Viewport, WindowSpec};
 use crate::toolkit::names::ColorScheme;
 use crate::toolkit::profile::Profile;
 use crate::view_model::{PreferencesDraft, UiModel};
@@ -298,13 +298,17 @@ fn populated_session(
             enabled: true,
             id: "slack".to_owned(),
             window_titles: Vec::new(),
-            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
         },
         WorkspaceAssignmentRow {
             enabled: true,
             id: "code".to_owned(),
             window_titles: vec!["tessera-tiling-src".to_owned()],
-            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
         },
     ];
     let windows = vec![
@@ -364,10 +368,18 @@ pub fn swept_session(
                 });
             (model, Vec::new())
         }
+        SessionState::RuleEditor => {
+            let mut model = session(platform);
+            model.rule_monitor_choices = [
+                tessera_core::StableMonitor::new("port-a", "Studio").unwrap(),
+                tessera_core::StableMonitor::new("port-b", "Portrait").unwrap(),
+            ]
+            .into();
+            (model, Vec::new())
+        }
         SessionState::Fresh
         | SessionState::LayoutSuggestion
         | SessionState::SaveFailed
-        | SessionState::RuleEditor
         | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
         SessionState::ControlsOff => (controls(platform, true), Vec::new()),
         SessionState::MissingIntegration => {
@@ -549,6 +561,13 @@ pub fn order_violations(tree: &Tree, inventory: &impl PeerInventory) -> Vec<Stri
         for pair in placed.windows(2) {
             let ((before_node, before), (after_node, after)) = (pair[0], pair[1]);
             let (before_id, after_id) = (&before_node.id, &after_node.id);
+            // Scrolled content and the pinned footer use different viewports.
+            if node.layout.scrolls
+                && before_node.layout.region == Region::Content
+                && after_node.layout.region == Region::Footer
+            {
+                continue;
+            }
             // An inline phrase that runs on in the last line of the text before it follows that
             // text in reading order, inside its box.
             if super::invariants::runs_on(inventory, before_node, before, after_node, after) {

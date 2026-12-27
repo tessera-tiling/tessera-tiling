@@ -29,6 +29,15 @@ impl AppConfig {
         entries.iter().filter_map(workspace_rule_from_raw).collect()
     }
 
+    /// Reads the saved monitor assignments without decoding workspace-only rows.
+    pub fn monitor_workspace_assignments(&self) -> impl Iterator<Item = WorkspaceRule> + '_ {
+        let entries = match self.extra.get(WINDOW_WORKSPACES_KEY) {
+            Some(RawValue::Sequence(entries)) => entries.as_slice(),
+            _ => &[],
+        };
+        entries.iter().filter(|entry| matches!(entry, RawValue::Mapping(fields) if fields.contains_key(MONITOR_FIELD))).filter_map(workspace_rule_from_raw)
+    }
+
     /// Stores assignment rows while retaining each row's extension fields.
     /// Unchanged rows are matched first, then edited rows by their position.
     /// Entries this version cannot interpret remain verbatim in the document.

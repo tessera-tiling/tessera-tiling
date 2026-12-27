@@ -218,6 +218,7 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 #[case::problems(tessera_ui_test_support::conformance::problem_trees()[0].clone())]
 #[case::file_sheet(tessera_ui_test_support::conformance::problem_trees()[1].clone())]
 #[case::contributed_page(contributed_page_tree())]
+#[case::rule_monitor(tessera_ui_test_support::conformance::control_and_rule_form_tree())]
 fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
     let localizer = Localizer::with_locale("en");
     let store = MirrorStore::default();
@@ -257,9 +258,14 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
                 &localizer,
                 Rc::new(DrawnValues::DEFAULT),
             );
-            let mirror = store.get(&node.id).map(|peer| (peer.kind, peer.text));
+            let mirror = store
+                .get(&node.id)
+                .map(|peer| (peer.kind, peer.text, peer.options, peer.selected));
             (
-                (node.id.clone(), Some((core.kind, core.text))),
+                (
+                    node.id.clone(),
+                    Some((core.kind, core.text, core.options, core.selected)),
+                ),
                 (node.id.clone(), mirror),
             )
         })
@@ -267,7 +273,7 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
 
     assert!(
         core.iter()
-            .any(|(_, node)| matches!(node, Some((_, Some(_))))),
+            .any(|(_, node)| matches!(node, Some((_, Some(_), _, _)))),
         "the tree holds words"
     );
     assert_eq!(mirror, core);
