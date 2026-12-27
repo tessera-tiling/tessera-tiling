@@ -1412,34 +1412,39 @@ impl PendingRun {
 }
 
 #[test]
-fn a_pending_frame_that_lands_within_the_settle_timeout_is_not_sent_again() {
-    let mut run = PendingRun::new(Some(Duration::from_millis(200)));
-    run.appear();
-    run.run_for(RetryPolicy::default().settle_timeout * 6);
-    assert_eq!(run.requests(), 1);
-    assert_eq!(run.session.divergences(), Vec::new());
-    assert_eq!(run.warnings, 0);
+fn a_pending_frame_that_lands_before_the_backend_deadline_is_not_sent_again() {
+    // 700 ms is later than the settle timeout of the core, but the backend asked for longer.
+    for lands_after in [200, 700] {
+        let mut run = PendingRun::new(Some(Duration::from_millis(lands_after)));
+        run.appear();
+        run.run_for(DEFAULT_CONFIRMATION_TIMEOUT * 3);
+        assert_eq!(run.requests(), 1, "lands after {lands_after} ms");
+        assert_eq!(run.session.divergences(), Vec::new());
+        assert_eq!(run.warnings, 0);
+    }
 }
 
 #[test]
 fn a_pending_frame_that_lands_late_is_sent_again_once_at_the_deadline() {
-    let mut run = PendingRun::new(Some(Duration::from_millis(700)));
+    let mut run = PendingRun::new(Some(
+        DEFAULT_CONFIRMATION_TIMEOUT + Duration::from_millis(200),
+    ));
     let sent = run.appear();
     assert_eq!(
         run.session.next_deadline(),
-        Some(sent + RetryPolicy::default().settle_timeout)
+        Some(sent + DEFAULT_CONFIRMATION_TIMEOUT)
     );
 
-    run.run_for(Duration::from_millis(400));
+    run.run_for(DEFAULT_CONFIRMATION_TIMEOUT - Duration::from_millis(100));
     assert_eq!(run.requests(), 1, "nothing is resent before the deadline");
     run.run_for(Duration::from_millis(100));
     assert_eq!(run.requests(), 2);
     assert_eq!(
         run.window.lock().unwrap().requests[1].0,
-        sent + RetryPolicy::default().settle_timeout
+        sent + DEFAULT_CONFIRMATION_TIMEOUT
     );
 
-    run.run_for(RetryPolicy::default().settle_timeout * 6);
+    run.run_for(DEFAULT_CONFIRMATION_TIMEOUT * 3);
     assert_eq!(run.requests(), 2, "the window landed: no third request");
     assert_eq!(run.session.divergences(), Vec::new());
     assert_eq!(run.warnings, 0);
@@ -1449,9 +1454,9 @@ fn a_pending_frame_that_lands_late_is_sent_again_once_at_the_deadline() {
 fn a_pending_frame_that_never_lands_is_retried_then_given_up_with_one_warning() {
     let mut run = PendingRun::new(None);
     run.appear();
-    run.run_for(RetryPolicy::default().settle_timeout * 5);
-    let max_attempts = usize::from(tessera_core::conciliation::RetryPolicy::default().max_attempts);
-    assert_eq!(run.requests(), max_attempts);
+    let max_attempts = RetryPolicy::default().max_attempts;
+    run.run_for(DEFAULT_CONFIRMATION_TIMEOUT * (u32::from(max_attempts) + 1));
+    assert_eq!(run.requests(), usize::from(max_attempts));
     assert_eq!(run.warnings, 1);
     assert!(
         run.session
