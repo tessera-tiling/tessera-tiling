@@ -49,21 +49,30 @@ pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>
     }
 }
 
-/// The contrast of the outline of `badge` on a selected row: the pixel just outside the middle of
-/// its start edge against the row two pixels further out.
+/// The contrast of the outline just outside the painted left edge of `badge`, against the row
+/// two pixels further out. GTK's label allocation includes a transparent leading sliver.
 pub fn painted_outline_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>) -> f64 {
     let bounds = badge
         .compute_bounds(window)
         .expect("the badge is inside the window");
+    let colors = painted_pill_colors(window, badge);
     let bytes = painted_pixels(window);
     let stride = usize::try_from(window.width()).expect("positive width");
     let y = (bounds.y() + bounds.height() / 2.0) as usize;
     let at = |x: usize| {
         let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
-        [red, green, blue].map(f64::from)
+        [red, green, blue]
     };
-    let x = bounds.x() as usize;
-    tessera_ui::wcag::contrast_ratio(at(x - 1), at(x - 3))
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
+    let start = bounds.x() as usize;
+    let end = (bounds.x() + bounds.width()) as usize;
+    let fill_edge = (start..end)
+        .find(|&x| near(at(x), colors.fill))
+        .expect("the pill has an opaque fill pixel");
+    tessera_ui::wcag::contrast_ratio(
+        at(fill_edge - 2).map(f64::from),
+        at(fill_edge - 4).map(f64::from),
+    )
 }
 
 /// What the sidebar draws for the badge of `row`, which must be selected, for the shared check.
@@ -84,15 +93,21 @@ pub fn drawn_badge(
         let [blue, green, red, _] = bytes.as_chunks::<4>().0[y * stride + x];
         [red, green, blue]
     };
-    let x = bounds.x() as usize;
     let text = tessera_ui_gtk_toolkit::platform::rgba_bytes(&row.color());
     let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
-    let outline = (!near(at(x - 1), at(x - 3))).then(|| {
+    let x = bounds.x() as usize;
+    let end = (bounds.x() + bounds.width()) as usize;
+    let fill_edge = (x..end)
+        .find(|&pixel_x| near(at(pixel_x), colors.fill))
+        .expect("the pill has an opaque fill pixel");
+    let outline_pixel = at(fill_edge - 2);
+    let row_pixel = at(fill_edge - 4);
+    let outline = (!near(outline_pixel, row_pixel)).then(|| {
         // The theme may give the text an alpha, so the pixel is a blend: nearer the text than the row.
         let apart = |a: [u8; 3], b: [u8; 3]| -> u32 {
             a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(b))).sum()
         };
-        let role = if apart(at(x - 1), text) < apart(at(x - 1), at(x - 3)) {
+        let role = if apart(outline_pixel, text) < apart(outline_pixel, row_pixel) {
             values.badge_outline_ink(false)
         } else {
             tessera_ui::toolkit::names::Color::Danger
