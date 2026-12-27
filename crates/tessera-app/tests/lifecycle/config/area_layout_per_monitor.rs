@@ -214,6 +214,11 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     );
     let clock = fx.manual_clock();
     *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), Duration::from_secs(1));
     let status = |app: &App| {
         let state = app.state();
         let window = state
@@ -225,7 +230,11 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
             window.float_cause(),
         )
     };
-    fx.handle(Input::Tick).unwrap();
+    let initial = fx.tick();
+    assert!(
+        initial.iter().any(|entry| entry.starts_with("geometry:3:")),
+        "{initial:?}"
+    );
     let initial_status = status(&fx.session);
     let initial_window_three_output = fx
         .shared
@@ -240,7 +249,20 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
         .unwrap()
         .output;
     assert_eq!(initial_window_three_output, Some(SCREEN_B));
+
     clock.advance(delay);
+    if delay == Duration::from_millis(500) {
+        let log = fx.tick();
+        assert!(
+            !log.iter().any(|entry| entry.starts_with("geometry:3:")),
+            "pending backend deadline must suppress the first core retry: {log:?}"
+        );
+    }
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .remove(&WindowId::new(3));
     apply_change(
         &mut fx.session,
         PreferencesChange::SetWorkspaceLayout {
@@ -250,8 +272,35 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
     )
     .unwrap();
     let change_status = status(&fx.session);
-    fx.handle(Input::Tick).unwrap();
+    let frame = rect(1000, 0, 500, 800);
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = inventory
+            .as_mut()
+            .unwrap()
+            .windows
+            .iter_mut()
+            .find(|window| window.window.raw() == 3)
+            .unwrap();
+        window.frame = frame;
+        window.client = frame;
+    }
+    fx.push_event(tessera_backend::BackendEvent::GeometryReconciled(
+        tessera_backend::GeometryOutcome::new(
+            WindowId::new(3),
+            frame,
+            frame,
+            tessera_backend::GeometryStatus::Applied,
+        ),
+    ));
+    fx.tick();
     let final_status = status(&fx.session);
+    assert!(
+        fx.take_feedback()
+            .iter()
+            .all(|notice| !notice.contains("Could not place")),
+        "delay={delay:?}"
+    );
     let final_window_three_output = fx
         .shared
         .inventory
@@ -417,6 +466,25 @@ fn a_pending_step_answer_just_after_1s_does_not_report_the_order_lost() {
             .maximum_ceiling(WindowId::new(1))
             .is_unknown()
     );
+}
+
+#[test]
+fn a_shared_column_includes_all_windows_after_delayed_frames() {
+    let expected = BTreeMap::from([
+        (1, rect(0, 0, 500, 800)),
+        (2, rect(500, 0, 500, 800)),
+        (3, rect(1000, 0, 500, 800)),
+        (4, rect(1500, 0, 250, 800)),
+        (5, rect(1750, 0, 250, 800)),
+    ]);
+    for delay in [
+        Duration::ZERO,
+        Duration::from_millis(500),
+        Duration::from_secs(2),
+        Duration::from_secs(3),
+    ] {
+        assert_eq!(shared_column_frames(delay), expected, "delay={delay:?}");
+    }
 }
 #[test]
 fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
