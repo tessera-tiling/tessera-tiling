@@ -255,7 +255,7 @@ mod screen {
 #[test]
 fn hud_appearance_preserves_each_native_fallback() {
     use tessera_ui::hud::{
-        HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HudCard, center_hud_fields,
+        HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HUD_SCHEME, HudCard, center_hud_fields,
         hud_picture_scheme,
     };
     use tessera_ui::toolkit::names::ColorScheme;
@@ -286,9 +286,19 @@ fn hud_appearance_preserves_each_native_fallback() {
     assert_eq!(card.material_border().0, 0.5);
     assert_eq!(card.material_border().1, [1.0, 1.0, 1.0, 46.0 / 255.0]);
     let outlined = card.with_more_contrast();
+    let ink = outlined.text.resolve(HUD_SCHEME == ColorScheme::Dark);
     assert_eq!(
         outlined.material_border().0,
         f64::from(outlined.border_width)
+    );
+    assert_eq!(
+        outlined.material_border().1,
+        [
+            f64::from(ink.red) / 255.,
+            f64::from(ink.green) / 255.,
+            f64::from(ink.blue) / 255.,
+            f64::from(ink.alpha_percent) / 100.,
+        ]
     );
     assert_eq!(hud_picture_scheme(None), ColorScheme::Dark);
     assert_eq!(hud_picture_scheme(Some(true)), ColorScheme::Dark);

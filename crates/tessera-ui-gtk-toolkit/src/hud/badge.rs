@@ -10,11 +10,7 @@ use tessera_ui::hud::{BADGE, BADGE_ICON_NAME};
 /// `card` as a display draws it: one that does not blend has no see-through room for the badge.
 #[must_use]
 pub fn look_on(card: HudCard, composited: bool) -> HudCard {
-    if composited {
-        card
-    } else {
-        card.without_clear_window(tessera_ui::Platform::Linux)
-    }
+    card.gtk_surface(composited, false)
 }
 
 /// The image of the badge: a picture alone, which takes no press.
