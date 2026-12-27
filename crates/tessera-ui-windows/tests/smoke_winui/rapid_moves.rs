@@ -29,6 +29,45 @@ fn focus(window: HWND, name: &str) -> bool {
     .is_some()
 }
 
+fn focused_move_button(window: HWND, name: &str) -> bool {
+    uia::with_uia(window, |automation, root| {
+        let target = uia::named_element(automation, root, name)?;
+        // SAFETY: both elements are read from the disposable desktop's live UI Automation tree.
+        unsafe {
+            let focused = automation.GetFocusedElement()?;
+            let same = automation.CompareElements(&target, &focused)?.as_bool();
+            let enabled = target.CurrentIsEnabled()?.as_bool();
+            eprintln!(
+                "Rules Space before save answer: focused={:?} same_button={same} enabled={enabled}",
+                focused.CurrentName()?
+            );
+            Ok(same && enabled)
+        }
+    })
+    .unwrap_or(false)
+}
+
+fn cycle_row(
+    automation: &windows::Win32::UI::Accessibility::IUIAutomation,
+    root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
+    name: &str,
+) -> windows::core::Result<windows::Win32::UI::Accessibility::IUIAutomationElement> {
+    use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_ListItemControlTypeId};
+    // SAFETY: read only the live accessibility descendants of the test window.
+    unsafe {
+        let rows = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+        for at in 0..rows.Length()? {
+            let row = rows.GetElement(at)?;
+            if row.CurrentControlType()? == UIA_ListItemControlTypeId
+                && String::from_utf16_lossy(&row.CurrentName()?).ends_with(name)
+            {
+                return Ok(row);
+            }
+        }
+    }
+    Err(windows::core::Error::empty())
+}
+
 fn key(code: VIRTUAL_KEY, alt: bool) {
     let make = |key, flags| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -90,14 +129,26 @@ fn rapid_move_native_conformance() {
             );
             let first = layout_names[0].clone();
             let menu = menu.clone();
+            if matches!((section, input), (SectionId::Rules, MoveInput::Key)) {
+                assert!(focus(window, &later));
+            }
             hold.press_twice(move || match (section, input) {
                 (SectionId::Rules, MoveInput::Button) => assert!(uia::invoke_named(window, &later)),
                 (SectionId::Rules, MoveInput::Key) => {
-                    assert!(focus(window, &later));
+                    assert!(focused_move_button(window, &later));
                     key(VK_SPACE, false);
+                    // SendInput only queues the pair. Leave the owner answer pending while WinUI consumes it.
+                    std::thread::sleep(uia::POLL);
                 }
                 (SectionId::Layouts, MoveInput::Key) => {
-                    assert!(focus(window, &first));
+                    assert!(
+                        uia::with_uia(window, |automation, root| {
+                            let row = cycle_row(automation, root, &first)?;
+                            // SAFETY: the row belongs to the disposable desktop's live test window.
+                            unsafe { row.SetFocus() }
+                        })
+                        .is_some()
+                    );
                     key(VK_DOWN, true);
                 }
                 (SectionId::Layouts, MoveInput::Button) => {
@@ -116,18 +167,23 @@ fn rapid_move_native_conformance() {
             } else {
                 layout_names.clone()
             };
-            let order = uia::with_uia(window, |automation, root| {
-                let mut ranked = Vec::new();
-                for (id, name) in names.iter().enumerate() {
-                    let element = uia::named_element(automation, root, name)?;
-                    // SAFETY: read the bounds of a live element in the test window.
-                    let bounds = unsafe { element.CurrentBoundingRectangle()? };
-                    ranked.push((bounds.top, id));
-                }
-                ranked.sort_by_key(|(top, _)| *top);
-                Ok(std::array::from_fn(|at| ranked[at].1))
-            })
-            .expect("native rows");
+            let read_order = || {
+                uia::with_uia(window, |automation, root| {
+                    let mut ranked = Vec::new();
+                    for (id, name) in names.iter().enumerate() {
+                        let element = if section == SectionId::Rules {
+                            uia::named_element(automation, root, name)?
+                        } else {
+                            cycle_row(automation, root, name)?
+                        };
+                        // SAFETY: read the bounds of a live element in the test window.
+                        let bounds = unsafe { element.CurrentBoundingRectangle()? };
+                        ranked.push((bounds.top, bounds.left, id));
+                    }
+                    ranked.sort_unstable();
+                    Ok(ranked)
+                })
+            };
             let target = if section == SectionId::Rules {
                 localizer.text_with_pairs("ui-rules-edit-for", &[("app", RULES[0].to_owned())])
             } else {
@@ -135,13 +191,20 @@ fn rapid_move_native_conformance() {
             };
             let moved_has_focus = uia::wait_until(timeout, || {
                 uia::with_uia(window, |automation, root| {
-                    let element = uia::named_element(automation, root, &target)?;
+                    let element = if section == SectionId::Rules {
+                        uia::named_element(automation, root, &target)?
+                    } else {
+                        cycle_row(automation, root, &target)?
+                    };
                     // SAFETY: read only the focus of the moved item's live control.
                     unsafe { element.CurrentHasKeyboardFocus().map(|held| held.as_bool()) }
                 })
                 .filter(|held| *held)
             })
             .is_some();
+            let ranked = read_order().expect("native rows");
+            eprintln!("{section:?} {input:?} row rectangles and indices: {ranked:?}");
+            let order = std::array::from_fn(|at| ranked[at].2);
             rapid_moves::assert_native_move(section, input, &sent.borrow(), order, moved_has_focus);
             drop(adapter);
         }
