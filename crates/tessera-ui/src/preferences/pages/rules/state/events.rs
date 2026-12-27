@@ -254,8 +254,8 @@ impl RulesPageState {
         let verdict = self
             .state
             .verdict(window, self.state.window_is_small(window));
-        let target = match (verdict.area, verdict.cause) {
-            (Some((_, place)), _) => self.state.area_rows().get(place).cloned(),
+        let target = match (&verdict.destination, verdict.cause) {
+            (Some((_, place)), _) => self.state.area_rows().get(*place).cloned(),
             (None, FloatCause::Rule(place)) => self.state.exception_rows().get(place).cloned(),
             _ => None,
         };

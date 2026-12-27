@@ -356,6 +356,7 @@ impl RuleEditorTexts {
             when: localizer.text("ui-rule-editor-when"),
             then: localizer.text("ui-rule-editor-then"),
             effect_area: localizer.text("ui-rule-editor-effect-area"),
+            effect_monitor: localizer.text("ui-rule-editor-effect-monitor"),
             needs_app: localizer.text("ui-rule-editor-needs-app"),
             regex_note: localizer.text("ui-rule-editor-regex-note"),
             app_help: localizer.text("ui-rule-editor-app-help"),
