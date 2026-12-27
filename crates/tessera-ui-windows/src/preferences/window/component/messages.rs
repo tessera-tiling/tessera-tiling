@@ -61,6 +61,11 @@ impl PreferencesWindow {
                 by,
                 typed: typed.unwrap_or(shown),
             },
+            Typing::Key(tessera_ui::toolkit::input::BoxAct::Drop, _) => return,
+            Typing::Key(tessera_ui::toolkit::input::BoxAct::Keep, text) => Edit::Text(text),
+            Typing::Key(tessera_ui::toolkit::input::BoxAct::Step(by), typed) => {
+                Edit::Step { by, typed }
+            }
         };
         self.handle_message(Message::Control(id, edit));
     }
