@@ -13,19 +13,9 @@
 
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
-use std::time::Duration;
-
-/// The core's values this backend reads: how long a delivered notice stays and what a
-/// post does for an access. The core names no timeout for a query of the center, so that one
-/// bound is this backend's own.
-#[cfg(target_os = "macos")]
-use tessera_ui::notification::NOTICE_LIFETIME;
 use tessera_ui::{
     NativeNotificationBackend, NotificationAccess, NotificationAvailability, NotificationError,
 };
-
-/// How long a query of the notification center may take before the post goes on.
-const QUERY_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// `UNAuthorizationStatus` and `UNNotificationSetting` raw values (Apple's header), kept apart from
 /// the bindings so the mapping is testable on every host.
@@ -62,8 +52,11 @@ mod imp {
     use std::ptr::NonNull;
     use tessera_ui::{NotificationAccess, NotificationError};
 
-    use super::{NOTICE_LIFETIME, QUERY_TIMEOUT, access_from_raw};
-    use tessera_ui::notification::NotificationGate;
+    use super::access_from_raw;
+    use tessera_ui::notification::{
+        BODY_ACTION_INDEX, DELIVERY_REPLY_TIMEOUT, NOTICE_LIFETIME, NotificationGate,
+        complete_queued_notice,
+    };
 
     /// One identifier for every notice: a new post replaces the delivered one.
     const IDENTIFIER: &str = "tessera.notice";
@@ -95,7 +88,7 @@ mod imp {
         });
         UNUserNotificationCenter::currentNotificationCenter()
             .getNotificationSettingsWithCompletionHandler(&on_settings);
-        rx.recv_timeout(QUERY_TIMEOUT).ok()
+        rx.recv_timeout(DELIVERY_REPLY_TIMEOUT).ok()
     }
 
     pub fn request_access() {
@@ -142,7 +135,7 @@ mod imp {
         // SAFETY: system constant available for the lifetime of the process.
         if identifier == unsafe { objc2_user_notifications::UNNotificationDefaultActionIdentifier }
         {
-            return Some(0);
+            return Some(BODY_ACTION_INDEX);
         }
         identifier.to_string().parse().ok()
     }
@@ -244,14 +237,9 @@ mod imp {
             let _ = tx.send(reason);
         });
         center.addNotificationRequest_withCompletionHandler(request, Some(&on_added));
-        match rx.recv_timeout(QUERY_TIMEOUT) {
-            Ok(Some(reason)) => Err(NotificationError::DeliveryFailed(reason)),
-            // No answer in time: the request is queued; it is not reported as failed.
-            Ok(None) | Err(_) => {
-                schedule_removal();
-                Ok(())
-            }
-        }
+        complete_queued_notice(rx.recv_timeout(DELIVERY_REPLY_TIMEOUT).ok().flatten())?;
+        schedule_removal();
+        Ok(())
     }
 
     /// The first notice: ask, then post it if the user allows. Runs off this thread; the system

@@ -9,8 +9,9 @@ Notification abstraction: the delivery strategy, native backends, the notifier t
 ## Key Files
 | File | Description |
 |---|---|
-| `../notification.rs` | Module doc and constants (`NOTICE_LIFETIME`, `DELIVERY_FAILURE_WINDOW`, `DELIVERY_STALL_THRESHOLD`) |
-| `strategy.rs` | `NotificationStrategy` trait and `HudNotificationStrategy` |
+| `../notification.rs` | Module doc and notification deadlines |
+| `strategy.rs` | `NotificationStrategy`, `HudNotificationStrategy`, and native delivery decisions |
+| `breaker.rs` | `DeliveryBreaker`: admission and recovery after a stalled send |
 | `backend.rs` | `NativeNotificationBackend`, availability and access types, `UnsupportedNotificationBackend`, `InMemoryNotificationBackend` |
 | `notifier.rs` | `Notifier`: routes a notice to the system strategy or the HUD |
 | `body.rs` | `notification_body`: the body a desktop server receives |

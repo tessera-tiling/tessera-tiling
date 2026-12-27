@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The menu the extension draws: the neutral menu tree flattened into its wire items.
 
-use super::model::{IndicatorItem, IndicatorKind, IndicatorPublish};
+use super::model::{IndicatorItem, IndicatorPublish};
 use tessera_i18n::Localizer;
 use tessera_ui::thumbnail::layout_thumbnail_rgba;
 use tessera_ui::toolkit::component::Tree;
@@ -65,30 +65,9 @@ fn flatten(
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let kind = if item.is_separator {
-                IndicatorKind::Separator
-            } else if !item.submenu.is_empty() {
-                IndicatorKind::Submenu
-            } else if radio.contains(&index) {
-                // A greyed group draws its choices as plain entries, never live radios.
-                if group_enabled {
-                    IndicatorKind::Radio
-                } else {
-                    IndicatorKind::Action
-                }
-            } else if item.action.as_ref().is_some_and(TrayAction::is_checkable) {
-                IndicatorKind::Check
-            } else if item.action.is_none() {
-                IndicatorKind::Header
-            } else {
-                IndicatorKind::Action
-            };
+            let kind = item.indicator_kind(radio.contains(&index), group_enabled);
             let id = u32::try_from(actions.len()).unwrap_or(u32::MAX);
-            let runs = item.enabled
-                && matches!(
-                    kind,
-                    IndicatorKind::Action | IndicatorKind::Check | IndicatorKind::Radio
-                );
+            let runs = item.enabled && kind.is_activatable();
             actions.push(item.action.clone().filter(|_| runs));
             IndicatorItem {
                 id,
@@ -123,7 +102,7 @@ mod tests {
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
     use tessera_ui::toolkit::tray::tray_menu;
-    use tessera_ui::tray::TrayMenuModel;
+    use tessera_ui::tray::{IndicatorKind, TrayMenuModel};
 
     use super::*;
 

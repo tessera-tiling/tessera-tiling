@@ -28,6 +28,43 @@ pub trait NotificationStrategy {
     }
 }
 
+/// The action a press on a native notification's body invokes.
+pub const BODY_ACTION_INDEX: usize = 0;
+
+/// A notice without any action has no body press target.
+pub fn body_action_index(action_count: usize) -> Option<usize> {
+    (action_count > 0).then_some(BODY_ACTION_INDEX)
+}
+
+/// Xfce turns the default action into an unlabeled button. No capability reports this.
+pub fn freedesktop_body_action(server: &str, action_count: usize) -> Option<usize> {
+    if server == "Xfce Notify Daemon" {
+        None
+    } else {
+        body_action_index(action_count)
+    }
+}
+
+/// A known lack of support permits a plain notice. Unknown support cannot deliver its actions.
+pub fn notice_has_interactive_actions(
+    action_count: usize,
+    supported: Option<bool>,
+) -> Result<bool, NotificationError> {
+    if action_count == 0 {
+        return Ok(false);
+    }
+    supported.ok_or_else(|| {
+        NotificationError::DeliveryFailed("the server does not say what it can do".to_owned())
+    })
+}
+
+/// A missing completion is not a refusal: the native center can still deliver the queued notice.
+pub fn complete_queued_notice(failure: Option<String>) -> Result<(), NotificationError> {
+    failure.map_or(Ok(()), |reason| {
+        Err(NotificationError::DeliveryFailed(reason))
+    })
+}
+
 /// HUD overlay notification strategy rendering inside a translucent, rounded toolkit overlay.
 #[derive(Clone)]
 pub struct HudNotificationStrategy {
@@ -148,6 +185,36 @@ impl NotificationStrategy for HudNotificationStrategy {
 #[cfg(test)]
 mod tests {
     use crate::hud::HudNotice;
+
+    #[test]
+    fn offered_actions_require_a_server_answer_but_unsupported_actions_can_downgrade() {
+        use super::notice_has_interactive_actions;
+        assert_eq!(notice_has_interactive_actions(0, None), Ok(false));
+        assert_eq!(notice_has_interactive_actions(2, Some(false)), Ok(false));
+        assert_eq!(notice_has_interactive_actions(2, Some(true)), Ok(true));
+        assert!(matches!(
+            notice_has_interactive_actions(2, None),
+            Err(super::NotificationError::DeliveryFailed(_))
+        ));
+    }
+
+    #[test]
+    fn a_body_press_selects_the_first_action_except_on_the_xfce_server() {
+        use super::{body_action_index, freedesktop_body_action};
+        assert_eq!(body_action_index(0), None);
+        assert_eq!(body_action_index(2), Some(0));
+        assert_eq!(freedesktop_body_action("Xfce Notify Daemon", 2), None);
+        assert_eq!(freedesktop_body_action("another daemon", 2), Some(0));
+    }
+
+    #[test]
+    fn only_an_explicit_failure_rejects_a_queued_notice() {
+        use super::{NotificationError, complete_queued_notice};
+        assert_eq!(complete_queued_notice(None), Ok(()));
+        assert!(
+            matches!(complete_queued_notice(Some("refused".into())), Err(NotificationError::DeliveryFailed(reason)) if reason == "refused")
+        );
+    }
 
     /// The HUD shows the body alone: the app icon names the application, so the
     /// title would repeat it.

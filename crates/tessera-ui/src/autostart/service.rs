@@ -18,6 +18,30 @@ pub enum ServiceUnitStatus {
     Inactive,
     NotInstalled,
     Failed(String),
+    Activating,
+    Deactivating,
+}
+
+impl ServiceUnitStatus {
+    /// Classifies a recognized `systemctl is-active` word.
+    #[must_use]
+    pub fn from_state_word(word: &str) -> Option<Self> {
+        match word {
+            "active" | "reloading" | "refreshing" => Some(Self::Active),
+            "failed" => Some(Self::Failed(word.into())),
+            "inactive" => Some(Self::Inactive),
+            "activating" => Some(Self::Activating),
+            "deactivating" | "maintenance" => Some(Self::Deactivating),
+            _ => None,
+        }
+    }
+
+    /// A systemctl query can return useful state on stdout with a nonzero exit.
+    /// For example, `is-enabled` can exit 1 for `disabled` or 4 for `not-found`.
+    #[must_use]
+    pub fn query_has_answer(stdout: &str, command_succeeded: bool) -> bool {
+        command_succeeded || !stdout.trim().is_empty()
+    }
 }
 
 /// Rich status report returned by [`DesktopServiceManager::status`].

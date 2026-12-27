@@ -6,7 +6,7 @@
 //! unique name of the sender on each message, and it never gives that name twice. The bus also says
 //! who the server is, because another program can answer in its place.
 
-use std::time::Duration;
+use tessera_ui::notification::DELIVERY_REPLY_TIMEOUT;
 
 use dbus::arg::PropMap;
 use dbus::channel::{BusType, Channel};
@@ -17,8 +17,6 @@ const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 const BUS: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
-/// How long a silent server blocks the notice, as in `notify-rust`.
-const REPLY: Duration = Duration::from_secs(2);
 
 fn call(
     bus: &Channel,
@@ -30,7 +28,7 @@ fn call(
     let mut message = Message::new_method_call(name, path, name, method)
         .map_err(|detail| Error::new_failed(&detail))?;
     append(&mut message);
-    bus.send_with_reply_and_block(message, REPLY)
+    bus.send_with_reply_and_block(message, DELIVERY_REPLY_TIMEOUT)
 }
 
 /// The answer of the notification server to `method`, and the unique name of the server.

@@ -7,26 +7,10 @@
 //! composition root builds from `tessera-backend`.
 
 use serde::{Deserialize, Serialize};
-use tessera_ui::tray::{IndicatorEntry, IndicatorExcess, IndicatorLimits, ShellChannelError};
+use tessera_ui::tray::{
+    IndicatorEntry, IndicatorExcess, IndicatorKind, IndicatorLimits, ShellChannelError,
+};
 use thiserror::Error;
-
-/// How the extension draws one entry.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum IndicatorKind {
-    /// A plain clickable entry.
-    Action,
-    /// An entry with a check mark when `checked`.
-    Check,
-    /// One choice of an exclusive group: a dot when `checked`.
-    Radio,
-    /// A line between entries.
-    Separator,
-    /// A disabled informational line.
-    Header,
-    /// An entry that opens `children`.
-    Submenu,
-}
 
 /// One entry of the indicator menu.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

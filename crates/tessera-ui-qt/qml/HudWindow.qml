@@ -17,6 +17,7 @@ Window {
     // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels,
     // and `sign` what the core paints before the title.
     property var shown: ({ message: "", detail: "", summary: "", frames: "", sign: "" })
+
     // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
     // timeline of the core moves the card, this window never does.
     property bool lessMotion: Translation.lessMotion

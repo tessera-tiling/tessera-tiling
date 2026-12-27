@@ -114,3 +114,22 @@ fn a_stopped_service_is_worded_in_the_localizers_language() {
     assert_ne!(english, portuguese);
     assert!(!portuguese.contains("error-ui-freedesktop-tray-stopped"));
 }
+
+#[test]
+fn unavailable_and_failed_offered_trays_decline_for_fallback() {
+    let called = std::cell::Cell::new(false);
+    let absent = spawn_when_available(false, "panel", || {
+        called.set(true);
+        Ok::<_, ()>(1)
+    });
+    assert_eq!(absent, Err(TrayError::Unsupported("panel")));
+    assert!(!called.get());
+    assert_eq!(
+        spawn_when_available(true, "panel", || Err::<u8, _>(())),
+        Err(TrayError::Unsupported("panel"))
+    );
+    assert_eq!(
+        spawn_when_available(true, "panel", || Ok::<_, ()>(7)),
+        Ok(7)
+    );
+}

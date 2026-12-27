@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use tessera_ui::application::catalog::{ApplicationCatalog, RgbaIcon};
+use tessera_ui::application::{FreedesktopAlertTool, run_freedesktop_fatal_alert};
 use tessera_ui::{
     FatalAlert, FatalAlertError, InstanceClaim, SingleInstanceError, SingleInstanceGuard,
     SingleInstancePort,
@@ -73,20 +74,19 @@ impl FatalAlert for FreedesktopFatalAlert {
         })
     }
 }
-/// Tries graphical alert tools in order, stopping at the first successful delivery.
+
 fn run_fatal_alert(
     title: &str,
     message: &str,
     mut run: impl FnMut(&str, &[&str]) -> bool,
 ) -> Result<(), FatalAlertError> {
-    if run("zenity", &["--error", "--title", title, "--text", message])
-        || run("kdialog", &["--title", title, "--error", message])
-        || run("notify-send", &["-u", "critical", title, message])
-    {
-        Ok(())
-    } else {
-        Err(FatalAlertError::Failed)
-    }
+    run_freedesktop_fatal_alert(|tool| match tool {
+        FreedesktopAlertTool::Zenity => {
+            run("zenity", &["--error", "--title", title, "--text", message])
+        }
+        FreedesktopAlertTool::Kdialog => run("kdialog", &["--title", title, "--error", message]),
+        FreedesktopAlertTool::NotifySend => run("notify-send", &["-u", "critical", title, message]),
+    })
 }
 
 #[cfg(test)]

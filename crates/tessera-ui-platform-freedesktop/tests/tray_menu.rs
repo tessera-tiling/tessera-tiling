@@ -103,6 +103,13 @@ fn a_single_choice_group_without_a_checked_option_selects_nothing() {
 }
 
 #[test]
+fn a_single_choice_group_prefers_the_first_checked_option() {
+    let mut submenu = TrayMenuItem::radio_submenu("Layout", layout_choices(), 0);
+    submenu.submenu[1].checked = true;
+    assert_eq!(radio_group(submenu).selected, 0);
+}
+
+#[test]
 fn a_disabled_option_of_a_single_choice_group_stays_disabled() {
     let mut layouts = TrayMenuItem::radio_submenu("Layout", layout_choices(), 0);
     layouts.submenu[1].enabled = false;
@@ -144,4 +151,23 @@ fn an_entry_the_tree_marks_for_attention_is_a_warning() {
         if organize.disposition == ksni::menu::Disposition::Warning));
     assert!(matches!(&menu[4], MenuItem::Standard(reevaluate)
         if reevaluate.disposition == ksni::menu::Disposition::Normal));
+}
+
+#[test]
+fn shortcut_encoding_depends_on_the_complete_drawn_values() {
+    let mut item = TrayMenuItem::action("Arrange", TrayAction::Reevaluate);
+    item.shortcut = tessera_ui::tray::TrayShortcut::parse("<Alt>slash");
+    let kde = DrawnValues::for_design(tessera_ui::Design::Kde);
+    let custom = DrawnValues {
+        tray_thumbnail: tessera_core::geometry::Rect::new(0, 0, 160, 160).unwrap(),
+        ..kde
+    };
+    assert_ne!(custom, kde);
+    for (drawn, key) in [(kde, "/"), (custom, "slash")] {
+        let mapped = map_menu::<Probe>(&[item.clone()], &drawn);
+        let MenuItem::Standard(entry) = &mapped[0] else {
+            panic!("standard item")
+        };
+        assert_eq!(entry.shortcut, vec![vec!["Alt".to_owned(), key.to_owned()]]);
+    }
 }

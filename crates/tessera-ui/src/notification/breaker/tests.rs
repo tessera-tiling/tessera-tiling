@@ -2,7 +2,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use tessera_ui::notification::NotificationError;
+use super::NotificationError;
 
 use super::{Admission, DELIVERY_FAILURE_WINDOW, DELIVERY_STALL_THRESHOLD, DeliveryBreaker};
 

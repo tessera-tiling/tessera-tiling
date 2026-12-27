@@ -50,22 +50,18 @@ impl<P: ShellIndicatorChannel + 'static> TrayProvider for GnomeIndicatorProvider
     ) -> Result<Box<dyn TrayHandle>, TrayError> {
         let available = self.panel.available();
         tracing::debug!(available);
-        if available {
-            match IndicatorHandle::start(
+        tessera_ui::tray::spawn_when_available(available, "gnome-indicator", || {
+            IndicatorHandle::start(
                 Arc::clone(&self.panel),
                 icon,
                 tree.clone(),
                 *drawn,
                 Arc::clone(&localizer),
                 on_action.clone(),
-            ) {
-                Ok(handle) => return Ok(Box::new(handle)),
-                Err(error) => {
-                    tracing::warn!(%error, indicator = "panel-extension");
-                }
-            }
-        }
-        Err(TrayError::Unsupported("gnome-indicator"))
+            )
+            .inspect_err(|error| tracing::warn!(%error, indicator = "panel-extension"))
+        })
+        .map(|handle| Box::new(handle) as Box<dyn TrayHandle>)
     }
 }
 struct Inner {
@@ -188,5 +184,5 @@ impl<P: ShellIndicatorChannel> TrayHandle for IndicatorHandle<P> {
 mod model;
 mod wire;
 
-pub use model::{IndicatorError, IndicatorItem, IndicatorKind, IndicatorPublish};
+pub use model::{IndicatorError, IndicatorItem, IndicatorPublish};
 use wire::{ActionTable, build};

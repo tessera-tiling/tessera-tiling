@@ -3,6 +3,40 @@
 
 use crate::toolkit::names::ColorScheme;
 use crate::wcag::relative_luminance;
+use std::time::Duration;
+
+/// Maximum wait for one desktop-settings portal query.
+pub const SETTINGS_PORTAL_READ_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// Interval between desktop-settings bus polls.
+pub const SETTINGS_PORTAL_POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Whether the GNOME animation preference should be read after a portal response.
+/// Any numeric portal report is authoritative, even if it does not request reduced motion.
+#[must_use]
+pub const fn should_read_gnome_motion_fallback(portal_setting: Option<u32>) -> bool {
+    portal_setting.is_none()
+}
+
+/// Resolves portal and GNOME animation facts into the session motion preference.
+#[must_use]
+pub fn reduced_motion_from_sources(
+    portal_setting: Option<u32>,
+    gnome_animations_enabled: Option<bool>,
+) -> bool {
+    if should_read_gnome_motion_fallback(portal_setting) {
+        gnome_animations_enabled == Some(false)
+    } else {
+        portal_setting == Some(1)
+    }
+}
+
+/// Classifies a native long-animation duration as a reduced-motion preference.
+/// Kirigami reports zero or one millisecond when animations are disabled.
+#[must_use]
+pub const fn reduced_motion_for_long_duration(milliseconds: i32) -> bool {
+    milliseconds <= 1
+}
 
 /// Relative luminance threshold separating dark and light background colors.
 const DARK_LUMINANCE_THRESHOLD: f64 = 0.25;
@@ -136,5 +170,30 @@ mod tests {
         assert_eq!(preview_color_scheme(None), None);
         assert_eq!(preview_color_scheme(Some("")), None);
         assert_eq!(preview_color_scheme(Some("banana")), None);
+    }
+
+    #[test]
+    fn motion_defaults_to_false_and_any_numeric_portal_answer_overrides_gnome() {
+        assert!(!reduced_motion_from_sources(None, None));
+        assert!(reduced_motion_from_sources(None, Some(false)));
+        assert!(!reduced_motion_from_sources(None, Some(true)));
+        assert!(!reduced_motion_from_sources(Some(0), Some(false)));
+        assert!(reduced_motion_from_sources(Some(1), Some(true)));
+        assert!(!reduced_motion_from_sources(Some(2), Some(false)));
+    }
+
+    #[test]
+    fn any_numeric_portal_value_suppresses_the_gnome_fallback_read() {
+        assert!(should_read_gnome_motion_fallback(None));
+        for value in [0, 1, 2] {
+            assert!(!should_read_gnome_motion_fallback(Some(value)));
+        }
+    }
+
+    #[test]
+    fn a_long_animation_duration_of_one_millisecond_or_less_means_reduced_motion() {
+        assert!(reduced_motion_for_long_duration(0));
+        assert!(reduced_motion_for_long_duration(1));
+        assert!(!reduced_motion_for_long_duration(2));
     }
 }
