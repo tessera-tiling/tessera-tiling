@@ -36,6 +36,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         padding_bottom: 104,
         padding_left: 105,
         spacing: 106,
+        line_gap: 108,
         border_width: 211,
         background: cs(1),
         text: cs(2),

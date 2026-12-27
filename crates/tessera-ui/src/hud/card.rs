@@ -2,7 +2,7 @@
 use super::badge::BADGE;
 use crate::toolkit::component::Level;
 use crate::toolkit::layout::Weight;
-use crate::toolkit::names::{Color, ColorScheme, ColorSpec};
+use crate::toolkit::names::{Color, ColorScheme, ColorSpec, Spacing};
 
 /// One sRGB colour; `alpha_percent` runs from 0 (clear) to 100 (opaque).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +58,11 @@ pub struct HudCard {
     pub padding_left: u32,
     /// Gap between the thumbnail and the text in logical pixels.
     pub spacing: u32,
+    /// Gap between the stacked lines of the text and the buttons under them, in logical pixels:
+    /// the [`LINES_GAP`] the card's tree names, as `DesignValues::spacing` resolves it (pinned by
+    /// `the_line_gap_is_the_gap_the_tree_names`; a literal here because `DesignValues::spacing`
+    /// reaches `DrawnValues::DEFAULT`, and this constant is part of it).
+    pub line_gap: u32,
     /// Card fill.
     pub background: ColorSpec,
     /// Width of the card's own outline in logical pixels; 0 draws none. It is drawn in
@@ -263,6 +268,10 @@ pub const HUD_BUTTON: HudButton = HudButton {
     font_weight: Weight::Medium,
 };
 
+/// The gap the card's tree puts between its stacked lines and its buttons, as the name every
+/// reader resolves; [`HudCard::line_gap`] holds the pixels.
+pub const LINES_GAP: Spacing = Spacing::Tight;
+
 /// The card, the same in the light and the dark theme.
 pub const HUD_CARD: HudCard = HudCard {
     radius: 18,
@@ -271,6 +280,7 @@ pub const HUD_CARD: HudCard = HudCard {
     padding_bottom: 12 + BADGE.space / 2,
     padding_left: 14,
     spacing: 14,
+    line_gap: 6,
 
     background: ColorSpec::role(Color::Overlay).alpha(90),
     border_width: 0,

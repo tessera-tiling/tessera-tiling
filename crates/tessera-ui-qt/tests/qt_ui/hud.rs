@@ -10,11 +10,12 @@ use std::rc::Rc;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, TextDirection};
-use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, fit_card};
-use tessera_ui::toolkit::component::{Level, NodeKind};
+use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, NoticeAction, fit_card};
+use tessera_ui::toolkit::component::{Level, NodeKind, TextRef};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
+use tessera_ui::tray::TrayAction;
 use tessera_ui_qt::hud::{
     CardContent, HUD_LAYER_URL, HUD_URL, QtHud, card_content, card_style_json, layout_frames_json,
     load, miniature_frames_json, show_card,
@@ -95,12 +96,14 @@ fn work_area() -> Rect {
     Rect::new(0, 0, 400, 300).expect("a work area")
 }
 
-/// The text block the card shows, as the core is told it: the widest line, the lines stacked.
+/// The text block the card shows, as the core is told it: the widest line, the lines stacked
+/// with the gap the core names.
 fn measured_text(root: Root) -> (u32, u32) {
+    let gap = f64::from(DrawnValues::DEFAULT.hud.line_gap);
     let width = root
         .number("message", "contentWidth")
         .max(root.number("detail", "contentWidth"));
-    let height = root.number("message", "contentHeight") + root.number("detail", "contentHeight");
+    let height = root.number("message", "height") + root.number("detail", "height") + gap;
     (width.ceil() as u32, height.ceil() as u32)
 }
 
@@ -745,5 +748,61 @@ crate::support::qt_tests! {
             "a notice that names no layout draws no tiles"
         );
         assert!(record.open, "the HUD is shown");
+    }
+
+    /// The card stacks its lines the gap the core names apart: between the two lines, above the
+    /// buttons and between them. A card without buttons leaves no gap where they would stand.
+    fn the_card_stacks_its_lines_the_gap_the_core_names_apart() {
+        let gap = f64::from(DrawnValues::DEFAULT.hud.line_gap);
+        let button = |label: &str, action: TrayAction| NoticeAction {
+            label: TextRef::verbatim(label),
+            action,
+        };
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(work_area());
+        let en = Localizer::with_locale("en");
+        let card = HudNotice::layout_card(LayoutId::Tall, Some("Work"), Some(3), &en).with_actions(
+            button("Settings", TrayAction::OpenPreferences),
+            Some(button("Welcome", TrayAction::OpenWelcome)),
+            &en,
+        );
+        hud.show(&Hud::tree(&card));
+        support::settle();
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let below = |upper: &str, lower: &str| {
+            root.number(lower, "y") - (root.number(upper, "y") + root.number(upper, "height"))
+        };
+        for (upper, lower, what) in [
+            ("message", "detail", "the second line"),
+            ("detail", "actions", "the buttons"),
+            ("hudButton0", "hudButton1", "the second button"),
+        ] {
+            let stood = below(upper, lower);
+            assert!(
+                (stood - gap).abs() < 0.5,
+                "{what} stands {stood} under {upper}, the core names {gap}"
+            );
+        }
+        // No button: the card leaves no gap where the buttons would stand, on the same window.
+        hud.show(&Hud::tree(&HudNotice::layout_card(
+            LayoutId::Tall,
+            Some("Work"),
+            Some(3),
+            &en,
+        )));
+        support::settle();
+        assert_eq!(root.text("actions", "visible"), "false", "no button, no stack");
+        let stacked = root.number("lines", "height");
+        let without_button =
+            root.number("message", "height") + root.number("detail", "height") + gap;
+        assert!(
+            (stacked - without_button).abs() < 0.5,
+            "the card stacks {stacked} without a button where the lines and one gap make {without_button}"
+        );
+        hud.destroy();
     }
 }

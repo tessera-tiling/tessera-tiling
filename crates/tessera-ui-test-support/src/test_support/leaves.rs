@@ -146,6 +146,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             padding_bottom,
             padding_left,
             spacing,
+            line_gap,
             border_width,
             background,
             text,

@@ -132,6 +132,7 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
         ("paddingBottom", f64::from(card.padding_bottom)),
         ("paddingLeft", f64::from(card.padding_left)),
         ("spacing", f64::from(card.spacing)),
+        ("lineGap", f64::from(card.line_gap)),
         ("shadowOffsetY", f64::from(card.shadow_offset_y)),
         ("shadowBlur", f64::from(card.shadow_blur)),
         ("thumbnailWidth", f64::from(card.thumbnail_width)),
@@ -300,13 +301,12 @@ pub(super) fn measured_text(root: Root, has_detail: bool) -> (u32, u32) {
     let read = |object: &str, property: &str| read_number(root, object, property);
     // The content width leaves out the room of the sign before the first line.
     let mut widest = read("message", "contentWidth").max(read("message", "firstLineEnd"));
-    let mut stacked = read("message", "contentHeight");
     if has_detail {
         widest = widest.max(read("detail", "contentWidth"));
-        stacked += read("detail", "contentHeight");
     }
     widest = widest.max(read("actions", "implicitWidth"));
-    stacked += read("actions", "implicitHeight");
+    // The stack holds the gaps between its lines and its buttons too.
+    let stacked = read("lines", "implicitHeight");
     (widest.ceil() as u32, stacked.ceil() as u32)
 }
 
