@@ -129,14 +129,16 @@ impl GnomePlatform {
         core: &BridgeSessionCore<GnomeBridgeClient>,
         events: &mut Vec<BackendEvent>,
     ) -> Link {
-        let mut client = lock_client(&self.client);
+        let client = lock_client(&self.client);
         if client.is_connected() {
             return Link::Live;
         }
         let gone = session_epoch(client.epoch());
+        drop(client);
         let first_loss = suspend_for_loss(&self.suspended, &mut self.held(), core.snapshot_cache());
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(gone));
+        let mut client = lock_client(&self.client);
         match redial.redial(&mut client, self.clock.now()) {
             Redial::Connected { epoch } => {
                 core.link_restored();

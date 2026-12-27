@@ -38,5 +38,11 @@ pub use windows_::{open_preferences, require_adwaita_display, window_frame};
 #[path = "services.rs"]
 mod services_;
 pub use services_::{WriteLog, open_with_services};
+#[path = "pixels.rs"]
+mod pixels_;
 #[path = "warnings.rs"]
 pub mod warnings;
+pub use pixels_::painted_pixels;
+#[path = "lines.rs"]
+mod lines_;
+pub use lines_::lines_across;

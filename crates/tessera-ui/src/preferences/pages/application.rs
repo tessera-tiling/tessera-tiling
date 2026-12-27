@@ -193,7 +193,7 @@ fn test_of_notice<P: Profile>(
         .with_children(parts))
 }
 
-/// What the system allows, rendered as a status banner with an ordinary button to open system
+/// What the system allows, rendered as a status banner with a prominent button to open system
 /// notification settings: the banner stands in the row of a card (`.list.form > .row`), and the
 /// group has no heading.
 fn access_group(
@@ -230,6 +230,7 @@ fn access_group(
         .find(|child| child.kind == NodeKind::Button)
     {
         button.read_only = true;
+        button.prominent = true;
     }
     // `.list.form > .row`: the banner stands in the row of a card, the row padding itself.
     TreeNode::new(group, NodeKind::Card)

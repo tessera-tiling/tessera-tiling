@@ -23,7 +23,7 @@ use tessera_core::sync::snapshot::FORMAT;
 use tessera_core::text::{is_hostile, sanitize_text};
 use tessera_ui::toolkit::component::{Level, Live, Look, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, GiveWay, LayoutSpec};
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
 /// The navigation row of the Sync section, in the Pro group.
@@ -440,6 +440,7 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, model: &PreferencesModel) -> O
                     ],
                 )],
             );
+            line.children[0].layout.give_way = GiveWay::Early;
             // The buttons are wider than the narrow window in several languages.
             line.layout.compact = Compact::Stack;
             line

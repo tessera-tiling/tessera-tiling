@@ -46,3 +46,51 @@ fn overlay_rows_show_only_on_the_overlay_channel() {
     assert!(notification_overlay_rows_shown(NotificationStyle::Hud));
     assert!(!notification_overlay_rows_shown(NotificationStyle::System));
 }
+#[test]
+fn denied_notification_access_offers_a_prominent_settings_button() {
+    use tessera_ui::SectionId;
+    use tessera_ui::accent::{AccentPart, AccentUptake};
+    use tessera_ui::notification::NotificationAccess;
+    use tessera_ui::preferences::pages::application;
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::profile::Profile;
+    use tessera_ui::view_model::PreferencesDraft;
+
+    struct TestProfile;
+    impl Profile for TestProfile {
+        type Role = NodeKind;
+        fn role(kind: NodeKind) -> NodeKind {
+            kind
+        }
+        fn sidebar_role() -> NodeKind {
+            NodeKind::Sidebar
+        }
+        fn accent_uptake(_: AccentPart) -> AccentUptake {
+            AccentUptake::SystemAccent
+        }
+    }
+    fn buttons(node: &TreeNode) -> Vec<&TreeNode> {
+        std::iter::once(node)
+            .filter(|node| {
+                node.kind == NodeKind::Button
+                    && node.text.as_ref().is_some_and(|text| {
+                        text.id == tessera_i18n::ids::UI_BUTTON_OPEN_NOTIFICATION_SETTINGS.as_str()
+                    })
+            })
+            .chain(node.children.iter().flat_map(buttons))
+            .collect()
+    }
+    let mut draft = PreferencesDraft::for_locale("en");
+    draft.model.preferences.general.notification_access = NotificationAccess::Denied;
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let pages = draft.pages(&localizer);
+    let page = pages
+        .iter()
+        .find(|page| page.section == SectionId::Application)
+        .unwrap();
+    let tree = application::page::<TestProfile>(&NodeId::root(Surface::Preferences), page).unwrap();
+    let buttons = buttons(&tree);
+    assert_eq!(buttons.len(), 1);
+    assert!(buttons[0].prominent);
+}

@@ -26,6 +26,10 @@ fn check(style: &str, look: &Rc<dyn GtkLook>, width: i32, dark: bool) {
         .filter(|widget| widget.has_css_class("tessera-cycle-row") && widget.is_mapped())
         .collect();
     assert!(rows.len() > 1, "{at}: the cycle holds {} rows", rows.len());
+    let lines = crate::support::lines_across(&rows);
+    let mut expected = vec![vec![0]; rows.len()];
+    expected[0].clear();
+    assert_eq!(lines, expected, "{at}: painted separators");
     #[allow(deprecated)]
     let border = |row: &gtk4::Widget| row.style_context().border();
     assert_eq!(
@@ -56,5 +60,15 @@ fn the_cycle_rows_are_separated() {
                 }
             }
         }
+    });
+}
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+#[should_panic(expected = "frame wait timed out")]
+fn waiting_for_frames_on_an_unmapped_window_fails() {
+    crate::support::synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let window = gtk4::Window::new();
+        tessera_ui_linux_test_support::gtk::pump_frames(&window, 2);
     });
 }

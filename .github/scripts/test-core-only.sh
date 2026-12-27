@@ -7,6 +7,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 tree=$tmp/tree
 mkdir -p "$tmp/bin" "$tree/.github/scripts" "$tree/crates/core/tests" "$tree/crates/tessera-pro/x/src"
+mkdir -p "$tree/.config"
+cat >"$tree/.config/nextest.toml" <<'TOML'
+[[profile.default.overrides]]
+filter = 'package(/^tessera-pro-preview$/) and binary(/^(gtk_session_row|agents_geometry)$/)'
+
+[[profile.default.overrides]]
+filter = 'package(/^core-probe$/)'
+TOML
 cp "$here/core-only.sh" "$tree/.github/scripts/"
 printf '[workspace]\nresolver = "3"\nmembers = [\n  "crates/core",\n  "crates/tessera-pro/x",\n]\n' >"$tree/Cargo.toml"
 printf '[package]\nname = "core-probe"\nedition = "2024"\n[lib]\npath = "lib.rs"\n' >"$tree/crates/core/Cargo.toml"

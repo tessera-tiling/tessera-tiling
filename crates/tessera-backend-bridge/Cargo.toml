@@ -19,6 +19,9 @@ strum.workspace = true
 tessera-core = { workspace = true }
 thiserror.workspace = true
 
+[features]
+test-doubles = []
+
 [dev-dependencies]
 # The backend conformance kit the `contract` target runs over the shared driver.
 tessera-backend-test-support.workspace = true
