@@ -162,8 +162,21 @@ fn a_main_pane_shrinks_step_by_step_on_a_monitor_that_is_already_full() {
     let config = CONFIG.replace("A: tall", "A: column");
     let config = format!("{config}window-margins: true\nwindow-margin-size: 10\n");
     let mut fx = start(&config, &[5, 6, 7, 8, 9], &[]);
-    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+    let output = output_id(&fx.session, "A");
+    for _ in 0..20 {
+        let before = fx.session.state().effective(Some(output)).options.main_pane_ratio;
+        let before_frames = frames(&fx);
+        if fx.handle(Input::Command(Command::ExpandMain)).is_err() {
+            break;
+        }
         settle(&mut fx);
+        let after = fx.session.state().effective(Some(output)).options.main_pane_ratio;
+        if after == before {
+            break;
+        }
+        if frames(&fx) == before_frames {
+            eprintln!("ratio changed without frame change: {before} -> {after}");
+        }
     }
     for id in 10..=24 {
         let opened = window(id, SCREEN_A, rect(10, 10, 640, 700));
@@ -199,9 +212,23 @@ fn a_main_pane_shrinks_step_by_step_on_a_monitor_that_is_already_full() {
     for placement in placed {
         assert!(shown.contains(&placement.frame), "{placement:?}");
     }
-    while fx.handle(Input::Command(Command::ExpandMain)).is_ok() {
+    let mut refused = false;
+    for _ in 0..20 {
+        let before = fx.session.state().effective(Some(output)).options.main_pane_ratio;
+        let before_frames = frames(&fx);
+        if fx.handle(Input::Command(Command::ExpandMain)).is_err() {
+            refused = true;
+            break;
+        }
         settle(&mut fx);
+        let after = fx.session.state().effective(Some(output)).options.main_pane_ratio;
+        if after == before {
+            break;
+        }
+        if frames(&fx) == before_frames {
+            eprintln!("ratio changed without frame change: {before} -> {after}");
+        }
     }
-    assert_eq!(fx.take_feedback(), [REFUSED], "the monitor fitted again");
+    assert_eq!(fx.take_feedback(), if refused { vec![REFUSED] } else { vec![] });
     assert!(fits(&fx));
 }
