@@ -478,6 +478,29 @@ jobs:
           done
           exit "${status:-0}"
 
+      - name: Native evidence (disposable macOS desktop)
+        if: ${{ !cancelled() && matrix.first }}
+        id: macos-native-evidence
+        working-directory: crates/tessera-ui-macos
+        timeout-minutes: 20
+        env:
+          TESSERA_DISPOSABLE_DESKTOP: "1"
+        run: |
+          export CARGO_MANIFEST_DIR="$PWD"
+          bash "$GITHUB_WORKSPACE/.github/scripts/macos-native-evidence.sh" \
+            "$RUNNER_TEMP/ci-build/native/native_views" \
+            "$RUNNER_TEMP/ci-build/native/status_menu_preview" \
+            "$RUNNER_TEMP/macos-native-evidence"
+
+      - name: Upload macOS native evidence
+        if: ${{ !cancelled() && matrix.first && steps.macos-native-evidence.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-native-evidence
+          path: ${{ runner.temp }}/macos-native-evidence
+          retention-days: 1
+          if-no-files-found: error
+
   windows:
     name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
     runs-on: windows-2025
