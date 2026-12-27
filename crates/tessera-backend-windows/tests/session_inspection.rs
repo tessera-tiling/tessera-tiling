@@ -139,6 +139,36 @@ fn inspection_preserves_fake_window_visibility() {
         assert_eq!(listed, usize::from(visible), "visible = {visible}");
     }
 }
+#[test]
+fn a_previously_visible_window_stays_open_only_while_its_rectangle_is_readable() {
+    let client = Arc::new(FakeWin32Client::new());
+    client.insert_monitor(monitor(1));
+    let hwnd = Hwnd::new(7);
+    client.insert_window(window(true));
+    let session = WindowsUser32Session::new(client.clone(), Arc::new(FakeClock::default()));
+
+    assert_eq!(
+        session.snapshot().expect("visible snapshot").windows.len(),
+        1
+    );
+    client.windows.lock().unwrap().remove(&hwnd);
+    client.unlisted.lock().unwrap().push(hwnd);
+    let retained = session.snapshot().expect("readable stale frame");
+    assert!(
+        retained
+            .elsewhere
+            .known()
+            .is_some_and(|windows| windows.contains(&hwnd.to_window_id()))
+    );
+
+    client.unlisted.lock().unwrap().clear();
+    let gone = session.snapshot().expect("missing frame");
+    assert!(
+        gone.elsewhere
+            .known()
+            .is_some_and(|windows| !windows.contains(&hwnd.to_window_id()))
+    );
+}
 
 #[test]
 fn reassigned_monitor_handle_keeps_core_output_id() {

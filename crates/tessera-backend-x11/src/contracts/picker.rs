@@ -508,7 +508,7 @@ mod tests {
         );
         // The release names the press's window, where the click started.
         assert_eq!(
-            input.step(&Event::ButtonRelease(button(1, 0))),
+            input.step(&Event::ButtonRelease(button(1, FRAME + 1))),
             Some(PickStep::Clicked(FRAME))
         );
     }

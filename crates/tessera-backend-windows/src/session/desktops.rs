@@ -38,23 +38,20 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     /// window names leaves the list: the system does not say whether it is closed or empty. It
     /// keeps its id for when a window names it again.
     pub(super) fn retain_desktops(&self, live: &HashSet<DesktopGuid>, active: WorkspaceId) {
-        let mut found: Vec<_> = live.iter().copied().collect();
-        found.sort_unstable();
-        for guid in found {
+        for guid in tessera_backend::inspection::desktop_registration_order(live.iter().copied()) {
             self.get_or_register_desktop(guid);
         }
-        self.live_desktops
-            .borrow_mut()
-            .retain(|ws, guid| live.contains(guid) || *ws == active);
+        self.live_desktops.borrow_mut().retain(|ws, guid| {
+            tessera_backend::inspection::keep_discovered_desktop(live.contains(guid), *ws, active)
+        });
     }
 
     /// Desktops still alive, by ascending id; a new one before any window named one.
     pub(super) fn known_workspaces(&self) -> Vec<WorkspaceId> {
-        let live = self.live_desktops.borrow();
-        if live.is_empty() {
-            return vec![self.active_workspace.get()];
-        }
-        live.keys().copied().collect()
+        tessera_backend::inspection::known_or_active_workspaces(
+            self.live_desktops.borrow().keys().copied(),
+            self.active_workspace.get(),
+        )
     }
 
     /// The GUID of each desktop [`Self::known_workspaces`] lists; none before any window named one.
@@ -75,12 +72,10 @@ pub(super) fn active_desktop(
     foreground: Option<Hwnd>,
     windows: &[Win32WindowRecord],
 ) -> Option<DesktopGuid> {
-    foreground
-        .and_then(|fg| windows.iter().find(|w| w.hwnd == fg))
-        .and_then(|w| w.desktop_id.known().copied().flatten())
-        .or_else(|| {
-            windows
-                .iter()
-                .find_map(|w| w.desktop_id.known().copied().flatten())
-        })
+    tessera_backend::inspection::observed_desktop(
+        foreground,
+        windows
+            .iter()
+            .map(|window| (window.hwnd, window.desktop_id.known().copied().flatten())),
+    )
 }

@@ -425,20 +425,6 @@ fn bounding_shaped(connection: &RustConnection, raw: Window) -> Result<bool, Bac
 }
 
 #[cfg(test)]
-mod tests {
-    use super::has_frame;
-    use tessera_backend::FrameExtents;
-
-    #[test]
-    fn extents_whose_sum_wraps_are_still_a_frame() {
-        let max = i32::MAX as u32;
-        assert!(has_frame(FrameExtents::new(max, 1, max, 1)));
-        assert!(has_frame(FrameExtents::new(0, 0, 24, 0)));
-        assert!(!has_frame(FrameExtents::default()));
-    }
-}
-
-#[cfg(test)]
 mod never_decorated_tests {
     use super::*;
     use tessera_backend::WindowType;

@@ -157,13 +157,16 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         let mut open = self.open.borrow_mut();
         if let Some(ids) = &mut elsewhere {
             for &id in open.iter() {
-                if snapshot.window(id).is_none()
-                    && !ids.contains(&id)
+                let already_accounted = snapshot.window(id).is_some() || ids.contains(&id);
+                let rectangle_readable = !already_accounted
                     && self
                         .client
                         .get_window_rect(Hwnd::from_window_id(id))
-                        .is_ok()
-                {
+                        .is_ok();
+                if tessera_backend::events::retention::should_keep_open_window(
+                    already_accounted,
+                    rectangle_readable,
+                ) {
                     ids.push(id);
                 }
             }

@@ -26,6 +26,34 @@ static STUB_FACTORY: StubFactory = StubFactory {
     id: PRIMARY,
     probe: Probe::available(OperationSet::from_slice(&FACET_DRIVER_OPERATIONS)),
 };
+#[test]
+fn successful_cache_retries_failures_and_reuses_only_successes() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let cache = tessera_backend::registry::SuccessfulCache::<u32>::default();
+    let attempts = AtomicUsize::new(0);
+    let failed = cache.get_or_try_init(|| -> Result<Arc<u32>, &'static str> {
+        attempts.fetch_add(1, Ordering::SeqCst);
+        Err("initial open failed")
+    });
+    assert_eq!(failed, Err("initial open failed"));
+
+    let first = cache
+        .get_or_try_init(|| -> Result<Arc<u32>, &'static str> {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            Ok(Arc::new(42))
+        })
+        .expect("retry succeeds");
+    let cached = cache
+        .get_or_try_init(|| -> Result<Arc<u32>, &'static str> {
+            panic!("a successful value is reused")
+        })
+        .expect("cached success");
+
+    assert!(Arc::ptr_eq(&first, &cached));
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+}
 
 #[test]
 fn factory_permission_status_defaults_to_not_required() {

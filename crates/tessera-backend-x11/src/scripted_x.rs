@@ -59,6 +59,7 @@ pub const X_GET_ATOM_NAME: u8 = 17;
 pub const X_GET_PROPERTY: u8 = 20;
 pub const X_SEND_EVENT: u8 = 25;
 pub const X_QUERY_POINTER: u8 = 38;
+pub const X_WARP_POINTER: u8 = 41;
 pub const X_TRANSLATE_COORDINATES: u8 = 40;
 pub const X_GET_INPUT_FOCUS: u8 = 43;
 pub const X_QUERY_EXTENSION: u8 = 98;
@@ -120,6 +121,8 @@ pub struct Script {
     pub refused_masks: HashSet<u32>,
     /// Keycodes another client holds: `GrabKey` answers `BadAccess`.
     pub held_keys: HashSet<u8>,
+    /// The button and modifier mask returned by `QueryPointer`.
+    pub pointer_mask: u16,
     /// The window the server marks on all desktops when a request reaches it:
     /// the window manager's own reaction, applied at the send.
     pub sticky_on_send: Option<u32>,
@@ -182,6 +185,17 @@ pub fn serve(mut stream: UnixStream, server: Arc<Mutex<Server>>) -> JoinHandle<(
                 return;
             }
             server.log.push(header[0]);
+            if header[0] == X_GET_PROPERTY {
+                server
+                    .property_lengths
+                    .push(u32::from_le_bytes(body[20..24].try_into().unwrap()));
+            }
+            if header[0] == X_GET_PROPERTY {
+                server.property_reads.push((
+                    u32::from_le_bytes(body[4..8].try_into().unwrap()),
+                    u32::from_le_bytes(body[8..12].try_into().unwrap()),
+                ));
+            }
             if header[0] == X_SEND_EVENT
                 && let Some(window) = server.script.sticky_on_send.take()
             {

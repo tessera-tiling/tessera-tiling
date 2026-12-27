@@ -52,9 +52,14 @@ struct FullscreenRead {
 impl FullscreenSent {
     /// Whether `read` shows what was written.
     fn reached(self, read: FullscreenRead) -> bool {
+        use tessera_backend::facets::fullscreen_write_reached;
         match self {
-            Self::Enter { target } => read.style == BORDERLESS_STYLE && read.bounds == target,
-            Self::Leave { style } => read.style == style,
+            Self::Enter { target } => {
+                fullscreen_write_reached(read.style == BORDERLESS_STYLE, Some(target), read.bounds)
+            }
+            Self::Leave { style } => {
+                fullscreen_write_reached(read.style == style, None, read.bounds)
+            }
         }
     }
 }
@@ -181,7 +186,10 @@ pub(crate) fn covers_monitor_borderless(
     window_rect: RawRect,
     monitor_rect: RawRect,
 ) -> bool {
-    style & (WS_CAPTION | WS_THICKFRAME) == 0 && window_rect == monitor_rect
+    tessera_backend::facets::observed_fullscreen(
+        style & (WS_CAPTION | WS_THICKFRAME) != 0,
+        window_rect == monitor_rect,
+    )
 }
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
@@ -246,7 +254,7 @@ impl<C: Win32Client + 'static> WindowFullscreen for WindowsUser32Session<C> {
         // same order the tile path uses before placing a frame.
         if fullscreen
             && let Ok(state) = self.client.get_window_show_state(hwnd)
-            && state != ShowState::Normal
+            && tessera_backend::facets::restore_before_fullscreen(state == ShowState::Normal)
             && let Err(err) = self.unless_hung(hwnd, || self.client.show_window_restore(hwnd))
         {
             return self.map_call_error(err);

@@ -30,14 +30,15 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                     .and_then(|()| self.client.get_window_show_state(hwnd));
                 match result {
                     Err(e) => self.map_call_error(e),
-                    Ok(state) if state == want => Ok(OperationResult::applied(
+                    Ok(state) => Ok(OperationResult::confirm_equal(
+                        Some(&state),
+                        &want,
                         WindowStateOutcome {
                             window,
                             status: RequestStatus::Executed,
                         },
                         self.clock.as_ref(),
                     )),
-                    Ok(_) => Ok(OperationResult::unconfirmed()),
                 }
             }),
             OperationContext::immediate(self.clock.as_ref()),

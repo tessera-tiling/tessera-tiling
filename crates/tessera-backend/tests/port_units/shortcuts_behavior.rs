@@ -322,6 +322,7 @@ fn hotkey_registrar_installs_collects_collisions_and_unregisters() {
         keymap: TestKeymap,
         grabbed_by_others: HashSet<(Modifiers, String)>,
         installed: Vec<(Modifiers, String)>,
+        fail_release: bool,
     }
 
     impl HotkeyRegistrar for FakeRegistrar {
@@ -346,6 +347,12 @@ fn hotkey_registrar_installs_collects_collisions_and_unregisters() {
         }
 
         fn release_all(&mut self) -> Result<bool, BackendError> {
+            if self.fail_release {
+                return Err(BackendError::protocol(
+                    tessera_backend::BackendOperation::GlobalHotkeyUnregister,
+                    "release failed",
+                ));
+            }
             let had = !self.installed.is_empty();
             self.installed.clear();
             Ok(had)
@@ -363,6 +370,7 @@ fn hotkey_registrar_installs_collects_collisions_and_unregisters() {
         },
         grabbed_by_others: HashSet::from([(super_mods, "k".to_owned())]),
         installed: Vec::new(),
+        fail_release: false,
     };
 
     let bindings = vec![
@@ -387,6 +395,18 @@ fn hotkey_registrar_installs_collects_collisions_and_unregisters() {
     assert!(outcome.is_executed());
     assert_eq!(outcome.collisions().len(), 1);
     assert_eq!(outcome.collisions()[0].owner, BindingOwner::Grabbed);
+    assert_eq!(registrar.installed, [(super_mods, "j".to_owned())]);
+    registrar.fail_release = true;
+    let failed =
+        replace_hotkeys(&mut registrar, &bindings[1..], &clock).expect("replacement verdict");
+    assert!(matches!(
+        failed,
+        tessera_backend::OperationResult::Partial { .. }
+    ));
+    assert_eq!(registrar.installed, [(super_mods, "j".to_owned())]);
+    registrar.fail_release = false;
+    let replaced = replace_hotkeys(&mut registrar, &bindings[..1], &clock).expect("replacement");
+    assert!(replaced.observed().is_some());
     assert_eq!(registrar.installed, [(super_mods, "j".to_owned())]);
 
     let unreg = unregister_hotkeys(&mut registrar, &clock).expect("unregister");
@@ -473,6 +493,21 @@ fn shortcut_release_clears_routes_only_when_the_link_or_grab_is_gone() {
     assert!(HotkeyReleaseEvidence::Unsupported.clears_routes());
     assert!(HotkeyReleaseEvidence::LinkLost.clears_routes());
     assert!(!HotkeyReleaseEvidence::Unconfirmed.clears_routes());
+}
+#[test]
+fn repeat_suppression_is_selected_by_backend_and_action() {
+    use tessera_backend::{BackendSlug, HotkeyRepeatPolicy, hotkey_repeat_policy};
+
+    let windows = hotkey_repeat_policy(BackendSlug::new("windows")).expect("Windows policy");
+    let xfwm4 = hotkey_repeat_policy(BackendSlug::new("xfwm4")).expect("Xfwm4 policy");
+
+    assert_eq!(windows, HotkeyRepeatPolicy::SuppressAll);
+    assert!(windows.suppresses(ShortcutAction::FocusClockwise));
+    assert!(windows.suppresses(ShortcutAction::ShowShortcuts));
+    assert_eq!(xfwm4, HotkeyRepeatPolicy::SuppressShowShortcuts);
+    assert!(xfwm4.suppresses(ShortcutAction::ShowShortcuts));
+    assert!(!xfwm4.suppresses(ShortcutAction::FocusClockwise));
+    assert_eq!(hotkey_repeat_policy(BackendSlug::new("macos")), None);
 }
 
 #[test]

@@ -7,7 +7,8 @@ use crate::error::protocol_error;
 use crate::error::window_failure;
 
 /// The `long_length` every `GetProperty` here asks for, in 32-bit units.
-pub const GET_PROPERTY_MAX_LONGS: u32 = 16_384;
+pub const GET_PROPERTY_MAX_LONGS: u32 =
+    (tessera_backend::limits::MAX_PROPERTY_PAYLOAD_BYTES / std::mem::size_of::<u32>()) as u32;
 
 /// Property value read from the server.
 #[derive(Clone, Debug, Eq, PartialEq)]

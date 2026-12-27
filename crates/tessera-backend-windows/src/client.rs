@@ -97,7 +97,13 @@ pub trait Win32Client: Send + Sync {
     fn cursor_pos(&self) -> Result<Point, Win32CallError>;
 
     /// Register global hotkey (`RegisterHotKey`).
-    fn register_hotkey(&self, id: i32, modifiers: u32, vk: u32) -> Result<(), Win32CallError>;
+    fn register_hotkey(
+        &self,
+        id: i32,
+        modifiers: u32,
+        vk: u32,
+        suppress_repeat: bool,
+    ) -> Result<(), Win32CallError>;
 
     /// Unregister global hotkey (`UnregisterHotKey`).
     fn unregister_hotkey(&self, id: i32) -> Result<(), Win32CallError>;

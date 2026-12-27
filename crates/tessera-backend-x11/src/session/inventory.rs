@@ -198,21 +198,14 @@ impl Xfwm4Session {
         // together, so a partial update cannot be observed.
         let mut inner = self.inner.borrow_mut();
         let mut events = inventory_events(&inner.observed, &snapshot.windows);
-        if inner.drag.held_window().is_some() {
-            // No retile while the user holds the mouse: it fights the drag.
-            events.retain(|e| !matches!(e, BackendEvent::WindowFrameChanged { .. }));
-        }
-        // A size change seen only through the inventory is a `WindowFrameChanged`
-        // (emitted above), never a pointer resize: the client may have resized
-        // itself after a request settled — honouring its minimum size or its
-        // resize increments — and treating that as the user's drag rewrote the
-        // main-pane ratio, retiled every window and fed the next self-resize
-        // back in a loop. Pointer drags come from the frame changes no request
-        // explains under a held button (`handle_configure_notify`) alone.
-        if inner.drag.held_window().is_none() {
+        // An inventory-only size change is never a pointer resize. This used to rewrite the
+        // main-pane ratio, retile every window, and feed the next self-resize back into the loop.
+        if tessera_backend::events::drag::emit_frame_change(inner.drag.held_window().is_some()) {
             for info in &snapshot.windows {
                 inner.frames.insert(info.window, info.frame);
             }
+        } else {
+            events.retain(|event| !matches!(event, BackendEvent::WindowFrameChanged { .. }));
         }
         let now = self.clock.now();
         for info in &snapshot.windows {

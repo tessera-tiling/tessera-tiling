@@ -286,6 +286,13 @@ fn registering_again_reports_failed_release_and_preserves_owned_grabs() {
     let (client, _clock, session) = setup_test_session();
     GlobalHotkeyRegister::register(&session, &[chord("j", ShortcutAction::FocusMain)])
         .expect("register A");
+    let old_id = *client
+        .hotkeys
+        .lock()
+        .unwrap()
+        .keys()
+        .next()
+        .expect("old id");
     client.unregister_fails.store(true, Ordering::Release);
     let result = GlobalHotkeyRegister::register(&session, &[chord("k", ShortcutAction::SwapMain)])
         .expect("partial result");
@@ -297,9 +304,41 @@ fn registering_again_reports_failed_release_and_preserves_owned_grabs() {
         }
     ));
     assert_eq!(client.hotkeys.lock().unwrap().len(), 1);
+    assert_eq!(
+        client
+            .hotkeys
+            .lock()
+            .unwrap()
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [old_id]
+    );
+    client.push_event(WinEvent::Hotkey(old_id));
+    client.push_event(WinEvent::Hotkey(old_id + 1));
+    assert_eq!(
+        session.events().expect("events"),
+        [BackendEvent::ShortcutTriggered(ShortcutAction::FocusMain)]
+    );
     client.unregister_fails.store(false, Ordering::Release);
     GlobalHotkeyUnregister::unregister(&session).expect("retry release");
     assert!(client.hotkeys.lock().unwrap().is_empty());
+}
+#[test]
+fn windows_suppresses_repeats_for_every_registered_action() {
+    let (client, _clock, session) = setup_test_session();
+    GlobalHotkeyRegister::register(
+        &session,
+        &[
+            chord("j", ShortcutAction::FocusMain),
+            chord("k", ShortcutAction::ShowShortcuts),
+        ],
+    )
+    .expect("register");
+
+    let repeat_flags = client.repeat_suppressed.lock().unwrap();
+    assert_eq!(repeat_flags.len(), 2);
+    assert!(repeat_flags.values().all(|suppress| *suppress));
 }
 
 #[test]
@@ -631,12 +670,12 @@ fn focus_refuses_an_ignored_restore_before_requesting_foreground() {
         ..window(600, None)
     });
     client.ignore_show_window.store(true, Ordering::SeqCst);
-    assert!(matches!(
+    assert_eq!(
         session.focus(Hwnd::new(600).to_window_id()).unwrap(),
         OperationResult::Denied {
-            reason: DiagnosticCode::RequestFailed
+            reason: DiagnosticCode::RequestFailed,
         }
-    ));
+    );
     assert_eq!(client.set_foreground_calls.load(Ordering::SeqCst), 0);
 }
 

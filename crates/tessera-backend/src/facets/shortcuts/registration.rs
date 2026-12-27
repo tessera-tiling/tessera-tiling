@@ -10,7 +10,37 @@ use super::{
 };
 use crate::operation::{Clock, OperationResult};
 use crate::registry::BackendError;
+use crate::registry::BackendSlug;
 
+/// Which registered shortcuts suppress repeated key presses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HotkeyRepeatPolicy {
+    /// Suppress repeats for every registered shortcut.
+    SuppressAll,
+    /// Suppress repeats only for the shortcut that opens the shortcuts guide.
+    SuppressShowShortcuts,
+}
+
+impl HotkeyRepeatPolicy {
+    /// Whether this action's repeated key presses are suppressed.
+    #[must_use]
+    pub const fn suppresses(self, action: super::ShortcutAction) -> bool {
+        match self {
+            Self::SuppressAll => true,
+            Self::SuppressShowShortcuts => matches!(action, super::ShortcutAction::ShowShortcuts),
+        }
+    }
+}
+
+/// Gets the repeat policy for a backend identity.
+#[must_use]
+pub fn hotkey_repeat_policy(backend: BackendSlug) -> Option<HotkeyRepeatPolicy> {
+    match backend.as_str() {
+        "windows" => Some(HotkeyRepeatPolicy::SuppressAll),
+        "xfwm4" => Some(HotkeyRepeatPolicy::SuppressShowShortcuts),
+        _ => None,
+    }
+}
 /// What registering global keyboard shortcuts achieved.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HotkeyRegisterOutcome {
@@ -240,6 +270,17 @@ pub fn register_hotkeys<R: HotkeyRegistrar>(
     Ok(OperationResult::applied(outcome, clock))
 }
 
+/// Replaces active grabs before installing the new bindings.
+pub fn replace_hotkeys<R: HotkeyRegistrar>(
+    registrar: &mut R,
+    bindings: &[KeyBinding],
+    clock: &dyn Clock,
+) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
+    if registrar.release_all().is_err() {
+        return Ok(OperationResult::unconfirmed());
+    }
+    register_hotkeys(registrar, bindings, clock)
+}
 /// Releases all active hotkey grabs through `registrar`.
 pub fn unregister_hotkeys<R: HotkeyRegistrar>(
     registrar: &mut R,

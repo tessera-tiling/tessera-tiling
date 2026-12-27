@@ -42,57 +42,76 @@ impl<C: Win32Client + 'static> WindowFocusRequest for WindowsUser32Session<C> {
                     Ok(state) => state == ShowState::Minimized,
                     Err(e) => return self.map_call_error(e),
                 };
-                let placement = if minimized {
-                    // SW_RESTORE can activate the window and restore a maximized placement.
-                    let restored = self
+                let before = if minimized {
+                    None
+                } else {
+                    self.client
+                        .get_foreground_window()
+                        .ok()
+                        .flatten()
+                        .map(Hwnd::to_window_id)
+                };
+                let plan = tessera_backend::facets::plan_focus(
+                    window,
+                    before,
+                    minimized,
+                    tessera_backend::facets::RestoreFailurePolicy::Refuse,
+                );
+                if matches!(plan, tessera_backend::facets::FocusPlan::NoOp { .. }) {
+                    return Ok(plan.result(None, None, self.clock.as_ref()));
+                }
+
+                let mut placement = None;
+                if matches!(
+                    plan,
+                    tessera_backend::facets::FocusPlan::RestoreThenFocus { .. }
+                ) {
+                    let state = match self
                         .unless_hung(hwnd, || self.client.show_window_restore(hwnd))
-                        .and_then(|()| self.client.get_window_show_state(hwnd));
-                    match restored {
-                        Ok(ShowState::Minimized) => return Ok(OperationResult::refused()),
-                        Ok(state) => Some(state),
+                        .and_then(|()| self.client.get_window_show_state(hwnd))
+                    {
+                        Ok(state) => state,
+                        Err(e) => return self.map_call_error(e),
+                    };
+                    let restored = Some(state != ShowState::Minimized);
+                    if !plan.should_request_focus_after_restore(restored) {
+                        return Ok(plan.result(None, restored, self.clock.as_ref()));
+                    }
+                    placement = Some(state);
+                    // The restore can activate the window and recover its maximized placement.
+                    if self.client.get_foreground_window().ok().flatten() == Some(hwnd) {
+                        return Ok(plan.result(Some(window), restored, self.clock.as_ref()));
+                    }
+                }
+
+                match self.client.set_foreground_window(hwnd) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        return Ok(OperationResult::from_refusal(
+                            tessera_backend::OperationRefusal::PermissionRequired,
+                        ));
+                    }
+                    Err(e) => return self.map_call_error(e),
+                }
+
+                let after = self
+                    .client
+                    .get_foreground_window()
+                    .ok()
+                    .flatten()
+                    .map(Hwnd::to_window_id);
+                if after != Some(window) {
+                    return Ok(OperationResult::unconfirmed());
+                }
+                let restored = if let Some(expected) = placement {
+                    match self.client.get_window_show_state(hwnd) {
+                        Ok(state) => Some(state == expected),
                         Err(e) => return self.map_call_error(e),
                     }
                 } else {
                     None
                 };
-
-                if let Ok(Some(current)) = self.client.get_foreground_window()
-                    && current == hwnd
-                {
-                    return Ok(OperationResult::applied(
-                        if minimized {
-                            FocusOutcome::Executed { window }
-                        } else {
-                            FocusOutcome::NoOp { window }
-                        },
-                        self.clock.as_ref(),
-                    ));
-                }
-
-                // Request focus change
-                match self.client.set_foreground_window(hwnd) {
-                    Ok(true) => {}
-                    Ok(false) => {
-                        return Ok(OperationResult::permission_required());
-                    }
-                    Err(e) => return self.map_call_error(e),
-                }
-
-                if !matches!(self.client.get_foreground_window(), Ok(Some(active)) if active == hwnd)
-                {
-                    return Ok(OperationResult::unconfirmed());
-                }
-                if let Some(expected) = placement {
-                    match self.client.get_window_show_state(hwnd) {
-                        Ok(state) if state == expected => {}
-                        Ok(_) => return Ok(OperationResult::refused()),
-                        Err(e) => return self.map_call_error(e),
-                    }
-                }
-                Ok(OperationResult::applied(
-                    FocusOutcome::Executed { window },
-                    self.clock.as_ref(),
-                ))
+                Ok(plan.result(after, restored, self.clock.as_ref()))
             }),
             OperationContext::immediate(self.clock.as_ref()),
             |result, _| tessera_backend::Judgment::from(result),

@@ -24,10 +24,52 @@ use tessera_backend::{DiagnosticCode, OperationResult, WindowId};
 use tessera_backend_test_support::FakeClock;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt, Window};
+use x11rb::protocol::xtest::ConnectionExt as XTestConnectionExt;
 use x11rb::wrapper::ConnectionExt as _;
 
 use common::live_window::LiveWindow;
 use common::wait_for_window_in_snapshot;
+
+struct HeldButton {
+    connection: x11rb::rust_connection::RustConnection,
+    root: Window,
+}
+
+impl Drop for HeldButton {
+    fn drop(&mut self) {
+        if let Ok(cookie) = self.connection.xtest_fake_input(
+            x11rb::protocol::xproto::BUTTON_RELEASE_EVENT,
+            1,
+            x11rb::CURRENT_TIME,
+            self.root,
+            5,
+            5,
+            0,
+        ) {
+            let _ = cookie.check();
+            let _ = self.connection.flush();
+        }
+    }
+}
+
+fn hold_left_button(root: Window) -> HeldButton {
+    let (connection, _) = common::connect();
+    connection
+        .xtest_fake_input(
+            x11rb::protocol::xproto::BUTTON_PRESS_EVENT,
+            1,
+            x11rb::CURRENT_TIME,
+            root,
+            5,
+            5,
+            0,
+        )
+        .expect("press button")
+        .check()
+        .expect("button press accepted");
+    connection.flush().expect("flush button press");
+    HeldButton { connection, root }
+}
 
 fn wait_for_focus(focus_read: &dyn WindowFocusRead, target: WindowId) {
     assert!(
@@ -412,6 +454,83 @@ fn warp_pointer_noop_when_inhibited_or_pointer_already_inside() {
         vec![TraceStage::Sent, TraceStage::Final],
         "NoOp warp must record Sent -> Final"
     );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_held_button_allows_one_focus_request_but_no_pointer_warp() {
+    let Some(_live) = common::live_or_unrun() else {
+        return;
+    };
+    let clock = Arc::new(FakeClock::new());
+    let session = tessera_backend_x11::open_traced_session(clock.clone())
+        .expect("must open live traced session under the x11 test profile");
+    let driver = session.driver();
+    let win_a = LiveWindow::builder(b"tessera-held-focus-a")
+        .at(100, 100)
+        .map();
+    let win_b = LiveWindow::builder(b"tessera-held-focus-b")
+        .at(450, 100)
+        .map();
+    let (id_a, id_b) = (win_a.id(), win_b.id());
+    wait_for_window_in_snapshot(driver, id_a);
+    wait_for_window_in_snapshot(driver, id_b);
+    let focus_facet = driver
+        .window_focus_request()
+        .expect("window focus request facet");
+    let focus_read = driver.window_focus_read().expect("window focus read facet");
+    focus_facet.focus(id_a).expect("focus first window");
+    wait_for_focus(focus_read, id_a);
+
+    let (connection, screen) = common::connect();
+    let root = connection.setup().roots[screen].root;
+    set_pointer_position(root, 5, 5);
+    let held = hold_left_button(root);
+    clock.advance(Duration::from_secs(10));
+    let focus_at = clock.now();
+    let focused = focus_facet
+        .focus(id_b)
+        .expect("focus second window while held");
+    assert!(
+        matches!(
+            focused,
+            OperationResult::Applied {
+                observed: FocusOutcome::Executed { window },
+                ..
+            } if window == id_b
+        ) || matches!(
+            focused,
+            OperationResult::Partial {
+                observed: None,
+                detail: DiagnosticCode::IncompleteObservation,
+            }
+        ),
+        "held input must not suppress the one focus request: {focused:?}"
+    );
+    wait_for_focus(focus_read, id_b);
+    let focus_count = session
+        .operation_traces()
+        .records()
+        .iter()
+        .filter(|record| record.at == focus_at && record.stage == TraceStage::Sent)
+        .count();
+    assert_eq!(focus_count, 1, "one focus request was sent while held");
+
+    clock.advance(Duration::from_secs(1));
+    assert!(matches!(
+        focus_facet.warp_pointer(id_b).expect("warp while held"),
+        OperationResult::Applied {
+            observed: WarpOutcome::NoOp { window },
+            ..
+        } if window == id_b
+    ));
+    let pointer = connection
+        .query_pointer(root)
+        .expect("query pointer")
+        .reply()
+        .expect("pointer reply");
+    assert_eq!((pointer.root_x, pointer.root_y), (5, 5));
+    drop(held);
 }
 
 #[test]

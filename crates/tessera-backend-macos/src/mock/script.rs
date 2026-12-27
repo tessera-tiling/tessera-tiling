@@ -328,6 +328,12 @@ impl MockAxClient {
         self.state().write_history.len()
     }
 
+    /// Number of pointer warp attempts that reached the client.
+    #[must_use]
+    pub fn pointer_warp_calls(&self) -> usize {
+        self.state().pointer_warp_calls
+    }
+
     /// Read-only snapshot of write history.
     #[must_use]
     pub fn write_history(&self) -> Vec<AxWriteAction> {
