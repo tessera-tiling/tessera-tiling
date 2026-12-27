@@ -439,3 +439,77 @@ fn two_clamps_to_one_size_teach_a_ceiling_where_nothing_is_declared() {
     assert!(session.observe_clamp(w0, clamped_answer(w0, 582, 525)));
     assert_eq!(session.maximum_ceiling(w0).width, 525);
 }
+#[test]
+fn fixed_width_window_does_not_learn_a_ceiling_from_an_accepted_height() {
+    use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+    use tessera_core::geometry::Rect;
+
+    let (mut session, window, _) = two_window_session();
+    let accepted = Rect::new(0, 0, 740, 534).unwrap();
+    for width in [940, 840] {
+        session.observe_clamp(
+            window,
+            SettleOutcome {
+                window,
+                requested: Rect::new(0, 0, width, 534).unwrap(),
+                effective: accepted,
+                status: SettleStatus::Clamped,
+            },
+        );
+    }
+    let ceiling = session.maximum_ceiling(window);
+    assert_eq!((ceiling.width, ceiling.height), (740, 0));
+
+    let next = fixed_width_placement_after_acceptance(&mut session, window, accepted);
+    assert_eq!(next.width(), 740);
+    assert_eq!(next.height(), 1119, "accepted height became a ceiling");
+}
+
+#[test]
+fn fixed_width_window_fills_its_tile_after_outgrowing_a_learned_height() {
+    use tessera_core::geometry::Rect;
+    use tessera_core::overflow::LearnedMaximum;
+
+    let (mut session, window, _) = two_window_session();
+    session.record_learned_maximum(
+        window,
+        LearnedMaximum {
+            width: 740,
+            height: 534,
+        },
+    );
+
+    let accepted = Rect::new(0, 0, 740, 831).unwrap();
+    let next = fixed_width_placement_after_acceptance(&mut session, window, accepted);
+    assert_eq!(next.width(), 740);
+    assert_eq!(next.height(), 1119, "disproved height still caps the tile");
+}
+
+fn fixed_width_placement_after_acceptance(
+    session: &mut tessera_core::model::Session,
+    window: WindowId,
+    frame: tessera_core::geometry::Rect,
+) -> tessera_core::geometry::Rect {
+    use tessera_core::geometry::Rect;
+    use tessera_core::overflow::LearnedMaximum;
+
+    session.raise_learned_maximum(
+        window,
+        LearnedMaximum {
+            width: frame.width(),
+            height: frame.height(),
+        },
+    );
+    let ceiling = session.maximum_ceiling(window);
+    let area = Rect::new(0, 0, 1795, 1119).unwrap();
+    compute(
+        LayoutId::Column,
+        area,
+        1,
+        0.5,
+        0,
+        &[(ceiling.width, ceiling.height), UNLIMITED],
+    )
+    .unwrap()[0]
+        .frame
+}
