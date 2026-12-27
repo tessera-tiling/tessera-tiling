@@ -110,6 +110,48 @@ const SEARCHES: [(&str, &str, SectionId); 4] = [
     ("pt-BR", "espaçamento", SectionId::Spacing),
 ];
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn real_search_shortcut_and_return_open_the_first_result() {
+    gtk4::test_synced(|| {
+        let (_app, window) = open_preferences("en", |_| Ok(()));
+        let root = window.child().expect("the window has a root");
+        let stack = stack_of(&root);
+        stack.set_visible_child_name(SectionId::Mouse.id());
+        let search = search_of(&root);
+        let keyboard = support::KeyboardInput::new(&window);
+        keyboard.press_held(&["ctrl"], "k");
+        assert!(
+            wait_until(|| {
+                gtk4::prelude::RootExt::focus(&window).is_some_and(|focus| {
+                    focus == *search.upcast_ref::<gtk4::Widget>() || focus.is_ancestor(&search)
+                })
+            }),
+            "Ctrl+K focuses the search field"
+        );
+        for key in ["s", "p", "a", "c", "i", "n", "g"] {
+            keyboard.press(key);
+        }
+        assert!(wait_until(|| search.text() == "spacing"));
+        let results = results_list(&root);
+        assert!(wait_until(|| !nav_buttons(&results).is_empty()));
+        let model =
+            PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
+        let expected = build_search_index(&Localizer::with_locale("en"))
+            .offered(&model)
+            .search("spacing")[0]
+            .entry
+            .section;
+        assert_ne!(expected, SectionId::Mouse);
+        keyboard.press("Return");
+        assert!(
+            wait_until(|| stack.visible_child_name().as_deref() == Some(expected.id())),
+            "Return opens the first result"
+        );
+        window.destroy();
+    });
+}
+
 /// Typing a localized term narrows the list to hits labelled in that
 /// language, and choosing the first hit opens the section that owns it.
 #[test]

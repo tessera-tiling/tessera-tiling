@@ -15,7 +15,8 @@ use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Accessibility::{
-    TreeScope_Descendants, UIA_EditControlTypeId, UIA_ListItemControlTypeId,
+    IUIAutomationTextEditPattern, IUIAutomationValuePattern, TreeScope_Descendants,
+    UIA_EditControlTypeId, UIA_ListItemControlTypeId, UIA_TextEditPatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
@@ -217,6 +218,75 @@ fn a_result_opens_by_the_keyboard_in_the_narrow_window() {
     let _live = uia::live_window();
     let _restore = crate::common::work_area::narrow_work_area();
     a_result_opens_by_the_keyboard();
+}
+
+#[test]
+#[ignore = "Tier 4: requires a live Windows desktop with an active Japanese IME"]
+fn ime_confirmation_does_not_open_a_search_result() {
+    use tessera_app_test_support::test_env::unrun;
+    const TEST: &str = "ime_confirmation_does_not_open_a_search_result";
+    let _live = uia::live_window();
+    let open = open(SectionId::Rules);
+    open.press(&[VIRTUAL_KEY(u16::from(b'K'))], true);
+    open.wait_for("Ctrl+K focuses search", || open.in_search());
+    uia::with_uia(open.window, |automation, _| {
+        // SAFETY: the focused element is read and edited on the initialized UIA apartment.
+        unsafe {
+            automation
+                .GetFocusedElement()?
+                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
+                .SetValue(&windows::core::BSTR::from(QUERY))?;
+        }
+        Ok(())
+    })
+    .expect("set the search query");
+    let first = open.shown(0);
+    open.wait_for("the matching search result appears", || {
+        // SAFETY: the desktop window is always live.
+        uia::has_named_element(unsafe { GetDesktopWindow() }, &first)
+    });
+    open.press(
+        &[VIRTUAL_KEY(u16::from(b'K')), VIRTUAL_KEY(u16::from(b'A'))],
+        false,
+    );
+    let composing = uia::wait_until(Duration::from_secs(3), || {
+        uia::with_uia(open.window, |automation, _| {
+            // SAFETY: the focused element and its pattern are read on the UIA apartment.
+            unsafe {
+                let pattern = automation
+                    .GetFocusedElement()?
+                    .GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId)?;
+                Ok(pattern.GetActiveComposition().is_ok())
+            }
+        })
+        .filter(|active| *active)
+    });
+    if composing.is_none() {
+        unrun(
+            TEST,
+            "active IME composition",
+            "the focused search did not expose an active composition",
+        );
+    }
+    // SAFETY: the desktop window is always live.
+    if !uia::has_named_element(unsafe { GetDesktopWindow() }, &first) {
+        unrun(
+            TEST,
+            "visible search result",
+            "the IME replaced the matching query during composition",
+        );
+    }
+    open.press(&[VK_RETURN], false);
+    uia::pump_for(Duration::from_secs(1));
+    assert!(
+        open.in_search(),
+        "IME confirmation opened a search result: {:?}",
+        open.focused()
+    );
+    assert!(
+        open.sent.borrow().is_empty(),
+        "IME confirmation changed a setting"
+    );
 }
 
 /// A result can name a disabled control: its page opens, and the focus stays in the search field
