@@ -55,21 +55,15 @@ pub(crate) fn next_focus(
     }
     // The sidebar is one Tab stop. Arrows move among its enabled tabs.
     let controls = ordered(items);
-    let tabs = || {
-        controls
-            .iter()
-            .copied()
-            .filter(|item| matches!(item.widget, Widget::Tab { .. }))
-    };
-    let stop = tabs()
-        .find(|item| Some(&item.id) == current)
-        .or_else(|| tabs().find(|item| matches!(item.widget, Widget::Tab { open: true, .. })))
-        .or_else(|| tabs().next());
+    use tessera_ui::toolkit::event::routing::sidebar_stop;
+    let tabs = controls.iter().filter_map(|item| match item.widget {
+        Widget::Tab { open, .. } => Some((&item.id, open)),
+        _ => None,
+    });
+    let stop = sidebar_stop(tabs, current);
     let ids: Vec<_> = controls
         .iter()
-        .filter(|item| {
-            !matches!(item.widget, Widget::Tab { .. }) || stop.is_some_and(|tab| tab.id == item.id)
-        })
+        .filter(|item| !matches!(item.widget, Widget::Tab { .. }) || stop == Some(&item.id))
         .map(|item| &item.id)
         .collect();
     step(&ids, current, reverse).cloned()
@@ -97,14 +91,9 @@ fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
             IcedInput::Number(number.key_step(backwards))
         }
         // Action menus have no current value to adjust.
-        Widget::Choice {
-            options,
-            selected: Some(at),
-        } if *at < options.len() => {
-            let len = options.len();
-            let delta = if backwards { len - 1 } else { 1 };
-            IcedInput::Choice((at + delta) % len)
-        }
+        Widget::Choice { options, selected } => IcedInput::Choice(
+            tessera_ui::toolkit::event::routing::arrow_choice(*selected, options.len(), backwards)?,
+        ),
         _ => return None,
     };
     Some(Msg(id.clone(), input))

@@ -9,6 +9,7 @@ use crate::preferences::edit::Edit;
 use crate::preferences::{OrderArrow, PreferencesChange};
 
 pub mod reorder;
+pub mod routing;
 
 /// What the reader did to a notice (a HUD card or a notification).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

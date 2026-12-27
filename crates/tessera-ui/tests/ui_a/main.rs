@@ -20,6 +20,7 @@ mod hud_placement_contract;
 mod hud_surface_feed;
 mod integration_flow;
 mod integration_texts;
+mod keyboard_routing;
 mod layout_fold;
 mod layout_thumbnail_gap;
 mod layouts_divider_gaps;

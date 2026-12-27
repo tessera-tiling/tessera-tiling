@@ -56,10 +56,24 @@ mod qobject {
         /// closes. Always `true`: the window closes itself.
         #[qinvokable]
         fn escape(self: Pin<&mut AreasController>) -> bool;
+        #[qinvokable]
+        #[cxx_name = "closeAfterEscape"]
+        fn close_after_escape(self: &AreasController, handled: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "closedMoveIndex"]
+        fn closed_move_index(self: &AreasController) -> i32;
     }
 }
 
 impl qobject::AreasController {
+    fn close_after_escape(&self, handled: bool) -> bool {
+        tessera_ui::toolkit::event::routing::closes_after_escape(handled)
+    }
+
+    fn closed_move_index(&self) -> i32 {
+        tessera_ui::toolkit::event::routing::CLOSED_MOVE_INDEX
+    }
+
     fn load(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let open = app.controller().shown() == SectionId::Session;

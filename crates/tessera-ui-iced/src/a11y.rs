@@ -62,12 +62,17 @@ pub(crate) const fn role(role: CoreRole, widget: &Widget) -> Role {
 
 /// The input a pointer press on `widget` sends; `None` for a widget a press does not act on.
 const fn press(widget: &Widget) -> Option<IcedInput> {
-    match widget {
-        Widget::Button(_) | Widget::Tab { .. } => Some(IcedInput::Press),
-        Widget::Switch(on) | Widget::Check { checked: on, .. } => Some(IcedInput::Toggle(!*on)),
-        Widget::Radio { .. } => Some(IcedInput::Toggle(true)),
-        _ => None,
-    }
+    use tessera_ui::toolkit::event::routing::{Activation, PressEdit};
+    let activation = match widget {
+        Widget::Button(_) | Widget::Tab { .. } => Activation::Button,
+        Widget::Switch(on) | Widget::Check { checked: on, .. } => Activation::Switch(*on),
+        Widget::Radio { .. } => Activation::Radio,
+        _ => return None,
+    };
+    Some(match activation.input() {
+        PressEdit::Press => IcedInput::Press,
+        PressEdit::Toggle(on) => IcedInput::Toggle(on),
+    })
 }
 
 /// Whether the item is the window or dialog node the root stands for.

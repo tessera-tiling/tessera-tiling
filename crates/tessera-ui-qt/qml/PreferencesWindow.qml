@@ -557,8 +557,8 @@ QQC2.ApplicationWindow {
     Shortcut {
         id: undoShortcut
         objectName: "undo-shortcut"
-        sequence: "Ctrl+Z"
-        enabled: !window.editing(window.activeFocusItem)
+        sequence: ShellActions.undoSequence()
+        enabled: ShellActions.undoAllowed(window.editing(window.activeFocusItem))
         onActivated: Bus.history("undo", "", toast.undoFocused)
     }
     // The core says which keys take the reader to the search field, and when.

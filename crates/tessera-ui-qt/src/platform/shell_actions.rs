@@ -123,6 +123,12 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "windowClosed"]
         fn window_closed(self: &ShellActions);
+        #[qinvokable]
+        #[cxx_name = "undoSequence"]
+        fn undo_sequence(self: &ShellActions) -> QString;
+        #[qinvokable]
+        #[cxx_name = "undoAllowed"]
+        fn undo_allowed(self: &ShellActions, editing: bool) -> bool;
         /// Whether the window is in compact form for the given width and threshold.
         #[qinvokable]
         #[cxx_name = "isCompact"]
@@ -160,6 +166,14 @@ mod qobject {
 }
 
 impl qobject::ShellActions {
+    pub fn undo_sequence(&self) -> QString {
+        QString::from(tessera_ui::toolkit::event::routing::UNDO_SHORTCUT)
+    }
+
+    pub fn undo_allowed(&self, editing: bool) -> bool {
+        tessera_ui::toolkit::event::routing::routes_undo(true, editing, false, false)
+    }
+
     pub fn activate_notice(&self, index: u32) {
         crate::hud::activate_notice(index);
     }

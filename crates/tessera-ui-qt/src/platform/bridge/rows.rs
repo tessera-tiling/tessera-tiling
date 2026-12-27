@@ -245,14 +245,19 @@ impl qobject::RowsModel {
             };
             let control = self.control(row);
             let radios = radios_of(control);
-            if radios.is_empty() {
-                popup_of(control).map(|popup| (popup.id.clone(), Edit::Choice(index)))
-            } else {
+            let empty = radios.is_empty();
+            tessera_ui::toolkit::event::routing::option_edit(
+                !empty,
                 radios
                     .get(index)
                     .and_then(|option| radio_of(option))
-                    .map(|radio| (radio.id.clone(), Edit::Toggle(true)))
-            }
+                    .map(|node| &node.id),
+                empty
+                    .then(|| popup_of(control))
+                    .flatten()
+                    .map(|node| &node.id),
+                index,
+            )
         };
         if let Some((node, edit)) = target {
             self.send(node, edit);
