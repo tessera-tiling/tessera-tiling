@@ -242,6 +242,15 @@ impl<'a> SessionFacts<'a> {
         (self.desktop.is_none_or(str::is_empty) || self.names_desktop("xfce")) && self.is_x11()
     }
 
+    /// A KWin Wayland session must report KDE and Wayland explicitly.
+    #[must_use]
+    pub fn serves_kwin(&self) -> bool {
+        self.names_desktop("kde")
+            && self
+                .session_type
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("wayland"))
+    }
+
     /// Whether the detected desktop environment names include `name`, ignoring ASCII case.
     #[must_use]
     pub fn names_desktop(&self, name: &str) -> bool {
@@ -435,6 +444,17 @@ mod session_facts_tests {
         assert!(!facts.with_display(Some(":0")).is_macos());
         assert!(!facts.with_session_type(Some("x11")).is_macos());
         assert!(!facts.is_macos());
+    }
+
+    #[test]
+    fn kwin_serving_requires_a_kde_wayland_session() {
+        let kde = SessionFacts::default().with_desktop(Some("Ubuntu:KDE"));
+        let kde_wayland = kde.with_session_type(Some("WAYLAND"));
+        assert!(kde_wayland.serves_kwin());
+        assert!(!kde.with_display(Some(":0")).serves_kwin());
+        assert!(!kde.with_session_type(Some("X11")).serves_kwin());
+        assert!(!kde_wayland.with_desktop(Some("KDEX")).serves_kwin());
+        assert!(!kde_wayland.with_desktop(None).serves_kwin());
     }
 }
 
