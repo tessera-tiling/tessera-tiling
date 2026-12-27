@@ -303,36 +303,64 @@ mod native {
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         let adapter = adapter();
+        use tessera_backend_test_support::live_session::{exit_unrun, skip};
+        let wanted = f64::from(WindowSpec::PREFERENCES.height());
+        let screen = crate::common::visible_screen_height(mtm);
+        let available = screen.map_or(wanted, |screen| wanted.min(screen));
+        let full_height = available == wanted;
+        let keyboard_navigation = app.isFullKeyboardAccessEnabled();
 
         autoreleasepool(|_| {
             let floor = window_floor(&adapter, SectionId::Spacing);
-            let tall = scroller_shows_only_on_overflow(
-                &adapter,
-                Some(f64::from(WindowSpec::PREFERENCES.height())),
-                "default size",
-            );
+            let tall = scroller_shows_only_on_overflow(&adapter, Some(available), "default size");
             let short = scroller_shows_only_on_overflow(&adapter, Some(floor), "the floor");
-            assert!(
-                SectionId::all().len() > tall.len(),
-                "a page fits at the default size, so its scroller is hidden: {tall:?}"
-            );
-            assert!(
-                tall.iter().all(|section| short.contains(section)) && short.len() > tall.len(),
-                "a smaller window overflows more pages ({floor} pt): {tall:?} then {short:?}"
-            );
-            println!("test scroller_shows_only_on_overflow ... ok");
+            if full_height {
+                assert!(
+                    SectionId::all().len() > tall.len(),
+                    "a page fits at the default size, so its scroller is hidden: {tall:?}"
+                );
+                assert!(
+                    tall.iter().all(|section| short.contains(section)) && short.len() > tall.len(),
+                    "a smaller window overflows more pages ({floor} pt): {tall:?} then {short:?}"
+                );
+                println!("test scroller_shows_only_on_overflow ... ok");
+            } else {
+                skip(
+                    "scroller_shows_only_on_overflow at the default height",
+                    &format!(
+                        "need {wanted} pt, have {available} pt; checked page and scrollbar geometry at the available height and {floor} pt floor"
+                    ),
+                );
+            }
         });
 
         autoreleasepool(|_| {
-            let below = tab_scrolls_into_view(&adapter, SectionId::Spacing);
-            assert!(below > 0, "Tab never reached a control below the fold");
-            println!("test tab_below_the_fold_scrolls_into_view ... ok");
+            if keyboard_navigation {
+                let below = tab_scrolls_into_view(&adapter, SectionId::Spacing);
+                assert!(below > 0, "Tab never reached a control below the fold");
+                println!("test tab_below_the_fold_scrolls_into_view ... ok");
+            } else {
+                skip(
+                    "tab_below_the_fold_scrolls_into_view",
+                    "keyboard navigation: need 1, have 0",
+                );
+            }
         });
 
         autoreleasepool(|_| {
             focus_scrolls_into_view(&adapter, SectionId::Spacing);
             println!("test focus_below_the_fold_scrolls_into_view ... ok");
         });
+        if !full_height || !keyboard_navigation {
+            exit_unrun(
+                "preferences_scroll_overflow",
+                "the reported height and keyboard navigation",
+                &format!(
+                    "visible height {available}/{wanted} pt; keyboard navigation {}/1",
+                    u8::from(keyboard_navigation)
+                ),
+            );
+        }
     }
 }
 

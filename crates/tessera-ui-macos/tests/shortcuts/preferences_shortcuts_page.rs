@@ -316,13 +316,13 @@ mod native {
 
     /// The sRGB components of `color` as the dark appearance draws it: a colour that picks
     /// its value by the appearance resolves in the appearance that draws it.
-    fn srgb_in_dark(color: &NSColor) -> [f64; 3] {
+    fn srgb_in_dark(color: impl Fn() -> Retained<NSColor>) -> [f64; 3] {
         let parts = Cell::new([0.0; 3]);
         // SAFETY: reading AppKit constants.
         let dark = unsafe { NSAppearanceNameDarkAqua };
         let appearance = NSAppearance::appearanceNamed(dark).expect("the dark appearance");
         appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
-            let srgb = color
+            let srgb = color()
                 .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
                 .expect("an sRGB color");
             parts.set([
@@ -352,6 +352,12 @@ mod native {
     /// The chosen segment of the filter is the fill of a card, and not the accent of the
     /// system: in the dark theme the accent is a bright blue.
     fn the_chosen_segment_is_the_card_and_not_the_accent(mtm: MainThreadMarker) {
+        let app = NSApplication::sharedApplication(mtm);
+        let original = app.appearance();
+        // SAFETY: AppKit owns the appearance name for the life of the process.
+        let dark = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua })
+            .expect("Dark Aqua is available");
+        app.setAppearance(Some(&dark));
         let (_adapter, window) = open_shortcuts(mtm);
         let control = filter(&page_of(&content_of(&window)));
         assert_eq!(
@@ -359,12 +365,14 @@ mod native {
             0,
             "the first segment is the chosen one"
         );
-        let bezel = control
-            .selectedSegmentBezelColor()
-            .expect("the chosen segment has a fill of its own");
-        let ink = srgb_in_dark(&bezel);
+        let ink = srgb_in_dark(|| {
+            control
+                .selectedSegmentBezelColor()
+                .expect("the chosen segment has a fill of its own")
+        });
         let card = DrawnValues::for_design(Design::MacOs).card.fill.dark;
-        let expected = srgb_in_dark(&tessera_ui_macos::peers::spec_color(card));
+        let expected = srgb_in_dark(|| tessera_ui_macos::peers::spec_color(card));
+        app.setAppearance(original.as_deref());
         assert!(
             ink.iter()
                 .zip(expected)

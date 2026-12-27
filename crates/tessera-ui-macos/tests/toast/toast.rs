@@ -514,30 +514,34 @@ mod native {
             held,
             "the toast moved the keyboard focus"
         );
-        window.recalculateKeyViewLoop();
-        let mut at = window
-            .firstResponder()
-            .and_then(|responder| responder.downcast::<NSView>().ok())
-            .unwrap_or_else(|| content.clone());
-        let mut reached = false;
-        for _ in 0..10_000 {
-            // SAFETY: a plain getter of a view of the window, on the main thread.
-            let Some(next) = (unsafe { at.nextValidKeyView() }) else {
-                break;
-            };
-            if next == undo {
-                reached = true;
-                break;
+        let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+        if app.isFullKeyboardAccessEnabled() {
+            window.recalculateKeyViewLoop();
+            let mut at = window
+                .firstResponder()
+                .and_then(|responder| responder.downcast::<NSView>().ok())
+                .unwrap_or_else(|| content.clone());
+            let mut first = None;
+            loop {
+                // SAFETY: a plain getter of a view of the window, on the main thread.
+                let Some(next) = (unsafe { at.nextValidKeyView() }) else {
+                    panic!("Tab does not reach Undo: the key view loop ended");
+                };
+                if next == undo {
+                    break;
+                }
+                assert_ne!(first.as_ref(), Some(&next), "Tab does not reach Undo");
+                first.get_or_insert_with(|| next.clone());
+                at = next;
             }
-            at = next;
+            window.selectKeyViewFollowingView(&at);
+        } else {
+            assert!(window.makeFirstResponder(Some(&undo)), "Undo refused focus");
         }
-        assert!(reached, "Tab does not reach Undo");
         let offered = || {
             let name = Localizer::with_locale("en").text("ui-areas-undo");
             button(&content, &name).is_some()
         };
-        // The step of Tab, without a key or mouse event, as a reader moves the focus.
-        window.selectKeyViewFollowingView(&at);
         assert!(
             window
                 .firstResponder()
@@ -864,6 +868,13 @@ mod native {
         for (name, run) in cases {
             objc2::rc::autoreleasepool(|_| run());
             println!("test {name} ... ok");
+        }
+        if !NSApplication::sharedApplication(mtm).isFullKeyboardAccessEnabled() {
+            tessera_backend_test_support::live_session::unrun(
+                "toast",
+                "keyboard navigation",
+                "the remaining toast assertions ran; Tab needs 1, have 0",
+            );
         }
     }
 }
