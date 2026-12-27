@@ -112,13 +112,13 @@ mod native {
         println!("test the_first_window_comes_to_the_front ... ok");
     }
 
-    /// Counts what the window asks the system to open.
+    /// Records what the window asks the system to open.
     #[derive(Default)]
-    struct Panes(std::sync::atomic::AtomicU32);
+    struct Panes(std::sync::Mutex<Vec<tessera_ui::OpenTarget>>);
 
     impl tessera_ui::Opener for Panes {
-        fn open(&self, _: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        fn open(&self, request: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
+            self.0.lock().unwrap().push(request.target);
             Ok(())
         }
     }
@@ -180,10 +180,14 @@ mod native {
         unsafe { ask.performClick(None) };
         crate::common::spin_for(0.3);
         assert_eq!(given.requests.get(), 1, "the press asks for access once");
+        let expected_pane = tessera_ui::OpenTarget::Url(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                .to_owned(),
+        );
         assert_eq!(
-            panes.0.load(std::sync::atomic::Ordering::SeqCst),
-            1,
-            "the press opens the settings pane"
+            panes.0.lock().unwrap().as_slice(),
+            std::slice::from_ref(&expected_pane),
+            "the first press opens the settings pane"
         );
         assert_eq!(
             crate::common::shown_windows(mtm).len(),
@@ -192,6 +196,15 @@ mod native {
         );
         let hint = words.text("ui-welcome-missing-asked");
         assert!(crate::common::find_text(&content, &hint).is_some());
+        let ask = button("ui-welcome-permission").expect("permission is still missing");
+        // SAFETY: the run loop owns the main thread; performClick takes no sender.
+        unsafe { ask.performClick(None) };
+        assert_eq!(given.requests.get(), 1, "the second press does not prompt");
+        assert_eq!(
+            panes.0.lock().unwrap().as_slice(),
+            [expected_pane.clone(), expected_pane],
+            "the second press reopens the same settings pane"
+        );
 
         given.given.set(true);
         adapter.activate_action(tessera_ui::SESSION_CHANGED_ACTION);
