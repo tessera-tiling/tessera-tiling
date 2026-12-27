@@ -151,10 +151,16 @@ mod tests {
             right: 2100,
             bottom: 1250,
         };
-        let points: Vec<_> = notification_points(area, 144).collect();
-        assert_eq!(points.len(), 100);
-        assert_eq!(points.first().map(|p| (p.x, p.y)), Some((2070, 1220)));
-        assert_eq!(points.last().map(|p| (p.x, p.y)), Some((1530, 680)));
-        assert!(points.iter().all(|p| p.x >= area.left && p.y >= area.top));
+        for (dpi, first, last) in [
+            (96, (2080, 1230), (1720, 870)),
+            (144, (2070, 1220), (1530, 680)),
+            (192, (2060, 1210), (1340, 490)),
+        ] {
+            let points: Vec<_> = notification_points(area, dpi).collect();
+            assert_eq!(points.len(), 100);
+            assert_eq!(points.first().map(|p| (p.x, p.y)), Some(first));
+            assert_eq!(points.last().map(|p| (p.x, p.y)), Some(last));
+            assert!(points.iter().all(|p| p.x >= area.left && p.y >= area.top));
+        }
     }
 }
