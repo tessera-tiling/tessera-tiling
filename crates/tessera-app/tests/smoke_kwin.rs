@@ -96,3 +96,14 @@ fn windows_return_with_the_script_of_an_earlier_release() {
 
 #[path = "smoke_kwin/kwin_first_start_live.rs"]
 mod kwin_first_start_live;
+
+#[test]
+#[ignore = "requires an isolated live two-monitor desktop"]
+fn kde_monitor_rule_live() {
+    if tessera_app_test_support::test_env::require_profile(
+        "kde_monitor_rule_live",
+        &["kwin-wayland"],
+    ) {
+        tessera_app_test_support::monitor_rule_live::exercise();
+    }
+}

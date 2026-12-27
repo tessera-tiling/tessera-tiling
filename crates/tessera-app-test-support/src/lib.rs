@@ -10,6 +10,8 @@ pub mod harness;
 pub mod launcher;
 pub mod live_client;
 pub mod mcp_listener;
+#[cfg(any(target_os = "linux", windows))]
+pub mod monitor_rule_live;
 pub mod native_drag;
 pub mod network_source;
 pub mod recording_adapter;

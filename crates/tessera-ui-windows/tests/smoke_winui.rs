@@ -62,3 +62,10 @@ mod winui_rules_no_areas;
 mod winui_search_keys;
 #[path = "smoke_winui/winui_smoke.rs"]
 mod winui_smoke;
+
+#[test]
+#[ignore = "requires the interactive isolated Windows desktop"]
+fn windows_monitor_rule_live() {
+    let _live = common::uia::live_window();
+    tessera_app_test_support::monitor_rule_live::exercise();
+}
