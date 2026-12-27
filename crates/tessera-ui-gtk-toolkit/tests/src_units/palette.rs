@@ -402,14 +402,20 @@ fn cycle_and_add_focus_rings_use_the_custom_accent() {
                 win.window.set_focus_visible(true);
                 settle_frames();
                 assert!(widget.has_visible_focus(), "{name} has visible focus");
-                let (pixels, width, height) = paint_widget(&win.window, widget);
-                let sample = pixel_rgb(&pixels, width, 1, height / 2);
+                let bounds = widget
+                    .compute_bounds(&win.window)
+                    .expect("focused widget is in the window");
+                let (pixels, width, _) = paint_widget(&win.window, &win.window);
+                let sample_x = bounds.x().floor() as usize + 1;
+                let sample_y = (bounds.y() + bounds.height() / 2.0).floor() as usize;
+                let sample = pixel_rgb(&pixels, width, sample_x, sample_y);
                 if sample != [r, g, b] {
+                    let from = sample_x.saturating_sub(1);
+                    let to = (sample_x + 4).min(width);
                     eprintln!(
-                        "{name} ring x=0..5 at y={}: {:?}",
-                        height / 2,
-                        (0..6)
-                            .map(|x| pixel_rgb(&pixels, width, x, height / 2))
+                        "{name} ring x={from}..{to} at y={sample_y}: {:?}",
+                        (from..to)
+                            .map(|x| pixel_rgb(&pixels, width, x, sample_y))
                             .collect::<Vec<_>>()
                     );
                     let paintable = gtk4::WidgetPaintable::new(Some(&win.window));
