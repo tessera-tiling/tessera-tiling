@@ -278,7 +278,7 @@ Window {
     fn a_visible_notice_repaints_without_a_layout_change() {
         use tessera_ui::hud::{Hud, HudNotice};
         use tessera_ui::plugin::notify_accent;
-        let mut hud = LiveHud::new();
+        let mut hud = LiveHud::new("en");
         let en = Localizer::with_locale("en");
         notify_accent(Some([53, 132, 228]));
         hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
@@ -301,8 +301,8 @@ Window {
     /// The live HUD draws and speaks the core's card, with the window count only when the model
     /// holds it.
     fn the_hud_shows_and_speaks_what_the_core_built() {
-        let mut hud = LiveHud::new();
-        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        let mut hud = LiveHud::new("de");
+        assert_hud_conforms(&mut hud, &Localizer::with_locale("de"));
         let card = DrawnValues::DEFAULT.hud;
         for card in [card, card.with_more_contrast()] {
             tessera_ui_test_support::conformance::hud::assert_hud_notice_contrast(
@@ -767,10 +767,10 @@ Window {
     }
 
     impl LiveHud {
-        fn new() -> Self {
+        fn new(locale: &str) -> Self {
             let hud = QtHud::detached(
                 std::time::Duration::from_secs(5),
-                std::sync::Arc::new(Localizer::with_locale("en")),
+                std::sync::Arc::new(Localizer::with_locale(locale)),
                 DrawnValues::DEFAULT,
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));

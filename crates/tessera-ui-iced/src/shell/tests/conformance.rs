@@ -121,7 +121,7 @@ impl RealizedHud for Realized {
 
 #[test]
 fn the_card_window_conforms() {
-    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
+    let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), "de");
     let mut hud = Realized {
         runtime,
         surface,
@@ -130,7 +130,7 @@ fn the_card_window_conforms() {
         parts: Parts::default(),
         around: Default::default(),
     };
-    assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("en"));
+    assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("de"));
 }
 
 /// The room of the window lies outside the card: the card stands where the core fits it.

@@ -294,11 +294,14 @@ fn the_accent_suite_fails_a_part_answered_tinted_that_paints_the_system_accent()
 /// A HUD card that draws the title and detail of the tree, or (`always_counts`) also a window
 /// count of its own, or (`no_sign`) leaves out the sign of a level, or
 /// (`cuts_badge`) has a window that ends at the card.
+#[derive(Default)]
 struct Card {
     tree: Option<Tree>,
     always_counts: bool,
     no_sign: bool,
     cuts_badge: bool,
+    locale: &'static str,
+    drops_title: bool,
 }
 
 impl RealizedHud for Card {
@@ -306,12 +309,18 @@ impl RealizedHud for Card {
         self.tree = Some(tree.clone());
     }
     fn drawn_texts(&self) -> Vec<String> {
-        let localizer = Localizer::with_locale("en");
+        let localizer = Localizer::with_locale(self.locale);
         let tree = self.tree.as_ref().expect("shown");
         let mut drawn: Vec<String> = texts(tree, &localizer)
-            .filter(|(node, _)| node.id != tree.root().id)
+            .filter(|(node, _)| {
+                node.id != tree.root().id
+                    && !matches!(node.kind, tessera_ui::toolkit::component::NodeKind::Preview)
+            })
             .map(|(_, text)| text)
             .collect();
+        if self.drops_title && HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()) {
+            drawn.remove(0);
+        }
         if self.always_counts {
             drawn.push(tessera_ui::hud_text(
                 tessera_ui::HudMessage::WindowCount(3),
@@ -323,7 +332,7 @@ impl RealizedHud for Card {
     fn accessible_text(&self) -> String {
         spoken_text(
             self.tree.as_ref().expect("shown"),
-            &Localizer::with_locale("en"),
+            &Localizer::with_locale(self.locale),
         )
     }
     fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
@@ -353,21 +362,11 @@ impl RealizedHud for Card {
 #[test]
 fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
     let localizer = Localizer::with_locale("en");
-    assert_hud_conforms(
-        &mut Card {
-            tree: None,
-            always_counts: false,
-            no_sign: false,
-            cuts_badge: false,
-        },
-        &localizer,
-    );
+    assert_hud_conforms(&mut Card::default(), &localizer);
     assert!(fails(|| assert_hud_conforms(
         &mut Card {
-            tree: None,
             always_counts: true,
-            no_sign: false,
-            cuts_badge: false,
+            ..Card::default()
         },
         &localizer,
     )));
@@ -376,10 +375,8 @@ fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
 #[test]
 fn the_hud_suite_fails_a_card_without_the_sign_of_its_level() {
     let mut card = Card {
-        tree: None,
-        always_counts: false,
         no_sign: true,
-        cuts_badge: false,
+        ..Card::default()
     };
     assert!(fails(|| assert_hud_conforms(
         &mut card,
@@ -390,15 +387,25 @@ fn the_hud_suite_fails_a_card_without_the_sign_of_its_level() {
 #[test]
 fn the_hud_suite_fails_a_window_that_cuts_the_badge() {
     let mut card = Card {
-        tree: None,
-        always_counts: false,
-        no_sign: false,
         cuts_badge: true,
+        ..Card::default()
     };
     assert!(fails(|| assert_hud_conforms(
         &mut card,
         &Localizer::with_locale("en")
     )));
+}
+
+#[test]
+fn the_hud_suite_fails_a_german_layout_card_that_loses_its_title() {
+    let localizer = Localizer::with_locale("de");
+    let mut card = Card {
+        locale: "de",
+        ..Card::default()
+    };
+    assert_hud_conforms(&mut card, &localizer);
+    card.drops_title = true;
+    assert!(fails(|| assert_hud_conforms(&mut card, &localizer)));
 }
 
 /// A HUD window whose opacity is what the driver set, or (`opaque`) always full.

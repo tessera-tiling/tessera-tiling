@@ -10,16 +10,16 @@ pub struct LiveHud {
 }
 
 impl LiveHud {
-    /// A HUD of `app` in English with the core's card and timeout, placed in a work area of the
+    /// A localized HUD of `app` with the core's card and timeout, placed in a work area of the
     /// screen so a notice is shown.
     #[must_use]
-    pub fn new(app: &gtk4::Application) -> Self {
+    pub fn new(app: &gtk4::Application, localizer: &tessera_i18n::Localizer) -> Self {
         use tessera_ui::HudSurface;
         let hud = tessera_ui_gtk_toolkit::GtkHud::with_options(
             app,
             tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
             tessera_ui::hud::HUD_TIMEOUT,
-            &tessera_i18n::Localizer::with_locale("en"),
+            localizer,
         );
         hud.place_within(
             tessera_core::geometry::Rect::new(0, 0, 1280, 800).expect("a screen has room"),

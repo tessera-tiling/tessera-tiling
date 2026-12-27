@@ -327,6 +327,13 @@ fn undo_is_local_to_any_focused_entry_even_when_empty() {
 
 /// The HUD surface of a runtime, and the shell state its commands reach.
 fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>) {
+    hud_of_the_shell_in(timeout, "en")
+}
+
+fn hud_of_the_shell_in(
+    timeout: Duration,
+    locale: &str,
+) -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>) {
     use tessera_ui::HudHost;
     let runtime = crate::IcedRuntime::new(
         crate::runtime::IcedRenderer::Software,
@@ -343,7 +350,7 @@ fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_u
     );
     let hud = runtime.create_hud(
         timeout,
-        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        Arc::new(tessera_i18n::Localizer::with_locale(locale)),
         tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     );
     hud.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));

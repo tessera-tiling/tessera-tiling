@@ -1174,8 +1174,8 @@ fn the_keyboard_reaches_the_core_and_the_focus_comes_back() {
 }
 
 fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
-    let mut hud = mac_hud::MacHud::new(mtm);
-    assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    let mut hud = mac_hud::MacHud::new(mtm, "de");
+    assert_hud_conforms(&mut hud, &Localizer::with_locale("de"));
     let card = tessera_ui::hud::HudCard {
         background: tessera_ui::hud::HUD_CARD_MATERIAL_FILL,
         ..DrawnValues::DEFAULT.hud

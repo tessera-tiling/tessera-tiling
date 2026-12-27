@@ -1213,7 +1213,7 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_live_hud_shows_the_core_card() {
     let _window = common::uia::live_window();
-    let localizer = std::sync::Arc::new(Localizer::with_locale("en"));
+    let localizer = std::sync::Arc::new(Localizer::with_locale("de"));
     let mut hud = LiveHud {
         surface: live_hud(&localizer),
         localizer: std::sync::Arc::clone(&localizer),

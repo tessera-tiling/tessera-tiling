@@ -37,7 +37,7 @@ mod native {
 
     /// Before a card is shown, so the values are the ones of the library.
     fn the_room_takes_no_click(mtm: MainThreadMarker) {
-        let _hud = MacHud::new(mtm);
+        let _hud = MacHud::new(mtm, "en");
         let badges: Vec<_> = NSApplication::sharedApplication(mtm)
             .windows()
             .into_iter()
@@ -52,8 +52,8 @@ mod native {
     }
 
     fn a_card_has_its_badge_on_the_edge(mtm: MainThreadMarker) {
-        let mut hud = MacHud::new(mtm);
-        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        let mut hud = MacHud::new(mtm, "de");
+        assert_hud_conforms(&mut hud, &Localizer::with_locale("de"));
         let card = hud.card();
         let badge = badge_of(&card);
         assert!(card.hasShadow() && badge.isVisible());

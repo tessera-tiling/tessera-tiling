@@ -89,6 +89,16 @@ fn shows(hud: &mut impl RealizedHud, notice: &HudNotice, localizer: &Localizer) 
     let declared: Vec<String> = texts(&tree, localizer).map(|(_, text)| text).collect();
     let drawn = hud.drawn_texts();
     assert!(!drawn.is_empty(), "HUD conformance: the card draws nothing");
+    if let Some(layout) = notice.layout {
+        let expected = [notice.title.as_deref(), notice.detail.as_deref()];
+        assert!(
+            drawn
+                .iter()
+                .map(String::as_str)
+                .eq(expected.into_iter().flatten()),
+            "HUD conformance: {layout:?} draws {drawn:?} instead of {expected:?}"
+        );
+    }
     for text in &drawn {
         assert!(
             declared.iter().any(|declared| declared == text),

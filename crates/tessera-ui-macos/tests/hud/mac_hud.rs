@@ -140,11 +140,11 @@ pub fn badge_of(card: &NSWindow) -> Retained<NSWindow> {
 }
 
 impl MacHud {
-    pub fn new(mtm: MainThreadMarker) -> Self {
+    pub fn new(mtm: MainThreadMarker, locale: &str) -> Self {
         Self {
             surface: tessera_ui_macos::AppKitHudSurface::new(
                 std::time::Duration::from_secs(5),
-                Arc::new(Localizer::with_locale("en")),
+                Arc::new(Localizer::with_locale(locale)),
                 DrawnValues::DEFAULT,
             ),
             mtm,
