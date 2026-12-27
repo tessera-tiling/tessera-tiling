@@ -20,6 +20,35 @@ fn assignments_round_trip_through_the_config_file() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert_eq!(loaded.window_workspaces(), rules);
 }
+#[test]
+fn current_workspace_monitor_destination_loads_without_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "workspace-assignments:\n  - id: editor\n    monitor:\n      key: monitor-example-stable-key\n      name: DELL U2720Q\n",
+    )
+    .unwrap();
+
+    let (config, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(config.window_workspaces().len(), 1);
+}
+
+#[test]
+fn named_workspace_monitor_destination_loads_without_unknown_field_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "workspace-assignments:\n  - id: editor\n    workspace: 2\n    monitor:\n      key: monitor-example-stable-key\n      name: DELL U2720Q\n",
+    )
+    .unwrap();
+
+    let (config, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(config.window_workspaces().len(), 1);
+}
 
 /// An edit must store the number the way a reload reads it back, so the
 /// session's copy equals the saved file's and an unchanged re-save is a no-op.

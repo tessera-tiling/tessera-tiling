@@ -67,11 +67,13 @@ use std::sync::Arc;
 
 use crate::model::{ApplicationIdentity, RuleSelector, WindowRole};
 use crate::window_limit::SMALL_WINDOW_SIZE_DEFAULT;
+mod destination;
 mod evaluator;
 mod float;
 mod kind;
 mod pattern;
 mod workspace;
+pub use destination::{DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor};
 pub use evaluator::{
     Eligibility, IneligibleReason, ManageabilityFacts, PlacementVerdict, TitleKnowledge,
     UntiledReason, WindowPlacementClass, managed_verdict, placement_verdict,

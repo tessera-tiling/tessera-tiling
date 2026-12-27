@@ -17,6 +17,54 @@ fn window_with_identity(id: u64, output: u32, instance: &str, class: &str) -> Wi
     w.observed.identity.class = class.into();
     w
 }
+#[test]
+fn current_workspace_and_any_monitor_is_not_an_effect() {
+    use tessera_core::rules::{DestinationMonitor, DestinationWorkspace, RuleDestination};
+
+    let destination = RuleDestination {
+        workspace: DestinationWorkspace::Current,
+        monitor: DestinationMonitor::Any,
+    };
+    assert!(!destination.has_effect());
+}
+
+#[test]
+fn current_workspace_with_stable_monitor_is_an_effect() {
+    use tessera_core::rules::{
+        DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor,
+    };
+
+    let monitor = StableMonitor::new("monitor-example-stable-key", "DELL U2720Q")
+        .expect("nonempty monitor identity and name");
+    let destination = RuleDestination {
+        workspace: DestinationWorkspace::Current,
+        monitor: DestinationMonitor::Stable(monitor),
+    };
+    assert!(destination.has_effect());
+}
+
+#[test]
+fn named_workspace_with_any_monitor_is_an_effect() {
+    use tessera_core::rules::{DestinationMonitor, DestinationWorkspace, RuleDestination};
+
+    let destination = RuleDestination {
+        workspace: DestinationWorkspace::Named(WorkspaceId::new(2)),
+        monitor: DestinationMonitor::Any,
+    };
+    assert!(destination.has_effect());
+}
+
+#[test]
+fn monitor_identity_rejects_blank_fields_and_redacts_its_key_from_debug() {
+    use tessera_core::rules::StableMonitor;
+
+    assert!(StableMonitor::new(" ", "Display").is_none());
+    assert!(StableMonitor::new("monitor-key", " ").is_none());
+    let monitor = StableMonitor::new("monitor-secret-serial", "Display").unwrap();
+    assert_eq!(monitor.key(), "monitor-secret-serial");
+    assert_eq!(monitor.name(), "Display");
+    assert!(!format!("{monitor:?}").contains("monitor-secret-serial"));
+}
 
 #[test]
 fn default_workspace_rule_assigns_global_workspace_ref() {
