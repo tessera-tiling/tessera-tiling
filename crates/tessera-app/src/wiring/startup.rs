@@ -119,6 +119,10 @@ pub(crate) fn run_mode_with_ui_config(
             .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
         return preferences_window::run(&application, runtime_dir, &extensions, page);
     }
+    let toolkit_first = crate::platform::toolkit_claims_first();
+    if toolkit_first && claim_application(&application, mode)? {
+        return Ok(());
+    }
     if !crate::platform::claim_single_instance(open_preferences)? {
         // The running instance was told; a duplicate that opens nothing exits quietly.
         if open_preferences {
@@ -126,7 +130,7 @@ pub(crate) fn run_mode_with_ui_config(
         }
         return Ok(());
     }
-    if claim_application(&application, mode)? {
+    if !toolkit_first && claim_application(&application, mode)? {
         return Ok(());
     }
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend

@@ -102,6 +102,17 @@ pub(super) fn folder_of(dir: &Path, owner: u32) -> std::io::Result<()> {
     ))
 }
 
+#[cfg(unix)]
+pub(super) fn prepare_runtime(runtime_dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(runtime_dir)?;
+    folder_of(runtime_dir, rustix::process::geteuid().as_raw())?;
+    std::fs::set_permissions(runtime_dir, std::fs::Permissions::from_mode(0o700))
+}
+
 /// The socket in `runtime_dir`, only when the program behind it runs as this user: a folder that
 /// other users can write to could hold a socket of theirs. It needs no secret.
 #[cfg(unix)]
@@ -150,15 +161,10 @@ pub(super) fn bind_and_spawn(
     preferences: Arc<AtomicBool>,
     feed: PreferencesFeed,
 ) -> Result<Listening, std::io::Error> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::{UnixListener, UnixStream};
 
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(runtime_dir)?;
-    folder_of(runtime_dir, rustix::process::geteuid().as_raw())?;
-    std::fs::set_permissions(runtime_dir, std::fs::Permissions::from_mode(0o700))?;
+    prepare_runtime(runtime_dir)?;
     let socket_path = runtime_dir.join(CONTROL_SOCKET_NAME);
     // Bound under another name: under its own one the socket is never seen without its mode. Both
     // names are equally long, so a path that is too long for a client is refused here.
@@ -515,9 +521,15 @@ pub(super) fn send_within(
 ) -> Result<ControlReply, AppError> {
     let until = Instant::now() + wait;
     loop {
-        let reply = send_once(runtime_dir, command)?;
-        if !reply.is_starting() || Instant::now() >= until {
-            return Ok(reply);
+        match send_once(runtime_dir, command) {
+            Ok(reply) if reply.is_starting() && Instant::now() < until => {}
+            // A concurrent Linux launch can hold the claim before publishing its listener.
+            #[cfg(target_os = "linux")]
+            Err(error)
+                if matches!(command, WireCommand::OpenPreferences)
+                    && error.message_id() == message_ids::NOT_RUNNING
+                    && Instant::now() < until => {}
+            result => return result,
         }
         std::thread::sleep(START_RETRY);
     }

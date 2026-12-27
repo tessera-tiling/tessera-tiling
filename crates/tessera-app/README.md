@@ -88,9 +88,10 @@ install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera-autostart.deskt
   ~/.config/autostart/app.tesseratiling.Tessera-autostart.desktop
 ```
 
-The stable GTK application id `app.tesseratiling.Tessera` is what makes the controller
-single-instance: a second launch (the menu entry) activates the running process
-instead of starting another.
+On Linux, a second Tessera start leaves the running controller in charge.
+If you run `tessera --preferences`, the existing controller opens or raises
+Preferences. If the request is refused, the command fails without starting
+another controller.
 
 ## Tests
 

@@ -66,15 +66,12 @@ pub fn integration_for(
     Native::integration(facts)
 }
 
-/// Claims the process-wide single instance where the UI has no `GApplication`
-/// bus name (Windows, macOS); Linux is arbitrated by `claim_application`.
-///
-/// A relaunching process retries for two seconds: its predecessor is still
-/// exiting and holds the claim until it does. `Ok(true)` means this process
-/// owns the instance; `Ok(false)` means the running instance was told to open
-/// Preferences (when `open_preferences`) and this process must exit. Where the
-/// platform cannot reach the running instance, the claim fails with
-/// [`message_ids::ALREADY_RUNNING`].
+/// Linux toolkit brokers forward activation before the process claims the listener.
+pub(crate) const fn toolkit_claims_first() -> bool {
+    cfg!(target_os = "linux")
+}
+
+/// `Ok(true)` starts a controller. `Ok(false)` exits after handling a duplicate.
 pub fn claim_single_instance(open_preferences: bool) -> Result<bool, AppError> {
     const RELAUNCH_ATTEMPTS: u32 = 20;
     const RELAUNCH_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
@@ -128,7 +125,7 @@ fn forward_to_running_instance(open_preferences: bool) -> bool {
 /// Preferences opens there when asked for, and a duplicate controller changes nothing. It never
 /// shows a window of its own, so it cannot take the foreground from the user. `false` only when
 /// the running instance cannot be reached (it then refuses with [`message_ids::ALREADY_RUNNING`]).
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 fn forward_to_running_instance(open_preferences: bool) -> bool {
     if open_preferences {
         return super::request_open_preferences().is_ok_and(|reply| reply.ok);
@@ -136,7 +133,7 @@ fn forward_to_running_instance(open_preferences: bool) -> bool {
     true
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn forward_to_running_instance(_open_preferences: bool) -> bool {
     false
 }
