@@ -249,8 +249,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                         natural.width,
                         Some(width),
                     )
-                    // A `Fill` part offers no width of its own: reserve its content's floor so
-                    // the fit check cannot see it as free and hand it nothing.
+                    // A Fill part reserves its content floor until siblings take their widths.
                     .unwrap_or_else(|| self.min_content(child, width))
                 })
                 .collect();
@@ -269,7 +268,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     })
                     .max_by_key(|index| {
                         (
-                            children[*index].layout.give_way == GiveWay::Early,
+                            give_way_priority(children[*index].layout.give_way),
                             extents[*index],
                         )
                     })

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tessera_backend_bridge::{
-    submit_activate_workspace, submit_focus, submit_fullscreen, submit_geometry, submit_maximize,
-    submit_minimize, submit_move_to_workspace, submit_sticky,
+    submit_activate_workspace, submit_and_observe_geometry, submit_focus, submit_fullscreen,
+    submit_maximize, submit_minimize, submit_move_to_workspace, submit_sticky,
 };
 use tessera_backend_gnome::doubles::transport::submitted;
 
@@ -56,7 +56,7 @@ fn gnome_probe_honors_the_announced_operations_and_never_attempts_the_rest() {
         let mut client = client.lock().unwrap();
         let epoch = client.epoch();
         submitted(&mut client, |t| {
-            submit_geometry(
+            submit_and_observe_geometry(
                 t,
                 epoch,
                 OperationId::FIRST,
@@ -344,7 +344,7 @@ fn gnome_omitting_any_single_operation_makes_its_dispatch_unsupported() {
         let dispatched = match omitted {
             BackendOperation::WindowMove | BackendOperation::WindowResize => {
                 Some(refused(submitted(&mut client, |t| {
-                    submit_geometry(t, epoch, id, w, r(0, 0, 100, 100))
+                    submit_and_observe_geometry(t, epoch, id, w, r(0, 0, 100, 100))
                 })))
             }
             BackendOperation::WindowFocusRequest => Some(refused(submitted(&mut client, |t| {

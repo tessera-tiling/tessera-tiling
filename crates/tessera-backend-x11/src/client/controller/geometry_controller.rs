@@ -9,8 +9,8 @@ use super::*;
 use crate::session::driver::{SETTLE_DEADLINE, frame_request_context};
 use tessera_backend::OperationResult;
 use tessera_backend::confirm::{
-    FrameReader, FrameRequestLedger, FrameTransport, ObservedFrame, OnReplace, Reread, Submission,
-    request_frame, settle_pending,
+    FrameReader, FrameReply, FrameRequestLedger, FrameTransport, ObservedFrame, OnReplace, Reread,
+    Submission, request_frame, settle_pending,
 };
 use tessera_backend::driver::{Judgment, Mechanism, RequestDecision, drive};
 use tessera_backend::timing::BackendTimings;
@@ -25,8 +25,8 @@ pub struct XSession<'a> {
 }
 
 impl FrameTransport for XSession<'_> {
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError> {
-        send_frame(*self, crate::client::raw_window(window)?, target)
+    fn send(&self, window: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
+        send_frame(*self, crate::client::raw_window(window)?, target).map(|()| FrameReply::Sent)
     }
 }
 
@@ -199,7 +199,7 @@ impl GeometryController {
                 now,
             )? {
                 Submission::Answered(outcome) => Some(outcome),
-                Submission::Send | Submission::Held | Submission::Pending => None,
+                _ => None,
             },
         )
     }

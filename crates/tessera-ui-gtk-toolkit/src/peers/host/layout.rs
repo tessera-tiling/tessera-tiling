@@ -87,7 +87,10 @@ impl Host {
         if let Some(flow) = self.slots.flow() {
             // A group that wraps lays its children on lines while its form runs across; a form
             // that stacks them has the box's own layout back.
-            if hint.wrap
+            if (hint.wrap
+                || self.entries.borrow().iter().any(|entry| {
+                    entry.hint.give_way == tessera_ui::toolkit::layout::GiveWay::Early
+                }))
                 && hint.axis == Axis::Horizontal
                 && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. })
             {
@@ -268,6 +271,7 @@ impl Host {
         let Some(flow) = self.slots.flow() else {
             return;
         };
+        inline_flow::mark_give_way(&entry.widget, entry.hint.give_way);
         let flowing = hint.wrap;
         if flowing {
             flow.add_css_class(inline_flow::FLOWING);

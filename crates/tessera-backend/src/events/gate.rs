@@ -72,6 +72,7 @@ pub struct EventGate<E> {
     resnapshot_required: bool,
     backlog: EventQueue<Slot<E>>,
     frames: HashMap<u64, Rect>,
+    frame_reply_before: HashMap<u64, u64>,
 }
 
 impl<E: SequencedEvent> EventGate<E> {
@@ -83,6 +84,7 @@ impl<E: SequencedEvent> EventGate<E> {
             resnapshot_required: false,
             backlog: EventQueue::new(|_, _| Eviction::First),
             frames: HashMap::new(),
+            frame_reply_before: HashMap::new(),
         }
     }
 
@@ -94,6 +96,7 @@ impl<E: SequencedEvent> EventGate<E> {
         self.resnapshot_required = resnapshot_required;
         self.backlog.clear();
         self.frames.clear();
+        self.frame_reply_before.clear();
     }
 
     /// Takes one event in.
@@ -142,13 +145,28 @@ impl<E: SequencedEvent> EventGate<E> {
 
     /// Takes events and loss markers in stream order, including any leading overflow.
     pub fn drain(&mut self) -> Vec<Slot<E>> {
-        self.backlog
+        let slots = self
+            .backlog
             .drain()
-            .map(|slot| match slot {
-                Slot::Event(item) => item,
-                Slot::Lost { dropped } => Slot::Lost { dropped },
+            .filter_map(|slot| match slot {
+                Slot::Event(Slot::Event(event)) => {
+                    if let EventEffect::Frame { window, .. } = event.effect()
+                        && self
+                            .frame_reply_before
+                            .get(&window)
+                            .is_some_and(|before| event.seq() < *before)
+                    {
+                        return None;
+                    }
+                    Some(Slot::Event(event))
+                }
+                Slot::Event(Slot::Lost { dropped }) | Slot::Lost { dropped } => {
+                    Some(Slot::Lost { dropped })
+                }
             })
-            .collect()
+            .collect();
+        self.frame_reply_before.clear();
+        slots
     }
 
     /// Whether nothing may mutate until a snapshot is read.
@@ -171,6 +189,12 @@ impl<E: SequencedEvent> EventGate<E> {
     #[must_use]
     pub fn frame(&self, window: u64) -> Option<Rect> {
         self.frames.get(&window).copied()
+    }
+
+    /// Records a geometry reply at its receipt, after the events already ingested.
+    pub fn accept_frame_reply(&mut self, window: u64, frame: Rect) {
+        self.set_frame(window, frame);
+        self.frame_reply_before.insert(window, self.expected_seq);
     }
 
     /// Records the frame a window was observed with.

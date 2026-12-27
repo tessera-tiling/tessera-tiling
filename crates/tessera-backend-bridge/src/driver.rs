@@ -103,7 +103,11 @@ impl<P: CompositorPlatform> SessionDriver for BridgeSessionDriver<P> {
     }
 
     fn next_deadline(&self) -> Option<Instant> {
-        self.platform.next_deadline()
+        self.platform
+            .next_deadline()
+            .into_iter()
+            .chain(self.core.frame_deadline())
+            .min()
     }
 
     /// What the snapshot and the event stream serve: the inventory, and the output watch
