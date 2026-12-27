@@ -53,7 +53,7 @@ mod native {
 
     /// Presses and releases the pointer at `across` and `up`, shares of the size of `view`. The
     /// window finds the view under the pointer, as it does for the reader's own click.
-    fn click(window: &NSWindow, view: &NSView, across: f64, up: f64) {
+    pub(crate) fn click(window: &NSWindow, view: &NSView, across: f64, up: f64) {
         let size = view.bounds().size;
         let height = if view.isFlipped() { 1.0 - up } else { up };
         let point = NSPoint::new(size.width * across, size.height * height);
@@ -126,7 +126,7 @@ mod native {
     }
 
     /// Sends Return to whatever holds the keyboard, and settles nothing after it.
-    fn press_return_now(window: &NSWindow) {
+    pub(crate) fn press_return_now(window: &NSWindow) {
         let key = NSString::from_str("\r");
         let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
             NSEventType::KeyDown, NSPoint::ZERO, NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, &key, &key, false, 36,
@@ -298,3 +298,6 @@ mod native {
 
 #[cfg(target_os = "macos")]
 pub use native::main as run;
+
+#[cfg(target_os = "macos")]
+pub(crate) use native::{click, press_return_now};

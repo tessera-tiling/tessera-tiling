@@ -8,7 +8,7 @@
 
 #[cfg(target_os = "macos")]
 mod native {
-    use crate::common::spin_for;
+    use crate::common::{spin, spin_for};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -223,6 +223,7 @@ mod native {
     /// The window server gives a click in the room over the card, on the badge too, to a window
     /// below, and a click on the card to the card.
     fn a_click_in_the_room_goes_below(app: &NSApplication) {
+        use objc2_app_kit::{NSBackingStoreType, NSWindowOrderingMode, NSWindowStyleMask};
         use objc2_foundation::NSPoint;
         use tessera_ui::hud::HUD_CARD;
         use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction};
@@ -235,8 +236,10 @@ mod native {
             None,
             &Localizer::with_locale("en"),
         );
+        tessera_ui_macos::set_reduce_motion_for_test(Some(true));
         show(&hud, &told);
-        spin_for(0.3);
+        tessera_ui_macos::set_reduce_motion_for_test(None);
+        spin();
         let card = panels(app).remove(0);
         let badge = card
             .childWindows()
@@ -250,18 +253,36 @@ mod native {
         let (frame, edge) = (card.frame(), card.frame().max().y);
         let outside = f64::from(HUD_CARD.badge_outside) / 2.0;
         let mtm = MainThreadMarker::new().expect("the main thread");
+        // SAFETY: the test owns this main-thread window and orders it out before dropping it.
+        let receiver = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                badge.frame(),
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        receiver.setLevel(card.level());
+        receiver.orderWindow_relativeTo(NSWindowOrderingMode::Below, card.windowNumber());
+        spin();
         let at = |x, y| {
             NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(x, y), 0, mtm)
         };
         for x in [seen.mid().x, frame.mid().x] {
-            let below = at(x, edge + outside);
-            assert!(
-                below != card.windowNumber() && below != badge.windowNumber(),
-                "the room takes the click"
+            assert_eq!(
+                at(x, edge + outside),
+                receiver.windowNumber(),
+                "the room did not route to the window below at x={x}"
             );
-            assert_eq!(at(x, edge - outside), card.windowNumber());
+            assert_eq!(
+                at(x, edge - outside),
+                card.windowNumber(),
+                "the card did not take the point inside its top edge at x={x}"
+            );
         }
         hud.destroy();
+        receiver.orderOut(None);
     }
 
     pub fn press() {
