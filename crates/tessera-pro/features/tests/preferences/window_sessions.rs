@@ -106,6 +106,31 @@ fn has_text(tree: &Tree, text: &TextRef) -> bool {
 }
 
 #[test]
+fn a_saved_shortcut_shows_one_cap_per_key() {
+    registered();
+    let mut sessions = pane();
+    sessions
+        .shortcuts
+        .insert("work".into(), "<Control><Alt>1".into());
+    let model = model(
+        FeatureAccess::offered(ProStatus::Licensed { holder: None }),
+        Some(sessions),
+    );
+    let tree = tree_of(&model);
+    let caps: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.look == tessera_ui::toolkit::component::Look::Keycap)
+        .map(|node| {
+            node.text
+                .as_ref()
+                .expect("a key label")
+                .resolve(&model.localizer())
+        })
+        .collect();
+    assert_eq!(caps, ["Ctrl", "Alt", "1"]);
+}
+
+#[test]
 fn the_section_follows_agents_with_its_slug() {
     registered();
     assert_eq!(SECTION.id(), "window-sessions");
