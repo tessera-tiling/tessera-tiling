@@ -15,7 +15,7 @@
 //!                                      its sidebar row before the measure and the grab
 //!   TESSERA_PREVIEW_STATE=<name>       one state of the shared capture table
 //!                                      (`tessera_ui::preferences::capture`; `list` prints the names)
-//!   TESSERA_PREVIEW_FOCUS=<label>       focus a button whose accessible name contains <label>
+//!   TESSERA_PREVIEW_FOCUS=<label>       focus a button or list row whose name contains <label>
 //!                                      without activating it
 //!   TESSERA_PREVIEW_WINDOWS=none|unlisted  the Areas page lists no window / the session lists none
 //!                                      (default: the sample windows)
@@ -417,6 +417,11 @@ pub(crate) mod imp {
         if let Some(state) = state {
             (state.prepare)(&mut model);
         }
+        tessera_ui::plugin::notify_accent(
+            (!model.general.accent_follow)
+                .then(|| tessera_ui::accent::parse_hex_rgb(&model.general.accent_color))
+                .flatten(),
+        );
         // The look the real application draws with on the session's desktop.
         let look: Rc<dyn GtkLook> = if design == Design::Xfce {
             Rc::new(PlainLook::xfce())
@@ -480,6 +485,7 @@ pub(crate) mod imp {
         };
         window.present();
         driver::settle_rounds(20, Duration::from_millis(25));
+        eprintln!("capture stage: window mapped={}", window.is_mapped());
         if let Some(target) = cfg.switch_to() {
             driver::switch_page(window.upcast_ref(), &target);
         }
@@ -501,11 +507,13 @@ pub(crate) mod imp {
             _ => window.clone().upcast(),
         };
         if let Some(label) = cfg.get("TESSERA_PREVIEW_FOCUS") {
+            eprintln!("capture stage: looking for focus target {label:?}");
             if let Err(error) = driver::focus_button(window.upcast_ref(), shown.upcast_ref(), label)
             {
                 eprintln!("preview focus failed: {error}");
                 std::process::exit(1);
             }
+            eprintln!("capture stage: focus target found {label:?}");
         }
         if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
             driver::prepare_interaction(
@@ -525,6 +533,7 @@ pub(crate) mod imp {
             let tail = if sheet { " sheet" } else { "" };
             std::fs::write(path, format!("{frame} {client}{tail}\n"))
                 .expect("the wid file is written");
+            eprintln!("capture stage: wid written");
         }
         let done = cfg.done();
         let hold = cfg.hold().and_then(|secs| secs.parse().ok()).unwrap_or(30);

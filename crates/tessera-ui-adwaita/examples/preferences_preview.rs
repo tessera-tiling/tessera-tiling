@@ -209,6 +209,11 @@ pub(crate) mod imp {
                 capture::missing_gnome_integration(&mut model);
             }
         }
+        tessera_ui::plugin::notify_accent(
+            (!model.general.accent_follow)
+                .then(|| tessera_ui::accent::parse_hex_rgb(&model.general.accent_color))
+                .flatten(),
+        );
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
         let kept = Rc::clone(&snapshot);

@@ -424,19 +424,19 @@ pub fn focus_button(
         .iter()
         .filter_map(|widget| widget.clone().downcast().ok())
         .collect();
-    let button = all
+    let control = all
         .into_iter()
-        .filter(|widget| widget.is_mapped())
-        .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
-        .find(|button| {
-            names(button.upcast_ref(), &titles)
+        .filter(|widget| widget.is_mapped() && widget.is_focusable())
+        .filter(|widget| widget.is::<gtk4::Button>() || widget.is::<gtk4::ListBoxRow>())
+        .find(|widget| {
+            names(widget, &titles)
                 .iter()
                 .any(|name| name.contains(label))
         })
-        .ok_or_else(|| format!("focus button {label:?} not found"))?;
+        .ok_or_else(|| format!("focus control {label:?} not found"))?;
     window.set_focus_visible(true);
-    if !button.grab_focus() {
-        return Err(format!("focus button {label:?} refused focus").into());
+    if !control.grab_focus() {
+        return Err(format!("focus control {label:?} refused focus").into());
     }
     settle_rounds(7, Duration::from_millis(25));
     Ok(())
@@ -479,6 +479,25 @@ mod focus_tests {
         assert!(button.is_focus());
         assert!(window.property::<bool>("focus-visible"));
         assert_eq!(activations.get(), 0);
+        window.close();
+    }
+    #[test]
+    fn focus_list_row_uses_its_accessible_name() {
+        gtk4::init().expect("GTK initializes in the private X11 session");
+        let window = gtk4::Window::new();
+        let list = gtk4::ListBox::new();
+        let row = gtk4::ListBoxRow::new();
+        row.update_property(&[gtk4::accessible::Property::Label(
+            "Position 1: Main on left",
+        )]);
+        row.set_child(Some(&gtk4::Label::new(Some("Main on left"))));
+        list.append(&row);
+        window.set_child(Some(&list));
+        window.present();
+        settle_rounds(10, Duration::from_millis(25));
+        focus_button(&window, window.upcast_ref(), "Position 1").expect("the named row focuses");
+        assert!(row.is_focus());
+        assert!(window.property::<bool>("focus-visible"));
         window.close();
     }
 }
