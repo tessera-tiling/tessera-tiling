@@ -85,9 +85,10 @@ fn spacing_picture_is_capped_when_wide_and_fills_when_narrow() {
 #[ignore = "live session: needs the private X11 display"]
 fn spacing_preview_at_both_widths_on_gnome() {
     let name = "spacing_preview_at_both_widths_on_gnome";
-    if !support::test_env::require_profile(name, &["x11-bare", "x11", "all"])
-        || !support::libadwaita_or_unrun(name)
-    {
+    if !support::test_env::require_profile(name, &["x11-bare", "x11", "all"]) {
+        support::test_env::unrun(name, "x11-bare|x11|all", "unsupported session profile");
+    }
+    if !support::libadwaita_or_unrun(name) {
         return;
     }
     support::synced(|| {
