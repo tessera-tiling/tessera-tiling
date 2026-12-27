@@ -250,7 +250,7 @@ fn ime_confirmation_does_not_open_a_search_result() {
             "the focused search did not expose a composition after a real P key press",
         );
     }
-    let query = uia::with_uia(open.window, |automation, _| {
+    let Some(query) = uia::with_uia(open.window, |automation, _| {
         // SAFETY: the focused search field exposes a read-only value pattern.
         unsafe {
             automation
@@ -258,16 +258,15 @@ fn ime_confirmation_does_not_open_a_search_result() {
                 .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
                 .CurrentValue()
         }
-    })
-    .unwrap_or_else(|| {
+    }) else {
         unrun(
             TEST,
             "search value",
             "UIA could not read the composing field",
-        )
-    })
-    .display()
-    .to_string();
+        );
+        return;
+    };
+    let query = query.display().to_string();
     let model = PreferencesModel::new(&open.texts);
     let Some(first) = build_search_index(&open.texts)
         .offered(&model)
@@ -285,7 +284,8 @@ fn ime_confirmation_does_not_open_a_search_result() {
             TEST,
             "visible search hit",
             "IME composition left no matching result",
-        )
+        );
+        return;
     };
     // SAFETY: the desktop window is always live.
     if !uia::has_named_element(unsafe { GetDesktopWindow() }, &first) {
