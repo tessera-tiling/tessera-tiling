@@ -1314,7 +1314,9 @@ impl<T> PartialEq for Callback<T> {
     }
 }
 
-pub struct RoutedCallback<T>(Rc<dyn Fn(T) -> bool>);
+type RoutedHandler<T> = dyn Fn(T, &dyn Fn() -> Option<String>) -> bool;
+
+pub struct RoutedCallback<T>(Rc<RoutedHandler<T>>);
 
 impl<T> Clone for RoutedCallback<T> {
     fn clone(&self) -> Self {
@@ -1324,11 +1326,27 @@ impl<T> Clone for RoutedCallback<T> {
 
 impl<T> RoutedCallback<T> {
     pub fn new(callback: impl Fn(T) -> bool + 'static) -> Self {
-        Self(Rc::new(callback))
+        Self(Rc::new(move |value, _| callback(value)))
     }
 
     pub fn call(&self, value: T) -> bool {
-        (self.0)(value)
+        self.call_with_text(value, &|| None)
+    }
+
+    pub(crate) fn call_with_text(&self, value: T, read_text: &dyn Fn() -> Option<String>) -> bool {
+        (self.0)(value, read_text)
+    }
+}
+
+impl RoutedCallback<KeyEventInfo> {
+    /// Reads the live text of a Border's TextBox child for selected preview keys.
+    pub fn with_text_box<K: 'static>(
+        select: impl Fn(KeyEventInfo) -> Option<K> + 'static,
+        callback: impl Fn(K, String) -> bool + 'static,
+    ) -> Self {
+        Self(Rc::new(move |info, read_text| {
+            select(info).is_some_and(|key| read_text().is_some_and(|text| callback(key, text)))
+        }))
     }
 }
 

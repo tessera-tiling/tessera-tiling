@@ -16,9 +16,9 @@ mod native {
         NSEventType, NSImageView, NSSlider, NSTextField, NSTextView, NSView, NSWindow,
     };
     use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSString};
-    use tessera_ui::Platform;
     use tessera_ui::preferences::edit::{ControlId, slider_error_message};
     use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::{ChangeFailure, Platform, PreferencesChange};
     use tessera_ui_test_support::assert_eq;
 
     use crate::common;
@@ -148,6 +148,9 @@ mod native {
         let (read, write) = (held.clone(), held.clone());
         let asked = Rc::new(Cell::new(0usize));
         let asks = Rc::clone(&asked);
+        let refuse_two = Rc::new(Cell::new(false));
+        let full = Rc::clone(&refuse_two);
+        let room_reason = "The windows of monitor A do not fit";
         let (_adapter, window) = common::window_over(
             Rc::new(move || {
                 let mut model = read.model();
@@ -158,6 +161,15 @@ mod native {
             }),
             Rc::new(move |change| {
                 asks.set(asks.get() + 1);
+                if full.get()
+                    && matches!(&change, PreferencesChange::OnOutput { change, .. }
+                        if **change == PreferencesChange::SetMainPaneCount(2))
+                {
+                    return Err(ChangeFailure::NoRoom {
+                        message: room_reason.to_owned(),
+                        output: "A".to_owned(),
+                    });
+                }
                 write.apply(&change);
                 Ok(())
             }),
@@ -260,6 +272,18 @@ mod native {
         common::spin();
         assert_eq!(asked.get(), before + 1, "a step and the box left ask once");
         count("a step and the box left", 1);
+        refuse_two.set(true);
+        let before = held.saved();
+        let sent = asked.get();
+        type_in(&window, &names.count, "2");
+        press_return(&window);
+        assert_eq!(asked.get(), sent + 1);
+        count("typed 2 refused for lack of room", 1);
+        assert_eq!(held.saved(), before);
+        let (sign, words) = refusal(&window, "2 do not fit: the windows on A need more room.")
+            .expect("the refusal appears beside the field");
+        assert!(!words.isHiddenOrHasHiddenAncestor());
+        assert!(sign.image().is_some());
 
         let slider: Retained<NSSlider> = named(&window, &names.size);
         let before = held.model().main_pane_ratio_percent;

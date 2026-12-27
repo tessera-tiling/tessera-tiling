@@ -6851,6 +6851,17 @@ impl windows_core::RuntimeType for IBorder {
         windows_core::imp::ConstBuffer::for_interface::<Self>();
 }
 impl IBorder {
+    pub(crate) fn Child(&self) -> windows_core::Result<UIElement> {
+        // SAFETY: the IBorder getter initializes one UIElement ABI pointer on success.
+        unsafe {
+            let mut result = core::ptr::null_mut();
+            (windows_core::Interface::vtable(self).Child)(
+                windows_core::Interface::as_raw(self),
+                &mut result,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result))
+        }
+    }
     pub(crate) fn SetChild<P0>(&self, value: P0) -> windows_core::Result<()>
     where
         P0: windows_core::Param<UIElement>,
@@ -6879,7 +6890,10 @@ pub struct IBorder_Vtbl {
     SetCornerRadius: usize,
     Padding: usize,
     SetPadding: usize,
-    Child: usize,
+    Child: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub SetChild: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,

@@ -149,6 +149,56 @@ fn a_size_without_room_is_refused(#[case] change: PreferencesChange, #[case] tol
     assert_refused(&mut fx, change, told);
 }
 
+/// Two windows 700 pixels wide fit stacked on the 1280-pixel output, not side by side.
+#[test]
+fn a_main_count_without_room_keeps_the_saved_layout() {
+    let mut inventory = desk();
+    inventory
+        .windows
+        .retain(|window| matches!(window.window.raw(), 1 | 2 | 4));
+    let file =
+        "layouts: [wide]\nper-workspace-layouts: true\nindependent-layouts-per-output: true\n";
+    let mut fx = fixture_with(file, Some(inventory));
+    declare(&fx, &[(1, 700), (2, 700)]);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    settle(&mut fx);
+    fx.write_scheduled_save();
+    let output = output_id(&fx.session, "A");
+    let before = frames(&fx);
+    let saved = std::fs::read_to_string(&fx.config).unwrap();
+    assert_eq!(tiled(&fx, "A"), [1, 2]);
+    assert_eq!(
+        fx.session.state().effective(Some(output)).layout(),
+        LayoutId::Wide
+    );
+    fx.take_feedback();
+
+    let error = fx
+        .handle(Input::Preferences(PreferencesChange::OnOutput {
+            output: output.raw(),
+            change: Box::new(PreferencesChange::SetMainPaneCount(2)),
+        }))
+        .expect_err("two main windows do not fit side by side");
+    assert!(
+        error
+            .render(&tessera_i18n::Localizer::with_locale("en"))
+            .contains("monitor A")
+    );
+    settle(&mut fx);
+    fx.write_scheduled_save();
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_count,
+        1
+    );
+    assert_eq!(tiled(&fx, "A"), [1, 2]);
+    assert_eq!(frames(&fx), before);
+    assert_eq!(std::fs::read_to_string(&fx.config).unwrap(), saved);
+}
 /// One step can help and not be enough, so a monitor that is already full refuses nothing.
 #[test]
 fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {

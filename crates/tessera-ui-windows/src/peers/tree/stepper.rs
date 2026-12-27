@@ -20,19 +20,21 @@ pub(crate) enum Typing {
     Drop,
     /// So many steps from the number in the box.
     Step(i32),
+    Key(BoxAct, String),
 }
 
-/// What `key` does in the box, `edited` when it holds a text that does not count yet; the native
-/// box handles every other key.
-fn typing_of(key: VirtualKey, edited: bool) -> Option<Typing> {
-    let key = match key {
+fn box_key(key: VirtualKey) -> Option<BoxKey> {
+    Some(match key {
         VirtualKey::ENTER => BoxKey::Return,
         VirtualKey::ESCAPE => BoxKey::Escape,
         VirtualKey::UP => BoxKey::Up,
         VirtualKey::DOWN => BoxKey::Down,
         _ => return None,
-    };
-    box_act(key, edited).map(Typing::from)
+    })
+}
+
+fn key_typing(key: BoxKey, text: String, shown: &str) -> Option<Typing> {
+    box_act(key, text != shown).map(|act| Typing::Key(act, text))
 }
 
 impl From<BoxAct> for Typing {
@@ -51,7 +53,6 @@ impl Painter<'_, '_> {
             .typed
             .filter(|(target, _)| *target == node.id)
             .map(|(_, text)| text.clone());
-        let edited = typed.is_some();
         let text = typed.unwrap_or_else(|| number.shown_text());
         let (less, more) = number.steps(&text);
         let button = |sign: &str, by: i32, on: bool| {
@@ -94,13 +95,22 @@ impl Painter<'_, '_> {
         };
         let id = node.id.clone();
         let sender = self.context.sender();
+        let shown = number.shown_text();
         let field = self
             .editor(field.into())
-            .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
-                info.modifiers == InputModifiers::NONE
-                    && typing_of(info.key, edited)
+            .on_preview_key_down(RoutedCallback::with_text_box(
+                |info| {
+                    if info.modifiers == InputModifiers::NONE {
+                        box_key(info.key)
+                    } else {
+                        None
+                    }
+                },
+                move |key, text| {
+                    key_typing(key, text, &shown)
                         .is_some_and(|typing| sender.send(Message::Typing(id.clone(), typing)))
-            }));
+                },
+            ));
         StackPanel::new()
             .orientation(Orientation::Horizontal)
             .keyed_children([
@@ -117,16 +127,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn return_counts_escape_brings_the_number_back_and_the_arrows_step() {
-        assert_eq!(typing_of(VirtualKey::ENTER, true), Some(Typing::Keep));
-        assert_eq!(typing_of(VirtualKey::ESCAPE, true), Some(Typing::Drop));
-        assert_eq!(typing_of(VirtualKey::UP, false), Some(Typing::Step(1)));
-        assert_eq!(typing_of(VirtualKey::DOWN, true), Some(Typing::Step(-1)));
+    fn return_commits_the_field_value_before_text_changed() {
+        let key = box_key(VirtualKey::ENTER).unwrap();
+        assert_eq!(
+            key_typing(key, "2".to_owned(), "1"),
+            Some(Typing::Key(BoxAct::Keep, "2".to_owned()))
+        );
     }
 
     #[test]
     fn escape_in_a_box_nobody_edited_is_left_to_the_window() {
-        assert_eq!(typing_of(VirtualKey::ESCAPE, false), None);
-        assert_eq!(typing_of(VirtualKey::A, true), None);
+        let key = box_key(VirtualKey::ESCAPE).unwrap();
+        assert_eq!(key_typing(key, "1".to_owned(), "1"), None);
+        assert_eq!(
+            key_typing(key, "2".to_owned(), "1"),
+            Some(Typing::Key(BoxAct::Drop, "2".to_owned()))
+        );
+        assert_eq!(box_key(VirtualKey::A), None);
     }
 }

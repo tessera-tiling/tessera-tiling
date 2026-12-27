@@ -59,8 +59,19 @@ impl<P: Profile> LayoutsPageState<P> {
 
     /// Asks the session for the `change` of the control `node`.
     pub(super) fn send(&mut self, change: PreferencesChange, node: &NodeId) -> Vec<PageEffect> {
-        self.drafts.track(node, true);
         let change = self.on_shown_monitor(change);
+        let main_count = match &change {
+            PreferencesChange::SetMainPaneCount(_) => true,
+            PreferencesChange::OnOutput { change, .. } => {
+                matches!(change.as_ref(), PreferencesChange::SetMainPaneCount(_))
+            }
+            _ => false,
+        };
+        if main_count && self.awaiting.is_waiting_for(&change) {
+            return Vec::new();
+        }
+
+        self.drafts.track(node, true);
         let (asked, node) = (change.clone(), node.clone());
         vec![self.awaiting.ask(change, move |state, outcome| {
             state.settle(&asked, &node, outcome)

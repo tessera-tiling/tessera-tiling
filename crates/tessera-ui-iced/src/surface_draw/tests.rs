@@ -2,7 +2,7 @@
 use std::rc::Rc;
 
 use tessera_i18n::Localizer;
-use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, NumberState, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::Position;
 use tessera_ui::toolkit::id::Surface;
@@ -49,6 +49,35 @@ fn put_node(store: &MirrorStore, node: &TreeNode) {
     );
     let mut peer = IcedPeer::new(&resolved, store);
     peer.update(&resolved);
+}
+
+#[test]
+fn a_core_stepper_reaches_the_iced_draw_plan_with_its_range_and_value() {
+    let store = MirrorStore::new();
+    let id = NodeId::root(Surface::Preferences).child("main-count");
+    let number = NumberState {
+        value: 1,
+        low: 1,
+        high: 4,
+        step: 1,
+        draft: None,
+    };
+    put_node(
+        &store,
+        &TreeNode::new(id.clone(), NodeKind::Number)
+            .with_stepper()
+            .with_state(NodeState::Number(number.clone())),
+    );
+
+    let items = plan(&store, Surface::Preferences);
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        &items[0].widget,
+        &Widget::Stepper {
+            number,
+            text: "1".to_owned(),
+        }
+    );
 }
 
 /// The sidebar's conflict badge draws at the pill size the core declares, its text in the
