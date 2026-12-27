@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Suppresses requests to the notification server after a stalled send.
+//! The delivery circuit breaker: after repeated stalls or failures the service stops asking the bus for a while.
 
 use std::time::Instant;
 
@@ -49,6 +49,7 @@ impl DeliveryBreaker {
     /// A closed breaker fails at once with [`NotificationError::ServerSilent`] without
     /// calling `send`, so the notifier hands the notice to the HUD. A send that fails
     /// returns its own error.
+    // shortcut: still blocks once per window; trigger for async delivery (zbus + glib spawn_local) = a freeze report with a live daemon
     pub fn guard(
         &mut self,
         clock: impl Fn() -> Instant,
