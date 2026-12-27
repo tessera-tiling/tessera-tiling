@@ -140,6 +140,82 @@ fn in_a_compact_window_a_long_row_title_wraps_and_controls_stay_aligned_without_
 }
 
 #[test]
+fn the_longest_put_back_name_wraps_its_controls_in_a_compact_window() {
+    let (locale, rows) = tessera_i18n::shipped_locales()
+        .into_iter()
+        .map(|locale| {
+            let localizer = Localizer::with_locale(locale);
+            let model = PreferencesModel::new(&localizer);
+            let rows = describe_command_shortcuts(&localizer, &model);
+            (locale, rows)
+        })
+        .max_by_key(|(_, rows)| {
+            rows.iter()
+                .find(|row| row.command == "restore-window-positions")
+                .unwrap()
+                .label
+                .chars()
+                .count()
+        })
+        .unwrap();
+    let localizer = Localizer::with_locale(locale);
+    let model = PreferencesModel::new(&localizer);
+    let row = rows
+        .iter()
+        .find(|row| row.command == "restore-window-positions")
+        .unwrap();
+    let page = page(&content(), &model, &rows, &ShortcutsState::default());
+    let tree = tree_of(page.clone());
+    let viewport = WindowSpec::PREFERENCES.viewport(Size {
+        width: COMPACT_WINDOW_WIDTH,
+        height: WINDOW_HEIGHT,
+    });
+    let drawn = DrawnValues::DEFAULT;
+    let line = Table.text(Text::Body);
+    let pad_v = drawn.shortcut_row.padding_block;
+    let title_width = u32::try_from(row.label.chars().count()).unwrap() * 8;
+    let frames = solve(
+        &tree,
+        &Table,
+        viewport,
+        Direction::Ltr,
+        &drawn,
+        |node, limit| {
+            let (width, height) = match node.kind {
+                NodeKind::ShortcutRecorder => (RECORDER.width, RECORDER.height),
+                NodeKind::Button => (BUTTON_WIDTH, LINE_HEIGHT),
+                NodeKind::MenuButton => (MENU_WIDTH, LINE_HEIGHT),
+                NodeKind::Chip => (CHIP_WIDTH, LINE_HEIGHT),
+                NodeKind::ListRow if node.id.to_string().contains("restore-window-positions") => {
+                    let lines = title_width.div_ceil(limit.max(1));
+                    (title_width.min(limit), line * lines + 2 * pad_v)
+                }
+                NodeKind::ListRow if node.text.is_some() => (limit.clamp(1, 120), LINE_HEIGHT),
+                _ if node.text.is_none() => (0, LINE_HEIGHT),
+                _ => (limit.clamp(1, 120), LINE_HEIGHT),
+            };
+            Size { width, height }
+        },
+    );
+    let id = page_id()
+        .child("list")
+        .keyed("row", "restore-window-positions");
+    let rect = rect_of(&frames, &id);
+    let row_node = node_in(&page, &id).expect("put-back shortcut row");
+    let controls = row_node.children.last().expect("controls row");
+    assert!(
+        rect.x + rect.width <= COMPACT_WINDOW_WIDTH,
+        "{locale}: {rect:?}"
+    );
+    let recorder = rect_of(&frames, &controls.children[0].id);
+    assert!(
+        recorder.y >= rect.y + pad_v + 2 * line,
+        "{locale} `{}`: {recorder:?} in {rect:?}",
+        row.label
+    );
+}
+
+#[test]
 fn a_row_with_an_internal_collision_builds_a_tree_with_its_swap_button() {
     let mut model = model();
     for command in ["focus-main", "swap-main"] {
