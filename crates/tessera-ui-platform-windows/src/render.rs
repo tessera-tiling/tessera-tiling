@@ -175,13 +175,18 @@ pub fn sign_svg(card: &HudCard, level: Level, resolve: &dyn Fn(ColorSpec) -> Hud
     document(side, side, painter.body())
 }
 
-/// The soft shadow of the badge's tile, in a square that is `BADGE.shadow_blur` larger than the tile
-/// on each side. The SVG of WinUI has no blur: tiles of one pixel less each time add up to it.
-pub fn badge_shadow_svg() -> String {
-    let (tile, blur) = (f64::from(BADGE.side), f64::from(BADGE.shadow_blur));
-    let color = BADGE.shadow;
-    let steps = 2 * BADGE.shadow_blur;
-    let mut painter = SvgPainter::default();
+/// The soft shadow of a `width` by `height` shape with corners of `radius`, in a picture that is
+/// `blur` larger on each side. The SVG of WinUI has no blur: shapes of one pixel less each time add
+/// up to it.
+fn shadow(
+    painter: &mut SvgPainter,
+    (width, height): (u32, u32),
+    radius: u32,
+    blur: u32,
+    color: HudColor,
+) {
+    let (width, height, blur_px) = (f64::from(width), f64::from(height), f64::from(blur));
+    let steps = 2 * blur;
     let mut under = 0.0;
     for step in 1..=steps {
         let inset = f64::from(step - 1);
@@ -190,10 +195,14 @@ pub fn badge_shadow_svg() -> String {
         let place = RectF {
             x: inset,
             y: inset,
-            width: tile + 2.0 * (blur - inset),
-            height: tile + 2.0 * (blur - inset),
+            width: width + 2.0 * (blur_px - inset),
+            height: height + 2.0 * (blur_px - inset),
         };
-        let radius = (f64::from(BADGE.radius) + blur - inset).max(0.0);
+        // A shape lower than the blur ends before the shadow is whole.
+        if place.width <= 0.0 || place.height <= 0.0 {
+            break;
+        }
+        let radius = (f64::from(radius) + blur_px - inset).max(0.0);
         let layer = Rgba {
             red: color.red,
             green: color.green,
@@ -203,8 +212,51 @@ pub fn badge_shadow_svg() -> String {
         painter.fill_rounded_rect(place, radius, layer);
         under = reached;
     }
-    let side = tile + 2.0 * blur;
+}
+
+/// The shadow of the badge's tile, in a square that is `BADGE.shadow_blur` larger on each side.
+pub fn badge_shadow_svg() -> String {
+    let mut painter = SvgPainter::default();
+    let tile = (BADGE.side, BADGE.side);
+    shadow(
+        &mut painter,
+        tile,
+        BADGE.radius,
+        BADGE.shadow_blur,
+        BADGE.shadow,
+    );
+    let side = f64::from(BADGE.side + 2 * BADGE.shadow_blur);
     document(side, side, painter.body())
+}
+
+/// The shadow of `card`, `width` by `height`, in the room of the core around it. The place of the
+/// card stays clear: it is see-through itself.
+pub fn card_shadow_svg(card: &HudCard, (width, height): (u32, u32)) -> String {
+    let (top, side, bottom) = card.shadow_room();
+    let mut painter = SvgPainter::default();
+    let down = f64::from(top + card.shadow_offset_y) - f64::from(card.shadow_blur);
+    painter.save();
+    painter.translate(0.0, down);
+    shadow(
+        &mut painter,
+        (width, height),
+        card.radius,
+        card.shadow_blur,
+        card.shadow,
+    );
+    painter.restore();
+    let (whole, high) = (width + 2 * side, height + top + bottom);
+    let r = card.radius;
+    let (across, along) = (width.saturating_sub(2 * r), height.saturating_sub(2 * r));
+    let around = format!(
+        "<defs><clipPath id=\"around\"><path clip-rule=\"evenodd\" d=\"M0 0H{whole}V{high}H0Z\
+         M{} {top}h{across}a{r} {r} 0 0 1 {r} {r}v{along}a{r} {r} 0 0 1 -{r} {r}h-{across}\
+         a{r} {r} 0 0 1 -{r} -{r}v-{along}a{r} {r} 0 0 1 {r} -{r}Z\"/></clipPath></defs>\
+         <g clip-path=\"url(#around)\">{}</g>",
+        side + r,
+        painter.body()
+    );
+    document(whole.into(), high.into(), &around)
 }
 
 /// Picks the light or dark [`PreviewPalette`] from `drawn`.
@@ -240,6 +292,16 @@ pub fn miniature_svg(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shadow_of_a_card_fills_the_room_of_the_core_and_leaves_the_card_clear() {
+        let card = tessera_ui::hud::HUD_CARD;
+        let svg = card_shadow_svg(&card, (300, 60));
+        assert!(svg.contains("viewBox=\"0 0 380 140\""), "{svg}");
+        assert!(svg.contains("M58 26h264a18 18 0 0 1 18 18v24"), "{svg}");
+        // The card is lower than the blur: no layer is turned inside out.
+        assert!(!svg.contains("height=\"-"), "{svg}");
+    }
 
     #[test]
     fn the_shadow_of_the_badge_adds_up_to_the_colour_of_the_core() {

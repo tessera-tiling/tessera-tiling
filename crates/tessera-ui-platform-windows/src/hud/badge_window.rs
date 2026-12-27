@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The badge of the card or the panel on screen, in a window of its own that takes no click.
+//! What stands around the card or the panel on screen, in a window of its own that takes no click:
+//! the badge, and the shadow of the card.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -8,14 +9,14 @@ use std::time::Duration;
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::{BADGE, BADGE_RAISE_MS};
 use windows_reactor::{
-    Component, ComponentContext, ComponentTimer, Grid, StackPanel, View, ViewContext,
+    Component, ComponentContext, ComponentTimer, Grid, KeyedView, StackPanel, View, ViewContext,
     WindowBackdrop, WindowVisuals,
 };
 
-use super::badge::badge_images;
+use super::badge::{badge_images, card_shadow};
 use super::window::{HudInput, Message, expiry};
 
-/// The clear edge of the badge's window around its image, for the shadow, in logical pixels.
+/// The clear edge of the window of the panel's badge around its image, for the shadow, in logical pixels.
 pub(super) const EDGE: u32 = BADGE.shadow_blur;
 /// The side of that window.
 pub(super) const WINDOW: u32 = BADGE.image + 2 * EDGE;
@@ -24,8 +25,8 @@ pub(super) const TITLE: &str = "\u{2060}";
 /// The same for the badge of the shortcuts panel, which a card can appear beside.
 const PANEL_TITLE: &str = "\u{2060}\u{2060}";
 
-/// The window of the badge of the card on screen: the system gives a window the mouse as a
-/// whole, so the room above the card is a window that takes none and never the focus.
+/// The window of the badge and the shadow of the card on screen: the system gives a window the mouse as a
+/// whole, so the room around the card is a window that takes none and never the focus.
 pub(crate) struct BadgeWindow {
     input: HudInput,
     _timer: Option<ComponentTimer>,
@@ -48,7 +49,7 @@ impl Component for BadgeWindow {
         self.input = input.clone();
         self._timer = expiry(input, context);
         self._present = context.set_timeout(Duration::ZERO, Message::Present);
-        if input.0.as_ref().is_none_or(|show| show.badge.is_none()) {
+        if input.0.as_ref().is_none_or(|show| show.around.is_none()) {
             let _ = context.close_window();
         }
     }
@@ -69,17 +70,22 @@ impl Component for BadgeWindow {
     }
 
     fn view(&self, _input: &HudInput, context: &mut ViewContext<Self>) -> View {
-        let Some(bounds) = self.input.0.as_ref().and_then(|show| show.badge) else {
+        let shown = self.input.0.as_ref();
+        let Some((show, around)) = shown.and_then(|show| Some((show, show.around.as_ref()?)))
+        else {
             return StackPanel::new().into();
         };
-        badge_view(TITLE, bounds, context)
+        let mut images = vec![card_shadow(&show.card, around.card)];
+        images.extend(around.badge.into_iter().flat_map(badge_images));
+        clear_view(TITLE, around.bounds, images, context)
     }
 }
 
-/// The clear window at `bounds` with the badge in it.
-fn badge_view<C: Component>(
+/// The clear window at `bounds` with `images` in it.
+fn clear_view<C: Component>(
     title: &str,
     bounds: (i32, i32, i32, i32),
+    images: Vec<KeyedView>,
     context: &mut ViewContext<C>,
 ) -> View {
     context.window_title(title.to_owned());
@@ -90,9 +96,6 @@ fn badge_view<C: Component>(
             .always_on_top(true)
             .minimizable(false),
     );
-    let images = Rect::new(EDGE as i32, EDGE as i32, BADGE.image, BADGE.image)
-        .into_iter()
-        .flat_map(badge_images);
     Grid::new().keyed_children(images).into()
 }
 
@@ -152,6 +155,10 @@ impl Component for PanelBadge {
     }
 
     fn view(&self, input: &PanelBadgeInput, context: &mut ViewContext<Self>) -> View {
-        badge_view(PANEL_TITLE, input.bounds, context)
+        let images = Rect::new(EDGE as i32, EDGE as i32, BADGE.image, BADGE.image)
+            .into_iter()
+            .flat_map(badge_images)
+            .collect();
+        clear_view(PANEL_TITLE, input.bounds, images, context)
     }
 }

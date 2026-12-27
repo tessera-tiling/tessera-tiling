@@ -245,9 +245,23 @@ impl Drop for Mode {
     }
 }
 
+/// The ground under the shadow of the core at `(x, y)` from the corner of a card `size` large, in
+/// logical pixels. A CSS blur is a Gaussian of half its length.
+fn shaded(x: f64, y: f64, size: (f64, f64)) -> u32 {
+    let sigma = f64::from(HUD_CARD.shadow_blur) / 2.0;
+    // The logistic curve is less than 0.01 from the normal one.
+    let part = |at: f64| 1.0 / (1.0 + (-1.702 * at / sigma).exp());
+    let down = y - f64::from(HUD_CARD.shadow_offset_y);
+    let whole = (part(x) - part(x - size.0)) * (part(down) - part(down - size.1));
+    let left = 1.0 - whole * f64::from(HUD_CARD.shadow.alpha_percent) / 100.0;
+    [16, 8, 0].into_iter().fold(0, |color, shift| {
+        color << 8 | (f64::from(GROUND >> shift & 0xff) * left).round() as u32
+    })
+}
+
 /// Over the ground: the room above `window` is clear and passes the clicks on, the badge is
 /// drawn at the end where reading starts and passes them on too, and the four corners are clear.
-fn check_edge(window: HWND, name: &str, direction: TextDirection) -> RECT {
+fn check_edge(window: HWND, name: &str, direction: TextDirection, shadow: bool) -> RECT {
     let mut at = RECT::default();
     // SAFETY: a live window and a live out-pointer.
     unsafe { GetWindowRect(window, &raw mut at) }.expect("the window's place");
@@ -258,18 +272,41 @@ fn check_edge(window: HWND, name: &str, direction: TextDirection) -> RECT {
         left: at.left - 20,
         top: at.top - px(40),
         right: at.right + 20,
-        bottom: at.bottom + 20,
+        bottom: at.bottom + px(56),
     };
     let pixels = shot(around, name);
     let _red = KeepRed(name);
     let wide = around.right - around.left;
     let pixel = |x: i32, y: i32| pixels[((y - around.top) * wide + x - around.left) as usize];
+    let long = |device: i32| f64::from(device) * 96.0 / f64::from(dpi);
+    let size = (long(at.right - at.left), long(at.bottom - at.top));
+    // The ground, under the shadow if there is one. The layers of the shadow are near the curve.
+    let is_ground = |x: i32, y: i32| {
+        let expected = if shadow {
+            shaded(long(x - at.left), long(y - at.top), size)
+        } else {
+            GROUND
+        };
+        let near = if shadow { 9 } else { 0 };
+        [0, 8, 16].into_iter().all(|shift| {
+            let part = |color: u32| color >> shift & 0xff;
+            part(pixel(x, y)).abs_diff(part(expected)) <= near
+        })
+    };
     let (start, end) = match direction {
         TextDirection::Ltr => (at.left + px(20), at.right - px(30)),
         TextDirection::Rtl => (at.right - px(20), at.left + px(30)),
     };
     let above = at.top - px(8);
-    assert_eq!(pixel(end, above), GROUND, "{name}: the room is clear");
+    assert!(is_ground(end, above), "{name}: the room is clear");
+    for down in [6, 20, 40] {
+        let y = at.bottom + px(down);
+        let drawn = pixel(end, y);
+        assert!(
+            is_ground(end, y),
+            "{name}: {drawn:06x} {down} under the card"
+        );
+    }
     assert_ne!(pixel(start, above), GROUND, "{name}: the badge is drawn");
     // Below the edge of the window the badge covers the card too.
     let logical = |device: i32| to_logical(device.unsigned_abs(), dpi);
@@ -306,15 +343,23 @@ fn check_edge(window: HWND, name: &str, direction: TextDirection) -> RECT {
         ("bottom left", at.left, at.bottom - 1),
         ("bottom right", at.right - 1, at.bottom - 1),
     ] {
-        if pixel(x, y) != GROUND {
+        if !is_ground(x, y) {
             // Shows whether the corner stays like this.
             crate::common::uia::pump_for(Duration::from_secs(1));
             shot(around, &format!("red-{name}-later-{}", std::process::id()));
         }
-        assert_eq!(pixel(x, y), GROUND, "{name}: the {corner} corner is clear");
+        let drawn = pixel(x, y);
+        assert!(
+            is_ground(x, y),
+            "{name}: {drawn:06x} in the {corner} corner"
+        );
     }
-    for (place, x) in [("room", end), ("badge", start)] {
-        let at = POINT { x, y: above };
+    for (place, x, y) in [
+        ("room", end, above),
+        ("badge", start, above),
+        ("shadow", end, at.bottom + px(20)),
+    ] {
+        let at = POINT { x, y };
         assert!(click(at), "{name}: a click on the {place} goes below");
     }
     at
@@ -420,7 +465,7 @@ fn what_is_behind_a_card_shows_beside_its_badge_and_takes_the_clicks_there() {
                 let window = shown(PCWSTR(title.as_ptr()));
                 crate::common::uia::pump_for(Duration::from_secs(2));
                 let name = format!("{kind}-{mode}-{direction:?}");
-                let at = check_edge(window, &name, direction);
+                let at = check_edge(window, &name, direction, true);
                 // SAFETY: a live window.
                 let dpi = unsafe { GetDpiForWindow(window) };
                 let card = POINT {
@@ -508,7 +553,12 @@ fn the_shortcuts_panel_has_its_badge_in_a_window_that_takes_no_click() {
             panel.held = Default::default();
             guide.show(&panel);
             crate::common::uia::pump_for(Duration::from_secs(1));
-            check_edge(window, &format!("panel-{mode}-{direction:?}"), direction);
+            check_edge(
+                window,
+                &format!("panel-{mode}-{direction:?}"),
+                direction,
+                false,
+            );
             assert!(
                 matches!(guide.event(), Some(PanelEvent::Held(_))),
                 "a click on the badge does not end the panel"
@@ -754,6 +804,49 @@ fn a_card_cuts_no_line_of_its_text() {
     let above = depth(text, more, "line-above");
     assert_eq!(alone, above, "the height of the letters of one line");
     hud.destroy();
+    // SAFETY: the window belongs to this thread.
+    let _ = unsafe { DestroyWindow(ground) };
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_card_in_portuguese_has_its_shadow_and_its_badge() {
+    let _live = crate::common::uia::live_window();
+    let _mode = Mode::keep();
+    let ground = ground(false);
+    let pt = Arc::new(Localizer::with_locale("pt-BR"));
+    for (mode, light) in [("light", true), ("dark", false)] {
+        Mode::set(light);
+        let hud = cards(&pt);
+        let warning = HudNotice::told(Level::Warning, "O arquivo de configuração tem um problema")
+            .with_line("Linha 12: valor não aceito");
+        let open = NoticeAction {
+            label: TextRef::verbatim("Abrir"),
+            action: TrayAction::OpenPreferences,
+        };
+        for (kind, notice) in [
+            (
+                "layout",
+                HudNotice::layout_card(LayoutId::Grid, Some("DP-1"), Some(3), &pt),
+            ),
+            ("warning", warning.clone()),
+            ("button", warning.with_actions(open, None, &pt)),
+        ] {
+            let tree = Hud::tree(&notice);
+            hud.show(&tree);
+            let title = HSTRING::from(spoken_text(&tree, &pt));
+            let window = shown(PCWSTR(title.as_ptr()));
+            crate::common::uia::pump_for(Duration::from_secs(2));
+            check_edge(
+                window,
+                &format!("pt-{kind}-{mode}"),
+                TextDirection::Ltr,
+                true,
+            );
+        }
+        hud.destroy();
+        crate::common::uia::pump_for(Duration::from_secs(1));
+    }
     // SAFETY: the window belongs to this thread.
     let _ = unsafe { DestroyWindow(ground) };
 }
