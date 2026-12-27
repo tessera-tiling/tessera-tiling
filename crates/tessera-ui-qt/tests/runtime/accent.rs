@@ -60,9 +60,9 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
     assert!(strokes(), "the diagram did not return to the accent");
 }
 
-    /// The spacing preview of the Appearance page draws the accent in force, not a fixed colour:
-    /// its gradient starts in that accent and the open window follows a new one the theme
-    /// publishes.
+    /// The first stop of the spacing preview uses the theme's unaltered Highlight; its
+    /// other stop uses the core preview palette. Both can follow the system without writing
+    /// an adjusted accent into the native control palette.
     fn an_open_window_repaints_the_spacing_preview_in_the_accent_the_theme_publishes() {
         let theme = shim::native_highlight();
         let (red, green, blue) = theme;
@@ -75,18 +75,15 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
             let text = support::wait_for(property, || window.text_of(gradient, property));
             text[text.len() - 6..].to_owned()
         };
-        let hex = |[r, g, b]: [u8; 3]| format!("{r:02x}{g:02x}{b:02x}");
-        let start = rgb("startColor");
-        assert_eq!(start, hex(in_force(window)), "the fill starts in the accent in force");
-        let before = in_force(window);
+        let hex = |(r, g, b): (u8, u8, u8)| format!("{r:02x}{g:02x}{b:02x}");
+        assert_eq!(rgb("startColor"), hex(theme), "the first stop uses the native Highlight");
         shim::set_highlight(rotated);
         support::settle();
-        let after = in_force(window);
         let followed = rgb("startColor");
         shim::set_highlight(theme);
         support::settle();
-        assert_ne!(before, after, "the core did not follow the published accent");
-        assert_eq!(followed, hex(after), "the fill did not start in the accent in force");
+        assert_eq!(followed, hex(rotated), "the first stop follows the published Highlight");
+        assert_eq!(rgb("startColor"), hex(theme), "the first stop restores the theme's Highlight");
     }
 
     /// The live change the theme publishes: a window open already re-reads the roles its QML

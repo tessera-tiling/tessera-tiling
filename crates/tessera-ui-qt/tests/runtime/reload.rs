@@ -451,18 +451,28 @@ crate::support::qt_tests! {
         }
         // Kirigami reads its colours from the file that Tessera publishes. A choice that the desktop
         // already shows publishes none: the scheme of the desktop stays.
-        let (choice, choose_dark, face, link) = match window.text_of("preferences", "dark").as_deref() {
-            Some("true") => (SchemeChoice::Light, false, "eff0f1", "41,128,185"),
-            _ => (SchemeChoice::Dark, true, "202326", "29,153,243"),
+        let (choice, face, link) = match window.text_of("preferences", "dark").as_deref() {
+            Some("true") => (SchemeChoice::Light, [239, 240, 241], [41, 128, 185]),
+            _ => (SchemeChoice::Dark, [32, 35, 38], [29, 153, 243]),
         };
         println!("the test chooses {choice:?}");
-        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
+        let free = [0xc2, 0x41, 0x0f];
         tessera_ui::plugin::notify_scheme(choice);
         support::settle();
-        let [red, green, blue] = tessera_ui::accent::accent_in_force(choose_dark).expect("the accent is in force");
-        let published = published_scheme(face, &format!("{red:02x}{green:02x}{blue:02x}"));
+        let plain = std::fs::read_to_string(shim::scheme_path()).expect("the selected scheme");
+        tessera_ui::plugin::notify_accent(Some(free));
+        support::settle();
+        let (fill, ink) = tessera_ui::accent::accent_fill(free);
+        let hex = tessera_ui::accent::to_hex;
+        let published = published_scheme(&hex(face)[1..], &hex(fill)[1..]);
+        let triple = |[r, g, b]: [u8; 3]| format!("{r},{g},{b}");
+        assert!(published.contains(&format!(
+            "[Colors:Selection]\nBackgroundNormal={}\nForegroundNormal={}\n", triple(fill), triple(ink)
+        )), "the selected scheme did not publish both free-colour roles: {published}");
+        let link = format!("\nForegroundLink={}\n", triple(link));
+        assert_eq!(plain.matches(&link).count(), 3, "the chosen scheme's native link is present");
         assert_eq!(
-            published.matches(&format!("\nForegroundLink={link}\n")).count(),
+            published.matches(&link).count(),
             3,
             "the window, the view or the button set has another link colour: {published}"
         );
@@ -518,15 +528,10 @@ crate::support::qt_tests! {
         // The scheme file Kirigami reads must name every set an accent-painted widget draws
         // from: a set it leaves out falls back to the Breeze defaults (teal highlight, light
         // cards under forced dark).
-        // The accent in force is the request made legible in the scheme the live theme shows
-        // (moved toward white under a dark one), so the file keys on that shade, not the request.
-        let (red, green, blue) = shim::window_text();
-        let ink = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
-        let dark = tessera_ui::color_scheme::EffectiveScheme::from_foreground_rgb(ink)
-            == tessera_ui::color_scheme::EffectiveScheme::Dark;
-        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
-        let [ar, ag, ab] =
-            tessera_ui::accent::accent_in_force(dark).expect("the user accent is in force");
+        // The selected caption pairs with the neutral free-colour face, not the mark shade.
+        let free = [0xc2, 0x41, 0x0f];
+        tessera_ui::plugin::notify_accent(Some(free));
+        let ([ar, ag, ab], _) = tessera_ui::accent::accent_fill(free);
         support::settle();
         shim::set_window_background((0x10, 0x20, 0x30));
         support::settle();
