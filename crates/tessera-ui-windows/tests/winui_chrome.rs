@@ -93,6 +93,77 @@ fn welcome_renders_the_login_control_and_both_answers() {
     assert_title(window, &localizer.text("ui-welcome-title"));
 }
 
+fn welcome_control_names() -> Vec<String> {
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    let heading = localizer.text("ui-welcome-five");
+    wait_until(APPEAR, || rect_of(window, &heading)).expect("the shortcuts are drawn");
+    with_uia(window, |automation, root| {
+        // SAFETY: read the accessible controls of the live Welcome window.
+        unsafe {
+            let controls =
+                root.FindAll(TreeScope_Descendants, &automation.ControlViewCondition()?)?;
+            let mut names = Vec::new();
+            for i in 0..controls.Length()? {
+                names.push(controls.GetElement(i)?.CurrentName()?.display().to_string());
+            }
+            Ok(names)
+        }
+    })
+    .expect("read the Welcome accessibility tree")
+}
+
+const WELCOME_SHORTCUTS: [(&str, &str); 6] = [
+    ("Cycle layout forward", "Alt+Shift+Space"),
+    ("Focus next window", "Alt+Shift+K"),
+    ("Swap with main window", "Alt+Shift+Enter"),
+    ("Float or organize the window", "Alt+Shift+T"),
+    ("Enable or disable window organization", "Ctrl+Alt+Shift+T"),
+    ("All shortcuts", "Alt+Shift+/"),
+];
+
+#[test]
+fn welcome_shortcuts_expose_one_command_and_chord() {
+    let names = welcome_control_names();
+    for (label, chord) in WELCOME_SHORTCUTS {
+        let expected = format!("{label}   {chord}");
+        assert_eq!(
+            names.iter().filter(|name| **name == expected).count(),
+            1,
+            "{expected}: {names:?}"
+        );
+    }
+}
+
+#[test]
+fn welcome_shortcut_labels_and_caps_are_silent() {
+    let names = welcome_control_names();
+    for label in WELCOME_SHORTCUTS
+        .map(|(label, _)| label)
+        .into_iter()
+        .chain([
+            "All shortcuts:",
+            "Ctrl",
+            "Alt",
+            "Shift",
+            "Space",
+            "K",
+            "Enter",
+            "T",
+            "/",
+            "+",
+        ])
+    {
+        assert!(
+            !names.iter().any(|name| name == label),
+            "decorative {label}: {names:?}"
+        );
+    }
+}
+
 #[test]
 fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
     let (_adapter, localizer, window) = open_window(None);

@@ -740,10 +740,9 @@ mod native {
             NSColor::labelColor(),
             "only the icon of a band has the colour of its level"
         );
-        assert_eq!(
-            ink("ui-feedback-retry-saved"),
-            NSColor::secondaryLabelColor(),
-            "the line under the band's title is muted"
+        crate::common::assert_drawn_secondary_ink(
+            &ink("ui-feedback-retry-saved"),
+            "the line under the band's title",
         );
     }
 

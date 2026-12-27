@@ -58,12 +58,21 @@ fn private_tempdir() -> tempfile::TempDir {
 /// Echoes every line back until the peer closes.
 fn echo_daemon(listener: UnixListener) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut writer = stream.try_clone().unwrap();
-        for line in BufReader::new(stream).lines() {
-            let Ok(line) = line else { return };
-            writeln!(writer, "echo:{line}").unwrap();
-        }
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        listener.set_nonblocking(true).unwrap();
+        tessera_mcp::bridge::runtime().unwrap().block_on(async {
+            let listener = tokio::net::UnixListener::from_std(listener).unwrap();
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut lines = BufReader::new(reader).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                writer
+                    .write_all(format!("echo:{line}\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
     })
 }
 
@@ -367,16 +376,25 @@ fn a_request_in_flight_fails_when_the_daemon_closes() {
 /// Reads requests until the peer half-closes, then sends the in-flight replies.
 fn draining_daemon(listener: UnixListener) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut writer = stream.try_clone().unwrap();
-        let requests: Vec<String> = BufReader::new(stream)
-            .lines()
-            .map_while(Result::ok)
-            .collect();
-        for request in requests {
-            // Fails when the bridge already left: the test then misses the replies.
-            let _ = writeln!(writer, "reply:{request}");
-        }
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        listener.set_nonblocking(true).unwrap();
+        tessera_mcp::bridge::runtime().unwrap().block_on(async {
+            let listener = tokio::net::UnixListener::from_std(listener).unwrap();
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut lines = BufReader::new(reader).lines();
+            let mut requests = Vec::new();
+            while let Some(line) = lines.next_line().await.unwrap() {
+                requests.push(line);
+            }
+            for request in requests {
+                writer
+                    .write_all(format!("reply:{request}\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
     })
 }
 
@@ -434,10 +452,17 @@ fn bridge_reports_a_missing_daemon_with_a_typed_error() {
 /// without a byte: what the daemon does at its connection cap.
 fn silent_daemon(listener: UnixListener, hang_up_at_once: bool) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        if !hang_up_at_once {
-            let _ = BufReader::new(&stream).lines().count();
-        }
+        use tokio::io::{AsyncBufReadExt, BufReader};
+
+        listener.set_nonblocking(true).unwrap();
+        tessera_mcp::bridge::runtime().unwrap().block_on(async {
+            let listener = tokio::net::UnixListener::from_std(listener).unwrap();
+            let (stream, _) = listener.accept().await.unwrap();
+            if !hang_up_at_once {
+                let mut lines = BufReader::new(stream).lines();
+                while let Ok(Some(_)) = lines.next_line().await {}
+            }
+        });
     })
 }
 

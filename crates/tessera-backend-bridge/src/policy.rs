@@ -52,6 +52,10 @@ impl ExtensionPolicy {
         let mut policy = Map::new();
         policy.insert("protocol_version".to_owned(), json!(self.protocol_version));
         policy.insert(
+            "geometry".to_owned(),
+            json!({ "unmaximize_before_move": tessera_backend::limits::UNMAXIMIZE_BEFORE_MOVE }),
+        );
+        policy.insert(
             "limits".to_owned(),
             json!({
                 "max_frame_bytes": MAX_FRAME_BYTES,
@@ -103,6 +107,10 @@ impl ExtensionPolicy {
                 json!(MAX_WINDOWS_PER_PAGE),
             ),
             ("OPERATIONS".to_owned(), json!(self.operations)),
+            (
+                "UNMAXIMIZE_BEFORE_MOVE".to_owned(),
+                json!(tessera_backend::limits::UNMAXIMIZE_BEFORE_MOVE),
+            ),
         ];
         let extra = self
             .extra
@@ -131,6 +139,7 @@ mod tests {
     fn the_module_holds_the_shared_values_and_merges_the_added_limits() {
         let value = policy().to_value();
         assert_eq!(value["protocol_version"], 5);
+        assert_eq!(value["geometry"]["unmaximize_before_move"], true);
         assert_eq!(value["limits"]["max_frame_bytes"], MAX_FRAME_BYTES);
         assert_eq!(
             value["limits"]["max_windows_per_page"],
@@ -152,6 +161,7 @@ mod tests {
     #[test]
     fn the_script_header_declares_each_value_once_as_a_constant() {
         let header = policy().render_constants();
+        assert!(header.contains("const UNMAXIMIZE_BEFORE_MOVE = true;\n"));
         assert!(header.contains("const PROTOCOL_VERSION = 5;\n"));
         assert!(header.contains(&format!(
             "const MAX_WINDOWS_PER_PAGE = {MAX_WINDOWS_PER_PAGE};\n"

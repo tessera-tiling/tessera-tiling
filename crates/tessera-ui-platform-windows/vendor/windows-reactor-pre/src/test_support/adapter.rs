@@ -422,6 +422,9 @@ impl RecordingAdapter {
                     }
                     object.properties = properties.into();
                 }
+                Mutation::SetAutomationRaw { object, .. } => {
+                    self.object_mut(*object)?;
+                }
                 Mutation::SetEvents { object, set, clear } => {
                     let object = self.object_mut(*object)?;
                     let mut events = object.events.to_vec();

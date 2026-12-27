@@ -507,8 +507,10 @@ Item {
             height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
+            readonly property color stateGround: cardFace.visible ? cardFace.fill : Kirigami.Theme.backgroundColor
 
             CardSegment {
+                id: cardFace
                 parent: row
                 position: cell.slot
                 card: cell.drawn ? cell.drawn.card : null
@@ -644,7 +646,7 @@ Item {
             text: Ui.text(entry)
             wrapMode: Text.Wrap
             font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : (help ? Ui.mutedText : Ui.textColor)
+            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
         }
     }

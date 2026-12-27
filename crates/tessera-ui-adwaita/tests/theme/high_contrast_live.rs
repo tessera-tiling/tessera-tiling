@@ -88,9 +88,24 @@ fn an_open_window_follows_the_high_contrast_switch_of_gnome() {
             gio::Settings::sync();
         });
         let page = new_pages(adwaita_look()).id("high-contrast-switch").open();
+        let display = gtk4::gdk::Display::default().expect("display");
+        let inks = gtk4::CssProvider::new();
+        inks.load_from_string(&format!(
+            ".contrast-probe-secondary {{ color: {}; }}",
+            Libadwaita.color(Color::SecondaryText)
+        ));
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &inks,
+            gtk4::STYLE_PROVIDER_PRIORITY_USER,
+        );
+        let _inks = DropGuard::new(inks, |inks| {
+            gtk4::style_context_remove_provider_for_display(&display, &inks);
+        });
         let probe = gtk4::Label::new(None);
-        probe.add_css_class("tessera-secondary");
+        probe.add_css_class("contrast-probe-secondary");
         probe.set_parent(&page.window);
+        let probe = DropGuard::new(probe, |probe| probe.unparent());
         let share = || {
             let share = probe.color().alpha() / page.window.color().alpha();
             (share * 100.0).round() as i32
@@ -102,6 +117,5 @@ fn an_open_window_follows_the_high_contrast_switch_of_gnome() {
         desktop.set_boolean(KEY, false).expect("switch off");
         gio::Settings::sync();
         crate::support::settle_until("the secondary text of before", || share() == 66);
-        probe.unparent();
     });
 }

@@ -53,17 +53,29 @@ for (const mode of ['later', 'never']) {
     await tick();
     assert.equal(answers(h).length, 1, `${mode}: a later frame change answers nothing more`);
 }
-// A window still maximized is restored first, since Mutter ignores a frame request for it.
-{
+// Either maximized axis must be restored before Mutter receives the frame request.
+for (const [horizontal, vertical] of [[true, false], [false, true], [true, true]]) {
     const h = await boot({}, framed('at once'));
     let restored = 0;
-    h.win.hMax = true;
-    h.win.vMax = true;
+    h.win.hMax = horizontal;
+    h.win.vMax = vertical;
     const unmaximize = h.win.unmaximize;
     h.win.unmaximize = () => { restored++; unmaximize(); };
     await moveResize(h);
-    assert.equal(restored, 1);
+    assert.equal(restored, 1, `maximized axes ${horizontal}/${vertical}`);
     assert.equal(only(h).status, 'applied');
+}
+// Restoring makes the window smaller, but neither its old size nor its old origin replaces the request.
+for (const x of [TARGET.x, TARGET.x + 640]) {
+    const h = await boot({}, framed('at once'));
+    h.win.frame = { ...TARGET };
+    h.win.hMax = h.win.vMax = true;
+    const unmaximize = h.win.unmaximize;
+    h.win.unmaximize = () => { unmaximize(); h.win.frame = { ...START }; };
+    const frame = { ...TARGET, x };
+    await moveResize(h, { frame });
+    assert.deepEqual(h.win.requested, frame);
+    assert.deepEqual(only(h).detail.observed_frame, frame);
 }
 // An X11 window in Mutter: a size that Mutter fits to what the window accepts is applied from the old frame, the side
 // the window's gravity names held still, so the requested position is lost. A bare move keeps the size.

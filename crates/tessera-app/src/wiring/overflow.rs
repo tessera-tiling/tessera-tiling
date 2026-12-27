@@ -50,6 +50,13 @@ impl App {
             self.diagnostics.record_geometry_external_change(&outcome);
             return Ok(());
         }
+        if !self
+            .frames
+            .conciliator
+            .accepts_outcome(crate::wiring::effects::geometry::settle_outcome(outcome))
+        {
+            return Ok(());
+        }
         let verdict = self.record_geometry_settle(outcome);
         self.learn_ceiling(outcome);
         self.apply_verdict(outcome, verdict)
@@ -61,6 +68,13 @@ impl App {
         &mut self,
         outcome: tessera_backend::GeometryOutcome,
     ) -> Result<(), EffectFailure> {
+        if !self
+            .frames
+            .conciliator
+            .accepts_outcome(crate::wiring::effects::geometry::settle_outcome(outcome))
+        {
+            return Ok(());
+        }
         self.learn_ceiling(outcome);
         self.apply_verdict(
             outcome,

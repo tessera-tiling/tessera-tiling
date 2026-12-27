@@ -597,25 +597,9 @@ fn a_new_hello_is_settled_by_the_next_tick_without_an_invalidation() {
     assert!(tick.events.is_empty(), "{:?}", tick.events);
     assert!(tick.snapshot.is_some());
 
-    let thread = answer(&script, epoch, 1, move |command| match command {
-        KWinCommand::MoveResizeWindow {
-            operation_id,
-            frame,
-            ..
-        } => outcome(OperationReply::Applied {
-            operation_id: *operation_id,
-            observed_frame: Some(*frame),
-            signal_monotonic_us: None,
-        }),
-        other => panic!("unexpected {other:?}"),
-    });
-    let moved = driver
-        .geometry_request()
-        .expect("the geometry facet")
-        .request(WindowId::new(7), rect(0, 0, 800, 600))
-        .expect("not gated");
-    assert!(moved.is_applied());
-    thread.join().expect("the script thread ends");
+    let target = rect(0, 0, 800, 600);
+    assert_pending_resize(driver.as_ref(), &script, epoch, 7, target);
+    assert_settled_resize(driver.as_ref(), &script, epoch, 1, 7, target);
 }
 
 #[test]
@@ -686,10 +670,11 @@ fn a_snapshot_walk_past_its_time_budget_is_abandoned_without_asking_for_more_pag
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
-    let adapter = admitting_adapter();
-    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+    let clock = Arc::new(tessera_backend_test_support::FakeClock::new());
+    let Some(daemon) = Daemon::start_with_clock(QUICK, clock) else {
         return;
     };
+    let adapter = tessera_backend_kwin::KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
     let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
@@ -701,30 +686,109 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
     answer_first.join().expect("script thread ends");
     assert_eq!(tick1.snapshot.as_ref().unwrap().windows.len(), 1);
 
-    let answer_move = answer(&script, epoch, 1, move |command| match command {
-        KWinCommand::MoveResizeWindow {
-            operation_id,
-            frame,
-            ..
-        } => outcome(OperationReply::Applied {
-            operation_id: *operation_id,
-            observed_frame: Some(*frame),
-            signal_monotonic_us: None,
-        }),
-        other => panic!("unexpected command: {other:?}"),
-    });
     let target = rect(0, 0, 800, 600);
-    let geom = driver.geometry_request().expect("geometry facet");
-    let result = geom.request(WindowId::new(42), target).expect("applied");
-    assert!(result.is_applied());
-    answer_move.join().expect("script thread ends");
+    assert_pending_resize(driver.as_ref(), &script, epoch, 42, target);
+
+    // A pointer event would reuse a cached snapshot. No frame signal has arrived to clear it.
+    assert_eq!(
+        script.push(&KWinPush::Event(KWinEvent::PointerEntered {
+            seq: 1,
+            epoch,
+            window_id: 42,
+            window_type: tessera_backend_bridge::WireWindowType::Normal,
+        })),
+        KWinReply::Accepted
+    );
 
     let answer_second = answer(&script, epoch, 1, move |_| {
         KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(42), window(99)]))
     });
     let tick2 = driver.tick().expect("tick 2 succeeds");
-    answer_second.join().expect("script thread ends");
+    assert_eq!(
+        tick2.events,
+        [BackendEvent::PointerEntered(WindowId::new(42))]
+    );
     assert_eq!(tick2.snapshot.as_ref().unwrap().windows.len(), 2);
+    answer_second.join().expect("script thread ends");
+    assert_settled_resize(driver.as_ref(), &script, epoch, 2, 42, target);
+}
+
+fn assert_pending_resize(
+    driver: &dyn tessera_backend::SessionDriver,
+    script: &crate::fake_script::Script,
+    epoch: u64,
+    window_id: u64,
+    target: tessera_core::geometry::Rect,
+) {
+    let answering = answer(script, epoch, 1, move |command| match command {
+        KWinCommand::MoveResizeWindow { operation_id, .. } => outcome(OperationReply::Applied {
+            operation_id: *operation_id,
+            observed_frame: None,
+            signal_monotonic_us: None,
+        }),
+        other => panic!("unexpected {other:?}"),
+    });
+    let result = driver
+        .geometry_request()
+        .expect("the geometry facet")
+        .request(WindowId::new(window_id), target)
+        .expect("the request is not gated");
+    assert!(
+        matches!(
+            result,
+            tessera_backend::operation::OperationResult::PendingConfirmation { .. }
+        ),
+        "expected a pending resize, got {result:?}"
+    );
+    answering.join().expect("the script thread ends");
+}
+
+fn assert_settled_resize(
+    driver: &dyn tessera_backend::SessionDriver,
+    script: &crate::fake_script::Script,
+    epoch: u64,
+    seq: u64,
+    window_id: u64,
+    target: tessera_core::geometry::Rect,
+) {
+    use tessera_backend::facets::{GeometryOutcome, GeometryStatus};
+
+    let frame = Some(WireRect::from_rect(target));
+    assert_eq!(
+        script.push(&KWinPush::Event(KWinEvent::WindowFrameChanged {
+            seq,
+            epoch,
+            window_id,
+            window_type: tessera_backend_bridge::WireWindowType::Normal,
+            frame,
+        })),
+        KWinReply::Accepted
+    );
+    let snapshot = answer(script, epoch, 1, move |_| {
+        let mut resized = window(window_id);
+        resized.frame = frame;
+        KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![resized]))
+    });
+    let tick = driver.tick().expect("the settle tick");
+    assert!(tick.failures.is_empty(), "{:?}", tick.failures);
+    let reconciled: Vec<_> = tick
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            BackendEvent::GeometryReconciled(outcome) => Some(outcome.with_times(None, None)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reconciled,
+        [GeometryOutcome::new(
+            WindowId::new(window_id),
+            target,
+            target,
+            GeometryStatus::Applied
+        )]
+    );
+    snapshot.join().expect("the script thread ends");
 }
 
 /// A batch holding only the script's `pointer_entered` leaves the inventory valid, so

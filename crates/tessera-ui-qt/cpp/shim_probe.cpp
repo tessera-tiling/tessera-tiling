@@ -413,6 +413,29 @@ int tessera_qt_accessible_name(void *root, const char *object_name, char *out, i
     return accessible_text(root, object_name, QAccessible::Name, out, capacity);
 }
 
+static void collect_accessible_names(QAccessibleInterface *item, QByteArrayList &names) {
+    if (!item || item->state().invisible) {
+        return;
+    }
+    const auto name = item->text(QAccessible::Name).toUtf8();
+    if (!name.isEmpty()) {
+        names.append(name);
+    }
+    for (int index = 0, count = item->childCount(); index < count; ++index) {
+        collect_accessible_names(item->child(index), names);
+    }
+}
+
+int tessera_qt_accessible_names(void *root, const char *object_name, char *out, int capacity) {
+    auto *object = find(root, object_name);
+    if (!object) {
+        return -1;
+    }
+    QByteArrayList names;
+    collect_accessible_names(QAccessible::queryAccessibleInterface(object), names);
+    return copy_out(names.join('\n'), out, capacity);
+}
+
 int tessera_qt_accessible_description(void *root, const char *object_name, char *out, int capacity) {
     return accessible_text(root, object_name, QAccessible::Description, out, capacity);
 }

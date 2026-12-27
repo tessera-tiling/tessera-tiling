@@ -11,7 +11,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use tessera_backend_bridge::{submit_and_observe_geometry, submit_decoration, submit_focus};
+use tessera_backend_bridge::{
+    submit_and_observe_geometry, submit_decoration, submit_focus, submit_maximize,
+};
 use tessera_backend_kwin::fake_script::transport;
 
 use tessera_backend::facets::{
@@ -201,6 +203,36 @@ impl Probe<'_> {
             .frame
     }
 
+    fn maximized(&self) -> bool {
+        *self
+            .client
+            .fetch_snapshot()
+            .unwrap()
+            .window(self.window)
+            .unwrap()
+            .state
+            .maximized
+            .known()
+            .expect("KWin reports the maximize state")
+    }
+
+    fn remaximize(&mut self) {
+        *self.next += 1;
+        applied(
+            submit_maximize(
+                &mut transport(self.client),
+                self.epoch,
+                OperationId(*self.next),
+                self.window,
+                true,
+            )
+            .unwrap(),
+        );
+        wait_for("the window is maximized again", || {
+            self.maximized().then_some(())
+        });
+    }
+
     /// The request is Applied exactly and the frame stays there.
     fn exact(&mut self, what: &str, target: Rect) {
         let outcome = applied(self.submit(target));
@@ -276,6 +308,34 @@ impl Probe<'_> {
     }
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tiling_a_maximized_window_to_its_work_area_keeps_the_exact_frame() {
+    if !test_env::require_profile("wayland_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let _isolated = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _service) = serving(Timeouts::default());
+    let mut keep_alive = Vec::new();
+    await_hello(&client, dir.path(), &mut keep_alive);
+    let (_window, window) = open_window(&client, dir.path(), Kind::QtWayland, Start::Maximized);
+    let target = settled_frame(&client, window);
+    let mut next = OperationId::FIRST.0;
+    let mut probe = Probe {
+        client: &client,
+        epoch: client.epoch(),
+        window,
+        next: &mut next,
+    };
+    probe.exact("one maximized window tiled to its work area", target);
+    let snapshot = client.fetch_snapshot().unwrap();
+    let info = snapshot.window(window).unwrap();
+    assert_eq!(info.state.maximized.known(), Some(&false));
+    assert_eq!(info.frame, target);
+}
+
 /// Move and resize work for every client kind in every start state KWin allows, and are
 /// refused with their own code where KWin forbids them.
 fn move_resize_matrix(client: &std::sync::Arc<KWinIpcClient>, epoch: u64, dir: &std::path::Path) {
@@ -337,6 +397,35 @@ fn move_resize_matrix(client: &std::sync::Arc<KWinIpcClient>, epoch: u64, dir: &
                         probe.exact_or_window_fixed("move", moved);
                         probe.denied("grow", grown, DiagnosticCode::WindowFixed);
                     }
+                    Start::Maximized => {
+                        // A tiled frame fits inside the maximized work area. Growing the
+                        // full area itself would test an independent compositor size limit.
+                        let half = Rect::new(f.x(), f.y(), f.width() / 2, f.height() / 2).unwrap();
+                        let wider =
+                            Rect::new(f.x(), f.y(), f.width() - f.width() / 4, half.height())
+                                .unwrap();
+                        let moved = Rect::new(
+                            f.x() + f.width() as i32 / 8,
+                            f.y() + f.height() as i32 / 8,
+                            wider.width(),
+                            wider.height(),
+                        )
+                        .unwrap();
+                        for (what, target) in [
+                            ("half tile", half),
+                            ("wider tile", wider),
+                            ("move tile", moved),
+                        ] {
+                            probe.exact(what, target);
+                            assert!(
+                                !probe.maximized(),
+                                "{case}: {what} is still marked maximized"
+                            );
+                        }
+                        probe.clamped("below the minimum", tiny);
+                        probe.remaximize();
+                        println!("{case}: exact in-work-area frames, restored, maximized again");
+                    }
                     _ => {
                         probe.exact("move", moved);
                         probe.exact("grow", grown);
@@ -387,7 +476,11 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     let dir = tempfile::tempdir().unwrap();
     // The daemon installs the same executable gate (`OwnerProcessOrigin`); here the live run also
     // proves `/proc/<pid>/exe` of the real compositor passes it.
-    let (client, _service) = serving(Timeouts::default());
+    let origin = tessera_backend_kwin::OwnerProcessOrigin::for_session_bus()
+        .expect("own uid readable from /proc/self");
+    let client = KWinIpcClient::with_origin(Timeouts::default(), Arc::new(origin));
+    client.capture_wire_sequence();
+    let (client, _service) = kwin_live::serve_client(client);
     let mut clients = vec![Client::spawn_kind(
         dir.path(),
         Kind::QtWayland,
@@ -501,17 +594,12 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     assert_eq!(focus, FocusOutcome::Executed { window: target });
     assert_eq!(client.fetch_snapshot().unwrap().active_window, Some(target));
 
-    // The epoch is stable for the connection and the pushed events count from 1 without gaps.
+    // The gate may omit obsolete frame and command-only events from its application drain.
     assert_eq!(client.epoch(), epoch);
-    let events = client.drain_events();
-    assert!(!events.is_empty(), "moving and focusing pushed no event");
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(event.epoch(), epoch, "{event:?}");
-        assert_eq!(
-            event.seq(),
-            index as u64 + 1,
-            "gap in the event sequence: {events:?}"
-        );
+    let wire = client.take_wire_sequence().expect("wire capture started");
+    assert!(!wire.is_empty(), "moving and focusing pushed no event");
+    for (index, &(event_epoch, seq)) in wire.iter().enumerate() {
+        assert_eq!((event_epoch, seq), (epoch, index as u64 + 1), "{wire:?}");
     }
 
     // Every client kind and start state.

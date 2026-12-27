@@ -8,6 +8,15 @@ Row {
     id: root
 
     property var keys: []
+    property var parts: {
+        const sequence = []
+        for (let index = 0; index < keys.length; index++) {
+            if (index > 0)
+                sequence.push({ text: root.cap?.join ?? "", keycap: false, decorative: false })
+            sequence.push({ text: keys[index], keycap: true, decorative: false })
+        }
+        return sequence
+    }
     // The key cap values of the core; without them no cap is drawn.
     property var cap: null
     // What each cap is named after: its place follows it.
@@ -15,24 +24,30 @@ Row {
     spacing: Translation.values.spacingTight
 
     Repeater {
-        model: root.cap ? root.keys : []
-        Row {
+        model: root.cap ? root.parts : []
+        Loader {
             required property int index
-            required property string modelData
-            spacing: Translation.values.spacingTight
-            QQC2.Label {
-                textFormat: Text.PlainText
-                visible: index > 0
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.cap?.join ?? ""
-                font.pointSize: Translation.fontPointSizeBody
-                color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+            required property var modelData
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: modelData.keycap ? keycap : separator
+            Component {
+                id: separator
+                QQC2.Label {
+                    textFormat: Text.PlainText
+                    text: modelData.text
+                    font.pointSize: Translation.fontPointSizeBody
+                    color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                    Accessible.ignored: modelData.decorative
+                }
             }
-            Keycap {
-                objectName: root.namePrefix + index
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData
-                cap: root.cap
+            Component {
+                id: keycap
+                Keycap {
+                    objectName: root.namePrefix + Math.floor(index / 2)
+                    text: modelData.text
+                    cap: root.cap
+                    Accessible.ignored: modelData.decorative
+                }
             }
         }
     }

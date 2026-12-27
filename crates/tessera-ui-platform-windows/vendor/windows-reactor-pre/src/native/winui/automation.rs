@@ -8,6 +8,32 @@ pub(super) struct LiveRegionBatch {
 }
 
 impl WinUiAdapter {
+    pub(super) fn set_automation_raw(&self, object: ObjectId, raw: bool) -> Result<(), WinUiError> {
+        let element = self
+            .ui_element(object)?
+            .cast::<native::IDependencyObject>()?;
+        static FACTORY: windows_core::imp::FactoryCache<
+            native::AutomationProperties,
+            AccessibilityViewStatics,
+        > = windows_core::imp::FactoryCache::new();
+        FACTORY.call(|factory| {
+            let vtable = Interface::vtable(factory);
+            // SAFETY: the factory and element implement the public WinUI interfaces for these slots.
+            unsafe {
+                if raw {
+                    (vtable.set_accessibility_view)(factory.as_raw(), element.as_raw(), 0).ok()
+                } else {
+                    let mut property = std::ptr::null_mut();
+                    (vtable.accessibility_view_property)(factory.as_raw(), &mut property).ok()?;
+                    let property: native::DependencyProperty =
+                        windows_core::imp::Type::from_abi(property)?;
+                    element.ClearValue(&property)
+                }
+            }
+        })?;
+        Ok(())
+    }
+
     /// Tracks live settings and text changes for one `SetProperties` mutation.
     pub(super) fn record_live_regions(
         &mut self,
@@ -123,4 +149,27 @@ fn automation_peer(
         Err(error) if error.code().is_ok() => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+windows_core::imp::define_interface!(
+    AccessibilityViewStatics,
+    AccessibilityViewStaticsVtbl,
+    0xb1e3e0f3_112f_5966_87dc_7862d4ad50e5
+);
+
+#[repr(C)]
+pub struct AccessibilityViewStaticsVtbl {
+    base: windows_core::IInspectable_Vtbl,
+    // IAutomationPropertiesStatics declares ten property/get/set triplets before AccessibilityView.
+    preceding_methods: [usize; 30],
+    accessibility_view_property: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    get_accessibility_view: usize,
+    set_accessibility_view: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        i32,
+    ) -> windows_core::HRESULT,
 }

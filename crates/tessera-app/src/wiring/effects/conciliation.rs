@@ -413,10 +413,11 @@ impl App {
                 self.diagnostics.record_geometry_failed(id);
                 Err(self.window_refused(BackendOperation::WindowMove, reason))
             }
-            // Delivered, not yet shown in the inventory: not a refusal. The
-            // ledger holds the order for `settle_timeout`, asks again up to
-            // the retry budget, then gives up with the not-placed warning.
-            tessera_backend::OperationResult::PendingConfirmation { .. } => {
+            // Delivered, not yet observed: the backend's confirmation deadline owns this order's wait.
+            tessera_backend::OperationResult::PendingConfirmation { deadline, .. } => {
+                self.frames
+                    .conciliator
+                    .hold_frame_until(window, frame, deadline);
                 log_pending_confirmation(&self.localizer, window, frame);
                 Ok(())
             }

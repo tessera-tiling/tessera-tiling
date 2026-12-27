@@ -574,3 +574,167 @@ fn last_resize_step_without_motion_keeps_the_ratio() {
         None
     );
 }
+
+#[test]
+fn derived_tall_main_drag_follows_pointer_and_stops_at_floor() {
+    use tessera_core::overflow::LearnedMinimum;
+
+    let mut state = state(LayoutId::Tall, 3);
+    state.set_declared_minimum(
+        WindowId::new(1),
+        LearnedMinimum {
+            width: 0,
+            height: 600,
+        },
+    );
+    state.set_declared_minimum(
+        WindowId::new(2),
+        LearnedMinimum {
+            width: 800,
+            height: 600,
+        },
+    );
+    for placement in state.placements_for_output(OutputId::new(0)).unwrap() {
+        state.window_mut(placement.window).unwrap().observed.frame = Some(placement.frame);
+    }
+    let ratio = state
+        .recommend_main_pane_ratio(WindowId::new(0), rect(0, 0, 900, 1000))
+        .unwrap();
+    set_ratio(&mut state, ratio);
+    assert_eq!(frame_of(&state, 0).width(), 900);
+    assert_eq!(frame_of(&state, 1).width(), 300);
+    assert_eq!(frame_of(&state, 2).width(), 800);
+    let ratio = state
+        .recommend_main_pane_ratio(WindowId::new(0), rect(0, 0, 1500, 1000))
+        .unwrap();
+    set_ratio(&mut state, ratio);
+    assert_eq!(frame_of(&state, 0).width(), 1100);
+    assert_eq!(frame_of(&state, 1).width(), 100);
+    assert_eq!(frame_of(&state, 2).width(), 800);
+}
+
+#[test]
+fn mac_picture_scenarios_keep_three_windows_disjoint() {
+    use tessera_core::overflow::LearnedMinimum;
+    let mut state = state(LayoutId::Tall, 3);
+    let output = OutputId::new(0);
+    let area = rect(0, 40, 1800, 1129);
+    state.set_work_area(output, area);
+    state.update_policy(|policy| {
+        policy.window_frame_margins = WindowFrameMargins {
+            enabled: true,
+            smart: false,
+            size: 5,
+        }
+    });
+    state.set_declared_minimum(
+        WindowId::new(1),
+        LearnedMinimum {
+            width: 0,
+            height: 600,
+        },
+    );
+    state.set_declared_minimum(
+        WindowId::new(2),
+        LearnedMinimum {
+            width: 800,
+            height: 600,
+        },
+    );
+    for (ratio, expected) in [
+        (
+            0.55,
+            [
+                rect(5, 45, 684, 1119),
+                rect(694, 45, 296, 1119),
+                rect(995, 45, 800, 1119),
+            ],
+        ),
+        (
+            0.63,
+            [
+                rect(5, 45, 741, 1119),
+                rect(751, 45, 239, 1119),
+                rect(995, 45, 800, 1119),
+            ],
+        ),
+        (
+            0.46,
+            [
+                rect(5, 45, 611, 1119),
+                rect(621, 45, 369, 1119),
+                rect(995, 45, 800, 1119),
+            ],
+        ),
+    ] {
+        set_ratio(&mut state, ratio);
+        let placements = state.placements_for_output(output).unwrap();
+        let frames: Vec<_> = placements.iter().map(|placement| placement.frame).collect();
+        assert_eq!(frames, expected, "ratio {ratio}");
+        for (index, frame) in frames.iter().enumerate() {
+            assert_eq!(area.intersection(*frame), Some(*frame));
+            assert!(
+                frames[index + 1..]
+                    .iter()
+                    .all(|other| frame.intersection(*other).is_none())
+            );
+        }
+    }
+    state.set_declared_minimum(
+        WindowId::new(2),
+        LearnedMinimum {
+            width: 0,
+            height: 600,
+        },
+    );
+    let frames: Vec<_> = state
+        .placements_for_output(output)
+        .unwrap()
+        .iter()
+        .map(|placement| placement.frame)
+        .collect();
+    assert_eq!(
+        frames,
+        [
+            rect(5, 45, 821, 1119),
+            rect(831, 45, 480, 1119),
+            rect(1316, 45, 479, 1119)
+        ]
+    );
+}
+
+#[test]
+fn mac_picture_overflow_float_stays_inside_when_no_arrangement_fits() {
+    use tessera_core::overflow::{
+        LearnedMinimum, OverflowAction, OverflowPolicy, floors_fit, overflow_float_frame,
+        resolve_for_window,
+    };
+    let mut state = state(LayoutId::Tall, 3);
+    let output = OutputId::new(0);
+    let area = rect(0, 40, 1800, 1129);
+    state.set_work_area(output, area);
+    for id in 0..3 {
+        state.set_declared_minimum(
+            WindowId::new(id),
+            LearnedMinimum {
+                width: 800,
+                height: 600,
+            },
+        );
+    }
+    assert!(!floors_fit(&state, output));
+    assert_eq!(
+        resolve_for_window(&state, WindowId::new(2), OverflowPolicy::Float),
+        OverflowAction::Float
+    );
+    let frame = overflow_float_frame(
+        rect(995, 650, 800, 600),
+        area,
+        LearnedMinimum {
+            width: 800,
+            height: 600,
+        },
+    );
+    assert_eq!(frame, rect(995, 569, 800, 600));
+    assert_eq!(area.intersection(frame), Some(frame));
+}

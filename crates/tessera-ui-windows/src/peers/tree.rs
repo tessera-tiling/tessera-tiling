@@ -28,7 +28,8 @@ use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable,
-    Weight, WindowSpec, child_hints, container_hints, describes_row, flow_lines, shown,
+    Weight, WindowSpec, child_hints, container_hints, describes_row, flow_lines,
+    flow_lines_with_breaks, shown,
 };
 use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ControlSize, Measure, Spacing};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
@@ -346,19 +347,21 @@ impl Painter<'_, '_> {
         self.named(node, view)
     }
 
-    /// `view` of `node`, named for UI Automation when `expose_ids` is set (see [`Self::node`]).
     fn named(&self, node: &TreeNode, view: View) -> View {
-        if self.expose_ids {
-            // Layout peers without a core name are omitted by UI Automation.
-            let border = Border::new().automation_id(node.id.to_string());
-            let name = self.spoken(node);
-            return if name.is_empty() {
-                border.content(view).into()
-            } else {
-                border.automation_name(name).content(view).into()
-            };
+        if !self.expose_ids
+            && (node.kind != NodeKind::Group || node.accessible_name.is_none() || node.decorative)
+        {
+            return view;
         }
-        view
+        let mut border = Border::new();
+        if self.expose_ids {
+            border = border.automation_id(node.id.to_string());
+        }
+        let name = self.spoken(node);
+        if !name.is_empty() {
+            border = border.automation_name(name);
+        }
+        border.content(view).into()
     }
 
     fn inner(&self, node: &TreeNode) -> View {

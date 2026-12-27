@@ -43,6 +43,9 @@ impl App {
             }
             AppError::backend_operation(error)
         })?;
+        for window in self.backend.held_windows() {
+            self.frames.conciliator.forget_drag(window);
+        }
         self.diagnostics
             .replace_observation_failures(tick.failures, &self.localizer);
         // A preferences session that had no window manager saw the extension again: the
@@ -173,8 +176,11 @@ impl App {
                 self.drop_hold.cancel(*window);
             }
             // The gesture ended with no drop: where it began says nothing about the next one.
-            if let BackendEvent::WindowResizedByMouse { .. } = event {
+            if let BackendEvent::WindowResizedByMouse { window, .. } = event {
                 self.drag_origin = None;
+                // This frame is the user's, not an answer: an order still open would read it as
+                // a refusal and learn a size limit from it.
+                self.frames.conciliator.forget_drag(*window);
             }
             match event {
                 BackendEvent::WindowClicked(window) if !resync_required => {

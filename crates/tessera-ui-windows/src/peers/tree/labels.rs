@@ -115,6 +115,7 @@ impl Painter<'_, '_> {
         }
         let mut text = TextBlock::new()
             .text(self.text(node))
+            .automation_raw(node.decorative)
             .text_wrapping(TextWrapping::Wrap)
             .font_weight(weight(self.child_hint(node).weight))
             .foreground(role(
@@ -247,7 +248,7 @@ impl Painter<'_, '_> {
     pub(super) fn keycap(&self, node: &TreeNode) -> View {
         let (padding, radius, border) =
             keycap_frame(DrawnValues::for_design(Design::Windows).keycap);
-        let label = key_label(self.text(node));
+        let label = key_label(self.text(node)).automation_raw(node.decorative);
         let label = if self.expose_ids {
             label.automation_id(format!("{}#keycap", node.id))
         } else {

@@ -133,10 +133,12 @@ pub struct LayoutSpec {
     /// The node stands before the own title of its row, at the start of the line (the picture
     /// of a Mouse option); the title and the other children follow it.
     pub before_title: bool,
-    /// The node never starts a line of its own in a row that wraps: it goes where the sibling
-    /// before it goes (the unit of a number, which stays with the knob and the box). Several
-    /// in a row form a chain that shares one line, each giving up the room of those after it.
+    /// The node stays on the line of the sibling before it (a unit of a number, which stays with
+    /// its knob and box). A kept run stays together unless `can_break_before` permits a break in
+    /// a run wider than a full line.
     pub keeps_with_previous: bool,
+    /// This child may start a line when its kept group is wider than a full line.
+    pub can_break_before: bool,
     /// In a group that wraps, the node runs on in the last line of the wrapping text before
     /// it when it fits there, as an inline phrase of that text (a keycap in a sentence); else
     /// it flows as any other child. The library reports the last line ([`solve_with_last_lines`]).
@@ -206,6 +208,7 @@ impl LayoutSpec {
         centered: false,
         before_title: false,
         keeps_with_previous: false,
+        can_break_before: false,
         inline_run: false,
         page_head: false,
         trail: false,

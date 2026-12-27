@@ -42,6 +42,181 @@ const APPEAR: Duration = Duration::from_secs(30);
 const TOLERANCE: i32 = 4;
 
 #[test]
+fn drag_modifier_keys_share_a_line_at_430_pixels() {
+    drag_modifier_keys_share_a_line("en");
+}
+
+#[test]
+fn german_drag_modifier_keys_share_a_line_at_430_pixels() {
+    drag_modifier_keys_share_a_line("de");
+}
+#[test]
+fn four_drag_modifier_keys_remain_visible_at_430_pixels() {
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let names = [
+        localizer.text(tessera_i18n::ids::UI_KEY_CTRL),
+        localizer.text(tessera_i18n::ids::UI_KEY_ALT),
+        localizer.text(tessera_i18n::ids::UI_KEY_SHIFT),
+        localizer.text(tessera_i18n::ids::UI_KEY_WIN),
+    ];
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Win;
+    model.shortcuts.modifier_groups[0] = Some(
+        ["control", "option", "shift", "command"]
+            .map(str::to_owned)
+            .into(),
+    );
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    size_window(window, 430);
+    let rects = wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: UI Automation reads this test's live window.
+            unsafe {
+                let mut rects = Vec::new();
+                for name in &names {
+                    let rect =
+                        largest_live_named(automation, root, name)?.CurrentBoundingRectangle()?;
+                    if rect.right <= rect.left {
+                        return Ok(None);
+                    }
+                    rects.push(rect);
+                }
+                Ok(Some(rects))
+            }
+        })
+        .flatten()
+    })
+    .expect("all four modifier keys are visible");
+    eprintln!("four modifier key bounds: {rects:?}");
+    assert!(
+        rects
+            .windows(2)
+            .all(|pair| pair[1].top + TOLERANCE >= pair[0].top)
+    );
+    // SAFETY: this asks the test's own window to close.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+}
+
+fn drag_modifier_keys_share_a_line(locale: &str) {
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale(locale);
+    let names = [
+        localizer.text(tessera_i18n::ids::UI_KEY_ALT),
+        "+".to_owned(),
+        localizer.text(tessera_i18n::ids::UI_KEY_SHIFT),
+    ];
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    size_window(window, 430);
+    wait_until(APPEAR, || {
+        let content = content_rect(window)?;
+        ((common::uia::dip(window, content.right - content.left) - 430.0).abs() <= 4.0)
+            .then_some(())
+    })
+    .expect("the window reaches 430 logical pixels");
+    let mut last = None;
+    let rects = wait_until(APPEAR, || {
+        let rects = with_uia(window, |automation, root| {
+            // SAFETY: these are reads of the live UI Automation tree.
+            unsafe {
+                Ok(names.each_ref().map(|name| {
+                    largest_live_named(automation, root, name)
+                        .and_then(|element| element.CurrentBoundingRectangle())
+                        .unwrap_or_default()
+                }))
+            }
+        })?;
+        let settled = last == Some(rects) && rects.iter().any(|r| r.right > r.left);
+        last = Some(rects);
+        settled.then_some(rects)
+    })
+    .unwrap_or_else(|| {
+        let names = with_uia(window, |automation, root| {
+            // SAFETY: read the live automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut names = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    names.push(String::from_utf16_lossy(&element.CurrentName()?));
+                }
+                Ok(names)
+            }
+        });
+        panic!("the drag modifier keys do not settle: {names:?}");
+    });
+    with_uia(window, |automation, root| {
+        // SAFETY: UI Automation only reads this test window's live elements.
+        unsafe {
+            let walker = automation.RawViewWalker()?;
+            for name in &names {
+                let mut element = largest_live_named(automation, root, name)?;
+                for depth in 0..4 {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    eprintln!(
+                        "{locale} {name:?} depth={depth} class={:?} bounds={rect:?} width={}",
+                        element.CurrentClassName()?,
+                        rect.right - rect.left
+                    );
+                    match walker.GetParentElement(&element) {
+                        Ok(parent) => element = parent,
+                        Err(_) => break,
+                    }
+                }
+            }
+            Ok(())
+        }
+    })
+    .expect("read key cap ancestors");
+    // SAFETY: this asks the test's own window to close.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+    eprintln!(
+        "key bounds: {rects:?}; widths: {:?}; gaps: {:?}",
+        rects.map(|r| r.right - r.left),
+        [
+            rects[1].left - rects[0].right,
+            rects[2].left - rects[1].right
+        ]
+    );
+    assert!(
+        rects.iter().all(|r| r.right > r.left),
+        "modifier keys clipped: {rects:?}"
+    );
+    assert!(
+        rects[1..]
+            .iter()
+            .all(|rect| (rects[0].top - rect.top).abs() <= TOLERANCE),
+        "modifier keys wrap: {rects:?}"
+    );
+}
+
+#[test]
 fn the_new_pages_fit_at_the_minimum_width_in_the_longest_locale() {
     fit(
         &["de", "ru"],

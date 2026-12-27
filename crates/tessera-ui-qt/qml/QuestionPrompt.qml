@@ -117,7 +117,7 @@ Kirigami.PromptDialog {
             if (button.QQC2.DialogButtonBox.buttonBox)
                 prompt.lineUp(button);
             if (button.palette)
-                button.palette.buttonText = prompt.question && prompt.question.failure && index === footerActions.count - 1 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor;
+                button.palette.buttonText = prompt.question && prompt.question.failure && index === footerActions.count - 1 ? Translation.stateText(Kirigami.Theme.negativeTextColor, button.highlighted ? button.palette.highlight : button.palette.button) : Kirigami.Theme.textColor;
         }
         if (missing && prompt.dressPasses < 5) {
             prompt.dressPasses++;

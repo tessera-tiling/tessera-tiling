@@ -144,6 +144,9 @@ impl WinUiAdapter {
                     initializing.insert(*object);
                 }
                 Mutation::SetProperties { .. } => unreachable!(),
+                Mutation::SetAutomationRaw { object, raw } => {
+                    self.set_automation_raw(*object, *raw)?;
+                }
                 Mutation::SetEvents { object, set, clear } => {
                     self.set_events(*object, set, clear)?;
                 }
