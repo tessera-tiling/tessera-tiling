@@ -70,6 +70,13 @@ fn the_editor_is_the_dialog_of_the_look() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_new_rule_button_opens_the_editor_and_cancel_gives_the_focus_back() {
+    // The window manager must reactivate the preferences window when its modal closes.
+    if !support::test_env::require_profile(
+        "New Rule Cancel focus (requires a window manager)",
+        &["x11", "gnome-wayland", "kwin-wayland"],
+    ) {
+        return;
+    }
     crate::support::synced(|| {
         for (style, look) in looks() {
             let (open, _page) = open(style, look, false, None);
