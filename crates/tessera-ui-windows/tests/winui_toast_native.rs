@@ -25,10 +25,13 @@ use windows::core::{PCWSTR, w};
 
 mod common;
 
-/// Says that the machine has no service to test.
-fn unrun(reason: &str) {
+fn unrun(reason: &str) -> ! {
     let test = "the_toast_is_delivered_or_refused_as_unsupported_never_lost";
-    tessera_ui_test_support::test_support::test_env::skip(test, reason);
+    tessera_ui_test_support::test_support::test_env::exit_unrun(
+        test,
+        "Windows app notification registration",
+        reason,
+    )
 }
 
 #[test]
@@ -68,8 +71,7 @@ fn the_toast_is_delivered_or_refused_as_unsupported_never_lost() {
             ),
             "a delivered toast means the service is available"
         ),
-        // This test program has no Windows App Runtime beside it, and a machine without the
-        // framework package cannot load the service: nothing was tested.
+        // A registered runtime framework does not give this test process a toast identity.
         Err(NotificationError::UnsupportedPlatform) => unrun("the service is not supported"),
         Err(NotificationError::DeliveryFailed(reason))
             if reason == REGDB_E_CLASSNOTREG.message() =>
