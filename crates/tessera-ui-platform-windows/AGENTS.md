@@ -17,7 +17,7 @@ This crate must obey `tessera-ui`: it must decide nothing and hold no rule of it
 - `src/notification.rs`, `src/notification/app_notification.rs`: `AppNotificationPayload` and Windows App SDK `AppNotificationManager` delivery.
 - `src/autostart.rs`, `src/autostart/registry.rs`: `WindowsRegistryRunAutostartProvider`, and `NativeWindowsRegistryBackend`.
 - `src/hud.rs`, `src/hud/stage.rs`, `src/hud/window.rs`: `Win32HudSurface`, monitor/DPI staging, and the WinUI overlay HUD card window.
-- `src/shell.rs`, `src/shell/native.rs`, `src/shell/probe.rs`, `src/shell/lifetime.rs`: the process-wide `windows-reactor` shell application owning the `NotifyIcon` and `HudWindow` and exposing a window-declarator slot for provider windows, plus the WinUI runtime probe and anchor lifetime.
+- `src/shell.rs`, `src/shell/native.rs`, `src/shell/lifetime.rs`: the process-wide `windows-reactor` shell application owning the `NotifyIcon` and `HudWindow` and exposing a window-declarator slot for provider windows, plus the native WinUI runtime observations and anchor lifetime.
 - `src/runtime.rs`, `src/runtime/native.rs`, `src/window.rs`: hidden Win32 message-loop window implementing `Timers`, wake triggers, and clipboard ownership.
 - `src/clipboard.rs`, `src/process.rs`, `src/render/gdi.rs`, `src/render/text.rs`, `src/guard.rs`, `src/util.rs`, `src/app_icon.rs`, `src/render.rs`, `src/appearance.rs`, `src/error.rs`: shared OS mechanisms, panic guards, SVG miniature painter, system appearance/accent queries, and typed errors.
 

@@ -6,7 +6,6 @@
 pub mod lifetime;
 #[cfg(windows)]
 mod native;
-pub mod probe;
 
 #[cfg(windows)]
 pub(crate) use native::show_hud;
@@ -40,14 +39,8 @@ use windows::core::{HSTRING, PCWSTR};
 
 #[cfg(windows)]
 use crate::error::WinUiBootstrapError;
-pub use probe::Unavailable;
-
 #[cfg(windows)]
-const MINIMUM_FRAMEWORK_MAJOR: u16 = 2;
-#[cfg(windows)]
-const FRAMEWORK_PACKAGE_PREFIX: &str = "Microsoft.WindowsAppRuntime.";
-#[cfg(windows)]
-const FRAMEWORK_PACKAGE_SUFFIX: &str = "_8wekyb3d8bbwe";
+use tessera_ui::provider::availability::{WinUiUnavailable, winui_runtime};
 
 /// The manifest text that declares the self-contained runtime.
 #[cfg(windows)]
@@ -56,16 +49,17 @@ const SELF_CONTAINED_MARKER: &[u8] = b"windows-reactor-self-contained";
 /// Whether WinUI 3 can run in this process, answered from the executable, its folder
 /// and the package registry. Never calls the reactor, which would show a message box.
 #[cfg(windows)]
-pub fn runtime() -> Result<(), Unavailable> {
+pub fn runtime() -> Result<(), WinUiUnavailable> {
     let self_contained_marker = manifest_names_runtime();
-    probe::decide(probe::RuntimeFacts {
+    let runtime_beside_exe = std::env::current_exe().ok().is_some_and(|exe| {
+        exe.parent()
+            .is_some_and(|dir| dir.join("Microsoft.WindowsAppRuntime.dll").is_file())
+    });
+    winui_runtime(
         self_contained_marker,
-        runtime_beside_exe: std::env::current_exe().ok().is_some_and(|exe| {
-            exe.parent()
-                .is_some_and(|dir| dir.join("Microsoft.WindowsAppRuntime.dll").is_file())
-        }),
-        framework_installed: !self_contained_marker && framework_installed(),
-    })
+        runtime_beside_exe,
+        framework_installed,
+    )
 }
 
 /// Whether this process can host WinUI 3 content: its window station is
@@ -121,54 +115,7 @@ fn framework_installed() -> bool {
         let Ok(version) = id.Version() else {
             return false;
         };
-        is_supported_framework(&family, version.Major)
-    })
-}
-
-#[cfg(windows)]
-fn is_supported_framework(family: &HSTRING, package_major: u16) -> bool {
-    let family = &family[..];
-    let prefix_len = FRAMEWORK_PACKAGE_PREFIX.len();
-    let suffix_len = FRAMEWORK_PACKAGE_SUFFIX.len();
-    if family.len() <= prefix_len + suffix_len
-        || !matches_ascii(&family[..prefix_len], FRAMEWORK_PACKAGE_PREFIX)
-        || !matches_ascii(
-            &family[family.len() - suffix_len..],
-            FRAMEWORK_PACKAGE_SUFFIX,
-        )
-    {
-        return false;
-    }
-    let mut version_parts =
-        family[prefix_len..family.len() - suffix_len].split(|unit| *unit == u16::from(b'.'));
-    let Some(family_major) = version_parts.next().and_then(parse_ascii_u16) else {
-        return false;
-    };
-    family_major >= MINIMUM_FRAMEWORK_MAJOR
-        && package_major >= MINIMUM_FRAMEWORK_MAJOR
-        && version_parts.all(|part| parse_ascii_u16(part).is_some())
-}
-
-#[cfg(windows)]
-fn matches_ascii(value: &[u16], ascii: &str) -> bool {
-    value.len() == ascii.len()
-        && value
-            .iter()
-            .zip(ascii.bytes())
-            .all(|(unit, byte)| *unit == u16::from(byte))
-}
-
-#[cfg(windows)]
-fn parse_ascii_u16(value: &[u16]) -> Option<u16> {
-    if value.is_empty() {
-        return None;
-    }
-    value.iter().try_fold(0u16, |number, unit| {
-        let digit = unit.checked_sub(u16::from(b'0'))?;
-        if digit > 9 {
-            return None;
-        }
-        number.checked_mul(10)?.checked_add(digit)
+        tessera_ui::provider::availability::winui_framework_supported(&family, version.Major)
     })
 }
 
@@ -256,7 +203,11 @@ impl Drop for RunSessionRelease {
 /// interactive and no earlier start failed.
 #[cfg(windows)]
 pub fn shell_available() -> bool {
-    !native::FAILED.load(Ordering::SeqCst) && runtime().is_ok() && interactive_session()
+    tessera_ui::provider::availability::winui_shell_available(
+        native::FAILED.load(Ordering::SeqCst),
+        || runtime().is_ok(),
+        interactive_session,
+    )
 }
 
 /// Starts the shell run on its own thread when it is not up. False when it cannot run:
@@ -344,12 +295,7 @@ pub fn take_first_failure() -> Option<WinUiBootstrapError> {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{WSF_VISIBLE, is_supported_framework, station_is_visible};
-    use windows::core::HSTRING;
-
-    fn supported(family: &str, package_major: u16) -> bool {
-        is_supported_framework(&HSTRING::from(family), package_major)
-    }
+    use super::{WSF_VISIBLE, station_is_visible};
 
     #[test]
     fn only_a_visible_station_word_counts_as_interactive() {
@@ -357,22 +303,6 @@ mod tests {
         assert!(station_is_visible(Some(WSF_VISIBLE as u32 | 0x2)));
         assert!(!station_is_visible(Some(0)));
         assert!(!station_is_visible(None));
-    }
-
-    #[test]
-    fn framework_match_requires_supported_version_and_publisher() {
-        assert!(supported("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe", 2));
-        assert!(supported("Microsoft.WindowsAppRuntime.3_8wekyb3d8bbwe", 3));
-        assert!(!supported("Microsoft.WindowsAppRuntime.1_8wekyb3d8bbwe", 1));
-        assert!(!supported("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe", 1));
-        assert!(!supported(
-            "Microsoft.WindowsAppRuntime.2_otherpublisher",
-            2
-        ));
-        assert!(!supported(
-            "Microsoft.WindowsAppRuntime.2.invalid_8wekyb3d8bbwe",
-            2
-        ));
     }
 
     #[test]

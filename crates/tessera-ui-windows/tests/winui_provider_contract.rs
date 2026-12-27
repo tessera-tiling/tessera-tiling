@@ -7,6 +7,7 @@ use tessera_ui::toolkit::component::Level;
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
+use tessera_ui::provider::availability::WinUiUnavailable as Unavailable;
 use tessera_ui::provider::{Platform, UiSessionFacts, UiUnavailableReason};
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::layout::{
@@ -14,7 +15,6 @@ use tessera_ui::toolkit::layout::{
 };
 use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing, Text};
 use tessera_ui::{UiError, UiRegistry};
-use tessera_ui_platform_windows::shell::probe::Unavailable;
 use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::provider::{FRAMEWORK_NOT_INSTALLED, IDS, RUNTIME_FILES_MISSING};
 use tessera_ui_windows::{WINUI_PROVIDER_ID, WinUiProfile, WinUiProviderFactory, WinUiTranslation};

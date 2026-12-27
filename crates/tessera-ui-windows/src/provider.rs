@@ -9,7 +9,7 @@ use tessera_ui::provider::{
     priority,
 };
 
-use tessera_ui_platform_windows::shell::Unavailable;
+use tessera_ui::provider::availability::WinUiUnavailable as Unavailable;
 
 /// The name of the WinUI 3 provider.
 pub const WINUI_PROVIDER_ID: UiProviderId = UiProviderId::new("winui");
