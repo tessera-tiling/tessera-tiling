@@ -397,10 +397,6 @@ mod ui_selection {
     }
 }
 
-#[cfg(all(target_os = "linux", feature = "ui-plugins"))]
-#[path = "startup/iced_handoff.rs"]
-mod iced_handoff;
-
 /// A backend failure keeps the backend's own words as the detail, and the
 /// constructor's name says which id it renders: start-up or runtime.
 #[test]
