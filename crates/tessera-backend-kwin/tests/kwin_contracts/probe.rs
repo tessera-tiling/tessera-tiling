@@ -10,8 +10,8 @@ use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendFactory;
 use tessera_backend::registry::{BackendError, UnavailableReason};
 use tessera_backend_bridge::{
-    submit_activate_workspace, submit_decoration, submit_focus, submit_fullscreen, submit_geometry,
-    submit_maximize, submit_minimize, submit_move_to_workspace, submit_sticky,
+    submit_activate_workspace, submit_and_observe_geometry, submit_decoration, submit_focus,
+    submit_fullscreen, submit_maximize, submit_minimize, submit_move_to_workspace, submit_sticky,
 };
 use tessera_backend_kwin::error::KWinIpcError;
 use tessera_backend_kwin::fake_script::transport;
@@ -46,7 +46,7 @@ fn a_missing_script_leaves_every_mutating_operation_unsupported() {
     }
 
     let client = std::sync::Arc::new(KWinIpcClient::new());
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&client),
         client.epoch(),
         OperationId::FIRST,
@@ -167,7 +167,7 @@ fn kwin_unannounced_move_is_unsupported_and_never_sent() {
     };
     let script = crate::fake_script::connect_script();
     let epoch = script.hello_announcing(&["focus_window"]);
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId::FIRST,
@@ -259,7 +259,7 @@ fn kwin_omitting_any_single_operation_makes_its_dispatch_unsupported() {
         let (id, c) = (OperationId::FIRST, &daemon.client);
         // `None`: the adapter has no dispatch for this operation, so only the advertising is checked.
         let dispatched = match omitted {
-            Op::WindowMove | Op::WindowResize => Some(refused(submit_geometry(
+            Op::WindowMove | Op::WindowResize => Some(refused(submit_and_observe_geometry(
                 &mut transport(c),
                 epoch,
                 id,

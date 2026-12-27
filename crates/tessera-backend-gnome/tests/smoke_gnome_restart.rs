@@ -11,7 +11,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::json;
 use tessera_backend::facets::GeometryStatus;
 use tessera_backend::operation::OperationId;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::GnomeIpcClient;
 use tessera_backend_gnome::connector::ConnectorState;
 use tessera_backend_gnome::doubles::transport::submitted;
@@ -155,7 +155,7 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     )
     .unwrap();
     let stale = submitted(&mut client, |t| {
-        submit_geometry(t, former, OperationId::FIRST, window.window, moved)
+        submit_and_observe_geometry(t, former, OperationId::FIRST, window.window, moved)
     });
     assert!(
         !matches!(&stale, Ok(result) if result.is_applied()),
@@ -163,7 +163,7 @@ fn a_restarted_shell_reconnects_under_a_new_epoch() {
     );
     let outcome = applied(
         submitted(&mut client, |t| {
-            submit_geometry(
+            submit_and_observe_geometry(
                 t,
                 epoch,
                 OperationId(OperationId::FIRST.0 + 1),
