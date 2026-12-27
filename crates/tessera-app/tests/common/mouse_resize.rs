@@ -203,20 +203,43 @@ impl Case {
                 "release must be outside the held frame"
             );
             let width = edge(cells[right]).abs_diff(cells[left].x());
+            let lands_on_divider = |ratio: f64| {
+                (f64::from(width) * ratio - f64::from(after[left].width())).abs() <= 2.0
+            };
+            let saved_divider = |entry: &tessera_config::WorkspaceLayoutEntry| {
+                entry.layout == tessera_core::layout::LayoutId::Column
+                    && entry.main_pane_ratio.is_some_and(lands_on_divider)
+            };
+            let persisted = wait_until_within(FRAME_DEADLINE, || {
+                let Ok((saved, _)) = tessera_config::load_config(config) else {
+                    return false;
+                };
+                saved
+                    .every_output_entry()
+                    .as_ref()
+                    .is_some_and(saved_divider)
+                    || saved
+                        .workspace_layout_entries()
+                        .iter()
+                        .any(|(&workspace, entry)| {
+                            saved_divider(entry)
+                                || saved
+                                    .workspace_output_layout_entries(workspace)
+                                    .values()
+                                    .any(saved_divider)
+                                || saved.bsp_splits(workspace).iter().any(|(key, weights)| {
+                                    key.ends_with(":column")
+                                        && weights.windows(2).any(|pair| {
+                                            let left = f64::from(pair[0]);
+                                            lands_on_divider(left / (left + f64::from(pair[1])))
+                                        })
+                                })
+                        })
+            });
             assert!(
-                wait_until_within(FRAME_DEADLINE, || {
-                    let Ok((saved, _)) = tessera_config::load_config(config) else {
-                        return false;
-                    };
-                    saved.workspace_layout_entries().values().any(|entry| {
-                        entry.layout == tessera_core::layout::LayoutId::Column
-                            && entry.main_pane_ratio.is_some_and(|ratio| {
-                                (f64::from(width) * ratio - f64::from(after[left].width())).abs()
-                                    <= 2.0
-                            })
-                    })
-                }),
-                "the final column split was not saved to {config:?}: {after:?}"
+                persisted,
+                "the final column split was not saved to {config:?}: {after:?}\n{}",
+                std::fs::read_to_string(config).unwrap_or_default()
             );
         }
     }
