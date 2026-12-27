@@ -15,8 +15,8 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::Design;
 use tessera_ui::preferences::navigation::{
-    NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SectionId, navigation_rows,
-    result_to_open,
+    NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SearchPresentation, SectionId,
+    navigation_rows, result_to_open,
 };
 use tessera_ui::preferences::pages::shell::NavBadge;
 use tessera_ui::preferences::pages::state::Escape;

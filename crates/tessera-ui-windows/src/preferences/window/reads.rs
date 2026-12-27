@@ -2,6 +2,7 @@
 //! What the window reads from its coordinator: the host, the model, the shown section, the search and the trees to draw.
 
 use super::*;
+use tessera_ui::preferences::navigation::SearchPresentation;
 use tessera_ui::preferences::pages::driver::active_sheet;
 
 impl WinUiApp {
@@ -69,10 +70,9 @@ impl WinUiApp {
             .results(&index)
             .into_iter()
             .map(|hit| SearchSuggestion {
-                label: format!(
-                    "{} \u{b7} {}",
-                    hit.entry.label,
-                    hit.entry.section.title(&localizer)
+                label: SearchPresentation::suggestion(
+                    &hit.entry.label,
+                    &hit.entry.section.title(&localizer),
                 ),
                 section: hit.entry.section,
                 anchor: hit.entry.anchor,
@@ -138,7 +138,7 @@ impl WinUiApp {
     /// Search box shortcut capsule text resolved from the core shell tree, when the query is empty.
     #[must_use]
     pub fn search_shortcut_hint(&self) -> Option<String> {
-        if !self.search_query().is_empty() {
+        if !SearchPresentation::overlay_hint(self.controller.borrow().search()) {
             return None;
         }
         let localizer = self.localizer();
@@ -146,6 +146,10 @@ impl WinUiApp {
             .get(&search_node().child("hint"))
             .and_then(|node| node.text.as_ref())
             .map(|text| text.resolve(&localizer))
+    }
+
+    pub(super) fn search_text_edits_query(&self, text: &str, marked: Option<usize>) -> bool {
+        SearchPresentation::edits_query(self.controller.borrow().search(), text, marked)
     }
 
     /// The rendered page tree with the window's notices band attached.

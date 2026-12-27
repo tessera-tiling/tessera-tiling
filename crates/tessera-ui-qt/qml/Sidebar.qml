@@ -191,16 +191,8 @@ Rectangle {
                     resultsPopup.close();
                     event.accepted = false;
                 }
-                Keys.onDownPressed: {
-                    if (results.count > 0) {
-                        chooseAnswer(Math.min(resultList.currentIndex + 1, results.count - 1));
-                    }
-                }
-                Keys.onUpPressed: {
-                    if (results.count > 0) {
-                        chooseAnswer(Math.max(resultList.currentIndex - 1, 0));
-                    }
-                }
+                Keys.onDownPressed: chooseAnswer(results.stepAnswer(resultList.currentIndex, true))
+                Keys.onUpPressed: chooseAnswer(results.stepAnswer(resultList.currentIndex, false))
 
                 // The shortcut key hint stays visible inside the search field.
                 QQC2.Label {

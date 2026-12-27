@@ -490,12 +490,15 @@ impl App {
         let index = crate::preferences::pages::search_index(&words, &model);
         if *prefs.search_index.borrow() != index {
             prefs.search_index.replace(index);
-            if prefs.results.visible() {
-                if !prefs.results.has_keys() && !prefs.compact {
-                    search::refresh_results(prefs, self.mtm(), &self.ctx);
-                } else {
-                    prefs.results.hide();
-                }
+            use tessera_ui::preferences::navigation::{SearchPopupUpdate, SearchPresentation};
+            match SearchPresentation::update_popup(
+                prefs.results.visible(),
+                prefs.results.has_keys(),
+                prefs.compact,
+            ) {
+                SearchPopupUpdate::Keep => {}
+                SearchPopupUpdate::Refresh => search::refresh_results(prefs, self.mtm(), &self.ctx),
+                SearchPopupUpdate::Hide => prefs.results.hide(),
             }
         }
         prefs.sidebar.repaint_selection();
