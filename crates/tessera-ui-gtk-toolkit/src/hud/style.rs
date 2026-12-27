@@ -56,9 +56,8 @@ pub fn hud_shadow_margin(card: HudCard) -> u32 {
 /// A display whose compositor can blend translucent surfaces gets the card as
 /// specified, shadow included. Without a compositor the X server never blends
 /// alpha against the desktop, so a transparent window renders as an opaque
-/// black bar; such a display gets the card's solid colour and no shadow, whose
-/// alpha would paint an opaque halo. Rounded corners would need the X Shape
-/// extension, which the HUD does not use, so the radius is dropped there.
+/// black bar. The solid card has no blended shadow. The X11 bounding shape
+/// preserves the badge room on displays that can cut the window.
 ///
 /// GTK paints a shadow only inside the window, so the composited card sits in
 /// a transparent margin of [`hud_shadow_margin`] pixels that the shadow fades
