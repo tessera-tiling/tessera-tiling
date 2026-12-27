@@ -9,6 +9,10 @@ use tessera_app_test_support::harness as common;
 #[allow(unused_imports)]
 use tessera_app_test_support::harness::ui_plugin;
 
+#[cfg(feature = "ui-plugins")]
+#[path = "smoke_xfwm4/iced_handoff_live.rs"]
+mod iced_handoff_live;
+
 #[cfg(target_os = "linux")]
 #[path = "smoke_xfwm4/mouse_resize_live.rs"]
 mod mouse_resize_live;
