@@ -32,8 +32,7 @@ fn pages() -> [(&'static str, String); 3] {
 
 fn page(title: &str, intro: &str, sections: &[String]) -> String {
     format!(
-        "# {title}\n\nMade from the code, version {}. Do not edit by hand.\n\n{intro}\n\n{}",
-        env!("CARGO_PKG_VERSION"),
+        "# {title}\n\nMade from the code. Do not edit by hand.\n\n{intro}\n\n{}",
         sections.join("\n")
     )
 }

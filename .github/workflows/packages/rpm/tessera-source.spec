@@ -20,7 +20,7 @@
 %global debug_package %{nil}
 
 Name:           tessera
-Version:        0.1.0~alpha.4
+Version:        1.0.0~beta.6
 Release:        1%{?dist}
 Summary:        Tiling application for Linux desktops
 License:        GPL-3.0-or-later
@@ -209,5 +209,5 @@ install -Dm755 target/release/libtessera_ui_plugin_qt.so %{buildroot}/usr/lib/te
 %files -n tessera-ui-qt
 /usr/lib/tessera/libtessera_ui_plugin_qt.so
 %changelog
-* Fri Dec 18 2026 Tessera Maintainers <contact@tesseratiling.app> - 0.1.0~alpha.4-1
+* Sun Dec 27 2026 Tessera Maintainers <contact@tesseratiling.app> - 1.0.0~beta.6-1
 - Initial development packaging
