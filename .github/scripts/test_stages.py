@@ -98,9 +98,17 @@ class Stages(unittest.TestCase):
             text = (WORKFLOWS / re.match(r"\./\.github/workflows/(\S+)", path)[1]).read_text()
             self.assertEqual(re.findall(r"^  (\w+):", text.split("\non:\n")[1].split("\npermissions:")[0], re.M), ["workflow_call"])
             self.assertNotIn("secrets.", text)
-            # A skipped job would leave its stage green.
             called_jobs = jobs(path.split()[0].rsplit("/", 1)[1])
-            self.assertEqual([name for name, job in called_jobs.items() if key(job, "if")], [], path)
+            for name, job in called_jobs.items():
+                if condition := key(job, "if"):
+                    artifact_guard = re.fullmatch(
+                        r"\$\{\{ !cancelled\(\) && needs\.([\w-]+)\.result == 'success'"
+                        r" && needs\.([\w-]+)\.outputs\.([\w-]+) != '' \}\}", condition
+                    )
+                    self.assertIsNotNone(artifact_guard, f"{path}: {name}")
+                    planner, producer, output = artifact_guard.groups()
+                    self.assertEqual(set(re.findall(r"[\w-]+", key(job, "needs") or "")), {planner, producer})
+                    self.assertRegex(called_jobs[producer], rf"(?m)^      {output}: .*\.outputs\.artifact-id \}}\}}$")
             self.assertNotRegex(text, r"(?m)^          ref: ")
         self.assertNotIn("secrets: inherit", "".join(self.jobs.values()))
 
