@@ -5,7 +5,7 @@
 //! checked by `hud_x11` on a private X server.
 
 use crate::support;
-use crate::support::fixtures::{PinnedScheme, Probe};
+use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe};
 use std::rc::Rc;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
@@ -139,8 +139,17 @@ crate::support::qt_tests! {
     }
 
     fn less_motion_uses_the_neutral_long_duration_boundary() {
+        let fixture = QmlProbe::write_file("MotionDuration.qml", r#"
+            import QtQuick
+            import app.tesseratiling.tessera
+            Window {
+                objectName: "motionProbe"
+                readonly property int longDuration: Translation.longDuration
+            }
+        "#);
+        let probe = support::track(shim::load(&fixture.url)).expect("load the motion probe");
+        let duration = probe.number("motionProbe", "longDuration");
         let root = load_hud();
-        let duration = root.number("hud", "longDuration");
         assert!(duration.is_finite() && duration >= 0.0, "invalid native duration: {duration}");
         assert_eq!(root.text("hud", "lessMotion"), (duration <= 1.0).to_string());
     }

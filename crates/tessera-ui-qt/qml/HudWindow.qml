@@ -18,8 +18,6 @@ Window {
     // and `sign` what the core paints before the title.
     property var shown: ({ message: "", detail: "", summary: "", frames: "", sign: "" })
 
-    readonly property int longDuration: Translation.longDuration
-
     // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
     // timeline of the core moves the card, this window never does.
     property bool lessMotion: Translation.lessMotion
