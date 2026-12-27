@@ -403,8 +403,40 @@ fn cycle_and_add_focus_rings_use_the_custom_accent() {
                 settle_frames();
                 assert!(widget.has_visible_focus(), "{name} has visible focus");
                 let (pixels, width, height) = paint_widget(&win.window, widget);
+                let sample = pixel_rgb(&pixels, width, 1, height / 2);
+                if sample != [r, g, b] {
+                    eprintln!(
+                        "{name} ring x=0..5 at y={}: {:?}",
+                        height / 2,
+                        (0..6)
+                            .map(|x| pixel_rgb(&pixels, width, x, height / 2))
+                            .collect::<Vec<_>>()
+                    );
+                    let paintable = gtk4::WidgetPaintable::new(Some(&win.window));
+                    let snapshot = gtk4::Snapshot::new();
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(win.window.width()),
+                        f64::from(win.window.height()),
+                    );
+                    let node = snapshot.to_node().expect("focused window paints");
+                    let texture = win
+                        .window
+                        .native()
+                        .and_then(|native| native.renderer())
+                        .expect("window renderer")
+                        .render_texture(node, None);
+                    let path = format!(
+                        "/tmp/tessera-focus-ring-{}-{name}-{dark}-{adwaita}.png",
+                        std::process::id()
+                    );
+                    eprintln!(
+                        "focused window capture {path}: {:?}",
+                        texture.save_to_png(&path)
+                    );
+                }
                 assert_rgb_near(
-                    pixel_rgb(&pixels, width, 1, height / 2),
+                    sample,
                     PreviewColor(r, g, b),
                     &format!("{name} focus ring, dark={dark}, adwaita={adwaita}"),
                 );
