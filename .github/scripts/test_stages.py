@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The stages of release.yml: nothing is published before every other job is green."""
+import json
 import re
+import runpy
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -107,6 +111,25 @@ class Stages(unittest.TestCase):
                     self.assertRegex(called_jobs[producer], rf"(?m)^      {output}: .*\.outputs\.artifact-id \}}\}}$")
             self.assertNotRegex(text, r"(?m)^          ref: ")
         self.assertNotIn("secrets: inherit", "".join(self.jobs.values()))
+
+    def test_the_release_commit_keeps_every_file_that_gets_the_version(self):
+        # A file left out keeps the old version on the branch, and tessera-app refuses to build.
+        root = WORKFLOWS.parents[1]
+        plugins = json.loads((root / ".releaserc.json").read_text())["plugins"]
+        committed = next(p[1]["assets"] for p in plugins if p[0] == "@semantic-release/git")
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder)
+            files = [root / "Cargo.toml", root / "Cargo.lock", *root.glob("crates/**/Cargo.toml"),
+                     *root.glob("crates/*/data/*.metainfo.xml"),
+                     *(f for f in (WORKFLOWS / "packages").rglob("*") if f.is_file())]
+            for file in files:
+                copy = tree / file.relative_to(root)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(file, copy)
+            runpy.run_path(str(WORKFLOWS / "packages/release_version.py"))["synchronize"](tree, "9.9.9")
+            changed = [str(file.relative_to(root)) for file in files
+                       if (tree / file.relative_to(root)).read_bytes() != file.read_bytes()]
+        self.assertEqual(sorted(["CHANGELOG.md", *changed]), sorted(committed))
 
 
 if __name__ == "__main__":
