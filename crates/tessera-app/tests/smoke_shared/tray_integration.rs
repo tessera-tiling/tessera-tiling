@@ -253,7 +253,7 @@ pub fn run(profile: &str, desktop: &str) {
         )
         .env("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1")
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::inherit());
     let _integration = IntegrationGuard {
         home: home.path().to_path_buf(),
         config: config.clone(),
