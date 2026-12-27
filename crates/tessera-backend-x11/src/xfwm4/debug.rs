@@ -113,7 +113,7 @@ pub fn describe_window(
         frame_extents: raw.extents,
         is_managed,
         unmanaged_reason,
-        placement: placement_class_under_rules(&snapshot, rules, None),
+        placement: placement_class_under_rules(&snapshot, rules, Some(&raw.title)),
         fullscreen: snapshot.observed.fullscreen,
         pid: raw.pid,
     };
