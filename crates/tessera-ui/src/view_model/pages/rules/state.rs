@@ -126,6 +126,12 @@ impl RulesState {
         self.model.borrow().rules().rows
     }
 
+    pub(crate) fn area_order(&self) -> std::cell::Ref<'_, [WorkspaceAssignmentRow]> {
+        std::cell::Ref::map(self.model.borrow(), |model| {
+            model.workspace_assignment_rows.as_slice()
+        })
+    }
+
     /// The rules that open a window on an area, in the order they are tried.
     pub fn area_rows(&self) -> Vec<RuleRow> {
         self.rows_from(|source| matches!(source, RuleSource::Assignment { .. }))

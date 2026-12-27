@@ -64,13 +64,23 @@ impl WindowController {
         self.page_feedback(host);
     }
 
-    /// The reader dropped an item of a reorderable list onto another place. The shown page moves
-    /// it, and not while a question or a dialog holds the window.
-    pub(super) fn move_item(&mut self, from: usize, to: usize, host: &mut dyn WindowHost) {
+    pub(super) fn move_item(
+        &mut self,
+        from: usize,
+        to: usize,
+        by_key: bool,
+        host: &mut dyn WindowHost,
+    ) {
         if self.question().is_some() || self.page().is_none_or(|page| page.dialog().is_some()) {
             return;
         }
-        let effects = self.with_page(|page| page.move_item(from, to));
+        let effects = self.with_page(|page| {
+            if by_key {
+                page.move_item_by_key(from, to)
+            } else {
+                page.move_item(from, to)
+            }
+        });
         self.run(effects, host);
         self.page_feedback(host);
     }

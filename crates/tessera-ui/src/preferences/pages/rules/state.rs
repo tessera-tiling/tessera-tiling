@@ -16,7 +16,7 @@ use tessera_i18n::Localizer;
 use super::{control_id, list_id, new_id, page_id, row_key, small_windows_controls};
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
-use crate::preferences::pages::awaiting::Awaiting;
+use crate::preferences::pages::awaiting::{Awaiting, MoveQueue, MoveTo};
 use crate::preferences::pages::driver::PageEffect;
 use crate::preferences::pages::notices::toast;
 use crate::preferences::pages::rule_editor::{self, EditorView};
@@ -36,6 +36,7 @@ pub(in crate::preferences::pages) use messages::{Field, Message, RuleAction};
 mod editing;
 mod events;
 mod moves;
+use moves::AreaKey;
 mod pick;
 
 impl RuleEditor {
@@ -54,6 +55,7 @@ pub struct RulesPageState {
     window: NodeId,
     state: RulesState,
     awaiting: Awaiting<Self>,
+    moves: MoveQueue<AreaKey>,
     snapshot: RulesSnapshot,
     /// The model as the session last held it.
     saved: PreferencesModel,
@@ -87,6 +89,7 @@ impl RulesPageState {
             window,
             state,
             awaiting: Awaiting::default(),
+            moves: MoveQueue::default(),
             snapshot,
             saved: model.clone(),
             model,

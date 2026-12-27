@@ -629,10 +629,12 @@ fn profiles_reorder_refusal_leaves_the_original_order() {
         .collect();
     assert_eq!(rows, ["docked", "broken"]);
     assert!(node(editor.tree(), &page().child("failure")).text.is_some());
-    // An accepted move takes the keyboard to a control that the page has.
     editor.change_answered(change, &Ok(()));
-    let focus = editor.focus_return().expect("a control to return to");
-    assert_eq!(node(editor.tree(), &focus).kind, NodeKind::Button);
+    assert!(
+        editor.focus_return().is_none(),
+        "a late duplicate answer cannot move focus"
+    );
+    assert!(node(editor.tree(), &page().child("failure")).text.is_some());
 }
 
 #[test]
@@ -822,5 +824,118 @@ fn everything_in_the_card_of_the_profiles_stands_in_a_row() {
     assert!(!card.children.is_empty());
     for child in &card.children {
         assert_eq!(child.kind, NodeKind::ListRow, "{:?}", child.id);
+    }
+}
+
+#[rstest::rstest]
+#[case::accepted(true)]
+#[case::refused(false)]
+fn a_second_up_press_waits_for_the_first_profile_move(#[case] accepted: bool) {
+    use tessera_config::ProfileEdit;
+    use tessera_core::profiles::{ContextFacts, Fact};
+    use tessera_ui::ChangeFailure;
+
+    registered();
+    let model = with_profiles(licensed(), |profiles| {
+        profiles.rows = ["docked", "evening", "travel"]
+            .map(|name| ProfileRow {
+                name: name.into(),
+                ..ProfileRow::default()
+            })
+            .into();
+        profiles.facts = Some(tessera_app::ProfileFacts {
+            revision: "first".into(),
+            context: ContextFacts {
+                outputs: Fact::Known(vec![]),
+                local_time: Fact::Unknown(tessera_core::profiles::UnknownReason::NotYetObserved),
+                focused_app: Fact::Known(None),
+                network: Fact::Unknown(tessera_core::profiles::UnknownReason::NotYetObserved),
+            },
+            applications: vec![],
+            layouts: Default::default(),
+            gap: 0,
+            padding: 0,
+        });
+    });
+    let model = Rc::new(std::cell::RefCell::new(model));
+    let read = Rc::clone(&model);
+    let mut state = ProfilesPageState::new(content(), Rc::new(move || read.borrow().clone()));
+    let up = state
+        .tree()
+        .nodes()
+        .find(|node| node.id.key("up") == Some("2"))
+        .unwrap()
+        .id
+        .clone();
+    let submit = |revision: &str, from, to| {
+        contributed_change(
+            SECTION,
+            &ProfileChange::Edit {
+                revision: revision.into(),
+                edit: ProfileEdit::Move { from, to },
+            },
+            true,
+        )
+    };
+    let first = submit("first", 2, 1);
+    assert!(
+        state
+            .handle_event(&up, Edit::Press)
+            .unwrap()
+            .contains(&PageEffect::Submit(first.clone()))
+    );
+    let second = state.handle_event(&up, Edit::Press).unwrap();
+    assert!(
+        !second
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Submit(_))),
+        "a stale move escaped: {second:?}"
+    );
+
+    if accepted {
+        let mut updated = page_state::<ProfilesPaneModel>(&model.borrow(), SECTION);
+        updated.rows.swap(1, 2);
+        updated.facts.as_mut().unwrap().revision = "second".into();
+        set_page_state(&mut model.borrow_mut(), SECTION, &updated);
+        let after = state.change_answered(&first, &Ok(()));
+        let next: Vec<_> = after
+            .into_iter()
+            .filter(|effect| matches!(effect, PageEffect::Submit(_)))
+            .collect();
+        assert_eq!(next, [PageEffect::Submit(submit("second", 1, 0))]);
+        assert!(
+            !state
+                .change_answered(&first, &Ok(()))
+                .iter()
+                .any(|effect| matches!(effect, PageEffect::Submit(_)))
+        );
+        updated.rows.swap(0, 1);
+        updated.facts.as_mut().unwrap().revision = "third".into();
+        set_page_state(&mut model.borrow_mut(), SECTION, &updated);
+        state.change_answered(&submit("second", 1, 0), &Ok(()));
+        assert_eq!(
+            state.focus_return(),
+            Some(profiles::actions_id(&page(), 0).keyed("edit", "0"))
+        );
+    } else {
+        let after =
+            state.change_answered(&first, &Err(ChangeFailure::Rejected("move refused".into())));
+        assert!(
+            !after
+                .iter()
+                .any(|effect| matches!(effect, PageEffect::Submit(_)))
+        );
+        assert!(
+            state
+                .tree()
+                .nodes()
+                .any(|node| node.level == tessera_ui::toolkit::component::Level::Failure)
+        );
+        assert!(
+            state
+                .handle_event(&up, Edit::Press)
+                .unwrap()
+                .contains(&PageEffect::Submit(first))
+        );
     }
 }
