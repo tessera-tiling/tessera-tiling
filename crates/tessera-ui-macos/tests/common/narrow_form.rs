@@ -82,7 +82,9 @@ pub fn model() -> PreferencesModel {
             enabled: true,
             id: id.to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
         })
         .collect();
     // The four sides differ: "Adjust each side" starts on.

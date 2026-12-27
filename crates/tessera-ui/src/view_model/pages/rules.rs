@@ -127,7 +127,9 @@ mod test_support {
             .map(|(index, id)| WorkspaceAssignmentRow {
                 id: (*id).to_owned(),
                 window_titles: Vec::new(),
-                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(u32::try_from(index).unwrap_or(0))),
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(u32::try_from(index).unwrap_or(0)),
+                ),
                 enabled: true,
             })
             .collect();
