@@ -1454,9 +1454,12 @@ fn a_pending_frame_that_lands_late_is_sent_again_once_at_the_deadline() {
 fn a_pending_frame_that_never_lands_is_retried_then_given_up_with_one_warning() {
     let mut run = PendingRun::new(None);
     run.appear();
-    let max_attempts = RetryPolicy::default().max_attempts;
-    run.run_for(DEFAULT_CONFIRMATION_TIMEOUT * (u32::from(max_attempts) + 1));
-    assert_eq!(run.requests(), usize::from(max_attempts));
+    let policy = RetryPolicy::default();
+    // Past the last deadline, and before an order given up on is armed again.
+    run.run_for(
+        DEFAULT_CONFIRMATION_TIMEOUT * u32::from(policy.max_attempts) + policy.settle_timeout * 3,
+    );
+    assert_eq!(run.requests(), usize::from(policy.max_attempts));
     assert_eq!(run.warnings, 1);
     assert!(
         run.session
