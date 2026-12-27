@@ -525,7 +525,7 @@ fn a_number_of_main_windows_without_room_names_the_monitor_only_among_several() 
         assert_eq!(number.value, 1, "a refusal restores the count in use");
         assert_eq!(number.shown_text(), "1", "the box shows the restored count");
         let reason = count_row().child("reason");
-        assert_eq!(field.described_by, [reason.clone()]);
+        assert_eq!(field.described_by, std::slice::from_ref(&reason));
         assert!(
             node(&state, &page().child("error")).is_none(),
             "said once, in the row"
