@@ -21,6 +21,7 @@ env:
   CARGO_TERM_COLOR: always
   # Linux host, four cores, warm dependencies: build 415s + tests 440s = 855s at 31 GiB; 142s + 302s = 444s at 28 GiB.
   CARGO_PROFILE_DEV_OPT_LEVEL: "0"
+  # The Linux jobs also build without debug info: the test archive is 1.2 GB, not 4.6 GB. A panic still names its line.
   RUST_BACKTRACE: "1"
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
@@ -63,7 +64,7 @@ jobs:
     env:
       TESSERA_SANDBOX_ALLOW_SKIPS: "1"
       TESSERA_REQUIRE_TOOLS: qt
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
       - name: Install git for the checkout
@@ -215,7 +216,7 @@ jobs:
     env:
       TESSERA_SANDBOX_ALLOW_SKIPS: "1"
       TESSERA_REQUIRE_TOOLS: qt
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
       - name: Install git for the checkout
@@ -312,9 +313,7 @@ jobs:
       # sandbox test probes, so its skip floor cannot hold inside a container.
       TESSERA_SANDBOX_ALLOW_SKIPS: "1"
       TESSERA_REQUIRE_TOOLS: qt
-      # Line tables keep backtraces readable; full debug info of a workspace of this size
-      # fills the hosted runner's disk.
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
       SLICE: ${{ matrix.slice }}
       FIRST_SLICE: ${{ matrix.first }}
