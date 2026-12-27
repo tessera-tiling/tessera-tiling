@@ -403,3 +403,22 @@ fn a_refusal_depends_on_the_direction_asked_for() {
         Ok(OperationResult::Denied { .. })
     ));
 }
+#[test]
+fn decoration_write_is_selected_from_neutral_facts() {
+    assert!(Decorations::Hidden.reached(true, false));
+    assert!(!Decorations::Hidden.reached(false, true));
+    assert!(Decorations::Restored.reached(true, false));
+    assert!(!Decorations::Restored.reached(true, true));
+
+    assert_eq!(
+        Decorations::Hidden.write_refusal(false, false),
+        Some(DecorationRefusal::ClientSide)
+    );
+    assert_eq!(Decorations::Restored.write_refusal(false, false), None);
+    for decorations in [Decorations::Hidden, Decorations::Restored] {
+        assert_eq!(
+            decorations.write_refusal(true, true),
+            Some(DecorationRefusal::Fullscreen)
+        );
+    }
+}

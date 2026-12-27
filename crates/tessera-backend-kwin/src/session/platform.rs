@@ -4,6 +4,7 @@
 use super::*;
 use crate::client::bridge::KwinBridgeClient;
 use crate::error::{hotkey_error, protocol_error};
+use tessera_backend::facets::HotkeyReleaseEvidence;
 
 impl CompositorPlatform for KwinPlatform {
     type Client = KwinBridgeClient;
@@ -190,27 +191,17 @@ impl CompositorPlatform for KwinPlatform {
                 return Ok(OperationResult::unconfirmed());
             }
         };
-        let collisions: Vec<BindingCollision> = plan.refused;
-        let grabbed: HashSet<u32> = plan
-            .hotkeys
-            .iter()
-            .map(|hotkey| hotkey.id)
-            .filter(|id| registered.contains(id))
-            .collect();
-        let grabbed: Vec<u32> = grabbed.into_iter().collect();
+        let (grabbed, complete) = HotkeyRegisterOutcome::account_exact_grabs(
+            plan.hotkeys.iter().map(|hotkey| hotkey.id),
+            &registered,
+        );
         self.client.tidy_shortcut_list(plan.stale, plan.unspelled);
         let known = self.hotkeys.record_hotkeys(base, bindings, &grabbed);
-        // Every sequence sent is grabbed once: anything else is an answer that does not account
-        // for what was asked.
-        let complete =
-            known && grabbed.len() == plan.hotkeys.len() && registered.len() == grabbed.len();
-        if !complete {
-            return Ok(OperationResult::unconfirmed());
-        }
-        Ok(OperationResult::Applied {
-            observed: HotkeyRegisterOutcome::Executed { collisions },
-            at: std::time::Instant::now(),
-        })
+        Ok(HotkeyRegisterOutcome::confirmed_reply(
+            complete && known,
+            plan.refused,
+            &SystemClock,
+        ))
     }
 
     fn unregister_hotkeys(
@@ -222,18 +213,14 @@ impl CompositorPlatform for KwinPlatform {
             .client
             .submit_unregister_hotkeys(epoch, core.next_operation())
             .map_err(hotkey_error)?;
+        if HotkeyReleaseEvidence::from_reply(&released).clears_routes() {
+            self.hotkeys.clear_hotkeys();
+        }
         Ok(match released {
-            OperationResult::Applied { observed, at } => {
-                self.hotkeys.clear_hotkeys();
-                OperationResult::Applied {
-                    observed: if observed == 0 {
-                        HotkeyUnregisterOutcome::NoOp
-                    } else {
-                        HotkeyUnregisterOutcome::Executed
-                    },
-                    at,
-                }
-            }
+            OperationResult::Applied { observed, at } => OperationResult::Applied {
+                observed: HotkeyUnregisterOutcome::from_released(observed != 0),
+                at,
+            },
             OperationResult::Unsupported { reason } => OperationResult::Unsupported { reason },
             OperationResult::Denied { reason } => OperationResult::Denied { reason },
             _ => OperationResult::unconfirmed(),
