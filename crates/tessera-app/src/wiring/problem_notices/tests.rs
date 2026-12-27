@@ -748,6 +748,75 @@ fn a_problem_notice_waits_for_the_first_page_to_close() {
     assert_eq!(told.iter().filter(|notice| notice.unasked).count(), 1);
 }
 
+/// Keep a pending warning off the permission page, then give it its own turn once.
+#[test]
+fn a_problem_notice_waits_for_the_permission_page_to_close() {
+    use tessera_backend::{
+        BackendError, BackendFactory, BackendOperation, BackendRegistry, BackendSlug,
+        PermissionStatus, Probe, SessionDriver,
+    };
+    use tessera_backend_test_support::fake_backend::ISOLATED_FACTORY;
+
+    struct Denied;
+    impl BackendFactory for Denied {
+        fn id(&self) -> BackendSlug {
+            ISOLATED_FACTORY.id()
+        }
+        fn probe(&self) -> Probe {
+            Probe::available(
+                ISOLATED_FACTORY
+                    .probe()
+                    .operations()
+                    .without(BackendOperation::WindowMove),
+            )
+        }
+        fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
+            ISOLATED_FACTORY.open(probe)
+        }
+        fn permission_status(&self) -> PermissionStatus {
+            PermissionStatus::Missing
+        }
+    }
+
+    let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+    let permitted = std::mem::replace(
+        &mut app.backend,
+        BackendRegistry::new()
+            .register(&Denied)
+            .select_diagnostic()
+            .unwrap(),
+    );
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    let wait = tessera_core::timing::START_NOTICE_WAIT;
+    let reports_setting = |reply: crate::wiring::Handled| {
+        reply
+            .feedback
+            .into_iter()
+            .filter(|notice| notice.unasked && notice.text.contains("not-a-setting"))
+            .count()
+    };
+    assert!(app.accessibility_withheld());
+    assert_eq!(reports_setting(app.handle(Input::Start)), 0);
+    clock.advance(wait);
+    assert_eq!(
+        reports_setting(app.handle(Input::Tick)),
+        0,
+        "the permission page owns the screen"
+    );
+
+    app.backend = permitted;
+    assert_eq!(
+        reports_setting(app.handle(Input::Tick)),
+        0,
+        "the notice gets a new delay"
+    );
+    clock.advance(wait);
+    assert_eq!(reports_setting(app.handle(Input::Tick)), 1);
+    clock.advance(wait);
+    assert_eq!(reports_setting(app.handle(Input::Tick)), 0);
+}
+
 /// The first page waits for an integration that is missing. A disk that takes no save is told all
 /// the same, whether the user answered from elsewhere or not.
 #[rstest::rstest]
