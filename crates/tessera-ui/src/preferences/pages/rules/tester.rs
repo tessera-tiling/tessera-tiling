@@ -39,8 +39,17 @@ pub(super) fn verdict(
         tessera_i18n::ids::UI_RULES_VERDICT_TILE
     };
     let mut lines = vec![(TextRef::new(what), cause)];
+    let workspace = verdict
+        .destination
+        .as_ref()
+        .and_then(|(destination, place)| match destination.workspace {
+            tessera_core::rules::DestinationWorkspace::Named(workspace) => {
+                Some((workspace.raw(), *place))
+            }
+            tessera_core::rules::DestinationWorkspace::Current => None,
+        });
     if state.lists_areas() {
-        lines.push(match verdict.area {
+        lines.push(match workspace {
             Some((area, place)) => (
                 TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_AREA_OPEN)
                     .arg("area", TextArg::Data(state.area_name(area))),
@@ -59,7 +68,7 @@ pub(super) fn verdict(
     }
     let verdict_id = id.child("verdict");
     let lines_id = verdict_id.child("lines");
-    let winning_rule = match (verdict.area, verdict.cause) {
+    let winning_rule = match (workspace, verdict.cause) {
         (Some((area, place)), _) => Some((
             rule_of(state.area_rows(), place),
             TextRef::verbatim(state.area_name(area)),

@@ -242,7 +242,9 @@ floating:
         .push(tessera_core::rules::WorkspaceRule {
             enabled: true,
             id: "Calculator-Instance".to_owned(),
-            workspace: 2,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            ),
             scope: None,
             window_titles: Vec::new(),
         });

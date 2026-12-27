@@ -158,6 +158,10 @@ impl SessionFacts for App {
             .collect()
     }
 
+    fn monitor_assignments(&self) -> Vec<tessera_control::MonitorAssignmentView> {
+        self.monitor_rule_views()
+    }
+
     fn preferences_json(&self) -> Option<serde_json::Value> {
         serde_json::to_value(self.config().preferences().ok()?).ok()
     }

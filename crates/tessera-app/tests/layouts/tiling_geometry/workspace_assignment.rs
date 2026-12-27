@@ -13,6 +13,151 @@ fn arriving_snapshot() -> Snapshot {
     next
 }
 
+#[rstest::rstest]
+#[case::ordinary(false)]
+#[case::maximized(true)]
+fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move(
+    #[case] maximized: bool,
+) {
+    let workspace = if maximized { "current" } else { "2" };
+    let mut fx = fixture(&format!(
+        "float-small-windows: false\nworkspace-assignments:\n  - id: Example\n    workspace: {workspace}\n    monitor: {{key: port-b, name: B}}\n"
+    ));
+    let id = WindowId::new(4);
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    let mut arriving = arriving_snapshot();
+    arriving.windows.last_mut().unwrap().state.maximized =
+        tessera_core::observed::Observed::Known(maximized);
+    *fx.shared.inventory.lock().unwrap() = Some(arriving);
+    fx.shared.take();
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    if maximized {
+        assert!(
+            !sent.iter().any(|line| line.starts_with("geometry:4:")),
+            "{sent:?}"
+        );
+        let summary = preferences_model(&fx.session)
+            .debug
+            .diagnostic_summary
+            .unwrap();
+        assert!(
+            summary
+                .workspace_assignment_diagnostics
+                .iter()
+                .any(|row| row.message_id == tessera_i18n::ids::UI_DEBUG_RULE_MONITOR_UNAVAILABLE)
+        );
+        let unmaximized = arriving_snapshot();
+        fx.push_event(BackendEvent::WindowStateChanged {
+            window: id,
+            state: unmaximized.windows.last().unwrap().state,
+        });
+        *fx.shared.inventory.lock().unwrap() = Some(unmaximized);
+        fx.handle(Input::Tick).unwrap();
+        let sent = fx.shared.take();
+        assert!(
+            sent.iter()
+                .any(|line| line.starts_with("geometry:4:") && line != "geometry:4:1000,0,300x300"),
+            "{sent:?}"
+        );
+        return;
+    }
+    assert!(
+        sent.iter().any(|line| line == "geometry:4:1000,0,300x300"),
+        "{sent:?}"
+    );
+    assert!(!sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+    assert!(
+        !sent
+            .iter()
+            .any(|line| line.starts_with("geometry:1:") || line.starts_with("geometry:2:")),
+        "{sent:?}"
+    );
+
+    let mut landed = arriving_snapshot();
+    *landed.windows.last_mut().unwrap() = window(4, SCREEN_B, rect(1000, 0, 300, 300));
+    *fx.shared.inventory.lock().unwrap() = Some(landed);
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    assert!(sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+    assert!(
+        !sent
+            .iter()
+            .any(|line| line.starts_with("geometry:1:") || line.starts_with("geometry:2:")),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn a_monitor_move_gives_up_before_the_window_joins_its_source_layout() {
+    let mut fx = fixture(
+        "float-small-windows: false\nworkspace-assignments:\n  - id: Example\n    monitor: {key: port-b, name: B}\n",
+    );
+    let id = WindowId::new(4);
+    let clock = fx.manual_clock();
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    *fx.shared.inventory.lock().unwrap() = Some(arriving_snapshot());
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.shared.take();
+    let policy = RetryPolicy::default();
+    let mut joined = false;
+    for _ in 0..policy.max_attempts + 3 {
+        let sent = fx.tick();
+        let state = fx.session.state();
+        let tiled = state.is_window_tiled(state.window(id).unwrap());
+        if !tiled {
+            assert!(!joined, "the window reentered the destination queue");
+            assert!(
+                !sent
+                    .iter()
+                    .any(|line| line.starts_with("geometry:1:") || line.starts_with("geometry:2:")),
+                "{sent:?}"
+            );
+        }
+        joined |= tiled;
+        clock.advance(policy.settle_timeout * 2);
+    }
+    assert!(
+        joined,
+        "the source layout never admitted the window after give-up"
+    );
+}
+
+#[test]
+fn a_sticky_window_receives_neither_destination_move() {
+    let mut fx = fixture(
+        "workspace-assignments:\n  - id: Example\n    workspace: 2\n    monitor: {key: port-b, name: B}\n",
+    );
+    let id = WindowId::new(4);
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    let mut arriving = arriving_snapshot();
+    arriving.windows.last_mut().unwrap().membership = tessera_core::observed::WindowMembership::All;
+    *fx.shared.inventory.lock().unwrap() = Some(arriving);
+    fx.shared.take();
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    assert!(
+        !sent
+            .iter()
+            .any(|line| line.starts_with("geometry:4:") || line.starts_with("workspace:4:")),
+        "{sent:?}"
+    );
+}
+
 /// The monitor shows the same windows on every workspace, so the rule cannot act: nothing is sent,
 /// and the diagnostics say why. Nobody asked for the move just now, so no message is shown.
 #[test]

@@ -37,7 +37,9 @@ fn row(id: &str, titles: &[&str], workspace: u32) -> WorkspaceAssignmentRow {
         enabled: true,
         id: id.to_owned(),
         window_titles: titles.iter().map(|title| (*title).to_owned()).collect(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
     }
 }
 

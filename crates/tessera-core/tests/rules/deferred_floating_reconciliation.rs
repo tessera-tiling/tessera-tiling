@@ -248,7 +248,9 @@ fn title_scoped_area_rule_reconciles_only_matching_title() {
         workspace_rules: vec![WorkspaceRule {
             id: "browser".into(),
             window_titles: vec!["Docs".into()],
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
             scope: None,
             enabled: true,
         }],

@@ -57,7 +57,9 @@ fn config_with(titles: &[String]) -> AppConfig {
     let rules = [WorkspaceRule {
         id: r"a\:b|c".into(),
         window_titles: titles.to_vec(),
-        workspace: 3,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(3),
+        ),
         scope: None,
         enabled: true,
     }];
@@ -79,7 +81,10 @@ fn escaped_titles_round_trip_through_save_and_load() {
     assert_eq!(rules.len(), 1);
     assert_eq!(rules[0].id, r"a\:b|c");
     assert_eq!(rules[0].window_titles, titles);
-    assert_eq!(rules[0].workspace, 3);
+    assert_eq!(
+        rules[0].destination.workspace,
+        tessera_core::rules::DestinationWorkspace::Named(tessera_core::model::WorkspaceId::new(3))
+    );
 
     // A second save of the loaded config is a fixed point.
     let first = std::fs::read_to_string(&path).unwrap();

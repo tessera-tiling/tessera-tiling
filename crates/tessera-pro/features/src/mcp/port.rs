@@ -17,7 +17,26 @@ use tessera_mcp::port::SessionChangeTopic;
 use tessera_ui::hud::HudNotice;
 
 /// Cached per-app rule summary `(enabled, [(pattern, rule_ids)])` to avoid redundant broadcasts.
-type CachedRulesSummary = (bool, Vec<(String, Vec<String>)>);
+type CachedRulesSummary = (
+    bool,
+    Vec<(String, Vec<String>)>,
+    Vec<tessera_control::MonitorAssignmentView>,
+);
+
+fn rules_changed(previous: &mut Option<CachedRulesSummary>, session: &App) -> bool {
+    let summary = (
+        session.floating_is_blacklist(),
+        session
+            .floating_rules()
+            .into_iter()
+            .map(|(id, titles)| (id.to_owned(), titles.to_vec()))
+            .collect(),
+        session.monitor_assignments(),
+    );
+    let changed = previous.as_ref().is_some_and(|old| old != &summary);
+    *previous = Some(summary);
+    changed
+}
 
 /// The listener the configuration asks for, and what it is observed to do.
 pub(super) struct McpPort {
@@ -156,20 +175,9 @@ impl McpListenerPort for McpPort {
         }
         self.last_state = Some(state);
 
-        let rules = (
-            session.floating_is_blacklist(),
-            session
-                .floating_rules()
-                .into_iter()
-                .map(|(id, titles)| (id.to_owned(), titles.to_vec()))
-                .collect::<Vec<_>>(),
-        );
-        if let Some(prev) = &self.last_rules
-            && *prev != rules
-        {
+        if rules_changed(&mut self.last_rules, &session) {
             host.notify_change(SessionChangeTopic::Rules);
         }
-        self.last_rules = Some(rules);
 
         let config = session.preferences_json();
         if let Some(prev) = &self.last_config
@@ -196,5 +204,36 @@ mod tests {
             error,
             McpHostError::Wake(WakeUnavailable::Missing)
         ));
+    }
+}
+
+#[cfg(test)]
+mod rule_change_tests {
+    use super::rules_changed;
+    use tessera_app_test_support::harness::{fixture_with, snapshot};
+
+    const CONFIG: &str =
+        "workspace-assignments:\n  - id: editor\n    monitor: {key: port-a, name: Studio}\n";
+
+    #[test]
+    fn editing_a_monitor_rule_notifies_subscribers_once() {
+        let before = fixture_with(CONFIG, Some(snapshot()));
+        let after = fixture_with(&CONFIG.replace("id: editor", "id: notes"), Some(snapshot()));
+        let mut cached = None;
+        assert!(!rules_changed(&mut cached, &before.session));
+        assert!(rules_changed(&mut cached, &after.session));
+        assert!(!rules_changed(&mut cached, &after.session));
+    }
+
+    #[test]
+    fn unplugging_the_saved_monitor_changes_the_rules_topic() {
+        let mut connected = snapshot();
+        let before = fixture_with(CONFIG, Some(connected.clone()));
+        connected.outputs[0].connected = false;
+        let after = fixture_with(CONFIG, Some(connected));
+        let mut cached = None;
+        assert!(!rules_changed(&mut cached, &before.session));
+        assert!(rules_changed(&mut cached, &after.session));
+        assert!(!rules_changed(&mut cached, &after.session));
     }
 }

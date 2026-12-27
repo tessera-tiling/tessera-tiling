@@ -42,6 +42,9 @@ impl SessionFacts for Facts {
     fn floating_is_blacklist(&self) -> bool {
         false
     }
+    fn monitor_assignments(&self) -> Vec<tessera_control::MonitorAssignmentView> {
+        Vec::new()
+    }
     fn floating_rules(&self) -> Vec<(&str, &[String])> {
         Vec::new()
     }

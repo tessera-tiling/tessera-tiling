@@ -286,7 +286,7 @@ impl Session {
                 .map(|w| self.natural_size(id, w.client_size()))
                 .unwrap_or((0, 0));
             if let Some(window) = self.windows.get_mut(&id)
-                && crate::rules::workspace_ref_for(window, rules, title.as_deref()).is_some()
+                && crate::rules::workspace_rule_for(window, rules, title.as_deref()).is_some()
             {
                 window.model.deferred_rules = None;
                 let reason = crate::rules::should_float_with_title_and_size(

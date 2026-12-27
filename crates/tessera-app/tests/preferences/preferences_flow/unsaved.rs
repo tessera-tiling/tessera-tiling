@@ -146,7 +146,7 @@ fn list_edits(fx: &Fixture) -> Vec<C> {
         C::AddRule {
             app: "three".into(),
             condition: RuleCondition::App,
-            effect,
+            effect: effect.clone(),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,

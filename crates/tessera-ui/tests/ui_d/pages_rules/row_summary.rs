@@ -29,7 +29,7 @@ fn the_row_summary_is_a_readable_sentence_in_every_locale() {
         for part in [
             name.clone(),
             state.condition_label(&row.condition),
-            state.effect_label(row.effect),
+            state.effect_label(row.effect.clone()),
         ] {
             assert!(
                 sentence.contains(part.as_str()),

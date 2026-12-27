@@ -61,8 +61,18 @@ fn the_effect_keeps_the_area_the_reader_chose() {
         .effect()
     };
     assert_eq!(with(true, None), Some(RuleEffect::Float));
-    assert_eq!(with(false, Some(2)), Some(RuleEffect::Workspace(2)));
-    assert_eq!(with(true, Some(2)), Some(RuleEffect::Both(2)));
+    assert_eq!(
+        with(false, Some(2)),
+        Some(RuleEffect::Workspace(
+            tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))
+        ))
+    );
+    assert_eq!(
+        with(true, Some(2)),
+        Some(RuleEffect::Both(
+            tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2))
+        ))
+    );
     assert_eq!(with(false, None), None);
 }
 
@@ -88,6 +98,7 @@ fn a_rule_comes_back_as_the_same_form_it_was_made_from() {
             condition: made.condition(),
             effect: made.effect().expect("an effect"),
             source: RuleSource::Floating { index: 0 },
+            monitor_choices: Vec::new(),
             enabled: true,
             open_in_main: false,
             sticky: false,
@@ -111,6 +122,7 @@ fn saving_an_edit_keeps_the_condition_the_reader_left_alone() {
             condition: condition.clone(),
             effect: RuleEffect::Float,
             source: RuleSource::Floating { index: 0 },
+            monitor_choices: Vec::new(),
             enabled: true,
             open_in_main: false,
             sticky: false,
@@ -129,7 +141,12 @@ fn saving_an_edit_keeps_the_condition_the_reader_left_alone() {
         };
         for (form, effect) in [
             (untouched, RuleEffect::Float),
-            (effect_only, RuleEffect::Workspace(2)),
+            (
+                effect_only,
+                RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(2),
+                )),
+            ),
         ] {
             assert_eq!(
                 form.save_change(target),
@@ -229,8 +246,11 @@ fn a_card_says_which_windows_and_what_the_rule_does() {
     let rule = RuleRow {
         app: "Mail".into(),
         condition: RuleCondition::TitleContains("inbox".into()),
-        effect: RuleEffect::Both(1),
+        effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        )),
         source: RuleSource::Floating { index: 0 },
+        monitor_choices: Vec::new(),
         enabled: true,
         open_in_main: false,
         sticky: false,
@@ -265,13 +285,17 @@ fn model_with_rules() -> PreferencesModel {
         WorkspaceAssignmentRow {
             id: "Chat".into(),
             window_titles: vec!["a".into(), "b".into()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
             enabled: true,
         },
         WorkspaceAssignmentRow {
             id: "Mail".into(),
             window_titles: Vec::new(),
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
             enabled: true,
         },
     ];
@@ -325,6 +349,7 @@ fn apply_existing_is_off_everywhere_and_not_part_of_the_saved_rule() {
         condition: RuleCondition::App,
         effect: RuleEffect::Float,
         source: RuleSource::Floating { index: 0 },
+        monitor_choices: Vec::new(),
         enabled: true,
         open_in_main: false,
         sticky: false,
@@ -358,6 +383,7 @@ fn extended_rule_fields_round_trip_through_rule_form() {
         condition: RuleCondition::App,
         effect: RuleEffect::Float,
         source: RuleSource::Floating { index: 0 },
+        monitor_choices: Vec::new(),
         enabled: true,
         open_in_main: true,
         sticky: true,

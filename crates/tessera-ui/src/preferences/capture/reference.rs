@@ -79,7 +79,9 @@ pub fn reference(model: &mut PreferencesModel) {
         .map(|workspace| crate::preferences::WorkspaceAssignmentRow {
             id: format!("com.example.app{workspace}"),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             enabled: true,
         })
         .collect();

@@ -21,6 +21,7 @@ pub(in crate::preferences::pages) enum Field {
     Match(RuleMatch),
     Apply,
     Destination,
+    Monitor,
     Window,
 }
 #[derive(Clone, Copy)]

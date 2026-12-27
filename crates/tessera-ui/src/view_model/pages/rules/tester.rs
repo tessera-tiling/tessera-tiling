@@ -4,7 +4,7 @@
 use tessera_i18n::FluentArgs;
 
 use super::state::RulesState;
-use crate::preferences::rule_form::{rule_for, rule_matches_row, workspace_effect_unavailable};
+use crate::preferences::rule_form::{rule_for, rule_matches_row};
 use crate::preferences::*;
 
 /// What decides that a window floats or joins the layout.
@@ -19,13 +19,12 @@ pub enum FloatCause {
 }
 
 /// What the rules do to one open window.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RuleVerdict {
     pub floats: bool,
     pub cause: FloatCause,
-    /// The area the window opens on and the position of the rule that says so in
-    /// [`RulesState::area_rows`]; `None` when no rule applies or areas are unavailable.
-    pub area: Option<(u32, usize)>,
+    /// The composite destination and position of the rule that selects it.
+    pub destination: Option<(tessera_core::rules::RuleDestination, usize)>,
 }
 /// One line of the verdict: what the rules do to the window, and why.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -99,19 +98,24 @@ impl RulesState {
     /// What the rules do to `window`; `small` says it is below the small-window size.
     pub fn verdict(&self, window: &OpenWindowRow, small: bool) -> RuleVerdict {
         let model = self.model.borrow();
-        let area = if workspace_effect_unavailable(&model).is_some() {
-            None
-        } else {
+        let lists_areas = self.lists_areas();
+        let destination =
             self.area_rows()
                 .iter()
                 .enumerate()
-                .find_map(|(position, row)| match row.effect {
-                    RuleEffect::Workspace(area) if row_reaches(row, window) => {
-                        Some((area, position))
+                .find_map(|(position, row)| match &row.effect {
+                    RuleEffect::Workspace(destination)
+                        if row_reaches(row, window)
+                            && (lists_areas
+                                || matches!(
+                                    destination.monitor,
+                                    tessera_core::DestinationMonitor::Stable(_)
+                                )) =>
+                    {
+                        Some((destination.clone(), position))
                     }
                     _ => None,
-                })
-        };
+                });
         let floating = &model.floating;
         let exception = self
             .exception_rows()
@@ -127,7 +131,7 @@ impl RulesState {
         RuleVerdict {
             floats,
             cause,
-            area,
+            destination,
         }
     }
 
@@ -191,36 +195,58 @@ impl RulesState {
             what: self.localizer.text(what),
             why: cause,
         }];
-        if workspace_effect_unavailable(&model).is_none() {
-            let (what, why) = match verdict.area {
-                Some((area, position)) => {
-                    let rule = self
-                        .area_rows()
-                        .get(position)
-                        .map(|row| self.rule_label(row))
-                        .unwrap_or_default();
-                    (
-                        text(
-                            "ui-rules-verdict-area-open",
-                            &[("area", model.workspace_name(&self.localizer, area))],
-                        ),
-                        // A number, not a string: the catalog picks the ordinal by it.
-                        self.localizer.text_with(
-                            "ui-rules-cause-area-rule",
-                            &tessera_i18n::fluent_args![
-                                "position" => position + 1,
-                                "rule" => rule
-                            ],
-                        ),
-                    )
-                }
-                None => (
-                    self.localizer.text("ui-rules-verdict-area-current"),
-                    self.localizer.text("ui-rules-cause-area-none"),
-                ),
-            };
-            lines.push(VerdictLine { what, why });
-        }
+        let Some((destination, position)) = verdict.destination else {
+            if !self.lists_areas() {
+                return lines;
+            }
+            lines.push(VerdictLine {
+                what: self.localizer.text("ui-rules-verdict-area-current"),
+                why: self.localizer.text("ui-rules-cause-area-none"),
+            });
+            return lines;
+        };
+        let rule = self
+            .area_rows()
+            .get(position)
+            .map(|row| self.rule_label(row))
+            .unwrap_or_default();
+        // A number, not a string: the catalog picks the ordinal by it.
+        let why = self.localizer.text_with(
+            "ui-rules-cause-area-rule",
+            &tessera_i18n::fluent_args!["position" => position + 1, "rule" => rule],
+        );
+        let area_what = match destination.workspace {
+            tessera_core::rules::DestinationWorkspace::Current => {
+                self.localizer.text("ui-rules-verdict-area-current")
+            }
+            tessera_core::rules::DestinationWorkspace::Named(area) => text(
+                "ui-rules-verdict-area-open",
+                &[("area", model.workspace_name(&self.localizer, area.raw()))],
+            ),
+        };
+        let what = match &destination.monitor {
+            tessera_core::DestinationMonitor::Any => area_what,
+            tessera_core::DestinationMonitor::Stable(monitor)
+                if !self.lists_areas()
+                    || matches!(
+                        destination.workspace,
+                        tessera_core::DestinationWorkspace::Current
+                    ) =>
+            {
+                text(
+                    "ui-rules-verdict-monitor-open",
+                    &[("monitor", monitor.name().to_owned())],
+                )
+            }
+            tessera_core::DestinationMonitor::Stable(monitor) => text(
+                "ui-rules-effect-on-monitor",
+                &[
+                    ("effect", area_what),
+                    ("monitor", monitor.name().to_owned()),
+                ],
+            ),
+        };
+        lines.push(VerdictLine { what, why });
         lines
     }
 
@@ -291,6 +317,7 @@ mod tests {
             effect: RuleEffect::Float,
             source: RuleSource::Floating { index: 0 },
             enabled: true,
+            monitor_choices: Vec::new(),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,

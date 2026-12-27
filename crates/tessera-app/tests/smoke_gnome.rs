@@ -93,3 +93,14 @@ fn windows_return() {
     windows_return::exercise(&display, "GNOME", 1, || {});
     windows_return::exercise(&display, "GNOME", 0, || {});
 }
+
+#[test]
+#[ignore = "requires an isolated live two-monitor desktop"]
+fn gnome_monitor_rule_live() {
+    if tessera_app_test_support::test_env::require_profile(
+        "gnome_monitor_rule_live",
+        &["gnome-wayland"],
+    ) {
+        tessera_app_test_support::monitor_rule_live::exercise();
+    }
+}

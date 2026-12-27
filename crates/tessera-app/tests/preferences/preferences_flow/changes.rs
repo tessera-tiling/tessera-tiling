@@ -1332,7 +1332,9 @@ fn saving_a_rule_does_not_move_open_windows() {
         PreferencesChange::AddRule {
             app: "Firefox".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(2),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1390,9 +1392,13 @@ fn saving_a_rule_does_not_move_open_windows() {
 
     let saved = fx.session.config().window_workspaces();
     assert!(
-        saved
-            .iter()
-            .any(|rule| rule.id == "Firefox" && rule.workspace == 2),
+        saved.iter().any(|rule| {
+            rule.id == "Firefox"
+                && rule.destination.workspace
+                    == tessera_core::rules::DestinationWorkspace::Named(
+                        tessera_core::model::WorkspaceId::new(2),
+                    )
+        }),
         "the rule is in the configuration: {saved:?}"
     );
 }
@@ -1440,7 +1446,14 @@ fn assignment_ids(session: &App) -> Vec<(String, u32)> {
     preferences_model(session)
         .workspace_assignment_rows
         .into_iter()
-        .map(|row| (row.id, row.workspace))
+        .map(|row| {
+            let tessera_core::rules::DestinationWorkspace::Named(workspace) =
+                row.destination.workspace
+            else {
+                panic!("a saved workspace assignment has a named destination");
+            };
+            (row.id, workspace.raw())
+        })
         .collect()
 }
 
@@ -1475,9 +1488,14 @@ fn editing_keeps_unknown_fields() {
 
 #[test]
 fn removing_a_workspace_rule_can_be_undone() {
-    let (mut session, config_path, _dir) = yaml_session("assignment_undo", ASSIGNMENTS_YAML);
+    let text = ASSIGNMENTS_YAML.replace(
+        "workspace: 0",
+        "workspace: 0\n    monitor: {key: another-machine-output, name: Studio}",
+    );
+    let (mut session, config_path, _dir) = yaml_session("assignment_undo", &text);
     let before = assignment_ids(&session);
     let removed = preferences_model(&session).workspace_assignment_rows[0].clone();
+    let destination = removed.destination.clone();
 
     apply_change(
         &mut session,
@@ -1501,6 +1519,8 @@ fn removing_a_workspace_rule_can_be_undone() {
         "the rule is back at its original position"
     );
     let saved = std::fs::read_to_string(&config_path).unwrap();
+    let (loaded, _) = tessera_config::load_config(&config_path).unwrap();
+    assert_eq!(loaded.window_workspaces()[0].destination, destination);
     assert!(
         saved.contains("note: keep-me"),
         "the other rule kept its field through remove and restore: {saved}"
@@ -1571,7 +1591,9 @@ fn replacing_a_rule_in_its_own_list_keeps_its_place_and_fields() {
             title_position: 0,
             app: "second".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(0),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1611,7 +1633,9 @@ fn replacing_a_rule_in_its_own_list_saves_the_edited_app() {
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains(String::new()),
-            effect: RuleEffect::Workspace(1),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1650,7 +1674,9 @@ workspace-assignments:
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(0),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1719,8 +1745,10 @@ fn replacing_a_rule_with_another_effect_moves_it_to_the_other_list() {
 
 /// Asked to, a saved workspace rule also sends the open windows it matches
 /// to its workspace; windows it does not match stay.
-#[test]
-fn a_saved_rule_can_be_applied_to_the_open_windows() {
+#[rstest::rstest]
+#[case::legacy_workspace(false)]
+#[case::workspace_and_monitor(true)]
+fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
     use tessera_backend::{BackendEvent, WindowId};
 
     let metadata = |title: &str| tessera_backend::facets::WindowMetadata {
@@ -1766,14 +1794,23 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     let rule = (
         "Firefox".to_owned(),
         RuleCondition::TitleContains("Inbox".to_owned()),
-        RuleEffect::Workspace(2),
+        RuleEffect::Workspace(tessera_core::RuleDestination {
+            workspace: tessera_core::DestinationWorkspace::Named(tessera_core::WorkspaceId::new(2)),
+            monitor: if monitor {
+                tessera_core::DestinationMonitor::Stable(
+                    tessera_core::StableMonitor::new("port-b", "B").unwrap(),
+                )
+            } else {
+                tessera_core::DestinationMonitor::Any
+            },
+        }),
     );
     apply_change(
         &mut fx.session,
         PreferencesChange::AddRule {
             app: rule.0.clone(),
             condition: rule.1.clone(),
-            effect: rule.2,
+            effect: rule.2.clone(),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1791,6 +1828,26 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     )
     .expect("the rule reaches the open windows");
     fx.handle(Input::Tick).unwrap();
+    if monitor {
+        let sent = fx.shared.take();
+        assert!(
+            sent.iter().any(|line| line == "geometry:4:1000,0,300x300"),
+            "{sent:?}"
+        );
+        assert!(!sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+
+        let mut landed = fx.shared.inventory.lock().unwrap();
+        let matching = landed
+            .as_mut()
+            .unwrap()
+            .windows
+            .iter_mut()
+            .find(|window| window.window == WindowId::new(4))
+            .unwrap();
+        *matching = common::window(4, common::SCREEN_B, common::rect(1000, 0, 300, 300));
+        drop(landed);
+        fx.handle(Input::Tick).unwrap();
+    }
 
     let moves = fx.shared.take();
     assert!(

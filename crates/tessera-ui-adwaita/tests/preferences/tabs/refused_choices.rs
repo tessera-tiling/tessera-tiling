@@ -21,7 +21,9 @@ fn assignment(workspace: u32) -> WorkspaceAssignmentRow {
         enabled: true,
         id: "firefox".to_owned(),
         window_titles: Vec::new(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
     }
 }
 

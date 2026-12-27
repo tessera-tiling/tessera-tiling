@@ -26,7 +26,7 @@ fn assigned_model(apps: &[&str], assigned: &[(&str, u32)]) -> PreferencesModel {
             |(app, area)| tessera_ui::preferences::WorkspaceAssignmentRow {
                 id: (*app).to_owned(),
                 window_titles: Vec::new(),
-                workspace: *area,
+                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(*area)),
                 enabled: true,
             },
         )
@@ -353,7 +353,7 @@ crate::support::qt_tests! {
                 title_position: 0,
                 app: "Y.app".to_owned(),
                 condition: RuleCondition::TitleContains("Docs".to_owned()),
-                effect: RuleEffect::Workspace(1),
+                effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,
@@ -445,7 +445,7 @@ crate::support::qt_tests! {
                 title_position: 0,
                 app: "org.mozilla.firefox".to_owned(),
                 condition: RuleCondition::TitleContains(" Docs ".to_owned()),
-                effect: RuleEffect::Both(0),
+                effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,

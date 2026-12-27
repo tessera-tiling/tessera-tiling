@@ -162,9 +162,12 @@ fn tiling_state_reports_the_active_output_layout_when_outputs_are_independent() 
 
 #[test]
 fn rules_and_config_are_answered_from_the_session() {
+    let mut inventory = snapshot();
+    inventory.outputs[0].identity =
+        tessera_backend::EdidIdentity::from_numbers((4 << 10) | (5 << 5) | 12, 0xa0b1, 0x12345678);
     let mut fx = fixture_with(
-        "layouts:\n  - tall\nfloating:\n  - id: firefox\n    window-titles: [Secret]\nmcp-enabled: true\n",
-        Some(snapshot()),
+        "layouts: [tall]\nfloating:\n  - id: firefox\n    window-titles: [Secret]\nworkspace-assignments:\n  - id: firefox\n    workspace: 2\n    window-titles: [PrivateDraft12345678]\n    monitor: {key: del-a0b1-12345678, name: Studio del-a0b1-12345678}\nmcp-enabled: true\n",
+        Some(inventory),
     );
     let mut ops = PendingOps::default();
     let now = Instant::now();
@@ -182,6 +185,18 @@ fn rules_and_config_are_answered_from_the_session() {
             assert_eq!(value["floating"][0]["id"], "firefox");
             assert_eq!(value["floating"][0]["window_titles"][0], "<redacted>");
             assert!(!value.to_string().contains("Secret"), "{value}");
+            let assignment = &value["monitor_assignments"][0];
+            assert_eq!(assignment["workspace"], 2);
+            assert!(
+                assignment["monitor"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("Studio")
+            );
+            assert_eq!(assignment["monitor_status"], "connected");
+            assert_eq!(assignment["window_titles"][0], "<redacted>");
+            assert!(!value.to_string().contains("12345678"));
+            assert!(!value.to_string().contains("PrivateDraft"));
         }
         other => panic!("{other:?}"),
     }
@@ -194,8 +209,48 @@ fn rules_and_config_are_answered_from_the_session() {
     .try_recv()
     .unwrap()
     {
-        Response::Json(value) => assert_eq!(value["mcp-enabled"], true),
+        Response::Json(value) => {
+            assert_eq!(value["mcp-enabled"], true);
+            let body = value.to_string();
+            assert!(!body.contains("del-a0b1-12345678"));
+            assert!(!body.contains("12345678"));
+        }
         other => panic!("{other:?}"),
+    }
+    use tessera_control::ReadRequest::*;
+    for request in [
+        ReadState,
+        ReadWindows,
+        ReadActiveWindow,
+        ReadWorkspaces,
+        ReadOutputs,
+        ReadCapabilities,
+        ReadReconciliation,
+        ReadRules,
+        ReadConfig,
+        ReadPresets,
+    ] {
+        let response = submit(&mut fx, &mut ops, Request::Read(request.clone()), now)
+            .try_recv()
+            .unwrap();
+        let body = match response {
+            Response::State(view) => serde_json::to_value(view).unwrap(),
+            Response::Windows(view) => serde_json::to_value(view).unwrap(),
+            Response::ActiveWindow(view) => serde_json::to_value(view).unwrap(),
+            Response::Rules(view) => serde_json::to_value(view).unwrap(),
+            Response::Json(view) => view,
+            Response::Unavailable => serde_json::Value::Null,
+            other => panic!("unexpected read answer: {other:?}"),
+        }
+        .to_string();
+        assert!(
+            !body.contains("12345678"),
+            "synthetic serial leaked in {request:?}"
+        );
+        assert!(
+            !body.contains("PrivateDraft"),
+            "title leaked in {request:?}"
+        );
     }
 }
 

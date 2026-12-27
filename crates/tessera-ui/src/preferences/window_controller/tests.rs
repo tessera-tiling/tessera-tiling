@@ -1675,7 +1675,9 @@ pub(super) mod with_pages {
                     } else {
                         Vec::new()
                     },
-                    workspace,
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(workspace),
+                    ),
                     enabled: true,
                 },
             )
