@@ -113,6 +113,8 @@ pub struct Shared {
     /// A window that cannot be narrower than this: a narrower request is answered `Clamped` at the
     /// minimum, and a request at or above it is applied, as a real minimum size does.
     pub min_widths: Mutex<HashMap<WindowId, u32>>,
+    /// A window's minimum height, applied independently of its minimum width.
+    pub min_heights: Mutex<HashMap<WindowId, u32>>,
     /// Frames accepted but not applied yet: when each lands, for which window.
     pub late_frames: Mutex<Vec<(Instant, WindowId, Rect)>>,
 }
@@ -156,6 +158,7 @@ impl Default for Shared {
             apply_delay: Mutex::new(HashMap::new()),
             max_widths: Mutex::new(HashMap::new()),
             min_widths: Mutex::new(HashMap::new()),
+            min_heights: Mutex::new(HashMap::new()),
             late_frames: Mutex::new(Vec::new()),
         }
     }
