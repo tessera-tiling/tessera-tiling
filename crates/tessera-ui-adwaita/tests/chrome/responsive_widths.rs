@@ -531,6 +531,7 @@ fn walk(window: &gtk4::ApplicationWindow, stack: &gtk4::Stack, start: &gtk4::Wid
         && !stack.is_transition_running()));
     assert!(start.grab_focus(), "{slug}: focus navigation");
     let keyboard = tessera_ui_linux_test_support::gtk::KeyboardInput::new(window);
+    let mut forward = Vec::new();
     for key in ["Tab", "shift+Tab"] {
         let mut seen = Vec::new();
         let mut entered = false;
@@ -549,6 +550,12 @@ fn walk(window: &gtk4::ApplicationWindow, stack: &gtk4::Stack, start: &gtk4::Wid
             entered |= focus.is_ancestor(&page);
             assert!(!seen.contains(&focus), "{slug}: {key} repeated {focus:?}");
             seen.push(focus);
+        }
+        if key == "Tab" {
+            forward = seen;
+        } else {
+            forward.reverse();
+            assert_eq!(seen, forward, "{slug}: reverse focus order");
         }
     }
 }
