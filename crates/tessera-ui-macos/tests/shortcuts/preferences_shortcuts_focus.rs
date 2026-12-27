@@ -86,6 +86,35 @@ mod native {
         window.close();
     }
 
+    fn the_search_key_does_not_interrupt_a_recording(mtm: MainThreadMarker) {
+        let (_adapter, window) = open_shortcuts(mtm);
+        let content = content_of(&window);
+        let search = window_search(&content);
+        let command_k = find(&content, &|view| {
+            view.downcast_ref::<NSButton>().is_some_and(|button| {
+                button.keyEquivalent().to_string() == "k"
+                    && button
+                        .keyEquivalentModifierMask()
+                        .contains(NSEventModifierFlags::Command)
+            })
+        })
+        .and_then(|view| view.downcast::<NSButton>().ok())
+        .expect("a hidden button answers Command-K");
+        let recorder = recorders(&page_of(&content)).remove(0);
+        press(&control(&recorder, &text("ui-shortcut-change")).expect("a Change button"));
+        assert_eq!(caps_of(&recorder), vec![recorder_prompt()]);
+        // SAFETY: the button is live and this test owns the AppKit main thread.
+        unsafe { command_k.performClick(None) };
+        spin();
+        assert!(
+            !focus_is_in(&window, &search),
+            "search stole focus from the recorder"
+        );
+        assert_eq!(caps_of(&recorder), vec![recorder_prompt()]);
+        press(&control(&recorder, &text("ui-shortcut-cancel")).expect("a Cancel button"));
+        window.close();
+    }
+
     /// The hit list goes away when the app resigns active while the window holds no keys.
     /// There is no "list stays" control: an Accessory app cannot give its window the keys
     /// (`makeKeyAndOrderFront` leaves `isKeyWindow` false), so only the dismissal is asserted.
@@ -551,7 +580,7 @@ mod native {
 
     type Case = (&'static str, fn(MainThreadMarker));
 
-    fn cases() -> [Case; 14] {
+    fn cases() -> [Case; 15] {
         [
             (
                 "the_controls_of_a_row_stand_on_one_line",
@@ -568,6 +597,10 @@ mod native {
             (
                 "the_search_takes_the_focus_only_from_command_k",
                 the_search_takes_the_focus_only_from_command_k,
+            ),
+            (
+                "the_search_key_does_not_interrupt_a_recording",
+                the_search_key_does_not_interrupt_a_recording,
             ),
             (
                 "the_hit_list_goes_away_when_the_window_loses_the_keys",
