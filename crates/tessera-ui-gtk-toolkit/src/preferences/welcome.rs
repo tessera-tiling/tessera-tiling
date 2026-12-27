@@ -244,13 +244,25 @@ impl Host {
             self.install.borrow_mut().answer(&model, false);
             return true;
         };
+        use tessera_ui::preferences::pages::dialogs::{
+            behavior, confirm_button_id, default_button,
+        };
+        let buttons = [cancel, confirm];
+        let button_index = |id| {
+            buttons
+                .iter()
+                .position(|node| node.id == id)
+                .map_or(-1, |index| index as i32)
+        };
+        let behavior = behavior(tree).expect("the consent node declares dialog behavior");
+        let confirm_index = button_index(confirm_button_id(&tree.id));
         let dialog = gtk4::AlertDialog::builder()
-            .modal(true)
+            .modal(behavior.modal)
             .message(title(tree))
             .detail(title(body))
-            .buttons([title(cancel), title(confirm)])
-            .default_button(0)
-            .cancel_button(0)
+            .buttons(buttons.map(title))
+            .default_button(default_button(tree).map_or(-1, button_index))
+            .cancel_button(behavior.escape.map_or(-1, button_index))
             .build();
         let owner = Rc::downgrade(self);
         let services = services.clone();
@@ -262,11 +274,10 @@ impl Host {
                 let Some(this) = owner.upgrade() else {
                     return;
                 };
-                if !this
-                    .install
-                    .borrow_mut()
-                    .answer(&services.current(), matches!(answer, Ok(1)))
-                {
+                if !this.install.borrow_mut().answer(
+                    &services.current(),
+                    answer.is_ok_and(|index| index == confirm_index),
+                ) {
                     return;
                 }
                 this.show(&services, &look, false);

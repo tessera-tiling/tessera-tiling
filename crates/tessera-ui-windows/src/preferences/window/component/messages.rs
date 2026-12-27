@@ -363,8 +363,9 @@ impl PreferencesWindow {
     }
 
     pub(super) fn handle_external_ask(&mut self, question: ConfirmDialog, reply: Sender<NodeId>) {
-        if self.external_ask.is_some() || self.app.host().question_open() {
-            // One question at a time: a second one is answered as cancelled.
+        use tessera_ui::preferences::pages::dialogs::external_question_may_open;
+        if !external_question_may_open(self.external_ask.is_some(), self.app.host().question_open())
+        {
             let _ = reply.send(question.cancel.0);
             return;
         }

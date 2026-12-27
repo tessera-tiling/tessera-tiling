@@ -27,7 +27,13 @@
 //! resizable, what Escape sends and what its height rule is. A library realizes the answer
 //! and decides none of it.
 
+mod presentation;
 mod state;
+
+pub use presentation::{
+    DIALOG_HEAD_KEY, SheetHosting, dialog_footer, dialog_footer_inset, external_question_may_open,
+    insert_dialog_heading, pinned_to_dialog_footer, question_focus, requests_owner_sheet,
+};
 
 pub use state::{
     DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState, file_warnings,
