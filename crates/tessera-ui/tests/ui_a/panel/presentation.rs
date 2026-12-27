@@ -117,6 +117,7 @@ fn the_title_starts_under_the_badge_on_the_panels_edge() {
 #[rstest::rstest]
 #[case::blue([10, 132, 255])]
 #[case::orange([255, 149, 0])]
+#[case::red([220, 38, 38])]
 #[case::green([52, 199, 89])]
 #[case::yellow([255, 236, 0])]
 #[case::white([255; 3])]

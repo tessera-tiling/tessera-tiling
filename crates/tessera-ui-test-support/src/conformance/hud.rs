@@ -14,7 +14,8 @@ use tessera_i18n::{Localizer, TextDirection};
 
 use crate::application::{Timers, UiRuntimeError};
 use crate::hud::{
-    BADGE, Hud, HudCard, HudColor, HudDriver, HudMessage, HudNotice, HudTimeline, HudWindowLayer,
+    BADGE, HUD_BUTTON, Hud, HudCard, HudColor, HudDriver, HudMessage, HudNotice, HudTimeline,
+    HudWindowLayer,
 };
 use crate::hud::{hud_text, spoken_text, texts};
 use crate::toolkit::appearance::EnvironmentAppearance;
@@ -181,6 +182,14 @@ pub fn assert_hud_notice_contrast(card: HudCard, resolve: impl Fn(ColorSpec) -> 
             assert!(
                 ratio >= AA_NORMAL_TEXT_RATIO,
                 "HUD {part} over {desktop:?}: {ratio:.2}:1"
+            );
+        }
+        for (state, fill) in [("rest", HUD_BUTTON.fill), ("hover", HUD_BUTTON.hover)] {
+            let button = over(resolve(fill), ground);
+            let ratio = contrast_ratio(over(resolve(HUD_BUTTON.text), button), button);
+            assert!(
+                ratio >= AA_NORMAL_TEXT_RATIO,
+                "HUD button at {state} over {desktop:?}: {ratio:.2}:1"
             );
         }
         for level in [Level::Warning, Level::Failure] {
