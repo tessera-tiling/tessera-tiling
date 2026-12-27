@@ -206,7 +206,10 @@ pub(super) fn keep_state_text(label: &gtk4::Label, tiling: &TilingState) {
                 settings.gtk_xft_dpi() >= Text::LARGE_TEXT_THRESHOLD_DPI as i32 * 1024
             });
             if let Some(label) = label.upgrade() {
-                label.set_visible(!narrow.get() && !large);
+                label.set_visible(PreferencesWindowPolicy::show_organization_status(
+                    narrow.get(),
+                    large,
+                ));
             }
         }
     };

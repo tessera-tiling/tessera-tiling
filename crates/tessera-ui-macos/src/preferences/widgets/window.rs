@@ -147,11 +147,13 @@ pub(crate) fn sync_activation_policy(
     let app = NSApplication::sharedApplication(mtm);
     let showing = showing.map(std::ptr::from_ref);
     let shown = app.windows().iter().any(|window| {
-        closing.is_none_or(|closing| *window != *closing)
-            && window.styleMask().contains(NSWindowStyleMask::Titled)
-            && (window.isVisible()
-                || window.isMiniaturized()
-                || showing.is_some_and(|showing| std::ptr::eq(showing, Retained::as_ptr(&window))))
+        tessera_ui::preferences::PreferencesWindowPolicy::titled_window_keeps_activation(
+            window.styleMask().contains(NSWindowStyleMask::Titled),
+            window.isVisible(),
+            window.isMiniaturized(),
+            showing.is_some_and(|showing| std::ptr::eq(showing, Retained::as_ptr(&window))),
+            closing.is_some_and(|closing| *window == *closing),
+        )
     });
     let policy = if shown {
         SHOWN_POLICY.get()

@@ -316,7 +316,7 @@ QQC2.ApplicationWindow {
                 id: tilingState
 
                 objectName: "header.tiling-state"
-                visible: !window.compact
+                visible: ShellActions.showOrganizationStatus(window.compact)
                 elide: Text.ElideRight
                 Layout.maximumWidth: Translation.measureHeaderStateMaxWidth
             }

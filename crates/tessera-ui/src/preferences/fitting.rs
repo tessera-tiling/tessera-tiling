@@ -10,6 +10,70 @@ use crate::toolkit::layout::{Frame, Size};
 use crate::toolkit::names::Measure;
 
 impl PreferencesWindowPolicy {
+    pub const GTK_CLOSE_ONLY: &str = ":close";
+
+    pub fn plain_title_includes_brand(design: crate::Design) -> bool {
+        design == crate::Design::Xfce
+    }
+
+    pub fn plain_title(
+        design: crate::Design,
+        localizer: &tessera_i18n::Localizer,
+        section: &str,
+    ) -> String {
+        if Self::plain_title_includes_brand(design) {
+            let mut args = tessera_i18n::FluentArgs::new();
+            args.set("page", section);
+            localizer.text_with("ui-preferences-window-title", &args)
+        } else {
+            section.to_owned()
+        }
+    }
+
+    pub fn plain_toolbar_below_title(design: crate::Design) -> bool {
+        design == crate::Design::Xfce
+    }
+
+    pub fn window_manager_draws_title(manager: &str) -> bool {
+        manager == "Xfwm4"
+    }
+
+    pub const fn show_organization_status(compact: bool, large_text: bool) -> bool {
+        !compact && !large_text
+    }
+
+    pub const fn show_sidebar_search(compact: bool) -> bool {
+        !compact
+    }
+
+    pub const fn allowed_organization_warning(
+        missing: bool,
+        warning: Option<tessera_i18n::Message>,
+    ) -> Option<tessera_i18n::Message> {
+        if missing { None } else { warning }
+    }
+
+    pub fn tiling_reason(
+        pause: Option<tessera_i18n::Message>,
+        integration: Option<tessera_i18n::Message>,
+    ) -> Option<tessera_i18n::Message> {
+        pause.or(integration)
+    }
+
+    pub const fn titled_window_keeps_activation(
+        titled: bool,
+        visible: bool,
+        minimized: bool,
+        showing: bool,
+        closing: bool,
+    ) -> bool {
+        titled && (visible || minimized || showing) && !closing
+    }
+
+    pub const fn windows_brand(compact: bool) -> Option<(f64, f64)> {
+        if compact { None } else { Some((14.0, 12.0)) }
+    }
+
     pub const WORK_AREA_POLL_SECONDS: u32 = 1;
     const REFIT_TOLERANCE: f64 = 0.5;
 
@@ -194,5 +258,53 @@ mod tests {
         ] {
             assert_eq!(Fit::inward(span, (0, 1268)), moved, "{span:?}");
         }
+    }
+
+    #[test]
+    fn chrome_keeps_compact_controls_and_permission_warnings_distinct() {
+        use tessera_i18n::ids::{ERROR_CONFIG_PAUSED, UI_CONFIG_PAUSED, UI_HEADER_TILING_OFF};
+        assert!(Fit::show_organization_status(false, false));
+        assert!(!Fit::show_organization_status(true, false));
+        assert!(!Fit::show_organization_status(false, true));
+        assert!(Fit::show_sidebar_search(false));
+        assert!(!Fit::show_sidebar_search(true));
+        assert_eq!(
+            Fit::allowed_organization_warning(true, Some(UI_CONFIG_PAUSED)),
+            None
+        );
+        assert_eq!(
+            Fit::allowed_organization_warning(false, Some(UI_CONFIG_PAUSED)),
+            Some(UI_CONFIG_PAUSED)
+        );
+        assert_eq!(
+            Fit::tiling_reason(Some(ERROR_CONFIG_PAUSED), Some(UI_HEADER_TILING_OFF)),
+            Some(ERROR_CONFIG_PAUSED)
+        );
+        assert_eq!(
+            Fit::tiling_reason(None, Some(UI_HEADER_TILING_OFF)),
+            Some(UI_HEADER_TILING_OFF)
+        );
+    }
+
+    #[test]
+    fn the_dock_follows_titled_windows_until_they_close() {
+        assert!(!Fit::titled_window_keeps_activation(
+            false, true, true, true, false
+        ));
+        assert!(!Fit::titled_window_keeps_activation(
+            true, true, true, true, true
+        ));
+        assert!(!Fit::titled_window_keeps_activation(
+            true, false, false, false, false
+        ));
+        assert!(Fit::titled_window_keeps_activation(
+            true, true, false, false, false
+        ));
+        assert!(Fit::titled_window_keeps_activation(
+            true, false, true, false, false
+        ));
+        assert!(Fit::titled_window_keeps_activation(
+            true, false, false, true, false
+        ));
     }
 }
