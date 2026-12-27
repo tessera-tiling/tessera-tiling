@@ -12,11 +12,7 @@ use crate::render::sign_svg;
 /// The appearance the miniature is drawn for: dark, like the card, or that of the window colour of
 /// the contrast theme.
 pub(super) fn picture_scheme(contrast: Option<ContrastTheme>) -> ColorScheme {
-    if contrast.is_none_or(ContrastTheme::is_dark) {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    }
+    tessera_ui::hud::hud_picture_scheme(contrast.map(ContrastTheme::is_dark))
 }
 
 /// The colour a role of the card names, in the HUD's dark palette.
@@ -33,7 +29,10 @@ fn hud_color(spec: ColorSpec) -> HudColor {
         unreachable!("the HUD does not name {:?}", spec.role);
     }
     of_bgr(
-        tessera_ui_tables::windows::Win32Translation::role(spec.role, true),
+        tessera_ui_tables::windows::Win32Translation::role(
+            spec.role,
+            tessera_ui::hud::HUD_SCHEME == ColorScheme::Dark,
+        ),
         spec.alpha,
     )
 }

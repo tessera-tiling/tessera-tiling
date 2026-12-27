@@ -15,6 +15,7 @@ use tessera_i18n::Localizer;
 use crate::toolkit::component::{TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 
+mod appearance;
 mod bad_news;
 mod badge;
 mod card;
@@ -27,6 +28,7 @@ mod shadow;
 mod tests;
 mod timeline;
 
+pub use appearance::{HUD_SCHEME, center_hud_fields, hud_picture_scheme};
 pub use badge::{
     BADGE, BADGE_ICON_NAME, BADGE_RAISE_MS, BADGE_RGBA, BADGE_RGBA_SIDE, Badge, BadgeRoom,
 };

@@ -97,7 +97,7 @@ pub(super) const fn text_properties(style: DrawnText) -> [&'static str; 3] {
 /// The clear room the window keeps on each side of the card: the larger of the reach of the card's
 /// shadow and of its badge.
 pub fn card_room(card: &HudCard) -> u32 {
-    (card.shadow_blur + card.shadow_offset_y).max(card.badge_room())
+    card.symmetric_shadow_room()
 }
 
 /// The badge of a card at `at`, as `CardBadge.qml` reads it: the rectangle of its image and its
@@ -161,7 +161,12 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
 }
 
 pub(super) fn tile_colors(card: tessera_ui::hud::HudCard) -> [(&'static str, HudColor); 3] {
-    let resolve = |spec| crate::palette::resolve(spec, true);
+    let resolve = |spec| {
+        crate::palette::resolve(
+            spec,
+            tessera_ui::hud::HUD_SCHEME == tessera_ui::ColorScheme::Dark,
+        )
+    };
     [
         ("tileBorder", resolve(card.tile_border)),
         ("tileFill", resolve(card.tile_fill)),
@@ -173,10 +178,15 @@ pub(super) fn tile_colors(card: tessera_ui::hud::HudCard) -> [(&'static str, Hud
 /// the card's own, then the colour of each of its text styles.
 pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> {
     let card = drawn.hud;
-    let resolve = |spec: ColorSpec| crate::palette::resolve(spec, true);
+    let resolve = |spec: ColorSpec| {
+        crate::palette::resolve(
+            spec,
+            tessera_ui::hud::HUD_SCHEME == tessera_ui::ColorScheme::Dark,
+        )
+    };
     let mut colors = vec![
         ("background", resolve(card.background)),
-        ("borderColor", resolve(card.text)),
+        ("borderColor", resolve(card.border_ink())),
         ("shadowColor", card.shadow),
         ("thumbnailBackground", resolve(card.thumbnail_background)),
         ("buttonFill", resolve(HUD_BUTTON.fill)),
