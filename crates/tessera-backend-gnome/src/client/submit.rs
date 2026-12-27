@@ -43,7 +43,20 @@ impl GnomeIpcClient {
             Err(err) => return Err(err),
         };
         match resp {
-            GnomeResponse::OperationOutcome(outcome) => Ok(Ok(outcome)),
+            GnomeResponse::OperationOutcome(outcome) => {
+                if let (
+                    BridgeCommand::SetGeometry { window, .. },
+                    OperationReply::Applied {
+                        observed_frame: Some(frame),
+                        ..
+                    },
+                ) = (command, &outcome)
+                    && let Some(frame) = frame.to_rect()
+                {
+                    self.gate.accept_frame_reply(window.raw(), frame);
+                }
+                Ok(Ok(outcome))
+            }
             GnomeResponse::Refused { reason, .. } => {
                 Ok(Err(Unanswered::Refused(denial_code(&reason))))
             }
@@ -53,10 +66,11 @@ impl GnomeIpcClient {
         }
     }
 
-    /// The next frame or state the Shell reports before `until`, if any; every event read on the
+    /// The next state the Shell reports before `until`, if any. Every event read on the
     /// way is ingested for the session driver.
     pub(super) fn next_bridge_signal(&mut self, until: Instant) -> Option<BridgeSignal> {
         self.next_signal(until, |event| match event {
+            #[cfg(feature = "test-doubles")]
             GnomeEvent::WindowFrameChanged {
                 window_id, frame, ..
             } => frame.to_rect().map(|frame| BridgeSignal::Frame {

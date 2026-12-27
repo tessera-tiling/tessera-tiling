@@ -922,3 +922,41 @@ fn configured_and_learned_widths_have_different_remedies() {
     assert!(!configured_minimum_exceeds(&state, output));
     assert_eq!(window_to_take_out(&state, output), Some(WindowId::new(1)));
 }
+#[test]
+fn overflow_float_stays_in_its_output_or_overhangs_only_at_the_far_edge() {
+    use tessera_core::overflow::overflow_float_frame;
+    let area = Rect::new(1000, 40, 500, 400).unwrap();
+    let frame = Rect::new(1300, 350, 800, 600).unwrap();
+    for (floor, expected) in [
+        (
+            LearnedMinimum {
+                width: 0,
+                height: 0,
+            },
+            Rect::new(1000, 40, 500, 400).unwrap(),
+        ),
+        (
+            LearnedMinimum {
+                width: 800,
+                height: 0,
+            },
+            Rect::new(1000, 40, 800, 400).unwrap(),
+        ),
+        (
+            LearnedMinimum {
+                width: 0,
+                height: 600,
+            },
+            Rect::new(1000, 40, 500, 600).unwrap(),
+        ),
+        (
+            LearnedMinimum {
+                width: 800,
+                height: 600,
+            },
+            Rect::new(1000, 40, 800, 600).unwrap(),
+        ),
+    ] {
+        assert_eq!(overflow_float_frame(frame, area, floor), expected);
+    }
+}

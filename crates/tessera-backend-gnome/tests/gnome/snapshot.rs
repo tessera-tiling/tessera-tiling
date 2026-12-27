@@ -4,7 +4,7 @@
 use std::os::unix::net::UnixStream;
 use std::thread;
 use tessera_backend::IpcFault;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::facets::{GeometryOutcome, GeometryStatus, WindowMetadata};
@@ -335,7 +335,7 @@ fn gnome_applied_without_observed_frame_is_pending_confirmation() {
     let (mut client, server) = scripted_peer(vec![], Some(None));
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -356,7 +356,7 @@ fn gnome_applied_with_the_exact_observed_frame_is_applied() {
     let (mut client, server) = scripted_peer(vec![], Some(Some(WireRect::new(0, 0, 100, 100))));
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -379,7 +379,7 @@ fn gnome_applied_with_a_different_observed_frame_is_not_confirmed() {
     let (mut client, server) = scripted_peer(vec![], Some(Some(WireRect::new(5, 6, 90, 80))));
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -428,7 +428,7 @@ fn gnome_frame_committed_after_the_read_is_applied_once_its_signal_arrives() {
     });
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -598,7 +598,7 @@ fn gnome_reread_equal_to_the_snapshot_frame_is_rejected() {
     client.fetch_snapshot().expect("snapshot");
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -628,7 +628,7 @@ fn gnome_reread_equal_to_the_last_pushed_frame_is_rejected() {
         })
         .expect("event");
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -662,7 +662,7 @@ fn gnome_reread_differing_from_the_pushed_frame_is_clamped_not_rejected() {
         })
         .expect("event");
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
