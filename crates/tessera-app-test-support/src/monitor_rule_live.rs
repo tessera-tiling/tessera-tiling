@@ -45,15 +45,20 @@ fn unavailable(app: &App, message: tessera_i18n::Message) -> bool {
 /// Check the disabled negative control and every monitor destination against one live backend.
 /// The elapsed samples are inventory observations, not compositor paint counts.
 pub fn exercise() {
-    run(false);
+    exercise_after_inventory(|_| true);
+}
+
+/// Run the scenario after the fixture's inventory prerequisite is visible to the backend.
+pub fn exercise_after_inventory(is_ready: impl Fn(&tessera_backend::Snapshot) -> bool) {
+    run(false, is_ready);
 }
 
 #[cfg(windows)]
 pub fn exercise_mixed_scale() {
-    run(true);
+    run(true, |_| true);
 }
 
-fn run(require_mixed_scale: bool) {
+fn run(require_mixed_scale: bool, is_ready: impl Fn(&tessera_backend::Snapshot) -> bool) {
     const BASE: &str = "tiling-enabled: true\nfloat-small-windows: false\nlayouts: [tall]\nenables-layout-hud: false\n";
     let desk = Desk::live().expect("live placement backend");
     let dir = tempfile::tempdir().unwrap();
@@ -61,7 +66,22 @@ fn run(require_mixed_scale: bool) {
     std::fs::write(&config, BASE).unwrap();
     let probe = open_live(&config, &desk.registry);
     assert_empty(&probe);
-    let snapshot = sample(&probe);
+    let started = Instant::now();
+    let snapshot = loop {
+        let snapshot = sample(&probe);
+        if is_ready(&snapshot) {
+            break snapshot;
+        }
+        assert!(
+            started.elapsed() < DEADLINE,
+            "live backend inventory is not ready"
+        );
+        std::thread::sleep(POLL);
+    };
+    eprintln!(
+        "live backend workspace count: {}",
+        snapshot.workspaces.len()
+    );
     let connected: Vec<_> = snapshot
         .outputs
         .iter()
