@@ -9,9 +9,11 @@ use super::wait_until_within;
 pub fn painted_pixels(widget: &gtk4::Widget) -> Vec<u8> {
     use gtk4::gdk::prelude::PaintableExt;
     use gtk4::prelude::*;
-    if let Some(window) = widget.root().and_downcast::<gtk4::Window>() {
-        tessera_ui_linux_test_support::gtk::pump_frames(&window, 2);
-    }
+    let window = widget
+        .root()
+        .and_downcast::<gtk4::Window>()
+        .expect("widget belongs to a window");
+    tessera_ui_linux_test_support::gtk::pump_frames(&window, 2);
     // The paintable draws the border box: drawn at its size, one widget pixel is one texture
     // pixel; at the allocation, smaller by a frame, the frame would scale the rest.
     let (width, height) = widget
