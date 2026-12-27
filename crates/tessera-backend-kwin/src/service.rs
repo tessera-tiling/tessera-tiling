@@ -438,6 +438,10 @@ impl KWinService {
                 KWinReply::Accepted
             }
             KWinPush::Event(event) => {
+                #[cfg(feature = "test-doubles")]
+                if let Some(sequence) = &mut state.wire_sequence {
+                    sequence.push((event.epoch(), event.seq()));
+                }
                 if event.epoch() != session.epoch {
                     return refused(format!(
                         "stale event epoch {} (active {})",

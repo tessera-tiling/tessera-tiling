@@ -387,7 +387,11 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     let dir = tempfile::tempdir().unwrap();
     // The daemon installs the same executable gate (`OwnerProcessOrigin`); here the live run also
     // proves `/proc/<pid>/exe` of the real compositor passes it.
-    let (client, _service) = serving(Timeouts::default());
+    let origin = tessera_backend_kwin::OwnerProcessOrigin::for_session_bus()
+        .expect("own uid readable from /proc/self");
+    let client = KWinIpcClient::with_origin(Timeouts::default(), Arc::new(origin));
+    client.capture_wire_sequence();
+    let (client, _service) = kwin_live::serve_client(client);
     let mut clients = vec![Client::spawn_kind(
         dir.path(),
         Kind::QtWayland,
@@ -501,17 +505,12 @@ fn shipped_script_settles_geometry_and_observes_focus_with_epoch_and_seq() {
     assert_eq!(focus, FocusOutcome::Executed { window: target });
     assert_eq!(client.fetch_snapshot().unwrap().active_window, Some(target));
 
-    // The epoch is stable for the connection and the pushed events count from 1 without gaps.
+    // The gate may omit obsolete frame and command-only events from its application drain.
     assert_eq!(client.epoch(), epoch);
-    let events = client.drain_events();
-    assert!(!events.is_empty(), "moving and focusing pushed no event");
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(event.epoch(), epoch, "{event:?}");
-        assert_eq!(
-            event.seq(),
-            index as u64 + 1,
-            "gap in the event sequence: {events:?}"
-        );
+    let wire = client.take_wire_sequence().expect("wire capture started");
+    assert!(!wire.is_empty(), "moving and focusing pushed no event");
+    for (index, &(event_epoch, seq)) in wire.iter().enumerate() {
+        assert_eq!((event_epoch, seq), (epoch, index as u64 + 1), "{wire:?}");
     }
 
     // Every client kind and start state.

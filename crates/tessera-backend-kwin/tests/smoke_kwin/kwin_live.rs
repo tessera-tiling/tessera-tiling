@@ -246,7 +246,11 @@ pub fn serving_with_origin(
     timeouts: Timeouts,
     origin: Arc<dyn PeerOrigin>,
 ) -> (Arc<KWinIpcClient>, zbus::Connection) {
-    let client = Arc::new(KWinIpcClient::with_origin(timeouts, origin));
+    serve_client(KWinIpcClient::with_origin(timeouts, origin))
+}
+
+pub(super) fn serve_client(client: KWinIpcClient) -> (Arc<KWinIpcClient>, zbus::Connection) {
+    let client = Arc::new(client);
     let service = match client.serve(zbus::connection::Builder::session()) {
         Ok(service) => service,
         Err(tessera_backend_kwin::KWinIpcError::NameTaken) => {
