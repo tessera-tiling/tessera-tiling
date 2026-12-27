@@ -6,6 +6,9 @@ use super::*;
 impl DrawnValues {
     /// The values every system shares; [`Self::for_design`] changes some of them for a system.
     pub const DEFAULT: Self = Self {
+        whole_list_row_size: super::super::layout::SizeRule::AtLeast(
+            super::super::names::Measure::MinRowHeight,
+        ),
         sheet_anchor: super::super::layout::Anchor::Center,
         sheet_backdrop: PreviewColor(0, 0, 0),
         sheet_backdrop_percent: 0,
