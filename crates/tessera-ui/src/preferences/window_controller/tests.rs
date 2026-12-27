@@ -2776,7 +2776,7 @@ fn setting_values_round_trip_every_control() {
 fn restore_page_lists_only_changed_values() {
     let mut m = crate::preferences::PreferencesModel::new(&Localizer::with_locale("en"));
     let section = SectionId::Layouts;
-    assert!(restore::changes(section, &m).is_empty());
+    assert!(restore::changes(section, &[], &m).is_empty());
     m.main_pane_ratio_percent = 77;
-    assert_eq!(restore::changes(section, &m).len(), 1);
+    assert_eq!(restore::changes(section, &[], &m).len(), 1);
 }

@@ -245,6 +245,10 @@ pub trait PageOpener {
     fn snapshot(&self) -> Option<super::PreferencesModel> {
         None
     }
+    /// Controls a contributed section includes in Restore this page.
+    fn restorable_controls(&self, _section: SectionId) -> &'static [ControlId] {
+        &[]
+    }
     /// The page of `section`.
     ///
     /// # Errors
@@ -446,8 +450,19 @@ impl WindowController {
         // The restore changes what the session holds, which is not what the page shows while a
         // change waits to be saved.
         let mut root = tree.root().clone();
-        restore::foot(&mut root, page.section(), &session);
+        restore::foot(
+            &mut root,
+            page.section(),
+            self.restorable_controls(),
+            &session,
+        );
         Some(Tree::of(root))
+    }
+
+    fn restorable_controls(&self) -> &'static [ControlId] {
+        self.pages
+            .as_ref()
+            .map_or(&[], |pages| pages.restorable_controls(self.shown()))
     }
 
     /// How to change the order of the area rules, as words and key caps; empty when the page

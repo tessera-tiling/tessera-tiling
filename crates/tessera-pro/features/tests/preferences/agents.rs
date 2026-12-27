@@ -3,7 +3,7 @@
 //! agent sees of the tools, the row that names the scope in force, and the state machine
 //! behind its inputs.
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 use tessera_core::mcp::activity::{Action, ActionResult, AgentUndo};
 use tessera_i18n::Localizer;
 use tessera_pro::access::{FeatureAccess, ProStatus};
@@ -15,17 +15,22 @@ use tessera_ui::Platform;
 use tessera_ui::extension::set_page_state;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::pages::dialogs::{CANCEL_KEY, confirm_button_id};
 use tessera_ui::preferences::pages::driver::{Follow, PageEffect, PreferencesPage};
+use tessera_ui::preferences::pages::notices::state::NoticesState;
+use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::pages::unsaved::TakenBack;
+use tessera_ui::preferences::window_controller::{WindowCommand, WindowController, WindowInput};
 use tessera_ui::preferences::{
-    ChangeFailure, McpListenerState, McpToolRow, PreferencesChange, PreferencesModel,
+    ChangeFailure, McpListenerState, McpToolRow, PreferencesChange, PreferencesModel, SessionTerms,
+    WindowSession,
 };
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TextRef, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
 use tessera_ui::view_model::SettingsRequest;
 
-use crate::registered;
+use crate::{pro_window::UnitProfile, registered};
 
 fn content() -> NodeId {
     NodeId::root(Surface::Preferences)
@@ -68,6 +73,147 @@ fn tree_in(mode: McpMode, allowed: &[&str]) -> Tree {
     state_of(model("en", mode, allowed)).tree().clone()
 }
 
+fn agents_window(model: PreferencesModel) -> (WindowController, Rc<RefCell<PreferencesModel>>) {
+    registered();
+    let window = NodeId::root(Surface::Preferences).child("window");
+    let localizer = Rc::new(model.localizer());
+    let model = Rc::new(RefCell::new(model));
+    let read = Rc::clone(&model);
+    let session = WindowSession::new(
+        Rc::clone(&localizer),
+        Rc::new(|_| Ok(())),
+        Rc::new(move || read.borrow().clone()),
+        NoticesState::new(window.clone(), content(), true, false),
+    )
+    .with_sections(tessera_pro::preferences::pages());
+    let mut controller =
+        WindowController::sharing(session.shared_notices(), SessionTerms::default(), localizer)
+            .with_pages(Box::new(PageSet::<UnitProfile>::new(
+                session,
+                window,
+                content(),
+            )));
+    controller.handle(
+        WindowInput::Open {
+            page: Some(SECTION.id().into()),
+        },
+        &mut Vec::new(),
+    );
+    assert_eq!(controller.shown(), SECTION);
+    (controller, model)
+}
+
+#[rstest::rstest]
+#[case::defaults(false, McpMode::ReadOnly, &[], false)]
+#[case::switch(true, McpMode::ReadOnly, &[], true)]
+#[case::permission_mode(false, McpMode::Control, &[], true)]
+#[case::permission_subject(false, McpMode::ReadOnly, &["list_windows"], true)]
+fn the_agents_restore_footer_follows_the_saved_settings(
+    #[case] enabled: bool,
+    #[case] mode: McpMode,
+    #[case] allowed: &[&str],
+    #[case] can_restore: bool,
+) {
+    let mut snapshot = model("en", mode, allowed);
+    snapshot.general.mcp_enabled = enabled;
+    let (mut window, _) = agents_window(snapshot);
+    let page = window.finished_page().expect("the Agents page is open");
+    let root = page.root();
+    let restore = root.id.child("restore-page");
+    let button = page
+        .get(&restore)
+        .expect("the Agents page declares Restore this page");
+    let help = root.id.child("restore-help");
+    let last = &root.children[root.children.len() - 2..];
+    assert_eq!((&last[0].id, &last[1].id), (&help, &restore));
+    assert_eq!(button.enabled, can_restore);
+    let mut host = Vec::new();
+    window.handle(WindowInput::Edit(restore, Edit::Press), &mut host);
+    assert_eq!(window.question().is_some(), can_restore);
+}
+
+#[test]
+fn restoring_agents_names_the_changes_and_can_be_cancelled_or_undone() {
+    use PreferencesChange::{SetMcpEnabled, SetMcpPermissions};
+
+    let (mut window, snapshot) = agents_window(model("en", McpMode::Control, &["focus_window"]));
+    let restore = agents::page_id(&content()).child("restore-page");
+    let mut host = Vec::new();
+    window.handle(WindowInput::Edit(restore.clone(), Edit::Press), &mut host);
+    let question = window
+        .question()
+        .expect("the restore question opens")
+        .root();
+    let text = question.children[0]
+        .text
+        .as_ref()
+        .unwrap()
+        .resolve(&snapshot.borrow().localizer());
+    for words in [
+        "Allow agents to connect",
+        "Control",
+        "Read only",
+        "1 tool allowed",
+    ] {
+        assert!(text.contains(words), "missing {words:?} in {text:?}");
+    }
+    let cancel = question.id.child(CANCEL_KEY);
+    let confirm = confirm_button_id(&question.id);
+    window.handle(WindowInput::Edit(cancel, Edit::Press), &mut host);
+    assert!(window.question().is_none());
+    assert!(
+        !host
+            .iter()
+            .any(|command| matches!(command, WindowCommand::Submit(_)))
+    );
+    window.handle(WindowInput::Edit(restore.clone(), Edit::Press), &mut host);
+    window.handle(WindowInput::Edit(confirm, Edit::Press), &mut host);
+    let answer = |window: &mut WindowController, host: &mut Vec<WindowCommand>| {
+        let mut changes = Vec::new();
+        loop {
+            let change = host.drain(..).find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change),
+                _ => None,
+            });
+            let Some(change) = change else { break };
+            let mut model = snapshot.borrow_mut();
+            match &change {
+                SetMcpEnabled(enabled) => model.general.mcp_enabled = *enabled,
+                SetMcpPermissions { mode, tools } => {
+                    model.general.mcp_mode = *mode;
+                    model.general.mcp_allowed_tools = tools.clone().into();
+                }
+                other => panic!("restoring the Agents page changed {other:?}"),
+            }
+            drop(model);
+            changes.push(change.clone());
+            window.handle(WindowInput::ChangeAnswered(change, Ok(())), host);
+        }
+        assert_eq!(changes.len(), 2, "{changes:?}");
+        changes
+    };
+    let restored = answer(&mut window, &mut host);
+    assert!(restored.contains(&SetMcpEnabled(false)));
+    assert!(restored.contains(&SetMcpPermissions {
+        mode: McpMode::ReadOnly,
+        tools: vec![]
+    }));
+    assert!(
+        !window
+            .finished_page()
+            .unwrap()
+            .get(&restore)
+            .unwrap()
+            .enabled
+    );
+    window.handle(WindowInput::Undo, &mut host);
+    let undone = answer(&mut window, &mut host);
+    assert!(undone.contains(&SetMcpEnabled(true)));
+    assert!(undone.contains(&SetMcpPermissions {
+        mode: McpMode::Control,
+        tools: vec!["focus_window".into()]
+    }));
+}
 #[test]
 fn the_section_sits_in_the_pro_group_after_sync() {
     registered();

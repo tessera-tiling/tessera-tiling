@@ -3,6 +3,7 @@
 
 use crate::preferences::Margins;
 use tessera_core::overflow::OverflowPolicy;
+use tessera_settings::McpMode;
 
 use crate::toolkit::component::{TextArg, TextRef};
 
@@ -361,24 +362,28 @@ impl GeneralPaneModel {
     /// with "every tool" counting as all of them. The one place that counts; the Agents page
     /// tree carries this text on its count node.
     pub fn mcp_tools_count(&self) -> TextRef {
-        let offered = self.mcp_tools_offered();
-        let chosen = if self.mcp_allows_every_tool() {
-            offered.len()
-        } else {
-            offered
-                .iter()
-                .filter(|tool| self.mcp_tool_is_allowed(&tool.name))
-                .count()
+        let allowed = match &self.mcp_allowed_tools {
+            McpToolSelection::All => None,
+            McpToolSelection::Selected(names) => Some(names.as_slice()),
         };
+        self.mcp_tools_count_for(self.mcp_mode, allowed)
+    }
+
+    pub(super) fn mcp_tools_count_for(&self, mode: McpMode, allowed: Option<&[String]>) -> TextRef {
+        let mut offered = 0;
+        let mut chosen = 0;
+        for tool in &self.mcp_tools {
+            if mode == McpMode::ReadOnly && tool.mutates {
+                continue;
+            }
+            offered += 1;
+            if allowed.is_none_or(|names| names.contains(&tool.name)) {
+                chosen += 1;
+            }
+        }
         TextRef::new(tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_COUNT)
-            .arg(
-                "chosen",
-                TextArg::Count(i64::try_from(chosen).unwrap_or(i64::MAX)),
-            )
-            .arg(
-                "total",
-                TextArg::Count(i64::try_from(offered.len()).unwrap_or(i64::MAX)),
-            )
+            .arg("chosen", TextArg::Count(chosen))
+            .arg("total", TextArg::Count(offered))
     }
 
     /// The tools the mode allows: all in `McpMode::Control`, only the read ones in

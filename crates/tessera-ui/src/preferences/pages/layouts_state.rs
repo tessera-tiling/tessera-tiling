@@ -17,7 +17,7 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 
 use self::answers::refused;
-use super::awaiting::Awaiting;
+use super::awaiting::{Awaiting, MoveQueue};
 use super::dialogs::DialogRequest;
 use super::driver::PageEffect;
 use super::layouts::{
@@ -50,6 +50,7 @@ pub struct LayoutsPageState<P: Profile> {
     content: NodeId,
     localizer: Rc<Localizer>,
     awaiting: Awaiting<Self>,
+    moves: MoveQueue<tessera_core::layout::LayoutId>,
     snapshot: SharedSnapshot,
     draft: PreferencesDraft,
     cycle: CycleState,
@@ -88,6 +89,7 @@ impl<P: Profile> LayoutsPageState<P> {
             content,
             localizer,
             awaiting: Awaiting::default(),
+            moves: MoveQueue::default(),
             snapshot,
             draft,
             cycle,
@@ -317,10 +319,10 @@ impl<P: Profile> LayoutsPageState<P> {
             Message::Move => {
                 if let Edit::Choice(index) = input
                     && let Some(place) = self.cycle.shown_position()
-                    && let Some((_, to)) =
+                    && let Some((target, _)) =
                         CycleMove::offered(place, self.cycle.cycle().len()).get(index)
                 {
-                    return self.move_card(place, *to);
+                    return self.move_from_menu(place, *target);
                 }
             }
             Message::Cell(row, column) => {
@@ -463,6 +465,7 @@ impl<P: Profile> LayoutsPageState<P> {
                     TextArg::Text(TextRef::new(layout_message(layout))),
                 ));
             }
+            Vec::new()
         })
     }
 

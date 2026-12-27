@@ -73,6 +73,10 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
         self.move_layout(from, to)
     }
 
+    fn move_item_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
+        self.move_layout_by_key(from, to)
+    }
+
     fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
         self.set_localizer(Rc::clone(localizer));
         true
