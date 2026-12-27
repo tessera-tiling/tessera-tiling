@@ -157,6 +157,7 @@ pub(super) fn custom(
             axis: Axis::Horizontal,
             lead: Some(Spacing::Stacked),
             span: Span::Full,
+            span_compact: Span::Full,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(CustomCliCommand::ALL.into_iter().map(|cmd| {
@@ -185,6 +186,7 @@ pub(super) fn custom(
             wrap: true,
             // `.codeline`: the command takes the line the copy button leaves.
             span: Span::Full,
+            span_compact: Span::Full,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(

@@ -138,6 +138,13 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
         .nodes()
         .find(|node| node.id.to_string().ends_with("cli/row"))
         .expect("the line of the command");
+    let tabs = tree.get(&studio.id.child("tabs")).expect("the tabs");
+    for compact in [false, true] {
+        assert_eq!(
+            [tabs, line].map(|node| node.layout.span_in(compact)),
+            [tessera_ui::toolkit::layout::Span::Full; 2]
+        );
+    }
     assert_eq!(
         (studio.layout.gap, line.layout.lead),
         (
