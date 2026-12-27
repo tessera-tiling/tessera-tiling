@@ -45,6 +45,12 @@ impl<S> Awaiting<S> {
         Some(self.waiting.remove(at).1)
     }
 
+    /// Whether `change` is already waiting for its answer.
+    #[must_use]
+    pub fn is_waiting_for(&self, change: &PreferencesChange) -> bool {
+        self.waiting.iter().any(|(asked, _)| asked == change)
+    }
+
     /// Whether a change is still waiting for its answer.
     #[must_use]
     pub fn is_waiting(&self) -> bool {
