@@ -33,6 +33,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Symbol, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::tray::{tooltip_text, tray_items};
+use tessera_ui::tray::app_menu::AppMenuModel;
 use tessera_ui::tray::{
     KeyEquivalent, MenuEntry, PlanKey, TrayAction, TrayActionCallback, TrayError, TrayFailure,
     TrayIcon, plan_menu,
@@ -185,10 +186,9 @@ pub fn set_sink(owner: &Owner, sink: TrayActionCallback) {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
     };
-    // "About Tessera" of the application menu opens the same page as the tray entry.
     let about = sink.clone();
     crate::runloop::set_about_handler(Rc::new(move || {
-        about(TrayAction::OpenPage(tessera_ui::SectionId::About));
+        about(AppMenuModel::ABOUT_ACTION);
     }));
     let mut tray = owner.tray(mtm).borrow_mut();
     if let Some(status) = &tray.status {

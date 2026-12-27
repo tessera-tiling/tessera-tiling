@@ -37,7 +37,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 ## Must not
 
 - Depend on any `tessera-ui-*` provider crate (`tessera-ui-macos`, `tessera-ui-iced`) or `tessera-app`; the colour table, the peers and the window code stay in `tessera-ui-macos`.
-- Hold notification, tray or autostart policy (when to notify, which text, which state), or pick Fluent message ids: `tessera-ui` and `tessera-app` do. Known deviation: `MAIN_MENU` in `src/app_menu.rs` holds the items, order, ids and keys of the main menu; they belong in `tessera-ui`.
+- Hold notification, tray or autostart policy (when to notify, which text, which state), or pick Fluent message ids. `tessera-ui` and `tessera-app` do.
 - Use private macOS APIs (`CGS*`, undocumented selectors), or write a LaunchAgent `.plist` without atomic temporary-file replacement.
 - Read `std::env`, or depend on `tessera-config` or `tessera-backend*`.
 

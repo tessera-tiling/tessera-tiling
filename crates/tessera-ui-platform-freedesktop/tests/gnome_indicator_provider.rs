@@ -12,11 +12,12 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::tray::{tooltip_text, tray_items, tray_menu};
 use tessera_ui::tray::{
-    ActivationSink, IndicatorLimits, ShellChannelError, ShellIndicatorChannel, TrayAction,
-    TrayActionCallback, TrayError, TrayHandle, TrayMenuModel, TrayProvider, TrayShortcut,
+    ActivationSink, IndicatorKind, IndicatorLimits, ShellChannelError, ShellIndicatorChannel,
+    TrayAction, TrayActionCallback, TrayError, TrayHandle, TrayMenuModel, TrayProvider,
+    TrayShortcut,
 };
 use tessera_ui_platform_freedesktop::gnome::{
-    GnomeIndicatorProvider, IndicatorItem, IndicatorKind, IndicatorPublish,
+    GnomeIndicatorProvider, IndicatorItem, IndicatorPublish,
 };
 
 #[derive(Default)]
@@ -158,6 +159,44 @@ fn a_refused_indicator_is_taken_off_the_panel_and_declines() {
     ));
     assert_eq!(f.panel.log.lock().unwrap().removals, 1, "never both icons");
     assert!(f.panel.log.lock().unwrap().sink.is_none());
+}
+
+#[test]
+fn a_failed_first_publication_starts_the_fallback_tray() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tessera_ui::toolkit::{component::Tree, drawn::DrawnValues};
+    use tessera_ui::tray::{NoopTrayHandle, spawn_offered_or};
+
+    struct Fallback(AtomicUsize);
+    impl TrayProvider for Fallback {
+        fn spawn(
+            &self,
+            _: tessera_ui::tray::TrayIcon,
+            _: &Tree,
+            _: &DrawnValues,
+            _: Arc<Localizer>,
+            _: TrayActionCallback,
+        ) -> Result<Box<dyn TrayHandle>, TrayError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(Box::new(NoopTrayHandle))
+        }
+    }
+    let fixture = fixture(true);
+    *fixture.panel.refuse.lock().unwrap() = true;
+    let fallback = Fallback(AtomicUsize::new(0));
+    let model = model();
+    let tray = spawn_offered_or(
+        Some(&fixture.provider),
+        &fallback,
+        model.icon(),
+        &tray_menu(&model),
+        &DrawnValues::DEFAULT,
+        localizer(),
+        Arc::clone(&fixture.on_action),
+    );
+    assert!(tray.is_ok(), "the fallback tray starts");
+    assert_eq!(fallback.0.load(Ordering::Relaxed), 1);
+    assert_eq!(fixture.panel.log.lock().unwrap().removals, 1);
 }
 
 #[test]

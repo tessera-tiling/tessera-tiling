@@ -22,16 +22,22 @@ mod shortcut;
 
 pub use memory::UnsupportedTrayBackend;
 pub use menu::{
-    TRAY_ACTIONS_MIN_COUNT, TrayAction, TrayIcon, TrayLayoutPlace, TrayMenuItem, TrayMenuModel,
-    TrayProfiles, layout_message,
+    IndicatorKind, TRAY_ACTIONS_MIN_COUNT, TrayAction, TrayIcon, TrayLayoutPlace, TrayMenuItem,
+    TrayMenuModel, TrayProfiles, layout_message,
 };
 pub use native::{NativeTrayBackend, NativeTrayHandle, NativeTrayProvider};
-pub use plan::{KeyEquivalent, Mark, MenuEntry, PlanKey, key_equivalent, plan_menu};
+pub use plan::{
+    KeyEquivalent, Mark, MenuEntry, PlanKey, key_equivalent, plan_menu, secondary_label,
+    selected_radio,
+};
 pub use shell_channel::{
     ActivationSink, IndicatorEntry, IndicatorExcess, IndicatorLimits, ShellChannelError,
     ShellIndicatorChannel,
 };
 pub use shortcut::{ShortcutPart, TrayShortcut};
+
+/// A primary tray activation opens the menu.
+pub const MENU_ON_ACTIVATE: bool = true;
 
 /// Callback invoked on the tray service thread whenever a tray menu entry fires.
 pub type TrayActionCallback = Arc<dyn Fn(TrayAction) + Send + Sync>;
@@ -227,6 +233,19 @@ impl TrayProvider for UnsupportedTrayProvider {
         _on_action: TrayActionCallback,
     ) -> Result<Box<dyn TrayHandle>, TrayError> {
         Err(TrayError::Unsupported(self.platform))
+    }
+}
+
+/// Starts an offered tray only when available and declines on startup failure.
+pub fn spawn_when_available<T, E>(
+    available: bool,
+    platform: &'static str,
+    start: impl FnOnce() -> Result<T, E>,
+) -> Result<T, TrayError> {
+    if available {
+        start().map_err(|_| TrayError::Unsupported(platform))
+    } else {
+        Err(TrayError::Unsupported(platform))
     }
 }
 

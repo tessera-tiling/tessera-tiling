@@ -65,6 +65,15 @@ impl TrayShortcut {
         .filter_map(|(on, name)| on.then_some(name))
     }
 
+    /// Encodes the shortcut for the selected menu presentation.
+    pub fn menu_keys(&self, drawn: &crate::toolkit::drawn::DrawnValues) -> Vec<String> {
+        if *drawn == crate::toolkit::drawn::DrawnValues::for_design(crate::Design::Kde) {
+            self.qt_menu_keys()
+        } else {
+            self.dbusmenu_keys()
+        }
+    }
+
     /// Punctuation in a Qt key sequence uses the character.
     pub fn qt_menu_keys(&self) -> Vec<String> {
         let mut keys = self.dbusmenu_keys();

@@ -89,6 +89,22 @@ fn tooltip_is_the_root_text_of_the_shared_tree_not_its_status_line() {
 }
 
 #[test]
+fn the_menu_displays_the_attention_reason_in_place_of_the_shortcut() {
+    let mut item = TrayMenuItem::action("Organize", TrayAction::ToggleTiling);
+    item.shortcut = tessera_ui::TrayShortcut::parse("<Alt>t");
+    item.attention = Some("Permission required".into());
+    let items = [item];
+    let mut actions = Vec::new();
+    let plan = plan_menu(&items, &mut actions, &Localizer::with_locale("en"), &|_| {
+        panic!("a blocked shortcut must not query native key names")
+    });
+    assert!(
+        matches!(&plan.entries[0], MenuEntry::Command { shortcut: Some(reason), .. }
+        if reason == "Permission required")
+    );
+}
+
+#[test]
 fn enabled_actions_get_consecutive_command_ids_from_one() {
     let items = [
         TrayMenuItem::disabled("Status"),

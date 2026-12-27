@@ -2,7 +2,7 @@
 //! Realizes the shared tray plan as ksni (dbusmenu) entries.
 
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::tray::{Mark, MenuEntry, TrayAction, TrayMenuItem, plan_menu};
+use tessera_ui::tray::{Mark, MenuEntry, TrayAction, TrayMenuItem, plan_menu, selected_radio};
 
 use super::pixmap::thumbnail_png;
 
@@ -61,14 +61,13 @@ fn to_ksni_radio_group<T: Activate + 'static>(
     actions: &[TrayAction],
     drawn: &DrawnValues,
 ) -> ksni::MenuItem<T> {
-    let mut selected = entries.len();
+    let selected = selected_radio(entries);
     let mut options = Vec::with_capacity(entries.len());
     let mut commands = Vec::with_capacity(entries.len());
     for entry in entries {
         let MenuEntry::Item {
             title,
             enabled,
-            checked,
             tag,
             layout,
             attention,
@@ -77,9 +76,6 @@ fn to_ksni_radio_group<T: Activate + 'static>(
         else {
             unreachable!("a radio entry is a menu item");
         };
-        if *checked && selected == entries.len() {
-            selected = options.len();
-        }
         commands.push(tag.map(|tag| actions[tag as usize].clone()));
         options.push(ksni::menu::RadioItem {
             label: escape_mnemonic(title),
@@ -151,13 +147,7 @@ fn to_ksni_item<T: Activate + 'static>(
     });
     let shortcut = shortcut
         .iter()
-        .map(|shortcut| {
-            if *drawn == DrawnValues::for_design(tessera_ui::Design::Kde) {
-                shortcut.qt_menu_keys()
-            } else {
-                shortcut.dbusmenu_keys()
-            }
-        })
+        .map(|shortcut| shortcut.menu_keys(drawn))
         .collect();
     if *mark == Mark::Check {
         CheckmarkItem {

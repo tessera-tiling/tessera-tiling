@@ -58,6 +58,30 @@ pub enum TrayAction {
     Quit,
 }
 
+/// How the shell indicator draws one entry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IndicatorKind {
+    /// A plain clickable entry.
+    Action,
+    /// An entry with a check mark when checked.
+    Check,
+    /// One choice of an exclusive group, drawn as a dot when checked.
+    Radio,
+    /// A line between entries.
+    Separator,
+    /// A disabled informational line.
+    Header,
+    /// An entry that opens children.
+    Submenu,
+}
+
+impl IndicatorKind {
+    pub fn is_activatable(self) -> bool {
+        matches!(self, Self::Action | Self::Check | Self::Radio)
+    }
+}
+
 /// A single item in the status tray menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrayMenuItem {
@@ -93,6 +117,28 @@ pub struct TrayMenuItem {
 }
 
 impl TrayMenuItem {
+    /// Resolves an indicator entry's role in a single-choice group.
+    /// A disabled group draws its choices as plain entries, never live radios.
+    pub fn indicator_kind(&self, is_choice: bool, group_enabled: bool) -> IndicatorKind {
+        if self.is_separator {
+            IndicatorKind::Separator
+        } else if !self.submenu.is_empty() {
+            IndicatorKind::Submenu
+        } else if is_choice {
+            if group_enabled {
+                IndicatorKind::Radio
+            } else {
+                IndicatorKind::Action
+            }
+        } else if self.action.as_ref().is_some_and(TrayAction::is_checkable) {
+            IndicatorKind::Check
+        } else if self.action.is_none() {
+            IndicatorKind::Header
+        } else {
+            IndicatorKind::Action
+        }
+    }
+
     /// Constructs a visual separator item.
     pub fn separator() -> Self {
         Self {

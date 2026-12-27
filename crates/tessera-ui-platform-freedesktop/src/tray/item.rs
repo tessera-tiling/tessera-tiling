@@ -28,7 +28,7 @@ impl Activate for PublishedTray {
 }
 
 impl ksni::Tray for PublishedTray {
-    const MENU_ON_ACTIVATE: bool = true;
+    const MENU_ON_ACTIVATE: bool = tessera_ui::tray::MENU_ON_ACTIVATE;
 
     fn id(&self) -> String {
         tessera_ui::autostart::CONTROLLER_PROGRAM.to_string()

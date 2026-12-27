@@ -43,8 +43,7 @@ pub struct HudThumbnailPlan {
 }
 
 /// The "+N" pill at the lower right of the card's thumbnail (`.lv-more`), in pixels of the
-/// thumbnail. The library measures the text and places the pill by its width and `height` back
-/// from `corner`.
+/// thumbnail. The library measures the text. The plan anchors the pill's lower-right corner.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HudBadgePlan {
     /// The text: a plus and the count of the windows a tile covers.
@@ -69,6 +68,22 @@ pub struct HudBadgePlan {
     pub fill: ColorSpec,
     /// What colours the text.
     pub ink: ColorSpec,
+}
+
+impl HudBadgePlan {
+    /// Fits the pill around the measured text, rounded up before padding.
+    pub fn shape(&self, measured_width: f64) -> RoundRect {
+        let width = measured_width.ceil() + 2.0 * self.padding;
+        RoundRect {
+            rect: PreviewRect {
+                x: self.corner.0 - width,
+                y: self.corner.1 - self.height,
+                width,
+                height: self.height,
+            },
+            radius: self.radius,
+        }
+    }
 }
 
 /// The thumbnail the notice card draws for `miniature`, at the size `drawn.hud` gives it. The
@@ -209,5 +224,29 @@ mod tests {
             .expect("a layout card draws its thumbnail");
         assert!(!plan.tiles.is_empty());
         assert!(plan.tiles.iter().all(|tile| tile.dash.is_some()));
+    }
+
+    #[test]
+    fn a_badge_rounds_its_measured_text_and_keeps_its_lower_right_corner() {
+        let plan = card_thumbnail_plan(
+            &Miniature {
+                layout: LayoutId::Maximized,
+                tiled: vec![],
+                floating: vec![],
+                hidden: 2,
+                picture_aspect: None,
+            },
+            &DrawnValues::DEFAULT,
+        );
+        let badge = plan.badge.expect("hidden windows have a badge");
+        let shape = badge.shape(9.25);
+        assert_eq!(shape.rect.width, 10.0 + 2.0 * badge.padding);
+        assert_eq!(
+            (
+                shape.rect.x + shape.rect.width,
+                shape.rect.y + shape.rect.height
+            ),
+            badge.corner
+        );
     }
 }
