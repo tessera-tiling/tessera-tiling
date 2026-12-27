@@ -268,7 +268,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     })
                     .max_by_key(|index| {
                         (
-                            children[*index].layout.give_way == GiveWay::Early,
+                            give_way_priority(children[*index].layout.give_way),
                             extents[*index],
                         )
                     })

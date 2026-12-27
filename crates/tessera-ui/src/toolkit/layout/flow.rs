@@ -136,6 +136,15 @@ pub fn flow_lines(
     lines
 }
 
+/// The priority at which a child gives up width: a higher value yields sooner.
+pub const fn give_way_priority(give_way: GiveWay) -> u8 {
+    match give_way {
+        GiveWay::Never => 0,
+        GiveWay::Late => 1,
+        GiveWay::Early => 2,
+    }
+}
+
 /// Where a child `child` big stands when it runs on in the last line of a wrapping `text`, the
 /// last line `last` big and `lead` before the child: its offset from the start of the text's
 /// frame. None when the text keeps to one line or the child does not fit after its last line;

@@ -268,6 +268,7 @@ impl Host {
         let Some(flow) = self.slots.flow() else {
             return;
         };
+        inline_flow::mark_give_way(&entry.widget, entry.hint.give_way);
         let flowing = hint.wrap;
         if flowing {
             flow.add_css_class(inline_flow::FLOWING);
