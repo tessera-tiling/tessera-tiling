@@ -138,6 +138,13 @@ crate::support::qt_tests! {
         );
     }
 
+    fn less_motion_uses_the_neutral_long_duration_boundary() {
+        let root = load_hud();
+        let duration = root.number("hud", "longDuration");
+        assert!(duration.is_finite() && duration >= 0.0, "invalid native duration: {duration}");
+        assert_eq!(root.text("hud", "lessMotion"), (duration <= 1.0).to_string());
+    }
+
     fn each_card_speaks_its_summary_once() {
         let root = load_hud();
         shim::record_announcements(true);
