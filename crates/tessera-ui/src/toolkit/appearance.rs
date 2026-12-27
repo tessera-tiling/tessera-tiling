@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Host desktop appearance preferences and pure color-scheme classification.
 
+use crate::color_scheme::SchemeChoice;
 use crate::toolkit::names::ColorScheme;
 use crate::wcag::relative_luminance;
+use std::ffi::CStr;
 use std::time::Duration;
 
 /// Maximum wait for one desktop-settings portal query.
@@ -85,6 +87,74 @@ pub fn classify_color_scheme(theme_name: Option<&str>, bg_rgb: Option<[f32; 3]>)
     }
 
     ColorScheme::Light
+}
+
+/// The portal wins; a dark name avoids probing a theme that has not activated yet.
+pub fn desktop_color_scheme(
+    portal: Option<ColorScheme>,
+    theme: impl FnOnce() -> String,
+    background: impl FnOnce() -> Option<[f32; 3]>,
+) -> ColorScheme {
+    portal.unwrap_or_else(|| {
+        let name = theme();
+        if classify_color_scheme(Some(&name), None) == ColorScheme::Dark {
+            ColorScheme::Dark
+        } else {
+            classify_color_scheme(Some(&name), background())
+        }
+    })
+}
+
+/// A portal-aware native theme follows its own setting. Force only the dark local fallback.
+pub fn adwaita_system_scheme(
+    portal: Option<ColorScheme>,
+    local: impl FnOnce() -> ColorScheme,
+) -> SchemeChoice {
+    if portal.is_none() && local() == ColorScheme::Dark {
+        SchemeChoice::Dark
+    } else {
+        SchemeChoice::System
+    }
+}
+
+pub fn composite_theme_background(
+    [red, green, blue, alpha]: [f32; 4],
+    window: Option<[f32; 3]>,
+) -> [f32; 3] {
+    let [wr, wg, wb] = window.unwrap_or([1.0; 3]);
+    [
+        red * alpha + wr * (1.0 - alpha),
+        green * alpha + wg * (1.0 - alpha),
+        blue * alpha + wb * (1.0 - alpha),
+    ]
+}
+
+pub fn gtk_preview_design(desktop: &str) -> crate::Design {
+    if crate::provider::is_xfce_desktop(desktop) {
+        crate::Design::Xfce
+    } else {
+        crate::Design::Gnome
+    }
+}
+
+pub const fn preferred_kde_schemes(dark: bool) -> &'static [&'static CStr] {
+    if dark {
+        &[c"BreezeDark", c"Breeze Dark"]
+    } else {
+        &[c"BreezeLight", c"Breeze Light", c"Breeze"]
+    }
+}
+
+pub fn palette_dark([red, green, blue]: [f64; 3]) -> bool {
+    0.299 * red + 0.587 * green + 0.114 * blue <= 0.5
+}
+
+pub fn keeps_native_palette(choice: SchemeChoice, dark: bool, high_contrast: bool) -> bool {
+    choice == SchemeChoice::System || high_contrast || (choice == SchemeChoice::Dark) == dark
+}
+
+pub const fn panel_dark(host_dark: bool, lightness: f64) -> bool {
+    host_dark || lightness < 0.5
 }
 
 /// The color scheme a preview appearance request names, or [`None`] when the host's stands.
@@ -197,3 +267,6 @@ mod tests {
         assert!(!reduced_motion_for_long_duration(2));
     }
 }
+
+#[cfg(test)]
+mod schemes;

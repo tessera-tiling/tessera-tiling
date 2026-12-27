@@ -239,7 +239,7 @@ pub(super) fn center_text_block(view: &NSView) {
                 fields.push(child.clone());
             }
         }
-        if fields.len() > 1 {
+        if tessera_ui::hud::center_hud_fields(fields.len()) {
             for field in &fields {
                 stack.addView_inGravity(field, NSStackViewGravity::Center);
             }

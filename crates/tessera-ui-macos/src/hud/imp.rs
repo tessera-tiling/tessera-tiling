@@ -62,7 +62,7 @@ impl tessera_ui::Timers for RunLoopTimers {
 
 /// `spec` as the card draws it: from the dark table in both schemes.
 fn dark_color(spec: tessera_ui::toolkit::names::ColorSpec) -> Retained<NSColor> {
-    let color = spec.resolve(true);
+    let color = spec.resolve(tessera_ui::hud::HUD_SCHEME == tessera_ui::ColorScheme::Dark);
     NSColor::colorWithSRGBRed_green_blue_alpha(
         f64::from(color.red) / 255.0,
         f64::from(color.green) / 255.0,
@@ -172,30 +172,12 @@ impl NativeHud {
     /// Pads the content and spaces its parts as the card says.
     fn pad(&self) {
         let look = self.look.get();
-        // The core's material fill (the card's `#1c1c1f` at 72%), over the material, so the card is
-        // as dark in the light scheme as in the dark one whatever is behind it.
-        // A solid card (more contrast) covers the material, and its outline is the core's.
-        let fill = if look.background.alpha == 100 {
-            look.background
-        } else {
-            tessera_ui::hud::HUD_CARD_MATERIAL_FILL
-        };
-        self.background.setFillColor(&dark_color(fill));
-        if look.border_width > 0 {
-            self.background.setBorderWidth(f64::from(look.border_width));
-            self.background.setBorderColor(&dark_color(look.text));
-        } else {
-            // The hairline the design draws inside the card's rounded edge (`.5px #ffffff2e`);
-            // its dark outer ring is the window shadow's own edge.
-            self.background.setBorderWidth(0.5);
-            self.background
-                .setBorderColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
-                    1.0,
-                    1.0,
-                    1.0,
-                    0x2e as f64 / 255.0,
-                ));
-        }
+        self.background
+            .setFillColor(&dark_color(look.material_fill()));
+        let (width, [r, g, b, alpha]) = look.material_border();
+        self.background.setBorderWidth(width);
+        self.background
+            .setBorderColor(&NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, alpha));
         self.background.setCornerRadius(f64::from(look.radius));
         self.content.setSpacing(f64::from(look.spacing));
         self.content.setEdgeInsets(NSEdgeInsets {

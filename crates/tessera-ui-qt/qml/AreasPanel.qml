@@ -32,7 +32,7 @@ QQC2.ScrollView {
     readonly property var page: model.tree
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
-    readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
+    readonly property bool dark: ShellActions.panelDark(!!(host && host.dark), Kirigami.Theme.backgroundColor.hslLightness)
     readonly property var scheme: drawn ? (dark ? drawn.dark : drawn.light) : null
     readonly property var monitorCard: part(page, "monitors")
     readonly property var monitors: part(monitorCard, "monitor-scope")

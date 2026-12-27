@@ -624,14 +624,14 @@ static void publish_window_roles(const QPalette &palette) {
 // appearance fallback below matches on that face.
 static QPalette palette_from_color_scheme(const QString &path);
 
+extern "C" const char *tessera_qt_preferred_scheme(int code, size_t index);
+extern "C" bool tessera_qt_palette_dark(double red, double green, double blue);
+extern "C" bool tessera_qt_keep_palette(int code, bool dark, bool high_contrast);
+
 // The `.colors` file of the appearance `code` names (2 Dark, else Light) among KDE's standard
 // scheme directories, beside the scheme the theme started with first. Empty when the
 // installation has none.
 static QString color_scheme_path(int code) {
-    const QStringList stems = code == 2
-        ? QStringList{QStringLiteral("BreezeDark"), QStringLiteral("Breeze Dark")}
-        : QStringList{QStringLiteral("BreezeLight"), QStringLiteral("Breeze Light"),
-                      QStringLiteral("Breeze")};
     QStringList dirs;
     if (g_theme_scheme.canConvert<QString>()) {
         dirs << QFileInfo(g_theme_scheme.toString()).absolutePath();
@@ -645,8 +645,8 @@ static QString color_scheme_path(int code) {
     dirs << QStringLiteral("/usr/share/color-schemes") << QStringLiteral("/usr/share/apps/color-schemes")
          << QDir::homePath() + QStringLiteral("/.local/share/color-schemes");
     for (const QString &dir : dirs) {
-        for (const QString &stem : stems) {
-            const QString path = dir + QLatin1Char('/') + stem + QStringLiteral(".colors");
+        for (size_t index = 0; const char *stem = tessera_qt_preferred_scheme(code, index); ++index) {
+            const QString path = dir + QLatin1Char('/') + QString::fromLatin1(stem) + QStringLiteral(".colors");
             if (QFile::exists(path)) {
                 return path;
             }
@@ -663,8 +663,7 @@ static QString color_scheme_path(int code) {
             if (!face.isValid()) {
                 continue;
             }
-            const bool dark =
-                0.299 * face.redF() + 0.587 * face.greenF() + 0.114 * face.blueF() <= 0.5;
+            const bool dark = tessera_qt_palette_dark(face.redF(), face.greenF(), face.blueF());
             if (dark == want_dark) {
                 return path;
             }
@@ -762,8 +761,8 @@ extern "C++" QPalette tessera_qt::palette_of_scheme(int code, const QPalette &th
                                                     bool high_contrast,
                                                     const tessera_qt_appearance &fallback) {
     const QColor face = theme.color(QPalette::Window);
-    const bool dark = 0.299 * face.redF() + 0.587 * face.greenF() + 0.114 * face.blueF() <= 0.5;
-    if (code == 0 || high_contrast || (code == 2) == dark) {
+    const bool dark = tessera_qt_palette_dark(face.redF(), face.greenF(), face.blueF());
+    if (tessera_qt_keep_palette(code, dark, high_contrast)) {
         return theme;
     }
     const QString path = color_scheme_path(code);
