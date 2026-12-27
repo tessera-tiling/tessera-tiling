@@ -74,6 +74,11 @@ impl Painter<'_, '_> {
                     .on_selection_changed(self.context.callback(move |index: Option<usize>| {
                         Message::Control(id.clone(), Edit::Choice(index.unwrap_or_default()))
                     }));
+                let combo = if self.child_hint(node).keeps_widest {
+                    combo
+                } else {
+                    combo.width(f64::from(self.part_width(node)))
+                };
                 match &self.focus_button {
                     Some((target, reference)) if *target == node.id => {
                         combo.element_ref(*reference).into()

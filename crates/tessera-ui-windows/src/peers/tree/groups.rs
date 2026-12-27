@@ -158,6 +158,7 @@ impl Painter<'_, '_> {
                     WindowSpec::PREFERENCES
                         .narrow_width()
                         .saturating_sub(2 * drawn.page_padding_compact)
+                        .min(self.room.get())
                 } else {
                     self.room.get()
                 };
@@ -183,6 +184,12 @@ impl Painter<'_, '_> {
                     |index| self.child_hint(kids[index]).can_break_before,
                 );
                 for (line, run) in lines.into_iter().enumerate() {
+                    if let [only] = &kids[run.clone()]
+                        && only.kind == NodeKind::Choice
+                    {
+                        views.push(KeyedView::new(format!("line-{line}"), self.control(only)));
+                        continue;
+                    }
                     // A text alone on its line wraps in it; a stack would let it run past the end.
                     if let [only] = &kids[run.clone()]
                         && (matches!(self.child_hint(only).size, SizeRule::Fill)
@@ -201,10 +208,12 @@ impl Painter<'_, '_> {
                         continue;
                     }
                     let run = &kids[run];
-                    // A field shares its line with the pick list in equal columns (`.app-line`).
                     if run.iter().any(|child| child.kind == NodeKind::TextField) {
                         let columns = run.iter().map(|child| match child.kind {
-                            NodeKind::TextField | NodeKind::Choice => GridLength::Star(1.0),
+                            NodeKind::TextField => GridLength::Star(1.0),
+                            NodeKind::Choice if self.child_hint(child).keeps_widest => {
+                                GridLength::Star(1.0)
+                            }
                             _ => GridLength::Auto,
                         });
                         let cells: Vec<KeyedView> = run

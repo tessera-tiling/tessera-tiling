@@ -199,7 +199,7 @@ pub(super) fn app_entry_line(
             )
             .with_enabled(!rows.is_empty())
             .with_layout(LayoutSpec {
-                lines: std::num::NonZeroU8::new(1),
+                keeps_widest: false,
                 ..LayoutSpec::of(NodeKind::Choice)
             })
             .with_options(
