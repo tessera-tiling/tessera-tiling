@@ -43,6 +43,43 @@ fn rgb(c: HudColor) -> [u8; 3] {
     [c.red, c.green, c.blue]
 }
 
+#[rstest::rstest]
+#[case::gnome_dark_face([53, 132, 228], true, true, [[0; 3]; 3], [45, 112, 194])]
+#[case::appkit_dark_face([10, 132, 255], true, true, [[0; 3]; 3], [9, 112, 217])]
+#[case::gnome_light_text([53, 132, 228], false, false, [[250, 250, 251], [255; 3], [235, 235, 237]], [37, 92, 160])]
+#[case::appkit_light_text([0, 122, 255], false, false, [[236; 3], [245; 3], [222, 222, 223]], [0, 79, 166])]
+fn stock_accent_paint_matches_the_reference(
+    #[case] system: [u8; 3],
+    #[case] dark: bool,
+    #[case] face: bool,
+    #[case] grounds: [[u8; 3]; 3],
+    #[case] expected: [u8; 3],
+) {
+    use tessera_ui::accent::{AccentPaint, raw_accent_in_force};
+
+    report_system_accent(system);
+    let [window, card, sidebar] = grounds;
+    let paint = AccentPaint::in_preferences(
+        raw_accent_in_force(dark).unwrap(),
+        dark,
+        window,
+        card,
+        sidebar,
+    );
+    let actual = if face {
+        paint.action(true).0
+    } else {
+        paint.text()
+    };
+    assert!(
+        actual
+            .into_iter()
+            .zip(expected)
+            .all(|(a, b)| a.abs_diff(b) <= 2),
+        "expected {expected:?}, drew {actual:?}"
+    );
+}
+
 #[test]
 fn the_accent_code_round_trips_and_refuses_strangers() {
     for accent in [

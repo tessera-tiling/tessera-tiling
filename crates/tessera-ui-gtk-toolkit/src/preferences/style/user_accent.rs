@@ -6,12 +6,12 @@
 
 use std::cell::RefCell;
 
-use tessera_ui::accent::{legible_user_accent, to_hex};
+use tessera_ui::accent::{painted_accent, to_hex, user_accent};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
 use super::WINDOW_CLASS;
-use super::legible_accent::{card, label_rules, user_preference_rules};
+use super::legible_accent::{label_rules, preference_paint, user_preference_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
@@ -19,13 +19,14 @@ thread_local! {
 }
 
 /// The rules of one scheme: `scope` is empty for light, the dark class for dark.
-fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
+fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
+    let accent = painted_accent(raw, dark);
     let a = to_hex(accent);
     let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
     let width = tessera_ui::toolkit::focus_ring::WIDTH;
     let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
-    let paint = tessera_ui::accent::AccentPaint::new(accent, dark, card(dark));
-    let on = to_hex(paint.symbol());
+    let paint = preference_paint(raw, dark);
+    let on = to_hex(tessera_ui::accent::on_accent(accent));
     let w = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
     format!(
@@ -45,11 +46,11 @@ fn scheme_rules(scope: &str, accent: [u8; 3], dark: bool) -> String {
 
 /// The stylesheet of the user accent in force; empty while the system accent is.
 pub(crate) fn rules() -> String {
-    let (Some(light), Some(dark)) = (legible_user_accent(false), legible_user_accent(true)) else {
+    let Some(raw) = user_accent() else {
         return String::new();
     };
     // The dark scope comes last, so its extra class wins where both apply.
-    scheme_rules("", light, false) + &scheme_rules(&format!(".{DARK_CLASS}"), dark, true)
+    scheme_rules("", raw, false) + &scheme_rules(&format!(".{DARK_CLASS}"), raw, true)
 }
 
 /// Loads the rules of the accent in force into the display's provider, made on first use.
@@ -98,8 +99,8 @@ mod tests {
         let css = rules();
         assert_eq!(
             css.matches("--accent-bg-color: #336699").count(),
-            1,
-            "light keeps the pick"
+            2,
+            "both schemes keep the raw pick for the face"
         );
         assert!(
             css.contains("switch:checked { background-color: #336699; background-image: none;"),

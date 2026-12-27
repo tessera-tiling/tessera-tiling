@@ -105,14 +105,18 @@ pub(crate) fn forget_system_accent() {
 /// control with in that scheme; `None` before either is known.
 #[must_use]
 pub fn accent_in_force(dark: bool) -> Option<[u8; 3]> {
-    let system = || {
+    Some(painted_accent(raw_accent_in_force(dark)?, dark))
+}
+
+/// The chosen colour before Tessera adjusts it for marks and outlines.
+#[must_use]
+pub fn raw_accent_in_force(dark: bool) -> Option<[u8; 3]> {
+    user_accent().or_else(|| {
         SYSTEM_SHADES
             .with(std::cell::Cell::get)
             .map(|shades| shades[usize::from(dark)])
             .or_else(|| SYSTEM_ACCENT.with(std::cell::Cell::get))
-    };
-    let base = user_accent().or_else(system)?;
-    Some(painted_accent(base, dark))
+    })
 }
 
 /// Fluent defaults before Windows reports either shade.
@@ -166,6 +170,9 @@ pub fn accent_from_code(code: u32) -> Option<Option<[u8; 3]>> {
 /// The share of text colour the selected sidebar row lays over the sidebar, in percent (the
 /// strongest wash a provider draws).
 const SELECTED_WASH_PERCENT: u32 = 15;
+
+/// Accent share of a tinted Preferences ground.
+const PREFERENCES_ACCENT_TINT_PERCENT: u32 = 16;
 
 /// The accent in force: the user colour while one is set and follow is off, else `system`.
 #[must_use]
@@ -241,6 +248,7 @@ pub struct AccentPaint {
     accent: [u8; 3],
     scheme: ColorScheme,
     ground: [u8; 3],
+    preference_grounds: Option<[[u8; 3]; 3]>,
 }
 
 impl AccentPaint {
@@ -254,6 +262,22 @@ impl AccentPaint {
                 ColorScheme::Light
             },
             ground,
+            preference_grounds: None,
+        }
+    }
+
+    /// The three actual Preferences grounds, with the card as the action's ground.
+    #[must_use]
+    pub const fn in_preferences(
+        accent: [u8; 3],
+        dark: bool,
+        window: [u8; 3],
+        card: [u8; 3],
+        sidebar: [u8; 3],
+    ) -> Self {
+        Self {
+            preference_grounds: Some([window, card, sidebar]),
+            ..Self::new(accent, dark, card)
         }
     }
 
@@ -289,10 +313,7 @@ impl AccentPaint {
     }
 
     fn over(self, color: [u8; 3], share: u32) -> [u8; 3] {
-        std::array::from_fn(|i| {
-            ((u32::from(self.ground[i]) * (100 - share) + u32::from(color[i]) * share + 50) / 100)
-                as u8
-        })
+        mix(self.ground, color, share)
     }
 
     // A custom theme may put a dark panel in a light window or vice versa.
@@ -312,6 +333,29 @@ impl AccentPaint {
     /// tinted with the accent or with the colour of the text.
     #[must_use]
     pub fn text(self) -> [u8; 3] {
+        if let Some([window, card, sidebar]) = self.preference_grounds {
+            let tint = |ground| mix(ground, self.accent, PREFERENCES_ACCENT_TINT_PERCENT);
+            let grounds = [
+                window,
+                card,
+                sidebar,
+                tint(window),
+                tint(card),
+                tint(sidebar),
+            ];
+            let target = if self.scheme.is_dark() { 255 } else { 0 };
+            for step in 0..=20 {
+                let ink = shade(self.accent, target, step);
+                if grounds
+                    .iter()
+                    .all(|ground| contrast_ratio(f(ink), f(*ground)) >= AA_NORMAL_TEXT_RATIO)
+                {
+                    return ink;
+                }
+            }
+            // A custom mixed-appearance palette can have no one ink for every ground.
+            return self.on(&[self.ground, tint(self.ground)], AA_NORMAL_TEXT_RATIO);
+        }
         let tinted = self.over(self.accent, SELECTED_WASH_PERCENT);
         let picked = self.over(
             Color::Text.srgb(self.scheme.is_dark()),
@@ -331,6 +375,12 @@ impl AccentPaint {
     /// Soft tag fill and its label on the resulting tint.
     #[must_use]
     pub fn tag(self) -> ([u8; 3], [u8; 3]) {
+        if self.preference_grounds.is_some() {
+            return (
+                self.over(self.accent, PREFERENCES_ACCENT_TINT_PERCENT),
+                self.text(),
+            );
+        }
         let ground = self.over(self.accent, SELECTED_WASH_PERCENT);
         (ground, Self { ground, ..self }.text())
     }
@@ -362,6 +412,12 @@ impl AccentPaint {
             _ => role.srgb(self.scheme.is_dark()),
         }
     }
+}
+
+fn mix(ground: [u8; 3], ink: [u8; 3], share: u32) -> [u8; 3] {
+    std::array::from_fn(|i| {
+        ((u32::from(ground[i]) * (100 - share) + u32::from(ink[i]) * share + 50) / 100) as u8
+    })
 }
 
 /// A part of a surface that shows the accent. A provider profile answers for each one
@@ -458,12 +514,7 @@ impl<'a> AccentPalette<'a> {
     /// Solid labelled action or selection. Marks keep the unshaded focus colour.
     #[must_use]
     pub fn labelled(&self, scheme: ColorScheme) -> ([u8; 3], [u8; 3]) {
-        AccentPaint::new(
-            self.accent_for(scheme),
-            scheme.is_dark(),
-            self.surface(Color::Card, scheme),
-        )
-        .action(true)
+        accent_fill(self.accent_for(scheme))
     }
 
     /// The surfaces of `scheme` that the accent is drawn on.

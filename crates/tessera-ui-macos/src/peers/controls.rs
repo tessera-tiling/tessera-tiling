@@ -81,6 +81,12 @@ pub(crate) fn accent_rgb(dark: bool) -> [u8; 3] {
         .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
 }
 
+pub(super) fn raw_accent_rgb(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::raw_accent_in_force(dark)
+        .or_else(system_accent_rgb)
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
+}
+
 pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
     hex_of_color(&NSColor::controlBackgroundColor())
         .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
@@ -88,7 +94,7 @@ pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
 }
 
 pub(super) fn accent_paint(dark: bool, ground: [u8; 3]) -> tessera_ui::accent::AccentPaint {
-    tessera_ui::accent::AccentPaint::new(accent_rgb(dark), dark, ground)
+    tessera_ui::accent::AccentPaint::new(raw_accent_rgb(dark), dark, ground)
 }
 
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
@@ -413,13 +419,21 @@ mod accent_paint {
 
     #[test]
     fn accent_paints_the_supported_native_parts() {
+        use tessera_ui::accent::{AccentPaint, accent_fill, painted_accent};
+        let previous = tessera_ui::accent::user_accent();
         for dark in [false, true] {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
-            tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
-                assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
-                super::accent_paint(dark, card).action(true).0
-            });
+            for pick in [[205, 77, 32], [53, 132, 228], [175, 255, 0], [30, 170, 70]] {
+                tessera_ui::plugin::notify_accent(Some(pick));
+                let mark = AccentPaint::new(painted_accent(pick, dark), dark, card).mark();
+                assert_eq!(super::super::number::track_rgb(dark, card), mark);
+                assert_eq!(
+                    super::accent_paint(dark, card).action(true),
+                    accent_fill(pick)
+                );
+            }
         }
+        tessera_ui::plugin::notify_accent(previous);
     }
 
     #[test]
