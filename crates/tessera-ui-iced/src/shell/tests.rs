@@ -11,7 +11,7 @@ mod conformance;
 fn card_motion_tracks_each_show() {
     let mut state = State::default();
     crate::runtime::check_card_motion(
-        tessera_ui::hud::HudPlacement::WindowManager(crate::hud::UNPLACED),
+        tessera_ui::hud::HudPlacement::WindowManager(tessera_ui::hud::UNOPENED_WINDOW),
         |shared| {
             for queued in shared.take_queue() {
                 if let Queued::Cmd(command) = queued {
@@ -338,7 +338,7 @@ fn hud_of_the_shell_in(
     let runtime = crate::IcedRuntime::new(
         crate::runtime::IcedRenderer::Software,
         // Of a system whose session says nothing.
-        crate::placement_for(&tessera_ui::UiSessionFacts::new(
+        tessera_ui::hud::session_placement(&tessera_ui::UiSessionFacts::new(
             if cfg!(target_os = "linux") {
                 tessera_ui::Platform::Linux
             } else if cfg!(target_os = "macos") {
