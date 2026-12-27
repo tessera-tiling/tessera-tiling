@@ -13,6 +13,62 @@ fn arriving_snapshot() -> Snapshot {
     next
 }
 
+#[test]
+fn a_new_window_is_observed_on_its_monitor_before_its_named_workspace_move() {
+    let mut fx = fixture(
+        "workspace-assignments:\n  - id: Example\n    workspace: 2\n    monitor: {key: port-b, name: B}\n",
+    );
+    let id = WindowId::new(4);
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    *fx.shared.inventory.lock().unwrap() = Some(arriving_snapshot());
+    fx.shared.take();
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    assert!(
+        sent.iter().any(|line| line == "geometry:4:1000,0,300x300"),
+        "{sent:?}"
+    );
+    assert!(!sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+
+    let mut landed = arriving_snapshot();
+    *landed.windows.last_mut().unwrap() = window(4, SCREEN_B, rect(1000, 0, 300, 300));
+    *fx.shared.inventory.lock().unwrap() = Some(landed);
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    assert!(sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+}
+
+#[test]
+fn a_sticky_window_receives_neither_destination_move() {
+    let mut fx = fixture(
+        "workspace-assignments:\n  - id: Example\n    workspace: 2\n    monitor: {key: port-b, name: B}\n",
+    );
+    let id = WindowId::new(4);
+    fx.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(id, example_metadata());
+    let mut arriving = arriving_snapshot();
+    arriving.windows.last_mut().unwrap().membership = tessera_core::observed::WindowMembership::All;
+    *fx.shared.inventory.lock().unwrap() = Some(arriving);
+    fx.shared.take();
+    fx.push_event(BackendEvent::WindowAppeared(id));
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    assert!(
+        !sent
+            .iter()
+            .any(|line| line.starts_with("geometry:4:") || line.starts_with("workspace:4:")),
+        "{sent:?}"
+    );
+}
+
 /// The monitor shows the same windows on every workspace, so the rule cannot act: nothing is sent,
 /// and the diagnostics say why. Nobody asked for the move just now, so no message is shown.
 #[test]

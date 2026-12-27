@@ -2714,10 +2714,10 @@
       "type": "integer"
     },
     "window-resize-step": {
-      "default": 5.0,
+      "default": 5,
       "description": "Percentage step for keyboard window resize operations.",
-      "maximum": 100.0,
-      "minimum": 1.0,
+      "maximum": 100,
+      "minimum": 1,
       "type": "number"
     },
     "window-sessions-launch": {
@@ -2729,13 +2729,44 @@
       "description": "Ordered window rules assigning newly observed windows to workspaces.",
       "items": {
         "additionalProperties": true,
+        "anyOf": [
+          {
+            "required": [
+              "workspace"
+            ]
+          },
+          {
+            "required": [
+              "monitor"
+            ]
+          }
+        ],
         "properties": {
           "enabled": {
             "default": true,
             "type": "boolean"
           },
           "id": {
+            "pattern": "\\S",
             "type": "string"
+          },
+          "monitor": {
+            "additionalProperties": true,
+            "properties": {
+              "key": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "name": {
+                "pattern": "\\S",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "name"
+            ],
+            "type": "object"
           },
           "window-titles": {
             "items": {
@@ -2744,13 +2775,20 @@
             "type": "array"
           },
           "workspace": {
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "const": "current"
+              }
+            ]
           }
         },
         "required": [
-          "id",
-          "workspace"
+          "id"
         ],
         "type": "object"
       },

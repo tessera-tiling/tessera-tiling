@@ -113,6 +113,7 @@ impl App {
                     known.remove(&id);
                     self.recovery.watches.remove(&id);
                     self.frames.conciliator.forget(id);
+                    self.frames.rule_destinations.remove(&id);
                     (None, observed_size)
                 } else {
                     (
@@ -141,10 +142,38 @@ impl App {
                 if let Some(previous) = previous {
                     state.model.carry_over(&previous.model);
                 }
-                if self.may_tile() && self.observed_once && !known.contains(&state.id()) {
-                    if let Some(matched_rule) =
-                        tessera_core::rules::matching_window_rule(&state, &rules, Some(&title))
-                    {
+                use crate::wiring::workspace::assignments::{
+                    advance_destination, queue_destination,
+                };
+                let newly_opened = self.may_tile() && self.observed_once && !known.contains(&id);
+                let pending = advance_destination(self, &state, outputs);
+                let mut legacy_assignment = false;
+                if newly_opened || pending == Some(false) {
+                    let matched_rule =
+                        tessera_core::rules::matching_window_rule(&state, &rules, Some(&title));
+                    if newly_opened && !matched_rule.is_some_and(|rule| rule.sticky) {
+                        if let Some(rule) =
+                            tessera_core::rules::workspace_rule_for(&state, &rules, Some(&title))
+                        {
+                            match queue_destination(
+                                self,
+                                &state,
+                                &rule.destination,
+                                outputs,
+                                &snapshot.workspaces,
+                            ) {
+                                Ok(Some(true)) => return Some(state),
+                                Ok(None) => legacy_assignment = true,
+                                Ok(Some(false)) => {}
+                                Err(reason) => tracing::debug!(
+                                    ?reason,
+                                    window = id.raw(),
+                                    "rule destination unavailable"
+                                ),
+                            }
+                        }
+                    }
+                    if let Some(matched_rule) = matched_rule {
                         if matched_rule.sticky {
                             state.intent.membership = Some(tessera_core::observed::Intent {
                                 value: tessera_core::observed::WindowMembership::All,
@@ -210,7 +239,7 @@ impl App {
                             }
                         }
                     }
-                    if assignments_supported {
+                    if legacy_assignment && assignments_supported {
                         let geometry = self.backend.output_geometry();
                         if window.output.is_some_and(|output| {
                             geometry.is_ok_and(|it| it.spans_workspaces(output))
@@ -224,6 +253,9 @@ impl App {
                 Some(state)
             })
             .collect();
+        self.frames
+            .rule_destinations
+            .retain(|id, _| refreshed.iter().any(|window| window.id() == *id));
 
         for (window, minimum) in declared_minimums {
             let before = self

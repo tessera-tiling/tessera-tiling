@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
+use crate::wiring::workspace::assignments::queue_destination;
+use tessera_core::rules::{DestinationWorkspace, workspace_rule_for};
 use tessera_ui::preferences::{RuleCondition, RuleEffect};
 
 /// Applies one rule to already-open windows, keeping workspace assignment on
@@ -64,7 +66,9 @@ pub(super) fn apply_rule_to_open_windows(
             session.retile_all(RelayoutCause::Preferences)?;
         }
         RuleEffect::Workspace(workspace) => {
-            if !session.workspace_assignments_supported() {
+            if matches!(workspace.workspace, DestinationWorkspace::Named(_))
+                && !session.workspace_assignments_supported()
+            {
                 return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
             }
             let rules = tessera_core::rules::WindowRuleSet {
@@ -81,6 +85,13 @@ pub(super) fn apply_rule_to_open_windows(
             let workspace_count = session.state.workspace_count().unwrap_or(0) as usize;
             let mut batch = crate::wiring::workspace::assignments::AssignmentBatch::default();
             let windows: Vec<_> = session.state.windows.values().cloned().collect();
+            let outputs = session.state.outputs.clone();
+            let workspaces: Vec<_> = session
+                .state
+                .workspaces
+                .iter()
+                .map(|workspace| workspace.id)
+                .collect();
             for window in windows {
                 let title = session
                     .backend
@@ -89,10 +100,19 @@ pub(super) fn apply_rule_to_open_windows(
                     .flatten()
                     .map(|metadata| metadata.title)
                     .unwrap_or_default();
-                if tessera_core::rules::workspace_ref_for(&window, &rules, Some(&title)).is_some()
-                    && let Some(w) = session.state.window_mut(window.id())
-                {
+                let Some(rule) = workspace_rule_for(&window, &rules, Some(&title)) else {
+                    continue;
+                };
+                if let Some(w) = session.state.window_mut(window.id()) {
                     w.model.deferred_rules = None;
+                }
+                match queue_destination(session, &window, &rule.destination, &outputs, &workspaces)
+                {
+                    Ok(Some(_)) => continue,
+                    Ok(None) => {}
+                    Err(_) => {
+                        return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
+                    }
                 }
                 if session.state.spans_workspaces(window.output()) {
                     batch.consider_without_workspaces(&window, &rules, &title);

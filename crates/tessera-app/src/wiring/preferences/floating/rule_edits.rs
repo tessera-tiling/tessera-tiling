@@ -55,9 +55,11 @@ pub(super) fn add_rule(
             defer_open_windows(session, &previous_rules);
         }
         RuleEffect::Workspace(workspace) => {
-            // A backend that cannot send a window to a workspace refuses the rule instead of
-            // saving one that never acts (the editor hides the choice for the same reason).
-            if !session.workspace_assignments_supported() {
+            if matches!(
+                workspace.workspace,
+                tessera_core::DestinationWorkspace::Named(_)
+            ) && !session.workspace_assignments_supported()
+            {
                 return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
             }
             let mut rules = session.store.config.window_workspaces();

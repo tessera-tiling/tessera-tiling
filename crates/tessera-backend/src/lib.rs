@@ -48,6 +48,7 @@ pub mod operation;
 pub mod package;
 pub mod pipeline;
 pub mod registry;
+mod rule_destination;
 mod session;
 pub mod snapshot_cache;
 pub mod timing;
@@ -115,6 +116,10 @@ pub use registry::{
     ObservationStage, PermissionGate, PermissionStatus, Probe, SessionDriver, SessionFacts,
     SupportTier, UnavailableReason, UnsupportedReason, unknown_output, unsupported_operation,
     validate_required_operations,
+};
+pub use rule_destination::{
+    RuleDestinationCapability, RuleDestinationPlan, RuleDestinationStep,
+    RuleDestinationUnavailable, resolve_rule_monitor,
 };
 #[cfg(any(unix, windows))]
 pub use session::WakeDescriptor;

@@ -129,7 +129,10 @@ impl AppConfig {
                     fields.remove(MONITOR_FIELD);
                 }
                 DestinationMonitor::Stable(monitor) => {
-                    let mut monitor_fields = BTreeMap::new();
+                    let mut monitor_fields = match fields.remove(MONITOR_FIELD) {
+                        Some(RawValue::Mapping(fields)) => fields,
+                        _ => BTreeMap::new(),
+                    };
                     monitor_fields.insert(
                         MONITOR_KEY_FIELD.into(),
                         RawValue::String(monitor.key().to_owned()),

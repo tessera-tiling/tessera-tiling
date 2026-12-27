@@ -144,6 +144,9 @@ impl FrameConciliation {
             .filter(move |(output, _)| outputs.contains(output))
             .flat_map(move |(output, plan)| {
                 plan.placements.iter().filter(move |placement| {
+                    if self.rule_destinations.contains_key(&placement.window) {
+                        return false;
+                    }
                     state.window(placement.window).is_some_and(|window| {
                         window.output() == *output && state.is_window_tiled(window)
                     })

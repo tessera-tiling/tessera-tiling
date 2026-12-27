@@ -75,6 +75,47 @@ fn named_workspace_monitor_destination_loads_without_unknown_field_diagnostics()
     );
 }
 #[test]
+fn editing_a_destination_keeps_unknown_monitor_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "workspace-assignments:\n  - id: editor\n    monitor:\n      key: foreign-monitor\n      name: Studio\n      future-option: retain\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    let mut rules = config.window_workspaces();
+    rules[0].set_workspace(2);
+    assert!(config.set_window_workspaces(&rules));
+    save_config(&path, &config).unwrap();
+    assert_eq!(
+        field_diagnostics(&path),
+        ["workspace-assignments[0].monitor.future-option"]
+    );
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("future-option: retain")
+    );
+}
+
+#[test]
+fn syncing_a_destination_keeps_its_foreign_identity() {
+    use tessera_config::sync::{apply_shared, decode_shared, encode_shared, shared_keys};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let mut sender = AppConfig::default();
+    let rule = WorkspaceRule::with_destination(
+        "editor",
+        RuleDestination::current_on(StableMonitor::new("foreign-monitor", "Studio").unwrap()),
+    );
+    assert!(sender.set_window_workspaces(std::slice::from_ref(&rule)));
+    let payload = encode_shared(&shared_keys(&path, &sender).unwrap()).unwrap();
+    let changes = decode_shared(&payload, &path)
+        .unwrap()
+        .into_iter()
+        .map(|(key, value)| (key, Some(value)))
+        .collect();
+    let receiver = apply_shared(&path, &AppConfig::default(), &changes).unwrap();
+    assert_eq!(receiver.window_workspaces(), [rule]);
+}
+#[test]
 fn legacy_workspace_only_assignment_stays_valid_and_unchanged_when_saved() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");

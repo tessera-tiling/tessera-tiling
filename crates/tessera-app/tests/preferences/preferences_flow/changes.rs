@@ -1738,8 +1738,10 @@ fn replacing_a_rule_with_another_effect_moves_it_to_the_other_list() {
 
 /// Asked to, a saved workspace rule also sends the open windows it matches
 /// to its workspace; windows it does not match stay.
-#[test]
-fn a_saved_rule_can_be_applied_to_the_open_windows() {
+#[rstest::rstest]
+#[case::legacy_workspace(false)]
+#[case::workspace_and_monitor(true)]
+fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
     use tessera_backend::{BackendEvent, WindowId};
 
     let metadata = |title: &str| tessera_backend::facets::WindowMetadata {
@@ -1785,9 +1787,16 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     let rule = (
         "Firefox".to_owned(),
         RuleCondition::TitleContains("Inbox".to_owned()),
-        RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
-            tessera_core::model::WorkspaceId::new(2),
-        )),
+        RuleEffect::Workspace(tessera_core::RuleDestination {
+            workspace: tessera_core::DestinationWorkspace::Named(tessera_core::WorkspaceId::new(2)),
+            monitor: if monitor {
+                tessera_core::DestinationMonitor::Stable(
+                    tessera_core::StableMonitor::new("port-b", "B").unwrap(),
+                )
+            } else {
+                tessera_core::DestinationMonitor::Any
+            },
+        }),
     );
     apply_change(
         &mut fx.session,
@@ -1812,6 +1821,26 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     )
     .expect("the rule reaches the open windows");
     fx.handle(Input::Tick).unwrap();
+    if monitor {
+        let sent = fx.shared.take();
+        assert!(
+            sent.iter().any(|line| line == "geometry:4:1000,0,300x300"),
+            "{sent:?}"
+        );
+        assert!(!sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+
+        let mut landed = fx.shared.inventory.lock().unwrap();
+        let matching = landed
+            .as_mut()
+            .unwrap()
+            .windows
+            .iter_mut()
+            .find(|window| window.window == WindowId::new(4))
+            .unwrap();
+        *matching = common::window(4, common::SCREEN_B, common::rect(1000, 0, 300, 300));
+        drop(landed);
+        fx.handle(Input::Tick).unwrap();
+    }
 
     let moves = fx.shared.take();
     assert!(

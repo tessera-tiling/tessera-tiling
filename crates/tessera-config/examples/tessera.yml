@@ -560,7 +560,11 @@ per-workspace-layouts: true
 # main-pane-count: 2}. Quote the index keys ("1": tall).
 # tessera-workspace-layouts: {}
 
-# Optional rules assigning new windows by class or title to a workspace.
+# Optional rules match new windows by class or title. Set workspace to a
+# zero-based index or current. The optional monitor has a stable key and name.
+# If that monitor is disconnected, Tessera keeps the workspace behavior.
+# Folder sync shares these rules. Add workspace-assignments to sync-local-keys
+# if the rules should apply only on this machine.
 # workspace-assignments: []
 
 # Check the public release list daily. The server sees your internet address.

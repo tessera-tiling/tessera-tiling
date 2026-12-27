@@ -113,6 +113,12 @@ impl ObservationTranslator {
         self.output_ids.get(&backend).copied()
     }
 
+    pub(in crate::wiring) fn backend_output_id(&self, output: OutputId) -> Option<BackendOutputId> {
+        self.output_ids
+            .iter()
+            .find_map(|(&id, &core)| (core == output).then_some(id))
+    }
+
     pub(in crate::wiring) fn output_names(&self) -> &BTreeMap<OutputId, String> {
         &self.output_names
     }
