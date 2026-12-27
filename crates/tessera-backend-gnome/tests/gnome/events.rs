@@ -4,7 +4,7 @@
 use std::os::unix::net::UnixStream;
 use std::thread;
 use tessera_backend::IpcFault;
-use tessera_backend_bridge::{submit_focus, submit_geometry};
+use tessera_backend_bridge::{submit_and_observe_geometry, submit_focus};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::EVENT_QUEUE_LIMIT;
@@ -94,7 +94,7 @@ fn sequence_gap_gates_mutations_until_resnapshot() {
 
     // Attempting a mutating operation while resnapshot is required is strictly gated
     let mut_err = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -137,7 +137,7 @@ fn interleaved_event_before_move_outcome_is_queued() {
         let event = GnomeEvent::WindowFrameChanged {
             seq: 1,
             epoch,
-            window_id: 10,
+            window_id: 11,
             frame,
         };
         write_frame(&mut server_sock, &serde_json::to_vec(&event).unwrap()).unwrap();
@@ -157,7 +157,7 @@ fn interleaved_event_before_move_outcome_is_queued() {
     let epoch = client.epoch();
 
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -174,7 +174,7 @@ fn interleaved_event_before_move_outcome_is_queued() {
         vec![GnomeEvent::WindowFrameChanged {
             seq: 1,
             epoch,
-            window_id: 10,
+            window_id: 11,
             frame: WireRect {
                 x: 0,
                 y: 0,
@@ -208,7 +208,7 @@ fn move_without_outcome_times_out_as_partial_and_disconnects() {
     let epoch = client.epoch();
 
     let outcome = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -296,7 +296,7 @@ fn interleaved_event_flood_before_move_outcome_is_capped_as_partial() {
     let epoch = client.epoch();
 
     let outcome = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -409,7 +409,7 @@ fn three_hundred_events_before_move_outcome_are_applied_and_drained() {
     let epoch = client.epoch();
 
     let result = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -467,7 +467,7 @@ fn gnome_event_backlog_is_bounded_and_an_overflow_demands_a_resnapshot() {
     assert_eq!(events.last().map(GnomeEvent::seq), Some(total));
     assert_eq!(events.first().map(GnomeEvent::seq), Some(11));
     assert_eq!(
-        submitted(&mut client, |t| submit_geometry(
+        submitted(&mut client, |t| submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -548,7 +548,7 @@ fn a_foreign_epoch_event_gates_mutations_until_a_snapshot_is_read() {
         .unwrap_err();
 
     let err = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
@@ -608,7 +608,7 @@ fn a_wire_invalidation_gates_mutations_until_a_snapshot_is_read() {
         .expect("in sequence");
 
     let err = submitted(&mut client, |t| {
-        submit_geometry(
+        submit_and_observe_geometry(
             t,
             epoch,
             OperationId::FIRST,
