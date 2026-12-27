@@ -7,11 +7,11 @@
 use std::cell::RefCell;
 
 use tessera_ui::accent::{legible_user_accent, to_hex};
-use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 use tessera_ui_tables::gtk::DARK_CLASS;
+use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
-use super::legible_accent::{card, label_rules, user_preference_rules};
 use super::WINDOW_CLASS;
+use super::legible_accent::{card, label_rules, user_preference_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
