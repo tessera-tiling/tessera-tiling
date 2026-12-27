@@ -81,8 +81,20 @@ impl Session {
         let options = self.effective(Some(output)).options;
 
         let global_visible_window_count = self.tiled_window_count();
-        let floors_of = |tiles: &[WindowTile]| self.floors(tiles, |minimum| minimum.width);
-        let height_floors_of = |tiles: &[WindowTile]| self.floors(tiles, |minimum| minimum.height);
+        let floors_of = |tiles: &[WindowTile]| {
+            self.floors(
+                tiles,
+                |minimum| minimum.width,
+                self.policy.window_minimum_size.width,
+            )
+        };
+        let height_floors_of = |tiles: &[WindowTile]| {
+            self.floors(
+                tiles,
+                |minimum| minimum.height,
+                self.policy.window_minimum_size.height,
+            )
+        };
         let ceilings_of = |tiles: &[WindowTile]| self.ceilings(tiles, |maximum| maximum.width);
         let height_ceilings_of =
             |tiles: &[WindowTile]| self.ceilings(tiles, |maximum| maximum.height);
@@ -184,19 +196,17 @@ impl Session {
         {
             return Ok(candidate);
         }
-        let expanded_count = options.main_pane_count.saturating_add(1);
-        if layout.is_paned()
-            && expanded_count > options.main_pane_count
-            && expanded_count < tiles.len()
-        {
-            let expanded_options = LayoutOptions {
-                main_pane_count: expanded_count,
-                ..options
-            };
-            if let Ok(candidate) = compute(layout, &expanded_options)
-                && fits(&candidate)
-            {
-                return Ok(candidate);
+        if layout.is_paned() {
+            for expanded_count in options.main_pane_count.saturating_add(1)..tiles.len() {
+                let expanded_options = LayoutOptions {
+                    main_pane_count: expanded_count,
+                    ..options
+                };
+                if let Ok(candidate) = compute(layout, &expanded_options)
+                    && fits(&candidate)
+                {
+                    return Ok(candidate);
+                }
             }
         }
         placements
@@ -283,8 +293,16 @@ impl Session {
         compute_layout_with_bsp_tree(
             request,
             tree,
-            &self.floors(&ordered, |minimum| minimum.width),
-            &self.floors(&ordered, |minimum| minimum.height),
+            &self.floors(
+                &ordered,
+                |minimum| minimum.width,
+                self.policy.window_minimum_size.width,
+            ),
+            &self.floors(
+                &ordered,
+                |minimum| minimum.height,
+                self.policy.window_minimum_size.height,
+            ),
         )
     }
 
@@ -313,8 +331,16 @@ impl Session {
         request.ceiling_heights = &ceiling_heights;
         compute_layout_with_weights(
             request,
-            &self.floors(tiles, |minimum| minimum.width),
-            &self.floors(tiles, |minimum| minimum.height),
+            &self.floors(
+                tiles,
+                |minimum| minimum.width,
+                self.policy.window_minimum_size.width,
+            ),
+            &self.floors(
+                tiles,
+                |minimum| minimum.height,
+                self.policy.window_minimum_size.height,
+            ),
             weights,
         )
     }
@@ -347,22 +373,20 @@ impl Session {
             .collect()
     }
 
-    /// One floor per tile, in tile order: the `dimension` of the minimum of
-    /// each window (what it declares, raised by what the window manager
-    /// taught), or zero when nothing is known.
+    /// One floor per tile, in tile order: the larger of the window's declared or learned minimum
+    /// and the configured minimum for this dimension.
     ///
-    /// The minimum of each window becomes the floor of the column or row it
-    /// occupies, so a window that refuses to shrink never overlaps its
-    /// neighbour. Every layout computation, the ratio recommendation
-    /// included, reads the floors from here.
+    /// A floor applies to the column or row that holds its window, so the
+    /// layout allocates space before frame expansion can overlap a neighbour.
     pub(super) fn floors(
         &self,
         tiles: &[WindowTile],
         dimension: fn(&LearnedMinimum) -> u32,
+        configured: u32,
     ) -> Vec<u32> {
         tiles
             .iter()
-            .map(|tile| dimension(&self.minimum_floor(tile.window)))
+            .map(|tile| dimension(&self.minimum_floor(tile.window)).max(configured))
             .collect()
     }
 

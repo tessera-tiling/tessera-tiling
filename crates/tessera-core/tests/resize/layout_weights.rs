@@ -455,12 +455,42 @@ fn a_dragged_four_column_layout_uses_a_derived_main_count_when_floors_need_room(
     let mut state = state(LayoutId::FourColumnLeft, 4);
     assert!(state.resize_line_weights(WindowId::new(0), rect(500, 0, 800, 1000)));
     let weights = state.areas.values().next().unwrap().weights[&LayoutId::FourColumnLeft].clone();
-    state.update_policy(|policy| {
-        policy.window_minimum_size = WindowMinimumSize {
-            width: 600,
-            height: 0,
+    for id in 0..4 {
+        state.record_learned_minimum(
+            WindowId::new(id),
+            tessera_core::overflow::LearnedMinimum {
+                width: 600,
+                height: 0,
+            },
+        );
+    }
+
+    let placements = state.placements_for_output(OUTPUT).unwrap();
+    assert_eq!(placements.len(), 4);
+    for placement in &placements {
+        assert!(placement.frame.width() >= 600, "{placement:?}");
+        assert_eq!(
+            rect(0, 0, 2000, 1000).intersection(placement.frame),
+            Some(placement.frame)
+        );
+    }
+    for (index, first) in placements.iter().enumerate() {
+        for second in &placements[index + 1..] {
+            assert!(first.frame.intersection(second.frame).is_none());
         }
-    });
+    }
+    assert_eq!(state.effective(Some(OUTPUT)).options.main_pane_count, 1);
+    assert_eq!(
+        state.areas.values().next().unwrap().weights[&LayoutId::FourColumnLeft],
+        weights
+    );
+}
+#[test]
+fn a_dragged_four_column_layout_allocates_configured_minimums_before_expansion() {
+    let mut state = state(LayoutId::FourColumnLeft, 4);
+    assert!(state.resize_line_weights(WindowId::new(0), rect(500, 0, 800, 1000)));
+    let weights = state.areas.values().next().unwrap().weights[&LayoutId::FourColumnLeft].clone();
+    state.update_policy(|policy| policy.window_minimum_size.width = 600);
 
     let placements = state.placements_for_output(OUTPUT).unwrap();
     assert_eq!(placements.len(), 4);

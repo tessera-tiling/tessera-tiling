@@ -290,8 +290,16 @@ impl Session {
         // recommended ratio reproduces the frame the layout will really apply.
         // A second, unconstrained model would recommend a ratio the applied
         // layout cannot honour, and the next retile would disagree with it.
-        let floors = self.floors(&tiles, |minimum| minimum.width);
-        let height_floors = self.floors(&tiles, |minimum| minimum.height);
+        let floors = self.floors(
+            &tiles,
+            |minimum| minimum.width,
+            self.policy.window_minimum_size.width,
+        );
+        let height_floors = self.floors(
+            &tiles,
+            |minimum| minimum.height,
+            self.policy.window_minimum_size.height,
+        );
         let ceilings = self.ceilings(&tiles, |maximum| maximum.width);
         let height_ceilings = self.ceilings(&tiles, |maximum| maximum.height);
         let frame_at = |ratio: f64| {

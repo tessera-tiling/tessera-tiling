@@ -297,7 +297,7 @@ fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_window
 }
 
 #[test]
-fn a_shared_column_pick_distinguishes_the_target_from_a_crowded_peer() {
+fn a_shared_column_pick_uses_derived_fit_for_each_output() {
     let (a, b) = (OutputId::new(0), OutputId::new(1));
     for (width, minimum, already_full) in [(300, 310, true), (1280, 310, false), (1280, 350, false)]
     {
@@ -314,15 +314,6 @@ fn a_shared_column_pick_distinguishes_the_target_from_a_crowded_peer() {
             output: a,
             command: Box::new(Command::SelectLayout(LayoutId::Column)),
         };
-        // The two secondary columns on A are each 320 pixels wide.
-        if minimum > 320 {
-            assert_atomic(
-                &mut state,
-                pick,
-                CoreError::Layout(LayoutError::DegenerateGeometry),
-            );
-            continue;
-        }
         let effects = apply_command(&mut state, pick).unwrap();
         assert!(
             effects
@@ -334,9 +325,31 @@ fn a_shared_column_pick_distinguishes_the_target_from_a_crowded_peer() {
             already_full
         );
         assert_eq!(
-            effects.contains(&Effect::Retile { output: b }),
+            effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::ApplyFrames { output, .. } if *output == b)),
             !already_full
         );
+        assert_eq!(state.effective(Some(a)).layout(), LayoutId::Column);
+        assert_eq!(state.effective(Some(b)).layout(), LayoutId::Column);
+        for (output, count) in [(a, 3), (b, 4)] {
+            if output == b && already_full {
+                continue;
+            }
+            let area = state.output_work_area(output).unwrap();
+            let placements = state.placements_for_output(output).unwrap();
+            assert_eq!(placements.len(), count);
+            for placement in &placements {
+                assert!(placement.frame.width() >= minimum, "{placement:?}");
+                assert_eq!(area.intersection(placement.frame), Some(placement.frame));
+            }
+            for (index, first) in placements.iter().enumerate() {
+                for second in &placements[index + 1..] {
+                    assert!(first.frame.intersection(second.frame).is_none());
+                }
+            }
+            assert_eq!(state.effective(Some(output)).options.main_pane_count, 1);
+        }
     }
 }
 

@@ -172,7 +172,7 @@ fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {
 
 #[rstest]
 #[case::already_full(300, true)]
-#[case::loses_room(1280, false)]
+#[case::derived_fit(1280, true)]
 fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] accepted: bool) {
     let mut inventory = desk();
     inventory.screen = rect(0, 0, AREA + width, 800);
