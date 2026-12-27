@@ -13,8 +13,9 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
 
-use tessera_ui::preferences::pages::rows::{form_row, group_card, row_help};
+use tessera_ui::preferences::pages::rows::{KEY_CAPS, form_row, group_card, key_caps, row_help};
 use tessera_ui::preferences::pages::shell;
+use tessera_ui::preferences::pages::shortcuts::keycap_titles_on;
 
 use super::window_sessions_pane::{WindowSessionReport, WindowSessionRow, WindowSessionsPaneModel};
 use tessera_ui::toolkit::component::{
@@ -363,6 +364,7 @@ fn row(
     session: &WindowSessionRow,
     pane: &WindowSessionsPaneModel,
     draft: &SessionsDraft,
+    model: &PreferencesModel,
 ) -> TreeNode {
     let id = row_id(page, &session.name);
     let copy = id.child("copy");
@@ -415,7 +417,7 @@ fn row(
         [
             TreeNode::new(copy.child("name"), NodeKind::Info).with_text(TextRef::verbatim(name)),
             row_help(copy.child("details"), details),
-            shortcut_line(page, name, pane, draft),
+            shortcut_line(page, name, pane, draft, model),
         ]
         .into_iter()
         .chain(refused),
@@ -435,6 +437,7 @@ fn shortcut_line(
     name: &str,
     pane: &WindowSessionsPaneModel,
     draft: &SessionsDraft,
+    model: &PreferencesModel,
 ) -> TreeNode {
     let id = shortcut_id(page, name);
     let keys = pane.shortcuts.get(name);
@@ -448,11 +451,15 @@ fn shortcut_line(
     let mut controls = Vec::new();
     let caption = keys
         .map(|keys| TextRef::new(ids::UI_VERBATIM).arg("value", TextArg::Shortcut(keys.clone())));
-    if let Some(caption) = caption.clone().filter(|_| !recording) {
+    if let (Some(caption), Some(keys), false) = (&caption, keys, recording) {
+        let group = id.child("keys");
+        let titles = keycap_titles_on(model.general.terms.modifier_names, keys, &model.localizer());
+        let caps = key_caps(&group, titles.into_iter().map(TextRef::verbatim));
         controls.push(
-            TreeNode::new(id.child("keys"), NodeKind::Info)
-                .with_look(Look::Keycap)
-                .with_text(caption),
+            TreeNode::new(group, NodeKind::Group)
+                .with_layout(KEY_CAPS)
+                .with_accessible_name(caption.clone())
+                .with_children(caps.into_iter().map(|cap| cap.with_decorative(true))),
         );
     }
     let mut recorder = TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
@@ -530,7 +537,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -
     let id = page_id(content);
 
     let pane = state(model);
-    let sessions = page_sessions(&id, &pane, draft);
+    let sessions = page_sessions(&id, &pane, draft, model);
     let page = group(id.clone(), Spacing::Section)
         .with_child(save(
             &id,
@@ -558,7 +565,12 @@ pub fn page(content: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -
 }
 
 /// The card of the saved sessions, or its one row that says there is none.
-fn page_sessions(page: &NodeId, pane: &WindowSessionsPaneModel, draft: &SessionsDraft) -> TreeNode {
+fn page_sessions(
+    page: &NodeId,
+    pane: &WindowSessionsPaneModel,
+    draft: &SessionsDraft,
+    model: &PreferencesModel,
+) -> TreeNode {
     let id = page.child("sessions");
     let sessions = &pane.sessions;
     let rows = if sessions.is_empty() {
@@ -574,7 +586,7 @@ fn page_sessions(page: &NodeId, pane: &WindowSessionsPaneModel, draft: &Sessions
     } else {
         sessions
             .iter()
-            .map(|session| row(page, session, pane, draft))
+            .map(|session| row(page, session, pane, draft, model))
             .collect()
     };
     group_card(
