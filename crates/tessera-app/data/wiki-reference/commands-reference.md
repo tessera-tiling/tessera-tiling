@@ -1,6 +1,6 @@
 # Commands reference
 
-Made from the code, version 0.1.0-alpha.4. Do not edit by hand.
+Made from the code. Do not edit by hand.
 
 This page lists each command of `tessera` and its options. Square brackets show what you can leave out. For examples, and for the commands `mcp` and `license`, see [[CLI and diagnostics|cli-and-diagnostics]].
 

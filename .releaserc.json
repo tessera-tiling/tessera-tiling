@@ -98,7 +98,12 @@
         "assets": [
           "CHANGELOG.md",
           "Cargo.toml",
-          "Cargo.lock"
+          "Cargo.lock",
+          ".github/workflows/packages/arch/PKGBUILD.bin",
+          ".github/workflows/packages/arch/PKGBUILD.worktree",
+          ".github/workflows/packages/debian/changelog",
+          ".github/workflows/packages/rpm/tessera-source.spec",
+          "crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml"
         ],
         "message": "chore(release): ${nextRelease.version} [skip ci]"
       }
