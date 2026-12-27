@@ -308,3 +308,85 @@ fn a_shared_column_includes_all_windows_without_a_settle_delay() {
     ]);
     assert_eq!(shared_column_frames(Duration::ZERO), expected);
 }
+#[test]
+fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
+    use tessera_backend::{BackendEvent, GeometryOutcome, GeometryStatus, SessionInvalidation};
+    use tessera_core::SessionEpoch;
+    use tessera_core::layout::WindowId;
+
+    let stepped = rect(0, 32, 1918, 1042);
+    let requested = rect(0, 32, 1920, 1048);
+    let inventory = single_output_snapshot(
+        rect(0, 0, 1920, 1080),
+        vec![window(1, SCREEN_A, stepped)],
+        1,
+    );
+    let make_fixture = || {
+        fixture_with(
+            "layouts: [tall]\nscreen-padding-top: 32\n",
+            Some(inventory.clone()),
+        )
+    };
+    let assert_settled = |fx: &mut Fixture| {
+        fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
+            WindowId::new(1),
+            requested,
+            stepped,
+            GeometryStatus::Clamped,
+        )));
+        let log = fx.tick();
+        assert!(
+            !log.iter().any(|entry| entry.starts_with("geometry:")),
+            "size-step answer did not settle: {log:?}"
+        );
+        assert!(
+            fx.take_feedback()
+                .iter()
+                .all(|notice| !notice.contains("Could not place"))
+        );
+        assert!(
+            fx.session
+                .state()
+                .maximum_ceiling(WindowId::new(1))
+                .is_unknown()
+        );
+    };
+
+    let mut first = make_fixture();
+    let first_log = first.tick();
+    assert!(
+        first_log
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048"),
+        "{first_log:?}"
+    );
+    assert_settled(&mut first);
+
+    let mut reopened = make_fixture();
+    let initial = reopened.tick();
+    assert!(
+        initial
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048"),
+        "{initial:?}"
+    );
+    reopened.push_event(BackendEvent::SessionInvalidated {
+        epoch: SessionEpoch::initial(),
+        reason: SessionInvalidation::PermissionGranted,
+    });
+    assert!(
+        reopened
+            .tick()
+            .iter()
+            .all(|entry| !entry.starts_with("geometry:")),
+        "invalidated backend must not use stale orders"
+    );
+    let resumed = reopened.tick();
+    assert!(
+        resumed
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048"),
+        "{resumed:?}"
+    );
+    assert_settled(&mut reopened);
+}
