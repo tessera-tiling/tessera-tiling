@@ -313,19 +313,19 @@ pub(crate) mod imp {
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
                 window_titles: vec![tr(&lang, "Caixa de entrada")],
-                workspace: 2,
+                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2)),
                 enabled: true,
             },
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
                 window_titles: Vec::new(),
-                workspace: 0,
+                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
                 enabled: true,
             },
             WorkspaceAssignmentRow {
                 id: "org.xfce.Terminal".to_owned(),
                 window_titles: Vec::new(),
-                workspace: 1,
+                destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
                 enabled: true,
             },
         ];

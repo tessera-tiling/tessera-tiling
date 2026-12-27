@@ -59,14 +59,14 @@ impl RuleCondition {
 }
 
 /// What a window rule does to the windows it reaches.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum RuleEffect {
     /// Keeps the window out of the tiling.
     Float,
-    /// Opens the window on this workspace (counted from zero).
-    Workspace(u32),
-    /// Both: floats on this workspace.
-    Both(u32),
+    /// Opens on the rule's workspace and optional monitor.
+    Workspace(tessera_core::rules::RuleDestination),
+    /// Floats on the rule's workspace and optional monitor.
+    Both(tessera_core::rules::RuleDestination),
 }
 
 /// The list a rule belongs to, and its position there.
@@ -147,7 +147,7 @@ impl RulesState {
                 .text_with_pairs("ui-rules-row-condition", &[("condition", condition)]),
             regex_tag: matches!(row.condition, RuleCondition::Regex(_))
                 .then(|| self.localizer.text("ui-rules-regex-tag")),
-            effect: self.effect_label(row.effect),
+            effect: self.effect_label(row.effect.clone()),
         }
     }
 
@@ -175,7 +175,7 @@ impl RulesState {
             &[
                 ("app", self.app_display_name(&row.app)),
                 ("condition", self.condition_label(&row.condition)),
-                ("effect", self.effect_label(row.effect)),
+                ("effect", self.effect_label(row.effect.clone())),
             ],
         )
     }
@@ -187,7 +187,7 @@ impl RulesState {
             &[
                 ("app", self.app_display_name(&row.app)),
                 ("condition", self.condition_label(&row.condition)),
-                ("effect", self.effect_label(row.effect)),
+                ("effect", self.effect_label(row.effect.clone())),
             ],
         );
         if row.enabled {
@@ -285,7 +285,7 @@ mod tests {
         {
             for (line, row) in group.rows.iter().zip(rows) {
                 assert_eq!(line.parts.app, state.app_display_name(&row.app));
-                assert_eq!(line.parts.effect, state.effect_label(row.effect));
+                assert_eq!(line.parts.effect, state.effect_label(row.effect.clone()));
                 assert!(!line.parts.condition.is_empty());
             }
         }

@@ -7,7 +7,10 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 use tessera_core::model::{DisplayId, OutputId, WorkspaceId};
 use tessera_core::observed::Window;
-use tessera_core::rules::{WindowRuleSet, WorkspaceRule, workspace_ref_for};
+use tessera_core::rules::{
+    RuleDestination, StableMonitor, WindowRuleSet, WorkspaceRule, workspace_destination_for,
+    workspace_ref_for,
+};
 use tessera_core::workspace::{WorkspaceRef, WorkspaceScope};
 
 fn window_with_identity(id: u64, output: u32, instance: &str, class: &str) -> Window {
@@ -140,6 +143,44 @@ fn scoped_per_display_workspace_rule_preserves_display_scope() {
 }
 
 #[test]
+fn current_workspace_destination_keeps_the_monitor_choice_without_a_workspace_ref() {
+    let destination = RuleDestination::current_on(
+        StableMonitor::new("stable-key", "Display").expect("valid monitor"),
+    );
+    let rules = WindowRuleSet {
+        workspace_rules: vec![WorkspaceRule::with_destination(
+            "editor",
+            destination.clone(),
+        )],
+        ..WindowRuleSet::default()
+    };
+    let window = window_with_identity(1, 0, "editor", "EditorApp");
+
+    assert_eq!(
+        workspace_destination_for(&window, &rules, None),
+        Some(destination)
+    );
+    assert_eq!(workspace_ref_for(&window, &rules, None), None);
+}
+
+#[test]
+fn current_workspace_and_any_monitor_are_skipped_as_a_noop() {
+    let rules = WindowRuleSet {
+        workspace_rules: vec![
+            WorkspaceRule::with_destination("editor", RuleDestination::current()),
+            WorkspaceRule::new("editor", 3),
+        ],
+        ..WindowRuleSet::default()
+    };
+    let window = window_with_identity(1, 0, "editor", "EditorApp");
+
+    assert_eq!(
+        workspace_ref_for(&window, &rules, None),
+        Some(WorkspaceRef::global(WorkspaceId::new(3)))
+    );
+}
+
+#[test]
 fn scoped_rule_with_title_filter_refines_scoped_match() {
     let output = OutputId::new(1);
     let rules = WindowRuleSet {
@@ -147,7 +188,7 @@ fn scoped_rule_with_title_filter_refines_scoped_match() {
             enabled: true,
             id: "code".into(),
             window_titles: vec!["^Project:.*".into()],
-            workspace: 5,
+            destination: RuleDestination::named(WorkspaceId::new(5)),
             scope: Some(WorkspaceScope::PerOutput(output)),
         }],
         ..WindowRuleSet::default()
@@ -162,6 +203,27 @@ fn scoped_rule_with_title_filter_refines_scoped_match() {
         ))
     );
     assert_eq!(workspace_ref_for(&win, &rules, Some("Welcome")), None);
+}
+
+#[test]
+fn a_title_pattern_refines_an_unscoped_match() {
+    let rules = WindowRuleSet {
+        workspace_rules: vec![WorkspaceRule {
+            enabled: true,
+            id: "editor".into(),
+            window_titles: vec!["Review".into()],
+            destination: RuleDestination::named(WorkspaceId::new(2)),
+            scope: None,
+        }],
+        ..WindowRuleSet::default()
+    };
+    let win = window_with_identity(1, 0, "editor", "EditorApp");
+
+    assert_eq!(
+        workspace_for(&win, &rules, Some("Code Review")),
+        Some(WorkspaceId::new(2))
+    );
+    assert_eq!(workspace_for(&win, &rules, Some("Terminal")), None);
 }
 
 #[test]
@@ -229,26 +291,7 @@ fn every_scope_variant_matches_as_pinned() {
     }
 }
 
-#[test]
-fn a_title_pattern_refines_an_unscoped_match() {
-    let rules = WindowRuleSet {
-        workspace_rules: vec![WorkspaceRule {
-            enabled: true,
-            id: "editor".into(),
-            window_titles: vec!["Review".into()],
-            workspace: 2,
-            scope: None,
-        }],
-        ..WindowRuleSet::default()
-    };
-    let win = window_with_identity(1, 0, "editor", "EditorApp");
-
-    assert_eq!(
-        workspace_for(&win, &rules, Some("Code Review")),
-        Some(WorkspaceId::new(2))
-    );
-    assert_eq!(workspace_for(&win, &rules, Some("Terminal")), None);
-}
+// The title-refinement test above also covers the destination-aware rule shape.
 
 #[test]
 fn the_first_matching_rule_wins() {

@@ -100,13 +100,13 @@ impl RulesPageState {
                 place,
                 &form.app,
                 condition.clone(),
-                effect,
+                effect.clone(),
                 behavior,
             ),
             None => self.state.ask_add_rule_with_behavior(
                 &form.app,
                 condition.clone(),
-                effect,
+                effect.clone(),
                 behavior,
             ),
         };
@@ -145,7 +145,7 @@ impl RulesPageState {
         };
         let opener = self.close_editor();
         self.focus_return = self
-            .saved_row(&form.app, &condition, effect, near)
+            .saved_row(&form.app, &condition, effect.clone(), near)
             .or(opener);
         if reached == 0 {
             self.announcement = Some(TextRef::new(tessera_i18n::ids::UI_RULES_SAVED));

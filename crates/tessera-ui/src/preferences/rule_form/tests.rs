@@ -265,13 +265,13 @@ fn model_with_rules() -> PreferencesModel {
         WorkspaceAssignmentRow {
             id: "Chat".into(),
             window_titles: vec!["a".into(), "b".into()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
             enabled: true,
         },
         WorkspaceAssignmentRow {
             id: "Mail".into(),
             window_titles: Vec::new(),
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
             enabled: true,
         },
     ];

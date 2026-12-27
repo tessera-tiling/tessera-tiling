@@ -678,7 +678,7 @@ fn the_first_and_the_last_rule_say_why_they_do_not_move(
             enabled: true,
             id: format!("app{index}"),
             window_titles: Vec::new(),
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
         })
         .collect();
     let tree = rules_tree(&model);
@@ -716,7 +716,7 @@ fn the_only_rule_says_once_why_it_does_not_move() {
         enabled: true,
         id: "app".to_owned(),
         window_titles: Vec::new(),
-        workspace: 0,
+        destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
     }];
     let tree = rules_tree(&model);
     let row = &ending(&tree, "/areas/list").children[0];

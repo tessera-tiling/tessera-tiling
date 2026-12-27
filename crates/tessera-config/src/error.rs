@@ -462,10 +462,12 @@ pub enum RowProblem {
     /// `id` is missing, blank or not a string.
     #[error("requires a non-empty string id")]
     BadId,
-    /// `workspace` is missing or not a `u32`.
-    #[error("requires a non-negative workspace index")]
+    /// `workspace` is missing or not a workspace index.
+    #[error("requires a non-negative workspace index or a monitor destination")]
     BadWorkspace,
-    /// `window-titles` is not a list of strings.
+    /// `monitor` is not an object with a non-empty key and name.
+    #[error("monitor must contain a non-empty key and name")]
+    BadMonitor,
     #[error("window-titles must be a list of strings")]
     BadTitles,
     /// `enabled` is not a boolean.

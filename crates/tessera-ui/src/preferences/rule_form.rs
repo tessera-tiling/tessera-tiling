@@ -7,8 +7,11 @@
 //! The window of a provider draws the fields and reads the buttons; every
 //! decision stays here, so two providers never word the same rule differently.
 
-use tessera_core::model::WindowRole;
-use tessera_core::rules::{WindowRule, literal_class_pattern};
+use tessera_core::model::{WindowRole, WorkspaceId};
+use tessera_core::rules::{
+    DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor, WindowRule,
+    literal_class_pattern,
+};
 use tessera_i18n::{FluentArgs, Localizer};
 use tessera_settings::RemovedFloatingRule;
 
@@ -63,9 +66,12 @@ pub struct RuleForm {
     /// How the rule matches the windows of the application.
     pub match_by: RuleMatch,
     pub title: String,
-    /// The area the rule sends windows to; `None` keeps the one they open on.
+    /// The area the rule sends windows to; `None` leaves the current workspace.
     pub area: Option<u32>,
-    /// Whether the rule floats the windows it reaches.
+    /// The monitor the rule sends windows to, or [`DestinationMonitor::Any`].
+    pub monitor: DestinationMonitor,
+    /// Connected monitor identities available to select in this form.
+    pub monitor_choices: Vec<StableMonitor>,
     pub floats: bool,
     /// The pattern of an edited rule written by hand: saved back as it is,
     /// whatever the match choice, since the editors never rewrite it.
@@ -97,6 +103,8 @@ impl Default for RuleForm {
             match_by: RuleMatch::App,
             title: String::new(),
             area: None,
+            monitor: DestinationMonitor::Any,
+            monitor_choices: Vec::new(),
             floats: true,
             kept_pattern: None,
             apply_existing: false,
@@ -105,6 +113,13 @@ impl Default for RuleForm {
             open_fullscreen: false,
             float_placement: None,
         }
+    }
+}
+
+fn named_area(workspace: DestinationWorkspace) -> Option<u32> {
+    match workspace {
+        DestinationWorkspace::Current => None,
+        DestinationWorkspace::Named(workspace) => Some(workspace.raw()),
     }
 }
 
@@ -118,10 +133,16 @@ impl RuleForm {
             RuleCondition::App => (RuleMatch::App, String::new(), None),
             RuleCondition::Regex(pattern) => (RuleMatch::App, String::new(), Some(pattern.clone())),
         };
-        let (area, floats) = match rule.effect {
-            RuleEffect::Float => (None, true),
-            RuleEffect::Workspace(area) => (Some(area), false),
-            RuleEffect::Both(area) => (Some(area), true),
+        let (area, monitor, floats) = match rule.effect.clone() {
+            RuleEffect::Float => (None, DestinationMonitor::Any, true),
+            RuleEffect::Workspace(destination) => (
+                named_area(destination.workspace),
+                destination.monitor,
+                false,
+            ),
+            RuleEffect::Both(destination) => {
+                (named_area(destination.workspace), destination.monitor, true)
+            }
         };
 
         Self {
@@ -129,6 +150,8 @@ impl RuleForm {
             match_by,
             title,
             area,
+            monitor,
+            monitor_choices: rule.monitor_choices.clone(),
             floats,
             open_in_main: rule.open_in_main,
             sticky: rule.sticky,
@@ -170,16 +193,24 @@ impl RuleForm {
         self.match_by.by_title()
     }
 
+    /// The destination represented by the workspace and monitor choices.
+    pub fn destination(&self) -> RuleDestination {
+        RuleDestination {
+            workspace: self.area.map_or(DestinationWorkspace::Current, |area| {
+                DestinationWorkspace::Named(WorkspaceId::new(area))
+            }),
+            monitor: self.monitor.clone(),
+        }
+    }
+
     /// The effect the form describes, when it describes one.
-    ///
-    /// An area and "leave floating" together is a rule that floats and moves,
-    /// reported as `Both`; the area the reader chose is never dropped.
     pub fn effect(&self) -> Option<RuleEffect> {
-        match (self.floats, self.area) {
-            (true, Some(area)) => Some(RuleEffect::Both(area)),
-            (true, None) => Some(RuleEffect::Float),
-            (false, Some(area)) => Some(RuleEffect::Workspace(area)),
-            (false, None) => None,
+        let destination = self.destination();
+        match (self.floats, destination.has_effect()) {
+            (true, true) => Some(RuleEffect::Both(destination)),
+            (true, false) => Some(RuleEffect::Float),
+            (false, true) => Some(RuleEffect::Workspace(destination)),
+            (false, false) => None,
         }
     }
 
@@ -290,6 +321,8 @@ pub struct RuleEditorTexts {
     pub then: String,
     /// Names the area choice of the effect.
     pub effect_area: String,
+    /// Names the monitor choice of the destination.
+    pub effect_monitor: String,
     /// Says that a rule needs an application.
     pub needs_app: String,
     /// Says why a rule written by hand as a regular expression keeps its expression.
@@ -306,7 +339,7 @@ impl RuleEditorTexts {
             when: localizer.text("ui-rule-editor-when"),
             then: localizer.text("ui-rule-editor-then"),
             effect_area: localizer.text("ui-rule-editor-effect-area"),
-            needs_app: localizer.text("ui-rule-editor-needs-app"),
+            effect_monitor: localizer.text("ui-rule-editor-effect-monitor"),
             regex_note: localizer.text("ui-rule-editor-regex-note"),
             app_help: localizer.text("ui-rule-editor-app-help"),
             app_placeholder: localizer.text("ui-rule-editor-app-placeholder"),
@@ -329,16 +362,31 @@ pub fn card_detail(localizer: &Localizer, rule: &RuleRow) -> String {
 
 /// The words a rule card says about what the rule does.
 pub fn card_badges(localizer: &Localizer, model: &PreferencesModel, rule: &RuleRow) -> Vec<String> {
-    let area = |workspace: u32| {
-        let mut args = FluentArgs::new();
-        args.set("area", model.workspace_name(localizer, workspace));
-        localizer.text_with("ui-rules-badge-area", &args)
+    let destination_badges = |destination: &RuleDestination| {
+        let mut badges = Vec::new();
+        match destination.workspace {
+            DestinationWorkspace::Current => {
+                badges.push(localizer.text("ui-rule-editor-current-workspace"));
+            }
+            DestinationWorkspace::Named(workspace) => {
+                let mut args = FluentArgs::new();
+                args.set("area", model.workspace_name(localizer, workspace.raw()));
+                badges.push(localizer.text_with("ui-rules-badge-area", &args));
+            }
+        }
+        if let DestinationMonitor::Stable(monitor) = &destination.monitor {
+            let mut args = FluentArgs::new();
+            args.set("monitor", monitor.name());
+            badges.push(localizer.text_with("ui-rules-badge-monitor", &args));
+        }
+        badges
     };
-    let float = localizer.text("ui-rules-badge-float");
-    match rule.effect {
-        RuleEffect::Float => vec![float],
-        RuleEffect::Workspace(workspace) => vec![area(workspace)],
-        RuleEffect::Both(workspace) => vec![float, area(workspace)],
+    match &rule.effect {
+        RuleEffect::Float => vec![localizer.text("ui-rules-badge-float")],
+        RuleEffect::Workspace(destination) => destination_badges(destination),
+        RuleEffect::Both(destination) => std::iter::once(localizer.text("ui-rules-badge-float"))
+            .chain(destination_badges(destination))
+            .collect(),
     }
 }
 

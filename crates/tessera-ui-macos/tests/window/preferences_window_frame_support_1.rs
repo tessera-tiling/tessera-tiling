@@ -225,7 +225,7 @@ fn model(language: &Language) -> PreferencesModel {
             enabled: true,
             id: (*app).to_owned(),
             window_titles: vec![(*title).to_owned()],
-            workspace: u32::try_from(index % 3).expect("three areas"),
+            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(u32::try_from(index % 3).expect("three areas"))),
         })
         .collect();
     model.general.mcp_enabled = true;

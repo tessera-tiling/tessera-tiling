@@ -13,8 +13,8 @@ pub struct HeldEntry {
     pub enabled: bool,
     /// The app the entry names.
     pub app: String,
-    /// The workspace of an assignment; `None` for a floating entry.
-    pub workspace: Option<u32>,
+    /// The composite destination of an assignment; `None` for a floating entry.
+    pub destination: Option<tessera_core::rules::RuleDestination>,
 }
 
 /// How an edited row rewrites its lists. The session and the preferences
@@ -52,20 +52,20 @@ impl ReplacePlan {
         let app = app.trim().to_owned();
         let titles = condition.titles();
         let sole = held.titles <= 1;
-        let same_workspace = match (source, effect) {
-            (RuleSource::Assignment { .. }, RuleEffect::Workspace(workspace)) => {
-                held.workspace == Some(workspace)
+        let same_destination = match (source, &effect) {
+            (RuleSource::Assignment { .. }, RuleEffect::Workspace(destination)) => {
+                held.destination.as_ref() == Some(destination)
             }
             _ => true,
         };
         let stays_in_list = matches!(
-            (source, effect),
+            (source, &effect),
             (RuleSource::Floating { .. }, RuleEffect::Float)
                 | (RuleSource::Assignment { .. }, RuleEffect::Workspace(_))
         );
         // A row among several titles cannot take a new app in place: the app
         // belongs to the whole entry, so it leaves the entry instead.
-        if stays_in_list && (sole || (!titles.is_empty() && same_workspace && app == held.app)) {
+        if stays_in_list && (sole || (!titles.is_empty() && same_destination && app == held.app)) {
             Self::InPlace { sole, app, titles }
         } else {
             Self::Move {
@@ -96,6 +96,8 @@ pub struct RuleRow {
     pub condition: RuleCondition,
     pub effect: RuleEffect,
     pub source: RuleSource,
+    /// Connected monitor destinations available in the editor.
+    pub monitor_choices: Vec<tessera_core::rules::StableMonitor>,
     /// Whether the rule applies to new windows.
     pub enabled: bool,
     /// Open matching tiled windows directly in the main pane.
@@ -123,6 +125,7 @@ impl RulesPaneModel {
     pub fn from_parts(
         floating: &FloatingPaneModel,
         assignments: &[crate::preferences::WorkspaceAssignmentRow],
+        monitor_choices: &[tessera_core::rules::StableMonitor],
     ) -> Self {
         let floating = floating
             .applications
@@ -141,16 +144,18 @@ impl RulesPaneModel {
                         open_fullscreen: bundle.open_fullscreen,
                         float_placement: bundle.float_placement,
                     },
+                    monitor_choices,
                 )
             });
         let assigned = assignments.iter().enumerate().flat_map(|(index, row)| {
             rows_of(
                 &row.id,
                 &row.window_titles,
-                RuleEffect::Workspace(row.workspace),
+                RuleEffect::Workspace(row.destination.clone()),
                 RuleSource::Assignment { index },
                 row.enabled,
                 RuleBehavior::default(),
+                monitor_choices,
             )
         });
 
@@ -176,6 +181,7 @@ fn rows_of(
     source: RuleSource,
     enabled: bool,
     behavior: RuleBehavior,
+    monitor_choices: &[tessera_core::rules::StableMonitor],
 ) -> Vec<RuleRow> {
     let conditions: Vec<RuleCondition> = if titles.is_empty() {
         vec![RuleCondition::App]
@@ -191,8 +197,9 @@ fn rows_of(
         .map(|condition| RuleRow {
             app: app.to_owned(),
             condition,
-            effect,
+            effect: effect.clone(),
             source,
+            monitor_choices: monitor_choices.to_vec(),
             enabled,
             open_in_main: behavior.open_in_main,
             sticky: behavior.sticky,

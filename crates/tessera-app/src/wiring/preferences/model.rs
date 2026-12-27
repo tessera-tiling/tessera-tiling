@@ -399,13 +399,22 @@ fn preferences_model_with(
     model.workspace_output_layouts = live.chain(saved).collect();
     model.active_workspace = state.workspace.raw();
     model.layout_suggestions = session.layout_suggestion_rows();
+    model.rule_monitor_choices = session
+        .translator
+        .output_keys()
+        .iter()
+        .filter_map(|(output, key)| {
+            let name = session.translator.output_names().get(output)?;
+            tessera_core::rules::StableMonitor::new(key.key.clone(), name.clone())
+        })
+        .collect();
     model.workspace_assignment_rows = config
         .window_workspaces()
         .into_iter()
         .map(|rule| tessera_ui::preferences::WorkspaceAssignmentRow {
             id: rule.id,
             window_titles: rule.window_titles,
-            workspace: rule.workspace,
+            destination: rule.destination.clone(),
             enabled: rule.enabled,
         })
         .collect();

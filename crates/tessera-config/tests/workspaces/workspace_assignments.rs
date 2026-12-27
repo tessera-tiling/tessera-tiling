@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_config::{AppConfig, WINDOW_WORKSPACES_KEY, load_config, save_config};
-use tessera_core::rules::WorkspaceRule;
+use tessera_core::model::WorkspaceId;
+use tessera_core::rules::{
+    DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor, WorkspaceRule,
+};
 
 #[test]
 fn assignments_round_trip_through_the_config_file() {
@@ -10,7 +13,7 @@ fn assignments_round_trip_through_the_config_file() {
     let rules = [WorkspaceRule {
         id: "editor*".into(),
         window_titles: vec!["Review".into()],
-        workspace: 2,
+        destination: RuleDestination::named(WorkspaceId::new(2)),
         scope: None,
         enabled: true,
     }];
@@ -32,7 +35,17 @@ fn current_workspace_monitor_destination_loads_without_diagnostics() {
 
     let (config, diagnostics) = load_config(&path).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert_eq!(config.window_workspaces().len(), 1);
+    let rule = config
+        .window_workspaces()
+        .pop()
+        .expect("current monitor rule");
+    assert_eq!(rule.destination.workspace, DestinationWorkspace::Current);
+    assert_eq!(
+        rule.destination.monitor,
+        DestinationMonitor::Stable(
+            StableMonitor::new("monitor-example-stable-key", "DELL U2720Q").unwrap()
+        )
+    );
 }
 
 #[test]
@@ -47,7 +60,39 @@ fn named_workspace_monitor_destination_loads_without_unknown_field_diagnostics()
 
     let (config, diagnostics) = load_config(&path).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert_eq!(config.window_workspaces().len(), 1);
+    let rule = config
+        .window_workspaces()
+        .pop()
+        .expect("named monitor rule");
+    assert_eq!(
+        rule.destination,
+        RuleDestination {
+            workspace: DestinationWorkspace::Named(WorkspaceId::new(2)),
+            monitor: DestinationMonitor::Stable(
+                StableMonitor::new("monitor-example-stable-key", "DELL U2720Q").unwrap()
+            ),
+        }
+    );
+}
+#[test]
+fn legacy_workspace_only_assignment_stays_valid_and_unchanged_when_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let source = "workspace-assignments:\n  - id: editor\n    workspace: 2\n";
+    std::fs::write(&path, source).unwrap();
+
+    let (mut config, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let rules = config.window_workspaces();
+    assert_eq!(
+        rules[0].destination,
+        RuleDestination::named(WorkspaceId::new(2))
+    );
+    assert!(!config.set_window_workspaces(&rules));
+    save_config(&path, &config).unwrap();
+
+    let saved = std::fs::read_to_string(path).unwrap();
+    assert_eq!(saved, source);
 }
 
 /// An edit must store the number the way a reload reads it back, so the
@@ -60,7 +105,7 @@ fn an_edited_assignment_equals_the_config_reloaded_from_the_saved_file() {
     let rules = [WorkspaceRule {
         id: "editor*".into(),
         window_titles: vec!["Review".into()],
-        workspace: 2,
+        destination: RuleDestination::named(WorkspaceId::new(2)),
         scope: None,
         enabled: true,
     }];
@@ -100,7 +145,7 @@ fn editing_and_removing_same_application_rules_preserves_each_extension() {
     let (mut config, _) = load_config(&path).unwrap();
     let mut rules = config.window_workspaces();
     rules[1].id = "Renamed".into();
-    rules[1].workspace = 2;
+    rules[1].set_workspace(2);
     config.set_window_workspaces(&rules);
     save_config(&path, &config).unwrap();
     let (config, _) = load_config(&path).unwrap();
@@ -156,7 +201,7 @@ fn a_literal_title_pattern_with_a_star_passes_the_config_checks() {
     let rules = [WorkspaceRule {
         id: "Emacs".into(),
         window_titles: vec![pattern.clone()],
-        workspace: 1,
+        destination: RuleDestination::named(WorkspaceId::new(1)),
         scope: None,
         enabled: true,
     }];

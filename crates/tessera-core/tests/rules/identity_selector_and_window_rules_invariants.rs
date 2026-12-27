@@ -128,7 +128,7 @@ fn workspace_ref_global_vs_per_output_no_cross_confusion() {
 fn workspace_rule_ref_uses_explicit_scope() {
     let output = OutputId::new(2);
     let rule = WorkspaceRule::scoped("some.app", 3, WorkspaceScope::PerOutput(output));
-    let reference = rule.workspace_ref();
+    let reference = rule.workspace_ref().expect("named workspace");
 
     assert_eq!(reference.id(), WorkspaceId::new(3));
     assert_eq!(reference.scope(), WorkspaceScope::PerOutput(output));
@@ -137,7 +137,7 @@ fn workspace_rule_ref_uses_explicit_scope() {
 #[test]
 fn workspace_rule_default_scope_is_global() {
     let rule = WorkspaceRule::new("some.app", 5);
-    let reference = rule.workspace_ref();
+    let reference = rule.workspace_ref().expect("named workspace");
 
     assert_eq!(reference.id(), WorkspaceId::new(5));
     assert_eq!(reference.scope(), WorkspaceScope::Global);

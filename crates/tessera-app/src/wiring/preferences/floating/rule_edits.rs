@@ -102,7 +102,7 @@ pub(super) fn replace_rule(
     if app.is_empty() {
         return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
     }
-    match effect {
+    match &effect {
         RuleEffect::Both(_) => {
             return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
         }
@@ -131,19 +131,19 @@ pub(super) fn replace_rule(
                     titles: bundle.window_titles.len(),
                     enabled: bundle.enabled,
                     app: bundle.bundle_id.clone(),
-                    workspace: None,
+                    destination: None,
                 })
         }
         RuleSource::Assignment { index } => assignments.get(index).map(|rule| HeldEntry {
             titles: rule.window_titles.len(),
             enabled: rule.enabled,
             app: rule.id.clone(),
-            workspace: Some(rule.workspace),
+            destination: Some(rule.destination.clone()),
         }),
     }
     .ok_or_else(|| AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED))?;
 
-    match ReplacePlan::new(&held, source, &app, &condition, effect) {
+    match ReplacePlan::new(&held, source, &app, &condition, effect.clone()) {
         ReplacePlan::InPlace { sole, app, titles } => {
             let first = titles.first().cloned().unwrap_or_default();
             let (entry_app, entry_titles) = match source {
@@ -158,8 +158,8 @@ pub(super) fn replace_rule(
                 RuleSource::Assignment { index } => {
                     assignments_changed = true;
                     let entry = &mut assignments[index];
-                    if let RuleEffect::Workspace(workspace) = effect {
-                        entry.workspace = workspace;
+                    if let RuleEffect::Workspace(destination) = &effect {
+                        entry.destination = destination.clone();
                     }
                     (&mut entry.id, &mut entry.window_titles)
                 }
@@ -215,11 +215,11 @@ pub(super) fn replace_rule(
                         float_placement: behavior.float_placement,
                     });
                 }
-                RuleEffect::Workspace(workspace) => {
+                RuleEffect::Workspace(destination) => {
                     assignments.push(tessera_core::rules::WorkspaceRule {
                         id: app,
                         window_titles: titles,
-                        workspace,
+                        destination,
                         scope: None,
                         enabled,
                     });

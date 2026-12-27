@@ -298,13 +298,13 @@ fn populated_session(
             enabled: true,
             id: "slack".to_owned(),
             window_titles: Vec::new(),
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0)),
         },
         WorkspaceAssignmentRow {
             enabled: true,
             id: "code".to_owned(),
             window_titles: vec!["tessera-tiling-src".to_owned()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
         },
     ];
     let windows = vec![

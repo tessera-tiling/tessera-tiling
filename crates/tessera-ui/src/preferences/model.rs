@@ -163,6 +163,9 @@ pub struct PreferencesModel {
     /// The 0-based workspace the session is on; the Areas and windows page opens on it.
     pub active_workspace: u32,
     pub workspace_assignment_rows: Vec<WorkspaceAssignmentRow>,
+    /// Connected monitor identities available to rule destinations.
+    #[serde(default)]
+    pub rule_monitor_choices: Vec<tessera_core::rules::StableMonitor>,
     /// One row per connected output: its shape, its width and the layout suggested for it.
     #[serde(default)]
     pub layout_suggestions: Vec<LayoutSuggestionRow>,
@@ -208,7 +211,11 @@ impl PreferencesModel {
     /// Every window rule as one list: the floating rules and the workspace
     /// assignments this model holds, read as they are now.
     pub fn rules(&self) -> RulesPaneModel {
-        RulesPaneModel::from_parts(&self.floating, &self.workspace_assignment_rows)
+        RulesPaneModel::from_parts(
+            &self.floating,
+            &self.workspace_assignment_rows,
+            &self.rule_monitor_choices,
+        )
     }
 
     /// What the model holds once [`PreferencesChange::ReplaceRule`] is saved:
@@ -232,7 +239,7 @@ impl PreferencesModel {
                         titles: bundle.window_titles.len(),
                         enabled: bundle.enabled,
                         app: bundle.bundle_id.clone(),
-                        workspace: None,
+                        destination: None,
                     })
             }
             RuleSource::Assignment { index } => {
@@ -242,14 +249,14 @@ impl PreferencesModel {
                         titles: row.window_titles.len(),
                         enabled: row.enabled,
                         app: row.id.clone(),
-                        workspace: Some(row.workspace),
+                        destination: Some(row.destination.clone()),
                     })
             }
         };
         let Some(held) = held else {
             return;
         };
-        match ReplacePlan::new(&held, source, app, condition, effect) {
+        match ReplacePlan::new(&held, source, app, condition, effect.clone()) {
             ReplacePlan::InPlace { sole, app, titles } => {
                 let first = titles.first().cloned().unwrap_or_default();
                 let (entry_app, entry_titles) = match source {
@@ -263,8 +270,8 @@ impl PreferencesModel {
                     }
                     RuleSource::Assignment { index } => {
                         let entry = &mut self.workspace_assignment_rows[index];
-                        if let RuleEffect::Workspace(workspace) = effect {
-                            entry.workspace = workspace;
+                        if let RuleEffect::Workspace(destination) = effect {
+                            entry.destination = destination;
                         }
                         (&mut entry.id, &mut entry.window_titles)
                     }
@@ -319,11 +326,11 @@ impl PreferencesModel {
                                 float_placement: behavior.float_placement,
                             })
                     }
-                    RuleEffect::Workspace(workspace) => {
+                    RuleEffect::Workspace(destination) => {
                         self.workspace_assignment_rows.push(WorkspaceAssignmentRow {
                             id: app,
                             window_titles: titles,
-                            workspace,
+                            destination,
                             enabled,
                         })
                     }
@@ -574,6 +581,7 @@ impl PreferencesModel {
             workspace_output_layouts: Vec::new(),
             active_workspace: 0,
             workspace_assignment_rows: Vec::new(),
+            rule_monitor_choices: Vec::new(),
             layout_suggestions: Vec::new(),
             drawn: DrawnValues::DEFAULT,
             welcome: None,

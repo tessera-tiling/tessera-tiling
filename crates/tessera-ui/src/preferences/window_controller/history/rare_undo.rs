@@ -340,7 +340,7 @@ fn retry_after_removal_cannot_submit_the_old_inverse() {
 fn undo_brings_a_workspace_rule_back_after_a_workspace_is_removed() {
     let row = crate::preferences::WorkspaceAssignmentRow {
         id: "Mail".into(),
-        workspace: 2,
+        destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(2)),
         window_titles: vec![],
         enabled: false,
     };

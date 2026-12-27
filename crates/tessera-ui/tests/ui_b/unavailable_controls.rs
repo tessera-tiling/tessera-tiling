@@ -130,7 +130,7 @@ fn saved_area_rules_are_counted_only_where_areas_are_missing() {
     let row = tessera_ui::preferences::WorkspaceAssignmentRow {
         id: "firefox".into(),
         window_titles: Vec::new(),
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1)),
         enabled: true,
     };
     draft.model.preferences.workspace_assignment_rows = vec![row];
