@@ -25,6 +25,7 @@ mod invariants;
 mod keyboard;
 mod navigation;
 mod peers;
+pub mod rapid_moves;
 mod reorder_hint;
 mod rows;
 mod sweep;

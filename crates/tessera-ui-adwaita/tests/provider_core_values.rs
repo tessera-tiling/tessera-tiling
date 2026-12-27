@@ -27,6 +27,19 @@ use tessera_ui_test_support::conformance::{
 };
 
 #[test]
+#[ignore = "needs a GTK display and libadwaita"]
+fn rapid_move_native_conformance() {
+    const TEST: &str = "rapid_move_native_conformance";
+    live(TEST, || {
+        if tessera_ui_linux_test_support::adwaita::libadwaita_or_unrun(TEST) {
+            gtk_support::behavior::assert_rapid_moves(
+                tessera_ui_linux_test_support::adwaita::adwaita_look(),
+            );
+        }
+    });
+}
+
+#[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_provider_repeats_no_value_the_core_decides() {
     tessera_ui_linux_test_support::gtk::synced(|| {

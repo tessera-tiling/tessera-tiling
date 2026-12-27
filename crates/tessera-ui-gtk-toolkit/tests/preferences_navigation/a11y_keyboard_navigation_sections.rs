@@ -259,15 +259,14 @@ fn keyboard_activation_of_controls_reports_the_matching_change_in_both_languages
                 .expect("menu.pick activates");
             support::settle_layout();
 
-            assert!(
-                changes.borrow().iter().any(|change| matches!(
+            assert_eq!(
+                changes.borrow().iter().filter(|change| matches!(
                     change,
-                    PreferencesChange::SetShortcut {
-                        shortcut,
-                        accelerator
-                    } if *shortcut == first_shortcut.action && *accelerator == first_shortcut.accelerator
-                )),
-                "{locale}: confirming the default dispatches SetShortcut"
+                    PreferencesChange::SetShortcut { shortcut, accelerator }
+                        if *shortcut == first_shortcut.action && *accelerator == first_shortcut.accelerator
+                )).count(),
+                1,
+                "{locale}: one More menu activation dispatches one SetShortcut"
             );
 
             // 3. Mnemonic link: the row title label is set as the language control's
