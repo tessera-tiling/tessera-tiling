@@ -366,7 +366,8 @@ fn picker_action(compact: bool, title: &str) -> f64 {
     use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
     use windows::Win32::UI::Accessibility::{
         IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
-        UIA_ComboBoxControlTypeId, UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId,
+        IUIAutomationSelectionPattern, UIA_ComboBoxControlTypeId, UIA_ExpandCollapsePatternId,
+        UIA_SelectionItemPatternId, UIA_SelectionPatternId,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClientRect, GetDesktopWindow, GetWindowRect, PostMessageW, WM_CLOSE,
@@ -493,10 +494,19 @@ fn picker_action(compact: bool, title: &str) -> f64 {
         (application_value(window, &field).as_deref() == Some("example-application")).then_some(())
     })
     .expect("the selected application fills the field");
-    assert!(
-        has_named_element(window, &choice),
-        "picker returns to its prompt"
-    );
+    wait_until(timeout, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: UI Automation reads the selection of this test's live combo box.
+            unsafe {
+                let selection = common::uia::largest_live_named(automation, root, &choice)?
+                    .GetCurrentPattern(UIA_SelectionPatternId)?
+                    .cast::<IUIAutomationSelectionPattern>()?;
+                Ok(selection.GetCurrentSelection()?.Length()? == 0)
+            }
+        })
+        .filter(|empty| *empty)
+    })
+    .expect("picker returns to its unselected prompt");
     let match_title = localizer.text("ui-rule-editor-match-contains");
     with_uia(window, |automation, root| {
         // SAFETY: select the title-match radio in this test's live dialog.
@@ -512,6 +522,20 @@ fn picker_action(compact: bool, title: &str) -> f64 {
         (application_value(window, &title_field).as_deref() == Some(title.as_str())).then_some(())
     })
     .expect("the selected window title fills the title field");
+    for key in ["ui-rule-editor-cancel", "ui-rule-editor-save"] {
+        let label = localizer.text(key);
+        wait_until(timeout, || {
+            with_uia(window, |automation, root| {
+                // SAFETY: UI Automation inspects this test's live dialog.
+                unsafe {
+                    let button = common::uia::named_element(automation, root, &label)?;
+                    Ok(!button.CurrentIsOffscreen()?.as_bool())
+                }
+            })
+            .filter(|visible| *visible)
+        })
+        .unwrap_or_else(|| panic!("{label} remains reachable"));
+    }
     // SAFETY: close only the window this test opened.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }.expect("close posted");
     wait_until(timeout, || (process_window() != Some(window)).then_some(()))

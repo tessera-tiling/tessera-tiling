@@ -96,6 +96,9 @@ impl Painter<'_, '_> {
                         .reduce(|a, b| a + join + b)
                         .unwrap_or_default()
             }
+            NodeKind::Choice if !self.child_hint(node).keeps_widest => {
+                chip_width(&self.text(node)) + self.table.metric(Measure::ControlHeight)
+            }
             NodeKind::Choice => {
                 chip_width(&self.text(node)).max(self.table.metric(Measure::MinTextWidth))
             }

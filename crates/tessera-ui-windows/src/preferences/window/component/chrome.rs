@@ -449,13 +449,14 @@ impl PreferencesWindow {
                 Border::new().grid_row(3).content_dialog(
                     ContentDialog::new()
                         .title(dialog_title(&dialog, &localizer))
-                        .content(render_focused(
+                        .content(crate::peers::tree::render_with_focus(
                             dialog.root(),
                             &localizer,
                             context,
-                            compact,
+                            (compact, self.width),
                             target.map(|target| (target, &focus)),
                             requested.map(|id| (id, &item)),
+                            None,
                         ))
                         .is_open(true)
                         .on_closed(
