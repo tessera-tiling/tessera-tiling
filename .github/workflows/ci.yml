@@ -19,6 +19,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Linux host, four cores, warm dependencies: build 415s + tests 440s = 855s at 31 GiB; 142s + 302s = 444s at 28 GiB.
+  CARGO_PROFILE_DEV_OPT_LEVEL: "0"
   RUST_BACKTRACE: "1"
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
