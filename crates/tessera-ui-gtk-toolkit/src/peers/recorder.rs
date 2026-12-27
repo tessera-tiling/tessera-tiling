@@ -143,12 +143,12 @@ impl Recording {
         self.prompt
             .replace(node.shortcut_prompt.clone().unwrap_or_default());
         self.action.set(node.shortcut_action);
-        let idle = if node.shortcut_action {
-            &node.text
-        } else {
-            &node.off_text
-        };
-        self.off_text.replace(idle.clone().unwrap_or_default());
+        let idle = ShortcutCaptureMachine::idle_caption(
+            node.shortcut_action,
+            node.text.as_ref(),
+            node.off_text.as_ref(),
+        );
+        self.off_text.replace(idle.cloned().unwrap_or_default());
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
@@ -176,10 +176,14 @@ impl Recording {
         } else {
             button.add_css_class("flat");
             let accelerator = self.accelerator.borrow();
-            let keys = (!accelerator.is_empty())
-                .then(|| tessera_ui::combination_keys(&accelerator, &self.localizer))
-                .flatten()
-                .filter(|keys| !keys.is_empty());
+            let keys = ShortcutCaptureMachine::shows_keys(
+                self.listening.get().is_recording(),
+                self.action.get(),
+                !accelerator.is_empty(),
+            )
+            .then(|| tessera_ui::combination_keys(&accelerator, &self.localizer))
+            .flatten()
+            .filter(|keys| !keys.is_empty());
             if let Some(keys) = keys {
                 if !same_keycaps(&button, &keys) {
                     button.set_child(Some(&keycap_row(&keys)));

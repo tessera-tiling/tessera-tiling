@@ -37,9 +37,9 @@ mod state;
 pub(crate) use crate::preferences::shortcuts::base_key_text;
 pub use crate::preferences::shortcuts::{keycap_titles, keycap_titles_on};
 pub use anchors::{
-    BASES_ANCHOR, SEARCH_ANCHOR, SHORTCUT_PREFIX, anchor_command, base_key_anchor, base_key_id,
-    bases_toggle_id, chip_anchor, chip_id, command_anchor, filter_key, filter_row_id,
-    is_shortcut_anchor, recorder_id, row_id, search_id,
+    BASES_ANCHOR, SEARCH_ANCHOR, SHORTCUT_PREFIX, anchor_command, base_key_anchor,
+    base_key_anchors, base_key_id, bases_toggle_id, chip_anchor, chip_id, command_anchor,
+    filter_key, filter_row_id, is_shortcut_anchor, recorder_id, row_id, search_id,
 };
 pub use state::ShortcutsPageState;
 
@@ -53,9 +53,11 @@ pub fn page_id(content: &NodeId) -> NodeId {
     content.keyed("page", SectionId::Shortcuts.id())
 }
 
+pub const HEADER_ACTIONS: [&str; 2] = ["cheat-sheet", "copy-markdown"];
+
 /// The "Cheat sheet" header button under `page`.
 pub fn cheat_sheet_id(page: &NodeId) -> NodeId {
-    super::shell::page_head_line(page).child("cheat-sheet")
+    super::shell::page_head_line(page).child(HEADER_ACTIONS[0])
 }
 
 /// The inline 1-click "Swap" button beside an internal collision note on `command`.
@@ -250,5 +252,5 @@ fn bound_page(
     super::shell::headed(page, SectionId::Shortcuts, model, [cheat_sheet, copy])
 }
 pub fn copy_id(page: &NodeId) -> NodeId {
-    super::shell::page_head_line(page).child("copy-markdown")
+    super::shell::page_head_line(page).child(HEADER_ACTIONS[1])
 }

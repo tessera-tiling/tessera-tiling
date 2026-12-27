@@ -2,12 +2,19 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
+use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 /// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
 /// combination.
 pub(super) fn recorder_keys(node: &TreeNode, localizer: &Localizer) -> Vec<String> {
     match &node.state {
-        NodeState::Text(accelerator) if !node.recording && !node.shortcut_action => {
+        NodeState::Text(accelerator)
+            if ShortcutCaptureMachine::shows_keys(
+                node.recording,
+                node.shortcut_action,
+                !accelerator.is_empty(),
+            ) =>
+        {
             keycap_titles_on(ModifierNames::Win, accelerator, localizer)
         }
         _ => Vec::new(),

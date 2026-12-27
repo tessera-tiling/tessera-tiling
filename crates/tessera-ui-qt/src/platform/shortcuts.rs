@@ -41,6 +41,17 @@ mod qobject {
         /// Reads the page again after the controller drew it.
         #[qinvokable]
         fn render(self: Pin<&mut ShortcutsController>);
+        #[qinvokable]
+        fn show_conflict(self: &ShortcutsController, recording: bool, has_conflict: bool) -> bool;
+        #[qinvokable]
+        fn show_change(self: &ShortcutsController, recording: bool) -> bool;
+        #[qinvokable]
+        fn change_enabled(
+            self: &ShortcutsController,
+            recorder_enabled: bool,
+            has_change: bool,
+            change_enabled: bool,
+        ) -> bool;
         /// A chip, the clear button or the toggle of the base combinations was pressed.
         #[qinvokable]
         fn press(self: Pin<&mut ShortcutsController>, id: &QString);
@@ -87,6 +98,26 @@ impl qobject::ShortcutsController {
         self.render();
     }
 
+    fn show_conflict(&self, recording: bool, has_conflict: bool) -> bool {
+        ShortcutCaptureMachine::shows_conflict(recording, has_conflict)
+    }
+
+    fn show_change(&self, recording: bool) -> bool {
+        ShortcutCaptureMachine::shows_change(recording)
+    }
+
+    fn change_enabled(
+        &self,
+        recorder_enabled: bool,
+        has_change: bool,
+        change_enabled: bool,
+    ) -> bool {
+        ShortcutCaptureMachine::change_enabled(
+            recorder_enabled,
+            has_change.then_some(change_enabled),
+        )
+    }
+
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let controller = app.controller();
@@ -101,6 +132,8 @@ impl qobject::ShortcutsController {
         let data = json!({
             "tree": node_json(&factory, tree.root()),
             "drawn": drawn_of(&factory),
+            "changeText": ShortcutCaptureMachine::change_caption(&app.localizer()),
+            "headerActions": tessera_ui::preferences::pages::shortcuts::HEADER_ACTIONS,
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
         // QML answers new data at once and can call back, for example when a recorder stops.

@@ -160,7 +160,10 @@ impl Listing {
                             badge_node
                                 .and_then(|child| child.accessible_name.as_ref())
                                 .map(|spoken| {
-                                    format!("{title} \u{2014} {}", spoken.resolve(localizer))
+                                    tessera_ui::preferences::navigation::SearchPresentation::badge_name(
+                                        &title,
+                                        &spoken.resolve(localizer),
+                                    )
                                 })
                         });
                     rows.push(SidebarRow::Page {

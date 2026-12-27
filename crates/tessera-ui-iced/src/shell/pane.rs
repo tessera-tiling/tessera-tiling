@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 impl Panes {
     /// Where a new window of `key` opens: centred over its parent's last known frame, or
     /// `None` (the screen's centre) without a parent or while that frame is unknown.
     pub(super) fn origin_for(&self, key: u64) -> Option<iced::Point> {
         let scene = self.scenes.get(&key)?;
-        let parent = self.scenes.get(&scene.parent?)?;
-        let origin = parent.origin?;
-        Some(iced::Point::new(
-            origin.x + (parent.size.width - scene.size.width) / 2.0,
-            origin.y + (parent.size.height - scene.size.height) / 2.0,
-        ))
+        let parent = scene.parent.and_then(|parent| self.scenes.get(&parent));
+        let frame = parent.and_then(|parent| {
+            parent.origin.map(|origin| {
+                (
+                    (origin.x, origin.y),
+                    (parent.size.width, parent.size.height),
+                )
+            })
+        });
+        PreferencesWindowPolicy::dialog_origin(frame, (scene.size.width, scene.size.height))
+            .map(|(x, y)| iced::Point::new(x, y))
     }
 
     /// The open dialog that takes the input of `window` away, if any.

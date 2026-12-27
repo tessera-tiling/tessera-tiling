@@ -235,6 +235,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "answerToOpen"]
         fn answer_to_open(self: &SectionsModel, marked: i32) -> i32;
+        /// The row the next arrow marks; -1 without rows.
+        #[qinvokable]
+        #[cxx_name = "stepAnswer"]
+        fn step_answer(self: &SectionsModel, marked: i32, forward: bool) -> i32;
         /// Shows the rows of section `section`.
         #[qinvokable]
         #[cxx_name = "showSection"]

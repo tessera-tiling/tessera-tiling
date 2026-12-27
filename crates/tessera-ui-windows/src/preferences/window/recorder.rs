@@ -3,11 +3,11 @@
 //! the core's [`ShortcutCaptureMachine`] on the key callback itself, so the callback can tell WinUI
 //! whether the recorder keeps the press or lets it reach the focus (Tab leaves the recorder).
 
-use tessera_ui::preferences::chord::accelerator_of;
+#[cfg(test)]
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::recorder::{
-    CaptureTransition, KeyCaptureTranslator, ShortcutCaptureMachine,
+    CaptureReport, CaptureTransition, KeyCaptureTranslator, ShortcutCaptureMachine,
 };
 use tessera_ui_platform_windows::{Win32KeyCaptureTranslator, Win32KeyEvent};
 
@@ -21,12 +21,8 @@ pub(super) fn enqueue(
     input: WindowInput,
     active: impl FnOnce() -> Option<NodeId>,
 ) {
-    if let WindowInput::Edit(target, edit) = &input
-        && !matches!(edit, Edit::Toggle(false))
-        && let Some(id) = active()
-        && &id != target
-    {
-        queue.push_back(WindowInput::Edit(id, Edit::Toggle(false)));
+    if let Some(cancel) = ShortcutCaptureMachine::cancel_before_edit(&input, active) {
+        queue.push_back(cancel);
     }
     queue.push_back(input);
 }
@@ -55,55 +51,15 @@ impl RecorderCapture {
     }
 }
 
-/// Whether the recorder keeps the press from WinUI: a press the core leaves on, ignores or reads
-/// only as held modifiers goes on to the focused control.
-pub(crate) const fn keeps_press(transition: &CaptureTransition) -> bool {
-    !matches!(
-        transition,
-        CaptureTransition::Left
-            | CaptureTransition::Ignored
-            | CaptureTransition::PreviewModifiers(_)
-    )
+pub(crate) fn report_of(
+    transition: CaptureTransition,
+    event: &Win32KeyEvent,
+) -> Option<CaptureReport> {
+    transition.report(|| Win32KeyCaptureTranslator.translate(event))
 }
 
-/// What the recorder reports to the window.
-#[derive(Debug, PartialEq)]
-pub(crate) enum Report {
-    Edit(Edit),
-    /// The core ends the recording and names the place of the focus.
-    Escape,
-}
-
-/// What the recorder reports for `transition` on `event`: a chord or a clear is the new value, a
-/// cancel is the Escape key, a leave ends the recording, and a press without a modifier goes to
-/// the core as the bare key, which the core refuses under the row while the recording goes on.
-pub(crate) fn report_of(transition: CaptureTransition, event: &Win32KeyEvent) -> Option<Report> {
-    let edit = match transition {
-        CaptureTransition::Cancelled => return Some(Report::Escape),
-        CaptureTransition::Committed(text) => Some(Edit::Text(text)),
-        CaptureTransition::Cleared => Some(Edit::Text(String::new())),
-        CaptureTransition::Left => Some(Edit::Toggle(false)),
-        CaptureTransition::RejectedNeedsModifier => Win32KeyCaptureTranslator
-            .translate(event)
-            .and_then(|stroke| accelerator_of(stroke.mods, stroke.key))
-            .map(Edit::Text),
-        CaptureTransition::PreviewModifiers(_) | CaptureTransition::Ignored => None,
-    };
-    edit.map(Report::Edit)
-}
-
-/// The input of the core for `report` of the recorder `id`, while `recording` listens. An Escape
-/// that comes after its recording ended is dropped: it would close the window.
-pub(crate) fn input_of(
-    id: NodeId,
-    report: Report,
-    recording: Option<&NodeId>,
-) -> Option<WindowInput> {
-    match report {
-        Report::Edit(edit) => Some(WindowInput::Edit(id, edit)),
-        Report::Escape => (recording == Some(&id)).then_some(WindowInput::Escape),
-    }
-}
+#[cfg(test)]
+use CaptureReport as Report;
 
 #[cfg(test)]
 mod queue_tests {
@@ -249,7 +205,7 @@ mod tests {
         let letter = press(u32::from(b'A'), ChordMods::default());
         let transition = capture.step(&recorder(), &letter);
         assert_eq!(transition, CaptureTransition::RejectedNeedsModifier);
-        assert!(keeps_press(&transition), "the letter is typed nowhere");
+        assert!(transition.keeps_press(), "the letter is typed nowhere");
         assert_eq!(
             edit_of(transition, &letter),
             Some(Edit::Text("a".to_owned())),
@@ -274,7 +230,7 @@ mod tests {
         let tab = press(TAB, ChordMods::default());
         let transition = capture.step(&recorder(), &tab);
         assert_eq!(transition, CaptureTransition::Left);
-        assert!(!keeps_press(&transition), "WinUI moves the focus on Tab");
+        assert!(!transition.keeps_press(), "WinUI moves the focus on Tab");
         assert_eq!(edit_of(transition, &tab), Some(Edit::Toggle(false)));
     }
 
@@ -285,12 +241,12 @@ mod tests {
         let transition = capture.step(&recorder(), &escape);
         assert_eq!(transition, CaptureTransition::Cancelled);
         assert!(
-            keeps_press(&transition),
+            transition.keeps_press(),
             "Escape does not also close the window"
         );
         assert_eq!(report_of(transition, &escape), Some(Report::Escape));
         assert!(matches!(
-            input_of(recorder(), Report::Escape, Some(&recorder())),
+            Report::Escape.into_input(recorder(), Some(&recorder())),
             Some(WindowInput::Escape)
         ));
     }
@@ -299,7 +255,7 @@ mod tests {
     fn a_late_escape_of_a_recorder_does_not_reach_the_window() {
         let other = recorder().child("other");
         for recording in [None, Some(&other)] {
-            assert!(input_of(recorder(), Report::Escape, recording).is_none());
+            assert!(Report::Escape.into_input(recorder(), recording).is_none());
         }
     }
 

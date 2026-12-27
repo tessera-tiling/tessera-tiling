@@ -63,12 +63,14 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     let width = room;
     use tessera_ui::preferences::pages::shortcuts::keycap_titles;
     use tessera_ui::toolkit::component::NodeState;
+    use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
     let text = if node.kind == NodeKind::ShortcutRecorder
-        && !node.shortcut_action
-        && !node.recording
         && let NodeState::Text(keys) = &node.state
-        && !keys.is_empty()
-    {
+        && ShortcutCaptureMachine::shows_keys(
+            node.recording,
+            node.shortcut_action,
+            !keys.is_empty(),
+        ) {
         keycap_titles(keys, localizer).join("+")
     } else {
         node.text

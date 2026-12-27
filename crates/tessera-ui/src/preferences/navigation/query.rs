@@ -55,7 +55,13 @@ pub fn starts_search(design: Design, stroke: &RawKeyStroke, recorded: bool, asks
 /// What Return in the search field opens: the result the reader marked, else the first one.
 /// Without a result it opens nothing, and the field keeps the focus.
 pub fn result_to_open<T>(results: &[T], marked: Option<usize>) -> Option<&T> {
-    results.get(marked.unwrap_or(0))
+    result_index_to_open(results.len(), marked).map(|index| &results[index])
+}
+
+/// The index Return opens, when a native result model owns the rows.
+pub fn result_index_to_open(len: usize, marked: Option<usize>) -> Option<usize> {
+    let index = marked.unwrap_or(0);
+    (index < len).then_some(index)
 }
 
 /// The navigation search query and what follows from it.
@@ -92,7 +98,7 @@ impl NavigationSearch {
 
     /// Visibility when the shortcut overlays the native clear action.
     pub fn overlay_hint_visible(&self) -> bool {
-        self.query.is_empty()
+        super::SearchPresentation::overlay_hint(self.query())
     }
 
     /// A blank query shows no results and no count.
@@ -113,6 +119,7 @@ impl NavigationSearch {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{SearchPopupUpdate, SearchPresentation};
     use super::{result_to_open, search_shortcut, starts_search};
     use crate::preferences::chord::{ChordKey, ChordMods};
     use crate::provider::Design;
@@ -170,5 +177,50 @@ mod tests {
         assert_eq!(result_to_open::<char>(&[], None), None);
         assert_eq!(result_to_open(&['a', 'b'], None), Some(&'a'));
         assert_eq!(result_to_open(&['a', 'b'], Some(1)), Some(&'b'));
+    }
+    #[test]
+    fn navigation_search_stops_at_the_ends_and_marks_first_from_the_field() {
+        assert_eq!(SearchPresentation::step(-1, 3, true), 0);
+        assert_eq!(SearchPresentation::step(-1, 3, false), 0);
+        assert_eq!(SearchPresentation::step(0, 3, false), 0);
+        assert_eq!(SearchPresentation::step(1, 3, true), 2);
+        assert_eq!(SearchPresentation::step(2, 3, true), 2);
+        assert_eq!(SearchPresentation::step(2, 3, false), 1);
+    }
+
+    #[test]
+    fn search_rebuild_does_not_steal_the_keyboard_or_open_in_a_compact_window() {
+        use SearchPopupUpdate::{Hide, Keep, Refresh};
+        assert_eq!(SearchPresentation::update_popup(false, false, false), Keep);
+        assert_eq!(
+            SearchPresentation::update_popup(true, false, false),
+            Refresh
+        );
+        assert_eq!(SearchPresentation::update_popup(true, true, false), Hide);
+        assert_eq!(SearchPresentation::update_popup(true, false, true), Hide);
+    }
+
+    #[test]
+    fn search_keeps_marked_results_and_updates_queries_before_activation() {
+        let hits = ["Window gaps · Spacing", "Window padding · Spacing"];
+        assert_eq!(
+            SearchPresentation::marked(&hits, hits[1], |hit| hit),
+            Some(1)
+        );
+        assert_eq!(SearchPresentation::marked(&hits, "window", |hit| hit), None);
+        assert!(!SearchPresentation::edits_query("window", hits[1], Some(1)));
+        assert!(!SearchPresentation::edits_query("window", "window", None));
+        assert!(SearchPresentation::edits_query("window", "window p", None));
+        assert_eq!(
+            SearchPresentation::suggestion("Window gaps", "Spacing"),
+            hits[0]
+        );
+    }
+
+    #[test]
+    fn search_popup_stays_inside_the_available_room() {
+        assert_eq!(SearchPresentation::popup_width(360, 700, 24), 360);
+        assert_eq!(SearchPresentation::popup_width(360, 350, 24), 302);
+        assert_eq!(SearchPresentation::popup_height(8, 24), 192);
     }
 }

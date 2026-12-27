@@ -597,7 +597,7 @@ impl PreferencesWindow {
                     transition,
                     tessera_ui::toolkit::recorder::CaptureTransition::Left
                 );
-                let keep = keeps_press(&transition);
+                let keep = transition.keeps_press();
                 if sender.send(Message::RecorderStep(
                     id.clone(),
                     report_of(transition, &event),
