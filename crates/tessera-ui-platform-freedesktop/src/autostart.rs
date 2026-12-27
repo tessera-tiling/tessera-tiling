@@ -10,8 +10,8 @@ mod systemd;
 pub use entry::is_managed_autostart_entry;
 pub use provider::{AutostartPaths, ShippedFiles, XdgSystemdAutostart, set_autostart_enabled};
 pub use systemd::{
-    ServiceManager, ServiceVerb, Systemctl, SystemdUnitState, UNIT, UnitStatus, execute,
-    is_autostart_enabled_with, render_unit, unit_state, unit_status, user_unit_path,
+    ServiceManager, ServiceVerb, Systemctl, UNIT, UnitStatus, execute, is_autostart_enabled_with,
+    render_unit, unit_status, user_unit_path,
 };
 
 /// A service or autostart operation failed.

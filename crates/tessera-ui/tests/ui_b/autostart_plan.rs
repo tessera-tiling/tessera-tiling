@@ -77,6 +77,84 @@ fn toggle_propagates_an_unsupported_provider_without_switching() {
     assert_eq!(*fake.calls.lock().unwrap(), ["state"]);
 }
 
+mod service_state_contract {
+    use tessera_ui::autostart::{AutostartError, AutostartState, ServiceUnitStatus};
+
+    #[test]
+    fn matching_readback_confirms_and_mismatching_readback_keeps_detail() {
+        let unit = "unit.service";
+        assert_eq!(
+            AutostartState::verify_requested(unit, true, true),
+            Ok(AutostartState::Enabled)
+        );
+        assert_eq!(
+            AutostartState::verify_requested(unit, false, false),
+            Ok(AutostartState::Disabled)
+        );
+        assert_eq!(
+            AutostartState::verify_requested(unit, true, false),
+            Err(AutostartError::VerificationFailed(
+                "unit.service: requested=enabled, is-enabled=disabled".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn enabled_readback_accepts_only_login_starting_states() {
+        for word in ["enabled", "enabled-runtime"] {
+            assert_eq!(
+                AutostartState::from_enabled_status(word),
+                Some(AutostartState::Enabled)
+            );
+        }
+        for word in [
+            "disabled",
+            "masked",
+            "masked-runtime",
+            "static",
+            "not-found",
+            "alias",
+            "indirect",
+            "generated",
+            "transient",
+            "linked",
+            "linked-runtime",
+        ] {
+            assert_eq!(
+                AutostartState::from_enabled_status(word),
+                Some(AutostartState::Disabled),
+                "{word}"
+            );
+        }
+        assert_eq!(AutostartState::from_enabled_status("bad"), None);
+    }
+
+    #[test]
+    fn service_words_resolve_with_typed_lifecycle_states() {
+        use ServiceUnitStatus::{Activating, Active, Deactivating, Failed, Inactive};
+        for (word, expected) in [
+            ("active", Some(Active)),
+            ("reloading", Some(Active)),
+            ("refreshing", Some(Active)),
+            ("failed", Some(Failed("failed".into()))),
+            ("inactive", Some(Inactive)),
+            ("activating", Some(Activating)),
+            ("deactivating", Some(Deactivating)),
+            ("maintenance", Some(Deactivating)),
+            ("unknown", None),
+        ] {
+            assert_eq!(ServiceUnitStatus::from_state_word(word), expected, "{word}");
+        }
+    }
+
+    #[test]
+    fn nonempty_query_output_answers_even_when_the_command_fails() {
+        assert!(ServiceUnitStatus::query_has_answer("disabled", false));
+        assert!(ServiceUnitStatus::query_has_answer("", true));
+        assert!(!ServiceUnitStatus::query_has_answer(" \n", false));
+    }
+}
+
 mod entry_policy {
     use tessera_ui::autostart::{
         AUTOSTART_ARG, AutostartState, CONTROLLER_PROGRAM, Plan, controller_program,
