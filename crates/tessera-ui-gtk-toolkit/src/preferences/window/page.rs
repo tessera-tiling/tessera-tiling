@@ -387,10 +387,7 @@ impl PageView {
         self.realizing.set(true);
         let outcome = body.realize(tree, &drawn, &spoken, Placement::Containers);
         if outcome.is_ok() {
-            if matches!(
-                self.section,
-                SectionId::Application | SectionId::Spacing | SectionId::Mouse | SectionId::Session
-            ) {
+            if tessera_ui::preferences::page_composition::page_miniatures(self.section) {
                 body.show_miniatures(tree);
             }
             // New containers are made in the wide form: the narrow window stacks them again.

@@ -142,10 +142,7 @@ pub(super) fn mount(
     // The last body gives the document its height; the scroll area does the rest.
     close_column(&page, &line_top, f64::from(view.foot()));
     let scroller = scrollable(&page, mtm, *page_top);
-    if matches!(
-        section,
-        SectionId::Session | SectionId::Rules | SectionId::Shortcuts
-    ) {
+    if tessera_ui::preferences::page_composition::floating_scroller(section) {
         view.float_over(&scroller);
     }
     pin_below(&scroller, content, top, 0.0);

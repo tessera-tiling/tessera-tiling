@@ -3,6 +3,7 @@
 //! are inline, the recovery actions and the diagnostics of the session.
 
 use cxx_qt_lib::QString;
+use tessera_ui::preferences::page_composition;
 
 use super::{app, qobject};
 use crate::preferences::pictures::DiagnosticsState;
@@ -105,6 +106,26 @@ impl qobject::ShellActions {
     /// Whether the panel `slug` is part of its section's page (no button opens it).
     pub fn inline_panel(&self, slug: &QString) -> bool {
         crate::preferences::navigation::is_inline_panel(&String::from(slug))
+    }
+
+    pub fn page_cards(&self, has_diagram: bool, in_card: bool) -> bool {
+        page_composition::page_cards(has_diagram, in_card)
+    }
+
+    pub fn panel_keeps_row_model(&self, role: &QString) -> bool {
+        page_composition::panel_keeps_row_model(&String::from(role))
+    }
+
+    pub fn panel_offers_open(&self, has_panel: bool, inline: bool, titled: bool) -> bool {
+        page_composition::panel_offers_open(has_panel, inline, titled)
+    }
+
+    pub fn panel_back_role(&self) -> QString {
+        QString::from(page_composition::panel_back_role())
+    }
+
+    pub fn panel_shows_restart(&self, rich_panel_open: bool, pending: bool) -> bool {
+        page_composition::panel_shows_restart(rich_panel_open, pending)
     }
 
     /// The header's organization switch was flipped to `on`: the controller turns the input of

@@ -344,6 +344,21 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "inlinePanel"]
         fn inline_panel(self: &ShellActions, slug: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "pageCards"]
+        fn page_cards(self: &ShellActions, has_diagram: bool, in_card: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "panelKeepsRowModel"]
+        fn panel_keeps_row_model(self: &ShellActions, role: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "panelOffersOpen"]
+        fn panel_offers_open(self: &ShellActions, open: bool, inside: bool, titled: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "panelBackRole"]
+        fn panel_back_role(self: &ShellActions) -> QString;
+        #[qinvokable]
+        #[cxx_name = "panelShowsRestart"]
+        fn panel_shows_restart(self: &ShellActions, rich_panel_open: bool, pending: bool) -> bool;
         /// The reader flipped the header's organization switch to `on`: the controller sends the
         /// change the core declares for it.
         #[qinvokable]

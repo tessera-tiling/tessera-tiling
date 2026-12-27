@@ -28,6 +28,7 @@ mod native_exceptions;
 mod native_parity_contract;
 mod notification_section;
 mod os_providers_contract_test;
+mod page_composition;
 mod page_declarations;
 mod page_driver_sync;
 mod page_header_no_slogan;

@@ -4,7 +4,7 @@
 //! Task 4 Step 5: `open` boots this when a renderer starts. It serves every
 //! [`ApplicationHandle`](tessera_ui::ApplicationHandle) duty the composition
 //! root needs — lifecycle, actions, timers, HUD, preferences, tray — with the
-//! placement [`placement_for`](crate::hud::placement_for) resolved, so the tray
+//! placement [`session_placement`](tessera_ui::hud::session_placement) resolved, so the tray
 //! and the notifier behave like the native ones through the factory peers.
 //! `run` hands the main thread to the iced daemon ([`crate::shell`]) that
 //! hosts the HUD windows.

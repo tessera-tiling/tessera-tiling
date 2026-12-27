@@ -30,6 +30,7 @@ pub mod change_port;
 pub mod diagram;
 pub mod edit;
 pub mod navigation;
+pub mod page_composition;
 pub mod pages;
 pub mod problems;
 pub mod remote;
