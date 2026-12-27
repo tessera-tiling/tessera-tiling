@@ -11,9 +11,9 @@ use tessera_app::wiring::Clock;
 use tessera_backend::{
     BackendError, BackendEvent, BackendOperation, Facet, FocusOutcome, GeometryOutcome,
     GeometryRequest, GeometryStatus, GeometrySubmit, GlobalHotkeyRegister, GlobalHotkeyUnregister,
-    OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId, OutputInfo,
-    PointerPosition, ScreenSpace, SessionDriver, Snapshot, WarpOutcome, WindowFocusRead,
-    WindowFocusRequest, WindowId, WindowMaximize, WindowMinimize, WindowSticky,
+    OperationId, OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId,
+    OutputInfo, PointerPosition, ScreenSpace, SessionDriver, Snapshot, WarpOutcome,
+    WindowFocusRead, WindowFocusRequest, WindowId, WindowMaximize, WindowMinimize, WindowSticky,
     WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome, WorkAreaSource,
     WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
 };
@@ -284,6 +284,27 @@ impl GeometryRequest for Driver {
             target.width(),
             target.height()
         ));
+        if let Some(delay) = self
+            .0
+            .pending_confirmation
+            .lock()
+            .unwrap()
+            .get(&window)
+            .copied()
+        {
+            let now = self
+                .0
+                .clock
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(Clock::now)
+                .unwrap_or_else(Instant::now);
+            return Ok(OperationResult::PendingConfirmation {
+                operation_id: OperationId::FIRST,
+                deadline: now + delay,
+            });
+        }
         let status = self
             .0
             .geometry_answers

@@ -101,8 +101,10 @@ pub struct Shared {
     /// Per-output scale factors reported by `OutputGeometry::scale`.
     pub scales: Mutex<HashMap<OutputId, tessera_core::geometry::RationalScale>>,
     /// The session's manual clock, once a test hands it one
-    /// ([`Fixture::manual_clock`](super::Fixture::manual_clock)); `apply_delay` reads time from it.
+    /// ([`Fixture::manual_clock`](super::Fixture::manual_clock)); pending requests and delayed frames read time from it.
     pub clock: Mutex<Option<ManualClock>>,
+    /// How long the fake keeps a geometry request pending before a test supplies its outcome.
+    pub pending_confirmation: Mutex<HashMap<WindowId, Duration>>,
     /// How late a window applies a frame request, as a slow client does: the
     /// request is answered at once, but the frame the inventory shows only
     /// changes this long after (needs `apply_frames` and the manual clock).
@@ -155,6 +157,7 @@ impl Default for Shared {
             ),
             scales: Mutex::new(HashMap::new()),
             clock: Mutex::new(None),
+            pending_confirmation: Mutex::new(HashMap::new()),
             apply_delay: Mutex::new(HashMap::new()),
             max_widths: Mutex::new(HashMap::new()),
             min_widths: Mutex::new(HashMap::new()),

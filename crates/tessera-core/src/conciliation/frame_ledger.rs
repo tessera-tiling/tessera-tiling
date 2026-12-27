@@ -144,6 +144,19 @@ impl FrameLedger {
             self.outcome = Some(outcome);
         }
     }
+    /// Holds an in-flight frame order until the backend's pending confirmation deadline.
+    pub(super) fn hold_until(&mut self, deadline: Instant) {
+        let Wait::Running { since, left } = self.core.wait else {
+            return;
+        };
+        let requested = deadline.saturating_duration_since(since);
+        if requested > left {
+            self.core.wait = Wait::Running {
+                since,
+                left: requested,
+            };
+        }
+    }
 
     /// Reopens convergence for `requested` once its wait was judged over.
     pub(super) fn reopen(&mut self, requested: Rect) {

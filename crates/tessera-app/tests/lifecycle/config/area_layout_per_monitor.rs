@@ -7,7 +7,8 @@ use common::*;
 use std::collections::BTreeMap;
 use std::time::Duration;
 use tessera_app::wiring::App;
-use tessera_core::layout::LayoutId;
+use tessera_core::geometry::Rect;
+use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::model::OutputLayout;
 use tessera_core::{ArrangementMode, Command, OutputId, Session, WorkspaceId};
 use tessera_ui::PreferencesChange;
@@ -307,6 +308,115 @@ fn a_shared_column_includes_all_windows_without_a_settle_delay() {
         (5, rect(1750, 0, 250, 800)),
     ]);
     assert_eq!(shared_column_frames(Duration::ZERO), expected);
+}
+fn pending_step_fixture() -> (Fixture, ManualClock, Rect, Rect) {
+    let stepped = rect(0, 32, 1918, 1042);
+    let requested = rect(0, 32, 1920, 1048);
+    let inventory = single_output_snapshot(
+        rect(0, 0, 1920, 1080),
+        vec![window(1, SCREEN_A, stepped)],
+        1,
+    );
+    let mut fx = fixture_with("layouts: [tall]\nscreen-padding-top: 32\n", Some(inventory));
+    let clock = fx.manual_clock();
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(1), Duration::from_secs(1));
+    (fx, clock, requested, stepped)
+}
+
+fn answer_size_step(fx: &mut Fixture, requested: Rect, stepped: Rect) -> Vec<String> {
+    fx.push_event(tessera_backend::BackendEvent::GeometryReconciled(
+        tessera_backend::GeometryOutcome::new(
+            tessera_backend::WindowId::new(1),
+            requested,
+            stepped,
+            tessera_backend::GeometryStatus::Clamped,
+        ),
+    ));
+    fx.tick()
+}
+
+#[test]
+fn a_pending_step_answer_at_900ms_does_not_spend_a_retry() {
+    let (mut fx, clock, requested, stepped) = pending_step_fixture();
+    let first = fx.tick();
+    assert!(
+        first
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048")
+    );
+
+    clock.advance(Duration::from_millis(500));
+    let still_pending = fx.tick();
+    assert!(
+        !still_pending
+            .iter()
+            .any(|entry| entry.starts_with("geometry:")),
+        "{still_pending:?}"
+    );
+
+    clock.advance(Duration::from_millis(400));
+    let settled = answer_size_step(&mut fx, requested, stepped);
+    assert!(
+        !settled.iter().any(|entry| entry.starts_with("geometry:")),
+        "{settled:?}"
+    );
+    let feedback = fx.take_feedback();
+    assert!(
+        feedback
+            .iter()
+            .all(|notice| !notice.contains("Could not place")),
+        "{feedback:?}"
+    );
+    assert!(
+        fx.session
+            .state()
+            .maximum_ceiling(WindowId::new(1))
+            .is_unknown()
+    );
+}
+
+#[test]
+fn a_pending_step_answer_just_after_1s_does_not_report_the_order_lost() {
+    let (mut fx, clock, requested, stepped) = pending_step_fixture();
+    let first = fx.tick();
+    assert!(
+        first
+            .iter()
+            .any(|entry| entry == "geometry:1:0,32,1920x1048")
+    );
+
+    clock.advance(Duration::from_millis(500));
+    let still_pending = fx.tick();
+    assert!(
+        !still_pending
+            .iter()
+            .any(|entry| entry.starts_with("geometry:")),
+        "{still_pending:?}"
+    );
+    clock.advance(Duration::from_millis(501));
+
+    let settled = answer_size_step(&mut fx, requested, stepped);
+    assert!(
+        !settled.iter().any(|entry| entry.starts_with("geometry:")),
+        "{settled:?}"
+    );
+    let feedback = fx.take_feedback();
+    assert!(
+        feedback
+            .iter()
+            .all(|notice| !notice.contains("Could not place")),
+        "{feedback:?}"
+    );
+    assert!(
+        fx.session
+            .state()
+            .maximum_ceiling(WindowId::new(1))
+            .is_unknown()
+    );
 }
 #[test]
 fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {

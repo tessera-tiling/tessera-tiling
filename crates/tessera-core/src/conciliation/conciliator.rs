@@ -200,6 +200,17 @@ impl LayoutConciliator {
         }
         Verdict::of(outcome)
     }
+    /// Extends a sent frame order to the backend's pending-confirmation deadline.
+    ///
+    /// The deadline applies only to the matching current frame order. A stale
+    /// confirmation cannot extend a replacement order's wait.
+    pub fn hold_frame_until(&mut self, window: WindowId, requested: Rect, deadline: Instant) {
+        if let Some(frame) = self.frame_ledger(window)
+            && frame.target == requested
+        {
+            frame.hold_until(deadline);
+        }
+    }
 
     /// Reopens convergence for the frame order `requested` of `window` when its
     /// cause changed (a learned minimum or increment): the answer that
