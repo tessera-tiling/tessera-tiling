@@ -340,19 +340,26 @@ fn press_enter(window: windows::Win32::Foundation::HWND) {
 }
 
 #[test]
-fn rule_editor_keeps_window_choice_and_pick_action_on_separate_lines() {
+fn rule_editor_keeps_window_choice_and_pick_action_visible_at_1120() {
+    picker_at_width(false);
+}
+
+#[test]
+fn rule_editor_keeps_window_choice_and_pick_action_visible_at_430() {
+    picker_at_width(true);
+}
+
+fn picker_at_width(compact: bool) {
     let _live = common::uia::live_window();
-    for compact in [false, true] {
-        let short = picker_action(compact, "Notes");
-        let long = picker_action(
-            compact,
-            "A very long window title that must not grow the closed picker or push the action beyond the edge of the dialog",
-        );
-        assert!(
-            (short - long).abs() <= 2.0,
-            "picker width changed from {short} to {long}"
-        );
-    }
+    let long = picker_action(
+        compact,
+        "A very long window title that must not grow the closed picker or push the action beyond the edge of the dialog",
+    );
+    let short = picker_action(compact, "Notes");
+    assert!(
+        (short - long).abs() <= 2.0,
+        "picker width changed from {short} to {long}"
+    );
 }
 
 fn picker_action(compact: bool, title: &str) -> f64 {
@@ -362,7 +369,7 @@ fn picker_action(compact: bool, title: &str) -> f64 {
         UIA_ComboBoxControlTypeId, UIA_ExpandCollapsePatternId, UIA_SelectionItemPatternId,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetDesktopWindow, GetWindowRect, PostMessageW, WM_CLOSE,
+        GetClientRect, GetDesktopWindow, GetWindowRect, PostMessageW, WM_CLOSE,
     };
     let _area = compact.then(common::work_area::narrow_work_area);
     let localizer = Localizer::with_locale("en");
@@ -423,9 +430,23 @@ fn picker_action(compact: bool, title: &str) -> f64 {
     // SAFETY: `window` is live and `frame` is writable.
     unsafe { GetWindowRect(window, &raw mut frame) }.expect("window bounds");
     let prompt_width = tessera_ui_platform_windows::render::text::text_width(&choice, 14, 400);
+    let mut client = RECT::default();
+    // SAFETY: `window` is live and `client` is writable.
+    unsafe { GetClientRect(window, &raw mut client) }.expect("client bounds");
+    let viewport = common::uia::dip(window, client.right - client.left);
+    let expected = if compact { 430.0 } else { 1120.0 };
+    assert!(
+        (viewport - expected).abs() <= 2.0,
+        "expected {expected} DIP, got {viewport}"
+    );
     let choice_width = common::uia::dip(window, choice_bounds.right - choice_bounds.left);
-    assert!(choice_width >= f64::from(prompt_width));
-    assert!(pick_bounds.left >= frame.left && pick_bounds.right <= frame.right);
+    assert!(
+        pick_bounds.top >= choice_bounds.bottom
+            && choice_width >= f64::from(prompt_width)
+            && pick_bounds.left >= frame.left
+            && pick_bounds.right <= frame.right,
+        "{expected} DIP: closed picker width {choice_width}, prompt text width {prompt_width}; picker {choice_bounds:?}, click action {pick_bounds:?}"
+    );
     with_uia(window, |automation, root| {
         // SAFETY: the live combo box is expanded through its UI Automation pattern.
         unsafe {
