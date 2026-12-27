@@ -1054,7 +1054,7 @@ crate::support::qt_tests! {
         assert!(radius >= height.min(width) / 2.0, "{width}×{height} tag has radius {radius}");
     }
 
-    /// Brand pills use the core's legible accent ink; muted pills use secondary ink.
+    /// While following the theme, brand pills use its link ink; muted pills use secondary ink.
     /// The icon and monitor selector retain the preview scheme's accent fill.
     fn the_pills_take_the_brand_stroke_or_the_muted_ink_as_the_tree_says() {
         fn rgb_of(color: &str) -> String {
@@ -1098,10 +1098,10 @@ crate::support::qt_tests! {
 
         let probe = QmlProbe::write_file(
             "AreasTones.qml",
-            "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+            "import QtQuick\nimport QtQuick.Controls as QQC2\nimport org.kde.kirigami as Kirigami\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 800\n height: 480\n \
              visible: true\n property int forceDark: 0\n property bool dark: forceDark > 0\n \
-             readonly property color accent: Ui.accentColor\n readonly property color ground: Translation.colorCard\n readonly property color windowGround: Translation.colorWindowBackground\n readonly property color sidebarGround: Translation.colorSidebar\n \
+             readonly property color linkInk: Kirigami.Theme.linkColor\n \
              AreasPanel { anchors.fill: parent }\n}\n",
         );
         let open = OpenWindow::builder()
@@ -1114,21 +1114,18 @@ crate::support::qt_tests! {
             assert!(open.root.set_text("wrapper", "forceDark", force_dark));
             support::settle();
             let brand = &brand[usize::from(dark)];
-            let rgb = |property| tessera_ui::accent::parse_hex_rgb(&open.text("wrapper", property)).expect("theme colour");
-            let accent = tessera_ui::accent::raw_accent_in_force(dark).unwrap_or_else(|| rgb("accent"));
-            let paint = tessera_ui::accent::AccentPaint::in_preferences(accent, dark, rgb("windowGround"), rgb("ground"), rgb("sidebarGround"));
-            let ink = rgb_of(&tessera_ui::accent::to_hex(paint.text()));
+            let ink = rgb_of(&open.text("wrapper", "linkInk"));
             // The muted ink is what the window titles of the same row draw in.
             let muted = rgb_of(&open.text("areas-window-title-1", "color"));
             assert_eq!(
                 rgb_of(&open.text("areas-state-1", "tone")),
                 ink,
-                "{scheme}: the Arranged pill takes the legible accent ink"
+                "{scheme}: the Arranged pill takes the theme's link ink"
             );
             assert_eq!(
                 rgb_of(&open.text("areas-mark-zoomed-1", "tone")),
                 ink,
-                "{scheme}: a brand mark takes the legible accent ink"
+                "{scheme}: a brand mark takes the theme's link ink"
             );
             for pill in ["areas-state-2", "areas-mark-sticky-2"] {
                 let tone = rgb_of(&open.text(pill, "tone"));
