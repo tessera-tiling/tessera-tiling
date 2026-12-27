@@ -196,15 +196,15 @@ crate::support::qt_tests! {
             let top = number("hud", "placeTop") + number("card", "y");
             assert_eq!(top == drawn.hud.badge_outside as i32, on_the_edge, "{card}: its place");
             let middle = left + number("card", "width") / 2;
-            let mark = left + number("mark", "x") + number("mark", "width") / 2;
+            let badge = left + number("badge", "x") + number("badge", "width") / 2;
             let ratio = real("hud", "pixelWidth") / real("hud", "width");
-            println!("{card}: card at {left},{top}, badge at {mark}, pixel ratio {ratio}");
+            println!("{card}: card at {left},{top}, badge at {badge}, pixel ratio {ratio}");
             assert!(reaches_below(&below, &mut pointer, (20, 20)), "{card}: the probe");
             assert!(reaches_below(&below, &mut pointer, (middle, top - 8)), "{card}: over it");
-            assert!(reaches_below(&below, &mut pointer, (mark, top - 8)), "{card}: the badge");
+            assert!(reaches_below(&below, &mut pointer, (badge, top - 8)), "{card}: the badge");
             assert!(reaches_below(&below, &mut pointer, (left - 8, top + 20)), "{card}: beside");
             assert!(!reaches_below(&below, &mut pointer, (middle, top + 6)), "{card}: the card");
-            assert!(!reaches_below(&below, &mut pointer, (mark, top + 6)), "{card}: the badge in it");
+            assert!(!reaches_below(&below, &mut pointer, (badge, top + 6)), "{card}: the badge in it");
             assert_eq!(actions.try_iter().count(), 0, "{card}: only the button acts");
             let [x, y, width, height] = root.item_rect("hudButton0").expect("a button");
             let button = (

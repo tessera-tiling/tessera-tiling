@@ -26,7 +26,7 @@ use tessera_ui::hud::{
 };
 use tessera_ui::preview::PreviewRect;
 use tessera_ui::preview::tiles::hud_tiles;
-use tessera_ui::toolkit::component::{Miniature, Symbol, Tree};
+use tessera_ui::toolkit::component::{Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::names::{ColorSpec, DrawnText};

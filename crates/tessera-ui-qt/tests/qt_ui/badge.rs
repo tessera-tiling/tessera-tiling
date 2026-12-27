@@ -30,7 +30,6 @@ crate::support::qt_tests! {
         let drawn = DrawnValues::DEFAULT;
         let notice = hud(&HudNotice::layout_card(LayoutId::Tall, Some("DP-1"), Some(3), &en));
         let content = card_content(&notice, &en, &drawn);
-        assert!(content.mark, "the tree holds the mark");
         let root = support::track(load(HUD_URL, &drawn)).expect("the HUD window loads");
         for direction in [TextDirection::Ltr, TextDirection::Rtl] {
             show_card(root, &content, &drawn, direction, Rect::new(0, 0, 1280, 800), 5000);
@@ -40,7 +39,20 @@ crate::support::qt_tests! {
             assert_eq!(shown.window.intersection(shown.badge), Some(shown.badge), "cut");
             keep_picture(root, &format!("hud-qt-badge-{direction:?}.png"));
         }
-        assert_eq!(root.text("mark", "status"), "Ready", "the image is not ready");
+        assert_eq!(root.text("badge", "status"), "Ready", "the image is not ready");
+    }
+
+    fn a_notice_with_only_a_title_still_draws_the_badge() {
+        let drawn = DrawnValues::DEFAULT;
+        let content = tessera_ui_qt::hud::CardContent {
+            title: "Could not place Files".into(),
+            ..Default::default()
+        };
+        let root = support::track(load(HUD_URL, &drawn)).expect("the HUD window loads");
+        show_card(root, &content, &drawn, TextDirection::Ltr, Rect::new(0, 0, 1280, 800), 5000);
+        support::settle();
+        let shown = badge::drawn(root);
+        assert_eq!(Some(shown.badge), drawn.hud.badge(shown.card, TextDirection::Ltr));
     }
 
     /// The panel keeps the frame of the core, and its badge does not move with what scrolls.

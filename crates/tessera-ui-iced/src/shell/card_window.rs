@@ -215,16 +215,23 @@ pub(super) fn hud_window_settings(origin: iced::Point, size: iced::Size) -> wind
 pub(super) fn shape(state: &State, window: window::Id) -> Task<Message> {
     let cards = state.slots.values();
     let cards = cards.filter(|slot| slot.attached && slot.view.press.enabled());
-    let cards = cards.filter_map(|slot| Some((slot.window?, hud_draw::room(&slot.view.card))));
-    let guide = state
-        .guide
-        .iter()
-        .map(|g| (g.id, super::guide::room(&g.look)));
-    let Some((id, room)) = cards.chain(guide).find(|(id, _)| *id == window) else {
+    let cards =
+        cards.filter_map(|slot| Some((slot.window?, hud_draw::room(&slot.view.card), None)));
+    let guide = state.guide.iter().map(|g| {
+        (
+            g.id,
+            guide::room(&g.look),
+            g.shaped.then_some((g.look, g.direction)),
+        )
+    });
+    let Some((id, room, badge)) = cards.chain(guide).find(|(id, ..)| *id == window) else {
         return Task::none();
     };
     window::scale_factor(id).then(move |scale| {
-        window::run(id, move |handle| platform::pass_room(handle, room, scale)).discard()
+        window::run(id, move |handle| {
+            platform::pass_room(handle, room, scale, badge)
+        })
+        .discard()
     })
 }
 

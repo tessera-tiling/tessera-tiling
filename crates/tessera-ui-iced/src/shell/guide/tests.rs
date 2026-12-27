@@ -83,11 +83,32 @@ fn a_scaled_desktop_holds_the_whole_window() {
 #[test]
 fn a_small_work_area_holds_the_whole_window() {
     let g = guide();
-    let (size, origin) = frame(&g.canvas, Rect::new(1920, 30, 1024, 640));
+    let dimensions = (g.canvas.width, g.canvas.height);
+    let (size, origin) = window_frame(dimensions, Rect::new(1920, 30, 1024, 640), &g.look).unwrap();
     let origin = origin.unwrap();
     assert!(size.width <= 1024. && size.height <= 640.);
     assert!(origin.x >= 1920. && origin.x + size.width <= 2944.);
     assert!(origin.y >= 30. && origin.y + size.height <= 670.);
+}
+
+#[test]
+fn the_guide_does_not_open_when_the_work_area_has_no_room() {
+    let l = tessera_i18n::Localizer::with_locale("en");
+    let model = tessera_ui::PreferencesModel::new(&l);
+    let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+    let mut state = State::default();
+    let _ = apply_guide(
+        &mut state,
+        Some((panel, Rect::new(0, 0, 8, 8))),
+        &Shared::new(),
+    );
+    if let Some(opened) = &state.guide {
+        a11y::adapter::detach(opened.id);
+    }
+    assert!(
+        state.guide.is_none(),
+        "the guide would open outside the work area"
+    );
 }
 
 /// The badge stands whole on the top edge of the guide, which keeps its place; it does not
@@ -98,8 +119,9 @@ fn the_badge_stands_on_the_edge_of_the_guide() {
     let mut g = guide();
     g.badge = platform::OWN_BADGE.then(window::Id::unique);
     let area = Rect::new(1920, 30, 1024, 640);
-    let (panel, at) = frame(&g.canvas, area);
-    let (size, window) = window_frame(&g.canvas, area, &g.look);
+    let dimensions = (g.canvas.width, g.canvas.height);
+    let (panel, at) = frame(dimensions, area, &g.look).unwrap();
+    let (size, window) = window_frame(dimensions, area, &g.look).unwrap();
     let renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         iced::Pixels(16.0),
@@ -139,6 +161,28 @@ fn the_badge_stands_on_the_edge_of_the_guide() {
     let edge = Rect::new(0, top, panel.width as u32, panel.height as u32).unwrap();
     assert_eq!(Some(mark), HUD_CARD.badge(edge, TextDirection::Ltr));
     assert!(mark.y() >= 0, "the window does not cut it: {mark:?}");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn the_guide_keeps_its_badge_outside_without_a_compositor() {
+    let l = tessera_i18n::Localizer::with_locale("en");
+    let model = tessera_ui::PreferencesModel::new(&l);
+    let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+    let (look, canvas, shaped) = appearance(&panel, false);
+    let area = Rect::new(0, 0, 350, 90);
+    let (size, origin) = window_frame((canvas.width, canvas.height), area, &look).unwrap();
+    let origin = origin.unwrap();
+    assert!(origin.y >= 0.0 && origin.y + size.height <= 90.0);
+    assert!(shaped);
+    let edge = Rect::new(0, look.badge_room() as i32, size.width as u32, 1).unwrap();
+    let badge = look.badge(edge, TextDirection::Ltr).unwrap();
+    assert!(badge.y() < edge.y() && badge.y() + badge.height() as i32 > edge.y());
+    assert_eq!(
+        canvas.cells[1].y,
+        panel.scene(&[]).cells[1].y,
+        "title is not moved under an inside badge"
+    );
 }
 
 #[test]

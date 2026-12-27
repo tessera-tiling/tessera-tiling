@@ -819,8 +819,8 @@ Window {
             let window = Self::window();
             let shown = |name: &str| window.text_of(name, "visible").as_deref() == Some("true");
             // An icon that did not load has no size of its own.
-            let mark = shown("mark").then(|| {
-                let side = window.number("mark", "implicitWidth") as u32;
+            let badge = shown("badge").then(|| {
+                let side = window.number("badge", "implicitWidth") as u32;
                 (Symbol::BrandMark, side)
             });
             // Of the two signs only the triangle of a warning is a polygon.
@@ -833,7 +833,7 @@ Window {
                 };
                 (Symbol::Level(level), window.number("sign", "width") as u32)
             });
-            mark.into_iter().chain(sign).collect()
+            badge.into_iter().chain(sign).collect()
         }
         fn drawn_badge(&self) -> DrawnBadge {
             support::badge::drawn(Self::window())

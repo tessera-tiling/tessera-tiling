@@ -16,7 +16,7 @@ crate::support::qt_tests! {
         let color = |spec| qml_color(palette::resolve(spec, true));
         let area = Rect::new(0, 0, 640, 480).expect("a work area");
         let room = fit_card(&drawn.hud, area, false, None).text_room;
-        let content = CardContent { title: "Could not place Files".into(), mark: true, ..CardContent::default() };
+        let content = CardContent { title: "Could not place Files".into(), ..CardContent::default() };
         for dark in [false, true] {
             let _scheme = PinnedScheme::new(dark);
             let root = support::track(load(HUD_URL, &drawn)).expect("the HUD loads");

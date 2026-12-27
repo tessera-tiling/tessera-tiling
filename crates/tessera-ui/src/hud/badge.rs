@@ -145,6 +145,28 @@ impl HudCard {
         )
     }
 
+    /// Visits the rows of the rounded tile that are outside a solid window's card.
+    pub fn badge_rows_above(
+        &self,
+        card: Rect,
+        direction: TextDirection,
+        mut row: impl FnMut(Rect),
+    ) {
+        let Some(image) = self.badge(card, direction) else {
+            return;
+        };
+        let inset = ((BADGE.image - BADGE.side) / 2) as i32;
+        let (x, y) = (image.x() + inset, image.y() + inset);
+        let radius = f64::from(BADGE.radius);
+        for offset in 0..(card.y() - y) {
+            let reach = (radius - f64::from(offset) - 0.5).max(0.0);
+            let inset = (radius - (radius * radius - reach * reach).sqrt()).round() as i32;
+            if let Some(tile) = Rect::new(x + inset, y + offset, BADGE.side - 2 * inset as u32, 1) {
+                row(tile);
+            }
+        }
+    }
+
     /// How much clear room the window needs above the card for the badge and its shadow. The
     /// badge never reaches past the other three edges. A window keeps the larger of this and
     /// the room of the card's own shadow. It takes no click.

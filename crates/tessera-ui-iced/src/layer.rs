@@ -205,8 +205,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     for queued in batch {
         match queued {
             Queued::Guide(panel) => {
-                if let Some((panel, area)) = panel.map(|placed| *placed) {
+                let look = tessera_ui::hud::HUD_CARD;
+                let placed = panel.and_then(|placed| {
+                    let (panel, area) = *placed;
                     let canvas = panel.scene(&[]);
+                    let dimensions = (canvas.width, canvas.height);
+                    let (size, _) = crate::shell::guide::window_frame(dimensions, area, &look)?;
+                    Some((panel, canvas, size))
+                });
+                if let Some((panel, canvas, size)) = placed {
                     let tree = crate::a11y::guide(
                         &panel.title,
                         &canvas,
@@ -215,9 +222,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     if let Some(g) = &mut state.guide {
                         crate::a11y::adapter::update(g.id, tree);
                         g.canvas = canvas;
+                        g.direction = panel.direction;
                     } else {
-                        let look = tessera_ui::hud::HUD_CARD;
-                        let (size, _) = crate::shell::guide::window_frame(&canvas, area, &look);
                         let (id, task) = Message::layershell_open(NewLayerShellSettings {
                             size: Some((size.width as u32, size.height as u32)),
                             anchor: Anchor::empty(),
@@ -227,12 +233,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                             events_transparent: false,
                             ..overlay_settings()
                         });
-                        state.guide = Some(crate::shell::guide::GuideWindow::new(
-                            id,
-                            panel.title,
-                            canvas,
-                            look,
-                        ));
+                        let mut guide =
+                            crate::shell::guide::GuideWindow::new(id, panel.title, canvas, look);
+                        guide.direction = panel.direction;
+                        state.guide = Some(guide);
                         crate::a11y::adapter::attach_surface(id, tree, Arc::clone(shared));
                         tasks.push(task);
                     }

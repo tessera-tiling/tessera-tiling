@@ -54,10 +54,15 @@ pub(crate) fn clear_window() -> bool {
     owner().unwrap_or(true)
 }
 
-/// Lets a click in the clear `room` of `window` reach the window below; a click inside it still
-/// reaches `window`. `room` is in logical units, of which one has `scale` pixels.
+/// Lets a click in the clear `room` of `window` reach the window below. On a solid surface, clip
+/// the window to its panel and the part of `badge` that extends beyond it. `room` is logical.
 #[cfg(target_os = "linux")]
-pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, scale: f32) {
+pub(crate) fn pass_room(
+    window: &dyn iced::window::Window,
+    room: iced::Padding,
+    scale: f32,
+    badge: Option<(tessera_ui::hud::HudCard, tessera_i18n::TextDirection)>,
+) {
     use iced::window::raw_window_handle::RawWindowHandle;
     use x11rb::connection::Connection as _;
     use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
@@ -83,6 +88,29 @@ pub(crate) fn pass_room(window: &dyn iced::window::Window, room: iced::Padding, 
         height: size.height.saturating_sub(px(room.y())),
     };
     let ordering = ClipOrdering::UNSORTED;
+    if let Some((look, direction)) = badge {
+        let logical = |side: u16| (f32::from(side) / scale).round() as u32;
+        let mut bounds = vec![inside];
+        if let Some(card) = tessera_core::geometry::Rect::new(
+            room.left as i32,
+            room.top as i32,
+            logical(inside.width),
+            logical(inside.height),
+        ) {
+            look.badge_rows_above(card, direction, |row| {
+                let (x, y) = (px(row.x() as f32), px(row.y() as f32));
+                bounds.push(Rectangle {
+                    x: x as i16,
+                    y: y as i16,
+                    width: px(row.x() as f32 + row.width() as f32) - x,
+                    height: px(row.y() as f32 + row.height() as f32) - y,
+                });
+            });
+        }
+        let _ = conn.shape_rectangles(SO::SET, SK::BOUNDING, ordering, id, 0, 0, &bounds);
+    } else {
+        let _ = conn.shape_mask(SO::SET, SK::BOUNDING, id, 0, 0, x11rb::NONE);
+    }
     let _ = conn.shape_rectangles(SO::SET, SK::INPUT, ordering, id, 0, 0, &[inside]);
     let _ = conn.flush();
     // The server drops what a connection asked for when it closes without waiting for an answer.

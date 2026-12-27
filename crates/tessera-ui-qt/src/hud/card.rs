@@ -216,8 +216,6 @@ pub struct CardContent {
     pub summary: String,
     /// The frames the thumbnail draws ([`miniature_frames_json`]); empty draws none.
     pub frames: String,
-    /// Whether the card has the mark of Tessera, the badge on its top edge.
-    pub mark: bool,
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
 }
@@ -230,7 +228,6 @@ impl CardContent {
             "detail": self.detail,
             "summary": self.summary,
             "frames": self.frames,
-            "mark": self.mark,
             "sign": self.sign,
         })
         .to_string()
@@ -252,7 +249,7 @@ pub fn card_content(tree: &Tree, localizer: &Localizer, drawn: &DrawnValues) -> 
 
 /// The content of the card, as the peers the factory made hold it: the text of the three parts
 /// the core names ([`HudParts`]), the root's text (what a screen reader hears), the frames
-/// of the miniature the core declared, the mark and the sign.
+/// of the miniature the core declared, and the sign.
 pub(super) fn card_content_of(
     factory: &QtFactory,
     tree: &Tree,
@@ -275,9 +272,6 @@ pub(super) fn card_content_of(
             .and_then(|peer| peer.miniature)
             .map(|miniature| miniature_frames_json(drawn, &miniature))
             .unwrap_or_default(),
-        mark: parts
-            .mark
-            .is_some_and(|node| node.symbol == Some(Symbol::BrandMark)),
         sign: parts
             .sign()
             .map(|level| sign_json(&drawn.hud, level))

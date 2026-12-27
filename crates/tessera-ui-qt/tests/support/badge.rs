@@ -29,7 +29,7 @@ pub fn drawn(root: Root) -> DrawnBadge {
     DrawnBadge {
         window: Rect::new(0, 0, side("width"), side("height")).expect("the window has a size"),
         card: place(root, "card"),
-        badge: place(root, "mark"),
+        badge: place(root, "badge"),
         content_top: content_top.floor() as i32,
     }
 }

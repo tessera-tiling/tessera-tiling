@@ -19,6 +19,7 @@ pub(crate) struct GuideWindow {
     pub canvas: GuideScene,
     /// The values of the badge, for a window with or without a clear part.
     pub look: HudCard,
+    pub(super) shaped: bool,
     /// Whether the keyboard is on the one control of the guide.
     pub focused: bool,
     /// The window of the badge, where it has one of its own.
@@ -59,6 +60,7 @@ impl GuideWindow {
             direction: TextDirection::Ltr,
             canvas,
             look,
+            shaped: false,
             focused: false,
             badge: None,
         }
@@ -86,19 +88,21 @@ impl GuideWindow {
 }
 
 /// The frame of the guide in its work area, or its whole size where none is known.
-pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Option<iced::Point>) {
-    area.and_then(|area| canvas.within(area)).map_or(
-        (
-            iced::Size::new(canvas.width as f32, canvas.height as f32),
-            None,
-        ),
-        |f| {
-            (
-                iced::Size::new(f.width() as f32, f.height() as f32),
-                Some(iced::Point::new(f.x() as f32, f.y() as f32)),
-            )
-        },
-    )
+fn frame(
+    (width, height): (i32, i32),
+    area: Option<Rect>,
+    look: &HudCard,
+) -> Option<(iced::Size, Option<iced::Point>)> {
+    if let Some(area) = area {
+        let f =
+            GuideScene::frame_with_badge(area, width.unsigned_abs(), height.unsigned_abs(), look)?;
+        Some((
+            iced::Size::new(f.width() as f32, f.height() as f32),
+            Some(iced::Point::new(f.x() as f32, f.y() as f32)),
+        ))
+    } else {
+        Some((iced::Size::new(width as f32, height as f32), None))
+    }
 }
 
 /// The clear room above the guide for its badge. The same room under it keeps the guide in the
@@ -109,14 +113,14 @@ pub(crate) fn room(look: &HudCard) -> iced::Padding {
 
 /// The window of the guide: its frame and the clear room.
 pub(crate) fn window_frame(
-    canvas: &GuideScene,
+    dimensions: (i32, i32),
     area: Option<Rect>,
     look: &HudCard,
-) -> (iced::Size, Option<iced::Point>) {
-    let (size, origin) = frame(canvas, area);
+) -> Option<(iced::Size, Option<iced::Point>)> {
+    let (size, origin) = frame(dimensions, area, look)?;
     let room = hud_draw::own_room(room(look));
     let origin = origin.map(|at| at - iced::Vector::new(room.left, room.top));
-    (size.expand(room), origin)
+    Some((size.expand(room), origin))
 }
 
 /// `area` in the units of a window position. X11 and Windows give the work area in the pixels of
@@ -135,15 +139,42 @@ fn logical(area: Rect, scale: f32) -> Option<Rect> {
 /// Puts the guide in its work area: only an open window knows the scale of its desktop.
 fn place(
     window: window::Id,
-    canvas: &GuideScene,
+    dimensions: (i32, i32),
     area: Option<Rect>,
     look: &HudCard,
     scale: f32,
-) -> Task<Message> {
-    let area = area.and_then(|area| logical(area, scale));
-    let (size, origin) = window_frame(canvas, area, look);
-    window::resize(window, size)
-        .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
+) -> Option<Task<Message>> {
+    let area = match area {
+        Some(area) => Some(logical(area, scale)?),
+        None => None,
+    };
+    let (size, origin) = window_frame(dimensions, area, look)?;
+    Some(
+        window::resize(window, size)
+            .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at))),
+    )
+}
+
+fn appearance(panel: &Panel, clear: bool) -> (HudCard, GuideScene, bool) {
+    let canvas = panel.scene(&[]);
+    if clear {
+        (HUD_CARD, canvas, false)
+    } else if cfg!(target_os = "linux") {
+        (HUD_CARD.for_shaped_window(), canvas, true)
+    } else {
+        (
+            HUD_CARD.without_clear_window(platform::HERE),
+            canvas.without_clear_window(platform::HERE),
+            false,
+        )
+    }
+}
+
+fn close(state: &mut State) -> Task<Message> {
+    state.guide.take().map_or_else(Task::none, |g| {
+        a11y::adapter::detach(g.id);
+        card_window::close(g.id, g.badge)
+    })
 }
 
 pub(super) fn apply_guide(
@@ -152,16 +183,12 @@ pub(super) fn apply_guide(
     shared: &Arc<Shared>,
 ) -> Task<Message> {
     let Some((panel, area)) = placed else {
-        return state.guide.take().map_or_else(Task::none, |g| {
-            a11y::adapter::detach(g.id);
-            card_window::close(g.id, g.badge)
-        });
+        return close(state);
     };
-    let (look, canvas) = if platform::clear_window() {
-        (HUD_CARD, panel.scene(&[]))
-    } else {
-        let canvas = panel.scene(&[]).without_clear_window(platform::HERE);
-        (HUD_CARD.without_clear_window(platform::HERE), canvas)
+    let (look, canvas, shaped) = appearance(&panel, platform::clear_window());
+    let dimensions = (canvas.width, canvas.height);
+    let Some((size, _)) = window_frame(dimensions, area, &look) else {
+        return close(state);
     };
     let tree = a11y::guide(
         &panel.title,
@@ -170,13 +197,23 @@ pub(super) fn apply_guide(
     );
     if let Some(g) = &mut state.guide {
         a11y::adapter::update(g.id, tree);
-        g.canvas = canvas;
         g.title = panel.title;
         g.direction = panel.direction;
-        return Task::none();
+        g.look = look;
+        g.shaped = shaped;
+        let id = g.id;
+        let task = if area.is_some() {
+            window::scale_factor(id).then(move |scale| {
+                place(id, dimensions, area, &look, scale).unwrap_or_else(|| window::close(id))
+            })
+        } else {
+            Task::none()
+        };
+        g.canvas = canvas;
+        return task.chain(Task::done(Message::Hold(id)));
     }
     let (id, task) = window::open(window::Settings {
-        size: window_frame(&canvas, area, &look).0,
+        size,
         position: window::Position::Centered,
         decorations: false,
         transparent: true,
@@ -186,34 +223,60 @@ pub(super) fn apply_guide(
         ..Default::default()
     });
     a11y::adapter::expect(id, tree);
-    let mut guide = GuideWindow::new(id, panel.title, canvas.clone(), look);
+    let mut guide = GuideWindow::new(id, panel.title, canvas, look);
+    guide.shaped = shaped;
     let (badge, badge_opens) = card_window::open_badge(room(&look));
     guide.badge = badge;
     guide.direction = panel.direction;
     state.guide = Some(guide);
     let shared = Arc::clone(shared);
+    let direction = panel.direction;
     let shown = task.then(move |window| {
-        let canvas = canvas.clone();
-
-        a11y::adapter::attach(window, Arc::clone(&shared))
-            .then(move |scale| place(window, &canvas, area, &look, scale))
-            .chain(window::set_mode(window, window::Mode::Windowed))
-            .chain(window::gain_focus(window))
-            .chain(Task::done(Message::Hold(window)))
+        a11y::adapter::attach(window, Arc::clone(&shared)).then(move |scale| {
+            let Some(placement) = place(window, dimensions, area, &look, scale) else {
+                return window::close(window);
+            };
+            #[cfg(target_os = "linux")]
+            let placement = placement.chain(
+                window::run(window, move |handle| {
+                    platform::pass_room(
+                        handle,
+                        room(&look),
+                        scale,
+                        shaped.then_some((look, direction)),
+                    );
+                })
+                .discard(),
+            );
+            #[cfg(not(target_os = "linux"))]
+            let _ = direction;
+            placement
+                .chain(window::set_mode(window, window::Mode::Windowed))
+                .chain(window::gain_focus(window))
+                .chain(Task::done(Message::Hold(window)))
+        })
     });
     Task::batch([badge_opens, shown])
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
     let room = room(&g.look);
+    let panel = iced::widget::container(render(g, change, |picture| {
+        iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
+            .width(iced::Fill)
+            .height(iced::Fill)
+            .into()
+    }));
+    let ground = g
+        .shaped
+        .then(|| g.canvas.cells.first().and_then(|cell| cell.fill))
+        .flatten();
+    let panel = panel.style(move |_| iced::widget::container::Style {
+        background: ground.map(|[r, g, b]| iced::Color::from_rgb8(r, g, b).into()),
+        ..Default::default()
+    });
     iced::widget::stack![
-        iced::widget::container(render(g, change, |picture| {
-            iced::widget::canvas(crate::picture::CardPicture(picture.clone()))
-                .width(iced::Fill)
-                .height(iced::Fill)
-                .into()
-        }))
-        .padding(hud_draw::own_room(room)),
+        iced::widget::container(panel).padding(hud_draw::own_room(room)),
         (g.badge.is_none()).then(|| badge_view(g)),
     ]
     .into()

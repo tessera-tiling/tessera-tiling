@@ -23,8 +23,7 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
-    // Whether the card has the mark of Tessera, and where the core puts it (`CardBadge.qml`).
-    property bool mark: false
+    // Where the card model places the image (`CardBadge.qml`).
     property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
     // (`Ui.replay`); empty draws none.
@@ -40,8 +39,7 @@ Kirigami.ShadowedRectangle {
     property bool fitted: false
     property real fittedWidth: 0
     property real fittedHeight: 0
-    // What the parts are named after: "thumbnail", "mark", "lines", "message", "sign"
-    // and "detail" behind it.
+    // The part names: "thumbnail", "badge", "lines", "message", "sign" and "detail".
     property string namePrefix: ""
 
     property real borderWidth
@@ -284,7 +282,7 @@ Kirigami.ShadowedRectangle {
     }
 
     CardBadge {
-        objectName: card.namePrefix + "mark"
-        badge: card.mark ? card.badge : ""
+        objectName: card.namePrefix + "badge"
+        badge: card.badge
     }
 }
