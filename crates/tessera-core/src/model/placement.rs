@@ -118,22 +118,30 @@ impl Session {
                 .bsp_placements(output, work_area, &options, &tiles, &tree)
                 .map_err(CoreError::Layout);
         }
-        if let Some(slots) = weight_slot_count(layout, tiles.len()) {
-            let weights = self
-                .areas
-                .get(&self.area_key(self.workspace, output))
-                .and_then(|area| area.weights.get(&layout))
-                .filter(|weights| weights.len() == slots)
-                .map_or(&[][..], Vec::as_slice);
-            return self
-                .weighted_placements(output, work_area, &options, &tiles, layout, weights)
-                .map_err(CoreError::Layout);
-        }
         let tile_floors = floors_of(&tiles);
         let tile_height_floors = height_floors_of(&tiles);
         let tile_ceilings = ceilings_of(&tiles);
         let tile_height_ceilings = height_ceilings_of(&tiles);
+        let weights = if let Some(slots) = weight_slot_count(layout, tiles.len()) {
+            self.areas
+                .get(&self.area_key(self.workspace, output))
+                .and_then(|area| area.weights.get(&layout))
+                .filter(|weights| weights.len() == slots)
+                .map_or(&[][..], Vec::as_slice)
+        } else {
+            &[][..]
+        };
         let compute = |candidate_layout: LayoutId, candidate_options: &LayoutOptions| {
+            if candidate_layout == layout && weight_slot_count(layout, tiles.len()).is_some() {
+                return self.weighted_placements(
+                    output,
+                    work_area,
+                    candidate_options,
+                    &tiles,
+                    candidate_layout,
+                    weights,
+                );
+            }
             let mut request = self.layout_request(
                 output,
                 candidate_layout,
@@ -147,13 +155,14 @@ impl Session {
             compute_layout_with_floors(request, &tile_floors, &tile_height_floors)
         };
         let placements = compute(layout, &options).map_err(CoreError::Layout);
-        let Some(three_column) = (match layout {
+        let three_column = match layout {
             LayoutId::Tall => Some(LayoutId::ThreeColumnLeft),
             LayoutId::TallRight => Some(LayoutId::ThreeColumnRight),
             _ => None,
-        }) else {
-            return placements;
         };
+        if three_column.is_none() && !layout.is_paned() {
+            return placements;
+        }
         let fits = |candidate: &[Placement]| {
             placements_fit(
                 work_area,
@@ -169,13 +178,17 @@ impl Session {
             return placements;
         }
         if tiles.len() > 2
+            && let Some(three_column) = three_column
             && let Ok(candidate) = compute(three_column, &options)
             && fits(&candidate)
         {
             return Ok(candidate);
         }
         let expanded_count = options.main_pane_count.saturating_add(1);
-        if expanded_count > options.main_pane_count && expanded_count < tiles.len() {
+        if layout.is_paned()
+            && expanded_count > options.main_pane_count
+            && expanded_count < tiles.len()
+        {
             let expanded_options = LayoutOptions {
                 main_pane_count: expanded_count,
                 ..options
