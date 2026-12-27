@@ -362,13 +362,13 @@ jobs:
           path: ${{ runner.temp }}/ci-build
       - name: Check the build workspace and plugins
         run: |
-          cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
-          plugins="$RUNNER_TEMP/ui-plugins"
-          install -d "$plugins"
-          for plugin in gtk iced qt; do
-            install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$plugins/"
-          done
-          echo "TESSERA_UI_PLUGIN_PREBUILT=$plugins" >> "$GITHUB_ENV"
+          if [ "$(cat "$RUNNER_TEMP/ci-build/workspace.txt")" != "$GITHUB_WORKSPACE" ]; then
+            echo 'The archived tests were built in a different workspace path' >&2
+            exit 1
+          fi
+          chown -R tester: "$RUNNER_TEMP/ci-build"
+          chmod 755 "$RUNNER_TEMP/ci-build/plugins/"*.so "$RUNNER_TEMP/ci-build/native/provider_core_values"
+          echo "TESSERA_UI_PLUGIN_PREBUILT=$RUNNER_TEMP/ci-build/plugins" >> "$GITHUB_ENV"
 
       - name: Test (Tier 3; Xvfb and a private D-Bus session)
         if: ${{ success() && matrix.part == 'tests' }}
