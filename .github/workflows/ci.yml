@@ -92,13 +92,14 @@ jobs:
         run: |
           printf 'Linux cache build user: %s\n' "$(id -un)"
           mkdir -p "$RUNNER_TEMP/ci-build/plugins"
-          cargo build --locked --target-dir target -p tessera-ui-plugin-gtk -p tessera-ui-plugin-iced -p tessera-ui-plugin-qt
-          for plugin in gtk iced qt; do
-            install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$RUNNER_TEMP/ci-build/plugins/"
-          done
+          cargo build --locked --profile test --workspace --all-targets --exclude tessera-ui-plugin-qt --target-dir target
           printf '%s\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ci-build/workspace.txt"
           cargo nextest archive --locked --workspace --all-targets --archive-file "$RUNNER_TEMP/ci-build/tests.tar.zst"
           cargo nextest archive --locked -p tessera-ui-qt --test qt_ui --test runtime --archive-file "$RUNNER_TEMP/ci-build/qt.tar.zst"
+          cargo build --locked --profile test -p tessera-ui-plugin-qt --lib --target-dir target
+          for plugin in gtk iced qt; do
+            install -m 755 "target/debug/libtessera_ui_plugin_$plugin.so" "$RUNNER_TEMP/ci-build/plugins/"
+          done
       - name: Upload Linux test build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
