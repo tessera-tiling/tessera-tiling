@@ -123,10 +123,7 @@ impl BackendFactory for KWinWaylandAdapter {
     }
 
     fn serves(&self, session: &SessionFacts<'_>) -> bool {
-        session.names_desktop("kde")
-            && session
-                .session_type
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("wayland"))
+        session.serves_kwin()
     }
 
     fn probe(&self) -> Probe {
