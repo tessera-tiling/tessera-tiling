@@ -32,7 +32,7 @@ mod notification;
 #[cfg(target_os = "macos")]
 mod system;
 #[cfg(target_os = "macos")]
-pub use system::{AX_APP_READ_POLICY, SystemAxClient, accessibility_trusted, executable_path};
+pub use system::{SystemAxClient, accessibility_trusted, executable_path};
 
 /// One screen as AppKit reports it, flipped to the top-left global space.
 #[cfg(target_os = "macos")]
@@ -68,17 +68,6 @@ pub(crate) fn without_mirrors(displays: &[(u32, u32)]) -> Vec<u32> {
         .filter(|(_, mirrors)| *mirrors == 0)
         .map(|(id, _)| *id)
         .collect()
-}
-
-/// The identity of a display: its UUID when available, otherwise its stable display name.
-/// A missing UUID and name is reported rather than replaced with a per-boot display handle.
-pub fn output_id_of(uuid: Option<&str>, name: Option<&str>) -> Result<OutputId, DisplayReadError> {
-    if let Some(uuid) = uuid {
-        return Ok(OutputId::from_stable_key(uuid));
-    }
-    name.filter(|name| !name.is_empty())
-        .map(OutputId::from_stable_key)
-        .ok_or(DisplayReadError::IdentityUnknown)
 }
 
 /// `CGDisplayRotation` degrees as an orthogonal [`Rotation`].

@@ -362,32 +362,14 @@ fn not_a_desktop(wire: u32) -> KWinIpcError {
 }
 
 #[cfg(test)]
+#[path = "snapshot/output_cases.rs"]
+mod outputs_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;
 
-    #[test]
-    fn bounding_box_is_none_when_outputs_have_no_usable_frame() {
-        assert_eq!(bounding_box(&[]), None);
-        let no_frame = OutputInfo {
-            identity: None,
-            output: OutputId::new(1),
-            name: "eDP-1".to_owned(),
-            frame: None,
-            physical_size: tessera_core::PhysicalSize::Unknown(
-                tessera_core::PhysicalUnknown::Unsupported,
-            ),
-            primary: true,
-            connected: true,
-            connector: None,
-        };
-        assert_eq!(bounding_box(std::slice::from_ref(&no_frame)), None);
-        let with_frame = OutputInfo {
-            frame: Rect::new(0, 0, 1920, 1080),
-            ..no_frame
-        };
-        assert_eq!(bounding_box(&[with_frame]), Rect::new(0, 0, 1920, 1080));
-    }
     /// A window's `parent` reaches its metadata as sent: a child on page 0 names its parent on
     /// page 1, and a child whose parent no page lists still names it (never "no parent").
     #[test]

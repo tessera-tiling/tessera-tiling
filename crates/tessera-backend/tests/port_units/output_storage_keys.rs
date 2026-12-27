@@ -2,8 +2,9 @@
 use std::collections::BTreeSet;
 
 use tessera_backend::{
-    OutputHandle, OutputId, OutputInfo, OutputStorageKey, hide_serial_numbers, output_storage_keys,
-    parse_edid,
+    OutputHandle, OutputId, OutputInfo, OutputStorageKey, first_active_rotation,
+    first_output_identity, fullscreen_output_for_frame, hide_serial_numbers,
+    output_id_from_identity, output_storage_keys, parse_edid,
 };
 use tessera_backend_test_support::assert_eq;
 use tessera_backend_test_support::contract::fakes::snapshot;
@@ -11,6 +12,94 @@ use tessera_backend_test_support::contract::monitors::edid;
 
 const DELL: Option<(&str, u16, u32)> = Some(("DEL", 0xa0b1, 0x0012_ab34));
 const PANEL: Option<(&str, u16, u32)> = Some(("BOE", 0x0a1b, 0));
+
+type SavedMonitor = (&'static str, &'static [&'static str], Option<&'static str>);
+
+const ONE: &[SavedMonitor] = &[(
+    "del-a0b1-0012ab34",
+    &[
+        "del-a0b1-0012ab34",
+        "del-a0b1-0012ab34-dp-1",
+        "port-dp-1",
+        "DP-1",
+        "Display 1",
+    ],
+    Some("del-a0b1-0012ab34-dp-1"),
+)];
+const TWO: &[SavedMonitor] = &[
+    ONE[0],
+    (
+        "boe-0a1b",
+        &[
+            "boe-0a1b",
+            "boe-0a1b-edp-1",
+            "port-edp-1",
+            "eDP-1",
+            "Display 2",
+        ],
+        Some("boe-0a1b-edp-1"),
+    ),
+];
+const TWINS: &[SavedMonitor] = &[
+    (
+        "del-a0b1-0012ab34-dp-1",
+        &[
+            "del-a0b1-0012ab34-dp-1",
+            "port-dp-1",
+            "DP-1",
+            "del-a0b1-0012ab34",
+            "Display 1",
+        ],
+        None,
+    ),
+    (
+        "del-a0b1-0012ab34-dp-2",
+        &[
+            "del-a0b1-0012ab34-dp-2",
+            "port-dp-2",
+            "DP-2",
+            "del-a0b1-0012ab34",
+            "Display 2",
+        ],
+        None,
+    ),
+];
+const NO_EDID: &[SavedMonitor] = &[("port-dp-1", &["port-dp-1", "DP-1", "Display 1"], None)];
+
+#[rstest::rstest]
+#[case::one(&["DP-1"], &[DELL], ONE)]
+#[case::different_monitors(&["DP-1", "eDP-1"], &[DELL, PANEL], TWO)]
+#[case::equal_monitors(&["DP-1", "DP-2"], &[DELL, DELL], TWINS)]
+#[case::no_edid(&["DP-1"], &[None], NO_EDID)]
+fn saved_monitor_layouts_and_rules_keep_their_keys_and_alias_order(
+    #[case] connectors: &[&str],
+    #[case] identities: &[Option<(&str, u16, u32)>],
+    #[case] expected: &[SavedMonitor],
+) {
+    let outputs: Vec<_> = connectors
+        .iter()
+        .zip(identities)
+        .map(|(connector, identity)| output(connector, *identity))
+        .collect();
+    let observed: Vec<_> = outputs
+        .iter()
+        .enumerate()
+        .map(|(index, output)| {
+            let mut handle =
+                OutputHandle::from_identity(output.connector.as_deref(), Some(&output.name))
+                    .expect("the output has a connector");
+            handle.older_keys = vec![format!("Display {}", index + 1)];
+            (output, handle)
+        })
+        .collect();
+    let keys = output_storage_keys(&observed);
+    assert_eq!(keys.len(), expected.len());
+    for (found, &(key, names, with_handle)) in keys.iter().zip(expected) {
+        assert_eq!(found.key, key);
+        assert_eq!(found.names, names);
+        assert_eq!(found.with_handle.as_deref(), with_handle);
+    }
+}
 
 /// A connected monitor on `handle`.
 fn output(handle: &str, numbers: Option<(&str, u16, u32)>) -> OutputInfo {
@@ -209,4 +298,69 @@ fn a_log_line_shows_no_serial_number() {
     for text in ["", "del-a0b1", "del-a0b1-dp-1", "port-dp-1 and more text"] {
         assert_eq!(hide_serial_numbers(text), text);
     }
+}
+
+#[test]
+fn output_id_prefers_a_reported_identity_and_rejects_a_blank_fallback() {
+    assert_eq!(
+        output_id_from_identity(Some("uuid-1"), Some("Display 1")),
+        Some(OutputId::from_stable_key("uuid-1"))
+    );
+    assert_eq!(
+        output_id_from_identity(None, Some("Display 1")),
+        Some(OutputId::from_stable_key("Display 1"))
+    );
+    assert_eq!(output_id_from_identity(None, Some("")), None);
+    assert_eq!(output_id_from_identity(None, None), None);
+}
+
+#[test]
+fn fullscreen_output_uses_the_frame_center_and_has_no_miss_fallback() {
+    let mut first = output("DP-1", None);
+    first.frame = Some(tessera_core::geometry::Rect::new(0, 0, 100, 100).unwrap());
+    let mut second = output("HDMI-1", None);
+    second.frame = Some(tessera_core::geometry::Rect::new(100, 0, 100, 100).unwrap());
+    let outputs = [first, second];
+    let on_second = tessera_core::geometry::Rect::new(90, 20, 30, 30).unwrap();
+    let outside = tessera_core::geometry::Rect::new(500, 500, 20, 20).unwrap();
+    assert_eq!(
+        fullscreen_output_for_frame(on_second, &outputs),
+        Some(OutputId::from_stable_key("HDMI-1"))
+    );
+    assert_eq!(fullscreen_output_for_frame(outside, &outputs), None);
+}
+
+#[test]
+fn output_rotation_uses_the_first_active_crtc_or_normal() {
+    use tessera_core::geometry::Rotation;
+    assert_eq!(
+        first_active_rotation::<&str>([
+            Ok(None),
+            Ok(Some(Rotation::Rotate90)),
+            Ok(Some(Rotation::Rotate180)),
+        ]),
+        Ok(Rotation::Rotate90)
+    );
+    assert_eq!(
+        first_active_rotation::<&str>([Ok(None), Ok(None)]),
+        Ok(Rotation::Normal)
+    );
+}
+
+#[test]
+fn logical_monitor_identity_uses_only_the_first_output_edid() {
+    let first = parse_edid(&edid("DEL", 0xa0b1, 0x0012_ab34)).unwrap();
+    let second = parse_edid(&edid("BOE", 0x0a1b, 0)).unwrap();
+    assert_eq!(
+        first_output_identity::<&str>([Ok(Some(first.clone())), Ok(Some(second))]).unwrap(),
+        Some(first)
+    );
+    assert_eq!(
+        first_output_identity::<&str>([
+            Ok(None),
+            Ok(Some(parse_edid(&edid("BOE", 0x0a1b, 0)).unwrap())),
+        ])
+        .unwrap(),
+        None
+    );
 }

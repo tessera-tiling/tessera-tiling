@@ -17,7 +17,7 @@ mod native {
     use objc2_app_kit::NSScreen;
     use objc2_core_graphics::{CGDisplayIsBuiltin, CGMainDisplayID};
     use objc2_foundation::{NSNumber, NSString};
-    use tessera_backend_macos::client::{AxClient, SystemAxClient, output_id_of};
+    use tessera_backend::output_id_from_identity;
     use tessera_core::geometry::RationalScale;
 
     use crate::common::top_left;
@@ -80,7 +80,8 @@ mod native {
             let uuid = d.uuid.as_deref().expect("a display UUID");
             assert_eq!(
                 d.output_id,
-                output_id_of(Some(uuid), Some(d.name.as_str())).expect("display identity"),
+                output_id_from_identity(Some(uuid), Some(d.name.as_str()))
+                    .expect("display identity"),
                 "id of {id}"
             );
             let work = d.work_area.expect("work area");

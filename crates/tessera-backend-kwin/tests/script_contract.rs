@@ -338,6 +338,38 @@ fn the_script_of_the_released_versions_still_speaks_with_this_build() {
     assert_eq!(page.outputs.len(), 2);
 }
 
+/// KWin's first screen-order entry is primary; an absent order falls back to the first screen.
+#[test]
+fn primary_output_follows_screen_order_then_first_screen_fallback() {
+    let runs = run_script(vec![
+        scenario("one-screen", vec![snapshot_command()]),
+        scenario("screen-order", vec![snapshot_command()]),
+        scenario("no-screen-order", vec![snapshot_command()]),
+        scenario("empty-screen-order", vec![snapshot_command()]),
+        scenario("no-screens", vec![snapshot_command()]),
+    ]);
+    let outputs = |run: &Run| {
+        let KWinResponse::SnapshotPage(page) = &run.responses[0] else {
+            panic!("the snapshot page is the response");
+        };
+        page.outputs
+            .iter()
+            .map(|output| (output.name.clone(), output.primary))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(outputs(&runs[0]), [("A".to_owned(), true)]);
+    assert_eq!(
+        outputs(&runs[1]),
+        [("A".to_owned(), false), ("B".to_owned(), true)]
+    );
+    for run in &runs[2..4] {
+        assert_eq!(
+            outputs(run),
+            [("A".to_owned(), true), ("B".to_owned(), false)]
+        );
+    }
+    assert!(outputs(&runs[4]).is_empty());
+}
 /// A script of a later release may say more: what this build does not know is ignored.
 #[test]
 fn a_field_of_a_later_release_is_ignored() {

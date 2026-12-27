@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Per-window read bookkeeping of the Accessibility client: the last state read from each
-//! window, standing in while a busy app's reads fail, and the bounded observer attach retries.
+//! Per-window read bookkeeping of the Accessibility client.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
-use std::hash::Hash;
-
-use std::time::Instant;
-
 use tessera_backend::{ReadFailure, WindowId};
-use tessera_core::backoff::{Backoff, BackoffPolicy};
-use tessera_core::ops::{ATTACH_RETRY_BASE, RESYNC_PERIOD};
 
 /// What one inventory read of a tracked window settled on.
 #[derive(Debug, PartialEq, Eq)]
@@ -124,80 +117,12 @@ impl<S: Clone> LastKnown<S> {
     }
 }
 
-/// Bounded retry budget per key (e.g. observer attach retries on permanent refusal),
-/// spaced by the core backoff.
-#[derive(Debug)]
-pub struct RetryBudget<K> {
-    max_refusals: u32,
-    failed: HashMap<K, Failed>,
-}
-
-#[derive(Debug)]
-struct Failed {
-    refusals: u32,
-    backoff: Backoff,
-}
-
-impl<K: Eq + Hash> RetryBudget<K> {
-    /// A retry budget allowing up to `max_refusals` refusals per key.
-    #[must_use]
-    pub fn new(max_refusals: u32) -> Self {
-        Self {
-            max_refusals,
-            failed: HashMap::new(),
-        }
-    }
-
-    fn admits(&self, failed: &Failed, now: Instant) -> bool {
-        failed.refusals < self.max_refusals && failed.backoff.admit(now)
-    }
-
-    /// Whether `key` has budget left and its delay is over.
-    #[must_use]
-    pub fn should_try(&self, key: &K, now: Instant) -> bool {
-        self.failed
-            .get(key)
-            .is_none_or(|failed| self.admits(failed, now))
-    }
-
-    /// Whether a key that failed may be tried again.
-    #[must_use]
-    pub fn due(&self, now: Instant) -> bool {
-        self.failed.values().any(|failed| self.admits(failed, now))
-    }
-
-    /// Records one failure of `key`. A `refused` one spends its budget and waits a whole
-    /// [`RESYNC_PERIOD`]; any other (the app is not ready) only waits, from [`ATTACH_RETRY_BASE`].
-    pub fn record_failure(&mut self, key: K, refused: bool, now: Instant) {
-        let failed = self.failed.entry(key).or_insert_with(|| Failed {
-            refusals: 0,
-            backoff: Backoff::with_policy(BackoffPolicy {
-                threshold: 1,
-                base: ATTACH_RETRY_BASE,
-                max: RESYNC_PERIOD,
-            }),
-        });
-        if refused {
-            failed.refusals += 1;
-            failed.backoff = Backoff::with_policy(BackoffPolicy::fixed(RESYNC_PERIOD));
-        }
-        failed.backoff.record_failure(now);
-    }
-
-    /// Forgets the failures of `key`.
-    pub fn record_success(&mut self, key: &K) {
-        self.failed.remove(key);
-    }
-
-    /// Keeps only the keys `keep` accepts (e.g. still-running pids).
-    pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
-        self.failed.retain(|key, _| keep(key));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
+    use tessera_backend::timing::RetryBudget;
+    use tessera_core::ops::{ATTACH_RETRY_BASE, RESYNC_PERIOD};
 
     #[derive(Debug)]
     enum ErrKind {

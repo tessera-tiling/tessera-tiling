@@ -13,7 +13,7 @@ use tessera_backend::{
 use tessera_core::layout::WindowId;
 use tessera_core::model::{OutputId, WorkspaceId};
 use tessera_core::observed::Window;
-use tessera_core::rules::{WindowKind, WindowRuleSet, WindowTraits};
+use tessera_core::rules::{WindowRuleSet, WindowTraits};
 
 use crate::client::KWinIpcClient;
 use crate::error::snapshot_error;
@@ -50,21 +50,13 @@ fn describe_window(
     let raw = RawInspectedWindow {
         id: info.window.raw(),
         title: metadata.title,
-        app_name: if metadata.class.is_empty() {
-            metadata.instance.clone()
-        } else {
-            metadata.class
-        },
+        application_class: metadata.class,
         application_instance: metadata.instance,
         frame: info.frame,
         frame_extents: info.extents,
         pid: client.window_pid(info.window),
         snapshot,
-        kind: match metadata.window_types.first().and_then(|kind| kind.kind()) {
-            Some(WindowKind::Standard) if metadata.parent.is_transient() => WindowKind::Dialog,
-            Some(kind) => kind,
-            None => WindowKind::SystemSurface,
-        },
+        kind: metadata.window_types.first().and_then(|kind| kind.kind()),
         traits: WindowTraits {
             modal: state.modal.is_known_true(),
             fixed_size: state.fixed_size.is_known_true(),

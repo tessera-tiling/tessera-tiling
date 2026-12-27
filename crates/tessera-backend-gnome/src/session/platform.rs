@@ -128,7 +128,7 @@ impl CompositorPlatform for GnomePlatform {
             .values()
             .map(|r| r.info.clone())
             .collect();
-        out.sort_by_key(|i| i.output);
+        tessera_backend::sort_outputs_by_id(&mut out);
         Ok(out)
     }
 

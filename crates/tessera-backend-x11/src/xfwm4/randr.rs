@@ -271,13 +271,14 @@ pub fn observe_monitor<R: MonitorReads>(
     if connectors.is_empty() {
         connectors.push(name.clone());
     }
-    let edid = match monitor.outputs.first() {
-        Some(output) => reads.edid(*output)?,
-        None => None,
-    };
+    let edid = tessera_backend::first_output_identity(monitor.outputs.iter().map(|output| {
+        reads
+            .edid(*output)
+            .map(|bytes| bytes.as_deref().and_then(parse_edid))
+    }))?;
     Ok(ObservedMonitor {
         name,
-        edid: edid.as_deref().and_then(parse_edid),
+        edid,
         primary: monitor.primary,
         geometry: MonitorGeometry {
             x: i32::from(monitor.x),

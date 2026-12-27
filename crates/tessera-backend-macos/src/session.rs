@@ -22,6 +22,7 @@ use tessera_backend::facets::{
 };
 use tessera_backend::inspection::{
     AppDebugInfo, EnvironmentDebugInfo, InspectionFacet, MonitorDebugInfo, WindowDebugInfo,
+    matching_observed_frames,
 };
 use tessera_backend::inventory_events;
 use tessera_backend::operation::{
@@ -110,15 +111,6 @@ fn window_metadata_of(window: &AxWindowSnapshot, all: &[AxWindowSnapshot]) -> Wi
         minimum_size: None,
         maximum_size: None,
     }
-}
-
-/// Whether two frames are the same window's, within the rounding the window server and AX differ by.
-// Event-window matching only; geometry confirmation remains exact.
-fn same_frame(a: Rect, b: Rect) -> bool {
-    a.x().abs_diff(b.x()) <= 2
-        && a.y().abs_diff(b.y()) <= 2
-        && a.width().abs_diff(b.width()) <= 2
-        && a.height().abs_diff(b.height()) <= 2
 }
 
 /// Session driver for macOS Accessibility.
@@ -401,10 +393,12 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             .ok()?
             .into_iter()
             .find(|d| d.output_id == output)?;
-        Some(tessera_backend::OutputHandle {
-            handle: display.uuid.as_ref().unwrap_or(&display.name).clone(),
-            older_keys: vec![format!("Display {}", output.raw()), display.name],
-        })
+        let mut handle = tessera_backend::OutputHandle::from_identity(
+            display.uuid.as_deref(),
+            Some(&display.name),
+        )?;
+        handle.older_keys = vec![format!("Display {}", output.raw()), display.name];
+        Some(handle)
     }
 
     fn next_deadline(&self) -> Option<Instant> {
@@ -600,6 +594,27 @@ impl<C: AxClient> ApplicationName for MacOsAxSession<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_matching_allows_two_pixels_but_not_three_on_each_axis() {
+        let original = Rect::new(20, 20, 100, 100).unwrap();
+        for frame in [
+            Rect::new(22, 20, 100, 100),
+            Rect::new(20, 22, 100, 100),
+            Rect::new(20, 20, 102, 100),
+            Rect::new(20, 20, 100, 102),
+        ] {
+            assert!(matching_observed_frames(original, frame.unwrap()));
+        }
+        for frame in [
+            Rect::new(23, 20, 100, 100),
+            Rect::new(20, 23, 100, 100),
+            Rect::new(20, 20, 103, 100),
+            Rect::new(20, 20, 100, 103),
+        ] {
+            assert!(!matching_observed_frames(original, frame.unwrap()));
+        }
+    }
 
     #[test]
     fn a_poisoned_lock_is_read_and_written_as_it_stands() {
