@@ -412,7 +412,14 @@ pub mod qobject {
         /// text rule, kept at 4.5:1 in every mode.
         #[qinvokable]
         #[cxx_name = "tagInk"]
-        fn tag_ink(self: &StyleCatalog, accent: &QString, dark: bool, ground: &QString) -> QString;
+        fn tag_ink(
+            self: &StyleCatalog,
+            accent: &QString,
+            dark: bool,
+            window: &QString,
+            card: &QString,
+            sidebar: &QString,
+        ) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
         /// asks for more contrast or not. The outline paints on every ground it is read on too

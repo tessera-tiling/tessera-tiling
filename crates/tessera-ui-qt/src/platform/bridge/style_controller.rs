@@ -38,11 +38,13 @@ const fn row_in(radius: f64, to_end: f64) -> InBox {
 #[derive(Default)]
 pub struct StyleCatalogRust {}
 
-/// The ink of a brand tag read on `ground`: [`tessera_ui::accent::AccentPaint::text`], the rule
-/// GTK's outline pills take too (`legible_accent.rs`). A filled tag takes the pair
-/// [`tessera_ui::accent::AccentPaint::tag`] instead; Qt's tags are read on their ground.
-pub(crate) fn tag_text_ink(accent: [u8; 3], dark: bool, ground: [u8; 3]) -> [u8; 3] {
-    tessera_ui::accent::AccentPaint::new(accent, dark, ground).text()
+/// The brand tag ink on the window, card, and sidebar of a live Qt palette.
+pub(crate) fn tag_text_ink(
+    accent: [u8; 3],
+    dark: bool,
+    [window, card, sidebar]: [[u8; 3]; 3],
+) -> [u8; 3] {
+    tessera_ui::accent::AccentPaint::in_preferences(accent, dark, window, card, sidebar).text()
 }
 
 impl qobject::StyleCatalog {
@@ -69,18 +71,27 @@ impl qobject::StyleCatalog {
         QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
     }
 
-    /// The ink of a brand tag read on `ground`, as `#rrggbb`: the small coloured text rule of
-    /// [`tessera_ui::accent::AccentPaint`], kept at 4.5:1 there in every mode.
-    pub fn tag_ink(&self, accent: &QString, dark: bool, ground: &QString) -> QString {
-        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
-        rgb(accent).zip(rgb(ground)).map_or_else(
-            || accent.clone(),
-            |(accent, ground)| {
-                QString::from(
-                    tessera_ui::accent::to_hex(tag_text_ink(accent, dark, ground)).as_str(),
-                )
-            },
-        )
+    /// The shared small accent text rule on the grounds the live QML palette supplies.
+    pub fn tag_ink(
+        &self,
+        accent: &QString,
+        dark: bool,
+        window: &QString,
+        card: &QString,
+        sidebar: &QString,
+    ) -> QString {
+        use tessera_ui::toolkit::names::Color;
+        let rgb = |color: &QString, role: Color| {
+            parse_hex_rgb(&color.to_string()).unwrap_or_else(|| role.srgb(dark))
+        };
+        let raw = tessera_ui::accent::raw_accent_in_force(dark)
+            .unwrap_or_else(|| rgb(accent, Color::Accent));
+        let grounds = [
+            rgb(window, Color::WindowBackground),
+            rgb(card, Color::Card),
+            rgb(sidebar, Color::Sidebar),
+        ];
+        QString::from(tessera_ui::accent::to_hex(tag_text_ink(raw, dark, grounds)).as_str())
     }
 
     /// The least share of `ink` that an outline on `ground` keeps
@@ -193,7 +204,7 @@ mod tests {
                 [53, 132, 228],
                 [30, 30, 30],
             ] {
-                let ink = tag_text_ink(accent, dark, ground);
+                let ink = tag_text_ink(accent, dark, [ground; 3]);
                 let ratio =
                     tessera_ui::wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
                 assert!(ratio >= 4.5, "{ratio:.2}:1 for {accent:?} on {ground:?}");

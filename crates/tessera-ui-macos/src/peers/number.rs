@@ -16,7 +16,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{GiveWay, SizeRule, Span, TranslationTable};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 
-use super::controls::{accent_rgb, card_rgb};
+use super::controls::{accent_paint, card_rgb};
 use super::factory::AppKitFactory;
 use super::helpers::{declared_color, give_way, number_of};
 use super::native::{Built, Knob, Native};
@@ -28,7 +28,7 @@ use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
 
 pub(super) fn track_rgb(dark: bool, card: [u8; 3]) -> [u8; 3] {
-    tessera_ui::accent::AccentPaint::new(accent_rgb(dark), dark, card).mark()
+    accent_paint(dark, card).mark()
 }
 
 /// Shows the value, the range and the step of a number node on its knob, when it has one, and

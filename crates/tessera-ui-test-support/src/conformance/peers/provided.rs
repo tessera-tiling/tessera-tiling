@@ -193,7 +193,7 @@ pub fn contributed_page_tree() -> Tree {
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);
     model.general.mcp_listener = McpListenerState::Running;
-    let mut page = fake_page(&content, &model, "draft", Some("refused"), "see");
+    let mut page = fake_page(&content, &model, "draft", Some("refused"), "selected");
     let mut controller = WindowController::new(
         NoticesState::new(window, content.clone(), true, false),
         SessionTerms::default(),

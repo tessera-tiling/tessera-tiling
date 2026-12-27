@@ -67,6 +67,14 @@ fn stock_accent_paint_matches_the_reference(
         sidebar,
     );
     let actual = if face {
+        let palette = AccentPalette::new(&DefaultThemePalette, system);
+        assert_eq!(palette.labelled().0, expected, "shared face for {system:?}");
+        let fill = tessera_ui::toolkit::names::ColorSpec::role(Color::Selection);
+        assert_eq!(
+            rgb(fill.resolve(dark)),
+            expected,
+            "resolved face for {system:?}"
+        );
         paint.action(true).0
     } else {
         paint.text()
@@ -78,6 +86,43 @@ fn stock_accent_paint_matches_the_reference(
             .all(|(a, b)| a.abs_diff(b) <= 2),
         "expected {expected:?}, drew {actual:?}"
     );
+}
+
+#[test]
+fn a_mixed_palette_maximizes_the_worst_accent_text_contrast() {
+    let accent = [53, 132, 228];
+    let window = [250; 3];
+    let card = [10; 3];
+    let sidebar = [244; 3];
+    let paint =
+        tessera_ui::accent::AccentPaint::in_preferences(accent, false, window, card, sidebar);
+    let tint = |ground: [u8; 3]| {
+        std::array::from_fn(|i| {
+            ((84 * u32::from(ground[i]) + 16 * u32::from(accent[i]) + 50) / 100) as u8
+        })
+    };
+    let grounds = [
+        window,
+        card,
+        sidebar,
+        tint(window),
+        tint(card),
+        tint(sidebar),
+    ];
+    let worst = |ink| {
+        grounds
+            .into_iter()
+            .map(|g| contrast_ratio(f(ink), f(g)))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let actual = worst(paint.text());
+    for grey in 0..=255 {
+        assert!(
+            actual >= worst([grey; 3]),
+            "ink {:?} loses to grey {grey} across the palette",
+            paint.text()
+        );
+    }
 }
 
 #[test]
@@ -231,7 +276,7 @@ fn accent_label_shades_the_button_without_shading_focus() {
     let blue = [53, 132, 228];
     let palette = AccentPalette::new(&DefaultThemePalette, blue);
     let mark = tessera_ui::accent::painted_accent(blue, true);
-    assert_eq!(palette.labelled(ColorScheme::Dark), expected_pair(mark));
+    assert_eq!(palette.labelled(), expected_pair(blue));
     assert_eq!(rgb(palette.color(Color::Focus, ColorScheme::Dark)), mark);
     assert_eq!(
         tessera_ui::accent::accent_fill(blue),
@@ -251,7 +296,7 @@ fn accent_specs_resolve_again_after_a_report() {
             assert_eq!(rgb(ring.resolve(dark)), accent);
             assert_eq!(
                 rgb(selection.resolve(dark)),
-                tessera_ui::accent::accent_fill(accent).0
+                tessera_ui::accent::accent_fill(pick).0
             );
         }
     }
@@ -308,8 +353,8 @@ fn accent_grid_and_system_colours_keep_labels_and_marks_legible() {
                 }
             }
             let mark = rgb(palette.color(Color::Focus, scheme));
-            let (fill, ink) = palette.labelled(scheme);
-            assert_eq!((fill, ink), expected_pair(mark), "{pick:?} {scheme:?}");
+            let (fill, ink) = palette.labelled();
+            assert_eq!((fill, ink), expected_pair(pick), "{pick:?} {scheme:?}");
             assert!(contrast_ratio(f(fill), f(ink)) >= 4.5);
             for ground in [Color::WindowBackground, Color::Card, Color::Field] {
                 assert!(contrast_ratio(f(mark), f(ground.srgb(scheme.is_dark()))) >= 3.);

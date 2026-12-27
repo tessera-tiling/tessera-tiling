@@ -114,7 +114,7 @@ QtObject {
     readonly property color groupHeadingColor: Translation.colorText
     readonly property color textColor: Translation.colorText
     readonly property color accentColor: Translation.colorAccent
-    readonly property color tagInk: StyleCatalog.tagInk(String(accentColor), dark, String(Translation.colorCard))
+    readonly property color tagInk: StyleCatalog.tagInk(String(accentColor), dark, String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar))
     // A hairline outline: the theme's own tint, on either scheme.
     function outline(onDark, alpha) {
         return Translation.colorOutline;

@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use tessera_ui::accent::{painted_accent, to_hex, user_accent};
+use tessera_ui::accent::{to_hex, user_accent};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
@@ -20,13 +20,13 @@ thread_local! {
 
 /// The rules of one scheme: `scope` is empty for light, the dark class for dark.
 fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
-    let accent = painted_accent(raw, dark);
+    let paint = preference_paint(raw, dark);
+    let accent = paint.control_mark();
     let a = to_hex(accent);
     let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
     let width = tessera_ui::toolkit::focus_ring::WIDTH;
     let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
-    let paint = preference_paint(raw, dark);
-    let on = to_hex(tessera_ui::accent::on_accent(accent));
+    let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
     format!(

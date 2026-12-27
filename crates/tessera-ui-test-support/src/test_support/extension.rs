@@ -183,19 +183,21 @@ pub fn fake_page(
                     ..LayoutSpec::of(NodeKind::Group)
                 })
                 .with_children(
-                    [("none", "None"), ("see", "See"), ("change", "Change")].map(|(key, title)| {
-                        let chip = TreeNode::new(
-                            fake_panel_id(&id).child("levels").keyed("level", key),
-                            NodeKind::Chip,
-                        )
-                        .with_text(TextRef::verbatim(title))
-                        .with_state(NodeState::Checked(key == selected_level));
-                        if key == selected_level {
-                            chip.with_prominent()
-                        } else {
-                            chip
-                        }
-                    }),
+                    [("none", "None"), ("selected", "See"), ("other", "Change")].map(
+                        |(key, title)| {
+                            let chip = TreeNode::new(
+                                fake_panel_id(&id).child("levels").keyed("level", key),
+                                NodeKind::Chip,
+                            )
+                            .with_text(TextRef::verbatim(title))
+                            .with_state(NodeState::Checked(key == selected_level));
+                            if key == selected_level {
+                                chip.with_prominent()
+                            } else {
+                                chip
+                            }
+                        },
+                    ),
                 ),
         )
         .with_child(
@@ -295,7 +297,7 @@ impl FakePage {
     /// The page under `content`, reading the session through `snapshot`.
     #[must_use]
     pub fn new(content: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
-        let tree = Tree::new(fake_page(&content, &snapshot(), "", None, "see"))
+        let tree = Tree::new(fake_page(&content, &snapshot(), "", None, "selected"))
             .expect("the fake page ids are unique");
         Self {
             content,
@@ -304,7 +306,7 @@ impl FakePage {
             sheet: None,
             back: false,
             refusal: None,
-            selected_level: "see".into(),
+            selected_level: "selected".into(),
             tree,
         }
     }

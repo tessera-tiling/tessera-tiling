@@ -187,8 +187,18 @@ fn native_color([r, g, b]: [u8; 3]) -> Color {
 }
 
 fn accent_paint(dark: bool, role: Role) -> tessera_ui::accent::AccentPaint {
-    let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
-    tessera_ui::accent::AccentPaint::new(accent_bytes(dark), dark, [r, g, b])
+    let ground = |role| {
+        let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
+        [r, g, b]
+    };
+    tessera_ui::accent::AccentPaint::in_preferences(
+        accent_bytes(dark),
+        dark,
+        ground(Role::WindowBackground),
+        ground(Role::Card),
+        ground(Role::Sidebar),
+    )
+    .with_ground(ground(role))
 }
 
 pub(super) fn primary_pair(enabled: bool) -> (Color, Color) {
@@ -201,18 +211,17 @@ pub(super) fn primary_pair_in(
     dark: bool,
     contrast: Option<&ContrastTheme>,
 ) -> (Color, Color) {
-    if let Some(contrast) = contrast {
-        return (rgb(contrast.highlight), rgb(contrast.highlight_text));
-    }
-    let (fill, ink) = accent_paint(dark, Role::Card).action(enabled);
+    let native = contrast.map(|theme| {
+        let fill = rgb(theme.highlight);
+        let ink = rgb(theme.highlight_text);
+        ([fill.r, fill.g, fill.b], [ink.r, ink.g, ink.b])
+    });
+    let (fill, ink) = accent_paint(dark, Role::Card).action_with_system(enabled, native);
     (native_color(fill), native_color(ink))
 }
 
 fn accent_bytes(dark: bool) -> [u8; 3] {
-    tessera_ui::accent::accent_in_force(dark).unwrap_or_else(|| {
-        let colour = tessera_ui_platform_windows::system_accent();
-        [colour.0, colour.1, colour.2]
-    })
+    tessera_ui_platform_windows::system_raw_accent(dark)
 }
 
 const fn preview(bgr: u32) -> tessera_ui::preview::PreviewColor {
@@ -326,18 +335,12 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
             (drawn.nav_badge.pill, text, text, Some(ground))
         }
         Look::Effect => {
-            let scheme = if dark { drawn.dark } else { drawn.light };
-            let ground = rgb(Win32Translation::color(scheme.accent_soft, dark));
-            let paint = tessera_ui::accent::AccentPaint::new(
-                accent_bytes(dark),
-                dark,
-                [ground.r, ground.g, ground.b],
-            );
+            let (ground, ink) = accent_paint(dark, Role::Card).tag();
             (
                 drawn.areas.tag,
                 brand,
-                native_color(paint.text()),
-                Some(ground),
+                native_color(ink),
+                Some(native_color(ground)),
             )
         }
         _ => (drawn.areas.here, brand, brand, None),

@@ -281,7 +281,7 @@ pub(super) fn apply_user_accent() {
 type Rgb = (u8, u8, u8);
 
 fn highlight_pair(dark: bool, ground: [u8; 3]) -> Option<(Rgb, Rgb)> {
-    let accent = tessera_ui::accent::accent_in_force(dark)?;
+    let accent = tessera_ui::accent::raw_accent_in_force(dark)?;
     let ([r, g, b], [ir, ig, ib]) =
         tessera_ui::accent::AccentPaint::new(accent, dark, ground).action(true);
     Some(((r, g, b), (ir, ig, ib)))

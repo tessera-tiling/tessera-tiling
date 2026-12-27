@@ -125,6 +125,12 @@ pub fn windows_accent(dark: bool) -> [u8; 3] {
     accent_in_force(dark).unwrap_or(if dark { [96, 205, 255] } else { [0, 95, 184] })
 }
 
+/// The native Fluent shade used by labelled Windows controls, including the stock fallback.
+#[must_use]
+pub fn windows_raw_accent(dark: bool) -> [u8; 3] {
+    raw_accent_in_force(dark).unwrap_or(if dark { [96, 205, 255] } else { [0, 95, 184] })
+}
+
 /// A wash starts with the mark colour, before shading a labelled fill.
 #[must_use]
 pub fn solid_base(spec: crate::toolkit::names::ColorSpec) -> Color {
@@ -281,6 +287,12 @@ impl AccentPaint {
         }
     }
 
+    /// Use a reported control ground without discarding the Preferences grounds for text.
+    #[must_use]
+    pub const fn with_ground(self, ground: [u8; 3]) -> Self {
+        Self { ground, ..self }
+    }
+
     /// Hover and press retain the enabled pair. Composite the whole disabled
     /// control over its ground once, including its lettering.
     #[must_use]
@@ -291,6 +303,16 @@ impl AccentPaint {
         } else {
             (self.over(fill, 50), self.over(ink, 50))
         }
+    }
+
+    /// A native contrast theme owns the action face and ink when it supplies a pair.
+    #[must_use]
+    pub fn action_with_system(
+        self,
+        enabled: bool,
+        system: Option<([u8; 3], [u8; 3])>,
+    ) -> ([u8; 3], [u8; 3]) {
+        system.unwrap_or_else(|| self.action(enabled))
     }
 
     /// Chosen permissions share the primary button. The track keeps its own text.
@@ -329,41 +351,21 @@ impl AccentPaint {
         }
     }
 
-    /// Small coloured text on the reported surface and on a chosen row of it, whether the row is
-    /// tinted with the accent or with the colour of the text.
+    /// The accent ink for every plain and tinted surface in the paint's scope.
     #[must_use]
     pub fn text(self) -> [u8; 3] {
-        if let Some([window, card, sidebar]) = self.preference_grounds {
-            let tint = |ground| mix(ground, self.accent, PREFERENCES_ACCENT_TINT_PERCENT);
-            let grounds = [
-                window,
-                card,
-                sidebar,
-                tint(window),
-                tint(card),
-                tint(sidebar),
-            ];
-            let target = if self.scheme.is_dark() { 255 } else { 0 };
-            for step in 0..=20 {
-                let ink = shade(self.accent, target, step);
-                if grounds
-                    .iter()
-                    .all(|ground| contrast_ratio(f(ink), f(*ground)) >= AA_NORMAL_TEXT_RATIO)
-                {
-                    return ink;
-                }
-            }
-            // A custom mixed-appearance palette can have no one ink for every ground.
-            return self.on(&[self.ground, tint(self.ground)], AA_NORMAL_TEXT_RATIO);
-        }
-        let tinted = self.over(self.accent, SELECTED_WASH_PERCENT);
         let picked = self.over(
             Color::Text.srgb(self.scheme.is_dark()),
             crate::toolkit::drawn::DrawnValues::DEFAULT
                 .layouts
                 .selected_fill_percent,
         );
-        self.on(&[self.ground, tinted, picked], AA_NORMAL_TEXT_RATIO)
+        ink::resolve(
+            self.accent,
+            self.scheme.is_dark(),
+            self.preference_grounds.unwrap_or([self.ground; 3]),
+            picked,
+        )
     }
 
     /// A mark without a label, including the edge of a selection.
@@ -372,17 +374,20 @@ impl AccentPaint {
         self.on(&[self.ground], ACCENT_MIN_CONTRAST)
     }
 
+    /// The Accent role used by native marks and tracks, independent of action faces.
+    #[must_use]
+    pub fn control_mark(self) -> [u8; 3] {
+        AccentPalette::new(&crate::toolkit::names::DefaultThemePalette, self.accent)
+            .accent_for(self.scheme)
+    }
+
     /// Soft tag fill and its label on the resulting tint.
     #[must_use]
     pub fn tag(self) -> ([u8; 3], [u8; 3]) {
-        if self.preference_grounds.is_some() {
-            return (
-                self.over(self.accent, PREFERENCES_ACCENT_TINT_PERCENT),
-                self.text(),
-            );
-        }
-        let ground = self.over(self.accent, SELECTED_WASH_PERCENT);
-        (ground, Self { ground, ..self }.text())
+        (
+            self.over(self.accent, PREFERENCES_ACCENT_TINT_PERCENT),
+            self.text(),
+        )
     }
 
     /// A native selection supplies its own tint. Keep the action pair independent.
@@ -399,7 +404,7 @@ impl AccentPaint {
     /// Ink for a symbol on the unshaded accent, such as a switch thumb.
     #[must_use]
     pub fn symbol(self) -> [u8; 3] {
-        on_accent(self.accent)
+        on_accent(self.control_mark())
     }
 
     /// Semantic roles of a palette whose selection is a solid action.
@@ -419,6 +424,8 @@ fn mix(ground: [u8; 3], ink: [u8; 3], share: u32) -> [u8; 3] {
         ((u32::from(ground[i]) * (100 - share) + u32::from(ink[i]) * share + 50) / 100) as u8
     })
 }
+
+mod ink;
 
 /// A part of a surface that shows the accent. A provider profile answers for each one
 /// ([`Profile::accent_uptake`](crate::toolkit::profile::Profile::accent_uptake)).
@@ -513,8 +520,8 @@ impl<'a> AccentPalette<'a> {
 
     /// Solid labelled action or selection. Marks keep the unshaded focus colour.
     #[must_use]
-    pub fn labelled(&self, scheme: ColorScheme) -> ([u8; 3], [u8; 3]) {
-        accent_fill(self.accent_for(scheme))
+    pub fn labelled(&self) -> ([u8; 3], [u8; 3]) {
+        accent_fill(self.accent)
     }
 
     /// The surfaces of `scheme` that the accent is drawn on.

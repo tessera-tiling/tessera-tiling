@@ -419,21 +419,17 @@ mod accent_paint {
 
     #[test]
     fn accent_paints_the_supported_native_parts() {
-        use tessera_ui::accent::{AccentPaint, accent_fill, painted_accent};
-        let previous = tessera_ui::accent::user_accent();
         for dark in [false, true] {
             let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
-            for pick in [[205, 77, 32], [53, 132, 228], [175, 255, 0], [30, 170, 70]] {
-                tessera_ui::plugin::notify_accent(Some(pick));
-                let mark = AccentPaint::new(painted_accent(pick, dark), dark, card).mark();
-                assert_eq!(super::super::number::track_rgb(dark, card), mark);
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
+                assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
                 assert_eq!(
-                    super::accent_paint(dark, card).action(true),
-                    accent_fill(pick)
+                    super::accent_paint(dark, card).action(true).1,
+                    paint.action(true).1
                 );
-            }
+                super::accent_paint(dark, card).action(true).0
+            });
         }
-        tessera_ui::plugin::notify_accent(previous);
     }
 
     #[test]
