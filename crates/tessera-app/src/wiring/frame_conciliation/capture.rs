@@ -35,14 +35,6 @@ impl FrameConciliation {
     /// An answer that came after the latest inventory read: the conciliator
     /// learns it with the next read (see [`Self::capture`]).
     pub(in crate::wiring) fn record_unobserved(&mut self, outcome: SettleOutcome) {
-        if outcome.status == tessera_core::conciliation::SettleStatus::Applied
-            && let Some(window) = self
-                .observed
-                .iter_mut()
-                .find(|window| window.window == outcome.window)
-        {
-            window.frame = outcome.effective;
-        }
         self.unobserved_outcomes.push(outcome);
     }
 
