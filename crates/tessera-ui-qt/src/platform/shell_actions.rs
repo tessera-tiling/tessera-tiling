@@ -46,6 +46,9 @@ mod qobject {
             height: u32,
             compact: bool,
         ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "layoutPassAllowed"]
+        fn layout_pass_allowed(self: &ShellActions, entries: u32, distinct_seen: u32) -> bool;
 
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
@@ -184,6 +187,10 @@ mod qobject {
 }
 
 impl qobject::ShellActions {
+    pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {
+        tessera_ui::toolkit::layout::layout_pass_allowed(entries, distinct_seen)
+    }
+
     pub fn undo_sequence(&self) -> QString {
         QString::from(tessera_ui::toolkit::event::routing::UNDO_SHORTCUT)
     }

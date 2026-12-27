@@ -7,7 +7,7 @@ use crate::toolkit::names::{ControlSize, Measure, Spacing, Text};
 /// The table supplies Section, Related, Row, Heading, Tight and ListRowGap spacing; every control
 /// size and text role; and GroupTitleBand, ParagraphMaxWidth, MinTextWidth and RadioTitleInset
 /// metrics. Other names resolve to zero.
-struct Table;
+pub(super) struct Table;
 
 impl TranslationTable for Table {
     fn spacing(&self, name: Spacing) -> u32 {

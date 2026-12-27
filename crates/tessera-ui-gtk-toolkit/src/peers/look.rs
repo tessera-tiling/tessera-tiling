@@ -40,25 +40,19 @@ pub(crate) fn px(value: u32) -> i32 {
 /// `width` grown by the desktop text scale (`Xft.dpi` over 96, never below 1): the names of a
 /// column the text scale widens never break inside a column held at the unscaled width.
 pub(crate) fn text_scaled(width: u32) -> u32 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let scaled = (f64::from(width) * text_scale()).ceil() as u32;
-    scaled
+    tessera_ui::toolkit::layout::text_scaled_length(width, text_scale())
 }
 
 /// The desktop text scale (`Xft.dpi` over 96), never below 1.
 pub(super) fn text_scale() -> f64 {
-    gtk4::Settings::default()
-        .map_or(1.0, |settings| {
-            f64::from(settings.gtk_xft_dpi()) / (96.0 * 1024.0)
-        })
-        .max(1.0)
+    tessera_ui::toolkit::layout::desktop_text_scale(
+        gtk4::Settings::default().map(|settings| f64::from(settings.gtk_xft_dpi()) / 1024.0),
+    )
 }
 
 /// [`text_scale`] in whole percent (100 = none), the unit the core's scaled board takes.
 pub(crate) fn text_scale_percent() -> u32 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let percent = (text_scale() * 100.0).round() as u32;
-    percent
+    tessera_ui::toolkit::layout::text_scale_percent(text_scale())
 }
 
 /// The translation table of the look that draws the window, shared by the factory and the

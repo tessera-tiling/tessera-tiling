@@ -68,7 +68,7 @@ QtObject {
         // the native hints settle, stopping on any repeated set of hints.
         watch();
         const seen = new Set();
-        while (seen.size <= items.length) {
+        while (ShellActions.layoutPassAllowed(items.length, seen.size)) {
             const sizes = {};
             for (const {item, title, whole, id} of items) {
                 if (title)

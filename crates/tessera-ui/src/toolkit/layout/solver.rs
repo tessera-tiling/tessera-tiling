@@ -3,10 +3,19 @@
 
 use super::*;
 
+mod allocation;
+pub use allocation::{FlowMeasure, InlineMeasure, allocate_inline_line, allocate_measured_flow};
+#[cfg(test)]
+mod allocation_contract;
 mod chords;
 pub use chords::{flow_frames_with_chord, kept_group_width};
 mod content;
 mod lines;
+mod native_flow;
+pub use native_flow::{
+    CompactWrap, TrackShare, WrapTrack, allocate_row, can_inline_sentence, desktop_text_scale,
+    layout_pass_allowed, peer_cross_alignment, text_scale_percent, text_scaled_length,
+};
 mod place;
 mod sizes;
 mod spacing;

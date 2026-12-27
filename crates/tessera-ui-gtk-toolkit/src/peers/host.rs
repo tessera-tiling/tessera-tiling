@@ -331,34 +331,26 @@ pub(super) fn align_across(
     kind: NodeKind,
     span: Span,
 ) {
-    let across = match (span, align) {
-        (Span::Full, _) => gtk4::Align::Fill,
-        (Span::Content, Align::Stretch) => {
-            if !stretches_across(align, axis, kind, span)
-                || (axis == Axis::Vertical
-                    && (widget.has_css_class("tessera-plain-button")
-                        || widget.has_css_class(AREA_SEGMENT_STYLE.trim_start_matches('.'))
-                        || widget.is::<gtk4::Switch>()))
-            {
-                gtk4::Align::Start
-            } else if axis == Axis::Vertical
-                && widget
-                    .downcast_ref::<gtk4::Label>()
-                    .is_some_and(|label| label.max_width_chars() > 0)
-            {
-                // A text that names where it wraps is as wide as those characters, not as the page.
-                gtk4::Align::Start
-            } else {
-                gtk4::Align::Fill
-            }
-        }
-        (Span::Content, Align::Start) => gtk4::Align::Start,
-        (Span::Content, Align::Center) => gtk4::Align::Center,
-        (Span::Content, Align::End) => gtk4::Align::End,
-    };
+    let across = native_alignment(peer_cross_alignment(align, axis, kind, span, || {
+        widget.has_css_class("tessera-plain-button")
+            || widget.has_css_class(AREA_SEGMENT_STYLE.trim_start_matches('.'))
+            || widget.is::<gtk4::Switch>()
+            || widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.max_width_chars() > 0)
+    }));
     match axis {
         Axis::Horizontal => widget.set_valign(across),
         Axis::Vertical => widget.set_halign(across),
+    }
+}
+
+fn native_alignment(align: Align) -> gtk4::Align {
+    match align {
+        Align::Stretch => gtk4::Align::Fill,
+        Align::Start => gtk4::Align::Start,
+        Align::Center => gtk4::Align::Center,
+        Align::End => gtk4::Align::End,
     }
 }
 
