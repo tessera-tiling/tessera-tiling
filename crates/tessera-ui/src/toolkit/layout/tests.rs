@@ -861,6 +861,47 @@ fn flow_lines_take_a_child_that_keeps_with_the_previous_one_to_the_next_line() {
     assert_eq!(pair.len(), 1);
     assert_eq!(pair[0], 0..2);
 }
+#[test]
+fn flow_break_points_need_an_oversized_run_and_a_declared_start() {
+    let widths = [30, 10, 30, 10, 30];
+    let joined = |index| index > 0;
+    let can_break_before = |index| index == 2 || index == 4;
+    assert_eq!(
+        flow_break_points(&widths, 80, |_| 0, joined, can_break_before),
+        [2, 4]
+    );
+    assert_eq!(
+        flow_break_points(
+            &widths[..3],
+            70,
+            |_| 0,
+            |index| index > 0,
+            |index| index == 2
+        ),
+        Vec::<usize>::new()
+    );
+}
+
+#[test]
+fn flow_lines_keep_fit_groups_whole_and_break_oversized_groups_at_declared_starts() {
+    let fits = flow_lines_with_breaks(
+        &[20, 30, 10, 30],
+        70,
+        |_| 0,
+        |index| index > 1,
+        |index| index == 3,
+    );
+    assert_eq!(fits, [0..1, 1..4]);
+
+    let oversized = flow_lines_with_breaks(
+        &[10, 20, 10, 20, 10, 20],
+        70,
+        |_| 0,
+        |index| index > 1,
+        |index| index == 3 || index == 5,
+    );
+    assert_eq!(oversized, [0..1, 1..5, 5..6]);
+}
 
 #[test]
 fn a_child_that_keeps_with_the_previous_one_stands_beside_it_in_the_compact_stack() {
@@ -2126,6 +2167,7 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         divider: divider_space(node, &Distinct, &drawn),
                         before_title: layout.before_title,
                         keeps_with_previous: layout.keeps_with_previous,
+                        can_break_before: layout.can_break_before,
                         inline_run: layout.inline_run,
                         text_size: layout.text.map(|name| Distinct.text(name)),
                         weight: layout.weight,
