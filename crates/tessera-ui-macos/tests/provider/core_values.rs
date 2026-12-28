@@ -263,25 +263,7 @@ pub fn run() {
                     )
                     .expect("the tree realizes with container placement");
                 let records = realizer.factory().peers();
-                for node in tree
-                    .nodes()
-                    .filter(|n| n.look == tessera_ui::toolkit::component::Look::Levels)
-                {
-                    use tessera_ui::toolkit::names::ColorSpec;
-                    use tessera_ui_macos::peers::{segment_colors, spec_color};
-                    let peer = records
-                        .iter()
-                        .find(|r| r.id == node.id)
-                        .expect("levels peer");
-                    let actual = segment_colors(peer).expect("painted permission segments");
-                    let track = spec_color(ColorSpec::role(DrawnValues::DEFAULT.levels().0));
-                    let accent = srgb_of(&tessera_ui_macos::peers::accent_color());
-                    let (fill, ink) = tessera_ui::accent::accent_fill(accent);
-                    assert_eq!(
-                        actual.each_ref().map(|c| srgb_of(c)),
-                        [srgb_of(&track), fill, ink]
-                    );
-                }
+                assert_permission_segment_colors(tree, &records);
                 let peer_of = |button: &NSButton| {
                     records.iter().find(|record: &&PeerRecord| {
                         record.object.as_deref().is_some_and(|object| {
@@ -460,6 +442,69 @@ pub fn run() {
         || a_control_that_is_off_says_why(mtm)
     ));
     assert!(common::the_person_kept_the_mac());
+}
+
+fn assert_permission_segment_colors(
+    tree: &tessera_ui::toolkit::component::Tree,
+    records: &[PeerRecord],
+) -> usize {
+    use tessera_ui::toolkit::names::ColorSpec;
+    use tessera_ui_macos::peers::{segment_colors, spec_color};
+    let mut checked = 0;
+    for node in tree
+        .nodes()
+        .filter(|node| node.look == tessera_ui::toolkit::component::Look::Levels)
+    {
+        let peer = records
+            .iter()
+            .find(|r| r.id == node.id)
+            .expect("levels peer");
+        let actual = segment_colors(peer).expect("painted permission segments");
+        let track = spec_color(ColorSpec::role(DrawnValues::DEFAULT.levels().0));
+        let app = NSApplication::sharedApplication(
+            MainThreadMarker::new().expect("AppKit's main thread"),
+        );
+        let dark = app
+            .effectiveAppearance()
+            .name()
+            .to_string()
+            .contains("Dark");
+        let accent = tessera_ui::accent::raw_accent_in_force(dark)
+            .or_else(tessera_ui_macos::peers::system_accent_rgb)
+            .expect("the reported or native system accent");
+        let (fill, ink) = tessera_ui::accent::accent_fill(accent);
+        assert_eq!(
+            actual.each_ref().map(|c| srgb_of(c)),
+            [srgb_of(&track), fill, ink]
+        );
+        checked += 1;
+    }
+    checked
+}
+
+pub fn check_reported_permission_accent() {
+    let mtm = MainThreadMarker::new().expect("runner owns the main thread");
+    let tree = contributed_page_tree();
+    let localizer = Localizer::with_locale("en");
+    common::with_system_accents(mtm, |_| {
+        let mut realizer = Realizer::new(AppKitFactory::new(
+            mtm,
+            Arc::new(UnsupportedOpener),
+            std::rc::Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("the contributed page realizes");
+        assert!(
+            assert_permission_segment_colors(&tree, &realizer.factory().peers()) > 0,
+            "the contributed page has permission levels"
+        );
+    });
 }
 
 /// The permissions page once the grant stands, with windows organized or not.

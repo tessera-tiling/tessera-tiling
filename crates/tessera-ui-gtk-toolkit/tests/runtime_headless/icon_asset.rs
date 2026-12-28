@@ -13,7 +13,8 @@ fn bundled_icon_uri(name: &str) -> String {
 
 /// Registers the production runtime, which installs its startup resources. GTK exports the
 /// application on the session bus under its one id, so the runtime registers once per process
-/// and stays for the whole GTK thread.
+/// and stays for the whole GTK thread. Its tests start on a bus of their own: the installed
+/// Tessera may hold the id on the bus of the desktop.
 fn registered_runtime() {
     thread_local! {
         static RUNTIME: GtkRuntimeAdapter = {
@@ -28,6 +29,9 @@ fn registered_runtime() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn application_registers_window_icon_without_installation() {
+    tessera_ui_test_support::test_support::test_env::private_session_bus(
+        "application_registers_window_icon_without_installation",
+    );
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
         registered_runtime();
@@ -57,6 +61,9 @@ fn application_registers_window_icon_without_installation() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn every_section_icon_resolves_in_the_gtk_icon_theme() {
+    tessera_ui_test_support::test_support::test_env::private_session_bus(
+        "every_section_icon_resolves_in_the_gtk_icon_theme",
+    );
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
         registered_runtime();

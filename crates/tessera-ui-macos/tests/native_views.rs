@@ -600,6 +600,10 @@ fn main() -> std::process::ExitCode {
                 "preferences_rebuild_collapse",
                 preferences_rebuild_collapse::run,
             ),
+            (
+                "permission_segment_accent_input",
+                provider_core_values::check_reported_permission_accent,
+            ),
             ("appkit_provider_core_values", || {
                 let name = "appkit_provider_core_values";
                 use tessera_backend_test_support::live_session::{needs_disposable_desktop, unrun};

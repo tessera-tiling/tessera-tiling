@@ -4,8 +4,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use objc2::{MainThreadMarker, msg_send, rc::Retained};
 use objc2_app_kit::{
-    NSAccessibility, NSApplication, NSButton, NSEvent, NSEventModifierFlags, NSEventType,
-    NSPopUpButton, NSView, NSWindow,
+    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSEvent,
+    NSEventModifierFlags, NSEventType, NSPopUpButton, NSView, NSWindow,
 };
 use objc2_foundation::NSString;
 use tessera_i18n::Localizer;
@@ -82,6 +82,14 @@ pub fn rule_move_space_with_desktop_focus() {
         "rule_move_space_with_desktop_focus",
     );
     tessera_ui_platform_macos::runloop::set_activation_tap(None);
+    let mtm = MainThreadMarker::new().expect("the main thread");
+    let app = NSApplication::sharedApplication(mtm);
+    let requested = NSApplicationActivationPolicy::Regular;
+    assert!(
+        app.setActivationPolicy(requested),
+        "AppKit refused {requested:?}"
+    );
+    tessera_ui_macos::set_shown_window_policy(requested);
     check(&[(SectionId::Rules, MoveInput::Key)]);
 }
 
@@ -107,14 +115,19 @@ fn check(cases: &[(SectionId, MoveInput)]) {
             mtm,
         );
         if section == SectionId::Rules && matches!(input, MoveInput::Key) {
-            window.makeKeyAndOrderFront(None);
             let app = NSApplication::sharedApplication(mtm);
+            window.setAlphaValue(1.0);
+            window.makeKeyAndOrderFront(None);
+            tessera_ui_platform_macos::runloop::activate();
             let deadline = Instant::now() + Duration::from_secs(2);
             while !(app.isActive() && window.isKeyWindow()) && Instant::now() < deadline {
                 crate::common::spin();
             }
-            assert!(app.isActive(), "the test application did not become active");
-            assert!(window.isKeyWindow(), "Rules did not acquire desktop focus");
+            let state = (app.activationPolicy(), app.isActive(), window.isKeyWindow());
+            println!(
+                "Rules desktop focus: requested Regular; actual policy, active, key = {state:?}"
+            );
+            assert_eq!(state, (NSApplicationActivationPolicy::Regular, true, true));
         }
         crate::common::spin_pooled();
         let content = window.contentView().unwrap();

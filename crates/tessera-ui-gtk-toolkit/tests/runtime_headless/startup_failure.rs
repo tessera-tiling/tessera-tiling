@@ -14,6 +14,9 @@ use tessera_ui_gtk_toolkit::preferences::PlainLook;
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_failed_startup_makes_run_return_failure_and_skips_activate() {
+    tessera_ui_test_support::test_support::test_env::private_session_bus(
+        "a_failed_startup_makes_run_return_failure_and_skips_activate",
+    );
     gtk4::test_synced(|| {
         let runtime = GtkRuntimeAdapter::new(Rc::new(PlainLook));
         let activated = Rc::new(Cell::new(false));
