@@ -81,7 +81,9 @@ impl Component for PlaybackProbe {
                 drawn,
                 self.0.dark,
                 self.0.size,
-                false,
+                !windows::UI::ViewManagement::UISettings::new()
+                    .and_then(|settings| settings.AnimationsEnabled())
+                    .expect("animation setting"),
             ))
             .into()
     }
