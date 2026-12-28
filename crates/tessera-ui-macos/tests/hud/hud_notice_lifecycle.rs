@@ -309,14 +309,14 @@ mod native {
             "the button's window was not hit: {:?}",
             routing()
         );
-        // SAFETY: this is the test-owned AppKit button on the main thread.
-        unsafe { button.performClick(None) };
+        crate::layouts_detail_click::click(&card, &button, 0.5, 0.5);
         assert_eq!(received.try_recv(), Ok(TrayAction::OpenPreferences));
         hud.destroy();
         receiver.orderOut(None);
     }
 
     pub fn press() {
+        tessera_backend_test_support::live_session::needs_disposable_desktop("hud_notice_press");
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
