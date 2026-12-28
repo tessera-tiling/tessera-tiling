@@ -11,12 +11,11 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSColor,
-    NSControlTextEditingDelegate, NSFont, NSImageView, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSResponder, NSScrollView, NSScroller, NSScrollerStyle, NSSplitViewController,
-    NSTableCellView, NSTableColumn, NSTableRowView, NSTableView, NSTableViewDataSource,
-    NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView, NSViewController,
-    NSVisualEffectMaterial, NSVisualEffectView,
+    NSAccessibility, NSBox, NSBoxType, NSColor, NSControlTextEditingDelegate, NSFont, NSImageView,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSResponder, NSScrollView, NSScroller,
+    NSScrollerStyle, NSSplitViewController, NSTableCellView, NSTableColumn, NSTableRowView,
+    NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView,
+    NSViewController,
 };
 use objc2_foundation::{
     NSIndexSet, NSInteger, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol,
@@ -75,7 +74,6 @@ define_class!(
         fn layout(&self) {
             // SAFETY: `layout` takes and returns nothing.
             let () = unsafe { msg_send![super(self), layout] };
-            self.tint();
             self.update_badge_outline();
         }
 
@@ -90,54 +88,13 @@ define_class!(
         fn set_emphasized(&self, emphasized: bool) {
             // SAFETY: `setEmphasized:` takes a flag and returns nothing.
             let () = unsafe { msg_send![super(self), setEmphasized: emphasized] };
-            self.tint();
             self.update_badge_outline();
         }
 
-        #[unsafe(method(viewDidChangeEffectiveAppearance))]
-        fn appearance_changed(&self) {
-            // SAFETY: `viewDidChangeEffectiveAppearance` takes and returns nothing.
-            let () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
-            self.tint();
-        }
     }
 );
 
 impl AccentRowView {
-    /// Fills the selection with the user accent while one is in force. The source list selects
-    /// through a material view in the system accent, which takes no colour; a view inside it,
-    /// clipped to its rounded shape, carries the accent. A window that is not key keeps the
-    /// system's grey.
-    fn tint(&self) {
-        let Some(selection) = self.subviews().iter().find_map(|view| {
-            view.downcast::<NSVisualEffectView>()
-                .ok()
-                .filter(|view| view.material() == NSVisualEffectMaterial::Selection)
-        }) else {
-            return;
-        };
-        let accent = crate::peers::user_accent_color().filter(|_| self.isEmphasized());
-        let fill = selection.subviews().firstObject();
-        let fill = match (fill, &accent) {
-            (Some(fill), _) => fill,
-            (None, None) => return,
-            (None, Some(_)) => {
-                let fill = NSView::initWithFrame(NSView::alloc(self.mtm()), selection.bounds());
-                fill.setAutoresizingMask(
-                    NSAutoresizingMaskOptions::ViewWidthSizable
-                        | NSAutoresizingMaskOptions::ViewHeightSizable,
-                );
-                fill.setWantsLayer(true);
-                selection.addSubview(&fill);
-                fill
-            }
-        };
-        fill.setHidden(accent.is_none());
-        if let (Some(accent), Some(layer)) = (accent, fill.layer()) {
-            layer.setBackgroundColor(Some(&accent.CGColor()));
-        }
-    }
-
     fn update_badge_outline(&self) {
         if let Some(roles) = self.ivars() {
             cell::outline_selected(self, roles[usize::from(self.isEmphasized())]);
@@ -149,18 +106,6 @@ impl AccentRowView {
         let this = Self::alloc(mtm).set_ivars(outline_ink);
         // SAFETY: `NSView`'s `init` is valid for a freshly allocated subclass instance.
         unsafe { msg_send![super(this), init] }
-    }
-
-    /// Fills the selection of every row `table` shows again, in the accent in force now.
-    pub fn repaint(table: &NSTableView) {
-        for row in 0..table.numberOfRows() {
-            if let Some(view) = table
-                .rowViewAtRow_makeIfNecessary(row, false)
-                .and_then(|view| view.downcast::<Self>().ok())
-            {
-                view.tint();
-            }
-        }
     }
 }
 
@@ -496,11 +441,6 @@ impl Sidebar {
     /// Whether the list already shows `rows`: a live refresh skips the reload then.
     pub fn shows_rows(&self, rows: &[SidebarRow]) -> bool {
         *self._source.ivars().rows.borrow() == *rows
-    }
-
-    /// Fills the selected row again in the accent in force now.
-    pub fn repaint_selection(&self) {
-        AccentRowView::repaint(&self.table);
     }
 
     /// The controller to give the sidebar split item.

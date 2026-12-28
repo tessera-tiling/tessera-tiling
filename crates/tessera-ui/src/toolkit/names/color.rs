@@ -234,11 +234,8 @@ impl ThemePalette for LivePalette<'_> {
     fn color(&self, role: Color, scheme: ColorScheme) -> crate::hud::HudColor {
         let [red, green, blue] = match role {
             Color::Selection => self.0.labelled().0,
+            Color::OverlayAccent => self.0.layout_card_fill(),
             Color::OnSelection => self.0.labelled().1,
-            Color::OverlayAccent => {
-                let mark = self.0.color(Color::Accent, scheme);
-                crate::accent::accent_fill([mark.red, mark.green, mark.blue]).0
-            }
             _ => return self.0.color(role, scheme),
         };
         crate::hud::HudColor {

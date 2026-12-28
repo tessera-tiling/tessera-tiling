@@ -15,6 +15,9 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PreferencesServices};
 
 use super::{find_named_as, find_widget, sections_list, wait_until};
 
+mod captions;
+use captions::{check_notice_captions, check_under_control};
+
 /// The window height of every check.
 pub const HEIGHT: i32 = 800;
 
@@ -291,6 +294,7 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
     super::pump_for(std::time::Duration::from_millis(300));
     let strip = banner(window).expect("visible failure banner");
     check_strip(window, &strip, "failure");
+    check_notice_captions(window, &strip, "failure");
     let app = window.application().expect("application");
     let sample = gtk4::ApplicationWindow::builder()
         .application(&app)
@@ -327,6 +331,13 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
             .with_level(level)
             .with_symbol(symbol)
             .with_look(Look::StatusBanner);
+        let node = if kind == NodeKind::Banner && level == Level::Warning {
+            node.with_text(tessera_ui::toolkit::component::TextRef::verbatim(
+                "Notice caption",
+            ))
+        } else {
+            node
+        };
         let resolved = ResolvedNode::of(
             &node,
             None,
@@ -350,7 +361,11 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
         sample.present();
         super::pump_for(std::time::Duration::from_millis(300));
         check_strip(&sample, &strip, key);
+        if kind == NodeKind::Banner && level == Level::Warning {
+            check_notice_captions(&sample, &strip, key);
+        }
     }
+    check_under_control(&sample, &app);
     sample.destroy();
 }
 

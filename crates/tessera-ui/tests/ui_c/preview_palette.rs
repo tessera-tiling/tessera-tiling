@@ -605,7 +605,7 @@ fn a_mid_blue_tile_moves_when_neither_canvas_nor_ink_reads() {
 
 #[test]
 fn every_layout_replaces_the_old_tile_and_keeps_its_edge() {
-    use tessera_ui::accent::{accent_fill, accent_in_force, report_system_accent};
+    use tessera_ui::accent::{accent_fill, raw_accent_in_force, report_system_accent};
     use tessera_ui::plugin::notify_accent;
 
     report_system_accent([53, 132, 228]);
@@ -615,7 +615,7 @@ fn every_layout_replaces_the_old_tile_and_keeps_its_edge() {
         let drawn = blue.with_accent_in_force();
         for (dark, scheme) in [(false, drawn.light), (true, drawn.dark)] {
             let palette = scheme.preview;
-            let (fill, ink) = accent_fill(accent_in_force(dark).unwrap());
+            let (fill, ink) = accent_fill(raw_accent_in_force(dark).unwrap());
             assert_eq!(rgb(palette.accent.fill), fill.map(f64::from));
             assert_eq!(rgb(palette.accent.dots), ink.map(f64::from));
             assert!(contrast(palette.accent.fill, palette.accent.dots) >= 4.5);

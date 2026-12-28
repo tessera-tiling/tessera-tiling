@@ -9,8 +9,23 @@ use tessera_ui::toolkit::names::Color;
 
 use super::on_app_thread;
 
+thread_local! {
+    static SCHEME: std::cell::Cell<Option<SchemeChoice>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn refresh_scheme() {
+    if let Some(choice) = SCHEME.get() {
+        apply_scheme(choice);
+    }
+}
+
 unsafe extern "C" {
     fn tessera_qt_apply_scheme(code: c_int, fallback: Appearance);
+}
+
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn tessera_qt_prefers_high_contrast() -> bool {
+    tessera_ui_platform_freedesktop::prefers_high_contrast()
 }
 
 // The C++ shim reads the result of the shared scheme decision; no Qt object crosses this ABI.
@@ -70,6 +85,7 @@ impl Appearance {
 /// the window roles.
 pub fn apply_scheme(choice: SchemeChoice) {
     on_app_thread();
+    SCHEME.set(Some(choice));
     let fallback = Appearance::of_the_core(choice == SchemeChoice::Dark);
     // SAFETY: the application exists on this thread; the call reads plain integers.
     unsafe { tessera_qt_apply_scheme(c_int::from(choice.code()), fallback) }

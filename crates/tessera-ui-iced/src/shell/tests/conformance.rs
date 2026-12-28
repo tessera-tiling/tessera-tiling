@@ -213,6 +213,76 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
     assert_eq!(closed, open, "the badge closes first");
 }
 
+fn paint_notice(
+    tree: &Tree,
+    scheme: tessera_ui::ColorScheme,
+    locale: &str,
+) -> (Vec<u8>, Parts, u32) {
+    let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), locale);
+    surface.input().expect("card input").bind(Arc::new(|_| {}));
+    let mut hud = Realized {
+        runtime,
+        surface,
+        renderer: software(),
+        state: State::default(),
+        parts: Parts::default(),
+        around: Default::default(),
+    };
+    hud.show(tree);
+    let slot = hud.state.slots.values_mut().next().expect("a card");
+    slot.shown = Instant::now()
+        .checked_sub(Duration::from_secs(5))
+        .expect("past the fade");
+    let (_, size) = card_window::frame(slot).expect("fits");
+    let mut view = view(&hud.state, slot_window(&hud.state));
+    let mut tree = iced::advanced::widget::Tree::new(&view);
+    let limits = layout::Limits::new(iced::Size::ZERO, size);
+    let node = view
+        .as_widget_mut()
+        .layout(&mut tree, &hud.renderer, &limits);
+    let layout = Layout::new(&node);
+    let style = iced::advanced::renderer::Style {
+        text_color: iced::Color::WHITE,
+    };
+    let (theme, ground) = if scheme.is_dark() {
+        (iced::Theme::Dark, iced::Color::BLACK)
+    } else {
+        (iced::Theme::Light, iced::Color::WHITE)
+    };
+    view.as_widget().draw(
+        &tree,
+        &mut hud.renderer,
+        &theme,
+        &style,
+        layout,
+        iced::mouse::Cursor::Unavailable,
+        &layout.bounds(),
+    );
+    let (width, height) = (size.width as u32, size.height as u32);
+    let pixels = hud
+        .renderer
+        .screenshot(iced::Size::new(width, height), 1.0, ground);
+    (pixels, hud.parts, width)
+}
+
+pub(crate) fn assert_next_card_accent(face: [u8; 3]) {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let en = tessera_i18n::Localizer::with_locale("en");
+    let notice = HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en);
+    let (pixels, parts, width) =
+        paint_notice(&Hud::tree(&notice), tessera_ui::hud::HUD_SCHEME, "en");
+    let picture = parts.of(PICTURE).expect("layout thumbnail");
+    let pixels = pixels.as_chunks::<4>().0;
+    let x = picture.x() as usize;
+    let y = picture.y() as usize;
+    let mut sample = (y..y + picture.height() as usize).flat_map(|y| {
+        (x..x + picture.width() as usize).map(move |x| pixels[y * width as usize + x])
+    });
+    assert!(
+        sample.any(|pixel| pixel[..3].iter().zip(face).all(|(a, b)| a.abs_diff(b) <= 2)),
+        "the next layout thumbnail must paint {face:?}"
+    );
+}
 /// The thumbnail draws the windows of its layout wherever the card stands in its window.
 #[test]
 fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
@@ -236,66 +306,13 @@ fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
     let tree = Hud::tree(&notice);
     assert_painted_hud_contrast(|scheme, accent| {
         tessera_ui::plugin::notify_accent(Some(accent));
-        let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), "de");
-        surface
-            .input()
-            .expect("card input")
-            .bind(std::sync::Arc::new(|_| {}));
-        let mut hud = Realized {
-            runtime,
-            surface,
-            renderer: software(),
-            state: State::default(),
-            parts: Parts::default(),
-            around: Default::default(),
-        };
-        hud.show(&tree);
-        let slot = hud.state.slots.values_mut().next().expect("a card");
-        // Past the fade.
-        slot.shown = Instant::now()
-            .checked_sub(Duration::from_secs(5))
-            .expect("an earlier time");
-        let (_, size) = card_window::frame(slot).expect("fits");
-        let mut view = view(&hud.state, slot_window(&hud.state));
-        let mut tree = iced::advanced::widget::Tree::new(&view);
-        let limits = layout::Limits::new(iced::Size::ZERO, size);
-        let node = view
-            .as_widget_mut()
-            .layout(&mut tree, &hud.renderer, &limits);
-        let layout = Layout::new(&node);
-        let style = iced::advanced::renderer::Style {
-            text_color: iced::Color::WHITE,
-        };
-        view.as_widget().draw(
-            &tree,
-            &mut hud.renderer,
-            if scheme.is_dark() {
-                &iced::Theme::Dark
-            } else {
-                &iced::Theme::Light
-            },
-            &style,
-            layout,
-            iced::mouse::Cursor::Unavailable,
-            &layout.bounds(),
-        );
-        let (width, height) = (size.width as u32, size.height as u32);
-        let pixels = hud.renderer.screenshot(
-            iced::Size::new(width, height),
-            1.0,
-            if scheme.is_dark() {
-                iced::Color::BLACK
-            } else {
-                iced::Color::WHITE
-            },
-        );
-        let picture = hud.parts.of(PICTURE).expect("the thumbnail");
+        let (pixels, parts, width) = paint_notice(&tree, scheme, "de");
+        let picture = parts.of(PICTURE).expect("the thumbnail");
         let at = |x: usize, y: usize| {
             let i = 4 * (y * width as usize + x);
             [pixels[i], pixels[i + 1], pixels[i + 2]]
         };
-        let label = hud
-            .parts
+        let label = parts
             .texts
             .iter()
             .find(|(label, _)| label == "Öffnen")

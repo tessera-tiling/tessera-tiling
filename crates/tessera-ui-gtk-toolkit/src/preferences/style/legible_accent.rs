@@ -159,6 +159,9 @@ fn rules_of(light: [u8; 3], dark: [u8; 3]) -> String {
 /// The stylesheet of the accent in force the core resolved ([`accent_in_force`]); before the
 /// core knows one, the accent the theme of `widget` names.
 fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
+    if super::GtkEnvironmentAppearance.prefers_high_contrast() {
+        return None;
+    }
     if let (Some(light), Some(dark)) = (raw_accent_in_force(false), raw_accent_in_force(true)) {
         return Some(rules_of(light, dark));
     }

@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 
+use tessera_ui::EnvironmentAppearance;
 use tessera_ui::accent::{to_hex, user_accent};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
@@ -46,6 +47,9 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
 
 /// The stylesheet of the user accent in force; empty while the system accent is.
 pub(crate) fn rules() -> String {
+    if super::GtkEnvironmentAppearance.prefers_high_contrast() {
+        return String::new();
+    }
     let Some(raw) = user_accent() else {
         return String::new();
     };

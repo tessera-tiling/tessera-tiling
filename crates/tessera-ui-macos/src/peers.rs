@@ -55,8 +55,8 @@ pub type EscapeHook = Rc<dyn Fn() -> Escape>;
 
 pub(crate) use chip::key_fill;
 pub(crate) use chip::{nav_badge, pill_surface};
+pub(crate) use controls::accent_rgb;
 pub use controls::{accent_color, system_accent_rgb};
-pub(crate) use controls::{accent_rgb, user_accent_color};
 pub use factory::AppKitFactory;
 /// The colour a [`tessera_ui::toolkit::names::ColorSpec`] draws.
 pub use helpers::spec_color;

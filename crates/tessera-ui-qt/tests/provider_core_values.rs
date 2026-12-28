@@ -145,6 +145,12 @@ QQC2.ApplicationWindow {
             support::settle();
             let free_tag = tag();
             let tint = ink("paint", "tint");
+            let raw: [u8; 3] = [0x35, 0x84, 0xe4];
+            let card = ink("paint", "color");
+            let expected: [u8; 3] = std::array::from_fn(|i| {
+                ((u16::from(card[i]) * 84 + u16::from(raw[i]) * 16 + 50) / 100) as u8
+            });
+            assert!(tint.into_iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1), "{dark}: drew {tint:?} instead of the 16% tint {expected:?}");
             assert!(contrast_ratio(free_tag.map(f64::from), tint.map(f64::from)) >= 4.5, "{dark}: the free tag {free_tag:?} fades into its tint {tint:?}");
             assert_eq!(open.root.items_painting("tinted-row-tag", free_tag), Some(1), "{dark}: the free tag ink is not painted");
             // Kirigami's software renderer does not apply the icon mask tint.
@@ -363,11 +369,8 @@ Window {
     /// A change of the platform accent repaints the open layout previews through the core.
     fn a_system_accent_change_repaints_the_open_previews() {
         let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
-        let platform = std::rc::Rc::clone(&source);
         let mut window = LayoutsWindow::new();
-        assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source, move || {
-            platform.change(Some(SECOND_ACCENT));
-        });
+        assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source);
     }
 
     fn a_visible_notice_repaints_without_a_layout_change() {
@@ -938,7 +941,6 @@ Window {
     /// Two platform accents the accent suite switches between: legible in both schemes and far
     /// from the brand teal, the Breeze blue and each other.
     const FIRST_ACCENT: [u8; 3] = [0x1c, 0x71, 0xd8];
-    const SECOND_ACCENT: [u8; 3] = [0xc6, 0x46, 0x00];
 
     /// The object names of the layout previews of the Layouts page.
     const PREVIEWS: &str = "layout-preview-";
@@ -971,6 +973,56 @@ Window {
         fn root(&self) -> shim::Root {
             self.window.expect("the window is open")
         }
+
+        fn assert_next_panel_and_card(&self) {
+            use tessera_ui::HudHost;
+            use tessera_ui_test_support::conformance::guide::fixture;
+            let raw = tessera_ui::accent::raw_accent_in_force(true).expect("raw accent in force");
+            let face = tessera_ui::accent::accent_fill(raw).0;
+            let area = Rect::new(0, 0, 1120, 780).expect("work area");
+            let mut guide = self.runtime.create_panel().expect("Qt guide");
+            let mut panel = fixture("dark");
+            assert_eq!(guide.accent(), Some(raw));
+            panel.paint_with(raw);
+            guide.place_within(area);
+            guide.show(&panel);
+            let root = shim::top_window("guide").expect("shown guide");
+            assert!(
+                support::until(|| root
+                    .items_painting("guide-canvas", face)
+                    .is_some_and(|count| count > 0)),
+                "the next shortcuts panel must paint {face:?}"
+            );
+            guide.close();
+
+            let en = std::sync::Arc::new(Localizer::with_locale("en"));
+            let notice = Hud::tree(&HudNotice::layout_card(
+                tessera_core::layout::LayoutId::Tall,
+                None,
+                None,
+                &en,
+            ));
+            let hud = QtHud::detached(HUD_TIMEOUT, en, DrawnValues::DEFAULT);
+            hud.place_within(area);
+            hud.show(&notice);
+            let root = shim::top_window("hud").expect("the next layout card");
+            let face = tessera_ui::accent::layout_card_fill(raw);
+            let wanted = tessera_ui::accent::to_hex(face);
+            assert_eq!(
+                root.text_of("card", "mainTile").as_deref(),
+                Some(wanted.as_str()),
+                "the next layout card must hand its thumbnail the new colour"
+            );
+            assert!(
+                support::until(|| root
+                    .items_painting("thumbnail", face)
+                    .is_some_and(|count| count > 0)),
+                "the next layout thumbnail must paint {face:?}"
+            );
+            hud.destroy();
+            root.invoke("deleteLater");
+            shim::flush_deferred_deletes();
+        }
     }
 
     impl RealizedAccent for LayoutsWindow {
@@ -991,6 +1043,7 @@ Window {
         fn settle(&mut self) {
             support::settle();
             support::settle();
+            self.assert_next_panel_and_card();
         }
         fn dark(&self) -> bool {
             self.root().text_of("preferences", "dark").as_deref() == Some("true")

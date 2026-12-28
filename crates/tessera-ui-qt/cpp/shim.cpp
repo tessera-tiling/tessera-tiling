@@ -627,6 +627,7 @@ static QPalette palette_from_color_scheme(const QString &path);
 extern "C" const char *tessera_qt_preferred_scheme(int code, size_t index);
 extern "C" bool tessera_qt_palette_dark(double red, double green, double blue);
 extern "C" bool tessera_qt_keep_palette(int code, bool dark, bool high_contrast);
+extern "C" bool tessera_qt_prefers_high_contrast();
 
 // The `.colors` file of the appearance `code` names (2 Dark, else Light) among KDE's standard
 // scheme directories, beside the scheme the theme started with first. Empty when the
@@ -787,13 +788,7 @@ void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback) {
         theme = QGuiApplication::palette();
         QGuiApplication::setPalette(kept);
     }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-    const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference()
-        == Qt::ContrastPreference::HighContrast;
-#else
-    // Older Qt (Debian 13 has 6.8) does not tell the contrast that the reader asked for.
-    const bool high_contrast = false;
-#endif
+    const bool high_contrast = tessera_qt_prefers_high_contrast();
     theme = palette_of_scheme(code, theme, high_contrast, fallback);
     {
         Painting painting;

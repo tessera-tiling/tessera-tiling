@@ -437,7 +437,7 @@ QQC2.ScrollView {
                             radius: Translation.measureControlRadius
                             color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
                             border.width: alterButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
-                            border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+                            border.color: alterButton.visualFocus ? Ui.accentMark(color) : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
                         Accessible.description: recorder.desiredSequence

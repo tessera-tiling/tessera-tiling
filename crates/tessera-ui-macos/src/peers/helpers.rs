@@ -125,9 +125,12 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Card => NSColor::controlBackgroundColor(),
         Color::Sidebar => NSColor::underPageBackgroundColor(),
         Color::Inset => declared_color(|dark| Color::Inset.srgb(dark)),
-        Color::Selection => {
-            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
-        }
+        Color::Selection => declared_color(|dark| {
+            tessera_ui::accent::accent_fill(super::controls::raw_accent_rgb(dark)).0
+        }),
+        Color::OverlayAccent => declared_color(|dark| {
+            tessera_ui::accent::layout_card_fill(super::controls::raw_accent_rgb(dark))
+        }),
         Color::OnSelection => NSColor::alternateSelectedControlTextColor(),
         Color::Surface => NSColor::controlBackgroundColor(),
         Color::Hover => NSColor::tertiarySystemFillColor(),
@@ -136,10 +139,7 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Warning => declared_color(|dark| Color::Warning.srgb(dark)),
         Color::OnDanger => NSColor::alternateSelectedControlTextColor(),
         Color::Overlay => declared_color(|dark| Color::Overlay.srgb(dark)),
-        Color::OnOverlay => NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 1.0, 1.0, 1.0),
-        Color::OverlayAccent => {
-            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
-        }
+        Color::OnOverlay => declared_color(|dark| Color::OnOverlay.srgb(dark)),
         Color::ToastFill => declared_color(|dark| Color::ToastFill.srgb(dark)),
         Color::ToastErrorFill => declared_color(|dark| Color::ToastErrorFill.srgb(dark)),
         Color::ToastOsdFill => declared_color(|dark| Color::ToastOsdFill.srgb(dark)),

@@ -287,7 +287,7 @@ Item {
 
         Rectangle {
             readonly property var tile: view.node.iconTile
-            readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1
+            readonly property bool moreContrast: Translation.moreContrast
             objectName: view.node.id
             implicitWidth: tile.side
             implicitHeight: tile.side
