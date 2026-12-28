@@ -88,6 +88,34 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_presentation_mode_suppresses_notice_but_keeps_layouts_action() {
+    let mut fx = start("tall", &TALL);
+    fx.handle(Input::Command(Command::TogglePresentationMode))
+        .unwrap();
+    fx.take_feedback();
+    let before = frames(&fx);
+    let result = fx.session.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: WindowId::new(2),
+    }));
+    assert!(result.result.is_err());
+    assert!(result.feedback.is_empty());
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    assert_eq!(frames(&fx), before);
+    fx.handle(Input::Preferences(
+        tessera_ui::preferences::PreferencesChange::AnswerSwap {
+            id,
+            answer: tessera_ui::preferences::SwapAnswer::Apply,
+        },
+    ))
+    .unwrap();
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [2, 1, 3]);
+}
+#[test]
 fn swap_offer_no_fit_explains_count_without_an_action() {
     let mut fx = start("tall", &TALL);
     {
