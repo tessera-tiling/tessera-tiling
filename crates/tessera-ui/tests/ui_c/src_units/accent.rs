@@ -44,6 +44,34 @@ fn rgb(c: HudColor) -> [u8; 3] {
 }
 
 #[rstest::rstest]
+#[case::preview(false, "preview")]
+#[case::overlay(true, "overlay")]
+fn filled_roles_start_from_the_raw_accent(#[case] dark: bool, #[case] role: &str) {
+    use tessera_ui::accent::accent_fill;
+    use tessera_ui::preview::{PaletteRole, PreviewColor};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::ColorSpec;
+
+    let raw = if dark { [0; 3] } else { [255; 3] };
+    let previous = user_accent();
+    notify_accent(Some(raw));
+    let actual = if role == "preview" {
+        let drawn = DrawnValues::DEFAULT.with_accent_in_force();
+        let PreviewColor(r, g, b) = drawn.light.preview.color(PaletteRole::AccentFill);
+        [r, g, b]
+    } else {
+        rgb(ColorSpec::role(Color::OverlayAccent).resolve(dark))
+    };
+    notify_accent(previous);
+    let expected = if role == "preview" {
+        accent_fill(raw).0
+    } else {
+        tessera_ui::accent::layout_card_fill(raw)
+    };
+    assert_eq!(actual, expected, "{role}");
+}
+
+#[rstest::rstest]
 #[case::gnome_dark_face([53, 132, 228], true, true, [[0; 3]; 3], [45, 112, 194])]
 #[case::appkit_dark_face([10, 132, 255], true, true, [[0; 3]; 3], [9, 112, 217])]
 #[case::gnome_light_text([53, 132, 228], false, false, [[250, 250, 251], [255; 3], [235, 235, 237]], [37, 92, 160])]

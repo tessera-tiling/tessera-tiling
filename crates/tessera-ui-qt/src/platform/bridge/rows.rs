@@ -92,6 +92,14 @@ impl qobject::RowsModel {
                         .unwrap_or_default()
                 })
             }
+            RowRole::Swatch => variant(
+                control
+                    .and_then(|node| match &node.state {
+                        NodeState::Text(text) => tessera_ui::toolkit::component::color_swatch(text),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+            ),
             RowRole::Options => {
                 let radios = radios_of(control);
                 let options: QStringList = if radios.is_empty() {
@@ -381,8 +389,8 @@ impl qobject::RowsModel {
             .bands
             .iter()
             .map(|band| {
-                let buttons = band.buttons.iter().map(|button| {
-                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent })
+                let buttons = tessera_ui::preferences::page_composition::failure_actions(&band.buttons).iter().enumerate().map(|(index, button)| {
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent, "visible": tessera_ui::preferences::page_composition::failure_action_visible(index, &button.label) })
                 });
                 serde_json::json!({
                     "text": band.text,

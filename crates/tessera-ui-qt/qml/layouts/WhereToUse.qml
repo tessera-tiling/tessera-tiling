@@ -75,7 +75,7 @@ Item {
         Layout.fillWidth: true
         // The table stops at the width of the cycle above it: its rows pair each area with its
         // choice instead of stretching the choice to the far edge of the window.
-        Layout.maximumWidth: JSON.parse(ShellActions.splitCells(false)).maxWidth * 2 + Translation.values.spacingControlPadH
+        Layout.maximumWidth: ShellActions.assignmentTableWidth(JSON.parse(ShellActions.splitCells(false)).maxWidth, Translation.values.spacingControlPadH)
         spacing: Translation.values.spacingTight
         // One width for the area column and for each monitor column: the header and every row
         // take it, so a monitor's name stands over its choices.
@@ -90,7 +90,7 @@ Item {
             id: headRow
             objectName: "layouts-where-head"
             Layout.fillWidth: true
-            visible: group.head !== null && !group.compact
+            visible: group.head !== null && (group.compact ? group.head.visibleCompact : group.head.visibleWide)
             spacing: Translation.values.spacingTight
             readonly property var columns: Ui.parts(group.head, "column")
 
@@ -165,7 +165,7 @@ Item {
                             readonly property string nodeId: cell.monitor?.id ?? ""
                             objectName: "layouts-where-monitor-" + line.modelData.key + "-" + cell.modelData.key
                             Layout.fillWidth: true
-                            visible: group.compact && cell.monitor !== null
+                            visible: cell.monitor !== null && (group.compact ? cell.monitor.visibleCompact : cell.monitor.visibleWide)
                             text: Ui.text(cell.monitor)
                             font: Kirigami.Theme.smallFont
                             color: Ui.mutedText

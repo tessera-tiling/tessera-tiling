@@ -373,7 +373,7 @@ fn qml_gets_the_anchor_the_buttons_and_the_wrap_the_core_declares() {
             cancel: tessera_ui::toolkit::component::TextRef::new(
                 tessera_i18n::ids::UI_RESET_LAYOUTS_CANCEL,
             ),
-            destructive: false,
+            destructive: true,
         },
     ))
     .expect("the question is a tree");
@@ -391,6 +391,18 @@ fn qml_gets_the_anchor_the_buttons_and_the_wrap_the_core_declares() {
             let Some(given) = node_json(realizer.factory(), node) else {
                 continue;
             };
+            if node.kind == tessera_ui::toolkit::component::NodeKind::Question {
+                let expected =
+                    (node.level == tessera_ui::toolkit::component::Level::Failure).then(|| {
+                        node.children
+                            .iter()
+                            .find(|child| child.prominent)
+                            .unwrap()
+                            .id
+                            .to_string()
+                    });
+                assert_eq!(given["destructiveButton"], json!(expected));
+            }
             let layout = node.layout;
             match layout.anchor {
                 Some(Anchor::Center) => {
@@ -610,6 +622,8 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let compact_factory = realizer.factory();
     let n2_json = node_json(compact_factory, tree.get(&root.child("node-2")).unwrap()).unwrap();
     assert_eq!(n2_json["only"], true);
+    assert_eq!(n2_json["visibleWide"], false);
+    assert_eq!(n2_json["visibleCompact"], true);
     assert_eq!(n2_json["hide"], false);
     assert_eq!(n2_json["indent"], false);
 }

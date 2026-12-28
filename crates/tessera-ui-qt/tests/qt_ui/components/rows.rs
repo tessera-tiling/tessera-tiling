@@ -490,6 +490,7 @@ Window {
         assert_eq!(open.text(field, "visible"), "true");
         assert_eq!(open.text(field, "enabled"), "true");
         assert_eq!(open.text(field, "text"), "#336699");
+        assert_eq!(open.text("color-swatch-fill", "color"), "#336699");
     }
 
     fn a_number_out_of_range_says_why_in_the_focused_field() {
@@ -535,6 +536,7 @@ Window {
         assert!(open.root.set_text(&field, "text", "abc"));
         assert!(open.root.emit(&field, "editingFinished"));
         support::settle();
+        assert_eq!(open.text("color-swatch-fill", "color"), open.text("color-swatch", "palette.highlight"));
         assert_eq!(open.sent(), [], "a text that is no colour is not sent");
         let reason = open.text(row, "statusMessage");
         assert!(!reason.is_empty(), "nothing on the screen says why");

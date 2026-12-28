@@ -14,6 +14,7 @@ QQC2.ApplicationWindow {
     property bool compact: false
     property bool dark: false
     property color pageGround: Kirigami.Theme.backgroundColor
+    readonly property bool moreContrast: Translation.moreContrast
     Component.onCompleted: Ui.host = window
 
     readonly property var failure: ({id: "failure", name: "reason", key: "failure", kind: "Note", level: "failure", failure: true, text: "Failure text", children: []})

@@ -8,13 +8,12 @@
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::preferences::pages::dialogs::{DIALOG_HEAD_KEY, FOOTER_KEY, insert_dialog_heading};
-use tessera_ui::toolkit::component::{Level, NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{
     self, ANSWERS_KEY, Direction, Size, TranslationTable as _, Viewport, container_hints,
 };
-use tessera_ui::toolkit::names::Color;
 use tessera_ui::toolkit::realize::Realizer;
 use tessera_ui_tables::iced::IcedTable;
 
@@ -110,9 +109,8 @@ pub(crate) fn paint_tree(
         }
         let line = if let Some(key) = item.id.key(ANSWERS_KEY) {
             item.style.wrap_answer = true;
-            if tree.root().level == Level::Failure && item.style.fill.is_some() {
-                item.style.fill = Some(Color::Danger);
-            }
+            item.style.fill =
+                tessera_ui::toolkit::emphasis::answer_fill(tree.root().level, item.style.fill);
             root.keyed(ANSWERS_KEY, key)
         } else {
             root.child(DIALOG_HEAD_KEY)

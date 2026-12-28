@@ -5,7 +5,7 @@ use super::*;
 use tessera_ui::toolkit::component::Level;
 
 #[cfg(test)]
-mod conformance;
+pub(crate) mod conformance;
 
 #[test]
 fn card_motion_tracks_each_show() {

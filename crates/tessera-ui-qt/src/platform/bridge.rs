@@ -107,10 +107,12 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        #[qproperty(bool, high_contrast, cxx_name = "highContrast")]
         type StyleCatalog = super::StyleCatalogRust;
     }
 
     impl cxx_qt::Threading for Bus {}
+    impl cxx_qt::Threading for StyleCatalog {}
 
     unsafe extern "RustQt" {
         #[inherit]
@@ -283,6 +285,12 @@ pub mod qobject {
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
         #[qinvokable]
+        #[cxx_name = "watchContrast"]
+        fn watch_contrast(self: Pin<&mut StyleCatalog>);
+        #[qinvokable]
+        #[cxx_name = "refreshContrast"]
+        fn refresh_contrast(self: &StyleCatalog);
+        #[qinvokable]
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
@@ -316,6 +324,9 @@ pub mod qobject {
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         #[qinvokable]
+        #[cxx_name = "preferenceTintOpacity"]
+        fn preference_tint_opacity(self: &StyleCatalog) -> f64;
+        #[qinvokable]
         #[cxx_name = "tagInk"]
         fn tag_ink(
             self: &StyleCatalog,
@@ -324,7 +335,6 @@ pub mod qobject {
             window: &QString,
             card: &QString,
             sidebar: &QString,
-            tints: &QStringList,
         ) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop

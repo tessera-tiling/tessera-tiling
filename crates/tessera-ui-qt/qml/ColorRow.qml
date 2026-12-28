@@ -10,13 +10,14 @@ EntryRow {
 
     // The colour the core states, as `#rrggbb`.
     property string value: ""
+    property string swatchValue: ""
 
     signal picked(string color)
 
     // The colour the swatch shows. The page keeps a refused text, and no colour is stated while the
     // platform has not reported its accent: both show the swatch's own highlight, the colour the
     // dialog opens on.
-    readonly property color shown: /^#[0-9a-f]{6}$/i.test(value) ? value : swatch.palette.highlight
+    readonly property color shown: swatchValue !== "" ? swatchValue : swatch.palette.highlight
 
     // Whether the colour dialog is showing.
     readonly property bool dialogOpen: dialog.item ? dialog.item.visible : false
