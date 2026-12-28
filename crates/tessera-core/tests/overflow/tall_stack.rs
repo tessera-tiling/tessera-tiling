@@ -114,6 +114,34 @@ fn a_reachable_drag_beside_an_800_wide_stack_keeps_the_new_divider() {
 }
 
 #[test]
+fn a_drag_past_a_stack_minimum_stores_the_reachable_boundary() {
+    let mut state = tall(&SEPARATE);
+    let main = WindowId::new(1);
+    let stack = WindowId::new(3);
+    state.set_declared_minimum(stack, FLOOR);
+    apply_command(&mut state, Command::SetMainPaneRatio(865.0 / 1785.0)).unwrap();
+    let before = state.placements_for_output(OUTPUT).unwrap()[0].frame;
+    state.window_mut(main).unwrap().observed.frame = Some(before);
+    let ratio = state
+        .recommend_main_pane_ratio(main, rect(5, 45, 995, 1119))
+        .unwrap();
+    apply_command(&mut state, Command::SetMainPaneRatio(ratio)).unwrap();
+    assert_eq!(
+        state.placements_for_output(OUTPUT).unwrap()[0]
+            .frame
+            .width(),
+        985
+    );
+    state.set_declared_minimum(stack, LearnedMinimum::default());
+    assert_eq!(
+        state.placements_for_output(OUTPUT).unwrap()[0]
+            .frame
+            .width(),
+        985
+    );
+}
+
+#[test]
 fn an_opening_width_probe_does_not_move_the_neighbours_divider() {
     let mut state = tall(&SEPARATE);
     state.set_declared_minimum(WindowId::new(3), FLOOR);
