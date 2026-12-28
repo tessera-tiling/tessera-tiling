@@ -464,3 +464,44 @@ fn a_second_notice_before_the_first_hides_takes_its_own_size() {
         "the second card keeps the first card's width: {long} of {short}"
     );
 }
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn swap_card_refits_when_work_area_changes() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::HudPictureSource;
+
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(Duration::from_secs(15), en, DrawnValues::DEFAULT);
+    let work = crate::common::work_area::primary_work_area();
+    hud.place_within(work);
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    hud.show(&Hud::tree(&notice));
+    let window = crate::hud_area::find_hud();
+    let width = || {
+        let mut at = RECT::default();
+        // SAFETY: the HUD window remains live and the rectangle is writable.
+        unsafe { GetWindowRect(window, &raw mut at) }.expect("the window has a rect");
+        at.right - at.left
+    };
+    let before = width();
+    hud.place_within(Rect::new(work.x(), work.y(), 300, work.height()).unwrap());
+    let changed = crate::common::uia::wait_until(Duration::from_secs(5), || {
+        let after = width();
+        (after < before).then_some(after)
+    });
+    hud.destroy();
+    crate::hud_area::wait_for_hud(false);
+    assert!(
+        changed.is_some(),
+        "the swap card did not refit to the narrower work area"
+    );
+}

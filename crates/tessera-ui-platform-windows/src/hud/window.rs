@@ -201,8 +201,8 @@ pub(crate) struct HudShow {
     /// The label of each button and its width in logical pixels.
     buttons: Vec<(String, u32)>,
     speak: bool,
-    timeout: Duration,
-    /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
+    pub(crate) deadline: Option<Instant>,
+    /// Tells two cards apart: the caller counts the cards.
     pub(crate) seq: u64,
     /// The layered alpha of the card's latest frame, applied once the window exists.
     pub(crate) alpha: Arc<std::sync::atomic::AtomicU8>,
@@ -214,7 +214,11 @@ pub(crate) struct HudInput(pub(crate) Option<Arc<HudShow>>);
 
 impl PartialEq for HudInput {
     fn eq(&self, other: &Self) -> bool {
-        self.0.as_ref().map(|show| show.seq) == other.0.as_ref().map(|show| show.seq)
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (None, None) => true,
+            _ => false,
+        }
     }
 }
 
@@ -399,11 +403,135 @@ pub(crate) fn plan_show(
             frame.right - frame.left,
             frame.bottom - frame.top,
         ),
-        timeout,
+        deadline: Instant::now().checked_add(timeout),
         seq: 0,
         press: Default::default(),
         alpha: Arc::new(std::sync::atomic::AtomicU8::new(u8::MAX)),
     })
+}
+pub(crate) struct RefreshHandle {
+    sender: std::sync::mpsc::Sender<(u64, Rect)>,
+    generation: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl RefreshHandle {
+    pub(crate) fn place(&self, area: Rect) {
+        let revision = self
+            .generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
+        let _ = self.sender.send((revision, area));
+    }
+}
+impl Drop for RefreshHandle {
+    fn drop(&mut self) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+pub(crate) struct RefreshSource {
+    pub(crate) tree: tessera_ui::toolkit::component::Tree,
+    pub(crate) content: (String, Vec<String>, bool),
+    pub(crate) localizer: Arc<Localizer>,
+    pub(crate) drawn: DrawnValues,
+    pub(crate) press: tessera_ui::hud::HudPress,
+    pub(crate) alpha: Arc<std::sync::atomic::AtomicU8>,
+    pub(crate) seq: u64,
+    pub(crate) deadline: Option<Instant>,
+}
+
+fn display_state(
+    area: Rect,
+) -> (
+    Option<super::stage::Stage>,
+    Option<ContrastTheme>,
+    tessera_ui::toolkit::names::ColorScheme,
+    bool,
+    [u8; 3],
+) {
+    use tessera_ui::EnvironmentAppearance;
+    let appearance = crate::appearance::WindowsEnvironmentAppearance::default();
+    let scheme = appearance.color_scheme();
+    (
+        pick_stage(area),
+        crate::appearance::contrast_theme(),
+        scheme,
+        appearance.prefers_reduced_motion(),
+        crate::appearance::system_raw_accent(scheme.is_dark()),
+    )
+}
+
+pub(crate) fn refresh_worker(source: RefreshSource, initial: Rect) -> RefreshHandle {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let worker_generation = Arc::clone(&generation);
+    let initial_state = display_state(initial);
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        use std::sync::mpsc::RecvTimeoutError;
+        let mut area = initial;
+        let mut state = initial_state;
+        let mut revision = 0;
+        loop {
+            if source
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                break;
+            }
+            match receiver.recv_timeout(Duration::from_millis(250)) {
+                Ok((next, next_area)) => {
+                    revision = next;
+                    area = next_area;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    let next = display_state(area);
+                    if next == state {
+                        continue;
+                    }
+                    let Ok(_) = worker_generation.compare_exchange(
+                        revision,
+                        revision + 1,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    ) else {
+                        continue;
+                    };
+                    revision += 1;
+                }
+            }
+            if worker_generation.load(Ordering::Acquire) != revision {
+                continue;
+            }
+            state = display_state(area);
+            let Some(parts) = HudParts::of(&source.tree) else {
+                break;
+            };
+            let appearance = crate::appearance::WindowsEnvironmentAppearance::default();
+            let timeout = source.deadline.map_or(Duration::MAX, |deadline| {
+                deadline.saturating_duration_since(Instant::now())
+            });
+            let Some(mut card) = plan_show(
+                &parts,
+                source.content.clone(),
+                &source.localizer,
+                &source.drawn.for_notice(&appearance),
+                crate::appearance::contrast_theme(),
+                Some(area),
+                timeout,
+            ) else {
+                continue;
+            };
+            card.seq = source.seq;
+            card.deadline = source.deadline;
+            card.press = source.press.clone();
+            card.alpha = Arc::clone(&source.alpha);
+            crate::shell::refresh_hud(card, Arc::clone(&worker_generation), revision);
+        }
+    });
+    RefreshHandle { sender, generation }
 }
 
 /// The corner in device pixels and the frame in 96-dpi lengths of a toolkit window that `fit`
@@ -438,8 +566,13 @@ pub(super) fn expiry<C: Component<Message = Message>>(
     input: &HudInput,
     context: &ComponentContext<C>,
 ) -> Option<ComponentTimer> {
-    tessera_ui::hud::expiry_after(input.0.as_ref().map(|show| show.timeout))
-        .map(|timeout| context.set_timeout(timeout, Message::Expired))
+    let timeout = match &input.0 {
+        Some(show) => show
+            .deadline
+            .map(|deadline| deadline.saturating_duration_since(Instant::now())),
+        None => tessera_ui::hud::expiry_after(None),
+    };
+    timeout.map(|timeout| context.set_timeout(timeout, Message::Expired))
 }
 
 /// The window of one card.
@@ -492,10 +625,17 @@ impl Component for HudWindow {
     }
 
     fn input_changed(&mut self, input: &HudInput, context: &ComponentContext<Self>) {
+        let same_card = self
+            .shown
+            .as_ref()
+            .zip(input.0.as_ref())
+            .is_some_and(|(old, new)| old.seq == new.seq);
         self.shown = input.0.clone();
         self._timer = expiry(input, context);
         self._present = context.set_timeout(Duration::ZERO, Message::Present);
-        self.started = Instant::now();
+        if !same_card {
+            self.started = Instant::now();
+        }
         self.animation = input
             .0
             .as_ref()
