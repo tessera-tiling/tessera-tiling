@@ -981,6 +981,16 @@ pub(crate) mod imp {
         // Offscreen evidence: the window's own render, no X server and no window manager.
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_GRAB") {
+            if root.text_of("layout-detail-preview", "visible").as_deref() == Some("true") {
+                assert!(
+                    retry(|| root
+                        .text_of("layout-detail-preview", "paintReady")
+                        .as_deref()
+                        == Some("true")),
+                    "the layout preview image loads before capture"
+                );
+                settle();
+            }
             assert!(
                 root.grab_png(std::path::Path::new(&path)),
                 "the window renders"
