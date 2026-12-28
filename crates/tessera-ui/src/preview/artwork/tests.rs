@@ -6,6 +6,55 @@ use super::*;
 use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
+
+#[test]
+fn picture_budget_limits_all_live_reservations_and_releases_them() {
+    let budget = PictureBudget::new(16);
+    let first = budget.reserve(10).unwrap();
+    assert!(budget.reserve(7).is_none());
+    let second = budget.reserve(6).unwrap();
+    assert!(budget.reserve(1).is_none());
+    drop(first);
+    assert!(budget.reserve(10).is_some());
+    drop(second);
+}
+
+#[test]
+fn cancelling_running_picture_work_discards_its_result() {
+    use std::sync::mpsc;
+    let queue = PictureQueue::new(2);
+    let ticket = PictureCancellation::default();
+    let (started_send, started) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let (delivered, result) = mpsc::channel();
+    assert!(queue.submit(
+        ticket.clone(),
+        move || {
+            started_send.send(()).unwrap();
+            released.recv().unwrap();
+            42
+        },
+        move |value| {
+            delivered.send(value).unwrap();
+        }
+    ));
+    started.recv().unwrap();
+    ticket.cancel();
+    release.send(()).unwrap();
+    let (done, finished) = mpsc::channel();
+    assert!(queue.submit(
+        PictureCancellation::default(),
+        || (),
+        move |()| {
+            done.send(()).unwrap();
+        }
+    ));
+    finished.recv().unwrap();
+    assert!(
+        result.try_recv().is_err(),
+        "cancelled result must not be delivered"
+    );
+}
 #[test]
 fn artwork_live_gallery_reports_duration_and_distinct_frames() {
     use crate::preferences::pages::previews::sample_preview;
