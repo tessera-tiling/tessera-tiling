@@ -13,11 +13,13 @@ pub(crate) struct Picture {
     reduced_motion: bool,
     started: std::time::Instant,
     cache: std::sync::Arc<std::sync::Mutex<PictureCache>>,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Debug, Default)]
 struct PictureCache {
-    duration_ms: Option<u32>,
+    timing: Option<(u32, u32, u32)>,
+    pending: bool,
     image: Option<(
         bool,
         u32,
@@ -26,6 +28,18 @@ struct PictureCache {
         iced::widget::image::Handle,
     )>,
 }
+
+type Work = Box<dyn FnOnce() + Send>;
+static WORKER: std::sync::LazyLock<std::sync::mpsc::SyncSender<Work>> =
+    std::sync::LazyLock::new(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel::<Work>(128);
+        std::thread::spawn(move || {
+            while let Ok(work) = receive.recv() {
+                work();
+            }
+        });
+        send
+    });
 
 impl PartialEq for Picture {
     fn eq(&self, other: &Self) -> bool {
@@ -40,6 +54,7 @@ impl Picture {
             reduced_motion: true,
             started: std::time::Instant::now(),
             cache: Default::default(),
+            cancelled: Default::default(),
         }
     }
 
@@ -48,6 +63,128 @@ impl Picture {
             self.reduced_motion = reduced;
             self.started = std::time::Instant::now();
             self.cache = Default::default();
+            self.cancel();
+            self.cancelled = Default::default();
+        }
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    pub(crate) fn shares_work_with(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.cancelled, &other.cancelled)
+    }
+
+    pub(crate) fn prepare(&self, dark: bool, width: u32, height: u32) {
+        self.prepare_at(dark, width, height, self.started.elapsed());
+    }
+
+    pub(crate) fn prepare_at(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        elapsed: std::time::Duration,
+    ) {
+        use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureContext, Playback};
+        if self.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
+        let Some((pixel_width, pixel_height)) = width.checked_mul(2).zip(height.checked_mul(2))
+        else {
+            return;
+        };
+        if (pixel_width as usize)
+            .checked_mul(pixel_height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .is_none_or(|bytes| bytes > PREPARED_BYTES_LIMIT)
+        {
+            return;
+        }
+        let mut cache = self.cache.lock().unwrap();
+        if cache.pending {
+            return;
+        }
+        let elapsed = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
+        let playback = if self.reduced_motion {
+            Playback::Still
+        } else if let Some((duration, _, frame_ms)) = cache.timing {
+            if elapsed >= duration {
+                Playback::Still
+            } else {
+                Playback::At(elapsed / frame_ms * frame_ms)
+            }
+        } else {
+            Playback::At(0)
+        };
+        if cache
+            .image
+            .as_ref()
+            .is_some_and(|(d, w, h, p, _)| (*d, *w, *h, *p) == (dark, width, height, playback))
+        {
+            return;
+        }
+        cache.pending = true;
+        let weak = std::sync::Arc::downgrade(&self.cache);
+        let source = self.source.clone();
+        let cancelled = self.cancelled.clone();
+        let work = Box::new(move || {
+            if cancelled.load(std::sync::atomic::Ordering::Acquire) || weak.strong_count() == 0 {
+                return;
+            }
+            let frame = source.artwork(PictureContext {
+                dark,
+                high_contrast: false,
+                size: (f64::from(width), f64::from(height)),
+                playback,
+            });
+            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                return;
+            }
+            let timing = frame
+                .as_ref()
+                .map(|frame| (frame.duration_ms, frame.loop_ms, frame.frame_ms.max(1)));
+            let image = frame
+                .and_then(|frame| frame.raster(pixel_width, pixel_height))
+                .map(|pixels| {
+                    iced::widget::image::Handle::from_rgba(
+                        pixels.width as u32,
+                        pixels.height as u32,
+                        pixels.rgba,
+                    )
+                });
+            if !cancelled.load(std::sync::atomic::Ordering::Acquire)
+                && let Some(cache) = weak.upgrade()
+            {
+                let mut cache = cache.lock().unwrap();
+                cache.pending = false;
+                cache.timing = timing.or(cache.timing);
+                cache.image = image.map(|image| (dark, width, height, playback, image));
+            }
+        });
+        if WORKER.try_send(work).is_err() {
+            cache.pending = false;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn prepare_for_snapshot(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        elapsed: std::time::Duration,
+    ) {
+        self.prepare_at(dark, width, height, elapsed);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while self.cache.lock().unwrap().pending {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "picture preparation timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
@@ -65,50 +202,15 @@ impl Picture {
         dark: bool,
         width: u32,
         height: u32,
-        elapsed: std::time::Duration,
+        _elapsed: std::time::Duration,
     ) -> Option<iced::widget::image::Handle> {
-        use tessera_ui::preview::artwork::Playback;
-        let mut cache = self.cache.lock().unwrap();
-        let elapsed = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
-        let playback = if self.reduced_motion
-            || cache
-                .duration_ms
-                .is_some_and(|duration| elapsed >= duration)
-        {
-            Playback::Still
-        } else {
-            Playback::At(elapsed)
-        };
-        if let Some((cached_dark, cached_width, cached_height, cached_playback, image)) =
-            &cache.image
-            && (
-                *cached_dark,
-                *cached_width,
-                *cached_height,
-                *cached_playback,
-            ) == (dark, width, height, playback)
-        {
-            return Some(image.clone());
-        }
-        let frame = self
-            .source
-            .artwork(tessera_ui::preview::artwork::PictureContext {
-                dark,
-                high_contrast: false,
-                size: (f64::from(width), f64::from(height)),
-                playback,
-            })?;
-        if cache.duration_ms.is_none() && !self.reduced_motion {
-            cache.duration_ms = Some(frame.duration_ms);
-        }
-        let pixels = frame.raster(width.checked_mul(2)?, height.checked_mul(2)?)?;
-        let image = iced::widget::image::Handle::from_rgba(
-            pixels.width as u32,
-            pixels.height as u32,
-            pixels.rgba,
-        );
-        cache.image = Some((dark, width, height, playback, image.clone()));
-        Some(image)
+        self.cache
+            .lock()
+            .unwrap()
+            .image
+            .as_ref()
+            .filter(|(d, w, h, _, _)| (*d, *w, *h) == (dark, width, height))
+            .map(|(_, _, _, _, image)| image.clone())
     }
 }
 

@@ -27,6 +27,16 @@ fn render_scaled(
     focus: Option<&NodeId>,
     scale: u32,
 ) -> Vec<u8> {
+    for item in items {
+        if let crate::surface_draw::Widget::Picture(picture) = &item.widget {
+            picture.prepare_for_snapshot(
+                dark,
+                item.frame.2,
+                item.frame.3,
+                std::time::Duration::ZERO,
+            );
+        }
+    }
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         Pixels(16.0),
@@ -206,6 +216,13 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
     );
     let mut picture = Picture::new(&node);
     picture.set_reduced_motion(false);
+    assert!(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::ZERO)
+            .is_none(),
+        "drawing before preparation must not rasterize a frame"
+    );
+    picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);
     let draw = |handle| {
         let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
             crate::surface_draw::FONT,
@@ -241,6 +258,7 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
             .image_at(false, 160, 100, std::time::Duration::ZERO)
             .unwrap(),
     );
+    picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::from_secs(30));
     let settled = draw(
         picture
             .image_at(false, 160, 100, std::time::Duration::from_secs(30))
@@ -248,12 +266,20 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
     );
     assert_ne!(first, settled, "the rendered frame changes during playback");
     picture.set_reduced_motion(true);
+    picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);
     let reduced = draw(
         picture
             .image_at(false, 160, 100, std::time::Duration::ZERO)
             .unwrap(),
     );
     assert_eq!(reduced, settled, "reduced motion draws the settled image");
+    let hidden = Picture::new(&node);
+    hidden.cancel();
+    hidden.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);
+    assert!(
+        hidden.image(false, 160, 100).is_none(),
+        "a hidden picture must not prepare new frames"
+    );
 }
 
 /// The picture of a portrait monitor stands in the centre of the picture area of its card.

@@ -234,6 +234,20 @@ impl Panes {
                 }
             }
         }
+        if let Some(previous) = self.scenes.get(&key) {
+            for old in &previous.items {
+                if let surface_draw::Widget::Picture(picture) = &old.widget
+                    && !items.iter().any(|item| matches!(&item.widget, surface_draw::Widget::Picture(next) if picture.shares_work_with(next)))
+                {
+                    picture.cancel();
+                }
+            }
+        }
+        for item in &items {
+            if let surface_draw::Widget::Picture(picture) = &item.widget {
+                picture.prepare(dark, item.frame.2, item.frame.3);
+            }
+        }
         let window = open.and_then(|scene| scene.window);
         let origin = open.and_then(|scene| scene.origin);
         let drag = open.and_then(|scene| scene.drag.clone());
@@ -284,13 +298,26 @@ impl Panes {
 
     /// Drops the key's scene; the window to close, if one was open.
     fn close(&mut self, key: u64) -> Option<window::Id> {
-        let window = self.scenes.remove(&key)?.window?;
+        let scene = self.scenes.remove(&key)?;
+        for item in &scene.items {
+            if let surface_draw::Widget::Picture(picture) = &item.widget {
+                picture.cancel();
+            }
+        }
+        let window = scene.window?;
         self.windows.remove(&window);
         Some(window)
     }
 
     /// Drops every scene; the windows to close.
     fn close_all(&mut self) -> Vec<window::Id> {
+        for scene in self.scenes.values() {
+            for item in &scene.items {
+                if let surface_draw::Widget::Picture(picture) = &item.widget {
+                    picture.cancel();
+                }
+            }
+        }
         self.scenes.clear();
         self.windows.drain().map(|(window, _)| window).collect()
     }
@@ -518,6 +545,18 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick(_)) {
+        for scene in state
+            .panes
+            .scenes
+            .values()
+            .filter(|scene| scene.window.is_some())
+        {
+            for item in &scene.items {
+                if let surface_draw::Widget::Picture(picture) = &item.widget {
+                    picture.prepare(scene.dark, item.frame.2, item.frame.3);
+                }
+            }
+        }
         shared.tick();
         batch.append(&mut shared.take_queue());
     }
