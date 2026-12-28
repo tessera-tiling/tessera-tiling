@@ -99,13 +99,22 @@ impl WinUiPeer {
         let drawn = (*node.drawn).with_accent(accent);
         let scheme =
             tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme();
-        self.drawn_svg = if let Some(miniature) = &node.miniature {
+        self.drawn_svg = if node.miniature.is_some() {
             let (width, height) = tessera_ui::preview::window_miniature_size(
                 node.position,
                 node.preview.as_ref(),
                 &WinUiTranslation::default(),
             );
-            crate::preferences::svg::miniature_svg(miniature, &drawn, scheme, width, height)
+            let mut resolved = node.clone();
+            resolved.drawn = std::rc::Rc::new(drawn);
+            resolved
+                .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: scheme == tessera_ui::toolkit::names::ColorScheme::Dark,
+                    high_contrast: false,
+                    size: (width, height),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .map(|frame| frame.into_svg())
         } else if let Some(frame) = &node.preview {
             let width = frame.cap_width.unwrap_or_else(|| {
                 f64::from(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth))

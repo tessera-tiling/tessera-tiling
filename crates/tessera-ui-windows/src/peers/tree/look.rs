@@ -393,42 +393,30 @@ pub(super) fn picture(
     let (data, width, raster) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);
         let height = width * frame.aspect;
-        match &node.miniature {
-            Some(miniature) => (
-                miniature_svg(miniature, &drawn, scheme, width, height)?.into_bytes(),
-                width,
-                false,
-            ),
-            None => {
-                let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
-                    node,
-                    None,
-                    0,
-                    tessera_ui::toolkit::factory::Position::Frame(
-                        tessera_ui::toolkit::layout::Rect {
-                            x: 0,
-                            y: 0,
-                            width: width.round() as u32,
-                            height: height.round() as u32,
-                        },
-                    ),
-                    localizer,
-                    Rc::new(drawn),
-                );
-                let artwork =
-                    resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
-                        dark: scheme == ColorScheme::Dark,
-                        high_contrast: theme::contrast().is_some(),
-                        size: (width, height),
-                        playback: tessera_ui::preview::artwork::Playback::Still,
-                    })?;
-                (
-                    crate::preferences::svg::artwork_png(&artwork, width, height)?,
-                    width,
-                    true,
-                )
-            }
-        }
+        let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+            node,
+            None,
+            0,
+            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+                x: 0,
+                y: 0,
+                width: width.round() as u32,
+                height: height.round() as u32,
+            }),
+            localizer,
+            Rc::new(drawn),
+        );
+        let artwork = resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
+            dark: scheme == ColorScheme::Dark,
+            high_contrast: theme::contrast().is_some(),
+            size: (width, height),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        })?;
+        (
+            crate::preferences::svg::artwork_png(&artwork, width, height)?,
+            width,
+            true,
+        )
     } else {
         let geometry = node.diagram.as_ref()?;
         let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);

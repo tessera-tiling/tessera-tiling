@@ -67,3 +67,98 @@ fn the_layout_picture_fills_its_first_window_with_the_user_accent() {
         "the displayed image must contain orange"
     );
 }
+
+#[test]
+fn miniature_image_retains_live_windows_and_theme() {
+    use std::rc::Rc;
+    use tessera_ui::preview::{
+        PreviewRect,
+        artwork::{PictureContext, Playback},
+    };
+    use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::Rect;
+
+    let node = layout_preview(
+        &NodeId::root(Surface::Preferences),
+        "area",
+        LayoutId::Tall,
+        &DrawnValues::DEFAULT,
+    )
+    .with_miniature(Miniature {
+        layout: LayoutId::Tall,
+        tiled: vec![MiniaturePiece {
+            window: None,
+            rect: PreviewRect {
+                x: 10.0,
+                y: 10.0,
+                width: 60.0,
+                height: 80.0,
+            },
+            letter: "A".into(),
+            main: true,
+        }],
+        floating: vec![],
+        hidden: 0,
+        picture_aspect: None,
+    });
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let render = |dark| {
+        let frame = resolved
+            .picture_artwork(PictureContext {
+                dark,
+                high_contrast: false,
+                size: (160.0, 100.0),
+                playback: Playback::Still,
+            })
+            .unwrap();
+        pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
+    };
+    let light = render(false);
+    let dark = render(true);
+    assert_ne!(light, dark, "miniature pixels must follow the theme");
+    assert!(
+        light.chunks_exact(4).any(|p| p[3] != 0),
+        "the window must be visible"
+    );
+    let mut changed = node;
+    changed.miniature.as_mut().unwrap().tiled[0].rect.x = 85.0;
+    let changed = ResolvedNode::of(
+        &changed,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let changed = changed
+        .picture_artwork(PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: Playback::Still,
+        })
+        .unwrap();
+    assert_ne!(
+        light,
+        pixels(artwork_png(&changed, 160.0, 100.0).unwrap()),
+        "moving a live window changes the visible miniature"
+    );
+}

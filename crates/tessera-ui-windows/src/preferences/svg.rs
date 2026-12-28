@@ -15,7 +15,6 @@ use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui::toolkit::paint::{
     Rgba, paint_area_miniature, paint_layout_preview, paint_spacing_preview,
 };
-pub use tessera_ui_platform_windows::render::miniature_svg;
 use tessera_ui_platform_windows::render::{SvgPainter, document, palette_of, stroke};
 
 use super::WinUiThemePalette;
@@ -213,37 +212,6 @@ mod tests {
         let drawn = count(&light, "rect") + count(&light, "polyline") + count(&light, "polygon");
         assert_eq!(drawn, geometry.shapes.len());
         assert_ne!(light, dark, "stroke follows the scheme");
-    }
-
-    #[test]
-    fn miniature_draws_a_cell_per_window_and_follows_the_scheme() {
-        use tessera_ui::preview::PreviewRect;
-        use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
-        let piece = |x, main| MiniaturePiece {
-            window: None,
-            rect: PreviewRect {
-                x,
-                y: 0.1,
-                width: 0.4,
-                height: 0.8,
-            },
-            letter: "K".into(),
-            main,
-        };
-        let miniature = Miniature {
-            layout: LayoutId::Tall,
-            tiled: vec![piece(0.05, true), piece(0.55, false)],
-            floating: vec![],
-            hidden: 0,
-            picture_aspect: None,
-        };
-        let drawn = DrawnValues::DEFAULT;
-        let light = miniature_svg(&miniature, &drawn, ColorScheme::Light, 200.0, 120.0).unwrap();
-        let dark = miniature_svg(&miniature, &drawn, ColorScheme::Dark, 200.0, 120.0).unwrap();
-        assert!(count(&light, "rect") >= 2, "{light}");
-        assert!(light.contains(">K</text>"));
-        assert_ne!(light, dark);
-        assert!(miniature_svg(&miniature, &drawn, ColorScheme::Light, 0.0, 0.0).is_none());
     }
 
     #[test]
