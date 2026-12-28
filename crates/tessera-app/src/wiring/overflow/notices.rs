@@ -103,14 +103,7 @@ impl App {
     }
     /// A command outside the Preferences window reports a refusal through the notifier.
     pub(crate) fn notify_room_error(&mut self, error: &AppError) {
-        if error.is_swap()
-            && self.swap_search_outcome().is_some_and(|offer| {
-                matches!(
-                    offer.result,
-                    tessera_core::layout::SwapSearchResult::Found(_)
-                )
-            })
-        {
+        if error.is_swap() && self.swap_search_outcome().is_some() {
             return;
         }
         if let Some(notice) = error.room_notice(&self.localizer) {

@@ -44,6 +44,34 @@ pub(super) struct Undo {
 }
 
 impl App {
+    pub(super) fn announce_swap_explanation(&mut self) {
+        let Some(outcome) = self.swap_search_outcome() else {
+            return;
+        };
+        let detail = match outcome.result {
+            SwapSearchResult::NoFit => {
+                let count = self.state.tiled_window_ids(outcome.refusal.output).len();
+                let mut args = tessera_i18n::FluentArgs::new();
+                args.set("count", u32::try_from(count).unwrap_or(u32::MAX));
+                self.localizer.text_with("swap-offer-no-fit", &args)
+            }
+            SwapSearchResult::Incomplete => self.localizer.text("swap-offer-incomplete"),
+            _ => return,
+        };
+        let conflict = self
+            .swap_error(&outcome.refusal)
+            .render_cause(&self.localizer)
+            .unwrap_or_else(|| self.localizer.text("swap-conflict-unknown"));
+        let text = format!(
+            "{}\n{}\n{}",
+            self.localizer.text("swap-offer-title"),
+            conflict,
+            detail
+        );
+        let mut notice = HudNotice::told(Level::Info, text);
+        notice.unasked = true;
+        self.push_feedback(notice);
+    }
     pub(super) fn announce_swap_offer(&mut self) {
         use tessera_ui::preferences::SwapAnswer;
         let Some(offer) = super::preferences_model(self).swap_offer else {

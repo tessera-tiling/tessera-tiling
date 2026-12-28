@@ -88,6 +88,38 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_no_fit_explains_count_without_an_action() {
+    let mut fx = start("tall", &TALL);
+    {
+        let mut metadata = fx.shared.metadata.lock().unwrap();
+        for (id, width) in [(1, 500), (2, 500), (3, 300)] {
+            metadata.get_mut(&WindowId::new(id)).unwrap().minimum_size = Some(MinimumClientSize {
+                width,
+                height: if id == 1 { 700 } else { 300 },
+            });
+            fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(id)));
+        }
+    }
+    settle(&mut fx);
+    let handled = fx.session.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: WindowId::new(2),
+    }));
+    assert!(handled.result.is_err());
+    assert!(matches!(
+        fx.session
+            .swap_search_outcome()
+            .map(|result| &result.result),
+        Some(tessera_core::layout::SwapSearchResult::NoFit)
+    ));
+    let [notice] = handled.feedback.as_slice() else {
+        panic!("one explanation expected");
+    };
+    assert!(notice.unasked);
+    assert!(notice.actions.is_none());
+    assert!(notice.text.contains("3 windows"), "{}", notice.text);
+}
+#[test]
 fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
     use tessera_ui::preferences::SwapAnswer;
     use tessera_ui::tray::TrayAction;

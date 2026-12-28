@@ -167,6 +167,8 @@ impl App {
             self.record_preferences_change(tessera_ui::SessionChange::Values);
             if found {
                 self.announce_swap_offer();
+            } else {
+                self.announce_swap_explanation();
             }
         }
     }
