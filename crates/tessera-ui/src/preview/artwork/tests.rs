@@ -422,6 +422,39 @@ fn playback_waits_for_a_budget_notification() {
 }
 
 #[test]
+fn queued_picture_waits_for_budget_without_polling() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    player.event(1, PictureEvent::Queued { ticket });
+    assert!(
+        player
+            .event(2, PictureEvent::BudgetBlocked { ticket })
+            .wake_ms
+            .is_none()
+    );
+    assert!(player.event(3, PictureEvent::Wake).wake_ms.is_none());
+    assert_eq!(
+        player
+            .event(4, PictureEvent::BudgetAvailable)
+            .prepare
+            .unwrap()
+            .0,
+        ticket
+    );
+}
+
+#[test]
 fn animation_that_exceeds_budget_uses_the_final_still() {
     let mut spec = playback_test_spec();
     spec.pixels = (4096, 4096);
