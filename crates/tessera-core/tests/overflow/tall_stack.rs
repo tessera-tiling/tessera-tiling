@@ -141,6 +141,28 @@ fn overflow_tries_a_containing_bsp_split_when_its_failing_branch_is_protected() 
 }
 
 #[test]
+fn overflow_removes_an_unconstrained_tile_to_free_the_gap() {
+    let mut state = tall(&SEPARATE);
+    // The two outer margins leave 1005 points for client frames and internal gaps.
+    state.set_work_area(OUTPUT, rect(0, 40, 1800, 1015));
+    for id in [2, 3].map(WindowId::new) {
+        state.set_declared_minimum(
+            id,
+            LearnedMinimum {
+                width: 0,
+                height: 500,
+            },
+        );
+        state.window_mut(id).unwrap().model.set_user_float(false);
+    }
+    assert!(state.placements_for_output(OUTPUT).is_err());
+    assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(4)));
+
+    state.set_work_area(OUTPUT, rect(0, 40, 1800, 1014));
+    assert_eq!(window_to_take_out(&state, OUTPUT), None);
+}
+
+#[test]
 fn overflow_uses_the_first_failing_axis_of_an_aggregate_grid() {
     let mut state = tall(&SEPARATE);
     state.set_work_area(OUTPUT, rect(0, 0, 1000, 1100));
