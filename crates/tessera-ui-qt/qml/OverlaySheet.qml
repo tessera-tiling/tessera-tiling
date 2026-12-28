@@ -48,7 +48,11 @@ QQC2.Dialog {
     height: Math.min(sheetMinHeight > 0 ? Math.max(sheetMinHeight, implicitHeight) : implicitHeight, parent ? parent.height : Number.POSITIVE_INFINITY)
     padding: Ui.space(node ? node.pad : null)
     title: Ui.text(node)
-    Accessible.name: title
+    Binding {
+        target: scroll.parent
+        property: "Accessible.name"
+        value: sheet.title
+    }
 
     // Escape presses the button the core names for it; the core closes the sheet.
     onRejected: if (escapeId) sheet.pressed(escapeId)
@@ -57,6 +61,8 @@ QQC2.Dialog {
         id: scroll
         objectName: "sheet-scroll"
         clip: true
+        implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                                bodyColumn.implicitWidth + leftPadding + rightPadding)
         contentWidth: availableWidth
         contentHeight: bodyColumn.implicitHeight
 

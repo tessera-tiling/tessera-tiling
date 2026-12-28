@@ -37,8 +37,6 @@ Window {
     })))
     // Whether the core stacks the HUD above other applications' windows, set from `Surface::Hud`.
     property bool above: false
-    // `Qt.Tool` is part of `flags`; the test reads this, not a second copy of the flag.
-    readonly property bool toolWindow: (flags & Qt.Tool) !== 0
 
     // The size in device pixels the composition root places the window by.
     readonly property real pixelWidth: width * Screen.devicePixelRatio
@@ -81,7 +79,6 @@ Window {
     objectName: "hud"
     title: TextCatalog.tr("hud-window-title")
     property bool layerRejectsKeyboard: true
-    readonly property bool rejectsKeyboard: layerRejectsKeyboard && (flags & Qt.WindowDoesNotAcceptFocus) !== 0
     property string pointerMode: ""
     flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"

@@ -17,6 +17,8 @@ mod language;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod reload;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod sheet_accessibility;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 #[path = "../support/runtime.rs"]
 mod support;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
@@ -40,6 +42,7 @@ fn main() -> std::process::ExitCode {
         #[allow(unsafe_code)]
         unsafe {
             std::env::set_var("TESSERA_UI_PLUGIN_DIR", "/nonexistent");
+            std::env::set_var("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1");
         }
         // Each of these tests starts Qt itself, so each needs a process of its own, as Nextest
         // gives it.
@@ -48,6 +51,7 @@ fn main() -> std::process::ExitCode {
             undo_input::TESTS,
             count::TESTS,
             hud_click::TESTS,
+            sheet_accessibility::TESTS,
         ]
         .concat();
         return support::run(&live, None);
