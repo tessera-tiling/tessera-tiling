@@ -76,18 +76,6 @@ fn size_in(view: &NSImageView, frame: &PreviewFrame, drawn: &DrawnValues) -> (f6
     fluid_preview_size(frame, view.frame().size.width).unwrap_or_else(|| extent(frame, drawn))
 }
 
-type Work = Box<dyn FnOnce() + Send>;
-static WORKER: std::sync::LazyLock<std::sync::mpsc::SyncSender<Work>> =
-    std::sync::LazyLock::new(|| {
-        let (send, receive) = std::sync::mpsc::sync_channel::<Work>(128);
-        std::thread::spawn(move || {
-            while let Ok(work) = receive.recv() {
-                work();
-            }
-        });
-        send
-    });
-
 thread_local! {
     static TICKING: RefCell<HashMap<usize, u64>> = RefCell::new(HashMap::new());
     static NEXT_TOKEN: Cell<u64> = const { Cell::new(0) };
@@ -145,13 +133,10 @@ pub(crate) fn picture_visibility_changed(view: &crate::peers::picture::PictureVi
 }
 
 pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc::sync_channel,
-    };
+    use std::sync::mpsc::sync_channel;
     use tessera_ui::preview::artwork::{
-        PREPARED_BYTES_LIMIT, PictureContext, PictureSource, Playback,
+        PREPARED_BYTES_LIMIT, PictureCancellation, PictureContext, PictureQueue, PictureSource,
+        Playback,
     };
 
     let key = std::ptr::from_ref(view) as usize;
@@ -211,7 +196,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
     let source = PictureSource::of(node);
     let view = Weak::from_retained(&view.retain());
     let weak_for_timer = view.clone();
-    let mut cancel = Arc::new(AtomicBool::new(false));
+    let mut cancel = PictureCancellation::default();
     let (mut send, mut receive) = sync_channel::<(
         ((f64, f64), bool, bool, Playback),
         Option<tessera_ui::thumbnail::Thumbnail>,
@@ -229,7 +214,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
         Duration::from_millis(clock.map_or(50, |clock| u64::from(clock.frame_ms.max(1)))),
         Box::new(move || {
             let Some(view) = view.load() else {
-                cancel.store(true, Ordering::Release);
+                cancel.cancel();
                 TICKING.with_borrow_mut(|ticking| {
                     if ticking.get(&key) == Some(&token) {
                         ticking.remove(&key);
@@ -238,7 +223,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                 return false;
             };
             if TICKING.with_borrow(|ticking| ticking.get(&key) != Some(&token)) {
-                cancel.store(true, Ordering::Release);
+                cancel.cancel();
                 return false;
             }
             let window = view.window();
@@ -250,13 +235,13 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                 || view.isHiddenOrHasHiddenAncestor()
             {
                 if !suspended {
-                    cancel.store(true, Ordering::Release);
+                    cancel.cancel();
                     suspended = true;
                 }
                 return true;
             }
             if suspended {
-                cancel = Arc::new(AtomicBool::new(false));
+                cancel = PictureCancellation::default();
                 (send, receive) = sync_channel(1);
                 pending = false;
                 shown = None;
@@ -283,7 +268,8 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
             let desired = (size, dark, high_contrast, playback);
             if let Ok((completed, pixels)) = receive.try_recv() {
                 pending = false;
-                if (completed.0, completed.1, completed.2) == (desired.0, desired.1, desired.2)
+                if !cancel.is_cancelled()
+                    && (completed.0, completed.1, completed.2) == (desired.0, desired.1, desired.2)
                     && (!matches!(desired.3, Playback::Still)
                         || matches!(completed.3, Playback::Still))
                 {
@@ -299,38 +285,38 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
             if !pending && shown != Some(desired) {
                 let source = source.clone();
                 let send = send.clone();
-                let cancel = Arc::clone(&cancel);
-                let work = Box::new(move || {
-                    if cancel.load(Ordering::Acquire) {
-                        return;
-                    }
-                    let mut pixels = source
-                        .artwork(PictureContext {
-                            dark,
-                            high_contrast,
-                            size,
-                            playback,
-                        })
-                        .and_then(|frame| {
-                            if cancel.load(Ordering::Acquire) {
-                                None
-                            } else {
-                                frame.raster(width, height)
-                            }
-                        });
-                    if let Some(pixels) = &mut pixels {
-                        for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
-                            for channel in [r, g, b] {
-                                *channel =
-                                    ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
+                let work_cancel = cancel.clone();
+                pending = PictureQueue::shared().submit(
+                    cancel.clone(),
+                    move || {
+                        let mut pixels = source
+                            .artwork(PictureContext {
+                                dark,
+                                high_contrast,
+                                size,
+                                playback,
+                            })
+                            .and_then(|frame| {
+                                if work_cancel.is_cancelled() {
+                                    None
+                                } else {
+                                    frame.raster(width, height)
+                                }
+                            });
+                        if let Some(pixels) = &mut pixels {
+                            for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
+                                for channel in [r, g, b] {
+                                    *channel =
+                                        ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
+                                }
                             }
                         }
-                    }
-                    if !cancel.load(Ordering::Acquire) {
+                        pixels
+                    },
+                    move |pixels| {
                         let _ = send.try_send((desired, pixels));
-                    }
-                });
-                pending = WORKER.try_send(work).is_ok();
+                    },
+                );
             }
             true
         }),
