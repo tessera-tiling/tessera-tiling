@@ -88,6 +88,49 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_unconfirmed_rollback_keeps_later_user_layout() {
+    use tessera_core::layout::LayoutId;
+    let mut fx = start("tall", &TALL);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    let a = output_id(&fx.session, "A");
+    let accepted = fx.session.state().effective(Some(a)).layout();
+    let other = [LayoutId::Column, LayoutId::Wide, LayoutId::Row]
+        .into_iter()
+        .find(|layout| {
+            if *layout == accepted || *layout == LayoutId::Tall {
+                return false;
+            }
+            let mut candidate = fx.session.state().clone();
+            candidate.set_output_layout(a, *layout);
+            candidate.placements_for_output(a).is_ok()
+        })
+        .expect("a second fitting user layout");
+    fx.handle(Input::Command(Command::SelectLayout(other)))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(fx.session.state().effective(Some(a)).layout(), other);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+}
+#[test]
 fn swap_offer_unconfirmed_monitor_disconnect_restores_its_saved_layout() {
     let mut fx = start("tall", &TALL);
     let clock = fx.manual_clock();
