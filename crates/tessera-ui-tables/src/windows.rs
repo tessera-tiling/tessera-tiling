@@ -43,6 +43,8 @@ impl Win32Translation {
     /// The width of the ring that marks the card of the area the list shows (`RING_OUTLINE`
     /// of the other libraries): the 2 px focus-visual stroke of Fluent, at 96 dpi.
     pub const RING_OUTLINE: u32 = 2;
+    /// The WinUI ContentDialog template's horizontal content inset, in logical pixels.
+    pub const CONTENT_DIALOG_INSET: u32 = 24;
 
     /// A radio button's round glyph (WinUI `RadioButton`): the 20 epx `OuterEllipse`, a 1 px
     /// outline, and the 12 epx `CheckGlyph` of a chosen one (96 dpi).
@@ -278,17 +280,14 @@ impl TranslationTable for Win32Translation {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
             Spacing::Page => 36,
-            Spacing::Section
-            | Spacing::Head
-            | Spacing::Banner
-            | Spacing::Group
-            | Spacing::Sheet => 24,
+            Spacing::Section | Spacing::Head | Spacing::Banner | Spacing::Group => 24,
             Spacing::Related
             | Spacing::Heading
             | Spacing::RowPadH
             | Spacing::RowPadV
             | Spacing::RuleRowPadH
             | Spacing::Stacked
+            | Spacing::Sheet
             | Spacing::SheetHead => 8,
             Spacing::Tight | Spacing::Help | Spacing::HeadingIndent | Spacing::ListRowGap => 4,
             Spacing::CompactIndent => 44,
@@ -369,6 +368,17 @@ impl TranslationTable for Win32Translation {
 
     fn page_head_in_list(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod spacing_tests {
+    use super::{Spacing, TranslationTable, Win32Translation};
+
+    #[test]
+    fn sheet_spacing_is_independent_of_the_native_dialog_inset() {
+        assert_eq!(Win32Translation.spacing(Spacing::Sheet), 8);
+        assert_eq!(Win32Translation::CONTENT_DIALOG_INSET, 24);
     }
 }
 

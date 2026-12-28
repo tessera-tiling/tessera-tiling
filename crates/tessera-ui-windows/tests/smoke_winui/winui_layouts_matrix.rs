@@ -143,6 +143,73 @@ fn visible_label_text(window: HWND, name: &str) -> Option<String> {
     })
 }
 
+fn painted_label_pixels(label: RECT, dark: bool) -> usize {
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_tables::windows::Win32Translation;
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+    };
+    let ink = Win32Translation::role(Color::Text, dark);
+    let (width, height) = (label.right - label.left, label.bottom - label.top);
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: the bitmap and DCs are owned here, and the DIB is read before it is deleted.
+    unsafe {
+        let screen = GetDC(None);
+        let copy = CreateCompatibleDC(Some(screen));
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+            .expect("create label bitmap");
+        let old = SelectObject(copy, bitmap.into());
+        let copied = BitBlt(
+            copy,
+            0,
+            0,
+            width,
+            height,
+            Some(screen),
+            label.left,
+            label.top,
+            SRCCOPY,
+        );
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize);
+        let color = |p: &[u8]| u32::from(p[2]) | (u32::from(p[1]) << 8) | (u32::from(p[0]) << 16);
+        let background = color(&pixels[..4]);
+        let distance = |a: u32, b: u32| {
+            [0, 8, 16]
+                .into_iter()
+                .map(|shift| ((a >> shift) & 255).abs_diff((b >> shift) & 255))
+                .max()
+                .unwrap()
+        };
+        let count = pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| {
+                let value = color(*p);
+                distance(value, ink) <= 80 && distance(value, background) >= 60
+            })
+            .count();
+        SelectObject(copy, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(copy);
+        ReleaseDC(None, screen);
+        copied.expect("capture label pixels");
+        count
+    }
+}
+
 fn close_gallery(window: HWND, card_name: &str, close_name: &str) -> bool {
     use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
     use windows::core::Interface;
@@ -509,22 +576,28 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
                 "{what}: {shown} cards of {names:?} are on screen"
             );
             for name in &names {
-                let visible = [0.0, 25.0, 50.0, 75.0, 100.0].into_iter().any(|position| {
-                    scroll_to(window, position);
-                    card_label_bounds(window, name).is_some_and(|(card, label)| {
-                        gallery_viewport_bounds(window, name).is_some_and(|(viewport, _)| {
-                            label.left >= card.left.max(viewport.left)
-                                && label.right <= card.right.min(viewport.right)
-                                && label.top >= card.top.max(viewport.top)
-                                && label.bottom <= card.bottom.min(viewport.bottom)
-                                && label.right > label.left
-                                && label.bottom > label.top
-                                && visible_label_text(window, name).as_deref()
-                                    == Some(name.as_str())
-                        })
-                    })
-                });
-                assert!(visible, "{what}: label for {name} is not fully visible");
+                let label = [0.0, 25.0, 50.0, 75.0, 100.0]
+                    .into_iter()
+                    .find_map(|position| {
+                        scroll_to(window, position);
+                        let (card, label) = card_label_bounds(window, name)?;
+                        let (viewport, _) = gallery_viewport_bounds(window, name)?;
+                        (label.left >= card.left.max(viewport.left)
+                            && label.right <= card.right.min(viewport.right)
+                            && label.top >= card.top.max(viewport.top)
+                            && label.bottom <= card.bottom.min(viewport.bottom)
+                            && label.right > label.left
+                            && label.bottom > label.top
+                            && visible_label_text(window, name).as_deref() == Some(name.as_str()))
+                        .then_some(label)
+                    });
+                let label = label
+                    .unwrap_or_else(|| panic!("{what}: label for {name} is not fully visible"));
+                let pixels = painted_label_pixels(label, scheme == "dark");
+                assert!(
+                    pixels >= 12,
+                    "{what}: label for {name} has only {pixels} painted text pixels in {label:?}"
+                );
             }
             scroll_to(window, 0.0);
             if !compact && scheme == "light" {

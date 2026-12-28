@@ -104,7 +104,7 @@ impl Painter<'_, '_> {
         );
         let outer_room = self.room.get();
         let width = tessera_ui::toolkit::layout::dialog_size(&node.layout, &self.table).width;
-        let padding = self.table.spacing(Spacing::Sheet);
+        let padding = Win32Translation::CONTENT_DIALOG_INSET;
         let width = if width == 0 {
             outer_room
         } else {
