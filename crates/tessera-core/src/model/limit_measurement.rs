@@ -79,13 +79,16 @@ impl Session {
             }
         };
         let confirm = |a: u32, b: u32, observed: u32, new: u32| {
-            (measurable_axis(first.status, a, observed)
+            if measurable_axis(first.status, a, observed)
                 && a != b
                 && observed == new
                 && b != new
-                && (a < observed) == (b < new))
-                .then_some(new)
-                .unwrap_or(0)
+                && (a < observed) == (b < new)
+            {
+                new
+            } else {
+                0
+            }
         };
         let width = confirm(
             first.requested.width(),

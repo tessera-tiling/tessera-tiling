@@ -368,12 +368,19 @@ impl Session {
                 )
                 .ok()?;
             let constrained_edge = |vertical: bool| {
-                let (adjustable, start, size): (bool, fn(Rect) -> i32, fn(Rect) -> u32) =
+                let adjustable = if vertical {
+                    drag.adjust_height
+                } else {
+                    drag.adjust_width
+                };
+                let start = |rect: Rect| if vertical { rect.y() } else { rect.x() };
+                let size = |rect: Rect| {
                     if vertical {
-                        (drag.adjust_height, Rect::y, Rect::height)
+                        rect.height()
                     } else {
-                        (drag.adjust_width, Rect::x, Rect::width)
-                    };
+                        rect.width()
+                    }
+                };
                 let edge = |rect, far| {
                     i64::from(start(rect)) + if far { i64::from(size(rect)) } else { 0 }
                 };
