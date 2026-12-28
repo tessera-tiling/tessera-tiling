@@ -230,6 +230,8 @@ pub fn run() {
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     tessera_ui_macos::set_shown_window_policy(NSApplicationActivationPolicy::Accessory);
     page_notice_looks_and_values(mtm);
+    check_reported_permission_accent();
+    a_custom_accent_fills_the_slider_but_leaves_the_sidebar_native(mtm);
     assert!(common::run_case(
         mtm,
         "the_provider_repeats_no_value_the_core_decides",
