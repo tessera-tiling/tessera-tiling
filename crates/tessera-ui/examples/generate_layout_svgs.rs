@@ -1,17 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Generator binary for layout preview SVGs.
 //!
-//! Copies the approved layout SVGs into `crates/tessera-ui/assets/layouts/`.
+//! Writes layout SVGs under `assets/`, or all public artwork under a supplied directory.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::layout_preview_slug;
 use tessera_ui::preview::artwork::Artwork;
 
+fn copy_artwork(source: &Path, output: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(output)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let path = entry.path();
+        let destination = output.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_artwork(&path, &destination)?;
+        } else if path.extension().is_some_and(|extension| extension == "svg") {
+            fs::copy(path, destination)?;
+        }
+    }
+    Ok(())
+}
+
 fn main() {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let output_dir = manifest_dir.join("assets").join("layouts");
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let target = std::env::args_os().nth(1).map(PathBuf::from);
+    let output_dir = target.as_deref().unwrap_or(&assets).join("layouts");
+    if let Some(target) = &target {
+        copy_artwork(&assets.join("artwork"), &target.join("artwork"))
+            .expect("copy approved artwork");
+    }
 
     if let Err(err) = fs::create_dir_all(&output_dir) {
         eprintln!("Failed to create output directory {output_dir:?}: {err}");
