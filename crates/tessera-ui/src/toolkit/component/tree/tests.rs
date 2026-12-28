@@ -32,6 +32,20 @@ fn left(root: TreeNode) -> Vec<String> {
 }
 
 #[test]
+fn relative_sibling_ids_preserve_duplicate_and_dialog_outcomes() {
+    let root = node(&page(), NodeKind::Page).with_children(["first", "second"].map(|name| {
+        let parent = page().child(name);
+        node(&parent, NodeKind::Group).with_child(node(&parent.child("button"), NodeKind::Button))
+    }));
+    let tree = Tree::new(root.clone()).unwrap();
+    assert!(tree.get(&page().child("first").child("button")).is_some());
+    assert!(tree.get(&page().child("second").child("button")).is_some());
+    assert!(Tree::without_refused(root).1.is_empty());
+    of_nodes_with_one_id_none_stays();
+    a_control_goes_with_the_line_that_describes_it();
+    a_question_with_a_part_missing_never_opens();
+}
+#[test]
 fn of_nodes_with_one_id_none_stays() {
     let list = page().child("list");
     let root = node(&list, NodeKind::List).with_children([

@@ -165,15 +165,29 @@ fn leave_out(
     refused: &mut Vec<NodeId>,
     gone: &mut HashSet<NodeId>,
 ) -> (Left, bool) {
-    let mut count = HashMap::<_, usize>::new();
-    for child in &node.children {
-        *count.entry(child.id.clone()).or_default() += 1;
-    }
+    let wrong: Vec<bool> = {
+        let mut count = HashMap::<_, usize>::new();
+        for child in &node.children {
+            if let Some(segment) = child.id.relative_to(&node.id) {
+                *count.entry(segment).or_default() += 1;
+            }
+        }
+        node.children
+            .iter()
+            .map(|child| {
+                child
+                    .id
+                    .relative_to(&node.id)
+                    .is_none_or(|segment| count[&segment] > 1)
+            })
+            .collect()
+    };
+    let mut wrong = wrong.into_iter();
     let had_control = holds_control(node);
     let mut changed = false;
     let mut lost_text = false;
     node.children.retain_mut(|child| {
-        let wrong = !child.id.is_child_of(&node.id) || count[&child.id] > 1;
+        let wrong = wrong.next().expect("one identity result per child");
         if wrong {
             refused.push(child.id.clone());
         }
