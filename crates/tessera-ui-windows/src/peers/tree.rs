@@ -285,10 +285,8 @@ impl Painter<'_, '_> {
     /// The words a node draws: a fact that carries a value (a line, a tag) draws the value, as
     /// the core's `ResolvedNode::of` does; its own text then only names it.
     fn text(&self, node: &TreeNode) -> String {
-        if let (NodeKind::Info | NodeKind::Note | NodeKind::Chip, NodeState::Text(value)) =
-            (&node.kind, &node.state)
-        {
-            return value.clone();
+        if let Some(value) = tessera_ui::toolkit::component::fact_text(node.kind, &node.state) {
+            return value.to_owned();
         }
         node.text
             .as_ref()

@@ -9,8 +9,7 @@ use tessera_ui::preview::{
 };
 use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
-    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TagTone,
-    TreeNode,
+    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TreeNode,
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
@@ -118,7 +117,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "tag": match node.look {
             Look::Tag(tone) => {
                 let mut tag = tag_json(&record.drawn);
-                tag["brand"] = json!(tone == TagTone::Brand);
+                tag["brand"] = json!(tessera_ui::toolkit::component::draws_tag_pill(tone));
                 tag["textInk"] = json!(child.ink == Some(Color::Text));
                 Some(tag)
             }
@@ -158,6 +157,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             .collect::<Vec<_>>(),
         "selected": record.selected,
         "enabled": record.enabled,
+        "readOnlyCommand": tessera_ui::toolkit::component::qt_read_only_command(node.kind, node.look, record.enabled),
         "failure": record.level == Level::Failure,
         // The level the node reports (info, success, warning, failure): a card draws its mark and status in it.
         "level": word(&record.level),

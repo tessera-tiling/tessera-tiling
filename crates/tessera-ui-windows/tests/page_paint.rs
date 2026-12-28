@@ -392,17 +392,24 @@ fn shared_headings_follow_the_core_only_while_beside_each_other() {
 
 #[test]
 fn prominent_and_plain_chips_take_the_same_core_radius() {
+    use tessera_ui::toolkit::component::chip_radius;
     let mut drawn = DrawnValues::for_design(Design::Windows);
     let chip = TreeNode::new(content().child("example"), NodeKind::Chip);
     for node in [chip.clone(), chip.with_prominent()] {
         drawn.chip.radius = 99;
-        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(15.5));
+        assert_eq!(
+            chip_radius(node.kind, false, drawn.chip.radius, 31),
+            Some(15.5)
+        );
         drawn.chip.radius = 6;
-        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(6.0));
-        assert_eq!(paint::chip_radius(&node, true, &drawn, 31), None);
+        assert_eq!(
+            chip_radius(node.kind, false, drawn.chip.radius, 31),
+            Some(6.0)
+        );
+        assert_eq!(chip_radius(node.kind, true, drawn.chip.radius, 31), None);
     }
     let button = TreeNode::new(content().child("action"), NodeKind::Button);
-    assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
+    assert_eq!(chip_radius(button.kind, false, drawn.chip.radius, 31), None);
 }
 
 #[test]

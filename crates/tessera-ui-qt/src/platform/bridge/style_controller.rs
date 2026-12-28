@@ -63,6 +63,14 @@ impl qobject::StyleCatalog {
         DesignValues::qt_line_px(points)
     }
 
+    pub fn rule_pill_radius(&self, height: f64) -> f64 {
+        tessera_ui::toolkit::component::rule_pill_radius(height)
+    }
+
+    pub fn rule_pill_border(&self, tinted: bool, has_glyph: bool, width: f64) -> f64 {
+        tessera_ui::toolkit::component::rule_pill_border(tinted, has_glyph, width)
+    }
+
     pub fn ratio_readout(&self, value: u32, unit: &QString) -> QString {
         QString::from(DesignValues::ratio_readout(value, &unit.to_string()).as_str())
     }

@@ -163,7 +163,7 @@ Item {
             if (control.kind === "Number")
                 return numberPart;
             if (control.kind === "Entry" || control.kind === "TextField")
-                return control.enabled ? entryPart : commandPart;
+                return control.readOnlyCommand ? commandPart : entryPart;
             if (control.kind === "Color")
                 return colorPart;
             if (control.kind === "Button" || control.kind === "Link")

@@ -270,17 +270,7 @@ impl Painter<'_, '_> {
     }
 }
 
-/// The ink of a note or of a heading: the text role of the core unless its level or look names
-/// another, never the default of the theme, which is darker in the light scheme.
-pub(super) fn note_ink(node: &TreeNode) -> Role {
-    if node.level == Level::Success {
-        Role::Success
-    } else if matches!(node.look, Look::Help) {
-        Role::SecondaryText
-    } else {
-        Role::Text
-    }
-}
+use tessera_ui::toolkit::component::note_ink;
 
 /// The name of a key in its cap, in the ink of the core and not in the default of the theme, which
 /// is darker in the light scheme.

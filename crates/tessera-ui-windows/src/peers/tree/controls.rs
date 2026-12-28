@@ -333,10 +333,10 @@ impl Painter<'_, '_> {
         // The ink below is chosen against the accent in force, so the fill paints that accent.
         let primary = (node.prominent && icon.is_none()).then(|| primary_pair(node.enabled));
         let drawn = DrawnValues::for_design(Design::Windows);
-        let radius = paint::chip_radius(
-            node,
+        let radius = tessera_ui::toolkit::component::chip_radius(
+            node.kind,
             self.segmented.get(),
-            &drawn,
+            drawn.chip.radius,
             self.table.control_size(ControlSize::Regular),
         );
         let flush =

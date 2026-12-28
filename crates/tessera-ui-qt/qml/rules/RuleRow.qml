@@ -117,9 +117,9 @@ Item {
         // The glyph the core's symbol of the chip maps to; a chip without one draws its text.
         property string glyph: ""
         readonly property var chip: line.drawn ? line.drawn.chip : null
-        radius: height / 2
+        radius: StyleCatalog.rulePillRadius(height)
         color: tinted ? Qt.alpha(tone, Translation.values.opacityPillOutline) : "transparent"
-            border.width: tinted || glyph !== "" ? 0 : (chip ? chip.borderWidth : 0)
+        border.width: StyleCatalog.rulePillBorder(tinted, glyph !== "", chip ? chip.borderWidth : 0)
         border.color: Qt.alpha(tone, Translation.opacityDescription)
             implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
             implicitHeight: glyph !== "" ? Translation.iconSmall : pillLabel.implicitHeight + 2 * (chip ? chip.paddingBlock : 0)

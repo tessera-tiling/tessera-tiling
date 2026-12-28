@@ -352,11 +352,12 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         }
         _ => (drawn.areas.here, brand, brand, None),
     };
+    use tessera_ui::toolkit::component::tag_border_width;
     if let Some(contrast) = theme::contrast() {
         // The pill brings its ground: it also stands on a chosen entry, which has the highlight.
         return TagPaint {
             values,
-            border_width: values.border_width.max(1),
+            border_width: tag_border_width(values.border_width, true, true),
             fill: Some(rgb(contrast.window)),
             outline: rgb(contrast.window_text),
             ink: rgb(contrast.window_text),
@@ -364,11 +365,7 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     }
     TagPaint {
         values,
-        border_width: if fill.is_some() {
-            0
-        } else {
-            values.border_width
-        },
+        border_width: tag_border_width(values.border_width, fill.is_some(), false),
         fill,
         outline,
         ink,

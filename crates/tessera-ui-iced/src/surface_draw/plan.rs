@@ -27,6 +27,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         None => (None, false),
     };
     let size = pill(node.look, &node.drawn).map(pill_text).or(size);
+    let (ink, monospace, fill) = tessera_ui::toolkit::component::iced_text_style(node);
     Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
         levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
@@ -37,25 +38,16 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         } else {
             None
         },
-        ink: if node.dimmed {
-            Some(Color::DisabledText)
-        } else if matches!(DrawnValues::iced_backdrop(node), Some(Color::Selection)) {
-            // A pill tinted with the selection fill reads in the ink laid over it.
-            Some(Color::OnSelection)
-        } else if let Look::NavBadge(level) = node.look {
-            Some(tessera_ui::toolkit::drawn::NavBadgeValues::ink(level))
-        } else {
-            node.ink()
-        },
+        ink,
         size,
         bold,
-        monospace: node.look == Look::Command,
+        monospace,
         placeholder: node
             .text
             .clone()
             .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
         flat: node.look == Look::Borderless,
-        fill: node.prominent.then_some(Color::Accent),
+        fill,
         wrap_answer: false,
         stepper_button: node.drawn.layouts.stepper_button,
         keycap: None,
@@ -67,22 +59,23 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
 impl Style {
     fn placed_in(self, node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Self {
         let drawn = &node.drawn;
-        match (node.kind, above) {
-            (NodeKind::Info, [Some(NodeKind::List), Some(NodeKind::Sidebar)]) => Self {
+        use tessera_ui::toolkit::component::{IcedTextRole, iced_text_role};
+        match iced_text_role(node, above) {
+            IcedTextRole::SidebarCaption => Self {
                 ink: Some(Color::SecondaryText),
                 size: Some(BODY * drawn.sidebar_caption_percent as f32 / 100.0),
                 bold: true,
                 ..self
             },
-            (NodeKind::Info, _) if node.look == Look::Keycap => Self {
+            IcedTextRole::Keycap => Self {
                 keycap: Some(drawn.keycap),
                 ..self
             },
-            (NodeKind::Info, [Some(NodeKind::Search), _]) if node.accelerator.is_some() => Self {
+            IcedTextRole::SidebarKeycap => Self {
                 keycap: Some(drawn.sidebar_keycap),
                 ..self
             },
-            _ => self,
+            IcedTextRole::Ordinary => self,
         }
     }
 }

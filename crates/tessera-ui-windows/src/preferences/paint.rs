@@ -216,15 +216,3 @@ pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
                 && shares_height(heading, compact)
         })
 }
-
-/// A segment gets its shape from the group. Other chips keep the core radius
-/// regardless of their caption or accent fill.
-pub fn chip_radius(
-    node: &TreeNode,
-    segmented: bool,
-    drawn: &DrawnValues,
-    height: u32,
-) -> Option<f64> {
-    (node.kind == NodeKind::Chip && !segmented)
-        .then(|| f64::from(drawn.chip.radius).min(f64::from(height) / 2.0))
-}

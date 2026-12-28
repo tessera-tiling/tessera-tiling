@@ -290,18 +290,18 @@ impl GtkFactory {
                 label.add_css_class("tessera-pill-ink");
             }
             // A pill is one line, however narrow its row; a command may take more.
-            label.set_wrap(node.look == Look::Command && child(node).wraps);
-            // A pill is as wide as its text, never stretched across its line.
-            label.set_halign(if node.look == Look::Here {
-                gtk4::Align::End
-            } else {
-                gtk4::Align::Start
-            });
-            // The command field of an agent fills its line up to the button that copies it.
-            if node.look == Look::Command {
-                label.set_hexpand(true);
-                label.set_halign(gtk4::Align::Fill);
-            }
+            use tessera_ui::toolkit::component::{PillPlacement, pill_text_layout};
+            let (placement, wraps) = pill_text_layout(node.look, child(node).wraps);
+            label.set_wrap(wraps);
+            let align = match placement {
+                PillPlacement::End => gtk4::Align::End,
+                PillPlacement::Start => gtk4::Align::Start,
+                PillPlacement::Fill => {
+                    label.set_hexpand(true);
+                    gtk4::Align::Fill
+                }
+            };
+            label.set_halign(align);
         }
         if let Some(text) = child(node).text {
             label.set_size_request(-1, px(self.table.text(text)));

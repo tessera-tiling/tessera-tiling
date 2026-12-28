@@ -267,7 +267,7 @@ impl GtkFactory {
             return self.control(node, Built::new(&label, TextSink::Label(label.clone())));
         }
         let built = chip();
-        if node.id.key("level").is_some() {
+        if tessera_ui::toolkit::component::is_permission_level(&node.id) {
             built.root.add_css_class("permission-level");
         }
         if let Some(class) = pill_class(node.look) {
