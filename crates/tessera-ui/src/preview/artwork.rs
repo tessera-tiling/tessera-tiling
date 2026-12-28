@@ -243,7 +243,7 @@ pub struct Frame {
     pub frame_ms: u32,
 }
 impl Frame {
-    fn still(svg: Cow<'static, str>) -> Self {
+    pub(crate) fn still(svg: Cow<'static, str>) -> Self {
         let mut values = svg
             .split_once("viewBox=\"")
             .expect("approved viewBox")
