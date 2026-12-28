@@ -563,7 +563,7 @@ QQC2.ScrollView {
 
         // "When moving" and "Monitors": each title with its rule, then the switches the tree declares in a Plasma form list.
         Repeater {
-            model: ["on-move", "monitor-return"]
+            model: JSON.parse(SettingsPolicy.areasTail())
             ColumnLayout {
                 readonly property string nodeId: group?.id ?? ""
                 id: onMove

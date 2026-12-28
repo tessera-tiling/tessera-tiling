@@ -32,7 +32,7 @@ Item {
         anchors.rightMargin: pageBar.implicitWidth
         clip: true
         // Every row exists, so the accessibility tree and the tests see them all.
-        cacheBuffer: 1000000
+        cacheBuffer: SettingsPolicy.pageCache()
         // Rows of one group touch: the card behind them is one piece (CardSegment).
         spacing: Translation.spacingNone
         // The pages that draw their rows themselves have no copy here.

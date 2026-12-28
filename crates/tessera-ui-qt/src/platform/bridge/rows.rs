@@ -294,18 +294,10 @@ impl qobject::RowsModel {
 
     pub fn row_of_anchor(&self, anchor: &QString) -> i32 {
         let anchor = String::from(anchor);
-        let target: &str = match tessera_ui::preferences::navigation::control_of_key(&anchor) {
-            Some(id) => id.id(),
-            None => &anchor,
-        };
         self.tree
             .as_ref()
             .and_then(|tree| {
-                tree.nodes().find(|node| {
-                    node.anchor.as_deref() == Some(target)
-                        || node.id.key("row") == Some(target)
-                        || node.id.key("note") == Some(target)
-                })
+                tessera_ui::toolkit::component::settings::settings_anchor(tree, &anchor)
             })
             .and_then(|node| self.rows.iter().position(|row| row.node == node.id))
             .and_then(|row| i32::try_from(row).ok())
