@@ -28,10 +28,9 @@ QQC2.Button {
 
         RowLayout {
             anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: button.leftPadding
-            anchors.rightMargin: button.rightPadding
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenterOffset: (button.leftPadding - button.rightPadding) / 2
+            width: Math.min(button.availableWidth, implicitWidth)
             spacing: Translation.values.spacingRelated
             Kirigami.Icon {
                 source: button.icon.name
