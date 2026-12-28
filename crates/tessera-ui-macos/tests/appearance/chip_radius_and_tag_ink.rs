@@ -128,6 +128,27 @@ mod native {
         crate::common::assert_drawn_secondary_ink(&ink_of(&view, "note"), "note");
     }
 
+    fn the_accent_tag_reads_on_a_native_card_in_both_appearances() {
+        tessera_ui::plugin::notify_accent(Some([0x35, 0x84, 0xe4]));
+        let (_realizer, view) = realize(vec![part(
+            "accent tag",
+            NodeKind::Info,
+            Look::Tag(TagTone::Brand),
+        )]);
+        let ink = drawn(&ink_of(&view, "accent tag"));
+        let card = drawn(&NSColor::controlBackgroundColor());
+        tessera_ui::plugin::notify_accent(None);
+        for ([r, g, b, opacity], [bg_r, bg_g, bg_b, _]) in ink.into_iter().zip(card) {
+            let ink = [r, g, b].map(f64::from);
+            let ground = [bg_r, bg_g, bg_b].map(f64::from);
+            let contrast = tessera_ui::wcag::contrast_ratio(ink, ground);
+            assert!(
+                opacity == 100 && contrast >= 4.5,
+                "accent tag {ink:?} on {ground:?}: {contrast:.2}:1 at {opacity}% opacity"
+            );
+        }
+    }
+
     fn a_key_cap_is_a_veil_over_a_dark_card() {
         let (_realizer, view) = realize(vec![part("Alt", NodeKind::Info, Look::Keycap)]);
         let cap = find_view(&view, &|view| view.downcast_ref::<NSBox>().is_some())
@@ -173,10 +194,14 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 3] = [
+        let cases: [(&str, fn()); 4] = [
             (
                 "a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system",
                 a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system,
+            ),
+            (
+                "the_accent_tag_reads_on_a_native_card_in_both_appearances",
+                the_accent_tag_reads_on_a_native_card_in_both_appearances,
             ),
             (
                 "a_key_cap_is_a_veil_over_a_dark_card",

@@ -532,6 +532,10 @@ fn main() -> std::process::ExitCode {
             ("hud_notice_title", hud_notice_title::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
+            (
+                "hud_notice_button_ink",
+                hud_notice_lifecycle::run_button_ink,
+            ),
             ("invisible_windows", invisible_windows::run),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
