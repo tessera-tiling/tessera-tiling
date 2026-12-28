@@ -245,7 +245,7 @@ impl TranslationTable for QtTable {
     }
     fn text(&self, name: Text) -> u32 {
         match name {
-            Text::Title => (Self::BODY_POINTS * 1.35 * 4.0 / 3.0 * 1.2).ceil() as u32,
+            Text::Title => (Self::BODY_POINTS * 1.45 * 4.0 / 3.0 * 1.2).ceil() as u32,
             Text::Brand => (self.body * 1.3).ceil() as u32,
             Text::Heading => (self.body * 1.25).ceil() as u32,
             Text::CardTitle => (self.body * 1.15).ceil() as u32,

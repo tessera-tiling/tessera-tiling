@@ -10,7 +10,10 @@ use crate::preferences::{
 };
 use tessera_ui::{
     preferences::{PreferencesModel, Welcome},
-    toolkit::{layout::TranslationTable, names::Spacing},
+    toolkit::{
+        layout::TranslationTable,
+        names::{Spacing, Text},
+    },
 };
 use tessera_ui_tables::gtk::GnomeHig;
 
@@ -94,6 +97,44 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
             bounds(scrolled.upcast_ref()).x() == 0.0 && bounds(scrolled.upcast_ref()).y() == 0.0
         );
         assert!(!button(tessera_i18n::ids::UI_WELCOME_LATER).is_ancestor(&scrolled));
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: needs GTK on a display"]
+fn welcome_uses_the_preferences_text_and_keycap_styles() {
+    gtk4::test_synced(|| {
+        let app = test_application();
+        let host = Rc::new(Host::new(&app));
+        let look: Rc<dyn GtkLook> = Rc::new(PlainLook);
+        let mut model = PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let services =
+            PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        assert!(host.show(&services, &look, true));
+        let window = app.windows().pop().expect("Welcome opened");
+        let content = window.child().expect("content");
+
+        assert!(
+            window.has_css_class(crate::preferences::style::WINDOW_CLASS),
+            "Welcome must use the same stylesheet scope as Preferences"
+        );
+        let title = find_where(&content, &|widget| {
+            widget.has_css_class(GnomeHig.text_size_class(Text::Title))
+        })
+        .expect("the welcome title uses the Preferences text size");
+        let keycap = find_where(&content, &|widget| widget.has_css_class("keycap"))
+            .expect("the shortcuts use GTK key caps");
+        assert_eq!(keycap.margin_top(), 0);
+        assert!(title.is_visible());
         window.destroy();
     });
 }

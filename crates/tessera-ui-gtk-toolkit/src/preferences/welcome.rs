@@ -93,6 +93,11 @@ impl Host {
                 .default_width(welcome::WIDTH as i32)
                 .default_height(welcome::HEIGHT as i32)
                 .build();
+            super::style::install(
+                &window,
+                &model.drawn,
+                tessera_ui::color_scheme::SchemeChoice::from(model.general.theme),
+            );
             let close = services.on_change().clone();
             window.connect_close_request(move |win| {
                 if win.is_visible() {
