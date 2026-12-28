@@ -103,6 +103,8 @@ pub struct HudNotice {
     pub layout: Option<LayoutId>,
     /// The current and proposed pictures in a swap offer.
     pub comparison: Option<(HudPictureSource, HudPictureSource)>,
+    /// The applied sample for a native swap receipt.
+    pub applied_picture: Option<HudPictureSource>,
     /// How bad the news is; the card shows a sign for a warning and for a failure.
     pub level: Level,
     pub(crate) refs: NoticeRefs,
@@ -122,6 +124,11 @@ impl From<&HudNotice> for HudNotice {
 }
 
 impl HudNotice {
+    pub fn with_applied_picture(mut self, picture: HudPictureSource) -> Self {
+        self.applied_picture = Some(picture);
+        self
+    }
+
     /// A notice that says `text`, the words of `summary`. Of several lines the first is the
     /// title of the card and the others are its text.
     fn worded(text: String, summary: TextRef) -> Self {
@@ -140,6 +147,7 @@ impl HudNotice {
             detail,
             layout: None,
             comparison: None,
+            applied_picture: None,
             level: Level::Info,
             actions: None,
             body_action: true,
@@ -196,6 +204,7 @@ impl HudNotice {
                 always: false,
                 layout: None,
                 comparison: None,
+                applied_picture: None,
                 level: message.level(),
                 refs: NoticeRefs {
                     summary,
@@ -261,6 +270,7 @@ impl HudNotice {
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
             comparison: None,
+            applied_picture: None,
             level: Level::Info,
             actions: None,
             body_action: true,
@@ -341,6 +351,7 @@ impl HudNotice {
             detail: Some(detail),
             layout: self.layout,
             comparison: self.comparison.clone(),
+            applied_picture: self.applied_picture.clone(),
             level: self.level,
         }
     }

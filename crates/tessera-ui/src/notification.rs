@@ -11,6 +11,7 @@ mod body;
 mod breaker;
 mod error;
 mod notifier;
+pub(crate) mod picture;
 mod strategy;
 #[cfg(test)]
 mod tests;
@@ -55,6 +56,7 @@ pub use body::notification_body;
 pub use breaker::DeliveryBreaker;
 pub use error::NotificationError;
 pub use notifier::Notifier;
+pub use picture::{NoticePicture, PicturePlatform, PictureRaster};
 pub use strategy::{
     BODY_ACTION_INDEX, HudNotificationStrategy, NotificationStrategy, body_action_index,
     complete_queued_notice, freedesktop_body_action, notice_delivery_current,

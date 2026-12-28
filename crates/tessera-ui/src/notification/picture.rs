@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::hud::HudNotice;
+use crate::toolkit::component::Miniature;
+
+#[cfg(test)]
+thread_local! { static RASTER_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
+/// The fixed samples belonging to a native notification.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NoticePicture {
+    Comparison {
+        current: Miniature,
+        suggested: Miniature,
+        description: String,
+    },
+    Applied {
+        layout: Miniature,
+        description: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PicturePlatform {
+    Freedesktop,
+    Macos,
+    Windows,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureRaster {
+    pub pixels: crate::thumbnail::Thumbnail,
+    pub suggested_crop: [f64; 4],
+    pub description: String,
+}
+
+impl NoticePicture {
+    pub fn raster(
+        &self,
+        platform: PicturePlatform,
+        drawn: &crate::toolkit::drawn::DrawnValues,
+        dark: bool,
+        rtl: bool,
+    ) -> Option<PictureRaster> {
+        #[cfg(test)]
+        RASTER_CALLS.with(|calls| calls.set(calls.get() + 1));
+        use crate::preview::artwork::{Artwork, Playback};
+
+        let (current, suggested, description, comparison) = match self {
+            Self::Comparison {
+                current,
+                suggested,
+                description,
+            } => (current, suggested, description, true),
+            Self::Applied {
+                layout,
+                description,
+            } => (layout, layout, description, false),
+        };
+        let full = comparison && platform != PicturePlatform::Freedesktop;
+        let (width, height, sample_width, sample_height) = if full {
+            (364usize, 180usize, 150u32, 105u32)
+        } else {
+            (160usize, 112usize, 160u32, 112u32)
+        };
+        let render = |sample: &Miniature| {
+            sample
+                .artwork(
+                    drawn,
+                    dark,
+                    f64::from(sample_width),
+                    f64::from(sample_height),
+                )?
+                .raster(sample_width, sample_height)
+        };
+        let second = render(suggested)?;
+        let mut pixels = crate::thumbnail::Thumbnail {
+            width,
+            height,
+            rgba: vec![0; width * height * 4],
+        };
+        let copy = |destination: &mut crate::thumbnail::Thumbnail,
+                    source: &crate::thumbnail::Thumbnail,
+                    x: usize,
+                    y: usize,
+                    mirror: bool| {
+            for row in 0..source.height {
+                for col in 0..source.width {
+                    let from = (row * source.width
+                        + if mirror { source.width - 1 - col } else { col })
+                        * 4;
+                    let to = ((row + y) * destination.width + col + x) * 4;
+                    destination.rgba[to..to + 4].copy_from_slice(&source.rgba[from..from + 4]);
+                }
+            }
+        };
+        let crop = if full {
+            let first = render(current)?;
+            let (left, right) = if rtl {
+                (&second, &first)
+            } else {
+                (&first, &second)
+            };
+            copy(&mut pixels, left, 16, 38, false);
+            copy(&mut pixels, right, 198, 38, false);
+            let arrow = Artwork::Icon("arrow")
+                .frame(dark, None, None, Playback::Still)?
+                .raster(20, 20)?;
+            copy(&mut pixels, &arrow, 172, 80, rtl);
+            [
+                if rtl { 16. / 364. } else { 198. / 364. },
+                38. / 180.,
+                150. / 364.,
+                105. / 180.,
+            ]
+        } else {
+            copy(&mut pixels, &second, 0, 0, false);
+            [0., 0., 1., 1.]
+        };
+        Some(PictureRaster {
+            pixels,
+            suggested_crop: crop,
+            description: description.clone(),
+        })
+    }
+}
+
+pub(crate) fn picture_for_notice(notice: &HudNotice) -> Option<NoticePicture> {
+    let mut receipt = None;
+    let source = if notice.comparison.is_some() {
+        notice
+    } else {
+        let applied = notice.applied_picture.as_ref()?;
+        let mut card = notice.clone();
+        card.comparison = Some((applied.clone(), applied.clone()));
+        receipt = Some(card);
+        receipt.as_ref()?
+    };
+    let tree = crate::toolkit::hud::hud(source);
+    let comparison = crate::toolkit::hud::HudParts::of(&tree)?.comparison?;
+    let suggested = comparison.suggested.miniature.clone()?;
+    if receipt.is_some() {
+        Some(NoticePicture::Applied {
+            layout: suggested,
+            description: notice.text.clone(),
+        })
+    } else {
+        Some(NoticePicture::Comparison {
+            current: comparison.now.miniature.clone()?,
+            suggested,
+            description: notice.text.clone(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hud::HudPictureSource;
+    use crate::toolkit::component::Level;
+    use tessera_core::layout::LayoutId;
+
+    #[test]
+    fn swap_picture_plan_offer_contains_the_comparison() {
+        let mut notice = HudNotice::told(Level::Info, "A layout fits");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Wide),
+        ));
+        let tree = crate::toolkit::tray::notification_of("Tessera", &notice);
+        let Some(NoticePicture::Comparison {
+            current,
+            suggested,
+            description,
+        }) = &tree.root().notice_picture
+        else {
+            panic!("offer must carry a comparison");
+        };
+        assert_eq!(current.layout, LayoutId::Tall);
+        assert_eq!(suggested.layout, LayoutId::Wide);
+        assert_eq!(description, "A layout fits");
+        let picture = tree.root().notice_picture.as_ref().unwrap();
+        let raster = picture
+            .raster(
+                PicturePlatform::Windows,
+                &crate::toolkit::drawn::DrawnValues::DEFAULT,
+                false,
+                false,
+            )
+            .expect("Windows comparison raster");
+        assert_eq!((raster.pixels.width, raster.pixels.height), (364, 180));
+        assert_eq!(raster.description, "A layout fits");
+        for (sample, x) in [(current, 16), (suggested, 198)] {
+            assert_eq!(sample.tiled.len() + sample.floating.len(), 4);
+            let expected = sample
+                .artwork(
+                    &crate::toolkit::drawn::DrawnValues::DEFAULT,
+                    false,
+                    150.,
+                    105.,
+                )
+                .unwrap()
+                .raster(150, 105)
+                .unwrap();
+            for y in 0..105 {
+                let start = ((y + 38) * 364 + x) * 4;
+                assert_eq!(
+                    &raster.pixels.rgba[start..start + 150 * 4],
+                    &expected.rgba[y * 150 * 4..(y + 1) * 150 * 4]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn swap_picture_plan_no_fit_has_no_picture() {
+        let notice = HudNotice::told(Level::Info, "No layout fits");
+        let tree = crate::toolkit::tray::notification_of("Tessera", notice);
+        assert!(tree.root().notice_picture.is_none());
+    }
+
+    #[test]
+    fn swap_picture_plan_receipt_has_only_the_applied_sample() {
+        let notice = HudNotice::told(Level::Success, "Swap applied")
+            .with_applied_picture(HudPictureSource::BuiltIn(LayoutId::Wide));
+        let tree = crate::toolkit::tray::notification_of("Tessera", notice);
+        let Some(NoticePicture::Applied {
+            layout,
+            description,
+        }) = &tree.root().notice_picture
+        else {
+            panic!("receipt must carry the applied layout");
+        };
+        assert_eq!(layout.layout, LayoutId::Wide);
+        assert_eq!(description, "Swap applied");
+        let picture = tree.root().notice_picture.as_ref().unwrap();
+        let raster = picture
+            .raster(
+                PicturePlatform::Windows,
+                &crate::toolkit::drawn::DrawnValues::DEFAULT,
+                false,
+                false,
+            )
+            .unwrap();
+        assert_eq!((raster.pixels.width, raster.pixels.height), (160, 112));
+        assert_eq!(raster.suggested_crop, [0., 0., 1., 1.]);
+        assert!(
+            raster
+                .pixels
+                .rgba
+                .chunks_exact(4)
+                .any(|pixel| pixel[3] != 0)
+        );
+    }
+
+    #[test]
+    fn swap_picture_plan_selects_compact_and_mirrors_the_crop() {
+        let mut notice = HudNotice::told(Level::Info, "A layout fits");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Wide),
+        ));
+        let picture = picture_for_notice(&notice).unwrap();
+        let drawn = &crate::toolkit::drawn::DrawnValues::DEFAULT;
+        let compact = picture
+            .raster(PicturePlatform::Freedesktop, drawn, false, false)
+            .unwrap();
+        let left_to_right = picture
+            .raster(PicturePlatform::Macos, drawn, false, false)
+            .unwrap();
+        let right_to_left = picture
+            .raster(PicturePlatform::Macos, drawn, false, true)
+            .unwrap();
+        assert_eq!((compact.pixels.width, compact.pixels.height), (160, 112));
+        assert_eq!(compact.suggested_crop, [0., 0., 1., 1.]);
+        assert!(
+            compact
+                .pixels
+                .rgba
+                .chunks_exact(4)
+                .any(|pixel| pixel[3] != 0)
+        );
+        assert!(left_to_right.suggested_crop[0] > right_to_left.suggested_crop[0]);
+        assert_eq!(
+            left_to_right.suggested_crop[2..],
+            right_to_left.suggested_crop[2..]
+        );
+    }
+
+    #[test]
+    fn swap_picture_plan_is_still_and_uses_the_active_accent() {
+        let mut notice = HudNotice::told(Level::Info, "A layout fits");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Wide),
+        ));
+        let picture = picture_for_notice(&notice).unwrap();
+        let drawn = crate::toolkit::drawn::DrawnValues::DEFAULT;
+        let original = picture
+            .raster(PicturePlatform::Windows, &drawn, false, false)
+            .unwrap();
+        assert_eq!(
+            original,
+            picture
+                .raster(PicturePlatform::Windows, &drawn, false, false)
+                .unwrap()
+        );
+        let mut changed = drawn;
+        changed.light.preview.accent.fill = crate::preview::PreviewColor(20, 170, 70);
+        let tinted = picture
+            .raster(PicturePlatform::Windows, &changed, false, false)
+            .unwrap();
+        assert_ne!(original.pixels, tinted.pixels);
+    }
+
+    #[test]
+    fn swap_picture_plan_hud_delivery_never_rasterizes_native_picture() {
+        use crate::hud::{Hud, HudPlacement, HudSurface};
+        use crate::notification::{HudNotificationStrategy, NotificationStrategy};
+        use std::{cell::RefCell, rc::Rc, time::Duration};
+
+        struct Surface;
+        impl HudSurface for Surface {
+            fn show(&self, _: &crate::toolkit::component::Tree) {}
+            fn destroy(&self) {}
+            fn set_timeout(&self, _: Duration) {}
+            fn placement(&self) -> HudPlacement {
+                HudPlacement::Surface
+            }
+            fn place_within(&self, _: tessera_core::geometry::Rect) {}
+        }
+        let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(Surface)))));
+        let strategy = HudNotificationStrategy::new(hud, || {
+            tessera_core::geometry::Rect::new(0, 0, 1000, 800)
+        });
+        let mut notice = HudNotice::told(Level::Info, "A layout fits");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Wide),
+        ));
+        let before = RASTER_CALLS.with(|calls| calls.get());
+        strategy.try_deliver("Tessera", &notice).unwrap();
+        assert_eq!(RASTER_CALLS.with(|calls| calls.get()), before);
+    }
+
+    #[test]
+    fn swap_picture_plan_keeps_the_localized_description() {
+        let localizer = tessera_i18n::Localizer::with_locale("pt-BR");
+        let text = localizer.text("swap-offer-title");
+        assert_ne!(
+            text,
+            tessera_i18n::Localizer::with_locale("en").text("swap-offer-title")
+        );
+        let mut notice = HudNotice::told(Level::Info, &text);
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Wide),
+        ));
+        let picture = picture_for_notice(&notice).unwrap();
+        let raster = picture
+            .raster(
+                PicturePlatform::Windows,
+                &crate::toolkit::drawn::DrawnValues::DEFAULT,
+                false,
+                false,
+            )
+            .unwrap();
+        assert_eq!(raster.description, text);
+    }
+}

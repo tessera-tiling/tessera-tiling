@@ -128,6 +128,7 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
         None,
         true,
         false,
+        None,
     )
 }
 
@@ -135,6 +136,7 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
 /// notifier hands a host that posts it.
 pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) -> Tree {
     let notice = notice.into();
+    let picture = crate::notification::picture::picture_for_notice(&notice);
     // The system draws this card without the sign, so the first word says that it is an error.
     let body = match notice.level {
         Level::Failure => TextRef::new(tessera_i18n::Message::from_bundle("hud-notified-error"))
@@ -147,6 +149,7 @@ pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) ->
         notice.actions,
         notice.body_action,
         notice.hold_longer,
+        picture,
     )
 }
 
@@ -169,6 +172,7 @@ fn card(
     actions: Option<(crate::hud::NoticeAction, Option<crate::hud::NoticeAction>)>,
     body_action: bool,
     hold_longer: bool,
+    picture: Option<crate::notification::NoticePicture>,
 ) -> Tree {
     let id = NodeId::root(Surface::Notification).child("notification");
     let card = TreeNode::new(id.clone(), NodeKind::Notification)
@@ -177,6 +181,7 @@ fn card(
         .with_child(TreeNode::new(id.child("body"), NodeKind::Info).with_text(body));
     let mut card = card;
     card.notice_hold_longer = hold_longer;
+    card.notice_picture = picture;
     if let Some((first, second)) = actions {
         card.action = body_action.then(|| first.action.clone());
         for (name, button) in ["primary", "secondary"]
