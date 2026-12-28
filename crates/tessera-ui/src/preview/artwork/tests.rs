@@ -193,12 +193,10 @@ fn playback_invalidates_work_only_when_picture_inputs_change() {
             attached: true,
         },
     );
-    assert!(
-        player
-            .event(1, PictureEvent::Input(Box::new(input.clone())))
-            .prepare
-            .is_some()
-    );
+    assert!(player
+        .event(1, PictureEvent::Input(Box::new(input.clone())))
+        .prepare
+        .is_some());
     let running = player.cancellation();
     assert_eq!(
         player.event(2, PictureEvent::Input(Box::new(input.clone()))),
@@ -211,6 +209,40 @@ fn playback_invalidates_work_only_when_picture_inputs_change() {
     assert!(action.drop && action.prepare.is_some());
     assert!(action.discard_non_visible);
     assert!(running.is_cancelled());
+}
+#[test]
+fn png_bound_covers_encoded_noise() {
+    for (width, height) in [(1, 1), (127, 129), (256, 256), (511, 23)] {
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).unwrap();
+        let mut state = 0x1234_5678u32;
+        for byte in pixmap.data_mut() {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            *byte = state as u8;
+        }
+        let encoded = pixmap.encode_png().unwrap();
+        assert!(encoded.len() <= png_rgba_bound(width, height).unwrap());
+    }
+    assert!(png_rgba_bound(0, 1).is_none());
+    assert!(png_rgba_bound(u32::MAX, u32::MAX).is_none());
+}
+
+#[test]
+fn shrinking_a_reservation_wakes_waiters_but_cannot_grow() {
+    let budget = PictureBudget::new(100);
+    let mut held = budget.reserve(100).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wait = budget.reserve_or_wait(40, move || {
+        tx.send(()).unwrap();
+    });
+    assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+    assert!(!held.shrink_to(101));
+    assert!(rx.try_recv().is_err());
+    assert!(held.shrink_to(60));
+    assert_eq!(rx.try_recv(), Ok(()));
+    assert!(budget.reserve(40).is_some());
+    assert!(!held.shrink_to(61));
 }
 
 #[test]
@@ -303,20 +335,18 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
             .prepare
             .unwrap()
             .0;
-        assert!(
-            player
-                .event(
-                    1,
-                    PictureEvent::Prepared {
-                        ticket,
-                        duration_ms: 0,
-                        loop_ms: 0,
-                        frame_ms: 1
-                    }
-                )
-                .show
-                .is_some()
-        );
+        assert!(player
+            .event(
+                1,
+                PictureEvent::Prepared {
+                    ticket,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some());
         let mut replacement = spec;
         replacement.context.dark = true;
         let action = player.event(2, PictureEvent::Input(Box::new(replacement)));
@@ -422,39 +452,6 @@ fn playback_waits_for_a_budget_notification() {
 }
 
 #[test]
-fn queued_picture_waits_for_budget_without_polling() {
-    let mut player = PicturePlayer::default();
-    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let ticket = player
-        .event(
-            0,
-            PictureEvent::Visibility {
-                visible: true,
-                attached: true,
-            },
-        )
-        .prepare
-        .unwrap()
-        .0;
-    player.event(1, PictureEvent::Queued { ticket });
-    assert!(
-        player
-            .event(2, PictureEvent::BudgetBlocked { ticket })
-            .wake_ms
-            .is_none()
-    );
-    assert!(player.event(3, PictureEvent::Wake).wake_ms.is_none());
-    assert_eq!(
-        player
-            .event(4, PictureEvent::BudgetAvailable)
-            .prepare
-            .unwrap()
-            .0,
-        ticket
-    );
-}
-
-#[test]
 fn animation_that_exceeds_budget_uses_the_final_still() {
     let mut spec = playback_test_spec();
     spec.pixels = (4096, 4096);
@@ -517,20 +514,18 @@ fn oversized_same_subject_keeps_the_displayed_frame() {
         .prepare
         .unwrap()
         .0;
-    assert!(
-        player
-            .event(
-                1,
-                PictureEvent::Prepared {
-                    ticket,
-                    duration_ms: 0,
-                    loop_ms: 0,
-                    frame_ms: 1
-                }
-            )
-            .show
-            .is_some()
-    );
+    assert!(player
+        .event(
+            1,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 0,
+                loop_ms: 0,
+                frame_ms: 1
+            }
+        )
+        .show
+        .is_some());
     let mut oversized = spec;
     oversized.pixels = (4097, 4097);
     let action = player.event(2, PictureEvent::Input(Box::new(oversized)));
@@ -569,18 +564,16 @@ fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
         assert!(settled.show.is_some());
         assert!(settled.wake_ms.is_none());
         assert!(player.event(2, PictureEvent::Wake).wake_ms.is_none());
-        assert!(
-            player
-                .event(
-                    3,
-                    PictureEvent::Visibility {
-                        visible: false,
-                        attached: false
-                    }
-                )
-                .wake_ms
-                .is_none()
-        );
+        assert!(player
+            .event(
+                3,
+                PictureEvent::Visibility {
+                    visible: false,
+                    attached: false
+                }
+            )
+            .wake_ms
+            .is_none());
         assert!(player.event(4, PictureEvent::Wake).wake_ms.is_none());
     }
 }
@@ -1028,7 +1021,7 @@ fn artwork_raster_paints_text_in_document_order() {
 
 #[test]
 fn artwork_symbol_disabled_tray_retains_the_full_approved_mark() {
-    use crate::tray::{ICON_SIZES, TrayIcon, icon_rgba};
+    use crate::tray::{icon_rgba, TrayIcon, ICON_SIZES};
     for state in [TrayIcon::Enabled, TrayIcon::Disabled] {
         for (size, pixels) in ICON_SIZES.into_iter().zip(icon_rgba(state)) {
             let variant = if state == TrayIcon::Enabled {
@@ -1168,13 +1161,13 @@ fn artwork_symbol_brand_mark_uses_requested_optical_size() {
 #[test]
 fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
     use crate::{
-        Design,
         toolkit::{
             component::{NodeKind, TreeNode},
             factory::{Position, ResolvedNode},
             id::{NodeId, Surface},
             layout::Rect,
         },
+        Design,
     };
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let render = |symbol, design, rtl| {
