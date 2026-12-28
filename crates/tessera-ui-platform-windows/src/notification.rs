@@ -15,6 +15,7 @@ pub struct AppNotificationPayload {
     body: String,
     pub(crate) actions: Buttons,
     body_action: bool,
+    hold_longer: bool,
 }
 
 impl AppNotificationPayload {
@@ -26,6 +27,7 @@ impl AppNotificationPayload {
             body,
             actions: tessera_ui::toolkit::tray::notification_actions(tree, localizer),
             body_action: tree.root().action.is_some(),
+            hold_longer: tree.root().notice_hold_longer,
         })
     }
 
@@ -88,6 +90,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn swap_callback_expires_without_disabling_ordinary_notifications() {
+        use tessera_ui::preferences::SwapAnswer;
+        use tessera_ui::tray::TrayAction;
+        let now = std::time::Instant::now();
+        let callback: tessera_ui::tray::TrayActionCallback = std::sync::Arc::new(|_| {});
+        let mut pending = Pending::from([
+            (
+                "swap".into(),
+                (
+                    vec![(
+                        "Apply".into(),
+                        TrayAction::AnswerSwap {
+                            id: "offer".into(),
+                            answer: SwapAnswer::Apply,
+                        },
+                    )],
+                    callback.clone(),
+                    Some(now),
+                ),
+            ),
+            (
+                "ordinary".into(),
+                (
+                    vec![("Open".into(), TrayAction::OpenPreferences)],
+                    callback,
+                    None,
+                ),
+            ),
+        ]);
+        assert!(invoked_at(&mut pending, "swap:0", now).is_none());
+        assert!(invoked_at(&mut pending, "ordinary:0", now).is_some());
+    }
+    #[test]
     fn button_only_notice_has_no_body_launch() {
         let payload = AppNotificationPayload {
             title: "App".into(),
@@ -97,6 +132,7 @@ mod tests {
                 tessera_ui::tray::TrayAction::OpenPreferences,
             )],
             body_action: false,
+            hold_longer: false,
         };
         let xml = payload.toast_xml();
         assert!(!xml.contains(" launch="));
@@ -109,6 +145,7 @@ mod tests {
             body: "<move> done".into(),
             actions: vec![],
             body_action: true,
+            hold_longer: false,
         };
         assert_eq!(
             payload.toast_xml(),
@@ -129,6 +166,7 @@ fn notice_xml_and_invocation_agree_on_the_button_and_body() {
             ("Copy".into(), CopyReport),
         ],
         body_action: true,
+        hold_longer: false,
     };
     let xml = payload.xml_for("notice");
     assert!(xml.contains("launch=\"notice:0\""));
@@ -141,6 +179,7 @@ fn notice_xml_and_invocation_agree_on_the_button_and_body() {
         (
             payload.actions,
             std::sync::Arc::new(move |action| tx.send(action).unwrap()),
+            None,
         ),
     );
     assert!(invoked(&mut pending, "notice:2").is_none());
@@ -187,6 +226,7 @@ fn configuration_toast_labels_dispatch_their_own_actions() {
             (
                 payload.actions.clone(),
                 std::sync::Arc::new(|_| {}) as tessera_ui::tray::TrayActionCallback,
+                None,
             ),
         )]);
         let (_, action) = invoked(&mut pending, argument).unwrap();
@@ -194,10 +234,62 @@ fn configuration_toast_labels_dispatch_their_own_actions() {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn replacing_swap_delivery_keeps_ordinary_callbacks() {
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::tray::TrayAction;
+    let callback: tessera_ui::tray::TrayActionCallback = std::sync::Arc::new(|_| {});
+    let swap = |id: &str| {
+        (
+            vec![(
+                "Apply".into(),
+                TrayAction::AnswerSwap {
+                    id: id.into(),
+                    answer: SwapAnswer::Apply,
+                },
+            )],
+            callback.clone(),
+            None,
+        )
+    };
+    let mut pending = Pending::from([
+        ("old".into(), swap("old-offer")),
+        ("new".into(), swap("new-offer")),
+        (
+            "ordinary".into(),
+            (
+                vec![("Open".into(), TrayAction::OpenPreferences)],
+                callback,
+                None,
+            ),
+        ),
+    ]);
+    retire_swap_deliveries(&mut pending, "new");
+    assert!(invoked(&mut pending, "old:0").is_none());
+    assert!(invoked(&mut pending, "new:0").is_some());
+    assert!(invoked(&mut pending, "ordinary:0").is_some());
+}
 type Buttons = Vec<(String, tessera_ui::tray::TrayAction)>;
 #[cfg_attr(not(windows), allow(dead_code))]
-type Pending = std::collections::HashMap<String, (Buttons, tessera_ui::tray::TrayActionCallback)>;
+type Pending = std::collections::HashMap<
+    String,
+    (
+        Buttons,
+        tessera_ui::tray::TrayActionCallback,
+        Option<std::time::Instant>,
+    ),
+>;
 
+#[cfg_attr(not(windows), allow(dead_code))]
+fn retire_swap_deliveries(pending: &mut Pending, keep: &str) {
+    pending.retain(|id, (buttons, _, _)| {
+        id == keep
+            || !buttons.iter().any(|(_, action)| {
+                matches!(action, tessera_ui::tray::TrayAction::AnswerSwap { .. })
+            })
+    });
+}
 #[cfg_attr(not(windows), allow(dead_code))]
 fn invoked(
     pending: &mut Pending,
@@ -206,7 +298,25 @@ fn invoked(
     tessera_ui::tray::TrayActionCallback,
     tessera_ui::tray::TrayAction,
 )> {
+    invoked_at(pending, argument, std::time::Instant::now())
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn invoked_at(
+    pending: &mut Pending,
+    argument: &str,
+    now: std::time::Instant,
+) -> Option<(
+    tessera_ui::tray::TrayActionCallback,
+    tessera_ui::tray::TrayAction,
+)> {
     let (id, index) = argument.split_once(':')?;
+    if pending.get(id)?.2.is_some_and(|deadline| {
+        !tessera_ui::notification::notice_delivery_current(0, 0, deadline, now)
+    }) {
+        pending.remove(id);
+        return None;
+    }
     let action = pending
         .get(id)?
         .0

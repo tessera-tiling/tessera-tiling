@@ -35,19 +35,35 @@ pub(crate) fn deliver(
     let id = format!("{}-{}", *PROCESS, NEXT.fetch_add(1, Ordering::Relaxed));
     let toast = AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
         .map_err(delivery_failed)?;
+    let deadline = payload
+        .hold_longer
+        .then(|| std::time::Instant::now() + std::time::Duration::from_secs(8));
     if !payload.actions.is_empty() {
         PENDING
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(id.clone(), (payload.actions.clone(), callback));
+            .insert(id.clone(), (payload.actions.clone(), callback, deadline));
     }
-    manager.Show(&toast).map_err(|err| {
+    if let Err(err) = manager.Show(&toast) {
         PENDING
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
-        delivery_failed(err)
-    })
+        return Err(delivery_failed(err));
+    }
+    if payload.hold_longer {
+        super::retire_swap_deliveries(&mut PENDING.lock().unwrap_or_else(|e| e.into_inner()), &id);
+        if let Some(deadline) = deadline {
+            std::thread::spawn(move || {
+                std::thread::sleep(deadline.saturating_duration_since(std::time::Instant::now()));
+                PENDING
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&id);
+            });
+        }
+    }
+    Ok(())
 }
 
 fn manager() -> Result<AppNotificationManager, NotificationError> {
