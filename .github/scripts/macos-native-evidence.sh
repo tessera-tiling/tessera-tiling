@@ -25,7 +25,12 @@ if [[ $(stat -f %u /dev/console) != "$(id -u)" ]] || ! launchctl print "gui/$(id
 fi
 
 status=0
-if "$native_views"; then
+if [[ -n ${TESSERA_NATIVE_SLICE:-} ]]; then
+    native_command=(python3 "$GITHUB_WORKSPACE/.github/scripts/partition-native-cases.py" "$native_views" --part "$TESSERA_NATIVE_SLICE")
+else
+    native_command=("$native_views")
+fi
+if "${native_command[@]}"; then
     echo 'PASS: native_views completed without skips'
 else
     case $? in
@@ -37,21 +42,23 @@ else
     esac
 fi
 
-echo 'UNRUN: put-back Focus notice: no verified suppression Focus and test-owned live put-back route on this image'
-if TESSERA_PREVIEW_OUT="$out" TESSERA_PREVIEW_APPEARANCE=light "$menu_preview" --hosted-put-back; then
-    if [[ -s $out/status-menu-light.png ]]; then
-        echo 'PASS: put-back menu picture: status-menu-light.png'
+if [[ -z ${TESSERA_NATIVE_SLICE:-} || ${TESSERA_NATIVE_SLICE%%/*} == 1 ]]; then
+    echo 'UNRUN: put-back Focus notice: no verified suppression Focus and test-owned live put-back route on this image'
+    if TESSERA_PREVIEW_OUT="$out" TESSERA_PREVIEW_APPEARANCE=light "$menu_preview" --hosted-put-back; then
+        if [[ -s $out/status-menu-light.png ]]; then
+            echo 'PASS: put-back menu picture: status-menu-light.png'
+        else
+            echo 'FAIL: put-back menu picture: missing status-menu-light.png'
+            status=1
+        fi
     else
-        echo 'FAIL: put-back menu picture: missing status-menu-light.png'
-        status=1
+        case $? in
+        3) ;; # The preview reports the missing native prerequisite.
+        *)
+            echo 'FAIL: put-back menu picture'
+            status=1
+            ;;
+        esac
     fi
-else
-    case $? in
-    3) ;; # The preview reports the missing native prerequisite.
-    *)
-        echo 'FAIL: put-back menu picture'
-        status=1
-        ;;
-    esac
 fi
 exit "$status"
