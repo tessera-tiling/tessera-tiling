@@ -5,6 +5,21 @@ use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 
 crate::support::qt_tests! {
+    fn a_form_note_fills_its_track_while_other_controls_keep_their_width() {
+        let qml = QmlProbe::write_file("FormTracks.qml", r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    objectName: "form-tracks"
+    width: 430; height: 300; visible: true
+    readonly property bool noteFills: ShellActions.formTrackFill(true)
+    readonly property bool controlFills: ShellActions.formTrackFill(false)
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+        assert_eq!(open.text("form-tracks", "noteFills"), "true");
+        assert_eq!(open.text("form-tracks", "controlFills"), "false");
+    }
+
     /// The core sizes a switch compact; the page draws the switch of the row at that native
     /// size, and a row the core does not size so draws the regular one.
     fn a_switch_the_core_sizes_compact_is_drawn_compact() {
