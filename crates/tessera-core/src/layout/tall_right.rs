@@ -45,6 +45,7 @@ pub(super) fn tall_right(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError
 
     let main_rows = divide_with_floors(
         Strip {
+            axis: Some(super::SizeAxis::Height),
             start: area.y(),
             length: area.height(),
             floors: height_floors,
@@ -61,6 +62,7 @@ pub(super) fn tall_right(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError
     let secondary_rows = if secondary > 0 {
         divide_bottom_up_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,

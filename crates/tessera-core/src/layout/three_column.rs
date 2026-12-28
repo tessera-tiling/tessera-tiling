@@ -100,6 +100,7 @@ pub(super) fn three_column(
         // The column stacks its windows; every row keeps its height floor.
         let rows = divide_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,

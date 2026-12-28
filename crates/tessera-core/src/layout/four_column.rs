@@ -101,6 +101,7 @@ pub(super) fn four_column(
             .collect();
         let rows = divide_weighted_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,

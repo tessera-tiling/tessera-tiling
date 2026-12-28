@@ -36,6 +36,7 @@ pub(super) fn tall(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     // the window it holds.
     let main_rows = divide_with_floors(
         Strip {
+            axis: Some(super::SizeAxis::Height),
             start: area.y(),
             length: area.height(),
             floors: height_floors,
@@ -47,6 +48,7 @@ pub(super) fn tall(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     let secondary_rows = if secondary > 0 {
         divide_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,
