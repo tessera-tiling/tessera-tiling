@@ -68,7 +68,7 @@ class Stages(unittest.TestCase):
     def test_each_rust_cache_restorer_can_save_on_beta(self):
         for name, job in jobs("ci.yml").items():
             for step in re.split(r"^      - ", job, flags=re.M):
-                if "./.github/actions/setup-rust" not in step or not re.search(r'^          cache: "true"$', step, re.M):
+                if "./.github/actions/setup-rust" not in step or re.search(r'^          cache: "false"$', step, re.M):
                     continue
                 self.assertRegex(step, r'(?m)^          cache-key: \S+$', name)
                 self.assertIn("cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}", step, name)
