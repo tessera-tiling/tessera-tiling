@@ -593,9 +593,28 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         let tree = Hud::tree(&notice);
         hud.show(&tree);
         assert!(hud.swap_tick.borrow().is_some());
+        pump_until("comparison prepared", || hud.swap_cache.borrow().is_some());
+        let old_dark = hud.swap_cache.borrow().as_ref().unwrap().1;
+        let (now, _) = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let now = now.0.upgrade().unwrap();
+        crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
+        now.queue_draw();
+        pump_until("comparison theme changed", || {
+            hud.swap_cache
+                .borrow()
+                .as_ref()
+                .is_some_and(|cache| cache.1 != old_dark)
+        });
+        crate::preferences::style::set_provider_dark(hud.window.window(), old_dark);
         pump_until("comparison advances", || hud.swap_elapsed.get() >= 600);
         assert!(hud.swap_elapsed.get() >= 600);
         hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
+        assert!(hud.swap_cache.borrow().is_none());
         assert!(hud.swap_tick.borrow().is_none());
         hud.show(&tree);
         assert_eq!(hud.swap_elapsed.get(), 0);

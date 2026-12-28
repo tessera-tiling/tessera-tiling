@@ -65,6 +65,16 @@ pub type StackingSlot = Rc<RefCell<Option<Rc<dyn WindowStacking>>>>;
 /// swapped on every announcement, so a new name restarts the animation
 /// without a frame between removing and adding a class.
 const ENTRANCE: [&str; 2] = ["tessera-hud-in-0", "tessera-hud-in-1"];
+type SwapCache = Rc<
+    RefCell<
+        Option<(
+            (u32, u32),
+            bool,
+            DrawnValues,
+            tessera_ui::preview::artwork::PreparedSwap<gtk4::cairo::ImageSurface>,
+        )>,
+    >,
+>;
 
 // The window of the HUD: the live seam the card and its thumbnail read the theme from. Its
 // style context is asked when a role is resolved, so a theme change needs neither a listener of
@@ -91,6 +101,7 @@ pub struct GtkHud {
     localizer: Rc<Localizer>,
     swap_tick: Rc<RefCell<Option<glib::SourceId>>>,
     swap_elapsed: Rc<Cell<u32>>,
+    swap_cache: SwapCache,
 }
 
 impl GtkHud {
@@ -138,6 +149,7 @@ impl GtkHud {
             localizer,
             swap_tick: Rc::default(),
             swap_elapsed: Rc::default(),
+            swap_cache: Rc::default(),
         }
     }
 
@@ -186,6 +198,7 @@ impl GtkHud {
         if let Some(source) = self.swap_tick.borrow_mut().take() {
             source.remove();
         }
+        self.swap_cache.borrow_mut().take();
     }
 
     fn start_comparison(&self, tree: &Tree) {
@@ -206,16 +219,7 @@ impl GtkHud {
         self.swap_elapsed.set(0);
         let before = Rc::new(before);
         let after = Rc::new(after);
-        let cache: Rc<
-            RefCell<
-                Option<(
-                    (u32, u32),
-                    bool,
-                    DrawnValues,
-                    PreparedSwap<gtk4::cairo::ImageSurface>,
-                )>,
-            >,
-        > = Rc::default();
+        let cache = Rc::clone(&self.swap_cache);
         for (area, index) in [(&left, 0), (&right, 1)] {
             let (before, after, cache, elapsed) = (
                 Rc::clone(&before),
