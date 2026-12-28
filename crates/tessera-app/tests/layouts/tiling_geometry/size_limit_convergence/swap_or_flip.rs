@@ -88,6 +88,35 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_accept_keeps_layout_cycle_after_reload() {
+    let mut fx = start("tall", &TALL);
+    let cycle = fx.session.state().configured_layouts().to_vec();
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let offer = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap();
+    assert!(offer.outside_cycle);
+    fx.handle(Input::Action(format!("swap-offer-accept:{}", offer.id)))
+        .unwrap();
+    settle(&mut fx);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_some()
+    );
+    assert_eq!(fx.session.state().configured_layouts(), cycle);
+    let mut reopened = tessera_app_test_support::harness::reopen(&fx.config, &fx.shared);
+    reopened.handle(Input::Start).result.unwrap();
+    assert_eq!(reopened.state().configured_layouts(), cycle);
+}
+#[test]
 fn swap_offer_partial_backend_denial_restores_before_without_receipt() {
     let mut fx = start("tall", &TALL);
     let clock = fx.manual_clock();
