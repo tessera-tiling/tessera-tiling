@@ -319,11 +319,13 @@ impl GeometryRequest for Driver {
             .ok()
             .and_then(|inventory| inventory.window(window).map(|info| info.frame));
         let ceiling = self.0.max_widths.lock().unwrap().get(&window).copied();
+        let height_ceiling = self.0.max_heights.lock().unwrap().get(&window).copied();
         let min_width = self.0.min_widths.lock().unwrap().get(&window).copied();
         let min_height = self.0.min_heights.lock().unwrap().get(&window).copied();
         let width = target.width().max(min_width.unwrap_or(0));
         let width = ceiling.map_or(width, |max| width.min(max));
         let height = target.height().max(min_height.unwrap_or(0));
+        let height = height_ceiling.map_or(height, |max| height.min(max));
         let (status, effective) = if width != target.width() || height != target.height() {
             (
                 GeometryStatus::Clamped,

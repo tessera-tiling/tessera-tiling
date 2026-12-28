@@ -112,6 +112,8 @@ pub struct Shared {
     /// A window that cannot be wider than this: a wider request is answered `Clamped` at the
     /// ceiling, as a width-fixed window (System Settings) does.
     pub max_widths: Mutex<HashMap<WindowId, u32>>,
+    /// The maximum height a fake client currently accepts.
+    pub max_heights: Mutex<HashMap<WindowId, u32>>,
     /// A window that cannot be narrower than this: a narrower request is answered `Clamped` at the
     /// minimum, and a request at or above it is applied, as a real minimum size does.
     pub min_widths: Mutex<HashMap<WindowId, u32>>,
@@ -160,6 +162,7 @@ impl Default for Shared {
             pending_confirmation: Mutex::new(HashMap::new()),
             apply_delay: Mutex::new(HashMap::new()),
             max_widths: Mutex::new(HashMap::new()),
+            max_heights: Mutex::new(HashMap::new()),
             min_widths: Mutex::new(HashMap::new()),
             min_heights: Mutex::new(HashMap::new()),
             late_frames: Mutex::new(Vec::new()),
