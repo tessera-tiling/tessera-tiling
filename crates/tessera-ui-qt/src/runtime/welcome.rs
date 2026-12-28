@@ -162,7 +162,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
                     height: area.height(),
                 }),
                 &l,
-                Rc::new(drawn.clone()),
+                Rc::new(drawn),
             );
             drawing["artwork"] = crate::preferences::pictures::artwork_json(|dark, playback| {
                 node.picture_artwork(tessera_ui::preview::artwork::PictureContext {
