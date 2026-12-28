@@ -528,6 +528,9 @@ impl NoticesState {
     }
     /// The layout suggestion band, a child of `parent`; `None` while no suggestion is pending.
     pub fn layout_suggestion_band_under(&self, parent: &NodeId) -> Option<TreeNode> {
+        if self.swap_offer.is_some() || self.swap_undo.is_some() {
+            return None;
+        }
         let row = self.layout_suggestion.as_ref()?;
         Some(layout_suggestion_band(parent, row, row.layout?))
     }

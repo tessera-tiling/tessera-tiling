@@ -227,6 +227,15 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
     use crate::preferences::{PreferencesChange, SwapAnswer, SwapOfferRow, SwapUndoRow};
     let parent = NodeId::root(crate::toolkit::id::Surface::Tray);
     let mut notices = NoticesState::new(parent.clone(), parent.clone(), false, false);
+    notices.offer_layout_suggestion(&[crate::preferences::LayoutSuggestionRow {
+        output: "A".into(),
+        name: "A".into(),
+        class: tessera_core::layout::OutputClass::Portrait,
+        width_mm: 300,
+        measured: true,
+        layout: Some(tessera_core::layout::LayoutId::Column),
+    }]);
+    assert!(notices.layout_suggestion_band_under(&parent).is_some());
     let offer = |id: &str| {
         Some(SwapOfferRow {
             id: id.into(),
@@ -240,6 +249,10 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
         receipt: "Swapped".into(),
     });
     notices.offer_swap(&offer("old"), &undo);
+    assert!(
+        notices.layout_suggestion_band_under(&parent).is_none(),
+        "the shape hint stays inactive while swap actions are available"
+    );
     assert_eq!(notices.swap_bands_under(&parent).len(), 2);
     let old = parent
         .keyed("banner", "swap-offer")
@@ -281,6 +294,11 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
                 answer: SwapAnswer::Undo
             }
         ]))
+    );
+    notices.offer_swap(&None, &None);
+    assert!(
+        notices.layout_suggestion_band_under(&parent).is_some(),
+        "the shape hint returns after swap actions go away"
     );
 }
 fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> TreeNode {
