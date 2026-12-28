@@ -51,26 +51,17 @@ pub fn preference_rules(
 }
 
 /// Rules for accent-colored controls and selection.
-pub fn control_rules(w: &str, system: &str, paint: AccentPaint, user: bool, dark: bool) -> String {
+pub fn control_rules(w: &str, system: &str, paint: AccentPaint, user: bool, _dark: bool) -> String {
     let accent = to_hex(paint.control_mark());
-    let focus = to_hex(paint.text());
-    let on = to_hex(paint.symbol());
-    let offset = Ringed::ListRow.outset() - WIDTH;
-    let native_focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
     if user {
+        let focus = to_hex(paint.text());
+        let offset = Ringed::ListRow.outset() - WIDTH;
         format!(
-            "{w}:not(.{system}) row.tessera-cycle-row:focus-visible, {w}:not(.{system}) button.tessera-add-row:focus-visible {{ outline: {WIDTH}px solid {focus}; outline-offset: {offset}px; }}\n\
-{w}.{system} row.tessera-cycle-row:focus-visible, {w}.{system} button.tessera-add-row:focus-visible {{ outline: {WIDTH}px solid {native_focus}; outline-offset: {offset}px; }}\n\
-{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {accent}; }}\n\
-{w} switch:checked {{ background-color: {accent}; background-image: none; border-color: {accent}; }}\n\
-{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}\n\
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {accent}; background-image: none; border-color: {accent}; }}\n"
+            "{w}:not(.{system}) row.tessera-cycle-row:focus-visible, {w}:not(.{system}) button.tessera-add-row:focus-visible {{ outline: {WIDTH}px solid {focus}; outline-offset: {offset}px; }}\n"
         )
     } else {
         format!(
-            "{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {accent}; }}\n\
-{w} switch:checked {{ background-color: {accent}; }}\n\
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {accent}; border-color: {accent}; }}\n"
+            "{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {accent}; }}\n{w} switch:checked {{ background-color: {accent}; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {accent}; border-color: {accent}; }}\n"
         )
     }
 }
