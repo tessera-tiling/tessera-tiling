@@ -317,6 +317,60 @@ mod native {
         receiver.orderOut(None);
     }
 
+    pub fn comparison() {
+        use objc2::Message;
+        use objc2::rc::Retained;
+        use objc2_app_kit::{NSImageView, NSView};
+        use tessera_core::layout::LayoutId;
+        use tessera_ui::hud::HudPictureSource;
+        fn pictures(view: &NSView, out: &mut Vec<Retained<NSImageView>>) {
+            for child in view.subviews().iter() {
+                if let Some(image) = child.downcast_ref::<NSImageView>() {
+                    if image
+                        .image()
+                        .is_some_and(|image| image.size().width >= 50.0)
+                    {
+                        out.push(image.retain());
+                    }
+                }
+                pictures(&child, out);
+            }
+        }
+        let mtm = MainThreadMarker::new().expect("main thread");
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        tessera_ui_macos::set_reduce_motion_for_test(Some(false));
+        let hud = surface(Duration::from_secs(10));
+        let mut offer = notice("Swap offer\nThese windows do not fit");
+        offer.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Grid),
+        ));
+        show(&hud, &offer);
+        spin_for(0.1);
+        let card = panels(&app).into_iter().next().expect("own HUD panel");
+        let mut images = Vec::new();
+        pictures(&card.contentView().unwrap(), &mut images);
+        assert_eq!(images.len(), 2, "both comparison pictures are visible");
+        let before: Vec<_> = images
+            .iter()
+            .map(|view| tessera_ui_test_support::macos::thumbnail::pixels(&view.image().unwrap()))
+            .collect();
+        assert!(
+            before
+                .iter()
+                .all(|pixels| pixels.iter().any(|pixel| pixel[3] != 0))
+        );
+        spin_for(1.4);
+        let after: Vec<_> = images
+            .iter()
+            .map(|view| tessera_ui_test_support::macos::thumbnail::pixels(&view.image().unwrap()))
+            .collect();
+        assert_ne!(before[1], after[1], "suggested picture animates");
+        hud.destroy();
+        tessera_ui_macos::set_reduce_motion_for_test(None);
+    }
+
     pub fn press() {
         tessera_backend_test_support::live_session::needs_disposable_desktop("hud_notice_press");
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
@@ -355,4 +409,9 @@ pub fn run_press() {
 #[cfg(target_os = "macos")]
 pub fn run_button_ink() {
     native::button_ink();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_comparison() {
+    native::comparison();
 }

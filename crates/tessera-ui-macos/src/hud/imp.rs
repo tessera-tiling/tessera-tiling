@@ -213,13 +213,27 @@ impl NativeHud {
             .as_ref()
             .map(|text| text.resolve(&self.localizer))
             .unwrap_or_default();
-        let thumbnail = HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some());
+        let comparison = HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some());
+        let thumbnail =
+            !comparison && HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some());
+        if comparison {
+            self.content.setEdgeInsets(NSEdgeInsets {
+                top: f64::from(tessera_ui::hud::SWAP_CARD_PADDING_TOP),
+                left: f64::from(tessera_ui::hud::SWAP_CARD_PADDING_X),
+                bottom: f64::from(tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM),
+                right: f64::from(tessera_ui::hud::SWAP_CARD_PADDING_X),
+            });
+        }
         // No area named, or no screen to flip the origin against: nothing is drawn.
         let Some((work, _)) = self.area.get().zip(self.primary_height()) else {
             return (summary, None);
         };
         // The core says how much room a line of text has; AppKit wraps it there.
-        let room = fit_card(&look, work, thumbnail, None).text_room;
+        let room = if comparison {
+            tessera_ui::hud::fit_swap_card(&look, work, None).text_room
+        } else {
+            fit_card(&look, work, thumbnail, None).text_room
+        };
         wrap_text_at(&self.content, f64::from(room));
         let indent = f64::from(look.sign + look.sign_gap);
         size_signed_title(&self.content, indent, f64::from(room));
@@ -233,7 +247,18 @@ impl NativeHud {
         self.root.layoutSubtreeIfNeeded();
         let (text_width, text_height) = text_block(&self.content);
         let measured = (text_width.ceil() as u32, text_height.ceil() as u32);
-        let card = fit_card(&look, work, thumbnail, Some(measured)).card;
+        let card = if comparison {
+            let padding =
+                tessera_ui::hud::SWAP_CARD_PADDING_TOP + tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM;
+            tessera_ui::hud::fit_swap_card(
+                &look,
+                work,
+                Some((fit.height.ceil() as u32).saturating_sub(padding)),
+            )
+            .card
+        } else {
+            fit_card(&look, work, thumbnail, Some(measured)).card
+        };
         (summary, card)
     }
 
@@ -393,6 +418,36 @@ impl HudSurface for HudWindow {
     }
 }
 
+type NativeSwap = tessera_ui::preview::artwork::PreparedSwap<Retained<NSImage>>;
+
+struct ComparisonRun {
+    frames: NativeSwap,
+    views: [Retained<NSImageView>; 2],
+    before: Miniature,
+    after: Miniature,
+    width: u32,
+    scale: f64,
+    drawn: DrawnValues,
+    reduced: bool,
+    accent: Option<[u8; 3]>,
+}
+
+fn prepare_swap(
+    before: &Miniature,
+    after: &Miniature,
+    width: u32,
+    scale: f64,
+    drawn: &DrawnValues,
+    reduced: bool,
+) -> Option<NativeSwap> {
+    let size = (
+        (f64::from(width) * scale).ceil() as u32,
+        (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT * scale).ceil() as u32,
+    );
+    tessera_ui::preview::artwork::PreparedSwap::for_hud(before, after, drawn, size, true, reduced)?
+        .map(|frame| prepared_image(frame.pixels, scale))
+}
+
 /// The HUD tree realized by the factory of this crate, and the panel it filled. Dropping it
 /// hides the panel: the run-loop timers of a fade still hold the driver and would order the
 /// panel front again.
@@ -403,10 +458,13 @@ pub struct Realized {
     localizer: Rc<Localizer>,
     drawn: DrawnValues,
     mtm: MainThreadMarker,
+    comparison_generation: Rc<Cell<u64>>,
 }
 
 impl Drop for Realized {
     fn drop(&mut self) {
+        self.comparison_generation
+            .set(self.comparison_generation.get().wrapping_add(1));
         self.driver.hide();
     }
 }
@@ -443,10 +501,13 @@ impl Realized {
             localizer,
             drawn,
             mtm,
+            comparison_generation: Rc::default(),
         })
     }
 
     pub(crate) fn hide(&self) {
+        self.comparison_generation
+            .set(self.comparison_generation.get().wrapping_add(1));
         self.driver.hide();
     }
 
@@ -459,7 +520,65 @@ impl Realized {
     }
 
     /// Realizes `tree` in the card, then shows the panel.
+    fn comparison(&self, tree: &Tree) -> Option<ComparisonRun> {
+        let parts = HudParts::of(tree)?.comparison?;
+        let (now, suggested) = (
+            parts.now.miniature.as_ref()?,
+            parts.suggested.miniature.as_ref()?,
+        );
+        let (work, scale) = self
+            .driver
+            .with_layer(|native| (native.area.get(), native.panel.backingScaleFactor()));
+        let work = work?;
+        let room = tessera_ui::hud::fit_swap_card(&self.drawn.hud, work, None).text_room;
+        let width = room.saturating_sub(
+            tessera_ui::hud::SWAP_ARROW_WIDTH + 2 * tessera_ui::hud::SWAP_PICTURE_GAP,
+        ) / 2;
+        let scale = scale.max(1.0);
+        let reduced = crate::preferences::widgets::motion::reduce_motion();
+        let drawn = self.drawn.for_notice(&AppKitEnvironmentAppearance);
+        let prepared = prepare_swap(now, suggested, width, scale, &drawn, reduced)?;
+        let realizer = self.realizer.borrow();
+        let factory = realizer.factory();
+        if let Some(arrow) = factory
+            .view_of(&parts.arrow.id)
+            .and_then(|view| view.downcast::<NSTextField>().ok())
+        {
+            arrow.setStringValue(&NSString::from_str(tessera_ui::hud::swap_arrow(
+                self.localizer.text_direction(),
+            )));
+        }
+        let views = [
+            comparison_view(factory, parts.now)?,
+            comparison_view(factory, parts.suggested)?,
+        ];
+        for (view, node) in views.iter().zip([parts.now, parts.suggested]) {
+            view.setAccessibilityElement(true);
+            if let Some(name) = &node.accessible_name {
+                view.setAccessibilityLabel(Some(&NSString::from_str(
+                    &name.resolve(&self.localizer),
+                )));
+            }
+        }
+        for (view, image) in views.iter().zip(prepared.at(0)) {
+            view.setImage(Some(image));
+        }
+        Some(ComparisonRun {
+            frames: prepared,
+            views,
+            before: now.clone(),
+            after: suggested.clone(),
+            width,
+            scale,
+            drawn,
+            reduced,
+            accent: tessera_ui::accent::raw_accent_in_force(true),
+        })
+    }
+
     pub fn present(&self, tree: &Tree, press: tessera_ui::hud::HudPress) {
+        let generation = self.comparison_generation.get().wrapping_add(1);
+        self.comparison_generation.set(generation);
         self.driver.with_layer(|native| {
             native.panel.setIgnoresMouseEvents(!press.enabled());
             native.panel.setCollectionBehavior(
@@ -490,7 +609,72 @@ impl Realized {
                 native.badge.hold(mark);
             }
         });
+        let comparison = self.comparison(tree);
+        if HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some())
+            && comparison.is_none()
+        {
+            self.driver.hide();
+            return;
+        }
         show_with_driver(&self.driver, tree);
+        if let Some(run) = comparison {
+            let started = std::time::Instant::now();
+            let run = Rc::new(RefCell::new(run));
+            let panel = self.driver.with_layer(|native| native.panel.clone());
+            let initial = run.borrow().frames.frame_ms;
+            let animated = Rc::clone(&run);
+            let generation_cell = Rc::clone(&self.comparison_generation);
+            tessera_ui::Timers::every(
+                &RunLoopTimers,
+                Duration::from_millis(u64::from(initial)),
+                Box::new(move || {
+                    if generation_cell.get() != generation {
+                        return false;
+                    }
+                    let elapsed = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+                    let run = animated.borrow();
+                    for (view, image) in run.views.iter().zip(run.frames.at(elapsed)) {
+                        view.setImage(Some(image));
+                    }
+                    elapsed < run.frames.duration_ms
+                }),
+            );
+            let generation_cell = Rc::clone(&self.comparison_generation);
+            let base = self.drawn;
+            tessera_ui::Timers::every(
+                &RunLoopTimers,
+                Duration::from_millis(250),
+                Box::new(move || {
+                    if generation_cell.get() != generation || !panel.isVisible() {
+                        return false;
+                    }
+                    let scale = panel.backingScaleFactor().max(1.0);
+                    let drawn = base.for_notice(&AppKitEnvironmentAppearance);
+                    let reduced = crate::preferences::widgets::motion::reduce_motion();
+                    let accent = tessera_ui::accent::raw_accent_in_force(true);
+                    let mut run = run.borrow_mut();
+                    if (run.scale, run.drawn, run.reduced, run.accent)
+                        != (scale, drawn, reduced, accent)
+                    {
+                        run.scale = scale;
+                        run.drawn = drawn;
+                        run.reduced = reduced;
+                        run.accent = accent;
+                        if let Some(frames) =
+                            prepare_swap(&run.before, &run.after, run.width, scale, &drawn, reduced)
+                        {
+                            run.frames = frames;
+                            let elapsed =
+                                u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+                            for (view, image) in run.views.iter().zip(run.frames.at(elapsed)) {
+                                view.setImage(Some(image));
+                            }
+                        }
+                    }
+                    true
+                }),
+            );
+        }
     }
 }
 
