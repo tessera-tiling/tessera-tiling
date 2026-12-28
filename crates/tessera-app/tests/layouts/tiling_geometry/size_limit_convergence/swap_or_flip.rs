@@ -1537,6 +1537,15 @@ fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(#[ca
         "custom-fit"
     );
     assert_eq!(actual.tiled[0].window, Some(WindowId::new(1)));
+    let work = fx.session.state().work_areas()[&output];
+    assert_eq!(
+        actual.tiled[0].rect.width,
+        f64::from(custom[0].frame.width()) * 160.0 / f64::from(work.width())
+    );
+    assert_eq!(
+        actual.tiled[0].rect.height,
+        f64::from(custom[0].frame.height()) * 100.0 / f64::from(work.height())
+    );
     let mut offer = tessera_app::wiring::preferences_model(&fx.session)
         .swap_offer
         .unwrap();
