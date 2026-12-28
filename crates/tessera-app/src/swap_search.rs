@@ -17,6 +17,7 @@ use tessera_i18n::Localizer;
 pub struct SwapSearchOutcome {
     pub refusal: ExchangeRefusal,
     pub result: SwapSearchResult,
+    pub id: String,
     pub witness: Option<SwapWitness>,
     pub(crate) scripts: Vec<ScriptRevision>,
 }

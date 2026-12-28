@@ -91,7 +91,9 @@ impl App {
     }
 
     pub(super) fn start_swap_search(&mut self, refusal: &tessera_core::error::ExchangeRefusal) {
-        self.swap_search_outcome = None;
+        if self.swap_search_outcome.take().is_some() {
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
         self.swap_search_generation = self.swap_search_generation.wrapping_add(1);
         let allow_custom = self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
@@ -116,6 +118,7 @@ impl App {
                     result: tessera_core::layout::SwapSearchResult::Incomplete,
                     witness: None,
                     scripts: Vec::new(),
+                    id: String::new(),
                 });
             }
         }
@@ -126,6 +129,7 @@ impl App {
             !outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         }) {
             self.swap_search_outcome = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
         }
         let Some(search) = self.swap_search.as_mut() else {
             return;
@@ -133,13 +137,22 @@ impl App {
         let result = search.poll(self.layouts.as_mut(), &self.state, &self.localizer);
         if result != tessera_core::layout::SwapSearchResult::Waiting {
             let scripts = search.revisions(&result);
+            let mut random = [0; 16];
+            if let Err(error) = getrandom::fill(&mut random) {
+                tracing::error!(%error, "could not create a swap offer identity");
+                self.swap_search = None;
+                return;
+            }
+            let id = format!("{:032x}", u128::from_be_bytes(random));
             self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
                 refusal: search.refusal().clone(),
+                id,
                 result,
                 witness: Some(search.witness().clone()),
                 scripts,
             });
             self.swap_search = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
         }
     }
 }

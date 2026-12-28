@@ -25,6 +25,13 @@ pub struct LayoutSuggestionRow {
     /// The layout waiting for the user's answer; `None` when nothing is pending.
     pub layout: Option<LayoutId>,
 }
+/// An exchange suggestion awaiting an explicit decision.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SwapOfferRow {
+    pub id: String,
+    pub layout: String,
+    pub conflict: String,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WorkspaceAssignmentRow {

@@ -411,6 +411,26 @@ fn preferences_model_with(
     model.workspace_output_layouts = live.chain(saved).collect();
     model.active_workspace = state.workspace.raw();
     model.layout_suggestions = session.layout_suggestion_rows();
+    model.swap_offer = session.swap_search_outcome().and_then(|outcome| {
+        let tessera_core::layout::SwapSearchResult::Found(choice) = &outcome.result else {
+            return None;
+        };
+        let layout = match choice {
+            tessera_core::layout::SwapChoice::Builtin(layout) => session
+                .localizer()
+                .text(tessera_ui::preferences::layout_message(*layout)),
+            tessera_core::layout::SwapChoice::Custom(key) => {
+                tessera_core::text::sanitize_text(key, tessera_core::text::WINDOW_LABEL_MAX_CHARS)
+            }
+        };
+        Some(tessera_ui::preferences::SwapOfferRow {
+            id: outcome.id.clone(),
+            layout,
+            conflict: session
+                .swap_error(&outcome.refusal)
+                .render_cause(session.localizer())?,
+        })
+    });
     model.rule_monitor_choices = session
         .translator
         .output_keys()

@@ -89,6 +89,26 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_lifecycle_projects_a_real_offer_without_moving_windows() {
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2),
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    let offer = model
+        .swap_offer
+        .expect("a refused swap offers a fitting layout");
+    assert!(!offer.id.is_empty());
+    assert!(!offer.layout.is_empty());
+    assert_eq!(frames(&fx), before);
+}
+#[test]
 fn swap_offer_lifecycle_does_not_revive_after_layout_changes_back() {
     let mut fx = start("tall", &TALL);
     assert!(
@@ -104,6 +124,11 @@ fn swap_offer_lifecycle_does_not_revive_after_layout_changes_back() {
     )))
     .unwrap();
     settle(&mut fx);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_offer
+            .is_none()
+    );
     assert!(fx.session.swap_search_outcome().is_none());
     fx.handle(Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Tall,
