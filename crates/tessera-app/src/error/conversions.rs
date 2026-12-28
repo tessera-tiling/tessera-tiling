@@ -111,6 +111,9 @@ impl AppError {
                 tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
             }
             CoreError::Unhandled => message_ids::COMMAND_UNAVAILABLE,
+            CoreError::ExchangeRefused(facts) => {
+                return Self::with_detail(COMMAND_GEOMETRY_REFUSED, facts.to_string());
+            }
             CoreError::Layout(error) if error.is_refusal() => COMMAND_GEOMETRY_REFUSED,
             CoreError::InvalidWorkspace(_)
             | CoreError::InvalidMainPaneCount

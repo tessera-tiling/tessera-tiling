@@ -57,7 +57,7 @@ fn a_swap_that_cannot_keep_the_stack_preserves_the_main_pane_and_order() {
     let after = state.placements_for_output(OUTPUT).unwrap();
     assert_eq!(state.effective(Some(OUTPUT)).layout(), LayoutId::Tall);
     assert_eq!(after, before, "the impossible swap must not change Tall");
-    assert!(matches!(result, Err(CoreError::Layout(error)) if error.is_refusal()));
+    assert!(matches!(result, Err(CoreError::ExchangeRefused(_))));
 }
 
 #[test]
@@ -66,13 +66,41 @@ fn a_refused_exchange_reports_its_proposed_stack() {
     for id in [1, 3] {
         state.set_declared_minimum(WindowId::new(id), FLOOR);
     }
-    let error = apply_command(&mut state, swap(1, 4))
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("1210") && error.contains("1119"), "{error}");
-    assert!(
-        error.contains("rank 4") && error.contains("rank 1"),
-        "{error}"
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    assert_eq!(facts.output, OUTPUT);
+    assert_eq!(facts.layout, LayoutId::Tall);
+    assert_eq!(
+        facts.reason,
+        tessera_core::layout::LayoutError::StripFloorsExceedArea {
+            axis: tessera_core::layout::SizeAxis::Height,
+            first: 1,
+            end: 4,
+            required: 1210,
+            available: 1119,
+        }
+    );
+    assert_eq!(facts.gaps, Some(10));
+    assert_eq!(
+        facts.members,
+        [
+            (WindowId::new(2), 0, 0),
+            (WindowId::new(3), 800, 600),
+            (WindowId::new(1), 800, 600)
+        ]
+    );
+    assert_eq!(
+        facts
+            .destinations
+            .iter()
+            .map(|d| (d.window, d.output, d.rank))
+            .collect::<Vec<_>>(),
+        [
+            (WindowId::new(1), OUTPUT, Some(4)),
+            (WindowId::new(4), OUTPUT, Some(1))
+        ]
     );
 }
 
@@ -119,7 +147,7 @@ fn exchange_refuses_if_only_one_destination_fits() {
     state.set_declared_minimum(WindowId::new(1), FLOOR);
     let before = [OUTPUT, other].map(|output| state.placements_for_output(output).unwrap());
     assert!(
-        matches!(apply_command(&mut state, swap(1, 5)), Err(CoreError::Layout(error)) if error.is_refusal())
+        matches!(apply_command(&mut state, swap(1, 5)), Err(CoreError::ExchangeRefused(facts)) if facts.output == other)
     );
     assert_eq!(
         [OUTPUT, other].map(|output| state.placements_for_output(output).unwrap()),

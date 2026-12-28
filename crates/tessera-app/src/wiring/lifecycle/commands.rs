@@ -164,6 +164,11 @@ impl App {
         let ran = self
             .extensions
             .run_command(candidate.as_mut().unwrap_or(&mut self.state), command);
+        if let Err(error @ CoreError::ExchangeRefused(facts)) = &ran {
+            return Err(EffectFailure::Transient(
+                self.room_error(facts.output, error),
+            ));
+        }
         if let Err(refusal @ CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
@@ -182,6 +187,7 @@ impl App {
             let app_error = AppError::command(&error);
             match error {
                 // The windows do not fit what the user asked for: the state is unchanged.
+                CoreError::ExchangeRefused(_) => EffectFailure::Transient(app_error),
                 CoreError::Layout(error) if error.is_refusal() => {
                     EffectFailure::Transient(app_error)
                 }

@@ -561,7 +561,7 @@ impl App {
     /// Capture the cause before Preferences rolls back the proposed size.
     pub(in crate::wiring) fn room_error(&self, output: OutputId, error: &CoreError) -> AppError {
         let failure = AppError::command(error);
-        if !matches!(error, CoreError::Layout(reason) if reason.is_refusal()) {
+        if !error.is_size_refusal() {
             return failure;
         }
         let name = self
