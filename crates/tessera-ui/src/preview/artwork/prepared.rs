@@ -1,5 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{ArtworkLabel, Frame, Playback, Thumbnail};
+/// Maximum bytes retained by one prepared animation, including labels and frame storage.
+pub const PREPARED_BYTES_LIMIT: usize = 128 * 1024 * 1024;
+
+fn allocation(width: u32, height: u32, count: usize) -> Option<usize> {
+    (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?
+        .checked_mul(count)?
+        .checked_add(count.checked_mul(std::mem::size_of::<PaintedFrame>())?)
+        .filter(|bytes| *bytes <= PREPARED_BYTES_LIMIT)
+}
+
+fn labels_size(frame: &PaintedFrame) -> Option<usize> {
+    frame
+        .labels
+        .capacity()
+        .checked_mul(std::mem::size_of::<ArtworkLabel>())?
+        .checked_add(frame.labels.iter().try_fold(0usize, |total, label| {
+            total.checked_add(label.text.capacity())
+        })?)
+}
+
+fn keep_labels(used: &mut usize, frame: &PaintedFrame) -> Option<()> {
+    *used = used.checked_add(labels_size(frame)?)?;
+    (*used <= PREPARED_BYTES_LIMIT).then_some(())
+}
 
 /// One raster and its native labels, ready for presentation without parsing or painting.
 pub struct PaintedFrame {
@@ -39,13 +65,25 @@ impl PreparedAnimation {
         mut sample: impl FnMut(Playback) -> Option<Frame>,
     ) -> Option<Self> {
         let first = sample(Playback::At(0))?;
-        let (duration_ms, loop_ms, frame_ms) = (first.duration_ms, first.loop_ms, first.frame_ms);
-        let mut frames = vec![first.paint(width, height)?];
+        let (duration_ms, loop_ms, frame_ms) =
+            (first.duration_ms, first.loop_ms, first.frame_ms.max(1));
+        let count = 1usize
+            .checked_add((duration_ms.max(loop_ms).saturating_sub(1) / frame_ms) as usize)?
+            .checked_add(usize::from(loop_ms == 0 && duration_ms > 0))?;
+        let mut used = allocation(width, height, count)?;
+        let mut frames = Vec::with_capacity(count);
+        let first = first.paint(width, height)?;
+        keep_labels(&mut used, &first)?;
+        frames.push(first);
         for ms in (frame_ms..duration_ms.max(loop_ms)).step_by(frame_ms as usize) {
-            frames.push(sample(Playback::At(ms))?.paint(width, height)?);
+            let frame = sample(Playback::At(ms))?.paint(width, height)?;
+            keep_labels(&mut used, &frame)?;
+            frames.push(frame);
         }
         if loop_ms == 0 && duration_ms > 0 {
-            frames.push(sample(Playback::Still)?.paint(width, height)?);
+            let frame = sample(Playback::Still)?.paint(width, height)?;
+            keep_labels(&mut used, &frame)?;
+            frames.push(frame);
         }
         Some(Self {
             frames,
@@ -81,7 +119,13 @@ impl PreparedSwap {
         reduced_motion: bool,
     ) -> Option<Self> {
         let frame_ms = super::super::plan::FRAME_MS;
-        let mut frames = Vec::new();
+        let count = if reduced_motion {
+            1
+        } else {
+            1 + (super::PASS_MS.saturating_sub(1) / frame_ms + 1) as usize
+        };
+        let mut used = allocation(size.0, size.1, count.checked_mul(2)?)?;
+        let mut frames = Vec::with_capacity(count);
         let paint =
             |plan: &crate::preview::PicturePlan| plan.artwork(palette).paint(size.0, size.1);
         if !reduced_motion {
@@ -100,10 +144,18 @@ impl PreparedSwap {
                 for (window, rect) in right.windows.iter_mut().zip(second) {
                     window.body.rect = rect;
                 }
-                frames.push([paint(&left)?, paint(&right)?]);
+                let pair = [paint(&left)?, paint(&right)?];
+                for frame in &pair {
+                    keep_labels(&mut used, frame)?;
+                }
+                frames.push(pair);
             }
         }
-        frames.push([paint(before)?, paint(after)?]);
+        let pair = [paint(before)?, paint(after)?];
+        for frame in &pair {
+            keep_labels(&mut used, frame)?;
+        }
+        frames.push(pair);
         Some(Self {
             frames,
             duration_ms: if reduced_motion {

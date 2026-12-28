@@ -56,7 +56,7 @@ impl ResolvedNode {
             if matches!(
                 surface,
                 Surface::Tray | Surface::Notification | Surface::Hud
-            ) && self.id.name() != Some("progress")
+            ) && *mini == crate::preview::tiles::thumbnail_miniature(mini.layout, 4)
             {
                 Artwork::Layout(mini.layout, width.round() as u32)
             } else {

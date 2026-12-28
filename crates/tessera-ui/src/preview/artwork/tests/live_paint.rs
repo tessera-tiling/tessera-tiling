@@ -10,6 +10,102 @@ fn pixel(image: &Thumbnail, x: usize, y: usize) -> [u8; 4] {
 }
 
 #[test]
+fn artwork_preparation_rejects_oversize_before_raster_and_replaces_scale() {
+    let d = &DrawnValues::DEFAULT;
+    let plan = |id| {
+        preview::scene_plan_settled(
+            &preview::build_scene(id, &LayoutOptions::default()).unwrap(),
+            d,
+            160.,
+            100.,
+        )
+        .unwrap()
+    };
+    let before = plan(LayoutId::Tall);
+    let after = plan(LayoutId::Grid);
+    assert!(
+        PreparedSwap::new(
+            &before,
+            &after,
+            &d.light.preview,
+            (u32::MAX, u32::MAX),
+            false
+        )
+        .is_none()
+    );
+    assert!(PreparedSwap::new(&before, &after, &d.light.preview, (4096, 4096), false).is_none());
+    let first = PreparedSwap::new(&before, &after, &d.light.preview, (30, 19), false).unwrap();
+    let replacement =
+        PreparedSwap::new(&before, &after, &d.light.preview, (60, 38), false).unwrap();
+    assert_eq!(
+        (first.at(0)[0].pixels.width, first.at(0)[0].pixels.height),
+        (30, 19)
+    );
+    assert_eq!(
+        (
+            replacement.at(0)[0].pixels.width,
+            replacement.at(0)[0].pixels.height
+        ),
+        (60, 38)
+    );
+    let mut calls = 0;
+    let anim = PreparedAnimation::new(u32::MAX, u32::MAX, |mode| {
+        calls += 1;
+        Artwork::Diagram(Diagram::Swap).frame(false, None, None, mode)
+    });
+    assert!(anim.is_none());
+    assert_eq!(calls, 1);
+}
+
+#[test]
+fn artwork_live_miniature_retains_actual_panes_on_every_surface() {
+    use crate::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let mut mini = preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
+    mini.tiled[0].rect.width *= 0.55;
+    mini.tiled[0].letter = "A".into();
+    let expected = mini
+        .artwork(&DrawnValues::DEFAULT, false, 160., 100.)
+        .unwrap()
+        .paint(160, 100)
+        .unwrap();
+    for surface in [Surface::Hud, Surface::Tray, Surface::Notification] {
+        let node = TreeNode::new(NodeId::root(surface).child("preview"), NodeKind::Preview)
+            .with_miniature(mini.clone());
+        let resolved = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 160,
+                height: 100,
+            }),
+            &locale,
+            DrawnValues::DEFAULT.into(),
+        );
+        let context = ArtworkContext {
+            design: crate::Design::MacOs,
+            dark: false,
+            high_contrast: false,
+            rtl: false,
+            foreground: PreviewColor(46, 52, 54),
+            size: (160., 100.),
+            playback: Playback::Still,
+        };
+        let actual = resolved.artwork(context).unwrap().paint(160, 100).unwrap();
+        assert_eq!(actual.pixels, expected.pixels, "{surface:?}");
+        assert_eq!(actual.labels, expected.labels, "{surface:?}");
+    }
+}
+
+#[test]
 fn artwork_real_welcome_pro_and_spacing_nodes_select_their_approved_pictures() {
     use crate::toolkit::{
         component::{NodeKind, TreeNode},

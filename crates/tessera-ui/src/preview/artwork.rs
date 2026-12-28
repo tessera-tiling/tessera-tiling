@@ -19,7 +19,7 @@ mod motion;
 mod node;
 mod paths;
 mod prepared;
-pub use prepared::{PaintedFrame, PreparedAnimation, PreparedSwap};
+pub use prepared::{PREPARED_BYTES_LIMIT, PaintedFrame, PreparedAnimation, PreparedSwap};
 mod plates;
 pub use motion::{PASS_MS, Playback, swap_frames};
 pub use node::ArtworkContext;
