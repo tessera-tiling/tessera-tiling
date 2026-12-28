@@ -5,8 +5,8 @@
 use rstest::rstest;
 use tessera_app::{EvaluationOutcome, LayoutResult};
 use tessera_app_test_support::{FakeCustomLayouts, LayoutAnswers};
-use tessera_core::ArrangementMode;
 use tessera_core::layout::Placement;
+use tessera_core::ArrangementMode;
 use tessera_ui::tray::TrayAction;
 
 use super::readmission::edit;
@@ -226,6 +226,10 @@ fn an_exchange_waits_for_the_script_on_the_destination(
     );
     if !accepted && !stale {
         assert_eq!(frames(&fx), before);
+        assert!(
+            fx.session.pending_custom_layouts() > 0,
+            "a refused swap should search custom alternatives"
+        );
     }
 }
 

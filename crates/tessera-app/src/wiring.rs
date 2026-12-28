@@ -168,6 +168,8 @@ pub struct App {
     failed_layouts: BTreeMap<OutputId, String>,
     script_readmissions: BTreeMap<OutputId, custom_layouts::ScriptReadmission>,
     script_exchange: Option<custom_trials::ScriptExchange>,
+    swap_search: Option<crate::swap_search::SwapSearch>,
+    swap_search_generation: u64,
     pending_overflow_moves: std::collections::VecDeque<overflow::PendingOverflowMove>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,

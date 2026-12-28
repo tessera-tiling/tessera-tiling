@@ -203,6 +203,23 @@ impl App {
         let error = CoreError::Layout(reason)
             .exchange(&trial.candidate, output, participants)
             .with_exchange_origin(&trial.before);
+        if let CoreError::ExchangeRefused(refusal) = &error
+            && refusal.destinations.len() == 2
+        {
+            self.swap_search_generation = self.swap_search_generation.wrapping_add(1);
+            let allow_custom = self
+                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                .is_ok();
+            self.swap_search = crate::swap_search::SwapSearch::begin(
+                self.layouts.as_mut(),
+                &trial.before,
+                refusal,
+                &self.localizer,
+                self.swap_search_generation,
+                allow_custom,
+            )
+            .ok();
+        }
         let error = self.room_error(output, &error);
         if let Some(detail) = error.detail() {
             self.failed_layouts.insert(output, detail.to_owned());
