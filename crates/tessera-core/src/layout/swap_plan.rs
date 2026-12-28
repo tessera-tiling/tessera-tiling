@@ -393,7 +393,6 @@ impl SwapSearchPlan {
         choices.extend(
             custom_keys
                 .into_iter()
-                .filter(|key| state.custom_layout_key(Some(refusal.output)) != Some(key.as_str()))
                 .map(|key| (SwapChoice::Custom(key), usize::MAX)),
         );
         let witness = SwapWitness {

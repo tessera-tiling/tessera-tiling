@@ -101,7 +101,7 @@ impl App {
         } else {
             self.push_feedback(HudNotice::told(
                 Level::Warning,
-                self.localizer.text("swap-offer-incomplete"),
+                self.localizer.text("ui-swap-offer-incomplete"),
             ));
         }
     }
@@ -210,7 +210,7 @@ impl App {
         {
             self.push_feedback(HudNotice::told(
                 Level::Warning,
-                self.localizer.text("swap-offer-incomplete"),
+                self.localizer.text("ui-swap-offer-incomplete"),
             ));
             return Ok(());
         }
@@ -224,7 +224,7 @@ impl App {
         if result != SwapSearchResult::Found(pending.choice.clone()) {
             self.push_feedback(HudNotice::told(
                 Level::Warning,
-                self.localizer.text("swap-offer-incomplete"),
+                self.localizer.text("ui-swap-offer-incomplete"),
             ));
             return Ok(());
         }

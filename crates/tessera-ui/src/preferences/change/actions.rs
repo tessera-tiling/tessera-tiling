@@ -169,7 +169,7 @@ pub fn preference_control_id(
             tessera_i18n::ids::UI_LAYOUTS_ADAPTIVE_MIN_COLUMN
         }
         PreferencesChange::AnswerSwap { .. } => {
-            tessera_i18n::Message::from_bundle("swap-offer-title")
+            tessera_i18n::Message::from_bundle("ui-swap-offer-title")
         }
         PreferencesChange::ApplyLayoutSuggestion { .. }
         | PreferencesChange::DismissLayoutSuggestion { .. } => {

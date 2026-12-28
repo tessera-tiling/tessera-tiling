@@ -51,6 +51,23 @@ impl Picture {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn neutral_raster(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+    ) -> Option<tessera_ui::thumbnail::Thumbnail> {
+        self.source
+            .artwork(tessera_ui::preview::artwork::PictureContext {
+                dark,
+                high_contrast: false,
+                size: (f64::from(width), f64::from(height)),
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            })?
+            .raster(width.checked_mul(2)?, height.checked_mul(2)?)
+    }
+
     pub(crate) fn image(
         &self,
         dark: bool,

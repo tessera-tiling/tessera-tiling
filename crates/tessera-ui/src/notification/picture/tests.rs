@@ -223,10 +223,10 @@ fn swap_picture_plan_hud_delivery_never_rasterizes_native_picture() {
 #[test]
 fn swap_picture_plan_keeps_the_localized_description() {
     let localizer = tessera_i18n::Localizer::with_locale("pt-BR");
-    let text = localizer.text("swap-offer-title");
+    let text = localizer.text("ui-swap-offer-title");
     assert_ne!(
         text,
-        tessera_i18n::Localizer::with_locale("en").text("swap-offer-title")
+        tessera_i18n::Localizer::with_locale("en").text("ui-swap-offer-title")
     );
     let mut notice = HudNotice::told(Level::Info, &text);
     notice.comparison = Some((

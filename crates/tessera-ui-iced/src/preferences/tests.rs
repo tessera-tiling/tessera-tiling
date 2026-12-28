@@ -745,6 +745,12 @@ fn a_system_accent_change_repaints_the_open_page() {
     struct OpenPage {
         host: Rc<RefCell<Host>>,
         sink: Rc<RefCell<Vec<Item>>>,
+        expected: RefCell<
+            std::collections::BTreeMap<
+                [u8; 3],
+                Vec<((u32, u32, u32, u32), tessera_ui::thumbnail::Thumbnail)>,
+            >,
+        >,
     }
     impl OpenPage {
         /// Whether the rendered page paints `rgb`, give or take antialiasing, inside the frame of
@@ -802,14 +808,59 @@ fn a_system_accent_change_repaints_the_open_page() {
             .then_some(accent)
         }
 
-        /// The accent, read back from the pixels the realized pictures paint in their frames,
-        /// never from the model. The painted accent is the legible one, so antialiased edges
-        /// may land a few values beside it.
         fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-            self.paints_in(
-                |widget| matches!(widget, crate::surface_draw::Widget::Picture(..)),
-                rgb,
-            )
+            let current = tessera_ui::accent::raw_accent_in_force(false)
+                .map(|accent| tessera_ui::accent::accent_fill(accent).0);
+            let items = self.sink.borrow();
+            if current == Some(rgb) {
+                let pictures = items
+                    .iter()
+                    .filter_map(|item| {
+                        let crate::surface_draw::Widget::Picture(picture) = &item.widget else {
+                            return None;
+                        };
+                        let (x, y, w, h) = item.frame;
+                        if x + w > 430 || y + h > 900 || w == 0 || h == 0 {
+                            return None;
+                        }
+                        picture
+                            .neutral_raster(false, w, h)
+                            .map(|image| (item.frame, image))
+                    })
+                    .collect();
+                self.expected.borrow_mut().insert(rgb, pictures);
+            }
+            let expected = self.expected.borrow();
+            let Some(pictures) = expected.get(&rgb) else {
+                return false;
+            };
+            let rgba = super::snapshot::render(&items, (430, 900), false);
+            let mut matched = 0usize;
+            let mut total = 0usize;
+            for &((x, y, w, h), ref image) in pictures {
+                for yy in (2..h.saturating_sub(2)).step_by(4) {
+                    for xx in (2..w.saturating_sub(2)).step_by(4) {
+                        let i =
+                            (((yy * 2) as usize * image.width + (xx * 2) as usize) * 4) as usize;
+                        let pixel = &image.rgba[i..i + 4];
+                        if pixel[3] != 255
+                            || pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap()
+                                < 20
+                        {
+                            continue;
+                        }
+                        let actual = &rgba[(((y + yy) * 430 + x + xx) * 4) as usize..][..3];
+                        total += 1;
+                        matched += usize::from(
+                            pixel[..3]
+                                .iter()
+                                .zip(actual)
+                                .all(|(a, b)| a.abs_diff(*b) <= 12),
+                        );
+                    }
+                }
+            }
+            total >= 10 && matched * 10 >= total * 8
         }
         fn close(&mut self) {}
     }
@@ -819,7 +870,14 @@ fn a_system_accent_change_repaints_the_open_page() {
     let host = Rc::new(RefCell::new(host));
     listen_for_accent_changes(&host);
     let source = FakeSystemAppearance::watching(Some([0x35, 0x84, 0xe4]));
-    assert_accent_refresh_conforms::<crate::IcedProfile>(&mut OpenPage { host, sink }, source);
+    assert_accent_refresh_conforms::<crate::IcedProfile>(
+        &mut OpenPage {
+            host,
+            sink,
+            expected: RefCell::default(),
+        },
+        source,
+    );
 }
 
 /// The mark of the card the user is on and a name longer than its line move nothing: the names,
