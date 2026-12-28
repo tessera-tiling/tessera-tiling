@@ -89,6 +89,15 @@ impl App {
             outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         })
     }
+    pub(super) fn dismiss_swap_offer(&mut self, token: &str) {
+        if self
+            .swap_search_outcome()
+            .is_some_and(|offer| offer.id == token)
+        {
+            self.swap_search_outcome = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+    }
 
     pub(super) fn start_swap_search(&mut self, refusal: &tessera_core::error::ExchangeRefusal) {
         if self.swap_search_outcome.take().is_some() {

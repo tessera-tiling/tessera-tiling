@@ -316,6 +316,10 @@ impl App {
 
     /// A command action id, from a GAction or the tray.
     fn action(&mut self, id: &str) -> Result<Reply, AppError> {
+        if let Some(token) = id.strip_prefix("swap-offer-dismiss:") {
+            self.dismiss_swap_offer(token);
+            return Ok(Reply::Applied);
+        }
         self.execute_action(id).map(|()| Reply::Applied)
     }
 

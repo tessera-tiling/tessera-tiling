@@ -109,6 +109,40 @@ fn swap_offer_lifecycle_projects_a_real_offer_without_moving_windows() {
     assert_eq!(frames(&fx), before);
 }
 #[test]
+fn swap_offer_lifecycle_dismisses_only_the_current_offer() {
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2),
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    fx.handle(Input::Action("swap-offer-dismiss:stale".into()))
+        .unwrap();
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_offer
+            .is_some()
+    );
+    fx.handle(Input::Action(format!("swap-offer-dismiss:{id}")))
+        .unwrap();
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_offer
+            .is_none()
+    );
+    assert_eq!(frames(&fx), before);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+}
+
+#[test]
 fn swap_offer_lifecycle_does_not_revive_after_layout_changes_back() {
     let mut fx = start("tall", &TALL);
     assert!(
