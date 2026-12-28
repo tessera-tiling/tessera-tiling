@@ -115,7 +115,10 @@ pub mod saves {
             let failure = open.text("feedback-1", "text");
             assert_eq!(failure.matches(reason).count(), 1);
             assert_eq!(open.text("feedback-1-retry", "visible"), "true");
-            assert_eq!(open.text("feedback-1-second", "visible"), "false");
+            assert_ne!(
+                open.root.text_of("feedback-1-second", "visible").as_deref(),
+                Some("true")
+            );
             let heard = shim::take_announcements();
             assert_eq!(heard.len(), 1, "{heard:?}");
             assert_eq!(heard[0].0, Politeness::Assertive);

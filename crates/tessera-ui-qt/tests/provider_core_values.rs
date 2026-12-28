@@ -386,7 +386,11 @@ Window {
                 .items_painting("thumbnail", [color.0, color.1, color.2])
                 .is_some_and(|pictures| pictures > 0)
         };
-        let gallery = || DrawnValues::DEFAULT.with_accent_in_force().dark.preview.accent.fill;
+        let gallery = || {
+            let raw = tessera_ui::accent::raw_accent_in_force(true).expect("raw accent");
+            let [r, g, b] = tessera_ui::accent::layout_card_fill(raw);
+            tessera_ui::preview::PreviewColor(r, g, b)
+        };
         let before = gallery();
         assert!(support::until(|| painted(before)));
         notify_accent(Some([255, 128, 0]));
@@ -978,12 +982,13 @@ Window {
             use tessera_ui::HudHost;
             use tessera_ui_test_support::conformance::guide::fixture;
             let raw = tessera_ui::accent::raw_accent_in_force(true).expect("raw accent in force");
-            let face = tessera_ui::accent::accent_fill(raw).0;
+
             let area = Rect::new(0, 0, 1120, 780).expect("work area");
             let mut guide = self.runtime.create_panel().expect("Qt guide");
             let mut panel = fixture("dark");
             assert_eq!(guide.accent(), Some(raw));
             panel.paint_with(raw);
+            let face = panel.fill;
             guide.place_within(area);
             guide.show(&panel);
             let root = shim::top_window("guide").expect("shown guide");

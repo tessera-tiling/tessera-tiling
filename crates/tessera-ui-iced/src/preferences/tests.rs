@@ -782,8 +782,7 @@ fn a_system_accent_change_repaints_the_open_page() {
         fn settle(&mut self) {
             self.host.borrow_mut().settle();
             let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported accent");
-            let face = tessera_ui::accent::accent_fill(raw).0;
-            crate::shell::guide::assert_next_panel_accent(raw, face);
+            crate::shell::guide::assert_next_panel_accent(raw);
             crate::shell::assert_next_card_accent(tessera_ui::accent::layout_card_fill(raw));
         }
         fn dark(&self) -> bool {
