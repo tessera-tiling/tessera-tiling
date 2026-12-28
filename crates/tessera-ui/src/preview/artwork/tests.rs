@@ -9,7 +9,7 @@ use tessera_ui_test_support::{assert_eq, assert_ne};
 
 #[test]
 fn artwork_symbol_disabled_tray_retains_the_full_approved_mark() {
-    use crate::tray::{ICON_SIZES, TrayIcon, icon_rgba};
+    use crate::tray::{icon_rgba, TrayIcon, ICON_SIZES};
     for state in [TrayIcon::Enabled, TrayIcon::Disabled] {
         for (size, pixels) in ICON_SIZES.into_iter().zip(icon_rgba(state)) {
             let variant = if state == TrayIcon::Enabled {
@@ -69,26 +69,22 @@ fn artwork_surface_custom_portrait_preserves_real_labels_and_empty_workspaces() 
     };
     let frame = |m: &Miniature| m.artwork(&DrawnValues::DEFAULT, false, 100., 150.).unwrap();
     assert!(frame(&miniature).labels().is_empty());
-    miniature.tiled.push(MiniaturePiece {
-        letter: "A&B".into(),
-        rect: PreviewRect {
-            x: 4.,
-            y: 3.,
-            width: 72.,
-            height: 58.,
-        },
-        main: true,
-    });
-    miniature.floating.push(MiniaturePiece {
-        letter: "F".into(),
-        rect: PreviewRect {
-            x: 70.,
-            y: 40.,
-            width: 60.,
-            height: 38.,
-        },
-        main: false,
-    });
+    miniature.tiled.push(MiniaturePiece { window: None, letter: "A&B".into(),
+    rect: PreviewRect {
+        x: 4.,
+        y: 3.,
+        width: 72.,
+        height: 58.,
+    },
+    main: true, });
+    miniature.floating.push(MiniaturePiece { window: None, letter: "F".into(),
+    rect: PreviewRect {
+        x: 70.,
+        y: 40.,
+        width: 60.,
+        height: 38.,
+    },
+    main: false, });
     miniature.hidden = 2;
     let picture = frame(&miniature);
     let labels = picture.labels();
@@ -103,13 +99,13 @@ fn artwork_surface_custom_portrait_preserves_real_labels_and_empty_workspaces() 
 #[test]
 fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
     use crate::{
-        Design,
         toolkit::{
             component::{NodeKind, TreeNode},
             factory::{Position, ResolvedNode},
             id::{NodeId, Surface},
             layout::Rect,
         },
+        Design,
     };
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let render = |symbol, design, rtl| {

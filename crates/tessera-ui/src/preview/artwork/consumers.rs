@@ -18,20 +18,18 @@ impl crate::toolkit::component::MonitorTopology {
         let cells: Vec<_> = self
             .fit_rects(width, height)
             .into_iter()
-            .map(|(monitor, r)| ThumbnailCell {
-                rect: super::PreviewRect {
-                    x: r.x,
-                    y: r.y,
-                    width: r.width,
-                    height: r.height,
-                },
-                letter: monitor.connector_line().unwrap_or(&monitor.name).to_owned(),
-                kind: if monitor.active {
-                    CellKind::Main
-                } else {
-                    CellKind::Tiled
-                },
-            })
+            .map(|(monitor, r)| ThumbnailCell { window: None, rect: super::PreviewRect {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+            },
+            letter: monitor.connector_line().unwrap_or(&monitor.name).to_owned(),
+            kind: if monitor.active {
+                CellKind::Main
+            } else {
+                CellKind::Tiled
+            }, })
             .collect();
         if cells.is_empty() {
             return None;

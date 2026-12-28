@@ -8,6 +8,7 @@ use super::*;
 /// the layout puts it in its main pane.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MiniaturePiece {
+    pub window: Option<tessera_core::layout::WindowId>,
     pub rect: PreviewRect,
     pub letter: String,
     /// Whether this is the layout's main pane: one piece of a layout without a main pane, and

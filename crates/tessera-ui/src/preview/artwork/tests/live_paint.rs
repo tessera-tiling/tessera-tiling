@@ -353,6 +353,7 @@ fn artwork_spacing_preserves_the_screen_and_reserved_strip() {
 fn artwork_floating_has_shadow_and_broken_rim() {
     let d = &DrawnValues::DEFAULT;
     let cell = ThumbnailCell {
+        window: None,
         rect: PreviewRect {
             x: 32.,
             y: 22.,
@@ -399,6 +400,7 @@ fn artwork_palette_live_roles_and_contrast() {
             "{dark} {rim:?}"
         );
         let label = ThumbnailCell {
+            window: None,
             rect: main,
             letter: "M".into(),
             kind: CellKind::Main,

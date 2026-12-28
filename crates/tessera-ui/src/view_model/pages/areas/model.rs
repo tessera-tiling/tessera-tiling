@@ -109,12 +109,32 @@ impl AreaCard {
 /// The letter comes from the name the user knows the application by (the
 /// session's own name, when it gives one), never from the title of the
 /// window.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AreaInitial {
+    pub window: Option<WindowId>,
+    pub letter: String,
+}
+
+impl From<String> for AreaInitial {
+    fn from(letter: String) -> Self {
+        Self {
+            window: None,
+            letter,
+        }
+    }
+}
+impl From<&str> for AreaInitial {
+    fn from(letter: &str) -> Self {
+        letter.to_owned().into()
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AreaInitials {
     /// The letter of each window that takes part in the layout.
-    pub tiled: Vec<String>,
+    pub tiled: Vec<AreaInitial>,
     /// The letter of each floating window.
-    pub floating: Vec<String>,
+    pub floating: Vec<AreaInitial>,
 }
 
 /// The size of the monitor `id`, its whole frame.

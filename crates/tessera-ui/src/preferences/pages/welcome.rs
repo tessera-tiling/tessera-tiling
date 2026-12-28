@@ -55,6 +55,7 @@ fn scattered(model: &PreferencesModel) -> Miniature {
         f64::from(area.height()) / 100.0,
     );
     let piece = |([x, y, width, height], app): ([f64; 4], &str)| MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x: x * across,
             y: y * down,
@@ -79,7 +80,7 @@ fn arranged(model: &PreferencesModel) -> Miniature {
         return scattered(model);
     }
     let initials = AreaInitials {
-        tiled: APPS.map(str::to_owned).to_vec(),
+        tiled: APPS.map(|s| s.into()).to_vec(),
         floating: Vec::new(),
     };
     miniature_of(model, model.selected_layout, &initials)

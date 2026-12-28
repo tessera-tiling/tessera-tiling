@@ -350,8 +350,8 @@ fn artwork_gtk_preview_matches_neutral_pixels() {
 
 fn initials(tiled: &[&str], floating: &[&str]) -> AreaInitials {
     AreaInitials {
-        tiled: tiled.iter().map(|s| (*s).to_owned()).collect(),
-        floating: floating.iter().map(|s| (*s).to_owned()).collect(),
+        tiled: tiled.iter().map(|s| (*s).into()).collect(),
+        floating: floating.iter().map(|s| (*s).into()).collect(),
     }
 }
 
