@@ -1054,9 +1054,35 @@ Window {
             if part != tessera_ui::accent::AccentPart::Number {
                 return None;
             }
-            let accent = tessera_ui::accent::accent_in_force(self.dark())?;
+            let accent = tessera_ui::accent::user_accent()?;
             let slider = "layout-knob-session.main-pane-ratio-slider";
-            (self.root().items_painting(slider, accent)? > 0).then_some(accent)
+            let ground =
+                tessera_ui::accent::parse_hex_rgb(&self.root().text_of(slider, "markGround")?)?;
+            let mark = tessera_ui::accent::AccentPaint::new(accent, self.dark(), ground).mark();
+            (self.root().items_painting(slider, mark)? > 0).then_some(mark)
+        }
+
+        fn system_part_is_native(&self, part: tessera_ui::accent::AccentPart) -> bool {
+            part == tessera_ui::accent::AccentPart::Number
+        }
+
+        fn expected_part_accent(
+            &self,
+            part: tessera_ui::accent::AccentPart,
+            mark: [u8; 3],
+        ) -> [u8; 3] {
+            if part != tessera_ui::accent::AccentPart::Number {
+                return mark;
+            }
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            let ground = self
+                .root()
+                .text_of(slider, "markGround")
+                .expect("slider ground");
+            let ground = tessera_ui::accent::parse_hex_rgb(&ground).expect("slider ground RGB");
+            let raw =
+                tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
+            tessera_ui::accent::AccentPaint::new(raw, self.dark(), ground).mark()
         }
 
         fn preview_paints(&self, rgb: [u8; 3]) -> bool {

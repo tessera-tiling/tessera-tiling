@@ -124,7 +124,13 @@ impl Panel {
     pub fn paint_with(&mut self, accent: [u8; 3]) {
         self.accent =
             accent::legible_accent(accent, &[scene::GROUND, scene::CARD], ColorScheme::Dark);
-        (self.fill, self.ink) = accent::accent_fill(accent);
+        let (fill, ink) = accent::accent_fill(accent);
+        if crate::wcag::contrast_ratio(fill.map(f64::from), scene::GROUND.map(f64::from)) >= 3.0 {
+            (self.fill, self.ink) = (fill, ink);
+        } else {
+            self.fill = accent::legible_accent(fill, &[scene::GROUND], ColorScheme::Dark);
+            self.ink = accent::on_accent(self.fill);
+        }
     }
 
     pub fn build(

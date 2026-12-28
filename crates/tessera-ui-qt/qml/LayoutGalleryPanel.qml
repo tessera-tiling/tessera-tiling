@@ -1440,7 +1440,8 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: Ui.freeAccent ? Ui.accentMark(Ui.surfaceBackground) : root.pictureStroke
+                                        readonly property color markGround: Ui.surfaceBackground
+                                        fill: Ui.freeAccent ? Ui.accentMark(markGround) : root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled
