@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use std::sync::{
-    Arc, LazyLock,
-    atomic::{AtomicBool, Ordering},
-    mpsc::{SyncSender, sync_channel},
-};
 use std::time::{Duration, Instant};
-use tessera_ui::preview::artwork::{Frame, PREPARED_BYTES_LIMIT, PictureContext, Playback};
+use tessera_ui::preview::artwork::{
+    Frame, PREPARED_BYTES_LIMIT, PictureCancellation, PictureContext, PictureQueue, Playback,
+};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use windows_reactor::{Component, ComponentContext, ComponentTimer};
 pub(super) fn reduced_motion() -> bool {
@@ -36,18 +33,6 @@ impl PartialEq for PictureInput {
     }
 }
 
-type Work = Box<dyn FnOnce() + Send>;
-
-static WORKER: LazyLock<SyncSender<Work>> = LazyLock::new(|| {
-    let (send, receive) = sync_channel::<Work>(128);
-    std::thread::spawn(move || {
-        while let Ok(work) = receive.recv() {
-            work();
-        }
-    });
-    send
-});
-
 #[derive(Clone, Copy)]
 pub(super) enum Render {
     Initial,
@@ -66,7 +51,7 @@ pub(super) enum PictureMessage {
 
 pub(super) struct Picture {
     generation: u64,
-    cancel: Arc<AtomicBool>,
+    cancel: PictureCancellation,
     sources: [Option<EncodedImage>; 2],
     shown: usize,
     loading: Option<(usize, Render)>,
@@ -78,8 +63,8 @@ pub(super) struct Picture {
 
 impl Picture {
     fn restart(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
-        self.cancel.store(true, Ordering::Release);
-        self.cancel = Arc::new(AtomicBool::new(false));
+        self.cancel.cancel();
+        self.cancel = PictureCancellation::default();
         self.timer = None;
         self.generation = self.generation.wrapping_add(1);
         self.loading = None;
@@ -97,36 +82,37 @@ impl Picture {
         let cancel = self.cancel.clone();
         let generation = self.generation;
         let completion = context.completion();
-        let work: Work = Box::new(move || {
-            if cancel.load(Ordering::Acquire) {
-                return;
-            }
-            // The limit covers one raster being prepared, not the native decoded images.
-            let bytes = ((sample.size.0 * 2.0).round() as usize)
-                .checked_mul((sample.size.1 * 2.0).round() as usize)
-                .and_then(|size| size.checked_mul(4));
-            let image = bytes
-                .filter(|&size| size <= PREPARED_BYTES_LIMIT)
-                .and_then(|_| {
-                    let frame = match render {
-                        Render::Initial => initial,
-                        Render::Frame(elapsed) => source.artwork(PictureContext {
-                            playback: Playback::At(elapsed),
-                            ..sample
-                        }),
-                        Render::Final => source.artwork(PictureContext {
-                            playback: Playback::Still,
-                            ..sample
-                        }),
-                    }?;
-                    crate::preferences::svg::artwork_png(&frame, sample.size.0, sample.size.1)
-                        .map(EncodedImage::new)
-                });
-            if !cancel.load(Ordering::Acquire) {
+        let submitted = PictureQueue::shared().submit(
+            cancel,
+            move || {
+                // The limit covers one raster being prepared, not the native decoded images.
+                let bytes = ((sample.size.0 * 2.0).round() as usize)
+                    .checked_mul((sample.size.1 * 2.0).round() as usize)
+                    .and_then(|size| size.checked_mul(4));
+                let image = bytes
+                    .filter(|&size| size <= PREPARED_BYTES_LIMIT)
+                    .and_then(|_| {
+                        let frame = match render {
+                            Render::Initial => initial,
+                            Render::Frame(elapsed) => source.artwork(PictureContext {
+                                playback: Playback::At(elapsed),
+                                ..sample
+                            }),
+                            Render::Final => source.artwork(PictureContext {
+                                playback: Playback::Still,
+                                ..sample
+                            }),
+                        }?;
+                        crate::preferences::svg::artwork_png(&frame, sample.size.0, sample.size.1)
+                            .map(EncodedImage::new)
+                    });
+                image
+            },
+            move |image| {
                 let _ = completion.complete(PictureMessage::Ready(generation, render, image));
-            }
-        });
-        if WORKER.try_send(work).is_err() {
+            },
+        );
+        if !submitted {
             self.timer = Some(context.set_timeout(
                 Duration::from_millis(20),
                 PictureMessage::Retry(generation, render),
@@ -137,7 +123,7 @@ impl Picture {
 
 impl Drop for Picture {
     fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Release);
+        self.cancel.cancel();
     }
 }
 
@@ -148,7 +134,7 @@ impl Component for Picture {
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
         let mut picture = Self {
             generation: 0,
-            cancel: Arc::new(AtomicBool::new(false)),
+            cancel: PictureCancellation::default(),
             sources: [None, None],
             shown: 0,
             loading: None,
@@ -169,7 +155,7 @@ impl Component for Picture {
         let input = context.input();
         match message {
             PictureMessage::Ready(generation, render, Some(image))
-                if generation == self.generation =>
+                if generation == self.generation && !self.cancel.is_cancelled() =>
             {
                 let slot = if self.sources[self.shown].is_none() {
                     self.shown
@@ -180,7 +166,7 @@ impl Component for Picture {
                 self.loading = Some((slot, render));
             }
             PictureMessage::Ready(generation, _, None) | PictureMessage::Failed(generation)
-                if generation == self.generation =>
+                if generation == self.generation && !self.cancel.is_cancelled() =>
             {
                 self.loading = None;
                 self.sources[1 - self.shown] = None;
