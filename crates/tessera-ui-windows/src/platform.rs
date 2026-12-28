@@ -83,6 +83,28 @@ pub fn recorded_tree(tree: tessera_ui::toolkit::component::Tree) -> windows_reac
         .with_trees(vec![tree]),
     )
 }
+/// Realizes a picture using the same painter as the preferences window.
+#[doc(hidden)]
+pub fn recorded_picture(
+    node: &tessera_ui::toolkit::component::TreeNode,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    size: (f64, f64),
+) -> windows_reactor::View {
+    crate::peers::tree::picture_with(
+        node,
+        "",
+        true,
+        &Localizer::with_locale("en"),
+        false,
+        drawn,
+        dark,
+        size,
+        false,
+        true,
+    )
+    .expect("the neutral picture exists")
+}
 
 /// Resolve a declared colour against the same system contrast settings as the painter.
 #[doc(hidden)]
