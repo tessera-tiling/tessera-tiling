@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use tessera_ui::toolkit::names::ColorSpec;
 
 #[test]
 fn winui_palette_resolves_all_color_roles() {

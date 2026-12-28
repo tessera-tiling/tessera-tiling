@@ -9,9 +9,8 @@ pub mod svg;
 pub mod window;
 
 use tessera_ui::hud::HudColor;
-use tessera_ui::toolkit::names::{
-    Color, ColorScheme, ColorSpec, DefaultThemePalette, ThemePalette,
-};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::names::{Color, ColorScheme, DefaultThemePalette, ThemePalette};
 
 /// Semantic color palette for WinUI 3 / Win32 surfaces.
 #[derive(Clone, Copy, Debug, Default)]
@@ -20,9 +19,7 @@ pub struct WinUiThemePalette;
 impl ThemePalette for WinUiThemePalette {
     fn color(&self, role: Color, scheme: ColorScheme) -> HudColor {
         if role == Color::Outline {
-            ColorSpec::role(Color::WindowBackground)
-                .mixed(Color::Text, Color::Outline.emphasis_percent().unwrap_or(0))
-                .resolve_with(&DefaultThemePalette, scheme)
+            DrawnValues::windows_outline_spec().resolve_with(&DefaultThemePalette, scheme)
         } else {
             DefaultThemePalette.color(role, scheme)
         }

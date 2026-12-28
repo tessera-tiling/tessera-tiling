@@ -2,7 +2,7 @@
 use super::labels::{keycap_frame, sign_of};
 use super::*;
 use tessera_ui::color_scheme::SchemeChoice;
-use tessera_ui::toolkit::component::TextRef;
+use tessera_ui::toolkit::component::{TagTone, TextRef};
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::LayoutSpec;
 use tessera_ui::toolkit::names::{ColorSpec, Text};

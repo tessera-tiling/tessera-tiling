@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Diagram and canvas constants, color blending and the diagram palettes.
 
-use super::super::component::{GroupFrame, NodeKind, NodeState};
+use super::super::component::{GroupFrame, NodeKind, NodeState, TagTone};
 use super::super::factory::ResolvedNode;
 use super::*;
 
@@ -14,7 +14,113 @@ pub enum IcedButtonPaint {
     Secondary,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GtkPillColor {
+    Native(Color),
+    Spec(ColorSpec),
+    StrongMutedLight,
+    Transparent,
+}
+
+pub struct GtkPillPaint {
+    pub values: TagValues,
+    pub monospace: bool,
+    pub outline: GtkPillColor,
+    pub fill: GtkPillColor,
+    pub ink: GtkPillColor,
+    pub explicit_ink_next: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WinTagSkin {
+    Roles(Color, Color),
+    AccentOutline,
+    AccentTint,
+    Badge(Level),
+    ContrastWindow,
+}
+
+pub struct WinTagPaint {
+    pub values: TagValues,
+    pub skin: WinTagSkin,
+    pub border_width: u32,
+}
+
 impl DrawnValues {
+    pub const GTK_PILL_LOOKS: [Look; 6] = [
+        Look::Tag(TagTone::Muted),
+        Look::Tag(TagTone::Brand),
+        Look::Here,
+        Look::Effect,
+        Look::Code,
+        Look::Command,
+    ];
+
+    pub fn gtk_pill_paint(&self, look: Look, dark: bool) -> Option<GtkPillPaint> {
+        use GtkPillColor::{Native, Spec, StrongMutedLight, Transparent};
+        let scheme = if dark { &self.dark } else { &self.light };
+        let accent = Spec(ColorSpec::role(Color::Accent));
+        let sep = Native(Color::Separator);
+        let text = Native(Color::Text);
+        let (values, outline, fill, ink) = match look {
+            Look::Tag(TagTone::Muted) => (
+                self.areas.tag,
+                sep,
+                Transparent,
+                if dark {
+                    Native(Color::SecondaryText)
+                } else {
+                    StrongMutedLight
+                },
+            ),
+            Look::Tag(TagTone::Brand) => (self.areas.tag, accent, Transparent, accent),
+            Look::Here => (self.areas.here, accent, Transparent, accent),
+            Look::Effect => (self.rules.effect, accent, Spec(scheme.accent_soft), accent),
+            Look::Code => (self.rules.code, sep, Spec(scheme.field), text),
+            Look::Command => (self.well.code, sep, Spec(scheme.field), text),
+            _ => return None,
+        };
+        Some(GtkPillPaint {
+            values,
+            monospace: matches!(look, Look::Code | Look::Command),
+            outline,
+            fill,
+            ink,
+            explicit_ink_next: look == Look::Tag(TagTone::Muted),
+        })
+    }
+
+    pub fn windows_tag_paint(&self, look: Look, high_contrast: bool) -> WinTagPaint {
+        use WinTagSkin::*;
+        let (values, skin) = match look {
+            Look::Tag(TagTone::Muted) => (
+                self.areas.tag,
+                Roles(Color::Separator, Color::SecondaryText),
+            ),
+            Look::Tag(TagTone::Brand) => (self.areas.tag, AccentOutline),
+            Look::NavBadge(level) => (self.nav_badge.pill, Badge(level)),
+            Look::Effect => (self.areas.tag, AccentTint),
+            _ => (self.areas.here, AccentOutline),
+        };
+        let (skin, border_width) = if high_contrast {
+            (ContrastWindow, values.border_width.max(1))
+        } else if matches!(skin, AccentTint | Badge(_)) {
+            (skin, 0)
+        } else {
+            (skin, values.border_width)
+        };
+        WinTagPaint {
+            values,
+            skin,
+            border_width,
+        }
+    }
+
+    pub fn windows_outline_spec() -> ColorSpec {
+        ColorSpec::role(Color::WindowBackground)
+            .mixed(Color::Text, Color::Outline.emphasis_percent().unwrap_or(0))
+    }
+
     pub const GTK_ERROR_LABEL_INK_SHARE: f64 = 0.2;
     pub const GTK_REJECTED_FIELD_INK_SHARE: f64 = 0.4;
 

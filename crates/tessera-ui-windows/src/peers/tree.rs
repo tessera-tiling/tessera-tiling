@@ -20,7 +20,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::shortcuts::keycap_titles_on;
 use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
-    GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TreeNode,
+    GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TreeNode,
 };
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, TagValues};

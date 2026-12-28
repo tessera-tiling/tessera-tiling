@@ -2,6 +2,8 @@
 //! The CSS of the GTK peers: the classes the factory sets and the rules it loads from the core's drawn values.
 
 use super::*;
+use std::borrow::Cow;
+use tessera_ui::toolkit::drawn::GtkPillColor;
 use tessera_ui_tables::gtk::SMALL_MUTED_LIGHT;
 
 /// The class of the tinted column of the sidebar (`style.rs`).
@@ -144,8 +146,11 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             ".{class} {{ border-color: {outline}; background-color: {fill}; color: {color}; }}\n"
         )
     };
-    let separator = GnomeHig.color(Color::Separator);
-    let secondary = GnomeHig.color(Color::SecondaryText);
+    let pills = |dark| {
+        DrawnValues::GTK_PILL_LOOKS
+            .into_iter()
+            .filter_map(move |look| Some((pill_class(look)?, drawn.gtk_pill_paint(look, dark)?)))
+    };
     let text = GnomeHig.color(Color::Text);
     let mut css = String::new();
     let tile = drawn.icon_tile();
@@ -155,12 +160,9 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
         GnomeHig::spec_theme_css(tile.fill),
         GnomeHig::spec_theme_css(tile.ink)
     );
-    css += &shape("tessera-pill-muted", &drawn.areas.tag, false);
-    css += &shape("tessera-pill-brand", &drawn.areas.tag, false);
-    css += &shape("tessera-pill-here", &drawn.areas.here, false);
-    css += &shape("tessera-pill-effect", &drawn.rules.effect, false);
-    css += &shape("tessera-pill-code", &drawn.rules.code, true);
-    css += &shape("tessera-pill-command", &drawn.well.code, true);
+    for (class, paint) in pills(false) {
+        css += &shape(class, &paint.values, paint.monospace);
+    }
     // The theme's named colours, so the warning and the failure follow the theme in force.
     for level in NAV_BADGE_LEVELS {
         let class = nav_badge_class(level);
@@ -184,24 +186,26 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
         }
     }
     for (scope, dark) in [("", false), ("tessera-dark .", true)] {
-        let accent = ColorSpec::role(Color::Accent);
-        let brand = GnomeHig::spec_css(accent, dark);
-        let scheme = if dark { &drawn.dark } else { &drawn.light };
-        let soft = GnomeHig::spec_css(scheme.accent_soft, dark);
-        let field = GnomeHig::spec_css(scheme.field, dark);
-        let line = |class: &str| format!("{scope}{class}");
-        css += &ink(
-            &line("tessera-pill-muted"),
-            &separator,
-            "transparent",
-            if dark { &secondary } else { SMALL_MUTED_LIGHT },
-        );
-        css += &format!(".{} {{ color: {text}; }}\n", line("tessera-pill-ink"));
-        css += &ink(&line("tessera-pill-brand"), &brand, "transparent", &brand);
-        css += &ink(&line("tessera-pill-here"), &brand, "transparent", &brand);
-        css += &ink(&line("tessera-pill-effect"), &brand, &soft, &brand);
-        css += &ink(&line("tessera-pill-code"), &separator, &field, &text);
-        css += &ink(&line("tessera-pill-command"), &separator, &field, &text);
+        let color = |source| -> Cow<'static, str> {
+            match source {
+                GtkPillColor::Native(role) => GnomeHig.color(role).into(),
+                GtkPillColor::Spec(spec) => GnomeHig::spec_css(spec, dark).into(),
+                GtkPillColor::StrongMutedLight => Cow::Borrowed(SMALL_MUTED_LIGHT),
+                GtkPillColor::Transparent => Cow::Borrowed("transparent"),
+            }
+        };
+        for (class, paint) in pills(dark) {
+            css += &ink(
+                &format!("{scope}{class}"),
+                &color(paint.outline),
+                &color(paint.fill),
+                &color(paint.ink),
+            );
+            if paint.explicit_ink_next {
+                css += &format!(".{scope}tessera-pill-ink {{ color: {text}; }}\n");
+            }
+        }
+        let brand = GnomeHig::spec_css(ColorSpec::role(Color::Accent), dark);
         css += &format!(".{scope}tessera-info-accent {{ color: {brand}; }}\n");
     }
     css

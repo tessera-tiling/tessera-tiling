@@ -3,6 +3,36 @@
 
 use super::*;
 
+pub struct InfoHeading {
+    pub level: u8,
+    pub visible: bool,
+    pub ellipsize_end: bool,
+}
+
+pub const fn gtk_info_heading(
+    heading: Option<HeadingLevel>,
+    text: Option<crate::toolkit::names::Text>,
+    pill: bool,
+    page_title: bool,
+) -> Option<InfoHeading> {
+    use crate::toolkit::names::Text;
+    if pill {
+        return None;
+    }
+    let level = match (heading, text) {
+        (Some(HeadingLevel::One), _) => 1,
+        (Some(HeadingLevel::Two), _) | (None, Some(Text::Title | Text::Brand | Text::Heading)) => 2,
+        (Some(HeadingLevel::Three), _) => 3,
+        (None, Some(Text::CardTitle | Text::SheetTitle)) => 4,
+        _ => return None,
+    };
+    Some(InfoHeading {
+        level,
+        visible: !page_title,
+        ellipsize_end: true,
+    })
+}
+
 pub const fn qt_read_only_command(kind: NodeKind, look: Look, enabled: bool) -> bool {
     matches!(look, Look::Command)
         || (!enabled && matches!(kind, NodeKind::Entry | NodeKind::TextField))
@@ -121,16 +151,6 @@ pub const fn rule_pill_border(tinted: bool, has_glyph: bool, width: f64) -> f64 
 
 pub fn chip_radius(kind: NodeKind, segmented: bool, radius: u32, height: u32) -> Option<f64> {
     (kind == NodeKind::Chip && !segmented).then(|| f64::from(radius).min(f64::from(height) / 2.0))
-}
-
-pub fn tag_border_width(width: u32, filled: bool, high_contrast: bool) -> u32 {
-    if high_contrast {
-        width.max(1)
-    } else if filled {
-        0
-    } else {
-        width
-    }
 }
 
 /// Text as a catalog id plus the arguments that fill it; the realizer resolves it with

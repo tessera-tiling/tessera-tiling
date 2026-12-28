@@ -29,8 +29,8 @@ mod widgets;
 mod windows;
 mod xfce;
 pub use page_values::*;
-pub use palette::IcedButtonPaint;
 pub(crate) use palette::*;
+pub use palette::{GtkPillColor, GtkPillPaint, IcedButtonPaint, WinTagPaint, WinTagSkin};
 pub use scheme::*;
 pub use widgets::*;
 
