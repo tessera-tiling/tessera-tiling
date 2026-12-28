@@ -17,7 +17,7 @@ use tessera_ui::preferences::{
     PreferencesModel, RuleCondition, RuleEffect, RuleVerdict, RulesState, WindowPicker,
     WorkspaceAssignmentRow, divergence_text, rule_effect_label,
 };
-use tessera_ui::preview::{build_scene, render_svg};
+use tessera_ui::preview::build_scene;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ShortcutAction, ShortcutActionExt, ShortcutCollisionRow};
 use tessera_ui_test_support::test_support::rules_session::RulesRig;
