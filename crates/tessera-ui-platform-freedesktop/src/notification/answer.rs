@@ -104,14 +104,19 @@ impl Shown {
 
     /// Blocks until the server says which button was pressed. `None` once the notice closed or its
     /// server went away: nothing can press it any more.
-    pub(super) fn answer(self) -> Option<String> {
+    pub(super) fn answer(self, deadline: Option<std::time::Instant>) -> Option<String> {
         loop {
             while let Some(message) = self.bus.pop_message() {
                 if let Some(end) = self.end(&message) {
                     return end;
                 }
             }
-            self.bus.read_write(None).ok()?;
+            let timeout =
+                deadline.map(|until| until.saturating_duration_since(std::time::Instant::now()));
+            if timeout.is_some_and(|duration| duration.is_zero()) {
+                return None;
+            }
+            self.bus.read_write(timeout).ok()?;
         }
     }
 

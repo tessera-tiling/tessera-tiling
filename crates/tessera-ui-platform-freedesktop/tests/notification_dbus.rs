@@ -392,6 +392,52 @@ fn post() -> Receiver<TrayAction> {
 const NOTHING: Duration = Duration::from_millis(500);
 const ANSWER: Duration = Duration::from_secs(2);
 
+#[test]
+fn swap_delivery_replacement_invalidates_only_the_old_callback() {
+    on_a_private_bus(
+        "swap_delivery_replacement_invalidates_only_the_old_callback",
+        |address| {
+            use tessera_ui::hud::NoticeAction;
+            use tessera_ui::preferences::SwapAnswer;
+            use tessera_ui::toolkit::component::TextRef;
+            let server = server_with_actions(address);
+            let (tx, rx) = channel();
+            let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(
+                Arc::new(move |action| {
+                    let _ = tx.send(action);
+                }),
+            );
+            let notice = |id: &str| {
+                let mut notice = HudNotice::told(Level::Info, "Content").with_actions(
+                    NoticeAction {
+                        label: TextRef::verbatim("Apply"),
+                        action: TrayAction::AnswerSwap {
+                            id: id.into(),
+                            answer: SwapAnswer::Apply,
+                        },
+                    },
+                    None,
+                    &Localizer::with_locale("en"),
+                );
+                notice.body_action = false;
+                notice.hold_longer = true;
+                notice
+            };
+            provider.try_deliver("via-fake", &notice("old")).unwrap();
+            provider.try_deliver("via-fake", &notice("new")).unwrap();
+            press(&server, 1, "0");
+            assert_eq!(rx.recv_timeout(NOTHING), Err(RecvTimeoutError::Timeout));
+            press(&server, 2, "0");
+            assert_eq!(
+                rx.recv_timeout(ANSWER),
+                Ok(TrayAction::AnswerSwap {
+                    id: "new".into(),
+                    answer: SwapAnswer::Apply
+                })
+            );
+        },
+    );
+}
 /// The server goes away and a new one counts from 1 again. The user clicks notification 1 of
 /// another application.
 #[test]

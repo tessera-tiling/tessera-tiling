@@ -200,7 +200,7 @@ impl NativeNotificationBackend for SystemNotificationBackend {
                 + std::time::Duration::from_millis(u64::from(self.times.action_timeout_ms));
             std::thread::Builder::new()
                 .spawn(move || {
-                    let index = match shown.answer().as_deref() {
+                    let index = match shown.answer(guarded.then_some(deadline)).as_deref() {
                         Some("default") => body_action,
                         Some("0") => Some(0),
                         Some("1") => Some(1),
