@@ -66,6 +66,45 @@ fn a_bare_page_end_keeps_the_tail_without_a_second_group_gap() {
     assert_eq!(DrawnValues::page_bottom_margin(16, false), 106);
 }
 
+#[test]
+fn gtk_pill_paint_uses_monospace_and_keeps_muted_ink_legible() {
+    use tessera_ui::toolkit::component::{Look, TagTone};
+    use tessera_ui::toolkit::drawn::GtkPillColor;
+    let drawn = DrawnValues::DEFAULT;
+    for look in [Look::Code, Look::Command] {
+        let pill = drawn.gtk_pill_paint(look, false).unwrap();
+        assert!(pill.monospace);
+        assert_eq!(pill.outline, GtkPillColor::Native(Color::Separator));
+        assert_eq!(pill.ink, GtkPillColor::Native(Color::Text));
+        assert_eq!(pill.fill, GtkPillColor::Spec(drawn.light.field));
+    }
+    let muted = |dark| {
+        drawn
+            .gtk_pill_paint(Look::Tag(TagTone::Muted), dark)
+            .unwrap()
+    };
+    assert_eq!(muted(false).ink, GtkPillColor::StrongMutedLight);
+    assert_eq!(muted(true).ink, GtkPillColor::Native(Color::SecondaryText));
+}
+
+#[test]
+fn winui_filled_tags_drop_the_outline_except_in_high_contrast() {
+    use tessera_ui::toolkit::component::{Look, TagTone};
+    use tessera_ui::toolkit::drawn::WinTagSkin;
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let effect = drawn.windows_tag_paint(Look::Effect, false);
+    assert_eq!(effect.skin, WinTagSkin::AccentTint);
+    assert_eq!(effect.border_width, 0);
+    let contrast = drawn.windows_tag_paint(Look::Effect, true);
+    assert_eq!(contrast.skin, WinTagSkin::ContrastWindow);
+    assert_eq!(contrast.border_width, 1);
+    let muted = drawn.windows_tag_paint(Look::Tag(TagTone::Muted), false);
+    assert_eq!(
+        muted.skin,
+        WinTagSkin::Roles(Color::Separator, Color::SecondaryText)
+    );
+}
+
 fn channels(color: PreviewColor) -> [f64; 3] {
     [color.0, color.1, color.2].map(f64::from)
 }

@@ -51,6 +51,20 @@ mod tests {
         assert!(!qt_read_only_command(NodeKind::Switch, Look::Plain, false));
     }
 
+    #[test]
+    fn gtk_heading_is_ellipsized_and_its_page_title_is_not_painted() {
+        use super::{HeadingLevel, gtk_info_heading};
+        use crate::toolkit::names::Text;
+
+        let page = gtk_info_heading(Some(HeadingLevel::One), None, false, true).unwrap();
+        assert!(!page.visible);
+        assert!(page.ellipsize_end);
+        let group = gtk_info_heading(None, Some(Text::Heading), false, false).unwrap();
+        assert!(group.visible);
+        assert!(group.ellipsize_end);
+        assert!(gtk_info_heading(None, Some(Text::Heading), true, false).is_none());
+    }
+
     /// A row is named by where it sits in the card that holds it, and by nothing else.
     #[test]
     fn a_row_is_only_first_middle_or_last_in_the_card_that_holds_it() {
