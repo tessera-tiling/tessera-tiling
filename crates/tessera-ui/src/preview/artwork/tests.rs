@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+mod approved_pixels;
+
 use super::*;
 use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
