@@ -497,3 +497,121 @@ fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
         settings.set_gtk_enable_animations(old_motion);
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_does_not_publish_a_preparation_after_close() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(false);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let first = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.show(&first);
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        assert!(PictureQueue::shared().submit(
+            PictureCancellation::default(),
+            move || {
+                started_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+            },
+            |_| {},
+        ));
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("worker starts");
+        let pending = diagram_case(RowDiagram::ResizeOnDrag, scale);
+        surface.peer.as_mut().unwrap().update(&pending.node);
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        surface.close();
+        release_tx.send(()).unwrap();
+        surface.window.present();
+        surface.show(&first);
+        let expected = PictureSource::of(&first.node)
+            .artwork(PictureContext {
+                dark: false,
+                high_contrast: false,
+                size: (72.0, 48.0),
+                playback: Playback::Still,
+            })
+            .unwrap()
+            .raster(72 * scale, 48 * scale)
+            .unwrap();
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &expected);
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
+
+struct PlaybackTicks(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl tracing::Subscriber for PlaybackTicks {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        if event.metadata().target() == "tessera_ui::artwork_playback" {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+    fn max_level_hint(&self) -> Option<tracing::level_filters::LevelFilter> {
+        Some(tracing::level_filters::LevelFilter::TRACE)
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_ticks_only_while_the_picture_moves() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tessera_ui::preferences::diagram::RowDiagram;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let ticks = Arc::new(AtomicUsize::new(0));
+        let _subscriber = tracing::subscriber::set_default(PlaybackTicks(Arc::clone(&ticks)));
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.peer = Some(surface.factory.diagram(&case.node));
+        surface.area = surface.factory.native(&case.node.id);
+        surface.case = Some(case.clone());
+        surface.window.set_child(surface.area.as_ref());
+        surface.window.set_default_size(72, 48);
+        surface.window.present();
+        crate::support::settle_until("playback ticks", || ticks.load(Ordering::Relaxed) >= 2);
+        settings.set_gtk_enable_animations(false);
+        surface.show(&case);
+        let settled = ticks.load(Ordering::Relaxed);
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(300);
+        while std::time::Instant::now() < until {
+            while gtk4::glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(
+            ticks.load(Ordering::Relaxed),
+            settled,
+            "a still picture must not tick"
+        );
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
