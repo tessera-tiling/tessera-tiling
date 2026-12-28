@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/// Whether the replacement notice makes a prior swap action obsolete.
+pub fn replaces_swap_actions(
+    replacement: &[(String, crate::tray::TrayAction)],
+    previous: &[(String, crate::tray::TrayAction)],
+) -> bool {
+    let has_swap = |actions: &[(String, crate::tray::TrayAction)]| {
+        actions
+            .iter()
+            .any(|(_, action)| matches!(action, crate::tray::TrayAction::AnswerSwap { .. }))
+    };
+    has_swap(replacement) && has_swap(previous)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PictureDelivery {
     Accepted,

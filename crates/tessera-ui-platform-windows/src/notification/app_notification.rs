@@ -157,7 +157,9 @@ pub(crate) fn deliver(
             .remove(&id);
         return Err(delivery_failed(err));
     }
-    if LATEST.fetch_max(serial, Ordering::SeqCst) > serial {
+    let is_swap =
+        tessera_ui::notification::replaces_swap_actions(&payload.actions, &payload.actions);
+    if is_swap && LATEST.fetch_max(serial, Ordering::SeqCst) > serial {
         PENDING
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -169,7 +171,7 @@ pub(crate) fn deliver(
     });
     let armed = {
         let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-        if LATEST.load(Ordering::SeqCst) != serial {
+        if is_swap && LATEST.load(Ordering::SeqCst) != serial {
             pending.remove(&id);
             return Ok(());
         }

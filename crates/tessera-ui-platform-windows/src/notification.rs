@@ -265,6 +265,39 @@ fn configuration_toast_labels_dispatch_their_own_actions() {
 
 #[cfg(test)]
 #[test]
+fn unrelated_delivery_keeps_swap_callback() {
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::tray::TrayAction;
+    let callback: tessera_ui::tray::TrayActionCallback = std::sync::Arc::new(|_| {});
+    let mut pending = Pending::from([
+        (
+            "swap".into(),
+            (
+                vec![(
+                    "Apply".into(),
+                    TrayAction::AnswerSwap {
+                        id: "offer".into(),
+                        answer: SwapAnswer::Apply,
+                    },
+                )],
+                callback.clone(),
+                None,
+            ),
+        ),
+        (
+            "ordinary".into(),
+            (
+                vec![("Open".into(), TrayAction::OpenPreferences)],
+                callback,
+                None,
+            ),
+        ),
+    ]);
+    retire_swap_deliveries(&mut pending, "ordinary");
+    assert!(invoked(&mut pending, "swap:0").is_some());
+}
+#[cfg(test)]
+#[test]
 fn replacing_swap_delivery_keeps_ordinary_callbacks() {
     use tessera_ui::preferences::SwapAnswer;
     use tessera_ui::tray::TrayAction;
@@ -312,12 +345,19 @@ type Pending = std::collections::HashMap<
 
 #[cfg_attr(not(windows), allow(dead_code))]
 fn retire_swap_deliveries(pending: &mut Pending, keep: &str) {
-    pending.retain(|id, (buttons, _, _)| {
-        id == keep
-            || !buttons.iter().any(|(_, action)| {
-                matches!(action, tessera_ui::tray::TrayAction::AnswerSwap { .. })
-            })
-    });
+    let Some((replacement, _, _)) = pending.get(keep) else {
+        return;
+    };
+    let retired: Vec<_> = pending
+        .iter()
+        .filter_map(|(id, (buttons, _, _))| {
+            (id != keep && tessera_ui::notification::replaces_swap_actions(replacement, buttons))
+                .then(|| id.clone())
+        })
+        .collect();
+    for id in retired {
+        pending.remove(&id);
+    }
 }
 #[cfg_attr(not(windows), allow(dead_code))]
 fn invoked(

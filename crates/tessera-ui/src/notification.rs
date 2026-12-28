@@ -56,7 +56,8 @@ pub use backend::{
 pub use body::notification_body;
 pub use breaker::DeliveryBreaker;
 pub use delivery::{
-    PictureAssets, PictureDelivery, deliver_picture, prepare_picture, retry_without_picture,
+    PictureAssets, PictureDelivery, deliver_picture, prepare_picture, replaces_swap_actions,
+    retry_without_picture,
 };
 pub use error::NotificationError;
 pub use notifier::Notifier;
