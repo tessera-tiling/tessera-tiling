@@ -14,8 +14,7 @@ use tessera_ui_test_support::conformance::{
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows_reactor::{
-    Border, Color, Component, ComponentContext, Orientation, StackPanel, View, ViewContext,
-    WindowBackdrop, WindowVisuals,
+    Border, Color, Component, ComponentContext, View, ViewContext, WindowBackdrop, WindowVisuals,
 };
 
 #[derive(Clone, PartialEq)]
@@ -24,6 +23,7 @@ struct Input {
     drawn: DrawnValues,
     dark: bool,
     size: (u32, u32),
+    white: bool,
 }
 
 struct Probe;
@@ -40,26 +40,19 @@ impl Component for Probe {
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Clear)
-                .client_size(2.0 * w, h),
+                .client_size(w, h),
         );
-        let panel = |name, color| {
-            Border::new()
-                .automation_name(name)
-                .width(w)
-                .height(h)
-                .background(color)
-                .content(platform::recorded_picture(
-                    &input.node,
-                    input.drawn.clone(),
-                    input.dark,
-                    (w, h),
-                ))
-        };
-        StackPanel::new()
-            .orientation(Orientation::Horizontal)
-            .children((
-                panel("artwork black", Color::rgb(0, 0, 0)),
-                panel("artwork white", Color::rgb(255, 255, 255)),
+        let ground = if input.white { 255 } else { 0 };
+        Border::new()
+            .automation_name("artwork")
+            .width(w)
+            .height(h)
+            .background(Color::rgb(ground, ground, ground))
+            .content(platform::recorded_picture(
+                &input.node,
+                input.drawn,
+                input.dark,
+                (w, h),
             ))
             .into()
     }
@@ -69,7 +62,7 @@ struct WinUiArtwork {
     window: Option<HWND>,
     case: Option<ArtworkCase>,
     scale: u32,
-    pictures: Option<[windows::Win32::UI::Accessibility::IUIAutomationElement; 2]>,
+    picture: Option<windows::Win32::UI::Accessibility::IUIAutomationElement>,
 }
 
 fn bounds(window: HWND, name: &str) -> Option<RECT> {
@@ -126,8 +119,8 @@ fn screen(rect: RECT) -> Vec<u8> {
     }
 }
 
-impl RealizedStillArtwork for WinUiArtwork {
-    fn show(&mut self, case: &ArtworkCase) {
+impl WinUiArtwork {
+    fn set(&mut self, case: &ArtworkCase, white: bool) {
         let node = TreeNode::new(case.node.id.clone(), NodeKind::Diagram)
             .with_diagram(case.node.diagram.clone().expect("diagram"))
             .with_decorative(case.node.decorative);
@@ -136,6 +129,7 @@ impl RealizedStillArtwork for WinUiArtwork {
             drawn: (*case.node.drawn).clone(),
             dark: case.dark,
             size: case.size,
+            white,
         };
         tessera_ui_platform_windows::shell::open_window(
             "artwork-conformance",
@@ -167,34 +161,39 @@ impl RealizedStillArtwork for WinUiArtwork {
             .expect("neutral still")
             .raster(case.size.0 * case.scale, case.size.1 * case.scale)
             .expect("neutral pixels");
-        let (pixel, rgba) = expected
+        let (opaque, pixel) = expected
             .rgba
             .chunks_exact(4)
             .enumerate()
             .max_by_key(|(_, rgba)| rgba[3])
-            .filter(|(_, rgba)| rgba[3] > 0)
-            .expect("neutral artwork has visible pixels");
-        let x = pixel % expected.width;
-        let y = pixel / expected.width;
+            .expect("neutral artwork pixels");
+        assert!(pixel[3] > 0, "neutral artwork has visible pixels");
+        let (transparent, pixel) = expected
+            .rgba
+            .chunks_exact(4)
+            .enumerate()
+            .min_by_key(|(_, rgba)| rgba[3])
+            .expect("neutral artwork pixels");
+        assert_eq!(pixel[3], 0, "neutral artwork has a transparent pixel");
         common::uia::wait_until(Duration::from_secs(30), || {
-            ["artwork black", "artwork white"]
+            let rect = bounds(window, "artwork")?;
+            let width = (rect.right - rect.left) as usize;
+            let pixels = screen(rect);
+            [opaque, transparent]
                 .into_iter()
-                .enumerate()
-                .all(|(matte, name)| {
-                    let Some(rect) = bounds(window, name) else {
-                        return false;
-                    };
-                    let width = (rect.right - rect.left) as usize;
-                    let pixels = screen(rect);
-                    let index = (y * width + x) * 4;
+                .all(|pixel| {
+                    let x = pixel % expected.width;
+                    let y = pixel / expected.width;
+                    let offset = (y * width + x) * 4;
+                    let rgba = &expected.rgba[pixel * 4..pixel * 4 + 4];
                     (0..3).all(|channel| {
                         let alpha = u16::from(rgba[3]);
-                        let background = (matte * 255) as u16;
-                        let expected = (u16::from(rgba[2 - channel]) * alpha
+                        let background = if white { 255 } else { 0 };
+                        let reference = (u16::from(rgba[2 - channel]) * alpha
                             + background * (255 - alpha)
                             + 127)
                             / 255;
-                        u16::from(pixels[index + channel]).abs_diff(expected)
+                        u16::from(pixels[offset + channel]).abs_diff(reference)
                             <= u16::from(
                                 tessera_ui_test_support::conformance::ARTWORK_CHANNEL_TOLERANCE,
                             )
@@ -203,76 +202,65 @@ impl RealizedStillArtwork for WinUiArtwork {
                 .then_some(())
         })
         .expect("picture painted");
-        let pictures = common::uia::with_uia(window, |automation, root| {
+        let picture = common::uia::with_uia(window, |automation, root| {
             // SAFETY: the elements and walker belong to the live UI Automation tree.
             unsafe {
-                let walker = automation.RawViewWalker()?;
-                let black = common::uia::named_element(automation, root, "artwork black")?;
-                let white = common::uia::named_element(automation, root, "artwork white")?;
-                let pictures = [
-                    walker.GetFirstChildElement(&black)?,
-                    walker.GetFirstChildElement(&white)?,
-                ];
-                if let Some(previous) = &self.pictures {
-                    for (old, current) in previous.iter().zip(&pictures) {
-                        assert!(
-                            automation.CompareElements(old, current)?.as_bool(),
-                            "the same Picture must receive each case"
-                        );
-                    }
+                let parent = common::uia::named_element(automation, root, "artwork")?;
+                let picture = automation.RawViewWalker()?.GetFirstChildElement(&parent)?;
+                if let Some(previous) = &self.picture {
+                    assert!(
+                        automation.CompareElements(previous, &picture)?.as_bool(),
+                        "the same Picture must receive each case"
+                    );
                 }
-                Ok(pictures)
+                Ok(picture)
             }
         })
         .expect("picture identity");
-        self.pictures = Some(pictures);
+        self.picture = Some(picture);
+    }
+}
+
+impl RealizedStillArtwork for WinUiArtwork {
+    fn show(&mut self, case: &ArtworkCase) {
+        self.set(case, false);
     }
     fn capture(&mut self) -> Thumbnail {
+        let case = self.case.as_ref().unwrap().clone();
         let window = self.window.unwrap();
-        let case = self.case.as_ref().unwrap();
-        let black = bounds(window, "artwork black").expect("black background bounds");
-        let white = bounds(window, "artwork white").expect("white background bounds");
+        let rect = bounds(window, "artwork").expect("artwork bounds");
         let width = case.size.0 * self.scale;
         let height = case.size.1 * self.scale;
         assert_eq!(
-            (black.right - black.left, black.bottom - black.top),
+            (rect.right - rect.left, rect.bottom - rect.top),
             (width as i32, height as i32)
         );
-        assert_eq!(
-            (white.right - white.left, white.bottom - white.top),
-            (width as i32, height as i32)
-        );
-        let rect = RECT {
-            left: black.left,
-            top: black.top,
-            right: white.right,
-            bottom: black.bottom,
-        };
-        let first = screen(rect);
+        let black = screen(rect);
+        self.set(&case, true);
+        let white = screen(rect);
         common::uia::pump_for(Duration::from_millis(100));
-        let second = screen(rect);
-        assert_eq!(first, second, "both mattes must show a settled frame");
-        let stride = (rect.right - rect.left) as usize * 4;
-        let offset = (white.left - black.left) as usize * 4;
+        assert_eq!(white, screen(rect), "white matte must show a settled frame");
+        self.set(&case, false);
+        assert_eq!(
+            black,
+            screen(rect),
+            "both mattes must show the same settled frame"
+        );
         let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-        for row in second.chunks_exact(stride) {
-            for x in 0..width as usize {
-                let b = &row[x * 4..x * 4 + 4];
-                let w = &row[offset + x * 4..offset + x * 4 + 4];
-                let alpha = 255u16
-                    - (0..3)
-                        .map(|c| u16::from(w[c].saturating_sub(b[c])))
-                        .sum::<u16>()
-                        / 3;
-                for c in [2, 1, 0] {
-                    rgba.push(if alpha == 0 {
-                        0
-                    } else {
-                        ((u16::from(b[c]) * 255 + alpha / 2) / alpha).min(255) as u8
-                    });
-                }
-                rgba.push(alpha as u8);
+        for (b, w) in black.chunks_exact(4).zip(white.chunks_exact(4)) {
+            let alpha = 255u16
+                - (0..3)
+                    .map(|c| u16::from(w[c].saturating_sub(b[c])))
+                    .sum::<u16>()
+                    / 3;
+            for c in [2, 1, 0] {
+                rgba.push(if alpha == 0 {
+                    0
+                } else {
+                    ((u16::from(b[c]) * 255 + alpha / 2) / alpha).min(255) as u8
+                });
             }
+            rgba.push(alpha as u8);
         }
         let actual = Thumbnail {
             width: width as usize,
@@ -294,7 +282,7 @@ impl RealizedStillArtwork for WinUiArtwork {
         common::uia::with_uia(self.window.unwrap(), |automation, root| {
             // SAFETY: UI Automation owns the live elements and walkers throughout this read.
             unsafe {
-                let black = common::uia::named_element(automation, root, "artwork black")?;
+                let black = common::uia::named_element(automation, root, "artwork")?;
                 let exposed = automation
                     .ControlViewWalker()?
                     .GetFirstChildElement(&black)
@@ -346,7 +334,7 @@ fn winui_artwork_still_conforms() {
         window: None,
         case: None,
         scale: 1,
-        pictures: None,
+        picture: None,
     };
     // SAFETY: this reads the current system DPI without changing the desktop.
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
