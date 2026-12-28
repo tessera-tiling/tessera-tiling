@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::peers::helpers::child;
+use tessera_ui::toolkit::emphasis::banner_title_ink;
 
 impl AppKitPeer {
     /// The look of the node: the toast pill, the banner band, the ink and font of its text, the card frame, the key equivalent and the boards that measure it again.
@@ -93,17 +94,18 @@ impl AppKitPeer {
                 u32::from(rules.form_heading_weight.css()),
             )));
         }
-        if node.look == Look::BannerTitle
+        let banner_ink = banner_title_ink(node.look);
+        if let Some(ink) = banner_ink
             && let Some(label) = &styled
         {
-            let color = super::super::helpers::system_color(Color::Text);
+            let color = super::super::helpers::system_color(ink);
             label.setTextColor(Some(&color));
         }
         if (node.kind == NodeKind::Toast
             || node.look.ink().is_some()
             || child(node).ink.is_some()
             || node.look == Look::FormHeading
-            || node.look == Look::BannerTitle)
+            || banner_ink.is_some())
             && let Some(label) = &styled
             && !label.isEditable()
             && let Some(text) = &node.text
@@ -138,16 +140,11 @@ impl AppKitPeer {
             {
                 layer.setCornerRadius(f64::from(values.radius));
             }
-            let border_width =
-                if node.look == Look::AreaCard && node.state == NodeState::Checked(true) {
-                    node.drawn.areas.selected_border_width
-                } else {
-                    values.border_width
-                };
-            card.setBorderWidth(f64::from(border_width));
+            let selected = node.drawn.selected_area_border(node.look, &node.state);
+            card.setBorderWidth(f64::from(selected.unwrap_or(values.border_width)));
             // The card the page shows is outlined; only a chosen area card wears the accent (an
             // open fold is `Checked` too, and keeps the separator).
-            let border = if node.look == Look::AreaCard && node.state == NodeState::Checked(true) {
+            let border = if selected.is_some() {
                 super::super::accent_color()
             } else {
                 NSColor::separatorColor()

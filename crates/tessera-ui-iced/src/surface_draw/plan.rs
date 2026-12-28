@@ -2,10 +2,11 @@
 //! The items a surface's resolved nodes draw as: their widget, style and backdrop, at the frames
 //! the core solved.
 
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::emphasis::{described_row_title, notice_icon, trailing_row_title};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::Surface;
-use tessera_ui::toolkit::layout::{TranslationTable as _, describes_row};
+use tessera_ui::toolkit::layout::{Rect, TranslationTable as _, describes_row};
 use tessera_ui::toolkit::names::{Color, Measure, Spacing};
 use tessera_ui_tables::iced::IcedTable;
 
@@ -339,16 +340,21 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                             .iter()
                             .filter(|other| other.parent.as_ref() == Some(&node.id))
                     };
+                    let row = Rect {
+                        x: frame.0,
+                        y: frame.1,
+                        width: frame.2,
+                        height: frame.3,
+                    };
                     *at = children()
                         .find(|other| describes_row(&node.id, &other.id, other.kind))
                         .and_then(framed)
                         .map(|under| {
-                            let above =
-                                line(under.width) + IcedTable.spacing(Spacing::RowDescription);
-                            (
-                                under.x.saturating_sub(frame.0),
-                                under.y.saturating_sub(frame.1 + above),
-                                under.width,
+                            described_row_title(
+                                row,
+                                under,
+                                IcedTable.spacing(Spacing::RowDescription),
+                                line,
                             )
                         })
                         .or_else(|| {
@@ -357,11 +363,9 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                                 let end = children()
                                     .filter_map(framed)
                                     .map(|child| child.x.saturating_sub(frame.0))
-                                    .min()
-                                    .unwrap_or(frame.2);
+                                    .min();
                                 let gap = hint(node).gap.map_or(0, |gap| IcedTable.spacing(gap));
-                                let room = end.saturating_sub((2 * inset).max(gap));
-                                (inset, frame.3.saturating_sub(line(room)) / 2, room)
+                                trailing_row_title(row, end, inset, gap, line)
                             })
                         });
                 }
@@ -469,25 +473,6 @@ fn row_inset(node: &ResolvedNode) -> u32 {
         Some(Inset::Metric(name)) => IcedTable.metric(name),
         None => 0,
     }
-}
-
-fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
-    match symbol {
-        Some(Symbol::Level(Level::Info)) => ("ℹ", Color::Accent),
-        Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
-        Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
-        Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
-        Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
-        _ => ("ℹ", Color::Text),
-    }
-}
-
-#[test]
-fn information_icon_uses_the_theme_accent() {
-    assert_eq!(
-        notice_icon(Some(Symbol::Level(Level::Info))).1,
-        Color::Accent
-    );
 }
 
 #[test]

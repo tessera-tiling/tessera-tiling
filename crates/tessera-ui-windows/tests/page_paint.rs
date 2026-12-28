@@ -281,7 +281,7 @@ fn area_cards_show_their_name_and_only_the_shown_one_is_selected() {
         names.push(head.text.as_ref().expect("name").resolve(&localizer));
         let selected = card.state == NodeState::Checked(true);
         assert_eq!(
-            paint::selected_border(card, &drawn),
+            drawn.selected_area_border(card.look, &card.state),
             selected.then_some(drawn.areas.selected_border_width)
         );
     }
@@ -289,7 +289,7 @@ fn area_cards_show_their_name_and_only_the_shown_one_is_selected() {
     assert_eq!(
         cards
             .iter()
-            .filter(|card| paint::selected_border(card, &drawn).is_some())
+            .filter(|card| drawn.selected_area_border(card.look, &card.state).is_some())
             .count(),
         1,
         "one shown card"

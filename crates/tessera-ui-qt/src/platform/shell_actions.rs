@@ -105,6 +105,9 @@ mod qobject {
             count: u32,
             starts_with_switch: bool,
         ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "statusBandInk"]
+        fn status_band_ink(self: &ShellActions, symbol: &QString, on: bool) -> QString;
 
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
@@ -249,6 +252,18 @@ impl qobject::ShellActions {
 
     pub fn scaled_title_line(&self, height: f64, scale: f64) -> f64 {
         tessera_ui::preview::scaled_title_line(height, scale)
+    }
+
+    pub fn status_band_ink(&self, symbol: &QString, on: bool) -> QString {
+        use tessera_ui::toolkit::{component::Level, emphasis::status_band_ink};
+        let level = match String::from(symbol).as_str() {
+            "level(info)" => Some(Level::Info),
+            "level(warning)" => Some(Level::Warning),
+            "level(failure)" => Some(Level::Failure),
+            "level(success)" => Some(Level::Success),
+            _ => None,
+        };
+        QString::from(status_band_ink(level, on).key())
     }
 
     pub fn undo_sequence(&self) -> QString {

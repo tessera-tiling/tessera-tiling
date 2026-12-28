@@ -4,9 +4,7 @@
 //! The painter calls these functions. Tests call the same functions on the
 //! trees the pages build, so a host can check the layout without WinUI.
 
-use tessera_ui::toolkit::component::{
-    HeadingLevel, Look, NodeKind, NodeState, TextArg, TextRef, TreeNode,
-};
+use tessera_ui::toolkit::component::{HeadingLevel, Look, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Align, Axis, TranslationTable, shown};
@@ -163,13 +161,6 @@ pub fn end_run(node: &TreeNode, axis: Axis) -> Option<usize> {
     node.children
         .iter()
         .position(|child| child.kind == NodeKind::Button)
-}
-
-/// The border width of a card the page shows as chosen: an area card whose windows the list
-/// shows takes the selected width of `drawn`; any other card has none.
-pub fn selected_border(node: &TreeNode, drawn: &DrawnValues) -> Option<u32> {
-    (node.look == Look::AreaCard && node.state == NodeState::Checked(true))
-        .then_some(drawn.areas.selected_border_width)
 }
 
 fn shares_height(part: &TreeNode, compact: bool) -> bool {

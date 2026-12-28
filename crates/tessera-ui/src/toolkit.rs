@@ -9,6 +9,7 @@ pub mod component;
 pub mod design_values;
 pub mod diff;
 pub mod drawn;
+pub mod emphasis;
 pub mod event;
 pub mod factory;
 pub mod focus_ring;
