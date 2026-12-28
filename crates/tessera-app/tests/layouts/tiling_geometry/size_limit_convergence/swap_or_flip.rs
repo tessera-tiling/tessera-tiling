@@ -88,6 +88,38 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::tray::TrayAction;
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    let result = fx.session.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: WindowId::new(2),
+    }));
+    assert!(result.result.is_err());
+    let [notice] = result.feedback.as_slice() else {
+        panic!("one interactive offer is expected");
+    };
+    assert!(notice.unasked);
+    assert!(!notice.body_action);
+    let (apply, dismiss) = notice.actions.as_ref().unwrap();
+    let TrayAction::AnswerSwap {
+        id,
+        answer: SwapAnswer::Apply,
+    } = &apply.action
+    else {
+        panic!("expected Apply");
+    };
+    assert!(
+        matches!(dismiss.as_ref().map(|action| &action.action), Some(TrayAction::AnswerSwap { id: other, answer: SwapAnswer::Dismiss }) if other == id)
+    );
+    assert_eq!(frames(&fx), before);
+    fx.handle(Input::Tray(apply.action.clone())).unwrap();
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [2, 1, 3]);
+}
+#[test]
 fn swap_offer_accept_keeps_layout_cycle_after_reload() {
     let mut fx = start("tall", &TALL);
     let cycle = fx.session.state().configured_layouts().to_vec();
