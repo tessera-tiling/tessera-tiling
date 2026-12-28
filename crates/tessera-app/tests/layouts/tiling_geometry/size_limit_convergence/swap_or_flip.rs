@@ -612,6 +612,30 @@ fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
     let prepared = resolve(previews[0])
         .prepared_swap(&resolve(previews[1]), context, (160, 100), false)
         .expect("actual nodes prepare a paired animation");
+    let hud_frames = tessera_ui::preview::artwork::PreparedSwap::for_hud(
+        previews[0].miniature.as_ref().unwrap(),
+        previews[1].miniature.as_ref().unwrap(),
+        &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        (160, 100),
+        false,
+        false,
+    )
+    .expect("actual offer prepares HUD-styled frames");
+    assert_ne!(hud_frames.at(0)[0].pixels, hud_frames.at(600)[0].pixels);
+    assert!(std::ptr::eq(hud_frames.at(600), hud_frames.at(3050)));
+    assert!(std::ptr::eq(hud_frames.at(4900), hud_frames.at(8000)));
+    let still = tessera_ui::preview::artwork::PreparedSwap::for_hud(
+        previews[0].miniature.as_ref().unwrap(),
+        previews[1].miniature.as_ref().unwrap(),
+        &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        (160, 100),
+        false,
+        true,
+    )
+    .unwrap();
+    assert_eq!(hud_frames.at(4900)[0].pixels, still.at(0)[0].pixels);
+    assert_eq!(hud_frames.at(4900)[1].pixels, still.at(0)[1].pixels);
+    assert!(std::ptr::eq(still.at(0), still.at(4900)));
     assert_ne!(prepared.at(0)[0].pixels, prepared.at(600)[0].pixels);
     let (apply, dismiss) = notice.actions.as_ref().unwrap();
     let TrayAction::AnswerSwap {

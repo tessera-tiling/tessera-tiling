@@ -592,18 +592,9 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         notice.comparison = Some((LayoutId::Tall, LayoutId::Grid));
         let tree = Hud::tree(&notice);
         hud.show(&tree);
-        let slots = hud
-            .realizer
-            .borrow()
-            .factory()
-            .comparison_targets(&tree)
-            .unwrap();
-        let first = slots.0.1.borrow().clone().unwrap();
         assert!(hud.swap_tick.borrow().is_some());
-        pump_until("comparison advances", || {
-            slots.0.1.borrow().as_ref() != Some(&first)
-        });
-        assert_ne!(slots.0.1.borrow().as_ref(), Some(&first));
+        pump_until("comparison advances", || hud.swap_elapsed.get() >= 600);
+        assert!(hud.swap_elapsed.get() >= 600);
         hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
         assert!(hud.swap_tick.borrow().is_none());
         hud.destroy();

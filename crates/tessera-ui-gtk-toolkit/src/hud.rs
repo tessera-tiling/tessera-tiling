@@ -90,6 +90,7 @@ pub struct GtkHud {
     drawn: DrawnValues,
     localizer: Rc<Localizer>,
     swap_tick: Rc<RefCell<Option<glib::SourceId>>>,
+    swap_elapsed: Rc<Cell<u32>>,
 }
 
 impl GtkHud {
@@ -136,6 +137,7 @@ impl GtkHud {
             drawn,
             localizer,
             swap_tick: Rc::default(),
+            swap_elapsed: Rc::default(),
         }
     }
 
@@ -187,49 +189,85 @@ impl GtkHud {
     }
 
     fn start_comparison(&self, tree: &Tree) {
-        use tessera_ui::preview::artwork::{Playback, comparison_miniatures};
+        use tessera_ui::preview::artwork::PreparedSwap;
         let Some((now, suggested)) = self.realizer.borrow().factory().comparison_targets(tree)
         else {
             return;
         };
-        let (Some(before), Some(after)) = (now.1.borrow().clone(), suggested.1.borrow().clone())
-        else {
+        let (Some(before), Some(after), Some(left), Some(right)) = (
+            now.1.borrow().clone(),
+            suggested.1.borrow().clone(),
+            now.0.upgrade(),
+            suggested.0.upgrade(),
+        ) else {
             return;
         };
         let reduced = !crate::preferences::pictures::picture::are_animations_enabled();
-        let draw = move |playback| {
-            let Some((left, right)) = comparison_miniatures(&before, &after, playback) else {
-                return false;
-            };
-            now.1.replace(Some(left));
-            suggested.1.replace(Some(right));
-            let (Some(left_area), Some(right_area)) = (now.0.upgrade(), suggested.0.upgrade())
-            else {
-                return false;
-            };
-            left_area.queue_draw();
-            right_area.queue_draw();
-            true
-        };
+        self.swap_elapsed.set(0);
+        let before = Rc::new(before);
+        let after = Rc::new(after);
+        let cache: Rc<RefCell<Option<((u32, u32), bool, DrawnValues, PreparedSwap)>>> =
+            Rc::default();
+        for (area, index) in [(&left, 0), (&right, 1)] {
+            let (before, after, cache, elapsed) = (
+                Rc::clone(&before),
+                Rc::clone(&after),
+                Rc::clone(&cache),
+                Rc::clone(&self.swap_elapsed),
+            );
+            let drawn = self.drawn;
+            area.set_draw_func(move |area, cr, width, height| {
+                if width <= 0 || height <= 0 {
+                    return;
+                }
+                let dark = crate::preferences::style::is_dark(area);
+                let values = drawn.for_notice(&GtkEnvironmentAppearance);
+                let scale = area.scale_factor().max(1) as u32;
+                let size = (
+                    (width as u32).saturating_mul(scale),
+                    (height as u32).saturating_mul(scale),
+                );
+                let mut cached = cache.borrow_mut();
+                if cached
+                    .as_ref()
+                    .is_none_or(|(old_size, old_dark, old_values, _)| {
+                        *old_size != size || *old_dark != dark || *old_values != values
+                    })
+                {
+                    *cached = PreparedSwap::for_hud(&before, &after, &values, size, dark, reduced)
+                        .map(|frames| (size, dark, values, frames));
+                }
+                if let Some((_, _, _, frames)) = cached.as_ref() {
+                    crate::preferences::pictures::draw_artwork(
+                        cr,
+                        &frames.at(elapsed.get())[index],
+                        f64::from(width),
+                        f64::from(height),
+                    );
+                }
+            });
+        }
+        left.queue_draw();
+        right.queue_draw();
         if reduced {
-            draw(Playback::Still);
             return;
         }
-        if !draw(Playback::At(0)) {
-            return;
-        }
+        let (left, right) = (left.downgrade(), right.downgrade());
         let started = std::time::Instant::now();
-        let tick = Rc::clone(&self.swap_tick);
+        let (tick, elapsed) = (Rc::clone(&self.swap_tick), Rc::clone(&self.swap_elapsed));
         let id = glib::timeout_add_local(Duration::from_millis(33), move || {
             let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
             clock.advance(started.elapsed());
-            let visible = draw(Playback::At(clock.elapsed_ms()));
-            if visible && clock.needs_frame() {
-                glib::ControlFlow::Continue
-            } else {
-                tick.borrow_mut().take();
-                glib::ControlFlow::Break
+            elapsed.set(clock.elapsed_ms());
+            if let (Some(left), Some(right)) = (left.upgrade(), right.upgrade()) {
+                left.queue_draw();
+                right.queue_draw();
+                if clock.needs_frame() {
+                    return glib::ControlFlow::Continue;
+                }
             }
+            tick.borrow_mut().take();
+            glib::ControlFlow::Break
         });
         self.swap_tick.replace(Some(id));
     }
