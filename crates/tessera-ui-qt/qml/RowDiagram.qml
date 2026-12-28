@@ -8,6 +8,7 @@ Item {
     required property string shapes
     required property string description
     property bool decorative: false
+    property bool lessMotion: Translation.lessMotion
     readonly property var model: shapes !== "" ? JSON.parse(shapes) : null
     readonly property real gridWidth: model ? model.width : 0
     readonly property real gridHeight: model ? model.height : 0
@@ -37,7 +38,7 @@ Item {
         fillMode: Image.PreserveAspectFit
         sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
         sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-        source: !diagram.track ? "" : Translation.lessMotion || diagram.frameIndex >= diagram.track.frames.length
+        source: !diagram.track ? "" : diagram.lessMotion || diagram.frameIndex >= diagram.track.frames.length
             ? diagram.track.still : diagram.track.frames[diagram.frameIndex]
         Accessible.ignored: true
     }
@@ -50,7 +51,7 @@ Item {
     Timer {
         interval: diagram.artwork ? Math.max(1, diagram.artwork.frameMs) : 1
         repeat: true
-        running: diagram.drawn && !Translation.lessMotion && diagram.track && diagram.frameIndex < diagram.track.frames.length
+        running: diagram.drawn && !diagram.lessMotion && diagram.track && diagram.frameIndex < diagram.track.frames.length
         onTriggered: diagram.frameIndex++
     }
     Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host

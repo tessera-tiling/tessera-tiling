@@ -910,7 +910,7 @@ int tessera_qt_item_rgba(void *root, const char *name, int width, int height, un
     if (!item || !item->window() || !out || width <= 0 || height <= 0) return 0;
     const auto scale = item->window()->effectiveDevicePixelRatio();
     if (width != qRound(item->width() * scale) || height != qRound(item->height() * scale)) return 0;
-    const auto grab = item->grabToImage(QSize(width, height));
+    const auto grab = item->grabToImage(QSize(qRound(item->width()), qRound(item->height())));
     if (!grab) return 0;
     QEventLoop loop;
     QObject::connect(grab.data(), &QQuickItemGrabResult::ready, &loop, &QEventLoop::quit);

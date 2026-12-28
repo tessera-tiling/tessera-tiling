@@ -85,6 +85,12 @@ mod values {
                     .set_text("artwork-probe", "dataJson", &json.to_string())
             );
             support::settle();
+            assert!(
+                self.open
+                    .root
+                    .set_text(&case.node.id.to_string(), "lessMotion", "true")
+            );
+            support::settle();
             let image = format!("{}-artwork", case.node.id);
             assert!(support::until(|| self
                 .open
@@ -98,14 +104,15 @@ mod values {
         fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
             let case = self.case.as_ref().unwrap();
             let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let rgba = self
+                .open
+                .root
+                .item_rgba(&case.node.id.to_string(), width, height)
+                .expect("Qt picture at display scale");
             tessera_ui::thumbnail::Thumbnail {
                 width: width as usize,
                 height: height as usize,
-                rgba: self
-                    .open
-                    .root
-                    .item_rgba(&case.node.id.to_string(), width, height)
-                    .expect("Qt picture at display scale"),
+                rgba,
             }
         }
 
