@@ -73,21 +73,33 @@ impl Session {
         (frame.height() > learned.height).then_some(frame)
     }
 
-    /// A newer inventory can disprove a height cap without a move request.
-    pub fn disprove_observed_height(&mut self, window: WindowId) -> Option<crate::OutputId> {
-        let window = self.window_mut(window)?;
+    /// A fresh size can disprove a learned bound without a geometry request.
+    pub fn disprove_observed_limits(&mut self, id: WindowId) -> Option<crate::OutputId> {
+        let window = self.window_mut(id)?;
         let frame = window.observed.frame?;
-        let mut limit = window.model.learned_maximum?;
-        if limit.height == 0
-            || frame.height() <= limit.height
-            || window.observed.fullscreen.is_known_true()
-            || window.observed.maximized.is_known_true()
-        {
+        if window.observed.fullscreen.is_known_true() || window.observed.maximized.is_known_true() {
             return None;
         }
-        limit.height = 0;
-        window.model.learned_maximum = (!limit.is_unknown()).then_some(limit);
-        Some(window.output())
+        let mut changed = false;
+        if let Some(mut limit) = window.model.learned_maximum
+            && limit.height != 0
+            && frame.height() > limit.height
+        {
+            limit.height = 0;
+            window.model.learned_maximum = (!limit.is_unknown()).then_some(limit);
+            changed = true;
+        }
+        if window.waits_for_space()
+            && let Some(before) = window.model.learned_minimum
+        {
+            let limit = crate::overflow::LearnedMinimum {
+                width: before.width.min(frame.width()),
+                height: before.height.min(frame.height()),
+            };
+            window.model.learned_minimum = (!limit.is_unknown()).then_some(limit);
+            changed |= before != limit;
+        }
+        changed.then(|| window.output())
     }
 
     /// Records the minimum size learned for `window`.

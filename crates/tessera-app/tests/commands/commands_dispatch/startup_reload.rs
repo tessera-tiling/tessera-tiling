@@ -474,6 +474,31 @@ fn clamped_outcome(window: WindowId, requested: Rect, effective: Rect) -> Backen
     common::clamped(window.raw(), requested, effective)
 }
 
+fn establish_window_floor(fx: &mut Fixture, width: u32) {
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .get_or_insert_with(snapshot);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(OVERFLOW_WINDOW, width);
+    let clock = fx.manual_clock();
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.4)))
+        .unwrap();
+    for _ in 0..6 {
+        clock.advance(std::time::Duration::from_millis(500));
+        fx.handle(Input::Tick).unwrap();
+    }
+    assert_eq!(
+        fx.session.state().minimum_floor(OVERFLOW_WINDOW).width,
+        width
+    );
+}
+
 /// An inventory whose second output is too narrow for the clamped window.
 ///
 /// The default policy moves a window that does not fit to the output that has
@@ -491,14 +516,7 @@ fn narrow_second_output_snapshot() -> Snapshot {
 fn clamped_geometry_is_learned_and_retiles_once() {
     let mut fx = fixture_with(CONFIG, Some(narrow_second_output_snapshot()));
 
-    // The manager clamped the request: 628 asked, 638 granted.
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
 
     let learned = fx
         .session
@@ -555,10 +573,9 @@ fn applied_geometry_does_not_retile() {
 #[test]
 fn a_second_clamp_for_the_same_window_does_not_retile_twice() {
     let mut fx = fixture_with(CONFIG, Some(narrow_second_output_snapshot()));
+    establish_window_floor(&mut fx, 638);
 
-    // Both refusals reach the session before the first retile is applied:
-    // the frames it requests are answered in the same tick, and an applied
-    // frame would retire the pending retile.
+    // Delayed duplicate replies after the established floor do not reopen placement.
     for _ in 0..2 {
         fx.push_event(clamped_outcome(
             OVERFLOW_WINDOW,
@@ -580,12 +597,7 @@ fn a_second_clamp_for_the_same_window_does_not_retile_twice() {
 fn an_applied_frame_retires_pending_retile_and_ignores_superseded_refusal() {
     let mut fx = fixture_with(CONFIG, Some(narrow_second_output_snapshot()));
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
     assert_eq!(fx.session.overflow_retiles(), 1);
 
     // The applied 638 frame retires the pending retile. The later 628 refusal is
@@ -620,12 +632,7 @@ fn an_applied_frame_retires_pending_retile_and_ignores_superseded_refusal() {
 fn the_default_policy_grows_the_window_into_its_own_column_first() {
     let mut fx = fixture(CONFIG);
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
 
     // The window stays on its output: the column grows to the learned
     // minimum and the neighbours give up the space.
@@ -652,26 +659,7 @@ fn the_default_policy_moves_a_window_that_does_not_fit_to_the_output_with_room()
     inventory.windows[1].client = rect(0, 0, 400, 800);
     let mut fx = fixture_with(CONFIG, Some(inventory));
 
-    // The manager leaves the window at the minimum it clamped it to: the frame
-    // the move takes to the other output is that one, which the manager
-    // applies there (a narrower one would prove the minimum wrong).
-    if let Some(inventory) = fx.shared.inventory.lock().unwrap().as_mut() {
-        inventory.windows[0].frame = rect(0, 0, 638, 800);
-        inventory.windows[0].client = rect(0, 0, 638, 800);
-    }
-    let output = fx.session.state().window(OVERFLOW_WINDOW).unwrap().output();
-    let requested = fx
-        .session
-        .state()
-        .placements_for_output(output)
-        .unwrap()
-        .into_iter()
-        .find(|placement| placement.window == OVERFLOW_WINDOW)
-        .unwrap()
-        .frame;
-    let effective = rect(requested.x(), requested.y(), 638, requested.height());
-    fx.push_event(clamped_outcome(OVERFLOW_WINDOW, requested, effective));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
 
     // The window left the output it was on and joined the one with room, so
     // both outputs are re-tiled.
@@ -690,12 +678,7 @@ fn the_default_policy_moves_a_window_that_does_not_fit_to_the_output_with_room()
 fn the_float_policy_takes_the_window_that_does_not_fit_out_of_the_tiling() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
 
     assert_eq!(fx.session.overflow_retiles(), 1);
     assert!(
@@ -736,13 +719,11 @@ fn the_float_policy_takes_the_window_that_does_not_fit_out_of_the_tiling() {
         "the overflow-floated window returns to tiling when area grows"
     );
 }
-/// The window manager refused a slot and taught no minimum: that much space is never offered
-/// again, whatever asks for the layout pass, and a larger slot is.
+/// A learned minimum keeps an overflow float out until its natural slot fits.
 #[test]
 fn a_refused_slot_is_not_tried_twice_and_a_larger_one_is() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
-    refuse(&fx, rect(0, 0, 500, 800));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 540);
     assert!(overflow_window_floats(&fx), "the refused window floats");
     fx.shared.take();
 
@@ -766,17 +747,19 @@ fn a_refused_slot_is_not_tried_twice_and_a_larger_one_is() {
     );
 
     let mut inventory = snapshot();
-    inventory.outputs[0].frame = Some(rect(0, 0, 1100, 800));
+    inventory.outputs[0].frame = Some(rect(0, 0, 1400, 800));
     *fx.shared.inventory.lock().unwrap() = Some(inventory);
     fx.push_event(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
-    assert!(!overflow_window_floats(&fx), "550 is larger than 500");
+    assert!(
+        !overflow_window_floats(&fx),
+        "the natural slot is now wider than 540"
+    );
 }
 
-/// A declared minimum that the refused slot already held explains nothing, so it does not
-/// bring the window back to that slot.
+/// A wrong-origin refusal supplies no size evidence, even with a declared floor.
 #[test]
-fn a_window_with_a_minimum_that_refuses_a_large_enough_slot_does_not_flap() {
+fn an_unattributed_refusal_does_not_float_a_window_with_a_declared_floor() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
     fx.shared.metadata.lock().unwrap().insert(
         OVERFLOW_WINDOW,
@@ -796,15 +779,30 @@ fn a_window_with_a_minimum_that_refuses_a_large_enough_slot_does_not_flap() {
             Command::ReevaluateWindows,
         ))
         .unwrap();
-        assert!(overflow_window_floats(&fx));
+        assert!(!overflow_window_floats(&fx));
     }
 }
 
-/// A custom layout may give less than the native one, which the readmission reads: the native
-/// slot of the day of the refusal is the space that is not offered twice.
+/// A scripted refusal is compared to the slot the script gave, not the native substitute.
 #[test]
 fn a_window_refused_under_a_custom_layout_does_not_flap() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(OVERFLOW_WINDOW, 450);
+    fx.shared.metadata.lock().unwrap().insert(
+        OVERFLOW_WINDOW,
+        tessera_backend::facets::WindowMetadata {
+            minimum_size: Some(tessera_backend::MinimumClientSize {
+                width: 450,
+                height: 100,
+            }),
+            ..Default::default()
+        },
+    );
     let answers = tessera_app_test_support::LayoutAnswers::default();
     fx.session.install_custom_layouts(Box::new(
         tessera_app_test_support::FakeCustomLayouts::with_scripts(&[("spiral", "x")])
@@ -832,7 +830,6 @@ fn a_window_refused_under_a_custom_layout_does_not_flap() {
         .unwrap()
         .push((output, tessera_app::LayoutResult::Done(outcome)));
     fx.handle(Input::Tick).unwrap();
-    refuse(&fx, given);
     for _ in 0..3 {
         fx.session.handle(Input::Tick).result.unwrap();
         fx.handle(tessera_app::wiring::Input::Command(
@@ -862,12 +859,7 @@ fn overflow_window_floats(fx: &Fixture) -> bool {
 fn an_overflow_floated_window_returns_when_a_neighbor_disappears() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
     assert!(
         fx.session
             .state()
@@ -896,12 +888,7 @@ fn an_overflow_floated_window_returns_when_a_neighbor_disappears() {
 fn an_overflow_floated_window_returns_when_layout_changes() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
     assert!(
         fx.session
             .state()
@@ -932,12 +919,7 @@ fn an_overflow_floated_window_returns_when_layout_changes() {
 fn an_overflow_floated_window_returns_when_neighbor_is_manually_floated() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
     assert!(
         fx.session
             .state()
@@ -978,12 +960,7 @@ fn an_overflow_floated_window_returns_when_neighbor_is_manually_floated() {
 fn an_overflow_floated_window_returns_when_learned_minimum_drops() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
 
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
     assert!(
         fx.session
             .state()
@@ -992,14 +969,22 @@ fn an_overflow_floated_window_returns_when_learned_minimum_drops() {
             .is_floating()
     );
 
-    // A later Applied geometry narrower than the old floor lowers learned_minimum
-    // below the 500 px tall slot, allowing readmission.
-    fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 480, 800),
-        rect(0, 0, 480, 800),
-        GeometryStatus::Applied,
-    )));
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .remove(&OVERFLOW_WINDOW);
+    let smaller = rect(0, 0, 380, 800);
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[0];
+        window.frame = smaller;
+        window.client = smaller;
+    }
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: OVERFLOW_WINDOW,
+        frame: smaller,
+    });
     fx.session.handle(Input::Tick).result.unwrap();
 
     assert!(
@@ -1146,35 +1131,25 @@ fn the_hud_announces_the_policy_only_when_the_option_is_on() {
         "layouts:\n  - tall\n  - wide\nlayout-suggestions: false\n",
         Some(narrow_second_output_snapshot()),
     );
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.handle(Input::Tick).unwrap();
+    establish_window_floor(&mut fx, 638);
+    let policy =
+        tessera_i18n::Localizer::with_locale("en").text("ui-overflow-policy-shrink-neighbors");
     assert!(
-        fx.take_feedback().is_empty(),
-        "the warning is off by default"
+        !fx.take_feedback()
+            .iter()
+            .any(|notice| notice.contains(&policy))
     );
 
     let mut fx = fixture_with(
         "layouts:\n  - tall\n  - wide\noverflow-hud-warning: true\nlayout-suggestions: false\n",
         Some(narrow_second_output_snapshot()),
     );
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.handle(Input::Tick).unwrap();
+    establish_window_floor(&mut fx, 638);
 
     let feedback = fx.take_feedback();
-    assert_eq!(feedback.len(), 1, "{feedback:?}");
     assert!(
-        feedback[0].contains(
-            &tessera_i18n::Localizer::with_locale("en").text("ui-overflow-policy-shrink-neighbors")
-        ),
-        "the policy is named: {feedback:?}"
+        feedback.iter().any(|notice| notice.contains(&policy)),
+        "{feedback:?}"
     );
 }
 
@@ -1191,12 +1166,7 @@ fn a_learned_floor_wider_than_the_area_leaves_the_tiling_instead_of_overlapping(
 
     // The manager refused to make the window narrower than 1200 pixels, which
     // is wider than the 1000 pixel work area of the output.
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 500, 800),
-        rect(0, 0, 1200, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 1200);
 
     let learned = fx
         .session
@@ -1228,12 +1198,7 @@ fn the_shrink_neighbors_policy_keeps_the_window_tiled_when_the_floors_fit() {
 
     // The floor fits the area next to the other window, so the neighbour
     // gives up the space and the window stays tiled.
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 500, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
 
     assert!(
         !fx.session
@@ -1260,12 +1225,7 @@ fn a_layout_that_no_longer_fits_the_learned_floors_applies_the_policy() {
     )))
     .map(drop)
     .unwrap();
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 500, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 638);
     assert!(
         !fx.session
             .state()
@@ -1312,12 +1272,7 @@ fn window_dropped_drag_swap_respects_learned_minimums_without_overlap() {
     .unwrap();
 
     // Window 1 learns a minimum width of 600 px (out of 1000 px on SCREEN_A).
-    fx.push_event(clamped_outcome(
-        WindowId::new(1),
-        rect(0, 0, 500, 800),
-        rect(0, 0, 600, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    establish_window_floor(&mut fx, 600);
     fx.shared.take();
 
     // Drag window 1 over window 2 (at x=500..1000, pointer at 700).

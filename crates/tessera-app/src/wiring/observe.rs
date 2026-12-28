@@ -306,7 +306,7 @@ impl App {
         }
         let delta = self.state.observe(change);
         for &window in &delta.windows_changed {
-            if let Some(output) = self.state.disprove_observed_height(window)
+            if let Some(output) = self.state.disprove_observed_limits(window)
                 && self.custom_layout_of(Some(output)).is_none()
                 && self.state.scope_contains(output)
             {

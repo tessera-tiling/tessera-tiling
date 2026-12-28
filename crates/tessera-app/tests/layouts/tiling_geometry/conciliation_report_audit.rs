@@ -133,6 +133,13 @@ fn a_window_that_keeps_a_wider_frame_than_applied_gets_room() {
         clock.advance(RetryPolicy::default().settle_timeout * 2);
         fx.tick();
     }
+    assert!(
+        fx.session
+            .state()
+            .minimum_floor(WindowId::new(4))
+            .is_unknown()
+    );
+    fx.confirm_width_floor(WindowId::new(4), minimum);
 
     let output_a = rect(0, 0, 1000, 800);
     let placed = observed_frames(&fx)
