@@ -408,7 +408,7 @@ crate::support::qt_tests! {
             ],
             || {
                 let (_probe, open) = open_placement();
-                for dialog in ["placed-end", "bare-question", "placed-sheet", "bare-sheet"] {
+                for dialog in ["placed-end", "bare-question", "wrapped", "placed-sheet", "bare-sheet"] {
                     open_settled(&open, dialog);
                 }
                 (_probe, open)

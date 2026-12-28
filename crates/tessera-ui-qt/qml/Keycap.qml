@@ -26,7 +26,7 @@ QQC2.Label {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: root.cap.borderWidth
-            height: root.cap ? root.cap.bottomBorderWidth - root.cap.borderWidth : 0
+            height: root.cap.bottomBorderWidth - root.cap.borderWidth
             color: Ui.borderColor
         }
     }

@@ -1017,6 +1017,14 @@ unsafe extern "C" {
 
 /// Runs `run` and returns what it wrote to stderr (where Qt logs its warnings) with its result.
 pub fn logged_on_stderr<T>(run: impl FnOnce() -> T) -> (T, String) {
+    capture_stderr(|| {
+        let result = run();
+        crate::support::settle();
+        result
+    })
+}
+
+pub(crate) fn capture_stderr<T>(run: impl FnOnce() -> T) -> (T, String) {
     use std::os::fd::AsRawFd;
     let file = tempfile::tempfile().expect("a temporary file");
     // SAFETY: fd 2 is put back before the file is read; the saved copy is closed after.
@@ -1024,7 +1032,6 @@ pub fn logged_on_stderr<T>(run: impl FnOnce() -> T) -> (T, String) {
     // SAFETY: `file` is open for the whole call; fd 2 is restored below.
     assert!(saved >= 0 && unsafe { dup2(file.as_raw_fd(), 2) } == 2);
     let result = run();
-    crate::support::settle();
     // SAFETY: `saved` is the copy of fd 2 taken above, still open.
     assert!(unsafe { dup2(saved, 2) } == 2);
     // SAFETY: `saved` is owned here and not used again.

@@ -41,6 +41,11 @@ pub fn track(root: Option<Root>) -> Option<Root> {
 /// re-evaluates its bindings on every `Refresh` the bus announces, so the later tests of a
 /// binary that shares one process would pay for every earlier window.
 fn destroy_loaded() {
+    destroy_loaded_and_flush();
+    shim::process_events(Duration::from_millis(10));
+}
+
+pub(crate) fn destroy_loaded_and_flush() {
     let loaded = LOADED.with(|loaded| std::mem::take(&mut *loaded.borrow_mut()));
     for root in loaded {
         // `QObject::deleteLater`: the window is deleted when the loop next turns.
@@ -49,7 +54,7 @@ fn destroy_loaded() {
             "a loaded window refuses deleteLater"
         );
     }
-    shim::process_events(Duration::from_millis(10));
+    shim::flush_deferred_deletes();
 }
 
 impl Unrun {
