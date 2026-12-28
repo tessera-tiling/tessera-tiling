@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_core::geometry::{Insets, Rect};
 use tessera_core::layout::{
-    LayoutError, LayoutId, LayoutOptions, LayoutRequest, WindowFrameMargins, WindowMinimumSize,
-    WindowTile, compute_layout, compute_layout_with_floors,
+    compute_layout, compute_layout_with_floors, LayoutError, LayoutId, LayoutOptions,
+    LayoutRequest, WindowFrameMargins, WindowMinimumSize, WindowTile,
 };
 
 const WINDOW_COUNT: u64 = 100;
@@ -34,6 +34,11 @@ fn uncapped_layout_preserves_reference_frames() {
     for layout in LayoutId::ALL {
         let request = LayoutRequest::new(layout, area, &windows, &options);
         let reference = compute_layout_with_floors(request, &[], &[]);
+        if layout == LayoutId::Bsp {
+            assert_eq!(reference, Err(LayoutError::DegenerateGeometry));
+        } else {
+            assert!(reference.is_ok(), "{layout:?}: {reference:?}");
+        }
         let mut zero_request = request;
         zero_request.ceiling_widths = &zeros;
         zero_request.ceiling_heights = &zeros;
