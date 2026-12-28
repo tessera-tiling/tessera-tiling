@@ -468,6 +468,121 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
     });
 }
 
+#[test]
+#[ignore = "live session: compare real Greybird paint"]
+fn the_xfce_primary_label_reads_on_its_live_face_in_both_schemes() {
+    if !crate::test_env::require_profile(
+        "the_xfce_primary_label_reads_on_its_live_face_in_both_schemes",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.primary.pair", SectionId::Rules, 1120);
+        let action = mapped_with_class(&open.page(SectionId::Rules), "suggested-action").remove(0);
+        let native = gtk4::Button::with_label("Add rule");
+        native.add_css_class("suggested-action");
+        let reference = gtk4::ApplicationWindow::builder()
+            .application(
+                open.window
+                    .application()
+                    .as_ref()
+                    .expect("the GTK application"),
+            )
+            .child(&native)
+            .build();
+        reference.present();
+        action.set_sensitive(true);
+        let pair = |window, button: &gtk4::Widget| {
+            let (pixels, width, height) = paint_box(window, button);
+            let fill = rgb(&pixels, width, 4, height / 2);
+            let label = descendants(button)
+                .into_iter()
+                .find_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .expect("the button has a caption");
+            let ink = label.color();
+            let channels =
+                [ink.red(), ink.green(), ink.blue()].map(|value| (255.0 * value).round() as u8);
+            let ratio =
+                tessera_ui::wcag::contrast_ratio(channels.map(f64::from), fill.map(f64::from));
+            (fill, channels, ratio)
+        };
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let previous_dark = settings.is_gtk_application_prefer_dark_theme();
+        let mut ratios = [0.0; 2];
+        for (index, dark) in [false, true].into_iter().enumerate() {
+            settings.set_gtk_application_prefer_dark_theme(dark);
+            settings.set_gtk_theme_name(Some("Default"));
+            settings.set_gtk_theme_name(Some("Greybird"));
+            pump_frames(&open.window, 30);
+            pump_frames(&reference, 3);
+            let native_pair = pair(&reference, native.upcast_ref());
+            let app_pair = pair(&open.window, &action);
+            use std::io::Write as _;
+            writeln!(
+                std::io::stdout().lock(),
+                "Greybird dark={dark}: native {native_pair:?}; Tessera {app_pair:?}"
+            )
+            .expect("write Greybird comparison");
+            ratios[index] = app_pair.2;
+        }
+        settings.set_gtk_application_prefer_dark_theme(previous_dark);
+        reference.close();
+        assert!(
+            ratios.into_iter().all(|ratio| ratio >= 4.5),
+            "primary caption contrast in light and dark: {ratios:?}"
+        );
+    });
+}
+#[test]
+#[ignore = "live session: reads the focus edge in Greybird dark"]
+fn the_xfce_layout_row_focus_ring_reads_on_its_dark_ground() {
+    if !crate::test_env::require_profile(
+        "the_xfce_layout_row_focus_ring_reads_on_its_dark_ground",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.cycle.focus", SectionId::Layouts, 1120);
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        settings.set_gtk_application_prefer_dark_theme(true);
+        settings.set_gtk_theme_name(Some("Default"));
+        settings.set_gtk_theme_name(Some("Greybird"));
+        let previous = tessera_ui::accent::user_accent();
+        tessera_ui::plugin::notify_accent(Some([0x7b, 0x3f, 0xb3]));
+        let page = open.page(SectionId::Layouts);
+        settle_until("a layout row is mapped", || {
+            !mapped_with_class(&page, "tessera-cycle-row").is_empty()
+        });
+        let row = mapped_with_class(&page, "tessera-cycle-row").remove(0);
+        assert!(row.grab_focus());
+        open.window.set_focus_visible(true);
+        pump_frames(&open.window, 30);
+        assert!(open.window.has_css_class(DARK_CLASS) && row.has_visible_focus());
+        let expected = tessera_ui::toolkit::focus_ring::color(true);
+        let bounds = row.compute_bounds(&open.window).expect("row is laid out");
+        let (x, y) = (
+            bounds.x().floor() as usize,
+            (bounds.y() + bounds.height() / 2.0).floor() as usize,
+        );
+        let (pixels, w, _) = paint(&open.window, open.window.upcast_ref());
+        let edge = rgb(&pixels, w, x + 1, y);
+        let ground = rgb(&pixels, w, x + 7, y);
+        settings.set_gtk_application_prefer_dark_theme(false);
+        tessera_ui::plugin::notify_accent(previous);
+        assert!(
+            near(edge, expected, 3),
+            "row edge {edge:?} is not the accent ring {expected:?}"
+        );
+        let ratio = tessera_ui::wcag::contrast_ratio(edge.map(f64::from), ground.map(f64::from));
+        assert!(
+            ratio >= 3.0,
+            "row edge {edge:?} on {ground:?}: {ratio:.2}:1"
+        );
+    });
+}
+
 /// The primary button paints the accent fill the core takes from the GTK accent, and the faded
 /// fill of the theme while it is disabled. The enabled colours are pinned: the core's fill holds
 /// the contrast of its label, which the gradient of the prototype does not.

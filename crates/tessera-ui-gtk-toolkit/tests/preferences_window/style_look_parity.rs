@@ -909,8 +909,16 @@ fn label_paint(accent: [u8; 3], dark: bool) -> tessera_ui::accent::AccentPaint {
 #[ignore = "live session: reads the colours GTK draws"]
 fn accent_labels_follow_a_free_colour_in_both_looks() {
     gtk4::test_synced(|| {
+        use tessera_ui::system_appearance::{
+            follow_system_appearance, stop_following_system_appearance,
+        };
+        use tessera_ui_test_support::adapters::FakeSystemAppearance;
+
         let _exclusive = support::exclusive();
         let previous = tessera_ui::accent::user_accent();
+        let blue = [53, 132, 228];
+        let system = FakeSystemAppearance::watching(Some(blue));
+        follow_system_appearance(system);
         for (name, look) in looks() {
             let win = open(&format!("labels.{name}"), look);
             let root = win.window.upcast_ref::<gtk4::Widget>();
@@ -927,14 +935,26 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
             host.append(&action);
             host.append(&tag);
             host.append(&link);
-            for pick in [[205, 77, 32], [175, 255, 0], [53, 132, 228]] {
-                tessera_ui::plugin::notify_accent(Some(pick));
+            for (free, pick) in [
+                (None, blue),
+                (Some([205, 77, 32]), [205, 77, 32]),
+                (Some([175, 255, 0]), [175, 255, 0]),
+                (Some(blue), blue),
+            ] {
+                tessera_ui::plugin::notify_accent(free);
                 settle_frames(&win.window);
                 let dark = win.window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
                 let roles = label_paint(pick, dark);
                 let ([r, g, b], ink) = roles.action(true);
                 let (pixels, _, _) = paint("action", &win.window, &action);
-                assert!(any_pixel_near(&pixels, PreviewColor(r, g, b), 2));
+                assert!(
+                    any_pixel_near(&pixels, PreviewColor(r, g, b), 2),
+                    "{name} {free:?}: primary face did not repaint"
+                );
+                assert!(
+                    any_pixel_near(&pixels, PreviewColor(ink[0], ink[1], ink[2]), 2),
+                    "{name} {free:?}: primary caption did not repaint"
+                );
                 for (color, expected) in [
                     (action.first_child().unwrap().color(), ink),
                     (tag.color(), roles.tag().1),
@@ -942,10 +962,29 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
                 ] {
                     let actual = [color.red(), color.green(), color.blue()]
                         .map(|c| (c * 255.).round() as u8);
-                    assert_eq!(actual, expected, "{name} {pick:?}");
+                    assert_eq!(actual, expected, "{name} {free:?}");
+                }
+                let (window_pixels, width, _) = paint("preferences", &win.window, root);
+                for (what, widget, ink) in [
+                    ("tag", tag.upcast_ref::<gtk4::Widget>(), roles.tag().1),
+                    ("link", link.upcast_ref::<gtk4::Widget>(), roles.text()),
+                ] {
+                    let bounds = widget.compute_bounds(root).expect("the widget is laid out");
+                    let (x, y) = (
+                        bounds.x().floor() as usize + 5,
+                        (bounds.y() + bounds.height() / 2.0).floor() as usize,
+                    );
+                    let ground = pixel_rgb(&window_pixels, width, x, y);
+                    let ratio =
+                        tessera_ui::wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+                    assert!(
+                        ratio >= 4.5,
+                        "{name} {free:?}: {what} {ink:?} on {ground:?} is {ratio:.2}:1"
+                    );
                 }
             }
         }
+        stop_following_system_appearance();
         tessera_ui::plugin::notify_accent(previous);
     });
 }
