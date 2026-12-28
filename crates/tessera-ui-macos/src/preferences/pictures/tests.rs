@@ -378,3 +378,64 @@ fn the_canvas_is_painted_with_the_opacity_the_plan_declares() {
     }
     assert!(checked > 0, "no layout leaves a bare spot of canvas");
 }
+
+#[test]
+fn monitor_topology_matches_neutral_artwork() {
+    use tessera_ui::toolkit::component::{MonitorRect, MonitorTopology};
+    let topology = MonitorTopology {
+        monitors: vec![
+            MonitorRect {
+                id: 7,
+                name: "Left".into(),
+                connector: None,
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                active: true,
+                focused: true,
+            },
+            MonitorRect {
+                id: 9,
+                name: "Right".into(),
+                connector: None,
+                x: 1920,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                active: false,
+                focused: false,
+            },
+        ],
+    };
+    let aspect = 0.5;
+    let size = tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect);
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let palette = super::palette_of(dark, &DRAWN);
+    let expected = topology
+        .artwork(&palette, size.0, size.1)
+        .unwrap()
+        .raster(size.0 as u32, size.1 as u32)
+        .unwrap();
+    let actual = tessera_ui_test_support::macos::thumbnail::pixels(&super::topology_image(
+        topology, aspect, DRAWN,
+    ));
+    let mut compared = 0;
+    let mut matched = 0;
+    for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+        if expected[3] == 255 {
+            compared += 1;
+            if pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        compared > 0 && matched * 10 >= compared * 8,
+        "{matched}/{compared} matching pixels"
+    );
+}

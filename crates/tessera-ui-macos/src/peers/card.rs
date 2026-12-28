@@ -31,11 +31,17 @@ pub(super) struct TopologyView {
 }
 
 impl TopologyView {
-    pub(super) fn update(&self, topology: &MonitorTopology, aspect: f64) {
+    pub(super) fn update(
+        &self,
+        topology: &MonitorTopology,
+        aspect: f64,
+        drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    ) {
         self.image
             .setImage(Some(&crate::preferences::pictures::topology_image(
                 topology.clone(),
                 aspect,
+                drawn,
             )));
 
         self.aspect.borrow().setActive(false);
@@ -99,7 +105,7 @@ impl AppKitFactory {
             image,
             aspect: RefCell::new(ratio),
         };
-        owner.update(topology, aspect);
+        owner.update(topology, aspect, *node.drawn);
 
         self.peer(
             node,

@@ -182,6 +182,7 @@ impl AppKitPeer {
                 node.preview
                     .as_ref()
                     .map_or_else(|| topology.aspect(), |frame| frame.aspect),
+                *node.drawn,
             );
         }
 

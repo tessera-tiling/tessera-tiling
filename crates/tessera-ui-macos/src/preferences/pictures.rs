@@ -297,27 +297,24 @@ pub fn thumbnail_image(
 pub(crate) fn topology_image(
     topology: MonitorTopology,
     aspect: f64,
+    drawn: DrawnValues,
 ) -> Retained<objc2_app_kit::NSImage> {
     let size = tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect);
     crate::thumbnail::drawn(size, false, move |rect| {
-        use tessera_ui::toolkit::names::ColorScheme;
-        use tessera_ui::toolkit::paint::paint_monitor_topology;
-
+        use objc2::AnyThread;
+        use objc2_app_kit::NSImage;
+        use objc2_foundation::NSData;
         let dark = is_dark(&NSAppearance::currentDrawingAppearance());
-        let scheme = if dark {
-            ColorScheme::Dark
-        } else {
-            ColorScheme::Light
-        };
-        let mut painter = crate::hud::AppKitVectorPainter::new();
-        paint_monitor_topology(
-            &mut painter,
-            &topology,
-            rect.size.width,
-            rect.size.height,
-            &crate::preferences::style::AppKitThemePalette,
-            scheme,
-        );
+        if let Some(frame) =
+            topology.artwork(&palette_of(dark, &drawn), rect.size.width, rect.size.height)
+        {
+            let image = NSImage::initWithData(
+                NSImage::alloc(),
+                &NSData::with_bytes(frame.svg().as_bytes()),
+            )
+            .expect("AppKit must decode the monitor artwork");
+            image.drawInRect(rect);
+        }
     })
 }
 
