@@ -111,7 +111,7 @@ crate::support::qt_tests! {
             crate::qml_diagnostics::without_window_diagnostics(&[("HelpFolds.qml:", "TypeError:")], || {
                 let open = OpenWindow::builder().open_at(&probe.url);
                 if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
-                    assert_eq!(open.text("state-text-window", "moreContrast"), "true", "Qt did not observe high contrast");
+                    assert!(support::until(|| open.text("state-text-window", "moreContrast") == "true"), "Qt did not observe high contrast");
                 }
                 for (label, ground, property) in [
                     ("about-status", "state-text-window", "pageGround"),

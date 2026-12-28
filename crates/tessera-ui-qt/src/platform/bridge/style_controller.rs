@@ -55,6 +55,14 @@ fn rgb(color: &QString) -> Option<[u8; 3]> {
 }
 
 impl qobject::StyleCatalog {
+    pub fn prefers_high_contrast(&self) -> bool {
+        tessera_ui_platform_freedesktop::prefers_high_contrast()
+    }
+
+    pub fn refresh_contrast(&self) {
+        crate::platform::shim::refresh_scheme();
+    }
+
     pub fn body_points(&self) -> f64 {
         QtTable::BODY_POINTS
     }

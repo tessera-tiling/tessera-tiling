@@ -283,6 +283,12 @@ pub mod qobject {
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
         #[qinvokable]
+        #[cxx_name = "prefersHighContrast"]
+        fn prefers_high_contrast(self: &StyleCatalog) -> bool;
+        #[qinvokable]
+        #[cxx_name = "refreshContrast"]
+        fn refresh_contrast(self: &StyleCatalog);
+        #[qinvokable]
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]

@@ -175,8 +175,15 @@ QtObject {
     readonly property real measureKeyHintRadius: values.measureKeyHintRadius
     readonly property real measureOrigin: values.measureOrigin
     readonly property real opacityHint: values.opacityHint
-    // Qt before 6.10 has no accessibility contrast hint.
-    readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
+    property bool moreContrast: StyleCatalog.prefersHighContrast()
+    onMoreContrastChanged: StyleCatalog.refreshContrast()
+    Component.onCompleted: StyleCatalog.refreshContrast()
+    readonly property Timer contrastWatch: Timer {
+        interval: 250
+        repeat: true
+        running: true
+        onTriggered: moreContrast = StyleCatalog.prefersHighContrast()
+    }
     // The least share of an outline: a colour scheme of high contrast asks for that of the
     // desktop's own frames.
     readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), [String(colorCard), String(colorInset), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection)))], Kirigami.Theme.frameContrast, moreContrast)
