@@ -17,6 +17,13 @@ pub(crate) enum LimitMeasurement {
     Measured(Rect),
 }
 
+fn measurable_axis(status: SettleStatus, requested: u32, effective: u32) -> bool {
+    effective > requested
+        || (effective < requested
+            && (status == SettleStatus::Rejected
+                || requested - effective >= crate::conciliation::CEILING_PROBE_MIN_SHORTFALL))
+}
+
 impl Session {
     /// Stores attributed replies until an independent request confirms the same bound.
     pub fn measure_size_reply(&mut self, outcome: SettleOutcome) -> bool {
@@ -34,8 +41,15 @@ impl Session {
             return false;
         }
         let constrained = |sample: SettleOutcome| {
-            sample.requested.width() != sample.effective.width()
-                || sample.requested.height() != sample.effective.height()
+            measurable_axis(
+                sample.status,
+                sample.requested.width(),
+                sample.effective.width(),
+            ) || measurable_axis(
+                sample.status,
+                sample.requested.height(),
+                sample.effective.height(),
+            )
         };
         let first = match *measurement {
             Confirming(first, target) if target == outcome.requested => {
@@ -65,7 +79,11 @@ impl Session {
             }
         };
         let confirm = |a: u32, b: u32, observed: u32, new: u32| {
-            (a != b && observed == new && a != observed && b != new && (a < observed) == (b < new))
+            (measurable_axis(first.status, a, observed)
+                && a != b
+                && observed == new
+                && b != new
+                && (a < observed) == (b < new))
                 .then_some(new)
                 .unwrap_or(0)
         };
@@ -146,7 +164,7 @@ impl Session {
             return Some((original, original));
         }
         let midpoint = |asked: u32, reached: u32| {
-            if asked.abs_diff(reached) < 2 {
+            if asked.abs_diff(reached) < 2 || !measurable_axis(sample.status, asked, reached) {
                 asked
             } else {
                 asked.midpoint(reached)
