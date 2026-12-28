@@ -35,19 +35,32 @@ struct LiveComparison {
 thread_local! { static LIVE_COMPARISON: RefCell<Option<LiveComparison>> = const { RefCell::new(None) }; }
 
 pub(in super::super) fn forget_comparison(root: Root) {
-    LIVE_COMPARISON.with(|slot| {
+    let retired = LIVE_COMPARISON.with(|slot| {
         if slot.borrow().as_ref().is_some_and(|live| live.root == root) {
-            slot.borrow_mut().take();
+            slot.borrow_mut().take()
+        } else {
+            None
         }
     });
+    retire(retired);
 }
 pub(crate) fn forget_comparison_key(key: &str) {
-    LIVE_COMPARISON.with(|slot| {
+    let retired = LIVE_COMPARISON.with(|slot| {
         if slot.borrow().as_ref().is_some_and(|live| live.key == key) {
-            slot.borrow_mut().take();
-            shim::clear_swap_frames(key);
+            slot.borrow_mut().take()
+        } else {
+            None
         }
     });
+    retire(retired);
+}
+
+fn retire(live: Option<LiveComparison>) {
+    if let Some(live) = live {
+        shim::clear_swap_frames(&live.key);
+        drop(live);
+        worker::shutdown();
+    }
 }
 
 pub(in super::super) fn set_comparison_base(root: Root, drawn: DrawnValues) {
@@ -153,7 +166,12 @@ fn poll_preparation(generation: u64) {
             };
             let result = match event {
                 Ok(Some(result)) => result,
-                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
+                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    root.invoke("clearSwapPicture");
+                    root.set_text(OBJECT_NAME, "swapCacheKey", "");
+                    forget_comparison(root);
+                    return false;
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return true,
             };
             if root.text_of(OBJECT_NAME, "visible").as_deref() != Some("true") {
@@ -328,6 +346,12 @@ pub fn show_card(
     }
     let mut json = content.value();
     forget_comparison(root);
+    let displaced = LIVE_COMPARISON.with(|slot| slot.borrow_mut().take());
+    if let Some(live) = &displaced {
+        live.root.invoke("clearSwapPicture");
+        live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
+    }
+    retire(displaced);
     let mut generation = None;
     if let Some(comparison) = comparison {
         let scale = read_number(root, OBJECT_NAME, "deviceScale")

@@ -201,6 +201,14 @@ impl QtHud {
     }
 }
 
+impl Drop for QtHud {
+    fn drop(&mut self) {
+        if let Some(root) = self.root.get() {
+            card::forget_comparison(root);
+        }
+    }
+}
+
 impl HudSurface for QtHud {
     /// Realizes the tree of a notice ([`tessera_ui::Hud::tree`]) in the card: the factory makes
     /// the peers, each line goes to the text its drawn style names, the root's text is what a

@@ -59,25 +59,31 @@ pub fn matches_shapes(
         return false;
     };
     let name = format!("{object}-artwork");
-    [(0.25, true), (0.75, true), (0.5, false)]
-        .into_iter()
-        .all(|(target, pane)| {
-            let target_x = (reference.width as f64 * target) as usize;
-            let target_y = (reference.height as f64 * 0.25) as usize;
-            let half = reference.width / 7;
-            let left = target_x.saturating_sub(half).max(1);
-            let right = (target_x + half).min(reference.width - 2);
-            let sample = (1..reference.height - 1)
+    if reference.width < 3 || reference.height < 3 {
+        return false;
+    }
+    (0..8).all(|row| {
+        (0..12).all(|column| {
+            let left = (column * reference.width / 12).max(1);
+            let right =
+                (((column + 1) * reference.width / 12).saturating_sub(1)).min(reference.width - 2);
+            let top = (row * reference.height / 8).max(1);
+            let bottom =
+                (((row + 1) * reference.height / 8).saturating_sub(1)).min(reference.height - 2);
+            if left > right || top > bottom {
+                return true;
+            }
+            let center = ((left + right) / 2, (top + bottom) / 2);
+            let sample = (top..=bottom)
                 .flat_map(|y| (left..=right).map(move |x| (x, y)))
-                .filter(|&(x, y)| {
-                    let a = at(&reference, x, y)[0];
-                    (if pane { a > 240 } else { a == 0 }) && uniform(&reference, x, y)
-                })
-                .min_by_key(|&(x, y)| x.abs_diff(target_x).pow(2) + y.abs_diff(target_y).pow(2));
-            let Some((x, y)) = sample else { return false };
-            root.item_pixel(&name, x as f64, y as f64)
-                .is_some_and(|actual| close(actual, at(&reference, x, y)))
+                .filter(|&(x, y)| uniform(&reference, x, y))
+                .min_by_key(|&(x, y)| x.abs_diff(center.0).pow(2) + y.abs_diff(center.1).pow(2));
+            sample.is_none_or(|(x, y)| {
+                root.item_pixel(&name, x as f64, y as f64)
+                    .is_some_and(|actual| close(actual, at(&reference, x, y)))
+            })
         })
+    })
 }
 
 pub fn matches_accent(
