@@ -350,10 +350,10 @@ fn retire_swap_deliveries(pending: &mut Pending, keep: &str) {
     };
     let retired: Vec<_> = pending
         .iter()
-        .filter_map(|(id, (buttons, _, _))| {
-            (id != keep && tessera_ui::notification::replaces_swap_actions(replacement, buttons))
-                .then(|| id.clone())
+        .filter(|(id, (buttons, _, _))| {
+            *id != keep && tessera_ui::notification::replaces_swap_actions(replacement, buttons)
         })
+        .map(|(id, _)| id.clone())
         .collect();
     for id in retired {
         pending.remove(&id);
