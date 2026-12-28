@@ -48,13 +48,26 @@ fn measure(content: &str, size: u32, weight: Weight, room: u32) -> TextMeasure {
 /// The card's rectangle in `work`, or `None` when the core says it does not fit.
 pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
     let text = text_size(view, text_room(view, work));
-    let thumbnail = view.thumbnail.is_some();
-    fit_card(&view.card, work, thumbnail, Some((text.width, text.height))).card
+    if view.comparison.is_some() {
+        tessera_ui::hud::fit_swap_card(&view.card, work, Some(text.height)).card
+    } else {
+        fit_card(
+            &view.card,
+            work,
+            view.thumbnail.is_some(),
+            Some((text.width, text.height)),
+        )
+        .card
+    }
 }
 
 /// How wide a line of the card may be in `work`.
 fn text_room(view: &HudView, work: Rect) -> u32 {
-    fit_card(&view.card, work, view.thumbnail.is_some(), None).text_room
+    if view.comparison.is_some() {
+        tessera_ui::hud::fit_swap_card(&view.card, work, None).text_room
+    } else {
+        fit_card(&view.card, work, view.thumbnail.is_some(), None).text_room
+    }
 }
 
 /// The lines and the buttons of the card in lines `room` wide.
@@ -81,9 +94,35 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
         .labels
         .iter()
         .fold(width, |w, label| w.max(button_width(label, room)));
+    let comparison = view
+        .comparison
+        .as_ref()
+        .filter(|comparison| comparison.frames.is_some())
+        .and_then(|comparison| {
+            let width = tessera_ui::hud::swap_picture_width(room)?;
+            let picture = (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32;
+            let captions = comparison
+                .captions
+                .iter()
+                .map(|text| {
+                    measure(text, card.detail_font_size, card.detail_font_weight, width).height
+                })
+                .max()
+                .unwrap_or(0);
+            let names = comparison
+                .names
+                .iter()
+                .map(|text| {
+                    measure(text, card.title_font_size, card.title_font_weight, width).height
+                })
+                .max()
+                .unwrap_or(0);
+            Some(picture + captions + names + card.spacing)
+        })
+        .unwrap_or(0);
     TextMeasure {
         width,
-        height: height + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
+        height: height + comparison + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
     }
 }
 
@@ -148,6 +187,55 @@ pub(crate) fn card_element<M: Clone + 'static>(
                 .font(font(card.detail_font_weight)),
         );
     }
+    if let Some(comparison) = &view.comparison
+        && let Some(frames) = &comparison.frames
+    {
+        let mut clock = tessera_ui::hud::SwapContentTimeline::new(view.reduced_motion);
+        clock.advance(age);
+        let pair = frames.at(clock.elapsed_ms()).clone();
+        let captions = comparison.captions.clone();
+        let names = comparison.names.clone();
+        let direction = view.direction;
+        lines = lines.push(iced::widget::responsive(move |size| {
+            let width = ((size.width
+                - tessera_ui::hud::SWAP_ARROW_WIDTH as f32
+                - 2.0 * tessera_ui::hud::SWAP_PICTURE_GAP as f32)
+                / 2.0)
+                .max(0.0);
+            let column = |index: usize| {
+                iced::widget::column![
+                    image(pair[index].clone())
+                        .width(width)
+                        .height(width * tessera_ui::hud::SWAP_PICTURE_ASPECT as f32)
+                        .opacity(alpha),
+                    words(captions[index].clone())
+                        .size(card.detail_font_size)
+                        .color(color(card.detail, alpha))
+                        .font(font(card.detail_font_weight)),
+                    words(names[index].clone())
+                        .size(card.title_font_size)
+                        .color(color(card.text, alpha))
+                        .font(font(card.title_font_weight)),
+                ]
+                .width(width)
+            };
+            let order = if direction == TextDirection::Rtl {
+                [1, 0]
+            } else {
+                [0, 1]
+            };
+            row![
+                column(order[0]),
+                container(
+                    words(tessera_ui::hud::swap_arrow(direction)).color(color(card.detail, alpha))
+                )
+                .width(tessera_ui::hud::SWAP_ARROW_WIDTH as f32),
+                column(order[1])
+            ]
+            .spacing(tessera_ui::hud::SWAP_PICTURE_GAP as f32)
+            .into()
+        }));
+    }
     // Keep primary and secondary after one text group even as detail comes and goes.
     if !view.labels.is_empty() {
         lines = iced::widget::Column::new()
@@ -186,11 +274,20 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
 
     container(content)
-        .padding(iced::Padding {
-            top: card.padding_top as f32,
-            right: card.padding_right as f32,
-            bottom: card.padding_bottom as f32,
-            left: card.padding_left as f32,
+        .padding(if view.comparison.is_some() {
+            iced::Padding {
+                top: tessera_ui::hud::SWAP_CARD_PADDING_TOP as f32,
+                right: tessera_ui::hud::SWAP_CARD_PADDING_X as f32,
+                bottom: tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM as f32,
+                left: tessera_ui::hud::SWAP_CARD_PADDING_X as f32,
+            }
+        } else {
+            iced::Padding {
+                top: card.padding_top as f32,
+                right: card.padding_right as f32,
+                bottom: card.padding_bottom as f32,
+                left: card.padding_left as f32,
+            }
         })
         .width(Length::Fill)
         .height(Length::Fill)

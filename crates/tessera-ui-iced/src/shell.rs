@@ -29,6 +29,16 @@ use tessera_ui::application::ICED_PANE_TITLE as PANE_TITLE;
 
 pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
+#[derive(Clone, Debug)]
+pub(crate) struct HudComparison {
+    pub(crate) frames: Option<
+        std::sync::Arc<tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>>,
+    >,
+    pub(crate) captions: [String; 2],
+    pub(crate) names: [String; 2],
+    pub(crate) descriptions: [String; 2],
+}
+
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
@@ -45,6 +55,7 @@ pub(crate) struct HudView {
     pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
+    pub(crate) comparison: Option<HudComparison>,
     pub(crate) card: HudCard,
 }
 

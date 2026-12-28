@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use tessera_ui::hud::{HudCard, HudPlacement};
+use tessera_ui::hud::HudPlacement;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::notices::state::NoticesState;
 use tessera_ui::preferences::{OpenWindows, WindowPicker, WindowSession};
@@ -118,7 +118,7 @@ struct RuntimeHud {
     placement: HudPlacement,
     shared: Arc<shell::Shared>,
     localizer: Arc<tessera_i18n::Localizer>,
-    card: HudCard,
+    drawn: DrawnValues,
     id: u64,
     timeout: std::cell::Cell<Duration>,
     area: std::cell::Cell<Option<tessera_core::geometry::Rect>>,
@@ -151,6 +151,52 @@ impl HudSurface for RuntimeHud {
         let clear = !matches!(self.placement, HudPlacement::WindowManager(_))
             || crate::platform::clear_window();
         let thumbnail = parts.thumbnail.and_then(|node| node.miniature.clone());
+        let reduced_motion = (self.reduced_motion)();
+        let comparison = parts.comparison.as_ref().map(|parts| {
+            let room = self.area.get().map_or(
+                tessera_ui::hud::SWAP_CARD_WIDTH - 2 * tessera_ui::hud::SWAP_CARD_PADDING_X,
+                |area| tessera_ui::hud::fit_swap_card(&self.drawn.hud, area, None).text_room,
+            );
+            let frames = tessera_ui::hud::swap_picture_width(room).and_then(|width| {
+                let height =
+                    (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32;
+                let (now, suggested) = (
+                    parts.now.miniature.as_ref()?,
+                    parts.suggested.miniature.as_ref()?,
+                );
+                tessera_ui::preview::artwork::PreparedSwap::for_hud(
+                    now,
+                    suggested,
+                    &self.drawn,
+                    (width, height),
+                    true,
+                    reduced_motion,
+                )
+                .and_then(|frames| {
+                    frames.map(|frame| {
+                        let image = frame.pixels;
+                        Some(iced::widget::image::Handle::from_rgba(
+                            image.width.try_into().ok()?,
+                            image.height.try_into().ok()?,
+                            image.rgba,
+                        ))
+                    })
+                })
+                .map(Arc::new)
+            });
+            let description = |node: &tessera_ui::toolkit::component::TreeNode| {
+                node.accessible_name
+                    .as_ref()
+                    .map(|name| name.resolve(&self.localizer))
+                    .unwrap_or_default()
+            };
+            shell::HudComparison {
+                frames,
+                captions: [text(parts.now_caption), text(parts.suggested_caption)],
+                names: [text(parts.now_name), text(parts.suggested_name)],
+                descriptions: [description(parts.now), description(parts.suggested)],
+            }
+        });
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
@@ -163,12 +209,13 @@ impl HudSurface for RuntimeHud {
                 direction: self.localizer.text_direction(),
                 detail,
                 thumbnail,
+                comparison,
                 card: if clear {
-                    self.card
+                    self.drawn.hud
                 } else {
-                    self.card.without_clear_window(crate::platform::HERE)
+                    self.drawn.hud.without_clear_window(crate::platform::HERE)
                 },
-                reduced_motion: (self.reduced_motion)(),
+                reduced_motion,
             }),
         ));
         self.send(HudCommand::SetTimeout(self.id, self.timeout.get()));
@@ -298,7 +345,7 @@ impl HudHost for IcedRuntime {
             placement: self.placement,
             shared: Arc::clone(&self.shared),
             localizer,
-            card: drawn.hud,
+            drawn,
             id: NEXT_HUD_ID.fetch_add(1, Ordering::Relaxed),
             timeout: std::cell::Cell::new(timeout),
             area: std::cell::Cell::new(None),
