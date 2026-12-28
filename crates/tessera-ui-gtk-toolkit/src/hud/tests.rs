@@ -602,6 +602,14 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
             .comparison_targets(&tree)
             .unwrap();
         let now = now.0.upgrade().unwrap();
+        let scale = now.scale_factor() as u32;
+        if let Ok(expected) = std::env::var("GDK_SCALE") {
+            assert_eq!(scale, expected.parse::<u32>().unwrap());
+        }
+        assert_eq!(
+            hud.swap_cache.borrow().as_ref().unwrap().0,
+            (now.width() as u32 * scale, now.height() as u32 * scale)
+        );
         crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
         now.queue_draw();
         pump_until("comparison theme changed", || {
