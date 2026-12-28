@@ -318,6 +318,7 @@ mod imp {
                         body_action,
                         hold_longer.then(|| std::time::Instant::now() + lifetime),
                     ),
+                    picture.map(|(path, _)| path.to_path_buf()),
                     lifetime,
                 );
                 Err(NotificationError::PermissionPending)
@@ -339,6 +340,9 @@ mod imp {
                 if let Err(error) = add(&center, &request, lifetime) {
                     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = previous;
                     return Err(error);
+                }
+                if let Some((path, _)) = picture {
+                    retain_picture(path);
                 }
                 if hold_longer {
                     let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
@@ -376,6 +380,7 @@ mod imp {
         center: &Retained<UNUserNotificationCenter>,
         request: Retained<UNNotificationRequest>,
         pending: Pending,
+        picture: Option<std::path::PathBuf>,
         lifetime: std::time::Duration,
     ) {
         let add_center = center.clone();
@@ -386,14 +391,32 @@ mod imp {
                 ready.4 = ready.4.map(|_| std::time::Instant::now() + lifetime);
                 *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) =
                     (!ready.1.is_empty()).then_some(ready);
-                add_center.addNotificationRequest_withCompletionHandler(&request, None);
-                schedule_removal(lifetime);
+                let picture = picture.clone();
+                let on_added = RcBlock::new(move |error: *mut NSError| {
+                    if error.is_null() {
+                        if let Some(path) = &picture {
+                            retain_picture(path);
+                        }
+                        schedule_removal(lifetime);
+                    }
+                });
+                add_center.addNotificationRequest_withCompletionHandler(&request, Some(&on_added));
             }
         });
         center.requestAuthorizationWithOptions_completionHandler(
             UNAuthorizationOptions::Alert,
             &on_authorization,
         );
+    }
+    fn retain_picture(path: &std::path::Path) {
+        if let Some(directory) = path.parent() {
+            let assets = tessera_ui::notification::PictureAssets::new(directory.to_owned());
+            let lifetime = tessera_ui::notification::native_notice_lifetime(true)
+                + std::time::Duration::from_secs(1);
+            if let Err(error) = assets.retain_for(path, lifetime) {
+                tracing::warn!(%error, "Could not retain notification picture");
+            }
+        }
     }
 
     /// Removes the delivered notice after its lifetime unless a newer one replaced it.
@@ -534,6 +557,17 @@ impl UserNotificationCenterBackend {
     }
 
     pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        #[cfg(target_os = "macos")]
+        if let Some(path) = directory.as_ref()
+            && let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        {
+            let assets = tessera_ui::notification::PictureAssets::new(path.clone());
+            if let Err(error) = picture_file::prepare(path)
+                .and_then(|()| assets.cleanup(now.as_secs(), picture_file::is_regular))
+            {
+                tracing::warn!(%error, "Could not clean expired notification pictures");
+            }
+        }
         self.picture_directory = directory;
         self
     }
@@ -567,14 +601,11 @@ impl UserNotificationCenterBackend {
             localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
         )?;
         let png = raster.png()?;
-        let expires = now
-            .saturating_add(
-                tessera_ui::notification::native_notice_lifetime(tree.root().notice_hold_longer)
-                    .as_secs(),
-            )
+        let lifetime = tessera_ui::notification::native_notice_lifetime(true)
+            .as_secs()
             .saturating_add(1);
         let path = assets
-            .write(&png, expires, picture_file::prepare, picture_file::create)
+            .write(&png, lifetime, picture_file::prepare, picture_file::create)
             .map_err(|error| tracing::warn!(%error, "Could not write notification picture"))
             .ok()?;
         Some((path, raster.suggested_crop))
@@ -655,7 +686,36 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
 mod tests {
     use super::*;
     use tessera_ui::notification::NotificationGate;
-
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn startup_retires_expired_pictures_without_a_new_notification() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("pictures");
+        let assets = tessera_ui::notification::PictureAssets::new(directory.clone());
+        let expired = assets
+            .write(b"old", 1, picture_file::prepare, picture_file::create)
+            .unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&expired)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH))
+            .unwrap();
+        let current = assets
+            .write(
+                b"new",
+                u64::MAX,
+                picture_file::prepare,
+                picture_file::create,
+            )
+            .unwrap();
+        let _backend = UserNotificationCenterBackend::new(std::sync::Arc::new(
+            tessera_ui::application::UnsupportedOpener,
+        ))
+        .with_picture_directory(Some(directory));
+        assert!(!expired.exists());
+        assert!(current.exists());
+    }
     #[cfg(target_os = "macos")]
     #[test]
     fn native_attachment_accepts_png_and_rejects_invalid_image() {
@@ -699,7 +759,11 @@ mod tests {
         let new = store
             .write(&png, 200, picture_file::prepare, picture_file::create)
             .unwrap();
-        store.cleanup(150, picture_file::is_regular).unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        store.cleanup(now + 150, picture_file::is_regular).unwrap();
         assert!(!old.exists());
         assert!(new.exists());
         assert!(imp::attachment(&new, raster.suggested_crop).is_some());

@@ -59,7 +59,7 @@ impl PictureAssets {
     pub fn write(
         &self,
         png: &[u8],
-        expires: u64,
+        lifetime: u64,
         prepare: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
         create: impl Fn(&std::path::Path) -> std::io::Result<std::fs::File>,
     ) -> std::io::Result<std::path::PathBuf> {
@@ -69,7 +69,7 @@ impl PictureAssets {
         prepare(&self.directory)?;
         loop {
             let name = format!(
-                "tessera-picture-{expires}-{}-{}.png",
+                "tessera-picture-r{lifetime}-{}-{}.png",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             );
@@ -112,6 +112,39 @@ impl PictureAssets {
             result => result,
         }
     }
+    /// Starts retention when the system accepts the notification.
+    pub fn retain_for(
+        &self,
+        path: &std::path::Path,
+        lifetime: std::time::Duration,
+    ) -> std::io::Result<()> {
+        let owned = path.parent() == Some(self.directory.as_path())
+            && path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("tessera-picture-") && name.ends_with(".png"));
+        if !owned {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "not a picture asset",
+            ));
+        }
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))?;
+        let store = Self::new(self.directory.clone());
+        let path = path.to_owned();
+        std::thread::Builder::new()
+            .name("notice-picture-retire".into())
+            .spawn(move || {
+                std::thread::sleep(lifetime);
+                if let Err(error) = store.retire(&path) {
+                    tracing::warn!(%error, "Could not retire notification picture");
+                }
+            })?;
+        Ok(())
+    }
 
     pub fn cleanup(
         &self,
@@ -133,8 +166,26 @@ impl PictureAssets {
             else {
                 continue;
             };
+            if !is_regular(&entry)? {
+                continue;
+            }
             let mut fields = name.split('-');
-            let Some(expiry) = fields.next().and_then(|value| value.parse::<u64>().ok()) else {
+            let Some(first) = fields.next() else {
+                continue;
+            };
+            let expiry = if let Some(lifetime) =
+                first.strip_prefix('r').and_then(|v| v.parse::<u64>().ok())
+            {
+                let modified = entry
+                    .metadata()?
+                    .modified()?
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                modified.saturating_add(lifetime)
+            } else if let Ok(expiry) = first.parse::<u64>() {
+                expiry
+            } else {
                 continue;
             };
             if fields
@@ -147,7 +198,6 @@ impl PictureAssets {
                     .is_none()
                 || fields.next().is_some()
                 || expiry > now
-                || !is_regular(&entry)?
             {
                 continue;
             }
@@ -225,6 +275,56 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn picture_expiry_follows_its_modification_time() {
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        let root = tempfile::tempdir().unwrap();
+        let store = PictureAssets::new(root.path().to_owned());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let path = store.write(b"picture", 8, prepare, create).unwrap();
+        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_times(
+            std::fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(now - 20)),
+        )
+        .unwrap();
+        store
+            .cleanup(now, |entry| Ok(entry.file_type()?.is_file()))
+            .unwrap();
+        assert!(!path.exists());
+    }
+    #[test]
+    fn accepted_picture_stays_at_its_path_until_retirement() {
+        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+        let root = tempfile::tempdir().unwrap();
+        let store = PictureAssets::new(root.path().to_owned());
+        let path = store.write(b"picture", 8, prepare, create).unwrap();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_times(
+                std::fs::FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(now - 20)),
+            )
+            .unwrap();
+        store.retain_for(&path, Duration::from_secs(60)).unwrap();
+        store
+            .cleanup(now, |entry| Ok(entry.file_type()?.is_file()))
+            .unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"picture");
+        store.retain_for(&path, Duration::ZERO).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while path.exists() && Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert!(!path.exists());
+    }
 
     #[test]
     fn swap_picture_delivery_retires_only_expired_owned_assets_after_restart() {
@@ -232,18 +332,22 @@ mod tests {
         let store = PictureAssets::new(dir.path().to_owned());
         let old = store.write(b"old", 100, prepare, create).unwrap();
         let current = store.write(b"new", 200, prepare, create).unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
         assert_ne!(old, current);
         std::fs::write(dir.path().join("unrelated"), b"keep").unwrap();
         drop(store);
         let reopened = PictureAssets::new(dir.path().to_owned());
         reopened
-            .cleanup(150, |entry| Ok(entry.file_type()?.is_file()))
+            .cleanup(now + 150, |entry| Ok(entry.file_type()?.is_file()))
             .unwrap();
         assert!(!old.exists());
         assert_eq!(std::fs::read(&current).unwrap(), b"new");
         assert!(dir.path().join("unrelated").exists());
         reopened
-            .cleanup(201, |entry| Ok(entry.file_type()?.is_file()))
+            .cleanup(now + 201, |entry| Ok(entry.file_type()?.is_file()))
             .unwrap();
         assert!(!current.exists());
     }

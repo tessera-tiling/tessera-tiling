@@ -33,6 +33,16 @@ impl Win32TrayHost {
     }
 
     pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        if let Some(path) = directory.as_ref()
+            && let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        {
+            let assets = tessera_ui::notification::PictureAssets::new(path.clone());
+            if let Err(error) = crate::notification::picture_file::prepare(path).and_then(|()| {
+                assets.cleanup(now.as_secs(), crate::notification::picture_file::is_regular)
+            }) {
+                tracing::warn!(%error, "Could not clean expired notification pictures");
+            }
+        }
         self.picture_directory = directory;
         self
     }

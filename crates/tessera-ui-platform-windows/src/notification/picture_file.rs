@@ -2,24 +2,24 @@
 use std::io;
 use std::os::windows::io::FromRawHandle;
 use std::path::Path;
-use windows::core::{HSTRING, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertSidToStringSidW,
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1,
     SE_FILE_OBJECT,
 };
 use windows::Win32::Security::{
-    GetTokenInformation, TokenUser, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
-    SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    DACL_SECURITY_INFORMATION, GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
+    TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, CreateFileW, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
+    CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_GENERIC_WRITE, FILE_SHARE_READ,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::core::{HSTRING, PWSTR};
 
-pub(super) fn prepare(path: &Path) -> io::Result<()> {
+pub(crate) fn prepare(path: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::MetadataExt;
     let parent = path.parent().ok_or_else(|| {
@@ -113,7 +113,7 @@ pub(super) fn prepare(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn is_regular(entry: &std::fs::DirEntry) -> io::Result<bool> {
+pub(crate) fn is_regular(entry: &std::fs::DirEntry) -> io::Result<bool> {
     use std::os::windows::fs::MetadataExt;
     Ok(entry.file_type()?.is_file()
         && entry.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
@@ -191,6 +191,23 @@ mod tests {
         ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SE_FILE_OBJECT,
     };
     use windows::Win32::Security::DACL_SECURITY_INFORMATION;
+    #[test]
+    fn startup_retires_expired_pictures_without_a_new_notification() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("pictures");
+        let store = tessera_ui::notification::PictureAssets::new(directory.clone());
+        let expired = store.write(b"old", 1, prepare, create).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&expired)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH))
+            .unwrap();
+        let current = store.write(b"new", u64::MAX, prepare, create).unwrap();
+        let _host = crate::tray::Win32TrayHost::shared().with_picture_directory(Some(directory));
+        assert!(!expired.exists());
+        assert!(current.exists());
+    }
 
     #[test]
     fn picture_directory_is_private_and_cleanup_keeps_unrelated_files() {
@@ -203,7 +220,11 @@ mod tests {
         let current = store.write(b"new", 200, prepare, create).unwrap();
         let unrelated = directory.join("unrelated.png");
         std::fs::write(&unrelated, b"keep").unwrap();
-        store.cleanup(150, is_regular).unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        store.cleanup(now + 150, is_regular).unwrap();
         assert!(!old.exists());
         assert_eq!(std::fs::read(current).unwrap(), b"new");
         assert_eq!(std::fs::read(unrelated).unwrap(), b"keep");

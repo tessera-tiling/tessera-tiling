@@ -4,7 +4,7 @@
 #[cfg(windows)]
 pub(crate) mod app_notification;
 #[cfg(windows)]
-mod picture_file;
+pub(crate) mod picture_file;
 
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::Tree;

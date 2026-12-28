@@ -42,11 +42,8 @@ pub(crate) fn deliver(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| NotificationError::DeliveryFailed(e.to_string()))?
         .as_secs();
-    let expires = now
-        .saturating_add(
-            tessera_ui::notification::native_notice_lifetime(payload.hold_longer).as_secs(),
-        )
-        .saturating_add(1);
+    let retention =
+        tessera_ui::notification::native_notice_lifetime(true) + std::time::Duration::from_secs(1);
     let assets = directory.and_then(|path| match super::picture_file::prepare(path) {
         Ok(()) => Some(tessera_ui::notification::PictureAssets::new(
             path.to_owned(),
@@ -90,7 +87,7 @@ pub(crate) fn deliver(
             let path = assets
                 .write(
                     &png,
-                    expires,
+                    retention.as_secs(),
                     super::picture_file::prepare,
                     super::picture_file::create,
                 )
@@ -111,7 +108,9 @@ pub(crate) fn deliver(
     } else {
         None
     };
+    let mut picture_sent = picture.is_some();
     let toast = tessera_ui::notification::prepare_picture(picture.is_some(), |with_picture| {
+        picture_sent = with_picture;
         if !with_picture && let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
             if let Err(error) = assets.retire(path) {
                 tracing::warn!(%error, "Could not retire rejected notification picture");
@@ -126,6 +125,15 @@ pub(crate) fn deliver(
             let toast =
                 AppNotification::CreateInstance(&HSTRING::from(xml)).map_err(delivery_failed)?;
             if with_picture {
+                let expires = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|error| NotificationError::DeliveryFailed(error.to_string()))?
+                    .as_secs()
+                    .saturating_add(
+                        tessera_ui::notification::native_notice_lifetime(payload.hold_longer)
+                            .as_secs(),
+                    )
+                    .saturating_add(1);
                 let ticks = expires
                     .saturating_add(11_644_473_600)
                     .saturating_mul(10_000_000);
@@ -156,6 +164,11 @@ pub(crate) fn deliver(
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
         return Err(delivery_failed(err));
+    }
+    if picture_sent && let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
+        if let Err(error) = assets.retain_for(path, retention) {
+            tracing::warn!(%error, "Could not retain notification picture");
+        }
     }
     let is_swap =
         tessera_ui::notification::replaces_swap_actions(&payload.actions, &payload.actions);
