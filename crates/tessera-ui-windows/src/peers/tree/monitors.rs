@@ -72,30 +72,26 @@ impl Painter<'_, '_> {
         let chosen = chip.is_some_and(|child| matches!(child.state, NodeState::Checked(true)));
         let dark = is_dark();
         let brand = accent();
-        let (outline, fill) = if chosen {
-            (
-                brand_color(brand),
-                rgb(Win32::blend(
-                    Win32::role(Role::Card, dark),
-                    u32::from(brand.0) | u32::from(brand.1) << 8 | u32::from(brand.2) << 16,
-                    14,
-                )),
-            )
+        let outline = if chosen {
+            brand_color(brand)
         } else {
-            (
-                role(Role::Separator),
-                rgb(Win32::blend(
-                    Win32::role(Role::Card, dark),
-                    Win32::role(Role::Separator, dark),
-                    22,
-                )),
-            )
+            role(Role::Separator)
         };
-        let fill = theme::contrast().map_or(fill, |contrast| rgb(contrast.window));
+        let channels = |bgr: u32| [bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8];
+        let [r, g, b] = DrawnValues::windows_monitor_fill(
+            chosen,
+            channels(Win32::role(Role::Card, dark)),
+            [brand.0, brand.1, brand.2],
+            channels(Win32::role(Role::Separator, dark)),
+            theme::contrast().map(|contrast| channels(contrast.window)),
+        );
+        let fill = Color::rgb(r, g, b);
         let name = TextBlock::new()
             .text(chip.map(|child| self.text(child)).unwrap_or_default())
-            .font_size(14.0 * 0.88)
-            .font_weight(FontWeight::SEMI_BOLD)
+            .font_size(tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_TITLE_PX)
+            .font_weight(weight(
+                tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_TITLE_WEIGHT,
+            ))
             .text_alignment(TextAlignment::Center);
         let mut lines = vec![KeyedView::new("title", name)];
         if let Some(summary) = chip.and_then(|child| child.summary.as_ref()) {
@@ -103,7 +99,7 @@ impl Painter<'_, '_> {
                 "summary",
                 TextBlock::new()
                     .text(summary.resolve(self.localizer))
-                    .font_size(14.0 * 0.78)
+                    .font_size(tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_SUMMARY_PX)
                     .foreground(role(Role::SecondaryText))
                     .text_alignment(TextAlignment::Center),
             ));
@@ -121,7 +117,9 @@ impl Painter<'_, '_> {
             .content(
                 StackPanel::new()
                     .horizontal_alignment(HorizontalAlignment::Center)
-                    .spacing(2.0)
+                    .spacing(
+                        tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_LINE_GAP,
+                    )
                     .keyed_children(lines),
             );
         let button = match &self.focus_button {
@@ -131,8 +129,10 @@ impl Painter<'_, '_> {
         Border::new()
             .width(placed.width)
             .height(placed.height)
-            .corner_radius(8.0)
-            .border_thickness(Thickness::uniform(paint::MONITOR_BORDER_DIP))
+            .corner_radius(tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_RADIUS)
+            .border_thickness(Thickness::uniform(
+                tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_BORDER,
+            ))
             .border_brush(outline)
             .background(fill)
             .content(button)
@@ -147,7 +147,9 @@ impl Painter<'_, '_> {
             .width(side)
             .height(side)
             .corner_radius(f64::from(drawn.areas.tile_radius))
-            .border_thickness(Thickness::uniform(1.0))
+            .border_thickness(Thickness::uniform(
+                tessera_ui::toolkit::design_values::DesignValues::WINDOWS_APPLICATION_TILE_OUTLINE,
+            ))
             .border_brush(ThemeBrush::CardStroke)
             .background(ThemeBrush::CardBackground)
             .content(

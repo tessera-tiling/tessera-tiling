@@ -4,6 +4,12 @@
 use super::*;
 use crate::toolkit::names::DefaultThemePalette;
 
+#[test]
+fn accent_ink_is_pure_white_or_black_at_the_contrast_crossover() {
+    assert_eq!(on_accent([117; 3]), [255; 3]);
+    assert_eq!(on_accent([118; 3]), [0; 3]);
+}
+
 #[rstest::rstest]
 #[case::switch(NodeKind::Switch, Look::Plain, false, Some(AccentPart::Switch))]
 #[case::choice(NodeKind::Choice, Look::Plain, false, Some(AccentPart::Choice))]

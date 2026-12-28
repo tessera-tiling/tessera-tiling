@@ -106,8 +106,12 @@ impl GtkFactory {
             return self.control(node, built);
         }
         if node.stepper {
-            let minus = gtk4::Button::with_label("\u{2212}");
-            let plus = gtk4::Button::with_label("+");
+            let minus = gtk4::Button::with_label(
+                tessera_ui::toolkit::design_values::DesignValues::STEPPER_MINUS,
+            );
+            let plus = gtk4::Button::with_label(
+                tessera_ui::toolkit::design_values::DesignValues::STEPPER_PLUS,
+            );
             minus.add_css_class("tessera-stepper-button");
             plus.add_css_class("tessera-stepper-button");
             // The buttons leave the focus in the box: a click on one is a step from the text in
@@ -411,7 +415,10 @@ impl GtkFactory {
                 }
             });
             field.set_visible(false);
-            let value = gtk4::Box::new(gtk4::Orientation::Horizontal, 3);
+            let value = gtk4::Box::new(
+                gtk4::Orientation::Horizontal,
+                tessera_ui::toolkit::design_values::DesignValues::KNOB_UNIT_GAP,
+            );
             value.append(&value_label);
             if let Some(unit_label) = &unit_label {
                 value.append(unit_label);

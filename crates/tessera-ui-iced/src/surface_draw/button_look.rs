@@ -2,6 +2,7 @@
 //! How a button is painted: the level of a permission, the call to action, a bare text.
 
 use super::*;
+use tessera_ui::toolkit::drawn::{DrawnValues, IcedButtonPaint};
 
 pub(crate) fn button_style(
     style: &Style,
@@ -9,28 +10,23 @@ pub(crate) fn button_style(
     status: button::Status,
     dark: bool,
 ) -> button::Style {
-    if let Some(((track, _, _), on)) = style.levels {
-        if on {
-            return accent_button(theme, status);
+    let track = style.levels.map(|((track, _, _), on)| (track, on));
+    match DrawnValues::iced_button_paint(track, style.fill, style.ink, style.flat) {
+        IcedButtonPaint::PermissionTrack(track) => {
+            let mut level = button::secondary(theme, status);
+            level.background = Some(role(track, dark).into());
+            level.text_color = role(Color::Text, dark);
+            level
         }
-        let mut level = button::secondary(theme, status);
-        level.background = Some(role(track, dark).into());
-        level.text_color = role(Color::Text, dark);
-        return level;
-    }
-    // A destructive answer also carries the prominent button's OnAccent ink.
-    if style.fill == Some(Color::Danger) {
-        button::danger(theme, status)
-    } else if style.fill == Some(Color::Accent) || style.ink == Some(Color::OnAccent) {
-        accent_button(theme, status)
-    } else if style.ink == Some(Color::OnSelection) {
-        let mut pill = button::text(theme, status);
-        pill.text_color = role(Color::OnSelection, dark);
-        pill
-    } else if style.flat {
-        button::text(theme, status)
-    } else {
-        button::secondary(theme, status)
+        IcedButtonPaint::Destructive => button::danger(theme, status),
+        IcedButtonPaint::Accent => accent_button(theme, status),
+        IcedButtonPaint::OnSelection => {
+            let mut pill = button::text(theme, status);
+            pill.text_color = role(Color::OnSelection, dark);
+            pill
+        }
+        IcedButtonPaint::Plain => button::text(theme, status),
+        IcedButtonPaint::Secondary => button::secondary(theme, status),
     }
 }
 

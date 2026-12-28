@@ -43,6 +43,24 @@ fn without_a_request_the_panel_has_no_outline() {
 }
 
 #[test]
+fn a_native_contrast_panel_uses_one_line_and_the_highlight_pair() {
+    let theme = Contrast::from_highlight([255; 3], [0; 3], ([55, 0, 110], [255; 3]));
+    let [plain, lit] = scenes(Some(theme));
+    assert!(
+        plain
+            .cells
+            .iter()
+            .any(|cell| cell.line == Some((1, [0; 3])))
+    );
+    assert!(plain.cells.iter().all(|cell| cell.ink == [0; 3]));
+    assert!(
+        lit.cells
+            .iter()
+            .any(|cell| { cell.fill == Some([55, 0, 110]) && cell.ink == [255; 3] })
+    );
+}
+
+#[test]
 fn a_request_for_more_contrast_outlines_each_part_and_moves_none() {
     let asked = Contrast::asked_by(&Asks(true)).expect("the request is heard");
     // A contrast theme with a white window, as Windows gives one.

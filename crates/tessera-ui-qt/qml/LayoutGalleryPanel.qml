@@ -287,7 +287,7 @@ QQC2.ScrollView {
         Keys.onDownPressed: press("down")
         padding: 0
         editable: true
-        implicitWidth: Translation.values.controlCompact * 3
+        implicitWidth: Translation.values.measureStepperWidth
         implicitHeight: Translation.values.controlCompact
         contentItem: TextInput {
             objectName: step.objectName + "-field-text"
@@ -1432,7 +1432,7 @@ QQC2.ScrollView {
                                             textFormat: Text.PlainText
                                             objectName: "layout-knob-session.main-pane-ratio-unit"
                                             visible: modelData.number !== null
-                                            text: modelData.number ? modelData.number.value + " " + Ui.tr("ui-unit-percent") : ""
+                                            text: modelData.number ? StyleCatalog.ratioReadout(modelData.number.value, Ui.tr("ui-unit-percent")) : ""
                                             Accessible.ignored: true
                                         }
                                     }

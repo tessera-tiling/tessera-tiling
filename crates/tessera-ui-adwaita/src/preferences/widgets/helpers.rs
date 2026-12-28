@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gtk4::glib;
 use gtk4::prelude::*;
 use tessera_ui::toolkit::component::HeadingLevel;
-use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::layout::{TranslationTable, combo_label_lookup_continues, combo_row_form};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_gtk_toolkit::preferences::widgets::common::heading;
 
@@ -164,15 +164,16 @@ pub(crate) fn fit_combo_row(row: &gtk4::Widget, compact: Rc<Cell<bool>>) {
             value.set_wrap(true);
             value.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
             value.set_valign(gtk4::Align::Center);
-            value.set_xalign(if compact.get() { 0.0 } else { 1.0 });
-            value.set_hexpand(compact.get());
+            let form = combo_row_form(compact.get());
+            value.set_xalign(form.value_anchor);
+            value.set_hexpand(form.expand_value);
             pill(row);
             return glib::ControlFlow::Break;
         }
-        if frames.get() > 120 {
-            glib::ControlFlow::Break
-        } else {
+        if combo_label_lookup_continues(frames.get()) {
             glib::ControlFlow::Continue
+        } else {
+            glib::ControlFlow::Break
         }
     });
     row.connect_realize(fit_value_height_on_layout);

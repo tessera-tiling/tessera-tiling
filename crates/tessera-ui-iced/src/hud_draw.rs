@@ -397,7 +397,7 @@ fn card_style(card: &HudCard, alpha: f32) -> container::Style {
     }
 }
 
-fn font(weight: Weight) -> iced::Font {
+pub(crate) fn font(weight: Weight) -> iced::Font {
     iced::Font {
         weight: match weight {
             Weight::Regular => iced::font::Weight::Normal,

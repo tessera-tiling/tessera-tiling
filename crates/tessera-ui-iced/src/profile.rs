@@ -15,21 +15,7 @@ pub struct IcedProfile;
 
 impl Profile for IcedProfile {
     fn accent_uptake(part: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {
-        match part {
-            tessera_ui::accent::AccentPart::Switch => tessera_ui::accent::AccentUptake::Tinted,
-            // The theme primary may reach these too, but no read-back proves it yet.
-            tessera_ui::accent::AccentPart::Choice
-            | tessera_ui::accent::AccentPart::Radio
-            | tessera_ui::accent::AccentPart::Number
-            | tessera_ui::accent::AccentPart::PrimaryButton
-            | tessera_ui::accent::AccentPart::SelectedNavItem
-            | tessera_ui::accent::AccentPart::Link
-            | tessera_ui::accent::AccentPart::TextFocus
-            | tessera_ui::accent::AccentPart::ShortcutRecorder
-            | tessera_ui::accent::AccentPart::AccentChip => {
-                tessera_ui::accent::AccentUptake::SystemAccent
-            }
-        }
+        tessera_ui::toolkit::drawn::DrawnValues::iced_accent_uptake(part)
     }
     type Role = Role;
 

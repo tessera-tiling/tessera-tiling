@@ -2,6 +2,7 @@
 //! Realizing the content nodes: diagrams, previews, notes, feedback and info lines, banners and tables.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 impl GtkFactory {
     pub(super) fn realize_diagram(&mut self, node: &ResolvedNode) -> GtkDiagram {
@@ -76,7 +77,10 @@ impl GtkFactory {
                             (side, side)
                         }
                     } else {
-                        |_| (16, 16)
+                        |_| {
+                            let side = px(DesignValues::GLYPH_SIDE);
+                            (side, side)
+                        }
                     },
                     picture: None,
                 },
@@ -226,17 +230,13 @@ impl GtkFactory {
         }
         // A card title or section heading: its role and level are what a reader navigates by.
         // A pill is a fact, never a heading, whatever size its text takes.
-        if pill_class(node.look).is_none()
-            && let Some(level) = match (node.heading, child(node).text) {
-                (Some(HeadingLevel::One), _) => Some(1),
-                (Some(HeadingLevel::Two), _) => Some(2),
-                (Some(HeadingLevel::Three), _) => Some(3),
-                (None, Some(Text::Title | Text::Brand | Text::Heading)) => Some(2),
-                (None, Some(Text::CardTitle | Text::SheetTitle)) => Some(4),
-                _ => None,
-            }
-        {
-            let title = common::heading_with_level("", level);
+        if let Some(heading) = tessera_ui::toolkit::component::gtk_info_heading(
+            node.heading,
+            child(node).text,
+            pill_class(node.look).is_some(),
+            node.page_title,
+        ) {
+            let title = common::heading_with_level("", i32::from(heading.level));
             // `.detail h3`: the title of a detail card reads at 1.15 em of the body text,
             // not at the body size of every other heading.
             if matches!(child(node).text, Some(Text::CardTitle)) {
@@ -245,14 +245,15 @@ impl GtkFactory {
             // The name of a group is one line, however narrow its column: it asks its own width
             // and the controls below take the rest (`.knobs h3`). A name longer than the window
             // is cut at the end (the peer gives it a tooltip with the whole name) and never widens the window.
-            title.set_wrap(false);
-            title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            // The title bar names the section: the page keeps its title for readers of the tree.
-            title.set_visible(!node.page_title);
+            title.set_wrap(!heading.ellipsize_end);
+            if heading.ellipsize_end {
+                title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            }
+            title.set_visible(heading.visible);
             // The page declares the weight of its heading (`.group>h3`, `WEIGHT_BOLD`); a heading
             // that asks for none reads in the weight of every heading of its level.
             let weight = match node.heading {
-                Some(_) => node.heading_weight(u8::try_from(level).unwrap_or(u8::MAX)),
+                Some(_) => node.heading_weight(heading.level),
                 None => child(node).weight,
             };
             if !matches!(weight, Weight::Regular) {
@@ -286,18 +287,18 @@ impl GtkFactory {
                 label.add_css_class("tessera-pill-ink");
             }
             // A pill is one line, however narrow its row; a command may take more.
-            label.set_wrap(node.look == Look::Command && child(node).wraps);
-            // A pill is as wide as its text, never stretched across its line.
-            label.set_halign(if node.look == Look::Here {
-                gtk4::Align::End
-            } else {
-                gtk4::Align::Start
-            });
-            // The command field of an agent fills its line up to the button that copies it.
-            if node.look == Look::Command {
-                label.set_hexpand(true);
-                label.set_halign(gtk4::Align::Fill);
-            }
+            use tessera_ui::toolkit::component::{PillPlacement, pill_text_layout};
+            let (placement, wraps) = pill_text_layout(node.look, child(node).wraps);
+            label.set_wrap(wraps);
+            let align = match placement {
+                PillPlacement::End => gtk4::Align::End,
+                PillPlacement::Start => gtk4::Align::Start,
+                PillPlacement::Fill => {
+                    label.set_hexpand(true);
+                    gtk4::Align::Fill
+                }
+            };
+            label.set_halign(align);
         }
         if let Some(text) = child(node).text {
             label.set_size_request(-1, px(self.table.text(text)));

@@ -107,7 +107,11 @@ impl Painter<'_, '_> {
                     let mut text = TextBlock::new()
                         .text(self.text(line))
                         .text_wrapping(TextWrapping::Wrap);
-                    if let Some(family) = crate::peers::banner_font(line.look) {
+                    if let Some(family) =
+                        tessera_ui::toolkit::design_values::DesignValues::windows_banner_font(
+                            line.look,
+                        )
+                    {
                         text = text.font_family(family);
                     }
                     if line.heading.is_some() {

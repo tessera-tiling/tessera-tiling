@@ -50,16 +50,20 @@ FieldRow {
                 height: root.style ? root.style.iconSize : 0
                 onPaint: {
                     const c = getContext("2d");
-                    const s = width / 24;
+                    const shape = root.style?.linkChevron;
+                    if (!shape)
+                        return;
+                    const s = width / shape.grid;
                     c.clearRect(0, 0, width, height);
                     c.strokeStyle = Ui.textColor;
-                    c.lineWidth = 1.6 * s;
+                    c.lineWidth = shape.stroke * s;
                     c.lineCap = "round";
                     c.lineJoin = "round";
                     c.beginPath();
-                    c.moveTo(10 * s, 6 * s);
-                    c.lineTo(16 * s, 12 * s);
-                    c.lineTo(10 * s, 18 * s);
+                    const [first, bend, last] = shape.points;
+                    c.moveTo(first[0] * s, first[1] * s);
+                    c.lineTo(bend[0] * s, bend[1] * s);
+                    c.lineTo(last[0] * s, last[1] * s);
                     c.stroke();
                 }
                 Connections {

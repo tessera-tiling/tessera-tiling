@@ -151,11 +151,12 @@ impl GtkFactory {
     /// that draws its caption (the core's `row_captions`). Its text is then its name and its
     /// tooltip, with no caption beside it.
     pub(super) fn captionless(&self, node: &ResolvedNode) -> bool {
-        node.row_captions
-            || node
-                .parent
-                .as_ref()
-                .is_some_and(|parent| matches!(self.placed.get(parent), Some((NodeKind::Card, _))))
+        let parent = node
+            .parent
+            .as_ref()
+            .and_then(|parent| self.placed.get(parent))
+            .map(|(kind, _)| *kind);
+        tessera_ui::toolkit::realize::captionless(node.row_captions, parent)
     }
 
     /// What `id` resolves to for relations and lookup is `widget` now: a look moved what the

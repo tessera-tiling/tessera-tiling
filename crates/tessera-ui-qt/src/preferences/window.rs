@@ -21,7 +21,14 @@ const ORDER_HINT_IDS: [&str; 1] = ["ui-rules-order-keys"];
 /// The text of `id` in `localizer`, with `modifier` set to `Alt` for the order hints only.
 pub fn text_in(localizer: &Localizer, id: &str) -> String {
     if ORDER_HINT_IDS.contains(&id) {
-        localizer.text_with_pairs(id, &[("modifier", "Alt".to_owned())])
+        use tessera_ui::toolkit::design_values::DesignValues;
+        localizer.text_with_pairs(
+            id,
+            &[(
+                "modifier",
+                DesignValues::QT_RULE_REORDER_MODIFIER.to_owned(),
+            )],
+        )
     } else {
         localizer.text(id)
     }

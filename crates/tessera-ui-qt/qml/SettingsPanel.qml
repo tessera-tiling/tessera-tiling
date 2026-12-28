@@ -188,12 +188,8 @@ QQC2.ScrollView {
         const listed = {};
         const lists = node => {
             if (node.rowList) {
-                // Actions and notes interrupt the frame between two painted rows.
-                const rows = node.children;
-                rows.forEach((row, at) => {
-                    const before = rows[at - 1]?.kind === "ListRow" ? 1 : 0;
-                    const after = rows[at + 1]?.kind === "ListRow" ? 1 : 0;
-                    listed[row.id] = { position: before, count: before + 1 + after };
+                node.children.forEach((row, at) => {
+                    listed[row.id] = node.rowListEdges[at];
                 });
             }
             node.children.forEach(lists);

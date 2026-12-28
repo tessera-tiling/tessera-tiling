@@ -6,7 +6,10 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::NodeKind;
-use tessera_ui::toolkit::component::{GroupFrame, Look, NodeKind as ShellKind, Tree, TreeNode};
+use tessera_ui::toolkit::component::{
+    GroupFrame, Look, NodeKind as ShellKind, Tree, TreeNode, qt_is_command_content,
+    qt_row_control_enabled,
+};
 use tessera_ui::toolkit::factory::note_text;
 use tessera_ui::toolkit::id::NodeId;
 
@@ -68,7 +71,7 @@ impl PageRow {
 /// The kind of the control `node` of a row: a pop-up with help and a column of radios are
 /// groups the tree wraps around the control the reader acts on.
 pub fn control_kind(node: &TreeNode) -> ShellKind {
-    if node.look == Look::Command {
+    if qt_is_command_content(node.look) {
         return ShellKind::Entry;
     }
     if node.kind != ShellKind::Group {
@@ -96,7 +99,7 @@ pub fn control_kind(node: &TreeNode) -> ShellKind {
 /// The command field a list row declares inside its line.
 fn command_control(node: &TreeNode) -> Option<&TreeNode> {
     node.children.iter().find_map(|child| {
-        (child.look == Look::Command)
+        qt_is_command_content(child.look)
             .then_some(child)
             .or_else(|| command_control(child))
     })
@@ -191,7 +194,7 @@ pub fn rows_of_tree(tree: &Tree, localizer: &Localizer) -> Vec<PageRow> {
                         text if text.is_empty() => copied(ShellKind::Note),
                         text => text,
                     },
-                    enabled: child.is_none_or(|child| child.enabled && child.look != Look::Command),
+                    enabled: child.is_none_or(qt_row_control_enabled),
                     has_diagram: node
                         .children
                         .iter()

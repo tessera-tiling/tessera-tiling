@@ -44,7 +44,7 @@ mod parts;
 pub(crate) use parts::words;
 use parts::{keycap, number_slider, reason, title_bar};
 mod plan;
-pub(crate) use plan::{glyph, plan};
+pub(crate) use plan::plan;
 mod row_drag;
 mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
@@ -287,9 +287,11 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         ),
         // Drawn by `element`: its box reports more than a control's input.
         Widget::Stepper { .. } | Widget::Container => iced::widget::space().into(),
-        Widget::Rule => container(iced::widget::rule::horizontal(1))
-            .center_y(Length::Fill)
-            .into(),
+        Widget::Rule => container(iced::widget::rule::horizontal(
+            tessera_ui::toolkit::design_values::DesignValues::ICED_DIVIDER_WIDTH,
+        ))
+        .center_y(Length::Fill)
+        .into(),
         Widget::Surface(fill) => container(iced::widget::space())
             .width(Length::Fill)
             .height(Length::Fill)
@@ -503,14 +505,16 @@ pub(crate) fn element<'a>(
         };
         let cell = container(drawn).width(width as f32).height(height as f32);
         let mut layers = stack![cell];
-        if Some(&item.id) == focus {
+        if let Some((stroke, ink)) =
+            tessera_ui::toolkit::focus_ring::painted_outline(Some(&item.id) == focus)
+        {
             let ring = container(iced::widget::space())
                 .width(width as f32)
                 .height(height as f32)
                 .style(move |_| container::Style {
                     border: iced::Border {
-                        width: 2.,
-                        color: role(Color::Focus, dark),
+                        width: stroke as f32,
+                        color: role(ink, dark),
                         ..Default::default()
                     },
                     ..Default::default()

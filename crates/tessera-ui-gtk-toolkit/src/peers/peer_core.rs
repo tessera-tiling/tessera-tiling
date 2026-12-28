@@ -122,12 +122,12 @@ impl Core {
         }
         if let (TextSink::Label(label), Some(_)) = (&self.text, factory::pill_class(node.look)) {
             // The tag shows the fact (or "unknown"); the tooltip names what it states.
-            let name = match node.state {
-                NodeState::Text(_) => node.text.as_ref(),
-                _ => node.accessible_name.as_ref(),
-            };
-            label.set_tooltip_text(name.map(String::as_str));
-            if node.look == Look::Command {
+            let name = tessera_ui::toolkit::component::pill_tooltip(node);
+            label.set_tooltip_text(name);
+            if matches!(
+                tessera_ui::toolkit::component::pill_text_layout(node.look, false).0,
+                tessera_ui::toolkit::component::PillPlacement::Fill
+            ) {
                 // `.codeline code { flex: 1 }`: the command takes what the Copy button leaves.
                 label.set_hexpand(true);
             }

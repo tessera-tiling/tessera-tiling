@@ -267,8 +267,7 @@ pub(crate) fn topology_image(
     topology: MonitorTopology,
     aspect: f64,
 ) -> Retained<objc2_app_kit::NSImage> {
-    const IMAGE_WIDTH: f64 = 1000.0;
-    let size = (IMAGE_WIDTH, IMAGE_WIDTH * aspect);
+    let size = tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect);
     crate::thumbnail::drawn(size, false, move |rect| {
         use tessera_ui::toolkit::names::ColorScheme;
         use tessera_ui::toolkit::paint::paint_monitor_topology;

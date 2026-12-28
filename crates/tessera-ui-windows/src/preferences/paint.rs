@@ -4,17 +4,12 @@
 //! The painter calls these functions. Tests call the same functions on the
 //! trees the pages build, so a host can check the layout without WinUI.
 
-use tessera_ui::toolkit::component::{
-    HeadingLevel, Look, NodeKind, NodeState, TextArg, TextRef, TreeNode,
-};
+use tessera_ui::toolkit::component::{HeadingLevel, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Align, Axis, TranslationTable, shown};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::windows::Win32Translation;
-
-/// Stroke inset on each edge of a monitor tile, in DIPs.
-pub const MONITOR_BORDER_DIP: f64 = 1.5;
 
 /// One monitor node of the topology: the size the map draws it at.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +51,12 @@ pub fn star_room(room: u32, gap: u32, asked: &[Option<u32>]) -> u32 {
 
 /// A star column must still hold readable copy after the fixed controls are measured.
 pub fn needs_stack(room: u32, fixed: u32, gap: u32) -> bool {
-    room.saturating_sub(fixed).saturating_sub(gap) < Win32Translation.metric(Measure::MinTextWidth)
+    tessera_ui::toolkit::layout::row_needs_stack(
+        room,
+        fixed,
+        gap,
+        Win32Translation.metric(Measure::MinTextWidth),
+    )
 }
 
 /// The finished string a verbatim text carries, when it has one.
@@ -160,13 +160,6 @@ pub fn end_run(node: &TreeNode, axis: Axis) -> Option<usize> {
         .position(|child| child.kind == NodeKind::Button)
 }
 
-/// The border width of a card the page shows as chosen: an area card whose windows the list
-/// shows takes the selected width of `drawn`; any other card has none.
-pub fn selected_border(node: &TreeNode, drawn: &DrawnValues) -> Option<u32> {
-    (node.look == Look::AreaCard && node.state == NodeState::Checked(true))
-        .then_some(drawn.areas.selected_border_width)
-}
-
 fn shares_height(part: &TreeNode, compact: bool) -> bool {
     use tessera_ui::toolkit::layout::{SharedExtent, child_form};
     matches!(
@@ -222,16 +215,4 @@ pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
                 && shown(body, compact)
                 && shares_height(heading, compact)
         })
-}
-
-/// A segment gets its shape from the group. Other chips keep the core radius
-/// regardless of their caption or accent fill.
-pub fn chip_radius(
-    node: &TreeNode,
-    segmented: bool,
-    drawn: &DrawnValues,
-    height: u32,
-) -> Option<f64> {
-    (node.kind == NodeKind::Chip && !segmented)
-        .then(|| f64::from(drawn.chip.radius).min(f64::from(height) / 2.0))
 }

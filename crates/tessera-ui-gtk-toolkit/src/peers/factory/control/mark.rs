@@ -2,6 +2,7 @@
 //! The marks a control carries: the drag grip, the application icon of a row and the default button of a window.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 impl GtkFactory {
     /// The handle of a rule and the place it holds (`.grip` and `.ord`): the handle, then the
@@ -19,13 +20,10 @@ impl GtkFactory {
                 f64::from(ink.blue()),
                 f64::from(ink.alpha()),
             );
-            let (w, h) = (f64::from(width), f64::from(height));
-            let radius = (w / 8.0).max(1.0);
-            for column in [0.3, 0.7] {
-                for row in [0.2, 0.5, 0.8] {
-                    cr.arc(w * column, h * row, radius, 0.0, std::f64::consts::TAU);
-                    let _ = cr.fill();
-                }
+            let (dots, radius) = DesignValues::drag_grip(f64::from(width), f64::from(height));
+            for (x, y) in dots {
+                cr.arc(x, y, radius, 0.0, std::f64::consts::TAU);
+                let _ = cr.fill();
             }
         });
         // The core's flow lays its children along the axis its hint names, so the number sits in
@@ -44,7 +42,7 @@ impl GtkFactory {
             GtkDiagram {
                 core,
                 area,
-                size: |_| (12, 16),
+                size: |_| DesignValues::GRIP_SIZE,
                 picture: None,
             },
             node,

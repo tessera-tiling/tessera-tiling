@@ -34,6 +34,7 @@ use tessera_core::geometry::Rect as ScreenRect;
 use tessera_ui::UnsupportedOpener;
 use tessera_ui::preferences::navigation::{SearchHitRow, result_to_open};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::NodeId;
@@ -45,7 +46,7 @@ use tessera_ui_tables::macos::AppKitTable;
 /// Gap between the search box and the list, and padding of the list inside its card: the
 /// tight space of the table.
 fn tight() -> f64 {
-    f64::from(AppKitTable.spacing(Spacing::Tight))
+    f64::from(AppKitTable.spacing(DesignValues::SEARCH_POPUP_INSET))
 }
 
 /// The screen rect of the field, with y growing downwards (the axis of the core's
@@ -162,7 +163,7 @@ impl Results {
         let column = stack(
             mtm,
             Axis::Vertical,
-            f64::from(AppKitTable.spacing(Spacing::Help)),
+            f64::from(AppKitTable.spacing(DesignValues::SEARCH_RESULTS_GAP)),
         );
         surface.addSubview(&column);
         let width = column.widthAnchor().constraintEqualToConstant(0.0);
