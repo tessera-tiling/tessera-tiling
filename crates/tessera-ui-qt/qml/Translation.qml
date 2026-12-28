@@ -141,10 +141,8 @@ QtObject {
 
     // Floor of a settings row, mirroring the core's `row_size`: a description selects the
     // core's described-row height, a row with none keeps the one-line floor, in a fold or out.
-    function rowFloor(described, inFold) {
-        if (described)
-            return values.measureDescribedRowHeight
-        return values.measureSingleRowHeight
+    function rowFloor(described) {
+        return ShellActions.formRowFloor(described, values.measureSingleRowHeight, values.measureDescribedRowHeight)
     }
     // The knob and groove of the prototype's range input (16 px and 7 px).
     readonly property real measureSliderHandle: values.measureSliderHandle

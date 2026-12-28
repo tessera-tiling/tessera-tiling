@@ -75,20 +75,16 @@ impl Painter<'_, '_> {
                 .keyed_children(views)
                 .into();
         }
-        match self.container_hint(node).grid {
-            // `repeat(auto-fit, minmax(min, 1fr))` in the compact form: the cards wrap to the
-            // width the window has instead of standing in one clipped strip.
-            // shortcut: two star columns, what the 430 px compact window fits at the card's 170 px
-            // least width; upgrade to a width-driven count when the compact form widens.
-            Some((_, u32::MAX)) if self.compact && node.children.len() > 1 => {
+        let grid = self.container_hint(node).grid;
+        let auto = tessera_ui::toolkit::layout::compact_auto_grid(
+            grid,
+            self.compact,
+            node.children.len(),
+            drawn.page_padding_compact,
+        );
+        match (grid, auto) {
+            (_, Some((columns, room))) => {
                 let gap = self.gap(node);
-                let drawn = DrawnValues::for_design(Design::Windows);
-                // The compact window's content width: its narrowest width less the page sides.
-                let room = f64::from(
-                    WindowSpec::PREFERENCES
-                        .tight_width()
-                        .saturating_sub(2 * drawn.page_padding_compact),
-                );
                 let kids: Vec<&TreeNode> = node
                     .children
                     .iter()
@@ -97,7 +93,7 @@ impl Painter<'_, '_> {
                             && !paint::is_consumed_description(child, &node.children)
                     })
                     .collect();
-                for (line, pair) in kids.chunks(2).enumerate() {
+                for (line, pair) in kids.chunks(columns).enumerate() {
                     let cells: Vec<KeyedView> = pair
                         .iter()
                         .enumerate()
@@ -113,15 +109,15 @@ impl Painter<'_, '_> {
                     views.push(KeyedView::new(
                         format!("line-{line}"),
                         Grid::new()
-                            .max_width(room)
+                            .max_width(f64::from(room))
                             .horizontal_alignment(HorizontalAlignment::Left)
-                            .columns([GridLength::Star(1.0), GridLength::Star(1.0)])
+                            .columns((0..columns).map(|_| GridLength::Star(1.0)))
                             .column_spacing(gap)
                             .keyed_children(cells),
                     ));
                 }
             }
-            Some((_, columns)) if columns > 1 && node.children.len() > 1 => {
+            (Some((_, columns)), _) if columns > 1 && node.children.len() > 1 => {
                 let lines = node.children.chunks(columns as usize).enumerate();
                 for (line, chunk) in lines {
                     let cells: Vec<KeyedView> = chunk

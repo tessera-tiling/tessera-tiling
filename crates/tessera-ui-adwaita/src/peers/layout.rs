@@ -2,6 +2,14 @@
 //! How a row is laid out: the entries a combo row lists, hidden chrome, filled cards and holders, prefixes, number fit and stacked combo rows.
 
 use super::*;
+use tessera_ui::toolkit::layout::{Axis, combo_row_form, fitted_row_axis};
+
+fn gtk_axis(axis: Axis) -> gtk4::Orientation {
+    match axis {
+        Axis::Vertical => gtk4::Orientation::Vertical,
+        Axis::Horizontal => gtk4::Orientation::Horizontal,
+    }
+}
 
 /// Shows `node` on its libadwaita row: the title, whether the user may act on it, the options
 /// of a choice and the value of the node.
@@ -415,11 +423,7 @@ pub(super) fn fit_number(row: &gtk4::Widget, fit: NumberFit, compact: bool) {
     let table = tessera_ui_tables::adwaita::Libadwaita;
     let px = |name| i32::try_from(table.metric(name)).unwrap_or(i32::MAX);
     if let Some(header) = row.first_child().and_downcast::<gtk4::Box>() {
-        header.set_orientation(if compact {
-            gtk4::Orientation::Vertical
-        } else {
-            gtk4::Orientation::Horizontal
-        });
+        header.set_orientation(gtk_axis(fitted_row_axis(compact)));
     }
     if let Some(knob) = crate::preferences::widgets::find::<gtk4::Scale>(row) {
         knob.set_width_request(px(if compact { fit.narrow } else { fit.wide }));
@@ -453,12 +457,9 @@ pub(super) fn find_widget_where<T: IsA<gtk4::Widget>>(
 /// Stacks a combo row value under its title when `compact` is true, or places it beside the
 /// title when false.
 pub(super) fn stack_combo_row(row: &gtk4::Widget, compact: bool) {
+    let form = combo_row_form(compact);
     if let Some(header) = find_widget_where::<gtk4::Box>(row, &|b| b.has_css_class("header")) {
-        header.set_orientation(if compact {
-            gtk4::Orientation::Vertical
-        } else {
-            gtk4::Orientation::Horizontal
-        });
+        header.set_orientation(gtk_axis(form.axis));
     }
     if compact {
         row.add_css_class(STACKED_CLASS);
@@ -466,12 +467,12 @@ pub(super) fn stack_combo_row(row: &gtk4::Widget, compact: bool) {
         row.remove_css_class(STACKED_CLASS);
     }
     if let Some(current) = crate::preferences::widgets::find::<gtk4::ListView>(row) {
-        current.set_hexpand(compact);
+        current.set_hexpand(form.expand_value);
     }
     if let Some(value) = find_widget_where::<gtk4::Label>(row, &|label| {
         label.has_css_class(crate::preferences::widgets::VALUE_CLASS)
     }) {
-        value.set_xalign(if compact { 0.0 } else { 1.0 });
-        value.set_hexpand(compact);
+        value.set_xalign(form.value_anchor);
+        value.set_hexpand(form.expand_value);
     }
 }

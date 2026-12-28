@@ -56,7 +56,12 @@ pub fn star_room(room: u32, gap: u32, asked: &[Option<u32>]) -> u32 {
 
 /// A star column must still hold readable copy after the fixed controls are measured.
 pub fn needs_stack(room: u32, fixed: u32, gap: u32) -> bool {
-    room.saturating_sub(fixed).saturating_sub(gap) < Win32Translation.metric(Measure::MinTextWidth)
+    tessera_ui::toolkit::layout::row_needs_stack(
+        room,
+        fixed,
+        gap,
+        Win32Translation.metric(Measure::MinTextWidth),
+    )
 }
 
 /// The finished string a verbatim text carries, when it has one.

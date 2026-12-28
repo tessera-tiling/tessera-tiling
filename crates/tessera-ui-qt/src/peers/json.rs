@@ -240,11 +240,9 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 let mut json = node_json(factory, child)?;
                 // FormControl renders muted text beside the copy through its Note label.
                 // The Info nodes inside the copy keep their normal text delegates.
-                if node.look == Look::FormRow
-                    && child.kind == Kind::Info
-                    && child.look == Look::Tag(TagTone::Muted)
-                {
-                    json["kind"] = "Note".into();
+                let kind = tessera_ui::toolkit::layout::form_child_kind(node.look, child.look, child.kind);
+                if kind != child.kind {
+                    json["kind"] = format!("{kind:?}").into();
                 }
                 // Where the child sits in the card or list that holds it: only, first, middle
                 // or last, empty for a child no card holds.

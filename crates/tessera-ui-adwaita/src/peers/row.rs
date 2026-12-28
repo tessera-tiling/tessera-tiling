@@ -255,7 +255,7 @@ impl AdwFactory {
             let mut child = spin.first_child();
             while let Some(widget) = child {
                 if widget.is::<gtk4::Button>() {
-                    widget.set_visible(false);
+                    widget.set_visible(tessera_ui::toolkit::layout::NUMBER_STEPPERS_VISIBLE);
                 }
                 child = widget.next_sibling();
             }

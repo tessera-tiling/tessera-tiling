@@ -17,7 +17,7 @@ use crate::preferences::widgets::column::Column;
 use crate::preferences::widgets::{
     activate, label, secondary_label, set_accessibility_label, view, weighted_font,
 };
-use tessera_ui::toolkit::layout::{Align, FoldHeader, TranslationTable};
+use tessera_ui::toolkit::layout::{Align, FoldHeader, TranslationTable, fold_summary_line_limit};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 use tessera_ui_tables::macos::AppKitTable;
 
@@ -55,6 +55,26 @@ pub struct FoldRow {
     apply: Box<dyn Fn(bool)>,
 }
 
+fn summary_presentation(
+    under: bool,
+    inline_alignment: NSTextAlignment,
+) -> (isize, NSTextAlignment) {
+    fold_summary_line_limit(under).map_or((0, NSTextAlignment::Natural), |limit| {
+        (isize::from(limit.get()), inline_alignment)
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn compact_fold_summary_uses_native_unlimited_lines_and_natural_alignment() {
+    let (lines, alignment) = summary_presentation(true, NSTextAlignment::Right);
+    assert_eq!(lines, 0);
+    assert!(alignment == NSTextAlignment::Natural);
+    let (lines, alignment) = summary_presentation(false, NSTextAlignment::Right);
+    assert_eq!(lines, 1);
+    assert!(alignment == NSTextAlignment::Right);
+}
+
 impl FoldRow {
     /// The arrow a press of which toggles the fold.
     pub fn arrow(&self) -> &NSButton {
@@ -66,13 +86,9 @@ impl FoldRow {
     pub fn show(&self, title: &str, note: &str, open: bool, under: bool) {
         self.name.setStringValue(&NSString::from_str(title));
         self.summary.setStringValue(&NSString::from_str(note));
-        self.summary
-            .setMaximumNumberOfLines(if under { 0 } else { 1 });
-        self.summary.setAlignment(if under {
-            NSTextAlignment::Natural
-        } else {
-            self.aligned
-        });
+        let (lines, alignment) = summary_presentation(under, self.aligned);
+        self.summary.setMaximumNumberOfLines(lines);
+        self.summary.setAlignment(alignment);
         // Both sets are never on at once: the old one goes before the new one comes.
         let (off, on) = if under {
             (&self.beside, &self.under)

@@ -28,8 +28,7 @@ use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable,
-    Weight, WindowSpec, child_hints, container_hints, describes_row, flow_lines,
-    flow_lines_with_breaks, shown,
+    Weight, child_hints, container_hints, describes_row, flow_lines, flow_lines_with_breaks, shown,
 };
 use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ControlSize, Measure, Spacing};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;

@@ -36,9 +36,8 @@ Item {
     readonly property string anchor: node ? (node.key ?? "") : ""
     readonly property string owner: spec.owner ?? ""
     // An item that draws its node with everything in it. The core takes its height, so what follows stands below it.
-    readonly property bool trailingSwitch: formed && formControls.length === 1 && formControls[0].kind === "Switch"
-    readonly property bool whole: chosen === modifierPart || (chosen === formPart && (spec.listed === true || trailingSwitch))
-        || (kind === "actions" && spec.listed === true) || ["note", "status", "line", "box", "integration"].includes(kind) || (node?.kind === "Info" && (kind === "text" || kind === "heading"))
+    readonly property bool trailingSwitch: ShellActions.formTrailingSwitch(formed, formControls.length, formControls[0]?.kind === "Switch")
+    readonly property bool whole: ShellActions.formMeasuresWhole(chosen === modifierPart, chosen === formPart, spec.listed === true, trailingSwitch, kind, node?.kind === "Info")
     readonly property string nodeId: (kind === "row" || whole) && node ? node.id : ""
     // The title of a group whose other parts are items of their own.
     readonly property string titleOf: kind === "text" && !whole && node ? node.id : ""
@@ -507,7 +506,7 @@ Item {
 
             GridLayout {
                 id: line
-                readonly property bool across: cell.node.axis === "horizontal" && (cell.trailingSwitch || !(Ui.compact && cell.node.stack))
+                readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, cell.trailingSwitch)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: (row.implicitHeight - implicitHeight) / 2
@@ -595,9 +594,9 @@ Item {
                     // Until PanelLayout places the parts as the core's flow says, a note has a line of its own
                     // and never widens the controls.
                     readonly property bool note: entry?.kind === "Note"
-                    Layout.columnSpan: note ? columns : 1
+                    Layout.columnSpan: ShellActions.formTrackSpan(note, columns)
                     Layout.fillWidth: note
-                    Layout.preferredWidth: note ? 0 : -1
+                    Layout.preferredWidth: ShellActions.formTrackWidth(note)
                     Layout.alignment: Ui.alignment(group, across)
                 }
             }
