@@ -665,12 +665,16 @@ fn a_notice_uses_the_current_gallery_pair_after_an_accent_change() {
     for accent in [[53, 132, 228], [255, 128, 0]] {
         tessera_ui::plugin::notify_accent(Some(accent));
         notice = notice.for_notice(&Dark);
-        let gallery = DrawnValues::DEFAULT.with_accent_in_force().dark.preview;
-        assert_eq!(notice.dark.preview, gallery);
+        let mut expected = DrawnValues::DEFAULT.with_accent_in_force().dark.preview;
+        let fill = tessera_ui::accent::layout_card_fill(accent);
+        let ink = tessera_ui::accent::on_accent(fill);
+        expected.accent.fill = PreviewColor(fill[0], fill[1], fill[2]);
+        expected.accent.dots = PreviewColor(ink[0], ink[1], ink[2]);
+        assert_eq!(notice.dark.preview, expected);
         let fill = notice.hud.main_tile.resolve(true);
         assert_eq!(
             PreviewColor(fill.red, fill.green, fill.blue),
-            gallery.accent.fill
+            expected.accent.fill
         );
         assert!(notice.hud.tile_border_width > 0.0);
     }

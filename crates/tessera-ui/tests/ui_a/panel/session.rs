@@ -107,10 +107,12 @@ fn an_open_panel_follows_the_accent_that_its_toolkit_paints_with() {
         assert!(scenes[2].recolors(&scenes[1]), "the widgets stay");
     }
     tessera_ui::accent::report_system_accent([0; 3]);
-    assert_eq!(
-        accent().fill,
-        [0; 3],
-        "the held-key face starts from the raw colour"
+    let panel = accent();
+    let ground = panel.scene(&[]).cells[0].fill.expect("panel ground");
+    let ratio = tessera_ui::wcag::contrast_ratio(panel.fill.map(f64::from), ground.map(f64::from));
+    assert!(
+        ratio >= 3.0,
+        "dark held-key face must remain visible: {ratio:.2}"
     );
 }
 
