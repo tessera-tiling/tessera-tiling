@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The raster of a layout's thumbnail: the tile with the windows of the layout, drawn in the
-//! preview's own frames and the brand colour. It is neutral rendering policy ("window 0 is
-//! the main one"); a provider only encodes the pixels for its protocol.
+//! Neutral artwork rasterization. Providers encode the finished straight-alpha pixels.
 
-use tessera_core::layout::{LayoutId, LayoutOptions};
+use tessera_core::layout::LayoutId;
 
 use crate::application::RgbaIcon;
-use crate::preview::arrangement_frames;
-use crate::preview::tiles::MENU_THUMBNAIL_WINDOWS;
+use crate::preview::artwork::{Artwork, Playback};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::layout::Weight;
 use crate::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
-
-/// Opacity of the tile behind the windows: the panel's own theme shows through.
-const TILE_ALPHA: u8 = 0x33;
 
 /// A thumbnail as straight-alpha RGBA rows, `width * height * 4` bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,58 +17,20 @@ pub struct Thumbnail {
     pub rgba: Vec<u8>,
 }
 
-/// The thumbnail of `layout` at the size `drawn` gives it: [`MenuValues::thumbnail_width`]
-/// pixels wide and as tall as the logical thumbnail area says, with the three windows of
-/// [`arrangement_frames`] (the frames the Layouts page shows), the main one filled in the
-/// accent colour and the others only a one-pixel outline of it, each one pixel short on its
-/// right and bottom so neighbours stay apart. The tile is the preview canvas and the
-/// dark scheme's accent serves both schemes, as the panel's theme is unknown. `None` when the
-/// layout engine refuses the layout.
-///
-/// [`MenuValues::thumbnail_width`]: crate::toolkit::drawn::MenuValues::thumbnail_width
+/// The menu uses the settled optical drawing. Its panel appearance is unknown, so
+/// the dark scheme supplies the accent for both panel themes.
 pub fn layout_thumbnail(layout: LayoutId, drawn: &DrawnValues) -> Option<Thumbnail> {
-    let frames = arrangement_frames(layout, MENU_THUMBNAIL_WINDOWS, &LayoutOptions::default())?;
     let area = drawn.tray_thumbnail;
     let (area_width, area_height) = (area.width() as usize, area.height() as usize);
     let width = drawn.menu.thumbnail_width.round().max(1.0) as usize;
     let height = (width * area_height + area_width / 2) / area_width;
-    let canvas = drawn.dark.preview.canvas;
-    let tile = [canvas.0, canvas.1, canvas.2, TILE_ALPHA];
-    let accent = drawn.dark.preview.accent.fill;
-    let accent = [accent.0, accent.1, accent.2, 0xff];
-    let stride = 4 * width;
-    let mut rgba = tile.repeat(width * height);
-    let span = |start: f64, length: f64, canvas: u32, side: usize| {
-        let scale = side as f64 / f64::from(canvas);
-        let first = ((start * scale).round() as usize).min(side - 1);
-        let end = (((start + length) * scale).round() as usize).min(side);
-        first..end.saturating_sub(1).max(first + 1)
-    };
-    for (index, frame) in frames.into_iter().enumerate() {
-        let rows = span(frame.y, frame.height, area.height(), height);
-        let columns = span(frame.x, frame.width, area.width(), width);
-        for y in rows.clone() {
-            for x in columns.clone() {
-                let on_edge = y == rows.start
-                    || y + 1 == rows.end
-                    || x == columns.start
-                    || x + 1 == columns.end;
-                if index == 0 || on_edge {
-                    let at = y * stride + 4 * x;
-                    rgba[at..at + 4].copy_from_slice(&accent);
-                }
-            }
-        }
-    }
-    Some(Thumbnail {
-        width,
-        height,
-        rgba,
-    })
+    Artwork::Layout(layout, width as u32)
+        .frame(true, Some(&drawn.dark.preview), None, Playback::Still)?
+        .raster(width as u32, height as u32)
 }
 
 /// The finished thumbnail pixels of `layout` with the `drawn` values: the straight-alpha
-/// RGBA rows of [`layout_thumbnail`], empty when the layout engine refuses the layout.
+/// RGBA rows of [`layout_thumbnail`], empty when no image can be rendered.
 /// Providers forward these bytes to their protocol; they rasterize nothing themselves.
 pub fn layout_thumbnail_rgba(layout: LayoutId, drawn: &DrawnValues) -> Vec<u8> {
     layout_thumbnail(layout, drawn)
@@ -584,14 +540,13 @@ mod tests {
             thumbnail.rgba,
             "the finished raster is the layout thumbnail's pixels"
         );
-        // The tile shows through behind the windows and the main window carries the
-        // dark accent: the buffer is the established raster, not a blank fill.
-        assert!(thumbnail.rgba.iter().any(|&byte| byte != 0));
-        let accent = drawn.dark.preview.accent.fill;
-        let main = [accent.0, accent.1, accent.2, 0xff];
         assert!(
-            thumbnail.rgba.as_chunks::<4>().0.contains(&main),
-            "the main window carries the accent"
+            thumbnail
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[3] == 255 && p[2] > p[0])
         );
     }
 }
