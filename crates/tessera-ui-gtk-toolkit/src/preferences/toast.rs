@@ -20,6 +20,7 @@ use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::peers::ToastWidth;
 use tessera_ui::toolkit::realize::Placement;
 
 use super::chrome::{GtkLook, TreeRealizer};
@@ -123,7 +124,7 @@ impl Toasts {
                 return None;
             }
             let narrow = sizing.upgrade().is_some_and(|toasts| toasts.narrow.get());
-            let room = toast_room(overlay.width(), share, narrow);
+            let room = ToastWidth::new(narrow, share).room(overlay.width());
             let (width, tall) = extent(child, room);
             if width <= 0 {
                 return None;
@@ -229,21 +230,18 @@ impl Toasts {
     /// Leaves under the sections the strip the toast on screen takes, in a narrow window; the
     /// wide window floats the toast over them.
     fn reserve(&self) {
-        let mut strip = 0;
-        if self.narrow.get() {
+        let sizing = ToastWidth::new(self.narrow.get(), self.drawn.toast.max_width_percent);
+        let strip = sizing.reserved_height(|| {
+            let mut strip = 0;
             let mut next = self.overlay.first_child();
             while let Some(child) = next {
                 next = child.next_sibling();
                 if child.has_css_class(TOAST_CLASS) && child.is_visible() {
-                    let room = toast_room(
-                        self.overlay.width(),
-                        self.drawn.toast.max_width_percent,
-                        true,
-                    );
-                    strip = extent(&child, room).1;
+                    strip = extent(&child, sizing.room(self.overlay.width())).1;
                 }
             }
-        }
+            strip
+        });
         self.page.set_margin_bottom(strip);
     }
 
@@ -261,16 +259,6 @@ impl Toasts {
                 Placement::Containers,
             )
             .expect("a tree realizes with container placement");
-    }
-}
-
-/// The room a toast takes in an overlay `overlay_width` wide: the window across minus its two
-/// margins when narrow (`.toast` is a flow strip there), the `share` it may grow to otherwise.
-fn toast_room(overlay_width: i32, share: u32, narrow: bool) -> i32 {
-    if narrow {
-        overlay_width - 28
-    } else {
-        overlay_width * i32::try_from(share).unwrap_or(100) / 100
     }
 }
 

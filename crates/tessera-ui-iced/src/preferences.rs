@@ -232,16 +232,12 @@ impl Host {
         if let Some(toast) = self.toast.clone().or_else(|| self.session.toast())
             && let Some(text) = toast.text.as_ref()
         {
+            let first_action = toast.children.first();
+            let (body_frame, action_frame) =
+                tessera_ui::toolkit::peers::iced_toast_frames(self.size, first_action.is_some());
             items.push(Item {
                 id: toast.id.clone(),
-                frame: (
-                    0,
-                    self.size.1.saturating_sub(52),
-                    self.size
-                        .0
-                        .saturating_sub(if toast.children.is_empty() { 0 } else { 120 }),
-                    48,
-                ),
+                frame: body_frame,
                 semantics: surface_draw::Semantics {
                     order: None,
                     expanded: None,
@@ -260,18 +256,14 @@ impl Host {
                 enabled: true,
                 style: surface_draw::Style::default(),
             });
-            if let Some(action) = toast.children.first()
+            if let Some(action) = first_action
                 && let Some(label) = action.text.as_ref()
+                && let Some(frame) = action_frame
             {
                 let label = label.resolve(&localizer);
                 items.push(Item {
                     id: action.id.clone(),
-                    frame: (
-                        self.size.0.saturating_sub(116),
-                        self.size.1.saturating_sub(46),
-                        112,
-                        40,
-                    ),
+                    frame,
                     semantics: surface_draw::Semantics {
                         order: None,
                         expanded: None,

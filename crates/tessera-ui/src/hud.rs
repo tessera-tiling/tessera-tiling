@@ -375,6 +375,10 @@ impl HudPress {
             .is_some_and(|i| self.activate_button(i))
     }
     pub fn activate_button(&self, index: usize) -> bool {
+        self.activate_button_dismissing(index, || {})
+    }
+
+    fn activate_button_dismissing(&self, index: usize, dismiss: impl FnOnce()) -> bool {
         let Some((_, action, _)) = self.buttons.get(index) else {
             return false;
         };
@@ -384,6 +388,7 @@ impl HudPress {
             .unwrap_or_else(|e| e.into_inner())
             .take();
         if let Some(callback) = callback {
+            dismiss();
             callback(action.clone());
             true
         } else {

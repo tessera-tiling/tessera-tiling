@@ -122,6 +122,17 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "guidePageTravel"]
         fn guide_page_travel(self: &ShellActions, height: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "pageToastChange"]
+        fn page_toast_change(
+            self: &ShellActions,
+            had: bool,
+            shown_id: &QString,
+            shown_text: &QString,
+            has: bool,
+            next_id: &QString,
+            next_text: &QString,
+        ) -> i32;
         /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
         #[qinvokable]
         #[cxx_name = "openResult"]
@@ -179,6 +190,26 @@ impl qobject::ShellActions {
 
     pub fn guide_page_travel(&self, height: f64) -> f64 {
         tessera_ui::panel::GuideScroll::Page.distance(height, 0.)
+    }
+
+    pub fn page_toast_change(
+        &self,
+        had: bool,
+        shown_id: &QString,
+        shown_text: &QString,
+        has: bool,
+        next_id: &QString,
+        next_text: &QString,
+    ) -> i32 {
+        use tessera_ui::toolkit::peers::ToastChange;
+        match ToastChange::between(
+            had.then_some((shown_id, shown_text)),
+            has.then_some((next_id, next_text)),
+        ) {
+            ToastChange::Keep => 0,
+            ToastChange::Show => 1,
+            ToastChange::Dismiss => 2,
+        }
     }
 
     pub fn activate_notice(&self, index: u32) {

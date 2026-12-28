@@ -46,7 +46,11 @@ pub fn context(
         localizer,
         on_change,
         snapshot,
-        NoticesState::new(layer_id(), content_id(), true, true),
+        NoticesState::for_window(
+            layer_id(),
+            content_id(),
+            tessera_ui::toolkit::peers::NoticeWindow::APPKIT,
+        ),
     )
 }
 
