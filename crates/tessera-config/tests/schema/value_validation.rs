@@ -5,8 +5,32 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use tessera_config::persistence::decode_config;
-use tessera_config::{ConfigError, RawValue, validate_raw_value};
+use tessera_config::{validate_raw_value, ConfigError, RawValue};
 use tessera_core::layout::LayoutId;
+#[test]
+fn single_read_preserves_binding_spelling_and_diagnostic_line() {
+    let path = Path::new("config.yml");
+    let yaml = "toggle-float: {mod: mod1, key: yes}\nwindow-margins: off\ncustom-value: kept\nfloating:\n  - id: org.example.App\n    window-titles: [Dialog]\n";
+    let (config, _) = decode_config(yaml, path).unwrap();
+    let bindings = config.bindings().unwrap();
+    let tessera_config::CommandBinding::Key(binding) = &bindings.commands["toggle-float"] else {
+        panic!("expected a key binding");
+    };
+    assert_eq!(binding.key, "yes");
+    assert!(!config.window_margins);
+    assert_eq!(
+        config.extra.get("custom-value"),
+        Some(&RawValue::String("kept".into()))
+    );
+    assert_eq!(config.floating[0].bundle_id, "org.example.App");
+
+    assert!(decode_config("window-margin-size: null\n", path).is_err());
+    assert!(decode_config("", path).is_ok());
+    assert!(matches!(
+        decode_config("window-margins: true\nwindow-margin-size: invalid\n", path),
+        Err(ConfigError::Parse { line: Some(2), .. })
+    ));
+}
 
 #[test]
 fn validation_rejects_negative_margins_and_padding() {
@@ -67,13 +91,11 @@ fn validation_rejects_invalid_ratio_bounds() {
     valid_entry.insert("main-pane-ratio".to_string(), RawValue::Float(0.5));
     let mut valid_entries = BTreeMap::new();
     valid_entries.insert("1".to_string(), RawValue::Mapping(valid_entry));
-    assert!(
-        validate_raw_value(
-            "tessera-workspace-layouts",
-            &RawValue::Mapping(valid_entries)
-        )
-        .is_ok()
-    );
+    assert!(validate_raw_value(
+        "tessera-workspace-layouts",
+        &RawValue::Mapping(valid_entries)
+    )
+    .is_ok());
 }
 #[test]
 fn unknown_layout_names_are_diagnosed_and_rejected() {
