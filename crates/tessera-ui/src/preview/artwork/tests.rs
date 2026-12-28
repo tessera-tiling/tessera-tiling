@@ -8,6 +8,10 @@ use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
 
 fn playback_test_spec() -> PictureSpec {
+    playback_spec(false)
+}
+
+fn playback_spec(empty: bool) -> PictureSpec {
     use crate::toolkit::component::{NodeKind, TreeNode};
     use crate::toolkit::factory::{Position, ResolvedNode};
     use crate::toolkit::id::{NodeId, Surface};
@@ -15,8 +19,12 @@ fn playback_test_spec() -> PictureSpec {
     let node = TreeNode::new(
         NodeId::root(Surface::Preferences).child("playback"),
         NodeKind::Diagram,
-    )
-    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    );
+    let node = if empty {
+        node
+    } else {
+        node.with_diagram(RowDiagram::SwapOnDrag.geometry())
+    };
     let node = ResolvedNode::of(
         &node,
         None,
@@ -41,6 +49,38 @@ fn playback_test_spec() -> PictureSpec {
         pixels: (72, 48),
         reduced_motion: false,
     }
+}
+
+#[test]
+fn absent_input_clears_and_invalidates_old_work_immediately() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let empty = player.event(1, PictureEvent::Input(Box::new(playback_spec(true))));
+    assert!(empty.drop && empty.clear);
+    assert!(empty.prepare.is_none());
+    assert_eq!(
+        player.event(
+            2,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 100,
+                loop_ms: 100,
+                frame_ms: 20
+            }
+        ),
+        PictureAction::default()
+    );
 }
 
 #[test]
@@ -169,7 +209,148 @@ fn playback_invalidates_work_only_when_picture_inputs_change() {
     changed.context.dark = true;
     let action = player.event(3, PictureEvent::Input(Box::new(changed)));
     assert!(action.drop && action.prepare.is_some());
+    assert!(action.discard_non_visible);
     assert!(running.is_cancelled());
+}
+
+#[test]
+fn showing_a_frame_releases_its_reservation_for_a_full_budget_replacement() {
+    const MIB: usize = 1024 * 1024;
+    let budget = PictureBudget::new(128 * MIB);
+    let visible = budget.reserve(64 * MIB).unwrap();
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let show = player.event(
+        1,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 0,
+            loop_ms: 0,
+            frame_ms: 1,
+        },
+    );
+    if show.show.is_some() {
+        drop(visible);
+    }
+    assert!(budget.reserve(128 * MIB).is_some());
+}
+
+#[test]
+fn budget_release_wakes_waiters_in_registration_order() {
+    let budget = PictureBudget::new(1);
+    let held = budget.reserve(1).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let first_tx = tx.clone();
+    let first = budget.reserve_or_wait(1, move || {
+        first_tx.send(1).unwrap();
+    });
+    let second = budget.reserve_or_wait(1, move || {
+        tx.send(2).unwrap();
+    });
+    assert!(matches!(first, PictureBudgetRequest::Waiting(_)));
+    assert!(matches!(second, PictureBudgetRequest::Waiting(_)));
+    drop(held);
+    assert_eq!(rx.try_recv(), Ok(1));
+    assert_eq!(rx.try_recv(), Ok(2));
+}
+
+#[test]
+fn cancelled_preparation_releases_budget_on_return_or_panic() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    for panic in [false, true] {
+        let budget = PictureBudget::new(128);
+        let reservation = budget.reserve(128).unwrap();
+        let queue = PictureQueue::new(1);
+        let cancellation = PictureCancellation::default();
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        assert!(queue.submit(
+            cancellation.clone(),
+            move || {
+                let _reservation = reservation;
+                started_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                assert!(!panic, "worker failed");
+            },
+            |_| {}
+        ));
+        started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        let mut player = PicturePlayer::default();
+        let spec = playback_test_spec();
+        player.event(0, PictureEvent::Input(Box::new(spec.clone())));
+        let ticket = player
+            .event(
+                0,
+                PictureEvent::Visibility {
+                    visible: true,
+                    attached: true,
+                },
+            )
+            .prepare
+            .unwrap()
+            .0;
+        assert!(
+            player
+                .event(
+                    1,
+                    PictureEvent::Prepared {
+                        ticket,
+                        duration_ms: 0,
+                        loop_ms: 0,
+                        frame_ms: 1
+                    }
+                )
+                .show
+                .is_some()
+        );
+        let mut replacement = spec;
+        replacement.context.dark = true;
+        let action = player.event(2, PictureEvent::Input(Box::new(replacement)));
+        assert!(!action.clear);
+        let replacement_ticket = action.prepare.unwrap().0;
+        let (wake_tx, wake_rx) = mpsc::channel();
+        let wait = budget.reserve_or_wait(128, move || {
+            wake_tx.send(()).unwrap();
+        });
+        assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+        player.event(
+            3,
+            PictureEvent::BudgetBlocked {
+                ticket: replacement_ticket,
+            },
+        );
+        cancellation.cancel();
+        assert!(wake_rx.try_recv().is_err());
+        release_tx.send(()).unwrap();
+        wake_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let retry = player.event(4, PictureEvent::BudgetAvailable);
+        assert!(!retry.clear);
+        assert_eq!(retry.prepare.unwrap().0, replacement_ticket);
+        assert!(budget.reserve(128).is_some());
+        let (next_tx, next_rx) = mpsc::channel();
+        assert!(queue.submit(
+            PictureCancellation::default(),
+            || (),
+            move |()| {
+                next_tx.send(()).unwrap();
+            }
+        ));
+        next_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
 }
 
 #[test]
@@ -286,6 +467,89 @@ fn still_that_exceeds_budget_is_unavailable_without_retry() {
     );
     assert!(visible.prepare.is_none());
     assert!(visible.wake_ms.is_none());
+}
+#[test]
+fn oversized_same_subject_keeps_the_displayed_frame() {
+    let mut player = PicturePlayer::default();
+    let spec = playback_test_spec();
+    player.event(0, PictureEvent::Input(Box::new(spec.clone())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    assert!(
+        player
+            .event(
+                1,
+                PictureEvent::Prepared {
+                    ticket,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some()
+    );
+    let mut oversized = spec;
+    oversized.pixels = (4097, 4097);
+    let action = player.event(2, PictureEvent::Input(Box::new(oversized)));
+    assert!(action.drop);
+    assert!(!action.clear);
+    assert!(action.prepare.is_none());
+}
+
+#[test]
+fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
+    for reduced in [false, true] {
+        let mut spec = playback_test_spec();
+        spec.reduced_motion = reduced;
+        let mut player = PicturePlayer::default();
+        player.event(0, PictureEvent::Input(Box::new(spec)));
+        let ticket = player
+            .event(
+                0,
+                PictureEvent::Visibility {
+                    visible: true,
+                    attached: true,
+                },
+            )
+            .prepare
+            .unwrap()
+            .0;
+        let settled = player.event(
+            1,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 0,
+                loop_ms: 0,
+                frame_ms: 1,
+            },
+        );
+        assert!(settled.show.is_some());
+        assert!(settled.wake_ms.is_none());
+        assert!(player.event(2, PictureEvent::Wake).wake_ms.is_none());
+        assert!(
+            player
+                .event(
+                    3,
+                    PictureEvent::Visibility {
+                        visible: false,
+                        attached: false
+                    }
+                )
+                .wake_ms
+                .is_none()
+        );
+        assert!(player.event(4, PictureEvent::Wake).wake_ms.is_none());
+    }
 }
 
 #[test]
