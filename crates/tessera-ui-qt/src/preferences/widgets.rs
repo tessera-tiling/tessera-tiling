@@ -191,14 +191,7 @@ pub fn rows_of_tree(tree: &Tree, localizer: &Localizer) -> Vec<PageRow> {
                         text if text.is_empty() => copied(ShellKind::Note),
                         text => text,
                     },
-                    enabled: child.is_none_or(|child| {
-                        child.enabled
-                            && !tessera_ui::toolkit::component::qt_read_only_command(
-                                child.kind,
-                                child.look,
-                                child.enabled,
-                            )
-                    }),
+                    enabled: child.is_none_or(|child| child.enabled && child.look != Look::Command),
                     has_diagram: node
                         .children
                         .iter()

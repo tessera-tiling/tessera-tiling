@@ -34,8 +34,10 @@ pub const fn gtk_info_heading(
 }
 
 pub const fn qt_read_only_command(kind: NodeKind, look: Look, enabled: bool) -> bool {
-    matches!(look, Look::Command)
-        || (!enabled && matches!(kind, NodeKind::Entry | NodeKind::TextField))
+    match kind {
+        NodeKind::Entry | NodeKind::TextField => !enabled,
+        _ => matches!(look, Look::Command),
+    }
 }
 
 pub fn fact_text(kind: NodeKind, state: &NodeState) -> Option<&str> {
