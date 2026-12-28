@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PictureDelivery {
+    Accepted,
+    RejectedBeforeDelivery,
+    Uncertain,
+}
+
+pub fn retry_without_picture(result: PictureDelivery) -> bool {
+    result == PictureDelivery::RejectedBeforeDelivery
+}
+
+pub fn deliver_picture(mut post: impl FnMut(bool) -> PictureDelivery) -> PictureDelivery {
+    let result = post(true);
+    if retry_without_picture(result) {
+        post(false)
+    } else {
+        result
+    }
+}
+
+/// Private files retained until their notification expires, including after a restart.
+pub struct PictureAssets {
+    directory: std::path::PathBuf,
+}
+
+impl PictureAssets {
+    pub fn new(directory: std::path::PathBuf) -> Self {
+        Self { directory }
+    }
+
+    pub fn write(&self, png: &[u8], expires: u64) -> std::io::Result<std::path::PathBuf> {
+        use std::io::Write;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        std::fs::create_dir_all(&self.directory)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&self.directory, std::fs::Permissions::from_mode(0o700))?;
+        }
+        loop {
+            let name = format!(
+                "tessera-picture-{expires}-{}-{}.png",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            let path = self.directory.join(name);
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            match options.open(&path) {
+                Ok(mut file) => {
+                    if let Err(error) = file.write_all(png) {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(error);
+                    }
+                    return Ok(path);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    /// Remove one asset after a definite cancellation or pre-delivery rejection.
+    pub fn retire(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let owned = path.parent() == Some(self.directory.as_path())
+            && path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("tessera-picture-") && name.ends_with(".png"));
+        if !owned {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "not a picture asset",
+            ));
+        }
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+
+    pub fn cleanup(&self, now: u64) -> std::io::Result<()> {
+        let entries = match std::fs::read_dir(&self.directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("tessera-picture-"))
+                .and_then(|name| name.strip_suffix(".png"))
+            else {
+                continue;
+            };
+            let mut fields = name.split('-');
+            let Some(expiry) = fields.next().and_then(|value| value.parse::<u64>().ok()) else {
+                continue;
+            };
+            if fields
+                .next()
+                .and_then(|value| value.parse::<u32>().ok())
+                .is_none()
+                || fields
+                    .next()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .is_none()
+                || fields.next().is_some()
+                || expiry > now
+                || !entry.file_type()?.is_file()
+            {
+                continue;
+            }
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swap_picture_delivery_retries_only_a_definite_rejection() {
+        assert!(retry_without_picture(
+            PictureDelivery::RejectedBeforeDelivery
+        ));
+        assert!(!retry_without_picture(PictureDelivery::Accepted));
+        assert!(!retry_without_picture(PictureDelivery::Uncertain));
+    }
+
+    #[test]
+    fn swap_picture_delivery_submits_text_at_most_once() {
+        for (result, expected) in [
+            (PictureDelivery::Accepted, 1),
+            (PictureDelivery::Uncertain, 1),
+            (PictureDelivery::RejectedBeforeDelivery, 2),
+        ] {
+            let mut calls = Vec::new();
+            deliver_picture(|picture| {
+                calls.push(picture);
+                result
+            });
+            assert_eq!(calls.len(), expected);
+            assert_eq!(calls[0], true);
+            if expected == 2 {
+                assert_eq!(calls[1], false);
+            }
+        }
+    }
+
+    #[test]
+    fn swap_picture_delivery_retires_only_expired_owned_assets_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = PictureAssets::new(dir.path().to_owned());
+        let old = store.write(b"old", 100).unwrap();
+        let current = store.write(b"new", 200).unwrap();
+        assert_ne!(old, current);
+        std::fs::write(dir.path().join("unrelated"), b"keep").unwrap();
+        drop(store);
+        let reopened = PictureAssets::new(dir.path().to_owned());
+        reopened.cleanup(150).unwrap();
+        assert!(!old.exists());
+        assert_eq!(std::fs::read(&current).unwrap(), b"new");
+        assert!(dir.path().join("unrelated").exists());
+        reopened.cleanup(201).unwrap();
+        assert!(!current.exists());
+    }
+
+    #[test]
+    fn swap_picture_delivery_write_failure_leaves_existing_notice_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = PictureAssets::new(dir.path().join("pictures"));
+        let old = store.write(b"old", 500).unwrap();
+        let invalid = PictureAssets::new(old.clone());
+        assert!(invalid.write(b"new", 600).is_err());
+        assert_eq!(std::fs::read(old).unwrap(), b"old");
+    }
+
+    #[test]
+    fn swap_picture_delivery_cancelling_old_notice_keeps_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = PictureAssets::new(dir.path().to_owned());
+        let old = store.write(b"old", 200).unwrap();
+        let newer = store.write(b"new", 200).unwrap();
+        store.retire(&old).unwrap();
+        assert!(!old.exists());
+        assert_eq!(std::fs::read(&newer).unwrap(), b"new");
+        store.retire(&old).unwrap();
+        assert!(newer.exists());
+    }
+}

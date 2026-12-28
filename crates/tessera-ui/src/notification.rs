@@ -9,6 +9,7 @@ use std::time::Duration;
 mod backend;
 mod body;
 mod breaker;
+mod delivery;
 mod error;
 mod notifier;
 pub(crate) mod picture;
@@ -54,6 +55,7 @@ pub use backend::{
 };
 pub use body::notification_body;
 pub use breaker::DeliveryBreaker;
+pub use delivery::{PictureAssets, PictureDelivery, deliver_picture, retry_without_picture};
 pub use error::NotificationError;
 pub use notifier::Notifier;
 pub use picture::{NoticePicture, PicturePlatform, PictureRaster};
