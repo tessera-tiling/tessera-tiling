@@ -9,7 +9,7 @@ use crate::preferences::style::GtkThemePalette;
 use gtk4::cairo;
 use tessera_ui::preferences::pages::previews::picture_plan;
 #[cfg(test)]
-use tessera_ui::preview::{CellKind, PicturePlan, PreviewPalette};
+use tessera_ui::preview::{PicturePlan, PreviewPalette};
 use tessera_ui::preview::{
     ThumbnailCell, preview_palette, spacing_preview_palette, thumbnail_plan,
 };
