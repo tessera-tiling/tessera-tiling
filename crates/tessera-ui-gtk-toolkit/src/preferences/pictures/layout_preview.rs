@@ -112,7 +112,7 @@ pub(crate) fn artwork_surface(
     h: usize,
     mut bytes: Vec<u8>,
 ) -> Option<cairo::ImageSurface> {
-    for pixel in bytes.chunks_exact_mut(4) {
+    for pixel in bytes.as_chunks_mut::<4>().0 {
         let [r, g, b, a] = [pixel[0], pixel[1], pixel[2], pixel[3]];
         let component = |v: u8| (u32::from(v) * u32::from(a) + 127) / 255;
         let argb = (u32::from(a) << 24) | (component(r) << 16) | (component(g) << 8) | component(b);

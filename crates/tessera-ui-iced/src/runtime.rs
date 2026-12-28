@@ -101,13 +101,6 @@ impl IcedRuntime {
     }
 }
 
-impl Drop for IcedRuntime {
-    /// Provider shutdown leaves no painted window behind.
-    fn drop(&mut self) {
-        self.shared.send_pane(shell::PaneCommand::CloseAll);
-    }
-}
-
 /// The pane key of the preferences window.
 pub(crate) const PREFERENCES_PANE: u64 = 1;
 /// The pane key of the question or sheet over the preferences window.

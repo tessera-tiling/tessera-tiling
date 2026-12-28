@@ -79,6 +79,7 @@ fn plain_card() -> HudView {
         direction: tessera_i18n::TextDirection::Ltr,
         detail: None,
         thumbnail: None,
+        comparison: None,
         card: tessera_ui::hud::HUD_CARD,
     }
 }

@@ -124,7 +124,7 @@ pub(crate) enum Widget {
         selected: bool,
     },
     /// A neutral picture rendered into a bounded raster.
-    Picture(Picture),
+    Picture(Box<Picture>),
     /// A node kind the painter has no widget for: shown, never dropped.
     Placeholder(String),
 }

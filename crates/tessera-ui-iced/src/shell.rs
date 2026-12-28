@@ -267,18 +267,6 @@ impl Panes {
         self.scenes.get_mut(key)
     }
 
-    fn moved(&mut self, window: window::Id, origin: iced::Point) {
-        if let Some(scene) = self.scene_of(window) {
-            scene.origin = Some(origin);
-        }
-    }
-
-    fn resized(&mut self, window: window::Id, size: iced::Size) {
-        if let Some(scene) = self.scene_of(window) {
-            scene.size = size;
-        }
-    }
-
     fn opened(&mut self, key: u64, window: window::Id) {
         if let Some(scene) = self.scenes.get_mut(&key) {
             scene.window = Some(window);
@@ -291,12 +279,6 @@ impl Panes {
         let window = self.scenes.remove(&key)?.window?;
         self.windows.remove(&window);
         Some(window)
-    }
-
-    /// Drops every scene; the windows to close.
-    fn close_all(&mut self) -> Vec<window::Id> {
-        self.scenes.clear();
-        self.windows.drain().map(|(window, _)| window).collect()
     }
 }
 

@@ -670,8 +670,20 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         });
         let before_now = comparison_pixels(hud.window.window(), &now).unwrap();
         let before_suggested = comparison_pixels(hud.window.window(), &suggested).unwrap();
-        assert!(before_now.chunks_exact(4).any(|pixel| pixel[3] != 0));
-        assert!(before_suggested.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert!(
+            before_now
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
+        assert!(
+            before_suggested
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
         assert_eq!(
             hud.swap_cache.borrow().as_ref().unwrap().0,
             (now.width() as u32 * scale, now.height() as u32 * scale)

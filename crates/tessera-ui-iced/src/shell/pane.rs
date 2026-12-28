@@ -2,6 +2,24 @@
 use super::*;
 use tessera_ui::preferences::PreferencesWindowPolicy;
 impl Panes {
+    pub(super) fn moved(&mut self, window: window::Id, origin: iced::Point) {
+        if let Some(scene) = self.scene_of(window) {
+            scene.origin = Some(origin);
+        }
+    }
+
+    pub(super) fn resized(&mut self, window: window::Id, size: iced::Size) {
+        if let Some(scene) = self.scene_of(window) {
+            scene.size = size;
+        }
+    }
+
+    /// Drops every scene; the windows to close.
+    pub(super) fn close_all(&mut self) -> Vec<window::Id> {
+        self.scenes.clear();
+        self.windows.drain().map(|(window, _)| window).collect()
+    }
+
     /// Where a new window of `key` opens: centred over its parent's last known frame, or
     /// `None` (the screen's centre) without a parent or while that frame is unknown.
     pub(super) fn origin_for(&self, key: u64) -> Option<iced::Point> {

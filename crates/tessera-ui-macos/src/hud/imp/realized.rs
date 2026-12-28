@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use objc2_app_kit::NSAccessibility;
+use tessera_ui::toolkit::component::Miniature;
 
 type NativeSwap = tessera_ui::preview::artwork::PreparedSwap<Retained<NSImage>>;
 

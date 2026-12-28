@@ -145,7 +145,6 @@ impl SwapSearch {
             generation,
             allow_custom,
             None,
-            None,
         )
     }
 
@@ -166,8 +165,7 @@ impl SwapSearch {
             localizer,
             generation,
             allow_custom,
-            Some(choice),
-            None,
+            Some((choice, None)),
         )
     }
 
@@ -178,8 +176,7 @@ impl SwapSearch {
         localizer: &Localizer,
         generation: u64,
         allow_custom: bool,
-        choice: &SwapChoice,
-        restored: Session,
+        candidate: (&SwapChoice, Session),
     ) -> Result<Self, AppError> {
         Self::begin_inner(
             port,
@@ -188,8 +185,7 @@ impl SwapSearch {
             localizer,
             generation,
             allow_custom,
-            Some(choice),
-            Some(restored),
+            Some((candidate.0, Some(candidate.1))),
         )
     }
     fn begin_inner(
@@ -199,9 +195,10 @@ impl SwapSearch {
         localizer: &Localizer,
         generation: u64,
         allow_custom: bool,
-        choice: Option<&SwapChoice>,
-        restored_candidate: Option<Session>,
+        candidate: Option<(&SwapChoice, Option<Session>)>,
     ) -> Result<Self, AppError> {
+        let (choice, restored_candidate) =
+            candidate.map_or((None, None), |(choice, restored)| (Some(choice), restored));
         let keys = if allow_custom {
             port.keys()
         } else {
