@@ -123,8 +123,38 @@ fn the_main_window_has_the_approved_gradient() {
         "the main pane must have a gradient"
     );
 }
-/// The picture of the spacing stands on its screen: the bar of the menu bar is on top, and
-/// the windows the core declares are drawn under it.
+#[test]
+fn default_layout_preview_matches_the_approved_optical_plate() {
+    use tessera_ui::preview::artwork::Playback;
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let frame = layout_frame(LayoutId::Tall);
+    let expected = frame
+        .artwork(&DRAWN, dark, false, 160.0, 100.0, Playback::Still)
+        .unwrap()
+        .raster(160, 100)
+        .unwrap();
+    let image = super::preview_image(frame, (160.0, 100.0), DRAWN, Playback::Still);
+    let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+    let mut compared = 0;
+    let mut matched = 0;
+    for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+        if expected[3] == 255 {
+            compared += 1;
+            if pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        compared > 0 && matched * 100 >= compared * 99,
+        "{matched}/{compared} matching pixels"
+    );
+}
+/// The spacing picture keeps its menu bar above the windows.
 #[test]
 fn the_spacing_picture_has_its_bar_on_top_and_its_windows_under_it() {
     let size = (420.0, 262.0);

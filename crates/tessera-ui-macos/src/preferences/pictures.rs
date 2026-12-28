@@ -30,7 +30,7 @@ use objc2_app_kit::{NSAppearance, NSImageScaling, NSImageView, NSViewFrameDidCha
 #[cfg(test)]
 use objc2_core_foundation::CGRect as NSRect;
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
-use tessera_ui::preferences::pages::previews::{picture_plan, picture_plan_settled};
+use tessera_ui::preferences::pages::previews::picture_plan_settled;
 #[cfg(test)]
 use tessera_ui::preview::{
     PicturePlan, PreviewColor, PreviewPalette, RoundRect, ScreenPlan, extent, miniature_cells,
@@ -91,7 +91,7 @@ fn follow_width(
     view: &NSImageView,
     frame: PreviewFrame,
     drawn: DrawnValues,
-    plan: impl Fn((f64, f64)) -> Option<PicturePlan> + 'static,
+    image: impl Fn((f64, f64)) -> Retained<objc2_app_kit::NSImage> + 'static,
 ) {
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     view.setPostsFrameChangedNotifications(true);
@@ -104,7 +104,7 @@ fn follow_width(
             return;
         }
         let size = size_in(&view, &frame, &drawn);
-        view.setImage(Some(&thumbnail_image(plan(size), size, drawn)));
+        view.setImage(Some(&image(size)));
     });
     // SAFETY: `NSViewFrameDidChangeNotification` is an AppKit constant; the block is `'static`
     // and touches only the main-thread view it holds weakly, on the thread that posts.
@@ -142,7 +142,9 @@ pub fn show_miniature(
     let size = size_in(view, frame, &drawn);
     view.setImage(Some(&thumbnail_image(plan(size), size, drawn)));
     if preview_is_fluid(frame) {
-        follow_width(view, *frame, drawn, plan);
+        follow_width(view, *frame, drawn, move |size| {
+            thumbnail_image(plan(size), size, drawn)
+        });
     }
 }
 
@@ -157,14 +159,24 @@ pub fn show_preview(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues)
         return;
     }
     if preview_is_fluid(&frame) {
-        follow_width(view, frame, drawn, move |(width, height)| {
-            picture_plan_settled(&frame, &drawn, width, height)
+        follow_width(view, frame, drawn, move |size| {
+            preview_image(
+                frame,
+                size,
+                drawn,
+                tessera_ui::preview::artwork::Playback::Still,
+            )
         });
     }
     let size = size_in(view, &frame, &drawn);
     let settled = picture_plan_settled(&frame, &drawn, size.0, size.1);
     let clock = settled.as_ref().and_then(|plan| plan.clock);
-    view.setImage(Some(&thumbnail_image(settled, size, drawn)));
+    view.setImage(Some(&preview_image(
+        frame,
+        size,
+        drawn,
+        tessera_ui::preview::artwork::Playback::Still,
+    )));
     let Some(clock) = clock.filter(|clock| clock.animates(reduce_motion())) else {
         return;
     };
@@ -196,20 +208,22 @@ pub fn show_preview(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues)
             if left || !clock.animates(reduced) {
                 TICKING.with_borrow_mut(|ticking| ticking.remove(&key));
                 if !left {
-                    let plan = picture_plan_settled(&frame, &drawn, size.0, size.1);
-                    view.setImage(Some(&thumbnail_image(plan, size, drawn)));
+                    view.setImage(Some(&preview_image(
+                        frame,
+                        size,
+                        drawn,
+                        tessera_ui::preview::artwork::Playback::Still,
+                    )));
                 }
                 return false;
             }
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let plan = picture_plan(
-                &frame,
-                &drawn,
-                size.0,
-                size.1,
-                clock.time_ms(reduced, elapsed),
-            );
-            view.setImage(Some(&thumbnail_image(plan, size, drawn)));
+            view.setImage(Some(&preview_image(
+                frame,
+                size,
+                drawn,
+                tessera_ui::preview::artwork::Playback::At(clock.time_ms(reduced, elapsed)),
+            )));
             true
         }),
     );
@@ -222,6 +236,34 @@ thread_local! {
     /// The observer of the width of each fluid picture (by address of its view).
     static FLUID: RefCell<HashMap<usize, Retained<ProtocolObject<dyn NSObjectProtocol>>>> =
         RefCell::new(HashMap::new());
+}
+
+fn preview_image(
+    frame: PreviewFrame,
+    size: (f64, f64),
+    drawn: DrawnValues,
+    playback: tessera_ui::preview::artwork::Playback,
+) -> Retained<objc2_app_kit::NSImage> {
+    crate::thumbnail::drawn(size, false, move |_| {
+        use objc2::AnyThread;
+        use objc2_app_kit::{NSImage, NSWorkspace};
+        use objc2_foundation::NSData;
+        let dark = is_dark(&NSAppearance::currentDrawingAppearance());
+        let high_contrast =
+            NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+        if let Some(artwork) = frame.artwork(&drawn, dark, high_contrast, size.0, size.1, playback)
+        {
+            let image = NSImage::initWithData(
+                NSImage::alloc(),
+                &NSData::with_bytes(artwork.svg().as_bytes()),
+            )
+            .expect("AppKit must decode the approved artwork");
+            image.drawInRect(objc2_core_foundation::CGRect::new(
+                objc2_core_foundation::CGPoint::new(0.0, 0.0),
+                objc2_core_foundation::CGSize::new(size.0, size.1),
+            ));
+        }
+    })
 }
 
 /// `plan` as an image `size` points, in the palette of the appearance it is drawn in; the
