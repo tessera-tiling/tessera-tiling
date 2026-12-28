@@ -105,17 +105,19 @@ QQC2.ScrollView {
             // A page notice floats once, when the core gives it another identity; one the core
             // expired leaves the window with it.
             const shown = root.model.notice;
-            const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
+            const notice = next.notice;
+            const noticeChange = ShellActions.pageToastChange(shown !== null, String(shown?.id ?? ""), shown?.text ?? "",
+                notice !== null, String(notice?.id ?? ""), notice?.text ?? "");
             Ui.redraw(column, () => { root.model = next; });
             if (next.dialog && !consentPrompt.opened)
                 consentPrompt.open();
             else if (!next.dialog && consentPrompt.opened)
                 consentPrompt.close();
             const window = root.host;
-            if (noticed && window && window.say) {
+            if (noticeChange === 1 && window && window.say) {
                 const undoId = next.notice.undoId;
                 window.say(next.notice, undoId === "" ? null : () => root.press(undoId), "areas-undo", next.notice.id);
-            } else if (next.notice === null && shown !== null && window && window.closePageToast) {
+            } else if (noticeChange === 2 && window && window.closePageToast) {
                 window.closePageToast();
             }
         }
@@ -561,7 +563,7 @@ QQC2.ScrollView {
 
         // "When moving" and "Monitors": each title with its rule, then the switches the tree declares in a Plasma form list.
         Repeater {
-            model: ["on-move", "monitor-return"]
+            model: JSON.parse(SettingsPolicy.areasTail())
             ColumnLayout {
                 readonly property string nodeId: group?.id ?? ""
                 id: onMove

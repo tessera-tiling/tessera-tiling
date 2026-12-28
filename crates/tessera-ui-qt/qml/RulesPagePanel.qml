@@ -80,7 +80,7 @@ QQC2.ScrollView {
         if (small.switchNode?.searchAnchor === anchor)
             return floatSmall;
         if (small.thresholdNode?.searchAnchor === anchor)
-            return threshold.enabled ? threshold : floatSmall;
+            return SettingsPolicy.revealThreshold(threshold.enabled) ? threshold : floatSmall;
         for (const option of modes.parts) {
             if (option.searchAnchor === anchor)
                 return Ui.named(modes, "rules-mode-" + option.key);
@@ -88,7 +88,8 @@ QQC2.ScrollView {
         for (const group of root.lists) {
             if (Ui.part(group, "list")?.searchAnchor === anchor) {
                 const prefix = "rules-" + group.name;
-                return Ui.named(body, prefix + "-row-0") ?? Ui.named(body, prefix + "-empty-action");
+                const hasRow = Ui.named(body, prefix + "-row-0") !== null;
+                return Ui.named(body, prefix + SettingsPolicy.ruleListAnchor(hasRow));
             }
         }
         return null;

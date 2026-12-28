@@ -5,9 +5,7 @@ use serde_json::{Value, json};
 use tessera_i18n::TextDirection;
 use tessera_ui::hud::{HUD_CARD, HudCard};
 use tessera_ui::{AppLifecycle, HudHost};
-use tessera_ui_gtk_toolkit::{
-    GtkRuntimeAdapter, hud::look_on, preferences::set_provider_high_contrast,
-};
+use tessera_ui_gtk_toolkit::{GtkRuntimeAdapter, preferences::set_provider_high_contrast};
 use tessera_ui_test_support::conformance::guide::{fixture, strong, verify};
 
 fn rgb(c: gdk::RGBA) -> [u8; 3] {
@@ -121,7 +119,7 @@ fn panel_under_badge(window: &gtk::Window, look: HudCard) -> gtk::ScrolledWindow
 
 fn observe(window: &gtk::Window) -> (Value, gtk::Button) {
     super::settle_layout();
-    let look = look_on(HUD_CARD, WidgetExt::display(window).is_composited());
+    let look = HUD_CARD.gtk_surface(WidgetExt::display(window).is_composited(), false);
     let scroll = panel_under_badge(window, look);
     let canvas = scroll
         .child()

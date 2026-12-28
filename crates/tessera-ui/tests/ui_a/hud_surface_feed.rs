@@ -125,13 +125,14 @@ fn a_press_takes_the_card_away_for_good() {
     use tessera_ui::tray::TrayAction;
     use tessera_ui_test_support::conformance::ManualTimers;
 
-    struct Panel(Rc<Cell<bool>>);
+    struct Panel(Rc<Cell<bool>>, Arc<std::sync::Mutex<Vec<&'static str>>>);
     impl HudWindowLayer for Panel {
         fn show_at(&mut self, _: Rect) {
             self.0.set(true);
         }
         fn set_presentation(&mut self, _: f64, _: f64) {}
         fn hide(&mut self) {
+            self.1.lock().unwrap().push("hide");
             self.0.set(false);
         }
         fn destroy(&mut self) {
@@ -155,18 +156,30 @@ fn a_press_takes_the_card_away_for_good() {
     );
     let (tx, rx) = std::sync::mpsc::channel();
     let input = HudInput::default();
+    let order = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let called = Arc::clone(&order);
     input.bind(Arc::new(move |action| {
+        called.lock().unwrap().push("dispatch");
         let _ = tx.send(action);
     }));
     let visible = Rc::new(Cell::new(false));
-    let driver = HudDriver::new(Panel(Rc::clone(&visible)), HUD_CARD, HUD_TIMEOUT);
+    let driver = HudDriver::new(
+        Panel(Rc::clone(&visible), Arc::clone(&order)),
+        HUD_CARD,
+        HUD_TIMEOUT,
+    );
     let press = driver.on_press(input.arm(&Hud::tree(&notice)));
+    let indexed = driver.on_indexed_press(input.current());
     let timers = ManualTimers::default();
     driver.trigger(Rect::new(0, 0, 200, 80).unwrap(), &timers, &Dark);
     timers.tick();
     assert!(visible.get(), "the card is on the screen");
+    indexed(4);
+    assert!(visible.get(), "an invalid button does not dismiss the card");
+    assert!(order.lock().unwrap().is_empty());
 
-    press();
+    indexed(0);
+    assert_eq!(*order.lock().unwrap(), ["hide", "dispatch"]);
     assert!(!timers.tick(), "no frame is left");
     assert!(!visible.get(), "the pressed card stays away");
     press();

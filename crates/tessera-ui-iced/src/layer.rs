@@ -185,11 +185,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         && (matches!(message, Message::Escape | Message::ChangeKeys)
             || matches!(message,Message::Blur(id) if id==g.id))
     {
-        shared.guide_reports(if matches!(message, Message::ChangeKeys) {
-            tessera_ui::panel::PanelEvent::Change
-        } else {
-            tessera_ui::panel::PanelEvent::Closed
-        });
+        shared.guide_reports(tessera_ui::panel::PanelEvent::dismissal(matches!(
+            message,
+            Message::ChangeKeys
+        )));
         let id = g.id;
         crate::a11y::adapter::detach(id);
         state.guide = None;

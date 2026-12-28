@@ -368,7 +368,11 @@ impl PreferencesHost for IcedRuntime {
             localizer,
             on_change,
             snapshot,
-            NoticesState::new(window_id(), content_id(), true, false),
+            NoticesState::for_window(
+                window_id(),
+                content_id(),
+                tessera_ui::toolkit::peers::NoticeWindow::ICED,
+            ),
         )
         .with_open_windows(open_windows)
         .with_click_picker(click_picker)

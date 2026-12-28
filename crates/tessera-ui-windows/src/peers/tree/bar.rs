@@ -4,15 +4,17 @@
 use super::*;
 use crate::platform::theme;
 use tessera_ui::toolkit::names::ColorSpec;
+use tessera_ui::toolkit::peers::{ToastScheme, toast_outline};
 
 impl Painter<'_, '_> {
     /// Notices and bands use the core's drawn values; other bars use WinUI's informational control.
     pub(super) fn bar(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
-        let dark = if node.kind == NodeKind::Banner {
-            is_dark()
-        } else {
-            WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark
+        let dark = match ToastScheme::for_bar(node.kind) {
+            ToastScheme::Window => is_dark(),
+            ToastScheme::System => {
+                WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark
+            }
         };
         let scheme = if dark { drawn.dark } else { drawn.light };
         if node.kind == NodeKind::Toast {
@@ -60,7 +62,7 @@ impl Painter<'_, '_> {
             return Border::new()
                 .background(fill(scheme.toast_fill(node.level), dark))
                 // In a contrast theme the toast has the colour of the window: a line sets it off.
-                .border_thickness(Thickness::uniform(f64::from(u8::from(
+                .border_thickness(Thickness::uniform(f64::from(toast_outline(
                     theme::contrast().is_some(),
                 ))))
                 .border_brush(text_ink)

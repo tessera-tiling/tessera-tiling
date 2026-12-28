@@ -427,14 +427,20 @@ impl<L: HudWindowLayer + 'static> HudDriver<L> {
     /// What a press on the card does: it runs the action of `press` once and hides the card, so no
     /// pending frame shows it again. It keeps no layer alive: the layer may hold it.
     pub fn on_press(&self, press: super::HudPress) -> Box<dyn Fn()> {
+        let activate = self.on_indexed_press(press);
+        Box::new(move || activate(0))
+    }
+
+    /// A native button index consumes the action and hides the same presentation before dispatch.
+    pub fn on_indexed_press(&self, press: super::HudPress) -> impl Fn(usize) + 'static {
         let driver = Rc::downgrade(&self.inner);
-        Box::new(move || {
-            if press.activate()
-                && let Some(inner) = driver.upgrade()
-            {
-                Self { inner }.hide();
-            }
-        })
+        move |index| {
+            press.activate_button_dismissing(index, || {
+                if let Some(inner) = driver.upgrade() {
+                    Self { inner }.hide();
+                }
+            });
+        }
     }
 
     /// Destroys the HUD permanently and cancels any pending timer generation.

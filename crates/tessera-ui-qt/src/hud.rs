@@ -211,7 +211,7 @@ impl HudSurface for QtHud {
                 "false"
             },
         );
-        TARGET.with(|target| target.replace(press));
+        TARGET.with(|target| target.replace(Some(Rc::new(self.driver.on_indexed_press(press)))));
         let milliseconds = if *self.timeout.borrow() == Duration::MAX {
             -1
         } else {
@@ -285,12 +285,14 @@ impl HudSurface for QtHud {
 #[cfg(test)]
 mod tests;
 
+type IndexedPress = Rc<dyn Fn(usize)>;
+
 thread_local! {
-    static TARGET: RefCell<tessera_ui::hud::HudPress>=RefCell::default();
+    static TARGET: RefCell<Option<IndexedPress>> = RefCell::default();
 }
 
 pub(crate) fn activate_notice(index: u32) {
-    TARGET.with(|press| {
-        press.borrow().activate_button(index as usize);
-    });
+    if let Some(press) = TARGET.with(|target| target.borrow().clone()) {
+        press(index as usize);
+    }
 }

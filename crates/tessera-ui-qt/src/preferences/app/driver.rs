@@ -187,7 +187,7 @@ impl QtApp {
             initial,
             Box::new(move |code, path| {
                 if let Some(app) = me.upgrade() {
-                    app.post(WindowInput::FolderChosen(id, folder_choice(code, &path)));
+                    app.post(WindowInput::FolderChosen(id, folder_choice(code, path)));
                 }
             }),
         );
@@ -296,16 +296,15 @@ impl QtApp {
     }
 }
 
-/// `code` 1 selects the native path bytes, 0 is cancel, and anything else failed.
-fn folder_choice(code: i32, path: &[u8]) -> FolderChoice {
+/// Converts the native reply, keeping non-UTF-8 path bytes intact.
+fn folder_choice(code: i32, path: Vec<u8>) -> FolderChoice {
     use std::os::unix::ffi::OsStringExt;
-    if code == 0 {
-        return FolderChoice::Cancelled;
+    match code {
+        0 => FolderChoice::Cancelled,
+        1 => FolderChoice::from_local_selection(
+            true,
+            Some(std::ffi::OsString::from_vec(path).into()),
+        ),
+        _ => FolderChoice::Failed,
     }
-    if code == 1 && !path.is_empty() {
-        return FolderChoice::Selected(std::path::PathBuf::from(std::ffi::OsString::from_vec(
-            path.to_vec(),
-        )));
-    }
-    FolderChoice::Failed
 }

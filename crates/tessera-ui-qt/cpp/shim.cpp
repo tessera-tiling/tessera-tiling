@@ -1161,7 +1161,7 @@ int tessera_qt_runtime_version(char *out, int capacity) {
 }
 
 void tessera_qt_choose_folder(const char *title, const char *initial, int initial_length,
-                              tessera_qt_folder_done done, void *context) {
+                              int poll_ms, tessera_qt_folder_done done, void *context) {
     if (!done) {
         return;
     }
@@ -1206,9 +1206,9 @@ void tessera_qt_choose_folder(const char *title, const char *initial, int initia
     auto *request = new FolderRequest(done, context, watch);
     // Qt6 has no `connect(sender, SIGNAL(...), receiver, lambda)` overload, so watch the dialog
     // with a timer: when it closes, `result` tells accept from cancel. A missing `result`
-    // reads as cancel, and only a non-empty local `selectedFolder` can accept.
+    // reads as cancel. Report the native result and any local path separately.
     auto *timer = new QTimer(watch);
-    timer->setInterval(50);
+    timer->setInterval(poll_ms);
     QObject::connect(timer, &QTimer::timeout, watch, [dialog, request, timer] {
         if (!request->done || dialog->property("visible").toBool()) {
             return;
@@ -1217,12 +1217,10 @@ void tessera_qt_choose_folder(const char *title, const char *initial, int initia
         QByteArray path;
         int code = 0;
         if (dialog->property("result").toInt() == 1 /* QML Dialog.Accepted */) {
+            code = 1;
             const QUrl url = dialog->property("selectedFolder").toUrl();
             if (url.isLocalFile()) {
                 path = QFile::encodeName(url.toLocalFile());
-                if (!path.isEmpty()) {
-                    code = 1;
-                }
             }
         }
         request->finish(dialog, code, path);

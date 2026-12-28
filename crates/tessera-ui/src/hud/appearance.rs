@@ -56,7 +56,7 @@ impl HudCard {
         if self.border_width == 0 {
             return (0.5, [1.0, 1.0, 1.0, 46.0 / 255.0]);
         }
-        let ink = self.border_ink().resolve(true);
+        let ink = self.border_ink().resolve(HUD_SCHEME == ColorScheme::Dark);
         (
             f64::from(self.border_width),
             [

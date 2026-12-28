@@ -408,13 +408,12 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         if matches!(message, Message::Escape | Message::ChangeKeys)
             || matches!(message, Message::Closed(id) if id == g.id)
-            || matches!(message, Message::Blur(id) if id == g.id && g.received_focus)
+            || matches!(message, Message::Blur(id) if id == g.id && tessera_ui::panel::PanelEvent::deactivated(g.received_focus, false).is_some())
         {
-            shared.guide_reports(if matches!(message, Message::ChangeKeys) {
-                tessera_ui::panel::PanelEvent::Change
-            } else {
-                tessera_ui::panel::PanelEvent::Closed
-            });
+            shared.guide_reports(tessera_ui::panel::PanelEvent::dismissal(matches!(
+                message,
+                Message::ChangeKeys
+            )));
             return guide::apply_guide(state, None, shared);
         }
     }

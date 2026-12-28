@@ -106,9 +106,6 @@ Window {
         sign: hud.shown.sign
         announces: hud.speak
         labels: JSON.parse(hud.buttonLabels)
-        onActivated: index => {
-            hud.dismiss();
-            ShellActions.activateNotice(index);
-        }
+        onActivated: index => ShellActions.activateNotice(index)
     }
 }

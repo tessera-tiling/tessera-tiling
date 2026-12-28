@@ -118,6 +118,7 @@ unsafe extern "C" {
         title: *const c_char,
         initial: *const u8,
         initial_length: c_int,
+        poll_ms: c_int,
         done: FolderDone,
         context: *mut c_void,
     );
@@ -421,7 +422,14 @@ pub fn choose_folder(
     // SAFETY: the title and the initial bytes live through the call, which copies them. `done`
     // runs once, on this thread, and frees `context`.
     unsafe {
-        tessera_qt_choose_folder(title.as_ptr(), initial_ptr, length, folder_chosen, context);
+        tessera_qt_choose_folder(
+            title.as_ptr(),
+            initial_ptr,
+            length,
+            tessera_ui::preferences::window_controller::FOLDER_DIALOG_POLL_MS,
+            folder_chosen,
+            context,
+        );
     }
     true
 }
