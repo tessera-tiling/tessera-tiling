@@ -59,6 +59,25 @@ fn capture(view: &NSView) -> Thumbnail {
     }
 }
 
+fn wait_image(view: &NSView, previous: Option<objc2::rc::Retained<NSImage>>) {
+    let image = view.downcast_ref::<NSImageView>().expect("image view");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if image.image().is_some_and(|current| {
+            previous
+                .as_ref()
+                .is_none_or(|old| !std::ptr::eq(&*current, &**old))
+        }) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "native picture preparation timed out"
+        );
+        crate::common::spin();
+    }
+}
+
 struct MacPicture {
     factory: AppKitFactory,
     peer: Option<AppKitPeer>,
@@ -85,7 +104,9 @@ impl RealizedStillArtwork for MacPicture {
             NSPoint::new(0.0, 0.0),
             NSSize::new(f64::from(case.size.0), f64::from(case.size.1)),
         ));
+        let previous = view.downcast_ref::<NSImageView>().unwrap().image();
         self.peer.as_mut().unwrap().update(&case.node);
+        wait_image(view, previous);
         view.layoutSubtreeIfNeeded();
         self.scale = case.scale;
     }
@@ -171,6 +192,7 @@ pub fn run() {
     view.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }).as_deref());
     view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(72.0, 48.0)));
     view.layoutSubtreeIfNeeded();
+    wait_image(&view, None);
     let correct = capture(&view);
     let frame = node
         .picture_artwork(PictureContext {
@@ -187,7 +209,9 @@ pub fn run() {
     let mut drawn = *node.drawn;
     drawn.light.preview = drawn.light.preview.with_accent(PreviewColor(122, 53, 190));
     changed.drawn = Rc::new(drawn);
+    let previous = view.downcast_ref::<NSImageView>().unwrap().image();
     peer.update(&changed);
+    wait_image(&view, previous);
     let changed_expected = changed
         .picture_artwork(PictureContext {
             dark: false,
