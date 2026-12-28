@@ -91,6 +91,27 @@ impl DesignValues {
     pub const WINDOWS_MONITOR_LINE_GAP: f64 = 2.0;
     pub const WINDOWS_MONITOR_BORDER: f64 = 1.5;
     pub const WINDOWS_APPLICATION_TILE_OUTLINE: f64 = 1.0;
+    pub const GTK_MODAL_OWNER_BRIGHTNESS: f64 = 0.7;
+    pub const GTK_PLAIN_DISABLED_INK: f64 = 0.6;
+    pub const GTK_LIGHT_FOCUS_ACCENT_PERCENT: u8 = 70;
+    pub const XFCE_SIDEBAR_SHADE: f64 = 1.07;
+    pub const XFCE_SELECTED_TINT: f64 = 0.25;
+    pub const XFCE_RAISED_SHADE: f64 = 1.04;
+    pub const XFCE_SUNKEN_SHADE: f64 = 0.96;
+    pub const XFCE_SECONDARY_INK: f64 = 0.85;
+    pub const XFCE_INSET_HIGHLIGHT: (f64, f64) = (1.9, 0.6);
+    pub const XFCE_SHADOW: (f64, f64) = (0.3, 0.4);
+    pub const XFCE_BUTTON_GRADIENT: (f64, f64) = (1.08, 0.98);
+    pub const XFCE_HOVER_GRADIENT: (f64, f64) = (1.16, 1.06);
+    pub const XFCE_PRESSED_GRADIENT: (f64, f64) = (0.9, 0.82);
+    pub const XFCE_PRIMARY_GRADIENT: (f64, f64) = (1.07, 0.99);
+    pub const XFCE_PRIMARY_HOVER_GRADIENT: (f64, f64) = (1.13, 1.05);
+    pub const XFCE_NAV_FOCUS_ALPHA: f64 = 0.9;
+    pub const XFCE_NAV_SHINE: f64 = 0.5;
+    pub const XFCE_NAV_BORDER_TOP: f64 = 0.85;
+    pub const XFCE_NAV_BORDER_BOTTOM: f64 = 1.12;
+    pub const XFCE_KEY_HINT_DARK_INK: f64 = 0.6;
+    pub const QT_VERDICT_ACCENT_ALPHA: f64 = 0.2;
 
     pub fn drag_grip(width: f64, height: f64) -> ([(f64, f64); 6], f64) {
         let columns = [width * 0.3, width * 0.7];

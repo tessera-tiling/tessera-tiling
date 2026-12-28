@@ -84,6 +84,7 @@ impl qobject::StyleCatalog {
         values["measureTitleCaptionMinWidth"] = DesignValues::QT_TITLE_CAPTION_MIN_WIDTH.into();
         values["measureRecordDash"] = serde_json::json!(DesignValues::QT_RECORDER_DASH);
         values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
+        values["opacityVerdictAccent"] = DesignValues::QT_VERDICT_ACCENT_ALPHA.into();
         let body = QtTable::BODY_POINTS;
         let points = |permille| body * (f64::from(permille) / 1000.0);
         let (toast_points, toast_line_height) = DesignValues::qt_toast_type(body);

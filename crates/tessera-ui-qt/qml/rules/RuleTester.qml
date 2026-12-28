@@ -81,7 +81,7 @@ QQC2.Frame {
                 radius: Translation.measureControlRadius
                 // The accent-soft fill at every level: the live accent mixed toward the
                 // live window background. The level stays on the glyph and lines below.
-                color: Qt.tint(Translation.colorWindowBackground, Qt.alpha(Translation.colorAccent, 0.2))
+                color: Qt.tint(Translation.colorWindowBackground, Qt.alpha(Translation.colorAccent, Translation.values.opacityVerdictAccent))
                 border.width: Translation.values.measureCardBorder
                 border.color: Qt.alpha(
                     tester.verdictNode && tester.verdictNode.levelColor === "success"
