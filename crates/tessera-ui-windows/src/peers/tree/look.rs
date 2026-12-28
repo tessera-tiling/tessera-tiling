@@ -383,8 +383,15 @@ pub(super) fn preview_width(
 }
 
 pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
-    let drawn = DrawnValues::DEFAULT.with_accent(accent());
     let scheme = picture_scheme();
+    let raw = theme::contrast().map_or_else(
+        || {
+            let [r, g, b] = accent_bytes(scheme == ColorScheme::Dark);
+            tessera_ui::preview::PreviewColor(r, g, b)
+        },
+        |contrast| preview(contrast.highlight),
+    );
+    let drawn = DrawnValues::DEFAULT.with_accent(raw);
     let mut badge = None;
     let (svg, width) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);

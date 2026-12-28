@@ -227,11 +227,9 @@ pub(super) fn banner_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
 }
 
 pub(super) fn banner_icon_name(symbol: Option<Symbol>) -> Option<&'static str> {
-    match symbol {
+    match tessera_ui::toolkit::emphasis::banner_mark(symbol) {
         Some(Symbol::StatusDenied) => Some("action-unavailable-symbolic"),
         Some(Symbol::StatusGranted) => Some("emblem-ok-symbolic"),
-        // A failed save leads with the warning triangle, as the reference does.
-        Some(Symbol::Level(Level::Failure)) => Some("dialog-warning-symbolic"),
         Some(Symbol::Level(level)) => Some(level_icon_name(level)),
         _ => None,
     }

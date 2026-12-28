@@ -200,6 +200,7 @@ fn the_chord_suite_fails_a_recorder_with_a_rule_of_its_own() {
 /// An open picture and a switch with one optional fault in the refresh path.
 struct Previews {
     painted: Rc<Cell<Option<[u8; 3]>>>,
+    tile: Rc<Cell<Option<[u8; 3]>>>,
     fault: Option<Fault>,
 }
 
@@ -214,10 +215,18 @@ const SYSTEM_ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
 
 impl RealizedAccent for Previews {
     fn open(&mut self) {
-        self.painted.set(accent_in_force(false));
+        let paint = |mark: &Cell<_>, tile: &Cell<_>| {
+            mark.set(accent_in_force(false));
+            tile.set(
+                tessera_ui::accent::raw_accent_in_force(false)
+                    .map(|raw| tessera_ui::accent::accent_fill(raw).0),
+            );
+        };
+        paint(&self.painted, &self.tile);
         if self.fault != Some(Fault::Stale) {
             let painted = Rc::clone(&self.painted);
-            connect_accent_changed(move |_| painted.set(accent_in_force(false)));
+            let tile = Rc::clone(&self.tile);
+            connect_accent_changed(move |_| paint(&painted, &tile));
         }
     }
     fn settle(&mut self) {}
@@ -228,10 +237,7 @@ impl RealizedAccent for Previews {
         if self.fault == Some(Fault::IgnoreCustom) && tessera_ui::accent::user_accent().is_some() {
             return false;
         }
-        self.painted
-            .get()
-            .map(|color| tessera_ui::accent::accent_fill(color).0)
-            == Some(rgb)
+        self.tile.get() == Some(rgb)
     }
     fn part_accent(&self, part: AccentPart) -> Option<[u8; 3]> {
         match part {
@@ -268,14 +274,13 @@ impl Profile for TintedSwitch {
 
 fn accent(fault: Option<Fault>) {
     let source = FakeSystemAppearance::watching(Some(SYSTEM_ACCENT));
-    let changer = Rc::clone(&source);
     assert_accent_refresh_conforms::<TintedSwitch>(
         &mut Previews {
             painted: Rc::new(Cell::new(None)),
+            tile: Rc::new(Cell::new(None)),
             fault,
         },
         source,
-        move || changer.change(Some([0xff, 0x80, 0x00])),
     );
 }
 
@@ -289,6 +294,17 @@ fn the_accent_suite_fails_previews_that_keep_the_old_accent() {
 fn the_accent_suite_fails_a_part_answered_tinted_that_paints_the_system_accent() {
     accent(None);
     assert!(fails(|| accent(Some(Fault::SystemSwitch))));
+}
+
+#[test]
+fn the_accent_suite_restores_the_override_even_after_a_fault() {
+    let previous = tessera_ui::accent::user_accent();
+    let own = [1, 24, 138];
+    tessera_ui::plugin::notify_accent(Some(own));
+    assert!(fails(|| accent(Some(Fault::SystemSwitch))));
+    let restored = tessera_ui::accent::user_accent();
+    tessera_ui::plugin::notify_accent(previous);
+    assert_eq!(restored, Some(own));
 }
 
 /// A HUD card that draws the title and detail of the tree, or (`always_counts`) also a window

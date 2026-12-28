@@ -545,6 +545,64 @@ struct LiveAccent {
     open: std::cell::RefCell<Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>>,
 }
 
+impl LiveAccent {
+    fn assert_next_panel_and_card(&self, preferences: HWND) {
+        use tessera_ui::hud::{Hud, HudNotice, spoken_text};
+        use tessera_ui::{HudHost, HudSurface};
+        use tessera_ui_test_support::conformance::guide::fixture;
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowRect};
+        use windows::core::PCWSTR;
+
+        let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported colour");
+        let face = tessera_ui::accent::accent_fill(raw).0;
+        let paints = |title: &str, expected: [u8; 3]| {
+            let wide: Vec<u16> = title.encode_utf16().chain([0]).collect();
+            wait_until(Duration::from_secs(10), || {
+                let mut area = RECT::default();
+                // SAFETY: the title buffer and the out parameter live through these synchronous queries.
+                let window = unsafe {
+                    let window = FindWindowW(None, PCWSTR(wide.as_ptr())).ok()?;
+                    GetWindowRect(window, &mut area).ok()?;
+                    window
+                };
+                pixels_in(window, &[area])
+                    .iter()
+                    .any(|pixel| pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2))
+                    .then_some(())
+            })
+            .is_some()
+        };
+        let runtime = tessera_ui_windows::WinUiRuntimeAdapter::new();
+        let mut guide = runtime.create_panel().expect("shortcuts panel");
+        let mut panel = fixture("dark");
+        assert_eq!(guide.accent(), Some(raw));
+        panel.paint_with(raw);
+        let area = common::work_area::primary_work_area();
+        guide.place_within(area);
+        guide.show(&panel);
+        let panel_paints = paints(&panel.title, face);
+        guide.close();
+        assert!(panel_paints, "the next shortcuts panel must paint {face:?}");
+
+        let en = std::sync::Arc::new(Localizer::with_locale("en"));
+        let notice = Hud::tree(&HudNotice::layout_card(
+            tessera_core::layout::LayoutId::Tall,
+            None,
+            None,
+            &en,
+        ));
+        let hud = live_hud(&en);
+        hud.place_within(area);
+        hud.show(&notice);
+        let face = tessera_ui::accent::layout_card_fill(raw);
+        let card_paints = paints(&spoken_text(&notice, &en), face);
+        hud.destroy();
+        assert!(card_paints, "the next layout card must paint {face:?}");
+        common::uia::bring_to_foreground(preferences);
+    }
+}
+
 impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
     fn open(&mut self) {
         let (adapter, window) = open_live(tessera_ui::SectionId::Layouts);
@@ -572,6 +630,7 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             last = now;
             (agreeing >= 2).then_some(())
         });
+        self.assert_next_panel_and_card(window);
     }
 
     fn dark(&self) -> bool {
@@ -580,27 +639,31 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             == tessera_ui::toolkit::names::ColorScheme::Dark
     }
 
-    /// The accent a primary button fills with, read back from the pixels of the Rules page's
-    /// prominent button, which replaces the Layouts page (one live window at a time). The other
-    /// parts keep the system accent and are not read back.
+    /// Reads the button's labelled fill and returns to the previews without closing Preferences.
     fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
         if part != tessera_ui::accent::AccentPart::PrimaryButton {
             return None;
         }
-        let accent = tessera_ui::accent::accent_in_force(self.dark())?;
-        destroy_live(self.open.take());
-        let (adapter, window) = open_live(tessera_ui::SectionId::Rules);
-        self.open.replace(Some((adapter, window)));
+        let raw = tessera_ui::accent::raw_accent_in_force(self.dark())?;
+        let accent = tessera_ui::accent::accent_fill(raw).0;
+        use tessera_ui::ActionBus as _;
+        use tessera_ui::preferences::navigation::preferences_page_action;
+        let open = self.open.borrow();
+        let (adapter, window) = open.as_ref()?;
+        let window = *window;
+        adapter.activate_action(&preferences_page_action(tessera_ui::SectionId::Rules));
         let buttons = wait_until(APPEAR, || {
             let buttons = rules_new_button_bounds(window);
             (!buttons.is_empty()).then_some(buttons)
         })?;
-        wait_until(Duration::from_secs(10), || {
+        let painted = wait_until(Duration::from_secs(10), || {
             pixels_in(window, &buttons)
                 .iter()
                 .any(|pixel| pixel.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1))
                 .then_some(accent)
-        })
+        });
+        adapter.activate_action(&preferences_page_action(tessera_ui::SectionId::Layouts));
+        painted
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
@@ -623,9 +686,7 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
 fn a_system_accent_change_repaints_the_open_previews() {
     let _window = common::uia::live_window();
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
-    let platform = FakeSystemAppearance::watching(Some([0xc4, 0x2b, 0x1c]));
-    let source: std::rc::Rc<dyn tessera_ui::system_appearance::SystemAppearanceSource> =
-        platform.clone();
+    let source = FakeSystemAppearance::watching(Some([0xc4, 0x2b, 0x1c]));
     tessera_ui_test_support::conformance::assert_accent_refresh_conforms::<
         tessera_ui_windows::WinUiProfile,
     >(
@@ -633,8 +694,171 @@ fn a_system_accent_change_repaints_the_open_previews() {
             open: std::cell::RefCell::new(None),
         },
         source,
-        || platform.change(Some([0x10, 0x7c, 0x10])),
     );
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_open_rules_button_repaints_its_fill_and_caption_together() {
+    use tessera_ui::accent::accent_fill;
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::{notify_accent, notify_scheme};
+
+    let _exclusive = common::uia::live_window();
+    let open = open_live(tessera_ui::SectionId::Rules);
+    let result = std::panic::catch_unwind(|| {
+        let window = open.1;
+        for scheme in [SchemeChoice::Light, SchemeChoice::Dark] {
+            notify_scheme(scheme);
+            for accent in [[0x35, 0x84, 0xe4], [0xaf, 0xff, 0x00]] {
+                notify_accent(Some(accent));
+                let (fill, ink) = accent_fill(accent);
+                let actual = wait_until(APPEAR, || {
+                    let pixels = pixels_in(window, &rules_new_button_bounds(window));
+                    let contains = |rgb: [u8; 3]| {
+                        pixels.iter().any(|pixel| {
+                            pixel
+                                .iter()
+                                .zip(rgb)
+                                .all(|(channel, expected)| channel.abs_diff(expected) <= 2)
+                        })
+                    };
+                    (contains(fill) && contains(ink)).then_some(())
+                });
+                assert!(
+                    actual.is_some(),
+                    "{scheme:?}: live button did not paint both {fill:?} and {ink:?}"
+                );
+            }
+        }
+    });
+    notify_accent(None);
+    notify_scheme(SchemeChoice::System);
+    destroy_live(Some(open));
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn the_rules_button_keeps_the_pair_while_hovered_and_pressed_in_light() {
+    assert_pointer_contrast(tessera_ui::color_scheme::SchemeChoice::Light);
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn the_rules_button_keeps_the_pair_while_hovered_and_pressed_in_dark() {
+    assert_pointer_contrast(tessera_ui::color_scheme::SchemeChoice::Dark);
+}
+
+fn assert_pointer_contrast(scheme: tessera_ui::color_scheme::SchemeChoice) {
+    use tessera_ui::plugin::{notify_accent, notify_scheme};
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEINPUT, SendInput,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
+
+    fn send_mouse(flags: MOUSE_EVENT_FLAGS) -> bool {
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        };
+        // SAFETY: a single correctly sized input record on the dedicated desktop.
+        unsafe { SendInput(&[input], size_of::<INPUT>() as i32) == 1 }
+    }
+    struct RestorePointer {
+        original: POINT,
+        outside: POINT,
+        pressed: bool,
+    }
+    impl Drop for RestorePointer {
+        fn drop(&mut self) {
+            if self.pressed {
+                // SAFETY: this test owns the dedicated pointer and the target window.
+                let _ = unsafe { SetCursorPos(self.outside.x, self.outside.y) };
+                let _ = send_mouse(MOUSEEVENTF_LEFTUP);
+            }
+            // SAFETY: restores the position read before the test moved it.
+            let _ = unsafe { SetCursorPos(self.original.x, self.original.y) };
+        }
+    }
+
+    let _exclusive = common::uia::live_window();
+    let _scheme = platform::notice_test_scheme(scheme);
+    let open = open_live(tessera_ui::SectionId::Rules);
+    let result = std::panic::catch_unwind(|| {
+        let window = open.1;
+        notify_scheme(scheme);
+        let accent = [0xaf, 0xff, 0x00];
+        notify_accent(Some(accent));
+        let (fill, ink) = tessera_ui::accent::accent_fill(accent);
+        let area = wait_until(APPEAR, || {
+            rules_new_button_bounds(window).into_iter().next()
+        })
+        .expect("Rules button bounds");
+        let pair = || {
+            let pixels = pixels_in(window, &[area]);
+            [fill, ink].map(|rgb| {
+                pixels
+                    .iter()
+                    .any(|pixel| pixel.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 2))
+            })
+        };
+        assert!(
+            wait_until(APPEAR, || (pair() == [true; 2]).then_some(())).is_some(),
+            "the resting button must paint the contrast pair"
+        );
+        let mut cursor = POINT::default();
+        // SAFETY: the point is writable and this test owns the desktop session.
+        unsafe { GetCursorPos(&raw mut cursor) }.expect("pointer position");
+        let y = (area.top + area.bottom) / 2;
+        let mut restore = RestorePointer {
+            original: cursor,
+            outside: POINT {
+                x: area.left - 8,
+                y,
+            },
+            pressed: false,
+        };
+        // SAFETY: coordinates point inside the test window's button.
+        unsafe { SetCursorPos((area.left + area.right) / 2, y) }.expect("hover Rules button");
+        // SAFETY: waits for a compositor frame after the pointer move.
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.expect("flush hover frame");
+        assert_eq!(
+            pair(),
+            [true; 2],
+            "the hovered button must paint the contrast pair"
+        );
+        assert!(send_mouse(MOUSEEVENTF_LEFTDOWN));
+        restore.pressed = true;
+        // SAFETY: waits for a compositor frame after the pointer press.
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.expect("flush pressed frame");
+        assert_eq!(
+            pair(),
+            [true; 2],
+            "the pressed button must paint the contrast pair"
+        );
+        // SAFETY: leave the test button before releasing it to avoid triggering the action.
+        unsafe { SetCursorPos(area.left - 8, y) }.expect("leave Rules button");
+        // SAFETY: waits for a compositor frame after leaving the button.
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.expect("flush pointer exit");
+        assert!(send_mouse(MOUSEEVENTF_LEFTUP));
+        restore.pressed = false;
+    });
+    notify_accent(None);
+    notify_scheme(tessera_ui::color_scheme::SchemeChoice::System);
+    destroy_live(Some(open));
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
+    }
 }
 
 /// Where the keyboard focus is: the element UI Automation reports (class, name, automation id)

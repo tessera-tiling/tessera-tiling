@@ -71,6 +71,7 @@ roles! {
         Title => "rowTitle",
         Description => "rowDescription",
         Value => "rowValue",
+        Swatch => "rowSwatch",
         Options => "rowOptions",
         Selected => "rowSelected",
         Enabled => "rowActive",

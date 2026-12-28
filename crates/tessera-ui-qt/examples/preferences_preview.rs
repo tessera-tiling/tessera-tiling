@@ -90,7 +90,11 @@ pub(crate) mod imp {
         assert_eq!(page, state_page, "{name} is a HUD state for {state_page:?}");
         let localizer = Arc::new(tessera_i18n::Localizer::with_locale(lang));
         let notice =
-            HudNotice::layout_card(LayoutId::Tall, None, with_count.then_some(3), &localizer);
+            if std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings") {
+                tessera_ui_test_support::conformance::ignored_settings_notice(&localizer)
+            } else {
+                HudNotice::layout_card(LayoutId::Tall, None, with_count.then_some(3), &localizer)
+            };
         let hud = QtHud::detached(Duration::from_secs(30), localizer, *drawn);
         hud.place_within(
             Rect::new(0, 0, width as u32, height as u32).expect("preview work area is non-empty"),
@@ -801,6 +805,18 @@ pub(crate) mod imp {
                 );
                 hud_window_shown(&shim::windows())
             };
+            if captured_hud.is_some()
+                && std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings")
+            {
+                assert!(present, "the ignored-settings notice is shown");
+                let image = std::path::Path::new(&path).with_extension("notice.png");
+                assert!(
+                    shim::top_window("hud")
+                        .expect("notice window")
+                        .grab_png(&image),
+                    "notice PNG"
+                );
+            }
             std::fs::write(path, format!("{{\"present\":{present}}}\n"))
                 .expect("the HUD state evidence is written");
         }

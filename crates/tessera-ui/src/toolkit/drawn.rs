@@ -223,13 +223,13 @@ impl DrawnValues {
         self
     }
 
-    /// The values with the accent in force ([`crate::accent::accent_in_force`]) in every preview
-    /// and diagram, painted legible in each scheme; unchanged while no accent is known.
+    /// The raw accent in force in every preview and diagram, resolved on each canvas.
+    /// Leaves the supplied values unchanged while no accent is known.
     #[must_use]
     pub fn with_accent_in_force(mut self) -> Self {
-        let painted =
-            |dark| crate::accent::accent_in_force(dark).map(|[r, g, b]| PreviewColor(r, g, b));
-        if let (Some(light), Some(dark)) = (painted(false), painted(true)) {
+        let raw =
+            |dark| crate::accent::raw_accent_in_force(dark).map(|[r, g, b]| PreviewColor(r, g, b));
+        if let (Some(light), Some(dark)) = (raw(false), raw(true)) {
             self.light.preview = self.light.preview.on_canvas(light, self.picture.canvas_ink);
             self.dark.preview = self.dark.preview.on_canvas(dark, self.picture.canvas_ink);
         }
@@ -249,10 +249,25 @@ impl DrawnValues {
     /// `appearance`: the provider says whether more contrast is asked for, never what changes.
     #[must_use]
     pub fn for_notice(mut self, appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
-        if appearance.prefers_high_contrast() {
+        let high_contrast = appearance.prefers_high_contrast();
+        if high_contrast {
             self.hud = self.hud.with_more_contrast();
         }
-        self.with_accent_in_force()
+        self = self.with_accent_in_force();
+        if !high_contrast {
+            for (dark, palette) in [
+                (false, &mut self.light.preview),
+                (true, &mut self.dark.preview),
+            ] {
+                if let Some(raw) = crate::accent::raw_accent_in_force(dark) {
+                    let fill = crate::accent::layout_card_fill(raw);
+                    let ink = crate::accent::on_accent(fill);
+                    palette.accent.fill = PreviewColor(fill[0], fill[1], fill[2]);
+                    palette.accent.dots = PreviewColor(ink[0], ink[1], ink[2]);
+                }
+            }
+        }
+        self
     }
 
     /// The role of the outline of a badge on the selected row: the text of that row. An

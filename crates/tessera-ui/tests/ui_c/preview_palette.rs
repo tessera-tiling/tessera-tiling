@@ -605,7 +605,7 @@ fn a_mid_blue_tile_moves_when_neither_canvas_nor_ink_reads() {
 
 #[test]
 fn every_layout_replaces_the_old_tile_and_keeps_its_edge() {
-    use tessera_ui::accent::{accent_fill, accent_in_force, report_system_accent};
+    use tessera_ui::accent::{accent_fill, raw_accent_in_force, report_system_accent};
     use tessera_ui::plugin::notify_accent;
 
     report_system_accent([53, 132, 228]);
@@ -615,7 +615,7 @@ fn every_layout_replaces_the_old_tile_and_keeps_its_edge() {
         let drawn = blue.with_accent_in_force();
         for (dark, scheme) in [(false, drawn.light), (true, drawn.dark)] {
             let palette = scheme.preview;
-            let (fill, ink) = accent_fill(accent_in_force(dark).unwrap());
+            let (fill, ink) = accent_fill(raw_accent_in_force(dark).unwrap());
             assert_eq!(rgb(palette.accent.fill), fill.map(f64::from));
             assert_eq!(rgb(palette.accent.dots), ink.map(f64::from));
             assert!(contrast(palette.accent.fill, palette.accent.dots) >= 4.5);
@@ -665,12 +665,16 @@ fn a_notice_uses_the_current_gallery_pair_after_an_accent_change() {
     for accent in [[53, 132, 228], [255, 128, 0]] {
         tessera_ui::plugin::notify_accent(Some(accent));
         notice = notice.for_notice(&Dark);
-        let gallery = DrawnValues::DEFAULT.with_accent_in_force().dark.preview;
-        assert_eq!(notice.dark.preview, gallery);
+        let mut expected = DrawnValues::DEFAULT.with_accent_in_force().dark.preview;
+        let fill = tessera_ui::accent::layout_card_fill(accent);
+        let ink = tessera_ui::accent::on_accent(fill);
+        expected.accent.fill = PreviewColor(fill[0], fill[1], fill[2]);
+        expected.accent.dots = PreviewColor(ink[0], ink[1], ink[2]);
+        assert_eq!(notice.dark.preview, expected);
         let fill = notice.hud.main_tile.resolve(true);
         assert_eq!(
             PreviewColor(fill.red, fill.green, fill.blue),
-            gallery.accent.fill
+            expected.accent.fill
         );
         assert!(notice.hud.tile_border_width > 0.0);
     }

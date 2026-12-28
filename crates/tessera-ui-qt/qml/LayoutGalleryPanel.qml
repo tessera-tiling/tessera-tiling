@@ -624,8 +624,8 @@ QQC2.ScrollView {
                     readonly property string nodeId: modelData.id
                     Layout.fillWidth: true
                     text: Ui.text(modelData)
-                    font.weight: !bandItem.failed && index === 0 ? Font.DemiBold : Font.Normal
-                    color: bandItem.failed || index === 0 ? Kirigami.Theme.textColor : Ui.mutedText
+                    font.weight: ShellActions.bannerLineHeading(bandItem.failed, index) ? Font.DemiBold : Font.Normal
+                    color: ShellActions.bannerLineMuted(bandItem.failed, index) ? Ui.mutedText : Kirigami.Theme.textColor
                     wrapMode: Text.Wrap
                     Accessible.ignored: true
                 }
@@ -1440,7 +1440,8 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: Ui.freeAccent ? Ui.accentMark(Ui.surfaceBackground) : root.pictureStroke
+                                        readonly property color markGround: Ui.surfaceBackground
+                                        fill: Ui.freeAccent ? Ui.accentMark(markGround) : root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled

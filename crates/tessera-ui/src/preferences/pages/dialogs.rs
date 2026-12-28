@@ -109,6 +109,16 @@ pub fn default_button(surface: &TreeNode) -> Option<NodeId> {
     }
 }
 
+/// The prominent button of a destructive question, if any.
+pub fn destructive_button(surface: &TreeNode) -> Option<NodeId> {
+    surface
+        .children
+        .iter()
+        .find(|child| child.prominent)
+        .filter(|_| surface.kind == NodeKind::Question && surface.level == Level::Failure)
+        .map(|child| child.id.clone())
+}
+
 /// The control focused when a secondary surface first opens.
 pub fn initial_focus(surface: &NodeId) -> Option<NodeId> {
     (surface == &super::rule_editor::dialog_id(&window_id()))

@@ -90,16 +90,30 @@ fn an_open_panel_follows_the_accent_that_its_toolkit_paints_with() {
             || model.clone(),
             |_| Box::new(|| {}),
         );
-        peer.panels.borrow().last().unwrap().accent
+        peer.panels.borrow().last().unwrap().clone()
     };
-    assert_eq!(accent(), model.accent, "no toolkit names an accent yet");
+    assert_eq!(
+        accent().accent,
+        model.accent,
+        "no toolkit names an accent yet"
+    );
     for wanted in [orange, green] {
         tessera_ui::accent::report_system_accent(wanted);
-        assert_eq!(accent(), wanted);
+        assert_eq!(accent().accent, wanted);
     }
-    let scenes = peer.scenes.borrow();
-    assert_eq!(scenes.len(), 3);
-    assert!(scenes[2].recolors(&scenes[1]), "the widgets stay");
+    {
+        let scenes = peer.scenes.borrow();
+        assert_eq!(scenes.len(), 3);
+        assert!(scenes[2].recolors(&scenes[1]), "the widgets stay");
+    }
+    tessera_ui::accent::report_system_accent([0; 3]);
+    let panel = accent();
+    let ground = panel.scene(&[]).cells[0].fill.expect("panel ground");
+    let ratio = tessera_ui::wcag::contrast_ratio(panel.fill.map(f64::from), ground.map(f64::from));
+    assert!(
+        ratio >= 3.0,
+        "dark held-key face must remain visible: {ratio:.2}"
+    );
 }
 
 /// "The panel stays inside the area": centred, with room on each side.

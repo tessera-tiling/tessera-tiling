@@ -340,13 +340,23 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     .drawn
                     .look_box(node.look)
                     .map_or(0, |values| values.padding_inline);
+                let icon_frame = tessera_ui::toolkit::emphasis::banner_icon_frame(
+                    Rect {
+                        x: frame.0,
+                        y: frame.1,
+                        width: frame.2,
+                        height: frame.3,
+                    },
+                    inset,
+                    side,
+                );
                 Item {
                     id: node.id.child("icon"),
                     frame: (
-                        frame.0 + inset,
-                        frame.1 + frame.3.saturating_sub(side) / 2,
-                        side,
-                        side,
+                        icon_frame.x,
+                        icon_frame.y,
+                        icon_frame.width,
+                        icon_frame.height,
                     ),
                     widget: Widget::Label(mark.to_owned()),
                     enabled: true,

@@ -27,6 +27,7 @@ fn sync() {
         return;
     };
     super::legible_accent::sync();
+    super::user_accent::sync();
     let asked = GtkEnvironmentAppearance.prefers_high_contrast();
     STATE.with_borrow_mut(|state| {
         let provider = state.get_or_insert_with(|| {

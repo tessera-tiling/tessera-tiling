@@ -125,6 +125,10 @@ mod hud_notice_lifecycle;
 mod hud_notice_title;
 
 #[cfg(target_os = "macos")]
+#[path = "hud/new_version_capture.rs"]
+mod new_version_capture;
+
+#[cfg(target_os = "macos")]
 #[path = "window/invisible_windows.rs"]
 mod invisible_windows;
 
@@ -532,6 +536,10 @@ fn main() -> std::process::ExitCode {
             ("hud_notice_title", hud_notice_title::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
+            (
+                "hud_notice_button_ink",
+                hud_notice_lifecycle::run_button_ink,
+            ),
             ("invisible_windows", invisible_windows::run),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
@@ -604,6 +612,32 @@ fn main() -> std::process::ExitCode {
                 "permission_segment_accent_input",
                 provider_core_values::check_reported_permission_accent,
             ),
+            ("appkit_notice_symbols", || {
+                provider_core_values::page_notice_looks_and_values(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("appkit_notice_contrast", || {
+                provider_core_values::the_hud_shows_and_speaks_what_the_core_built(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("appkit_new_version_capture", new_version_capture::run),
+            ("appkit_native_accent_sidebar", || {
+                let mtm = objc2::MainThreadMarker::new().expect("AppKit main thread");
+                assert!(common::run_case(
+                    mtm,
+                    "appkit_native_accent_sidebar",
+                    || {
+                        provider_core_values::a_custom_accent_fills_the_slider_but_leaves_the_sidebar_native(mtm);
+                    }
+                ));
+            }),
+            ("appkit_live_accent_refresh", || {
+                provider_core_values::a_system_accent_change_repaints_the_open_previews(
+                    objc2::MainThreadMarker::new().expect("AppKit main thread"),
+                );
+            }),
             ("appkit_provider_core_values", || {
                 let name = "appkit_provider_core_values";
                 use tessera_backend_test_support::live_session::{needs_disposable_desktop, unrun};

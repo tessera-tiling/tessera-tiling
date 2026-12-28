@@ -45,8 +45,6 @@ fn the_banner_is_highlighted_with_the_danger_colour_at_1280_px() {
             gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
         );
         let window = window_with_failed_save(&app, Rc::new(PlainLook), WIDTH);
-        // The strip is drawn with its border in the theme's `error_color` (the look follows the
-        // theme's named colour), its fill in the background of the failure pair.
         let style = window.style_context();
         let named = |name: &str| {
             style
@@ -61,15 +59,14 @@ fn the_banner_is_highlighted_with_the_danger_colour_at_1280_px() {
                 (b * 255.0).round() as u8
             )
         };
-        let error = named("error_color");
-        let danger = [hex(error.red(), error.green(), error.blue())];
+        let danger = tessera_ui::accent::to_hex(
+            tessera_ui::toolkit::names::Color::Danger
+                .srgb(window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS)),
+        );
         // The fill is the theme's card colour: the failure pair's background is `card`.
         let card = named("card_bg_color");
         let fill = [hex(card.red(), card.green(), card.blue())];
-        assert_banner_is_highlighted(
-            &window,
-            &danger.iter().map(String::as_str).collect::<Vec<_>>(),
-        );
+        assert_banner_is_highlighted(&window, &[danger.as_str()]);
         assert_banner_is_filled_with_surface(
             &window,
             &fill.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -96,6 +93,14 @@ fn failure_icon_contrast_in_both_schemes() {
             settings.set_gtk_application_prefer_dark_theme(false);
             for name in ["Greybird", "Greybird-dark"] {
                 settings.set_gtk_theme_name(Some(name));
+                tessera_ui_linux_test_support::gtk::error_banner::assert_icon_contrast(&window);
+            }
+            let _contrast = std::mem::DropGuard::new((), |()| {
+                tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(false);
+            });
+            tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(true);
+            for dark in [false, true] {
+                settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
                 tessera_ui_linux_test_support::gtk::error_banner::assert_icon_contrast(&window);
             }
         }));

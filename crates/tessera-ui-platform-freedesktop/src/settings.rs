@@ -7,7 +7,7 @@ use dbus::{
     message::MatchRule,
 };
 use std::sync::{
-    Once,
+    Mutex, Once,
     atomic::{AtomicBool, Ordering},
 };
 use tessera_ui::toolkit::appearance::{
@@ -20,12 +20,14 @@ const SETTINGS: &str = "org.freedesktop.portal.Settings";
 pub(crate) const APPEARANCE: &str = "org.freedesktop.appearance";
 const CONTRAST: &str = "contrast";
 
+static HIGH: AtomicBool = AtomicBool::new(false);
+static CONTRAST_OBSERVER: Mutex<Option<Box<dyn Fn(bool) + Send>>> = Mutex::new(None);
+
 pub(crate) type Setting = Variant<Box<dyn RefArg>>;
 
 /// The last contrast preference reported by the portal. Rendering never waits for D-Bus.
 pub fn prefers_high_contrast() -> bool {
     static START: Once = Once::new();
-    static HIGH: AtomicBool = AtomicBool::new(false);
 
     START.call_once(|| {
         let _ = std::thread::Builder::new()
@@ -35,7 +37,12 @@ pub fn prefers_high_contrast() -> bool {
                     if (group, key) == (APPEARANCE, CONTRAST)
                         && let Some(&value) = cast::<u32>(value)
                     {
-                        HIGH.store(value == 1, Ordering::Relaxed);
+                        let high = value == 1;
+                        let observer = CONTRAST_OBSERVER.lock().expect("contrast observer lock");
+                        HIGH.store(high, Ordering::Relaxed);
+                        if let Some(notify) = observer.as_ref() {
+                            notify(high);
+                        }
                     }
                 };
                 let _ = listen(
@@ -50,6 +57,14 @@ pub fn prefers_high_contrast() -> bool {
             });
     });
 
+    HIGH.load(Ordering::Relaxed)
+}
+
+/// Replaces the contrast observer and returns the latest portal value.
+pub fn watch_high_contrast(notify: impl Fn(bool) + Send + 'static) -> bool {
+    prefers_high_contrast();
+    let mut observer = CONTRAST_OBSERVER.lock().expect("contrast observer lock");
+    *observer = Some(Box::new(notify));
     HIGH.load(Ordering::Relaxed)
 }
 
