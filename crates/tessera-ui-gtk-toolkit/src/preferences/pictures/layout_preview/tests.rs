@@ -22,6 +22,96 @@ const LOGICAL_HEIGHT: f64 = DRAWN.preview.area.height() as f64;
 const WIDTH: i32 = 320;
 const HEIGHT: i32 = 200;
 
+#[test]
+fn artwork_first_draw_does_not_rasterize() {
+    use tessera_ui::toolkit::{
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let node = tessera_ui::preferences::pages::previews::layout_preview(
+        &NodeId::root(Surface::Preferences),
+        "test",
+        LayoutId::Tall,
+        &DRAWN,
+    );
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+        }),
+        &locale,
+        std::rc::Rc::new(DRAWN),
+    );
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    picture.update(&resolved);
+    picture.held.borrow_mut().animations = false;
+    let pixels = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    assert!(pixels.data.iter().all(|byte| *byte == 0));
+}
+
+#[test]
+fn artwork_replaced_node_never_delivers_old_pixels() {
+    use tessera_ui::toolkit::{
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let node = |layout| {
+        tessera_ui::preferences::pages::previews::layout_preview(
+            &NodeId::root(Surface::Preferences),
+            "test",
+            layout,
+            &DRAWN,
+        )
+    };
+    let resolved = |node: &tessera_ui::toolkit::component::TreeNode| {
+        ResolvedNode::of(
+            node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 200,
+            }),
+            &locale,
+            std::rc::Rc::new(DRAWN),
+        )
+    };
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    picture.held.borrow_mut().animations = false;
+    picture.update(&resolved(&node(LayoutId::Tall)));
+    let _ = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let replacement = node(LayoutId::Grid);
+    picture.update(&resolved(&replacement));
+    let actual = render_picture(&picture);
+    let dark = crate::preferences::style::is_dark(&picture.area);
+    let frame = replacement
+        .preview
+        .unwrap()
+        .artwork(&DRAWN, dark, false, 320., 200., Playback::Still)
+        .unwrap()
+        .paint(320, 200)
+        .unwrap();
+    let expected = render(|cr| draw_artwork(cr, &frame, 320., 200.));
+    assert_eq!(actual.data, expected.data);
+}
+
 struct Pixels {
     data: Vec<u8>,
     stride: usize,
@@ -51,6 +141,22 @@ fn render(draw: impl FnOnce(&cairo::Context)) -> Pixels {
         data: surface.take_data().unwrap().to_vec(),
         stride,
     }
+}
+
+fn render_picture(picture: &super::super::picture::Picture) -> Pixels {
+    let _ = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !picture.held.borrow().has_prepared_frame() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "picture preparation timed out"
+        );
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    render(|cr| super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.))
 }
 
 fn opaque(color: PreviewColor) -> [u8; 4] {
@@ -122,9 +228,7 @@ fn artwork_gtk_real_welcome_uses_neutral_approved_picture() {
         .unwrap()
         .raster(320, 200)
         .unwrap();
-    let actual = render(|cr| {
-        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-    });
+    let actual = render_picture(&picture);
     let mut wrong = 0;
     for y in 0..200usize {
         for x in 0..320usize {
@@ -181,9 +285,7 @@ fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
         .unwrap()
         .raster(320, 200)
         .unwrap();
-    let actual = render(|cr| {
-        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-    });
+    let actual = render_picture(&picture);
     let mut wrong = 0;
     for y in 0..200usize {
         for x in 0..320usize {
@@ -249,9 +351,7 @@ fn artwork_gtk_peer_repaints_when_layout_changes() {
             .unwrap()
             .raster(320, 200)
             .unwrap();
-        let actual = render(|cr| {
-            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-        });
+        let actual = render_picture(&picture);
         for (x, y) in [(30, 45), (30, 125), (210, 55), (210, 155)] {
             let a = actual.at(x as f64, y as f64);
             let p = expected.rgba.as_chunks::<4>().0[y * 320 + x];

@@ -25,9 +25,6 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 
 pub use crate::preferences::chrome::column::ColumnLayout;
 
-use super::draw_diagram;
-use super::layout_preview::draw_artwork;
-
 /// What the node of the area declares now, and the animation clock from its plan.
 pub struct Held {
     /// The drawn values of the realization, set by the first [`Picture::update`]; the painters
@@ -44,7 +41,7 @@ pub struct Held {
     pub tick: Option<glib::SourceId>,
     /// Whether the window is in its compact form: a capped picture then fills the page.
     pub compact: bool,
-    cache: RefCell<Option<super::cache::PreviewCache>>,
+    cache: Rc<RefCell<Option<super::cache::PreviewCache>>>,
     node: Option<ResolvedNode>,
 }
 
@@ -108,6 +105,14 @@ pub fn are_animations_enabled() -> bool {
 }
 
 impl Held {
+    #[cfg(test)]
+    pub(super) fn has_prepared_frame(&self) -> bool {
+        self.cache
+            .borrow()
+            .as_ref()
+            .is_some_and(|cache| cache.at(self.paint_time_ms()).is_some())
+    }
+
     /// Returns the moment in milliseconds that the current frame paints.
     pub fn paint_time_ms(&self) -> u32 {
         self.clock.map_or(0, |clock| {
@@ -150,9 +155,9 @@ pub fn paint(
     width: f64,
     height: f64,
 ) {
-    let Some(drawn) = held.drawn.as_deref() else {
+    if held.drawn.is_none() {
         return;
-    };
+    }
     let dark = crate::preferences::style::is_dark(area);
     if let Some(node) = &held.node {
         let scale = area.scale_factor().max(1) as u32;
@@ -172,13 +177,21 @@ pub fn paint(
             .as_ref()
             .is_none_or(|old| !old.matches(node, held.compact, context, size, animated))
         {
-            *cache =
-                super::cache::PreviewCache::prepare(node, held.compact, context, size, animated);
+            *cache = Some(super::cache::PreviewCache::prepare(
+                node,
+                held.compact,
+                context,
+                size,
+                animated,
+                area,
+                Rc::downgrade(&held.cache),
+            ));
         }
-        if let Some(prepared) = cache.as_ref() {
-            draw_artwork(cr, prepared.at(held.paint_time_ms()), width, height);
-        } else if let Some(geometry) = &held.diagram {
-            draw_diagram(cr, width, height, drawn, dark, geometry);
+        if let Some(surface) = cache
+            .as_ref()
+            .and_then(|prepared| prepared.at(held.paint_time_ms()))
+        {
+            super::layout_preview::draw_surface(cr, surface, width, height);
         }
     }
 }
@@ -214,6 +227,15 @@ pub fn start_tick(held: &Rc<RefCell<Held>>, area: &gtk4::DrawingArea) {
         if fallback {
             now.tick = None;
             return glib::ControlFlow::Break;
+        }
+        if now
+            .cache
+            .borrow()
+            .as_ref()
+            .is_none_or(super::cache::PreviewCache::is_preparing_animation)
+        {
+            now.started = Instant::now();
+            return glib::ControlFlow::Continue;
         }
         let Some(current_clock) = now.clock.filter(|c| tick_allowed(now.animations, Some(*c)))
         else {
@@ -251,7 +273,7 @@ impl Picture {
             animations: are_animations_enabled(),
             tick: None,
             compact: false,
-            cache: RefCell::new(None),
+            cache: Rc::new(RefCell::new(None)),
             node: None,
         }));
         {
@@ -299,11 +321,17 @@ impl Picture {
         }
         {
             let held = Rc::clone(&held);
-            area.connect_unmap(move |_| stop_tick(&held));
+            area.connect_unmap(move |_| {
+                stop_tick(&held);
+                held.borrow().cache.borrow_mut().take();
+            });
         }
         {
             let held = Rc::clone(&held);
-            area.connect_destroy(move |_| stop_tick(&held));
+            area.connect_destroy(move |_| {
+                stop_tick(&held);
+                held.borrow().cache.borrow_mut().take();
+            });
         }
         if let Some(settings) = gtk4::Settings::default() {
             let mut listeners = Vec::new();
@@ -386,6 +414,11 @@ impl Picture {
                 || held.drawn.as_deref() != Some(node.drawn.as_ref())
                 || held.miniature != node.miniature
                 || held.diagram != node.diagram
+                || held
+                    .cache
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|cache| !cache.matches_node(node, held.compact))
             {
                 held.cache.borrow_mut().take();
             }

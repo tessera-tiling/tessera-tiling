@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The pictures of the preferences window, painted from what `tessera-ui` declares.
 
+#[cfg(test)]
 use crate::hud::CairoVectorPainter;
+#[cfg(test)]
 use gtk4::cairo;
+#[cfg(test)]
 use tessera_ui::preferences::diagram::DiagramGeometry;
+#[cfg(test)]
 use tessera_ui::preview::diagram_preview_ink;
+#[cfg(test)]
 use tessera_ui::toolkit::drawn::DrawnValues;
+#[cfg(test)]
 use tessera_ui::toolkit::paint::paint_mouse_diagram;
 
 mod cache;
@@ -16,6 +22,7 @@ pub(crate) use layout_preview::draw_rounded_rect;
 #[doc(hidden)]
 pub mod picture;
 
+#[cfg(test)]
 /// Strokes `geometry` on a `width` x `height` surface in the theme of `dark`.
 pub(crate) fn draw_diagram(
     cr: &cairo::Context,
