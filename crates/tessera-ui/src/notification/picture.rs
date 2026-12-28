@@ -4,11 +4,6 @@ use crate::hud::HudPictureSource;
 use crate::preview::PreviewRect;
 use crate::toolkit::component::Miniature;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct NoticeSample {
-    pub miniature: Miniature,
-    pub areas: Vec<PreviewRect>,
-}
 #[cfg(test)]
 thread_local! { static RASTER_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
@@ -16,12 +11,12 @@ thread_local! { static RASTER_CALLS: std::cell::Cell<usize> = const { std::cell:
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoticePicture {
     Comparison {
-        current: NoticeSample,
-        suggested: NoticeSample,
+        current: Miniature,
+        suggested: Miniature,
         description: String,
     },
     Applied {
-        layout: NoticeSample,
+        layout: Miniature,
         description: String,
     },
 }
@@ -100,7 +95,7 @@ impl NoticePicture {
         } else {
             (160usize, 112usize, 160u32, 112u32)
         };
-        let render = |sample: &NoticeSample| {
+        let render = |sample: &Miniature| {
             picture_frame(sample, drawn, dark)?.raster(sample_width, sample_height)
         };
         let second = render(suggested)?;
@@ -155,101 +150,99 @@ impl NoticePicture {
     }
 }
 
-fn areas(source: &HudPictureSource) -> Option<Vec<PreviewRect>> {
-    let (area, frames) = match source {
+fn normalized(
+    area: tessera_core::geometry::Rect,
+    frame: tessera_core::geometry::Rect,
+) -> PreviewRect {
+    let bounds = crate::toolkit::drawn::PREVIEW_AREA;
+    PreviewRect {
+        x: (f64::from(frame.x()) - f64::from(area.x())) * f64::from(bounds.width())
+            / f64::from(area.width()),
+        y: (f64::from(frame.y()) - f64::from(area.y())) * f64::from(bounds.height())
+            / f64::from(area.height()),
+        width: f64::from(frame.width()) * f64::from(bounds.width()) / f64::from(area.width()),
+        height: f64::from(frame.height()) * f64::from(bounds.height()) / f64::from(area.height()),
+    }
+}
+
+fn picture_plan(
+    sample: &Miniature,
+    drawn: &crate::toolkit::drawn::DrawnValues,
+) -> Option<crate::preview::PicturePlan> {
+    let mut cells = crate::preview::miniature_cells(sample);
+    let bounds = crate::toolkit::drawn::PREVIEW_AREA;
+    for cell in &mut cells {
+        let rect = cell.rect;
+        cell.rect = PreviewRect {
+            x: 7. + rect.x * 216. / f64::from(bounds.width()),
+            y: 7. + rect.y * 132. / f64::from(bounds.height()),
+            width: (rect.width * 216. / f64::from(bounds.width()) - 6.).max(0.),
+            height: (rect.height * 132. / f64::from(bounds.height()) - 6.).max(0.),
+        };
+    }
+    let mut values = *drawn;
+    values.preview.area = tessera_core::geometry::Rect::new(0, 0, 224, 140)?;
+    let mut plan = crate::preview::thumbnail_plan(
+        &cells,
+        sample.hidden,
+        &values,
+        224.,
+        140.,
+        sample.picture_aspect,
+    )?;
+    plan.canvas = None;
+    Some(plan)
+}
+
+fn picture_frame(
+    sample: &Miniature,
+    drawn: &crate::toolkit::drawn::DrawnValues,
+    dark: bool,
+) -> Option<crate::preview::artwork::Frame> {
+    Some(picture_plan(sample, drawn)?.artwork(crate::preview::preview_palette(drawn, dark)))
+}
+
+fn sample(source: &HudPictureSource, mut miniature: Miniature) -> Option<Miniature> {
+    match source {
         HudPictureSource::BuiltIn(layout) => {
+            miniature = crate::preview::tiles::thumbnail_miniature(
+                *layout,
+                crate::preview::tiles::HUD_SAMPLE_WINDOWS,
+            );
             let scene = crate::preview::build_scene(*layout, &Default::default())?;
-            (
-                scene.area,
-                scene
-                    .windows
-                    .into_iter()
-                    .map(|window| window.frame)
-                    .collect::<Vec<_>>(),
-            )
+            let mut frames = Vec::new();
+            for window in scene.windows {
+                if !frames.contains(&window.frame) {
+                    frames.push(window.frame);
+                }
+            }
+            for (piece, frame) in miniature
+                .tiled
+                .iter_mut()
+                .chain(&mut miniature.floating)
+                .zip(frames)
+            {
+                piece.rect = normalized(scene.area, frame);
+            }
         }
         HudPictureSource::Evaluated {
             area, placements, ..
         } => {
-            let mut placements = placements.clone();
-            placements.sort_by_key(|placement| placement.window);
-            (
-                *area,
-                placements
-                    .into_iter()
-                    .map(|placement| placement.frame)
-                    .collect::<Vec<_>>(),
-            )
+            for piece in miniature.tiled.iter_mut().chain(&mut miniature.floating) {
+                let frame = placements
+                    .iter()
+                    .find(|p| Some(p.window) == piece.window)?
+                    .frame;
+                piece.rect = normalized(*area, frame);
+            }
+            if !miniature.tiled.iter().any(|p| p.main) {
+                if let Some(first) = miniature.tiled.first_mut() {
+                    first.main = true;
+                }
+            }
         }
-    };
-    Some(
-        frames
-            .into_iter()
-            .map(|frame| PreviewRect {
-                x: (f64::from(frame.x()) - f64::from(area.x())) / f64::from(area.width()),
-                y: (f64::from(frame.y()) - f64::from(area.y())) / f64::from(area.height()),
-                width: f64::from(frame.width()) / f64::from(area.width()),
-                height: f64::from(frame.height()) / f64::from(area.height()),
-            })
-            .collect(),
-    )
-}
-
-fn picture_frame(
-    sample: &NoticeSample,
-    drawn: &crate::toolkit::drawn::DrawnValues,
-    dark: bool,
-) -> Option<crate::preview::artwork::Frame> {
-    use crate::preview::{PictureFit, PreviewRect, miniature_cells, thumbnail_plan};
-    let cells = miniature_cells(&sample.miniature);
-    let mut plan = thumbnail_plan(
-        &cells,
-        sample.miniature.hidden,
-        drawn,
-        224.,
-        140.,
-        sample.miniature.picture_aspect,
-    )?;
-    plan.canvas = None;
-    plan.scene_size = (224., 140.);
-    plan.fit = PictureFit {
-        left: 0.,
-        top: 0.,
-        scale: 1.,
-    };
-    let picture_width = sample
-        .miniature
-        .picture_aspect
-        .filter(|a| *a > 0.)
-        .map_or(224., |a| (140. / a).min(224.));
-    let offset = (224. - picture_width) / 2.;
-    if let Some(badge) = &mut plan.badge {
-        badge.corner = (offset + picture_width - badge.right, 140. - badge.bottom);
     }
-    for (cell, rect) in plan.cells.iter_mut().zip(&sample.areas) {
-        cell.body.rect = PreviewRect {
-            x: offset + picture_width * (7. + rect.x * 216.) / 224.,
-            y: 7. + rect.y * 132.,
-            width: picture_width * (rect.width * 216. - 6.).max(0.) / 224.,
-            height: (rect.height * 132. - 6.).max(0.),
-        };
-    }
-    Some(plan.artwork(crate::preview::preview_palette(drawn, dark)))
-}
-
-fn sample(source: &HudPictureSource, mut miniature: Miniature) -> Option<NoticeSample> {
-    if let HudPictureSource::BuiltIn(layout) = source {
-        miniature = crate::preview::tiles::thumbnail_miniature(
-            *layout,
-            crate::preview::tiles::HUD_SAMPLE_WINDOWS,
-        );
-    } else if let Some(first) = miniature.tiled.first_mut() {
-        first.main = true;
-    }
-    Some(NoticeSample {
-        miniature,
-        areas: areas(source)?,
-    })
+    Some(miniature)
 }
 pub(crate) fn picture_for_notice(notice: &HudNotice) -> Option<NoticePicture> {
     let mut card = notice.clone();

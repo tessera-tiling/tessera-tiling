@@ -52,14 +52,8 @@ fn swap_picture_plan_offer_contains_the_comparison() {
     else {
         panic!("offer must carry a comparison");
     };
-    assert_eq!(
-        current.areas,
-        areas(&HudPictureSource::BuiltIn(LayoutId::Tall)).unwrap()
-    );
-    assert_eq!(
-        suggested.areas,
-        areas(&HudPictureSource::BuiltIn(LayoutId::Wide)).unwrap()
-    );
+    assert_eq!(current.layout, LayoutId::Tall);
+    assert_eq!(suggested.layout, LayoutId::Wide);
     assert_eq!(description, "A layout fits");
     let picture = tree.root().notice_picture.as_ref().unwrap();
     let raster = picture
@@ -73,7 +67,7 @@ fn swap_picture_plan_offer_contains_the_comparison() {
     assert_eq!((raster.pixels.width, raster.pixels.height), (364, 180));
     assert_eq!(raster.description, "A layout fits");
     for (sample, x) in [(current, 16), (suggested, 198)] {
-        assert_eq!(sample.areas.len(), 4);
+        assert_eq!(sample.tiled.len() + sample.floating.len(), 4);
         let expected = picture_frame(sample, &crate::toolkit::drawn::DrawnValues::DEFAULT, false)
             .unwrap()
             .raster(150, 105)
@@ -107,10 +101,7 @@ fn swap_picture_plan_receipt_has_only_the_applied_sample() {
     else {
         panic!("receipt must carry the applied layout");
     };
-    assert_eq!(
-        layout.areas,
-        areas(&HudPictureSource::BuiltIn(LayoutId::Wide)).unwrap()
-    );
+    assert_eq!(layout.layout, LayoutId::Wide);
     assert_eq!(description, "Swap applied");
     let picture = tree.root().notice_picture.as_ref().unwrap();
     let raster = picture
@@ -292,17 +283,78 @@ fn swap_picture_keeps_floating_and_hidden_marks() {
         panic!()
     };
     let drawn = crate::toolkit::drawn::DrawnValues::DEFAULT;
-    let render = |sample: &NoticeSample| {
+    let render = |sample: &Miniature| {
         picture_frame(sample, &drawn, false)
             .unwrap()
             .raster(160, 112)
             .unwrap()
     };
     let original = render(&layout);
-    layout.miniature.hidden = 2;
+    layout.hidden = 2;
     let hidden = render(&layout);
     assert_ne!(original, hidden);
-    let piece = layout.miniature.tiled.pop().unwrap();
-    layout.miniature.floating.push(piece);
+    let piece = layout.tiled.pop().unwrap();
+    layout.floating.push(piece);
     assert_ne!(hidden, render(&layout));
+}
+
+#[test]
+fn swap_picture_preserves_window_geometry_by_identity() {
+    use crate::toolkit::component::MiniaturePiece;
+    use tessera_core::{
+        geometry::Rect,
+        layout::{Placement, WindowId},
+    };
+    let piece = |id| MiniaturePiece {
+        window: Some(WindowId::new(id)),
+        rect: PreviewRect {
+            x: 0.,
+            y: 0.,
+            width: 1.,
+            height: 1.,
+        },
+        letter: String::new(),
+        main: id == 1,
+    };
+    let miniature = Miniature {
+        layout: LayoutId::Wide,
+        tiled: vec![piece(1), piece(4)],
+        floating: vec![piece(2)],
+        hidden: 1,
+        picture_aspect: None,
+    };
+    let source = HudPictureSource::Evaluated {
+        name: "custom".into(),
+        area: Rect::new(0, 0, 100, 100).unwrap(),
+        placements: (1..=4)
+            .map(|id| Placement {
+                window: WindowId::new(id),
+                frame: Rect::new(((id - 1) * 25) as i32, 0, 25, 100).unwrap(),
+            })
+            .collect(),
+    };
+    let sample = sample(&source, miniature).unwrap();
+    assert_eq!(sample.tiled[0].rect.x, 0.);
+    assert_eq!(sample.tiled[1].rect.x, 120.);
+    assert_eq!(sample.floating[0].rect.x, 40.);
+    assert!(sample.tiled[0].main);
+    assert_eq!(sample.hidden, 1);
+    let plan = picture_plan(&sample, &crate::toolkit::drawn::DrawnValues::DEFAULT).unwrap();
+    assert_eq!(plan.cells.len(), 3);
+    assert_eq!(plan.cells[0].fill, crate::preview::PaletteRole::AccentFill);
+    assert_eq!(plan.cells[1].fill, crate::preview::PaletteRole::WindowFill);
+    assert_eq!(plan.cells[2].fill, crate::preview::PaletteRole::WindowFill);
+    assert!(plan.cells[0].body.rect.x < plan.cells[2].body.rect.x);
+    assert!(plan.cells[2].body.rect.x < plan.cells[1].body.rect.x);
+    for cell in &plan.cells {
+        assert!(cell.outline.rect.x >= cell.body.rect.x);
+        assert!(
+            cell.outline.rect.x + cell.outline.rect.width
+                <= cell.body.rect.x + cell.body.rect.width
+        );
+    }
+    assert!(!plan.cells[2].shadow.is_empty());
+    let shadow = plan.cells[2].shadow[0].rect;
+    assert!((shadow.x - plan.cells[2].body.rect.x).abs() < 1.);
+    assert!(shadow.y >= plan.cells[2].body.rect.y);
 }
