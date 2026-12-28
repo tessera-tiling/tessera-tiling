@@ -87,6 +87,7 @@ struct MacPicture {
 
 impl RealizedStillArtwork for MacPicture {
     fn show(&mut self, case: &ArtworkCase) {
+        // SAFETY: AppKit appearance name constants are valid on macOS.
         let name = unsafe {
             if case.dark {
                 NSAppearanceNameDarkAqua
@@ -99,11 +100,21 @@ impl RealizedStillArtwork for MacPicture {
             self.view = self.factory.view_of(&case.node.id);
         }
         let view = self.view.as_ref().expect("native diagram view");
+        #[cfg(debug_assertions)]
+        tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
+            view.downcast_ref::<NSImageView>().unwrap(),
+            true,
+            true,
+        );
         view.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         view.setFrame(NSRect::new(
             NSPoint::new(0.0, 0.0),
             NSSize::new(f64::from(case.size.0), f64::from(case.size.1)),
         ));
+        tessera_ui_macos::preferences::pictures::set_picture_scale_for_native_test(
+            view.downcast_ref::<NSImageView>().unwrap(),
+            f64::from(case.scale),
+        );
         let previous = view.downcast_ref::<NSImageView>().unwrap().image();
         self.peer.as_mut().unwrap().update(&case.node);
         wait_image(view, previous);
@@ -116,6 +127,7 @@ impl RealizedStillArtwork for MacPicture {
         let size = view.bounds().size;
         let width = (size.width * f64::from(self.scale)) as isize;
         let height = (size.height * f64::from(self.scale)) as isize;
+        // SAFETY: null planes ask AppKit to allocate the declared bitmap dimensions.
         let bitmap = unsafe {
             NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
                 NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true, false,
@@ -189,10 +201,28 @@ pub fn run() {
     let mut factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}));
     let mut peer = factory.diagram(&node);
     let view = factory.view_of(&id).expect("diagram view");
-    view.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }).as_deref());
+    #[cfg(debug_assertions)]
+    tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
+        view.downcast_ref::<NSImageView>().unwrap(),
+        true,
+        true,
+    );
+    // SAFETY: AppKit appearance name constants are valid on macOS.
+    let aqua = unsafe { NSAppearanceNameAqua };
+    view.setAppearance(NSAppearance::appearanceNamed(aqua).as_deref());
     view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(72.0, 48.0)));
     view.layoutSubtreeIfNeeded();
-    wait_image(&view, None);
+    let scale = view
+        .bitmapImageRepForCachingDisplayInRect(view.bounds())
+        .unwrap()
+        .pixelsWide() as f64
+        / view.bounds().size.width;
+    let previous = view.downcast_ref::<NSImageView>().unwrap().image();
+    tessera_ui_macos::preferences::pictures::set_picture_scale_for_native_test(
+        view.downcast_ref::<NSImageView>().unwrap(),
+        scale,
+    );
+    wait_image(&view, previous);
     let correct = capture(&view);
     let frame = node
         .picture_artwork(PictureContext {

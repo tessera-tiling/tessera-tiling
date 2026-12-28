@@ -13,26 +13,22 @@ impl AppKitPeer {
                 && node.diagram.is_some()
                 && let Some(image) = view.downcast_ref::<NSImageView>()
             {
-                super::super::picture::update_diagram(
-                    image,
-                    node,
-                    objc2::MainThreadMarker::new().expect("AppKit main thread"),
-                );
+                crate::preferences::pictures::show_picture(image, node);
             }
             if node.kind == NodeKind::Diagram
-                && let Some(stack) = view.downcast_ref::<NSStackView>()
-                && let Some(image) = stack
-                    .arrangedSubviews()
-                    .iter()
-                    .find_map(|child| child.downcast::<NSImageView>().ok())
-            {
-                let ink = node.symbol_ink.map(|ink| match ink {
-                    SymbolInk::Brand => super::super::chip::scheme_color(&node.drawn, |_| {
-                        ColorSpec::role(Color::Accent)
-                    }),
-                });
-                image.setContentTintColor(ink.as_deref());
-            }
+            && let Some(stack) = view.downcast_ref::<NSStackView>()
+            && let Some(image) = stack
+                .arrangedSubviews()
+                .iter()
+                .find_map(|child| child.downcast::<NSImageView>().ok())
+        {
+            let ink = node.symbol_ink.map(|ink| match ink {
+                SymbolInk::Brand => super::super::chip::scheme_color(&node.drawn, |_| {
+                    ColorSpec::role(Color::Accent)
+                }),
+            });
+            image.setContentTintColor(ink.as_deref());
+        }
             // The picture of a preview follows its frame: the spacing the session sets moves it.
             if node.kind == NodeKind::Preview
                 && node.preview.is_some()

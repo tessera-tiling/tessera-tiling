@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(target_os = "macos")]
 //! Layout, spacing and monitor pictures rendered from neutral artwork in the current appearance.
-#[allow(unsafe_code)]
-pub(crate) mod diagram;
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::RefCell;
+#[cfg(test)]
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[cfg(not(test))]
 use objc2::Message;
@@ -22,7 +20,6 @@ use objc2_app_kit::{NSAppearance, NSBezierPath, NSColor, NSGradient, NSImageScal
 use objc2_app_kit::{NSAppearance, NSImageScaling, NSImageView};
 #[cfg(test)]
 use objc2_core_foundation::CGRect as NSRect;
-use tessera_ui::preferences::pages::previews::picture_plan_settled;
 use tessera_ui::preview::fluid_preview_size;
 #[cfg(test)]
 use tessera_ui::preview::{
@@ -45,6 +42,17 @@ use crate::thumbnail::is_dark;
 #[cfg(test)]
 use crate::thumbnail::{is_dark, ns_rect, srgb_unit};
 
+pub(crate) struct PreparedPicture {
+    ticket: u64,
+    size: (f64, f64),
+    frame: Option<(
+        tessera_ui::thumbnail::Thumbnail,
+        tessera_ui::preview::artwork::PictureReservation,
+        u32,
+        u32,
+        u32,
+    )>,
+}
 /// The palette of the preview in the scheme `dark` names.
 fn palette_of(dark: bool, drawn: &DrawnValues) -> PreviewPalette {
     if dark {
@@ -77,8 +85,6 @@ fn size_in(view: &NSImageView, frame: &PreviewFrame, drawn: &DrawnValues) -> (f6
 }
 
 thread_local! {
-    static TICKING: RefCell<HashMap<usize, u64>> = RefCell::new(HashMap::new());
-    static NEXT_TOKEN: Cell<u64> = const { Cell::new(0) };
     #[cfg(debug_assertions)]
     static TEST_GATE: RefCell<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>> = const { RefCell::new(None) };
 }
@@ -123,230 +129,358 @@ pub fn picture_view_for_native_test(mtm: MainThreadMarker) -> Retained<NSImageVi
     Retained::into_super(crate::peers::picture::PictureView::new(mtm))
 }
 
-pub(crate) fn picture_visibility_changed(view: &crate::peers::picture::PictureView) {
-    let ivars = view.ivars();
-    if view.window().is_some() {
-        ivars.entered.set(true);
+pub fn picture_timer_is_scheduled_for_native_test(view: &NSImageView) -> bool {
+    view.downcast_ref::<crate::peers::picture::PictureView>()
+        .is_some_and(|picture| picture.ivars().timer.borrow().is_some())
+}
+
+#[cfg(debug_assertions)]
+pub fn set_picture_scale_for_native_test(view: &NSImageView, scale: f64) {
+    if let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() {
+        picture.ivars().scale_override.set(Some(scale));
+        picture_input_changed(
+            picture,
+            tessera_ui::preview::artwork::PictureEvent::ScaleChanged,
+        );
     }
-    if view.isHiddenOrHasHiddenAncestor() || (ivars.entered.get() && view.window().is_none()) {
-        if let Some(timer) = ivars.timer.borrow_mut().take() {
-            timer.cancel();
-        }
-        let key = std::ptr::from_ref(&**view) as usize;
-        TICKING.with_borrow_mut(|ticking| ticking.remove(&key));
-    } else {
-        let node = ivars.node.borrow().clone();
+}
+
+#[cfg(debug_assertions)]
+pub fn set_picture_time_for_native_test(view: &NSImageView, now_ms: u64) {
+    if let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() {
+        picture.ivars().clock_override.set(Some(now_ms));
+    }
+}
+
+#[cfg(debug_assertions)]
+pub fn set_picture_visibility_for_native_test(
+    view: &NSImageView,
+    detached: bool,
+    unoccluded: bool,
+) {
+    if let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() {
+        picture
+            .ivars()
+            .visibility_override
+            .set(Some((detached, unoccluded)));
+        picture_occlusion_changed(picture);
+        picture_visibility_changed(picture);
+    }
+}
+
+#[cfg(debug_assertions)]
+pub fn set_picture_occlusion_for_native_test(view: &NSImageView, visible: bool) {
+    if let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() {
+        picture_input_changed(
+            picture,
+            tessera_ui::preview::artwork::PictureEvent::Occlusion { visible },
+        );
+    }
+}
+
+fn picture_scale(view: &NSImageView) -> f64 {
+    #[cfg(debug_assertions)]
+    if let Some(scale) = view
+        .downcast_ref::<crate::peers::picture::PictureView>()
+        .and_then(|picture| picture.ivars().scale_override.get())
+    {
+        return scale;
+    }
+    view.window()
+        .map_or(1.0, |window| window.backingScaleFactor())
+}
+
+pub(crate) fn picture_visibility_changed(view: &crate::peers::picture::PictureView) {
+    let window = view.window();
+    #[cfg(debug_assertions)]
+    if window.is_some() {
+        view.ivars().entered.set(true);
+    }
+    #[cfg(debug_assertions)]
+    let simulated = !view.ivars().entered.get()
+        && view
+            .ivars()
+            .visibility_override
+            .get()
+            .is_some_and(|(detached, _)| detached);
+    #[cfg(not(debug_assertions))]
+    let simulated = false;
+    let attached = window.is_some() || simulated;
+    let visible = attached
+        && !view.isHiddenOrHasHiddenAncestor()
+        && window.as_ref().is_none_or(|window| window.isVisible());
+    picture_input_changed(
+        view,
+        tessera_ui::preview::artwork::PictureEvent::Visibility { visible, attached },
+    );
+}
+
+pub(crate) fn picture_occlusion_changed(view: &crate::peers::picture::PictureView) {
+    #[cfg(debug_assertions)]
+    let override_visible = view
+        .ivars()
+        .visibility_override
+        .get()
+        .map(|(_, visible)| visible);
+    #[cfg(not(debug_assertions))]
+    let override_visible: Option<bool> = None;
+    let visible = override_visible.unwrap_or_else(|| {
+        view.window().is_some_and(|window| {
+            window
+                .occlusionState()
+                .contains(objc2_app_kit::NSWindowOcclusionState::Visible)
+        })
+    });
+    picture_input_changed(
+        view,
+        tessera_ui::preview::artwork::PictureEvent::Occlusion { visible },
+    );
+}
+
+pub(crate) fn picture_input_changed(
+    view: &crate::peers::picture::PictureView,
+    event: tessera_ui::preview::artwork::PictureEvent,
+) {
+    use tessera_ui::preview::artwork::PictureEvent;
+    if matches!(
+        event,
+        PictureEvent::SourceChanged | PictureEvent::ScaleChanged | PictureEvent::ThemeChanged
+    ) {
+        let node = view.ivars().node.borrow().clone();
         if let Some(node) = node {
             show_picture(view, &node);
         }
+        return;
+    }
+    let action = view.ivars().player.borrow_mut().event(view.now_ms(), event);
+    apply_picture_action(view, action);
+}
+
+fn apply_picture_action(
+    view: &crate::peers::picture::PictureView,
+    action: tessera_ui::preview::artwork::PictureAction,
+) {
+    use tessera_ui::preview::artwork::{PictureBudget, PictureBudgetRequest, PictureEvent, PictureQueue};
+    let ivars = view.ivars();
+    if action.clear {
+        view.setImage(None);
+    }
+    if action.drop {
+        if let Some(timer) = ivars.timer.borrow_mut().take() {
+            timer.cancel();
+        }
+        ivars.budget_wait.borrow_mut().take();
+        ivars.budget_wake.borrow_mut().take();
+    }
+    if action.drop || action.discard_non_visible {
+        ivars.receiver.borrow_mut().take();
+    }
+    if let Some((ticket, playback)) = action.prepare {
+        let (spec, cancel) = {
+            let player = ivars.player.borrow();
+            (
+                player
+                    .spec()
+                    .expect("preparation requires picture input")
+                    .clone(),
+                player.cancellation(),
+            )
+        };
+        let bytes = (spec.pixels.0 as usize).checked_mul(spec.pixels.1 as usize).and_then(|n| n.checked_mul(8)).expect("player checked picture size");
+        let budget = PictureBudget::shared();
+        let reservation = if let Some(reservation) = budget.reserve(bytes) {
+            reservation
+        } else {
+            let weak = Weak::from_retained(&view.retain());
+            let registration = crate::platform::runloop::register_wake(&crate::platform::fault::NoFaults, Box::new(move || {
+                if let Some(view) = weak.load() {
+                    view.ivars().budget_wait.borrow_mut().take();
+                    view.ivars().budget_wake.borrow_mut().take();
+                    picture_input_changed(&view, PictureEvent::BudgetAvailable);
+                }
+                false
+            }));
+            let Ok((registration, trigger)) = registration else {
+                let next = ivars.player.borrow_mut().event(view.now_ms(), PictureEvent::Failed { ticket });
+                apply_picture_action(view, next);
+                return;
+            };
+            match budget.reserve_or_wait(bytes, move || trigger.trigger()) {
+                PictureBudgetRequest::Reserved(reservation) => reservation,
+                PictureBudgetRequest::Waiting(wait) => {
+                    *ivars.budget_wait.borrow_mut() = Some(wait);
+                    *ivars.budget_wake.borrow_mut() = Some(registration);
+                    let next = ivars.player.borrow_mut().event(view.now_ms(), PictureEvent::BudgetBlocked { ticket });
+                    apply_picture_action(view, next);
+                    return;
+                }
+                PictureBudgetRequest::Oversized => {
+                    let next = ivars.player.borrow_mut().event(view.now_ms(), PictureEvent::Failed { ticket });
+                    apply_picture_action(view, next);
+                    return;
+                }
+            }
+        };
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        *ivars.receiver.borrow_mut() = Some(receive);
+        let work_cancel = cancel.clone();
+        #[cfg(debug_assertions)]
+        let gate = TEST_GATE.with_borrow_mut(Option::take);
+        let submitted = PictureQueue::shared().submit(
+            cancel,
+            move || {
+                let frame = (|| {
+                    let frame = spec.source.artwork(tessera_ui::preview::artwork::PictureContext { playback, ..spec.context })?;
+                    if work_cancel.is_cancelled() { return None; }
+                    let mut pixels = frame.raster(spec.pixels.0, spec.pixels.1)?;
+                    for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
+                        for channel in [r, g, b] {
+                            *channel = ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
+                        }
+                    }
+                    Some((pixels, reservation, frame.duration_ms, frame.loop_ms, frame.frame_ms))
+                })();
+                #[cfg(debug_assertions)]
+                if let Some((started, release)) = gate {
+                    let _ = started.send(());
+                    let _ = release.recv();
+                }
+                PreparedPicture {
+                    ticket,
+                    size: spec.context.size,
+                    frame,
+                }
+            },
+            move |prepared| {
+                let _ = send.try_send(prepared);
+            },
+        );
+        let event = if submitted {
+            PictureEvent::Queued { ticket }
+        } else {
+            PictureEvent::Busy { ticket }
+        };
+        let next = ivars.player.borrow_mut().event(view.now_ms(), event);
+        apply_picture_action(view, next);
+    }
+    if let Some(delay) = action.wake_ms {
+        if let Some(timer) = ivars.timer.borrow_mut().take() {
+            timer.cancel();
+        }
+        let weak = Weak::from_retained(&view.retain());
+        let timer = crate::platform::runloop::once_after(
+            Duration::from_millis(delay),
+            Box::new(move || {
+                let Some(view) = weak.load() else {
+                    return;
+                };
+                view.ivars().timer.borrow_mut().take();
+                let result = view
+                    .ivars()
+                    .receiver
+                    .borrow()
+                    .as_ref()
+                    .and_then(|receiver| receiver.try_recv().ok());
+                if let Some(prepared) = result {
+                    view.ivars().receiver.borrow_mut().take();
+                    let rendered = prepared.frame.and_then(
+                        |(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
+                            Some((
+                                bitmap_image(pixels, prepared.size)?,
+                                reservation,
+                                duration_ms,
+                                loop_ms,
+                                frame_ms,
+                            ))
+                        },
+                    );
+                    let event = match &rendered {
+                        Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
+                            ticket: prepared.ticket,
+                            duration_ms: *duration_ms,
+                            loop_ms: *loop_ms,
+                            frame_ms: *frame_ms,
+                        },
+                        None => PictureEvent::Failed {
+                            ticket: prepared.ticket,
+                        },
+                    };
+                    let next = view.ivars().player.borrow_mut().event(view.now_ms(), event);
+                    if next.show.is_some() {
+                        if let Some((image, _reservation, _, _, _)) = rendered {
+                            view.setImage(Some(&image));
+                        }
+                    } else {
+                        drop(rendered);
+                    }
+                    apply_picture_action(&view, next);
+                } else {
+                    picture_input_changed(&view, PictureEvent::Wake);
+                }
+            }),
+        );
+        *ivars.timer.borrow_mut() = Some(timer);
     }
 }
 
 pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
-    use std::sync::mpsc::sync_channel;
     use tessera_ui::preview::artwork::{
-        PREPARED_BYTES_LIMIT, PictureCancellation, PictureContext, PictureQueue, PictureSource,
-        Playback,
+        PictureContext, PictureEvent, PictureSource, PictureSpec, Playback,
     };
-
-    let key = std::ptr::from_ref(view) as usize;
-    TICKING.with_borrow_mut(|ticking| ticking.remove(&key));
-    if let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() {
-        let ivars = picture.ivars();
-        *ivars.node.borrow_mut() = Some(node.clone());
-        if let Some(timer) = ivars.timer.borrow_mut().take() {
-            timer.cancel();
-        }
-        if view.window().is_some() {
-            ivars.entered.set(true);
-        }
-        if view.isHiddenOrHasHiddenAncestor() || (ivars.entered.get() && view.window().is_none()) {
-            return;
-        }
-    } else if view.isHiddenOrHasHiddenAncestor() {
+    let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() else {
         return;
-    }
-    let frame = node.preview;
-    if node.miniature.is_none() && frame.is_none_or(|f| f.layout.is_none() && f.spacing.is_none()) {
-        view.setImage(None);
-        return;
-    }
+    };
+    let frame = if node.monitor_topology.is_some() {
+        None
+    } else {
+        node.preview
+    };
     let drawn = *node.drawn;
-    let fixed_size = (
-        f64::from(drawn.hud.thumbnail_width),
-        f64::from(drawn.hud.thumbnail_height()),
-    );
-    let initial_size = frame
+    let fixed_size = if let Some(topology) = &node.monitor_topology {
+        let aspect = node
+            .preview
+            .as_ref()
+            .map_or_else(|| topology.aspect(), |frame| frame.aspect);
+        tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect)
+    } else {
+        node.diagram.as_ref().map_or(
+            (
+                f64::from(drawn.hud.thumbnail_width),
+                f64::from(drawn.hud.thumbnail_height()),
+            ),
+            |diagram| (f64::from(diagram.width), f64::from(diagram.height)),
+        )
+    };
+    let size = frame
         .as_ref()
         .map_or(fixed_size, |frame| size_in(view, frame, &drawn));
-    let dimensions = |size: (f64, f64)| {
-        let width = (size.0 * 2.0).round() as u32;
-        let height = (size.1 * 2.0).round() as u32;
-        let bytes = (width as usize)
-            .checked_mul(height as usize)?
-            .checked_mul(4)?;
-        (width > 0 && height > 0 && bytes <= PREPARED_BYTES_LIMIT).then_some((width, height))
-    };
-    if dimensions(initial_size).is_none() {
-        view.setImage(None);
-        return;
-    }
-    let clock = frame
-        .as_ref()
-        .and_then(|frame| picture_plan_settled(frame, &drawn, initial_size.0, initial_size.1))
-        .and_then(|plan| plan.clock)
-        .filter(|_| node.miniature.is_none());
-    let token = NEXT_TOKEN.with(|next| {
-        let token = next.get();
-        next.set(token.wrapping_add(1));
-        token
-    });
-    TICKING.with_borrow_mut(|ticking| ticking.insert(key, token));
-    view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
-    let source = PictureSource::of(node);
-    let view = Weak::from_retained(&view.retain());
-    let weak_for_timer = view.clone();
-    let mut cancel = PictureCancellation::default();
-    let (mut send, mut receive) = sync_channel::<(
-        ((f64, f64), bool, bool, Playback),
-        Option<tessera_ui::thumbnail::Thumbnail>,
-    )>(1);
-    let mut pending = false;
-    let mut shown = None;
-    let mut entered = view.load().is_some_and(|view| view.window().is_some());
-    let mut was_visible = view
-        .load()
-        .and_then(|view| view.window())
-        .is_some_and(|window| window.isVisible());
-    let mut start = Instant::now();
-    let mut suspended = false;
-    #[cfg(debug_assertions)]
-    let mut gate = TEST_GATE.with_borrow_mut(Option::take);
-    let timer = crate::platform::runloop::every(
-        Duration::from_millis(clock.map_or(50, |clock| u64::from(clock.frame_ms.max(1)))),
-        Box::new(move || {
-            let Some(view) = view.load() else {
-                cancel.cancel();
-                TICKING.with_borrow_mut(|ticking| {
-                    if ticking.get(&key) == Some(&token) {
-                        ticking.remove(&key);
-                    }
-                });
-                return false;
-            };
-            if TICKING.with_borrow(|ticking| ticking.get(&key) != Some(&token)) {
-                cancel.cancel();
-                return false;
-            }
-            let window = view.window();
-            entered |= window.is_some();
-            let visible = window.as_ref().is_some_and(|window| window.isVisible());
-            was_visible |= visible;
-            if (entered && window.is_none())
-                || (was_visible && !visible)
-                || view.isHiddenOrHasHiddenAncestor()
-            {
-                if !suspended {
-                    cancel.cancel();
-                    suspended = true;
-                }
-                return true;
-            }
-            if suspended {
-                cancel = PictureCancellation::default();
-                (send, receive) = sync_channel(1);
-                pending = false;
-                shown = None;
-                start = Instant::now();
-                suspended = false;
-            }
-            let size = frame
-                .as_ref()
-                .map_or(fixed_size, |frame| size_in(&view, frame, &drawn));
-            let Some((width, height)) = dimensions(size) else {
-                view.setImage(None);
-                return true;
-            };
-            let dark = is_dark(&view.effectiveAppearance());
-            let high_contrast = objc2_app_kit::NSWorkspace::sharedWorkspace()
-                .accessibilityDisplayShouldIncreaseContrast();
-            let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-            let playback = clock
-                .filter(|clock| clock.animates(reduce_motion()))
-                .map_or(Playback::Still, |clock| {
-                    let time = clock.time_ms(false, elapsed);
-                    Playback::At(time / clock.frame_ms.max(1) * clock.frame_ms.max(1))
-                });
-            let desired = (size, dark, high_contrast, playback);
-            if let Ok((completed, pixels)) = receive.try_recv() {
-                pending = false;
-                if !cancel.is_cancelled()
-                    && (completed.0, completed.1, completed.2) == (desired.0, desired.1, desired.2)
-                    && (!matches!(desired.3, Playback::Still)
-                        || matches!(completed.3, Playback::Still))
-                {
-                    if let Some(image) = pixels.and_then(|pixels| bitmap_image(pixels, size)) {
-                        view.setImage(Some(&image));
-                    }
-                    shown = Some(completed);
-                    if matches!(desired.3, Playback::Still) {
-                        return false;
-                    }
-                }
-            }
-            if !pending && shown != Some(desired) {
-                let source = source.clone();
-                let send = send.clone();
-                let work_cancel = cancel.clone();
-                #[cfg(debug_assertions)]
-                let gate = gate.take();
-                pending = PictureQueue::shared().submit(
-                    cancel.clone(),
-                    move || {
-                        let mut pixels = source
-                            .artwork(PictureContext {
-                                dark,
-                                high_contrast,
-                                size,
-                                playback,
-                            })
-                            .and_then(|frame| {
-                                if work_cancel.is_cancelled() {
-                                    None
-                                } else {
-                                    frame.raster(width, height)
-                                }
-                            });
-                        if let Some(pixels) = &mut pixels {
-                            for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
-                                for channel in [r, g, b] {
-                                    *channel =
-                                        ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
-                                }
-                            }
-                        }
-                        #[cfg(debug_assertions)]
-                        if let Some((started, release)) = gate {
-                            let _ = started.send(());
-                            let _ = release.recv();
-                        }
-                        pixels
-                    },
-                    move |pixels| {
-                        let _ = send.try_send((desired, pixels));
-                    },
-                );
-            }
-            true
-        }),
+    *picture.ivars().node.borrow_mut() = Some(node.clone());
+    picture.set_picture_size(size);
+    let scale = picture_scale(view);
+    let pixels = (
+        (size.0 * scale).round() as u32,
+        (size.1 * scale).round() as u32,
     );
-    if let Some(view) = weak_for_timer.load()
-        && let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>()
-    {
-        *picture.ivars().timer.borrow_mut() = Some(timer);
-    }
+    view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
+    picture_input_changed(
+        picture,
+        PictureEvent::Input(Box::new(PictureSpec {
+            source: PictureSource::of(node),
+            context: PictureContext {
+                dark: is_dark(&view.effectiveAppearance()),
+                high_contrast: objc2_app_kit::NSWorkspace::sharedWorkspace()
+                    .accessibilityDisplayShouldIncreaseContrast(),
+                size,
+                playback: Playback::Still,
+            },
+            pixels,
+            reduced_motion: reduce_motion(),
+        })),
+    );
+    picture_visibility_changed(picture);
 }
 
+#[cfg(test)]
 fn preview_image(
     node: Rc<ResolvedNode>,
     size: (f64, f64),
@@ -409,6 +543,7 @@ pub fn thumbnail_image(
     })
 }
 
+#[cfg(test)]
 /// The core's proportional monitor diagram as a vector-backed AppKit image.
 pub(crate) fn topology_image(node: &ResolvedNode, aspect: f64) -> Retained<objc2_app_kit::NSImage> {
     let size = tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect);

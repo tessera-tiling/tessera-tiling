@@ -34,6 +34,7 @@ mod native {
         let mut pictures = Vec::new();
         crate::common::pictures(&content, &mut pictures);
         assert_eq!(pictures.len(), 4, "Mouse page diagrams");
+        // SAFETY: AppKit appearance name constants are valid on macOS.
         let themes = unsafe {
             [
                 (NSAppearanceNameAqua, false),
@@ -63,7 +64,7 @@ mod native {
                     .expect("approved artwork")
                     .raster(72, 48)
                     .expect("artwork pixels");
-                for pixel in image.rgba.chunks_exact(4) {
+                for pixel in image.rgba.as_chunks::<4>().0 {
                     let min = *pixel[..3].iter().min().unwrap();
                     let max = *pixel[..3].iter().max().unwrap();
                     let color = PreviewColor(pixel[0], pixel[1], pixel[2]);
