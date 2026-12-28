@@ -158,6 +158,20 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
 }
 
 #[test]
+fn swap_offer_lifecycle_ignores_an_unrelated_output_change() {
+    let (mut state, refusal) = refused_swap();
+    state.update_policy(|policy| {
+        policy.arrangement = tessera_core::ArrangementMode::IndependentPerOutput
+    });
+    let other = OutputId::new(1);
+    state.set_work_area(other, Rect::new(1800, 40, 1000, 1129).unwrap());
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    state.set_output_layout(other, LayoutId::Column);
+    assert!(plan.witness.is_current(&state));
+    state.set_output_layout(OutputId::new(0), LayoutId::Column);
+    assert!(!plan.witness.is_current(&state));
+}
+#[test]
 fn swap_offer_trial_stays_invalid_after_the_output_changes_back() {
     let (state, refusal) = refused_swap();
     let mut port = FakeCustomLayouts::with_scripts(&[("balanced", "source")]);

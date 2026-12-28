@@ -85,7 +85,12 @@ pub(super) fn trial_is_current(expected: &mut Session, current: &Session) -> boo
 impl App {
     /// The most recent completed search for a refused exchange.
     pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
-        self.swap_search_outcome.as_ref()
+        self.swap_search_outcome.as_ref().filter(|outcome| {
+            outcome
+                .witness
+                .as_ref()
+                .is_some_and(|witness| witness.is_current(&self.state))
+        })
     }
 
     pub(super) fn start_swap_search(&mut self, refusal: &tessera_core::error::ExchangeRefusal) {
@@ -112,12 +117,21 @@ impl App {
                 self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
                     refusal: refusal.clone(),
                     result: tessera_core::layout::SwapSearchResult::Incomplete,
+                    witness: None,
                 });
             }
         }
     }
 
     pub(super) fn poll_swap_search(&mut self) {
+        if self.swap_search_outcome.as_ref().is_some_and(|outcome| {
+            outcome
+                .witness
+                .as_ref()
+                .is_none_or(|witness| !witness.is_current(&self.state))
+        }) {
+            self.swap_search_outcome = None;
+        }
         let Some(search) = self.swap_search.as_mut() else {
             return;
         };
@@ -126,6 +140,7 @@ impl App {
             self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
                 refusal: search.refusal().clone(),
                 result,
+                witness: Some(search.witness().clone()),
             });
             self.swap_search = None;
         }

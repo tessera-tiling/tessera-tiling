@@ -2,22 +2,22 @@
 //! Coordinates isolated custom-layout candidates for a refused exchange.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::{ActiveCustomLayout, AppError, CustomLayoutPort, LayoutResult, message_ids};
-use tessera_core::commands::stage_swap;
+use crate::{ActiveCustomLayout, AppError, CustomLayoutPort, LayoutResult};
 use tessera_core::error::ExchangeRefusal;
 use tessera_core::layout::{
-    LayoutId, Placement, SwapCandidateOutput, SwapChoice, SwapRanking, SwapSearchResult, WindowId,
-    score_swap_candidate,
+    Placement, SwapCandidateOutput, SwapChoice, SwapRanking, SwapSearchPlan, SwapSearchResult,
+    SwapWitness, WindowId, score_swap_candidate,
 };
-use tessera_core::model::{ArrangementMode, LayoutChoice};
+use tessera_core::model::LayoutChoice;
 use tessera_core::{OutputId, Session};
 use tessera_i18n::Localizer;
 
 /// A completed search and the refusal it answers.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SwapSearchOutcome {
     pub refusal: ExchangeRefusal,
     pub result: SwapSearchResult,
+    pub witness: Option<SwapWitness>,
 }
 struct Candidate {
     choice: SwapChoice,
@@ -29,7 +29,7 @@ struct Candidate {
 
 /// One in-memory search. Candidate jobs never write a live layout or session.
 pub struct SwapSearch {
-    before: Session,
+    witness: SwapWitness,
     staged: Session,
     refusal: ExchangeRefusal,
     outputs: Vec<OutputId>,
@@ -47,6 +47,10 @@ impl SwapSearch {
     pub fn refusal(&self) -> &ExchangeRefusal {
         &self.refusal
     }
+    /// The facts that keep this search current.
+    pub fn witness(&self) -> &SwapWitness {
+        &self.witness
+    }
     pub fn begin(
         port: &mut dyn CustomLayoutPort,
         state: &Session,
@@ -55,38 +59,17 @@ impl SwapSearch {
         generation: u64,
         allow_custom: bool,
     ) -> Result<Self, AppError> {
-        let [left, right] = refusal.destinations.as_slice() else {
-            return Err(AppError::new(message_ids::COMMAND_UNAVAILABLE));
+        let keys = if allow_custom {
+            port.keys()
+        } else {
+            Vec::new()
         };
-        let staged = stage_swap(state, left.window, right.window)
-            .map_err(|error| AppError::command(&error))?;
-        if refusal.destinations.iter().any(|destination| {
-            staged.window(destination.window).is_none_or(|window| {
-                window.output() != destination.output
-                    || destination.rank.is_some_and(|rank| {
-                        rank.checked_sub(1).and_then(|index| {
-                            staged
-                                .tiled_window_ids(destination.output)
-                                .get(index)
-                                .copied()
-                        }) != Some(destination.window)
-                    })
-            })
-        }) {
-            return Err(AppError::new(message_ids::COMMAND_UNAVAILABLE));
-        }
-        let outputs = match state.policy.arrangement {
-            ArrangementMode::Shared => state.tiled_outputs(),
-            ArrangementMode::IndependentPerOutput => {
-                let mut outputs = vec![refusal.output];
-                for destination in &refusal.destinations {
-                    if !outputs.contains(&destination.output) {
-                        outputs.push(destination.output);
-                    }
-                }
-                outputs
-            }
-        };
+        let plan =
+            SwapSearchPlan::new(state, refusal, keys).map_err(|error| AppError::command(&error))?;
+        let outputs = plan.outputs;
+        let staged = plan.staged;
+        let witness = plan.witness;
+        let entries = plan.choices;
         let mut old_frames = BTreeMap::new();
         let mut incomplete = false;
         for &output in &outputs {
@@ -111,36 +94,11 @@ impl SwapSearch {
                 incomplete = true;
             }
         }
-        let cycle = state.configured_layouts();
-        let mut outside = LayoutId::ALL;
-        outside.sort_unstable_by_key(|layout| layout.key());
-        let mut entries: Vec<_> = cycle
-            .iter()
-            .copied()
-            .chain(outside.into_iter().filter(|layout| !cycle.contains(layout)))
-            .filter(|layout| *layout != refusal.layout && *layout != LayoutId::Floating)
-            .map(|layout| {
-                (
-                    SwapChoice::Builtin(layout),
-                    cycle
-                        .iter()
-                        .position(|id| *id == layout)
-                        .unwrap_or(usize::MAX),
-                )
-            })
-            .collect();
-        if allow_custom {
-            entries.extend(
-                port.keys()
-                    .into_iter()
-                    .map(|key| (SwapChoice::Custom(key), usize::MAX)),
-            );
-        }
         let queued = entries.iter().map(|(choice, _)| choice.clone()).collect();
         let ranking = SwapRanking::new(entries);
         port.clear_swap_trials();
         let mut search = Self {
-            before: state.clone(),
+            witness,
             staged,
             refusal: refusal.clone(),
             outputs,
@@ -249,9 +207,7 @@ impl SwapSearch {
         if self.invalidated {
             return SwapSearchResult::Incomplete;
         }
-        let mut expected = self.before.clone();
-        expected.observed_seq = state.observed_seq;
-        if expected != *state {
+        if !self.witness.is_current(state) {
             self.invalidated = true;
             port.clear_swap_trials();
             self.active = None;

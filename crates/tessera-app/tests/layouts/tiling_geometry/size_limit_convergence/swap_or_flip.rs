@@ -89,6 +89,30 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_lifecycle_does_not_revive_after_layout_changes_back() {
+    let mut fx = start("tall", &TALL);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2),
+        }))
+        .is_err()
+    );
+    assert!(fx.session.swap_search_outcome().is_some());
+    fx.handle(Input::Command(Command::SelectLayout(
+        tessera_core::layout::LayoutId::Column,
+    )))
+    .unwrap();
+    settle(&mut fx);
+    assert!(fx.session.swap_search_outcome().is_none());
+    fx.handle(Input::Command(Command::SelectLayout(
+        tessera_core::layout::LayoutId::Tall,
+    )))
+    .unwrap();
+    settle(&mut fx);
+    assert!(fx.session.swap_search_outcome().is_none());
+}
+#[test]
 fn swap_offer_copy_response_explains_an_anonymous_conflict_without_identifiers() {
     let mut fx = start("tall", &TALL);
     let error = fx
