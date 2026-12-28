@@ -387,54 +387,47 @@ pub(super) fn picture(
     name: &str,
     expose_ids: bool,
     localizer: &Localizer,
+    compact: bool,
 ) -> Option<View> {
     let drawn = DrawnValues::DEFAULT.with_accent(accent());
     let scheme = picture_scheme();
-    let (data, width, raster) = if let Some(frame) = &node.preview {
+    let (width, height) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);
-        let height = width * frame.aspect;
-        let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
-            node,
-            None,
-            0,
-            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
-                x: 0,
-                y: 0,
-                width: width.round() as u32,
-                height: height.round() as u32,
-            }),
-            localizer,
-            Rc::new(drawn),
-        );
-        let artwork = resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
-            dark: scheme == ColorScheme::Dark,
-            high_contrast: theme::contrast().is_some(),
-            size: (width, height),
-            playback: tessera_ui::preview::artwork::Playback::Still,
-        })?;
-        (
-            crate::preferences::svg::artwork_png(&artwork, width, height)?,
-            width,
-            true,
-        )
+        (width, width * frame.aspect)
     } else {
         let geometry = node.diagram.as_ref()?;
         let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
-        let height = width * f64::from(geometry.height) / f64::from(geometry.width);
         (
-            diagram_svg(geometry, &drawn, scheme, width, height).into_bytes(),
             width,
-            false,
+            width * f64::from(geometry.height) / f64::from(geometry.width),
         )
     };
-    let image = Image::new();
-    let image = if raster {
-        image.source_data(EncodedImage::new(data))
-    } else {
-        image.source_svg(EncodedImage::new(data))
-    }
-    .max_width(width)
-    .stretch(Stretch::Uniform);
+    let mut resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+        node,
+        None,
+        0,
+        tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+            x: 0,
+            y: 0,
+            width: width.round() as u32,
+            height: height.round() as u32,
+        }),
+        localizer,
+        Rc::new(drawn),
+    );
+    resolved.compact = compact;
+    let artwork = resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
+        dark: scheme == ColorScheme::Dark,
+        high_contrast: theme::contrast().is_some(),
+        size: (width, height),
+        playback: tessera_ui::preview::artwork::Playback::Still,
+    })?;
+    let image = Image::new()
+        .source_data(EncodedImage::new(crate::preferences::svg::artwork_png(
+            &artwork, width, height,
+        )?))
+        .max_width(width)
+        .stretch(Stretch::Uniform);
     // A reader hears the picture's name from the image on the live page. Under a test paint
     // the node wrapper already carries the name, so the image stays bare to keep one name.
     let named = !name.is_empty() && !expose_ids;

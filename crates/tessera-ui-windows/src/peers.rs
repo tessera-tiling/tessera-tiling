@@ -124,9 +124,16 @@ impl WinUiPeer {
         } else if let Some(geometry) = &node.diagram {
             let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
             let height = width * f64::from(geometry.height) / f64::from(geometry.width);
-            Some(crate::preferences::svg::diagram_svg(
-                geometry, &drawn, scheme, width, height,
-            ))
+            let mut resolved = node.clone();
+            resolved.drawn = std::rc::Rc::new(drawn);
+            resolved
+                .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: scheme == tessera_ui::toolkit::names::ColorScheme::Dark,
+                    high_contrast: false,
+                    size: (width, height),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .map(|frame| frame.into_svg())
         } else {
             None
         };

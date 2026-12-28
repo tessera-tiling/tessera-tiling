@@ -133,7 +133,16 @@ impl ResolvedNode {
         } else if let Some(frame) = self.preview {
             return frame.artwork(&self.drawn, dark, high_contrast, width, height, playback);
         } else if let Some(geometry) = &self.diagram {
-            Artwork::Diagram(Diagram::for_geometry(geometry, self.compact)?)
+            let Some(diagram) = Diagram::for_geometry(geometry, self.compact) else {
+                return Some(Self::diagram_fallback(
+                    geometry,
+                    &self.drawn,
+                    dark,
+                    width,
+                    height,
+                ));
+            };
+            Artwork::Diagram(diagram)
         } else {
             return None;
         };
@@ -196,5 +205,63 @@ impl ResolvedNode {
             );
         }
         Some(frame)
+    }
+
+    fn diagram_fallback(
+        geometry: &crate::preferences::diagram::DiagramGeometry,
+        drawn: &crate::toolkit::drawn::DrawnValues,
+        dark: bool,
+        width: f64,
+        height: f64,
+    ) -> Frame {
+        use crate::preferences::diagram::{LineEnds, Shape};
+        use std::fmt::Write as _;
+        let plan =
+            crate::preferences::pages::previews::diagram_plan(geometry, drawn, width, height, dark);
+        let fit = plan.fit;
+        let color = plan.stroke;
+        let caps = if matches!(geometry.line_ends, LineEnds::Round) {
+            " stroke-linecap=\"round\" stroke-linejoin=\"round\""
+        } else {
+            ""
+        };
+        let attrs = format!(
+            "fill=\"none\" stroke=\"rgb({},{},{})\" stroke-width=\"{}\"{caps}",
+            color.0,
+            color.1,
+            color.2,
+            fit.length(geometry.stroke)
+        );
+        let mut svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">"
+        );
+        for shape in geometry.shapes {
+            match *shape {
+                Shape::Frame { x, y, w, h, dashed } => {
+                    let (x, y) = fit.point(x, y);
+                    let dash = if dashed {
+                        format!(" stroke-dasharray=\"{0} {0}\"", fit.length(geometry.dash))
+                    } else {
+                        String::new()
+                    };
+                    write!(svg, "<rect x=\"{x}\" y=\"{y}\" width=\"{}\" height=\"{}\" rx=\"{}\" {attrs}{dash}/>", fit.length(f64::from(w)), fit.length(f64::from(h)), fit.length(geometry.frame_radius)).unwrap();
+                }
+                Shape::Line(points) | Shape::Closed(points) => {
+                    let tag = if matches!(shape, Shape::Closed(_)) {
+                        "polygon"
+                    } else {
+                        "polyline"
+                    };
+                    write!(svg, "<{tag} points=\"").unwrap();
+                    for &(x, y) in points {
+                        let (x, y) = fit.point(x, y);
+                        write!(svg, "{x},{y} ").unwrap();
+                    }
+                    write!(svg, "\" {attrs}/>").unwrap();
+                }
+            }
+        }
+        svg.push_str("</svg>");
+        Frame::still(svg.into())
     }
 }
