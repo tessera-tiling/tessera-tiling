@@ -5,12 +5,12 @@ const SOURCE: &str = "src/conformance/notice_events/NoticeListener.cs";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed={SOURCE}");
     println!("cargo:rustc-check-cfg=cfg(notice_listener_assembly)");
     if !cfg!(windows) || env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
 
+    println!("cargo:rerun-if-changed={SOURCE}");
     let assembly =
         PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("NoticeListener.dll");
     match fs::remove_file(&assembly) {

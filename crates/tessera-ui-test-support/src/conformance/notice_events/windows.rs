@@ -2,27 +2,22 @@
 use super::NoticeEvents;
 use ::windows::Win32::Foundation::HANDLE;
 use ::windows::Win32::System::Pipes::PeekNamedPipe;
-#[cfg(any(notice_listener_assembly, test))]
-use std::io::PipeWriter;
-use std::io::{self, BufRead, BufReader, PipeReader, Read};
+use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read};
 use std::os::windows::io::AsRawHandle;
-#[cfg(any(notice_listener_assembly, test))]
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
-#[cfg(any(notice_listener_assembly, test))]
 use tempfile::TempDir;
 
 const POLL: Duration = Duration::from_millis(10);
 
-#[cfg(not(notice_listener_assembly))]
-pub(super) fn listen() -> NoticeEvents {
-    panic!(
-        "NoticeListener.dll is missing: this Windows test binary was cross-built; rebuild it on Windows"
-    );
-}
-
 #[cfg(notice_listener_assembly)]
+const NOTICE_LISTENER_DLL: Option<&[u8]> = Some(include_bytes!(concat!(
+    env!("OUT_DIR"),
+    "/NoticeListener.dll"
+)));
+#[cfg(not(notice_listener_assembly))]
+const NOTICE_LISTENER_DLL: Option<&[u8]> = None;
 pub(super) fn listen() -> NoticeEvents {
     let mut listener = spawn_prepared(WINDOWS_LISTENER);
     let start = Instant::now();
@@ -36,7 +31,6 @@ pub(super) fn listen() -> NoticeEvents {
     listener
 }
 
-#[cfg(notice_listener_assembly)]
 const WINDOWS_LISTENER: &str = r#"
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -52,28 +46,24 @@ Add-Type -LiteralPath $env:NOTICE_LISTENER_DLL
 Start-Sleep -Seconds 120
 "#;
 
-#[cfg(notice_listener_assembly)]
 fn spawn_prepared(script: &str) -> NoticeEvents {
+    let bytes = NOTICE_LISTENER_DLL.expect(
+        "NoticeListener.dll is missing: this Windows test binary was cross-built; rebuild it on Windows",
+    );
     let assembly = tempfile::tempdir().expect("listener assembly directory");
     let dll = assembly.path().join("NoticeListener.dll");
-    std::fs::write(
-        &dll,
-        include_bytes!(concat!(env!("OUT_DIR"), "/NoticeListener.dll")),
-    )
-    .expect("write embedded NoticeListener.dll");
+    std::fs::write(&dll, bytes).expect("write embedded NoticeListener.dll");
     let mut command = powershell(script);
     command.env("NOTICE_LISTENER_DLL", dll);
     spawn(command, io::pipe().expect("event pipe"), Some(assembly))
 }
 
-#[cfg(any(notice_listener_assembly, test))]
 fn powershell(script: &str) -> Command {
     let mut command = Command::new("powershell.exe");
     command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
     command
 }
 
-#[cfg(any(notice_listener_assembly, test))]
 fn spawn(
     mut command: Command,
     (reader, writer): (PipeReader, PipeWriter),
@@ -94,7 +84,6 @@ fn spawn(
     }
 }
 
-#[cfg(any(notice_listener_assembly, test))]
 #[derive(Debug)]
 enum ReadyError {
     Exited(ExitStatus),
@@ -103,7 +92,6 @@ enum ReadyError {
     Unexpected(String),
 }
 
-#[cfg(any(notice_listener_assembly, test))]
 impl std::fmt::Display for ReadyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -115,7 +103,6 @@ impl std::fmt::Display for ReadyError {
     }
 }
 
-#[cfg(any(notice_listener_assembly, test))]
 impl NoticeEvents {
     fn wait_ready(&mut self, start: Instant, timeout: Duration) -> Result<(), ReadyError> {
         loop {
