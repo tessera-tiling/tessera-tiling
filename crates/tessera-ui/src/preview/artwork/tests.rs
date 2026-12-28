@@ -528,8 +528,8 @@ fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
             1,
             PictureEvent::Prepared {
                 ticket,
-                duration_ms: 0,
-                loop_ms: 0,
+                duration_ms: if reduced { 100 } else { 0 },
+                loop_ms: if reduced { 100 } else { 0 },
                 frame_ms: 1,
             },
         );
