@@ -463,37 +463,46 @@ fn the_area_card_frame_is_one_pixel_grey_or_two_of_the_live_theme_accent() {
 }
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn dark_focused_control_ring_tracks_user_accent() {
-    display_test("dark_focused_control_ring_tracks_user_accent", || {
-        let _guard = default_guard(Some(DARK_THEME_COLORS));
-        tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
-        let win = scheme_window(true);
-        let parent = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        let button = gtk4::Button::with_label("Focus");
-        button.set_margin_top(12);
-        button.set_margin_bottom(12);
-        button.set_margin_start(12);
-        button.set_margin_end(12);
-        parent.append(&button);
-        win.window.set_child(Some(&parent));
-        win.present_and_settle();
-        button.grab_focus();
-        win.window.set_focus_visible(true);
-        for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
-            tessera_ui::plugin::notify_accent(Some(accent));
-            settle();
-            let expected = tessera_ui::toolkit::focus_ring::color(true);
-            let (bytes, _, _) = paint_widget(&win.window, &parent);
-            assert!(
-                bytes.as_chunks::<4>().0.iter().any(|px| px[3] > 200
-                    && px[2].abs_diff(expected[0]) < 4
-                    && px[1].abs_diff(expected[1]) < 4
-                    && px[0].abs_diff(expected[2]) < 4),
-                "focused control ring must paint {expected:?}"
-            );
-        }
-        tessera_ui::plugin::notify_accent(None);
-    });
+fn focused_control_ring_tracks_user_accent_in_both_schemes() {
+    display_test(
+        "focused_control_ring_tracks_user_accent_in_both_schemes",
+        || {
+            tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
+            for dark in [false, true] {
+                let _guard = default_guard(Some(if dark {
+                    DARK_THEME_COLORS
+                } else {
+                    THEME_COLORS
+                }));
+                let win = scheme_window(dark);
+                let parent = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                let button = gtk4::Button::with_label("Focus");
+                button.set_margin_top(12);
+                button.set_margin_bottom(12);
+                button.set_margin_start(12);
+                button.set_margin_end(12);
+                parent.append(&button);
+                win.window.set_child(Some(&parent));
+                win.present_and_settle();
+                button.grab_focus();
+                win.window.set_focus_visible(true);
+                for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
+                    tessera_ui::plugin::notify_accent(Some(accent));
+                    settle();
+                    let expected = tessera_ui::toolkit::focus_ring::color(dark);
+                    let (bytes, _, _) = paint_widget(&win.window, &parent);
+                    assert!(
+                        bytes.as_chunks::<4>().0.iter().any(|px| px[3] > 200
+                            && px[2].abs_diff(expected[0]) < 4
+                            && px[1].abs_diff(expected[1]) < 4
+                            && px[0].abs_diff(expected[2]) < 4),
+                        "focused control ring must paint {expected:?}"
+                    );
+                }
+            }
+            tessera_ui::plugin::notify_accent(None);
+        },
+    );
 }
 
 #[test]

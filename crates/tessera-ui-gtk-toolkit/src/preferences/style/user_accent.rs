@@ -33,15 +33,18 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     format!(
         "\
 {labels}
+{w} *:focus-visible:focus {{ outline: {width}px solid {focus}; }}
+{w}:not(.{system}) .tessera-area-card.tessera-area-current {{ border-color: {a}; }}
 {w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {w} .tessera-sidebar .navigation-results button:focus-visible \
-{{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
+{{ outline: {OUTLINE_WIDTH} solid {focus}; outline-offset: -{OUTLINE_WIDTH}; }}
 {w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
 {w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}
 {w} switch:checked > slider {{ background-color: {on}; background-image: none; }}
 {w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}
-"
+",
+        system = super::SYSTEM_ACCENT_CLASS,
     )
 }
 

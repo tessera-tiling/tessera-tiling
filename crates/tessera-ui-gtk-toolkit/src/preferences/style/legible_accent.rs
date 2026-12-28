@@ -135,6 +135,8 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     format!(
         "\
 {labels}
+{scope_window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline-color: {a}; }}
+{scope_window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current {{ border-color: {a}; }}
 {w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {w} .tessera-sidebar .navigation-results button:focus-visible \
 {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
