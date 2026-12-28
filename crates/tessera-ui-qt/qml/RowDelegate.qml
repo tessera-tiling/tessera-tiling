@@ -157,7 +157,7 @@ DelegateChooser {
             sideHelp: formRow
             compact: formRow
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== ""))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
@@ -228,7 +228,7 @@ DelegateChooser {
             card: rowInFold && !formRow
             formRow: chooser.formRows
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== ""))
             textRole: "text"
             model: rowOptions.map(option => ({ text: option }))
             Accessible.name: rowTitle
@@ -311,7 +311,7 @@ DelegateChooser {
             card: rowInFold && !formRow
             formRow: chooser.formRows
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== ""))
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
@@ -368,7 +368,7 @@ DelegateChooser {
             card: rowInFold && !formRow
             formRow: chooser.formRows
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== ""))
             Accessible.name: rowTitle
             Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
@@ -417,7 +417,7 @@ DelegateChooser {
             formRow: chooser.formRows
             plain: !ShellActions.showNumberSlider(rowInFold)
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== ""))
             from: rowFrom
             to: rowTo
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
@@ -484,7 +484,7 @@ DelegateChooser {
             formRow: chooser.formRows
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
             topPadding: verticalPadding + gap
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== ""))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 

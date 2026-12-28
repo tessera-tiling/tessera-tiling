@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Fit the pieces of a row once the native renderer measures them.
+use super::*;
+use crate::toolkit::component::TagTone;
+
+pub const fn fitted_row_axis(compact: bool) -> Axis {
+    if compact {
+        Axis::Vertical
+    } else {
+        Axis::Horizontal
+    }
+}
+
+pub const NUMBER_STEPPERS_VISIBLE: bool = false;
+
+pub struct ComboRowForm {
+    pub axis: Axis,
+    pub expand_value: bool,
+    pub value_anchor: f32,
+}
+
+pub const fn combo_row_form(compact: bool) -> ComboRowForm {
+    ComboRowForm {
+        axis: fitted_row_axis(compact),
+        expand_value: compact,
+        value_anchor: if compact { 0.0 } else { 1.0 },
+    }
+}
+
+pub const fn combo_label_lookup_continues(callbacks: u8) -> bool {
+    callbacks < 121
+}
+
+pub const fn fold_summary_line_limit(stacked: bool) -> Option<std::num::NonZeroU8> {
+    if stacked {
+        None
+    } else {
+        Some(std::num::NonZeroU8::MIN)
+    }
+}
+
+pub fn collapsible_title_width(intrinsic: f64, room: f64) -> f64 {
+    intrinsic.min(room / 2.0)
+}
+
+pub const fn form_grid_columns(
+    flowing: bool,
+    card: bool,
+    side_help: bool,
+    wide: bool,
+    compact_inline: bool,
+) -> u32 {
+    if flowing {
+        4
+    } else if card || side_help {
+        3
+    } else if wide || compact_inline {
+        2
+    } else {
+        1
+    }
+}
+
+pub const fn row_height_measure(described: bool) -> Measure {
+    if described {
+        Measure::DescribedRowHeight
+    } else {
+        Measure::SingleRowHeight
+    }
+}
+
+pub fn form_measures_whole(
+    modifier: bool,
+    formed: bool,
+    listed: bool,
+    trailing_switch: bool,
+    kind: &str,
+    info: bool,
+) -> bool {
+    modifier
+        || formed && (listed || trailing_switch)
+        || (kind == "actions" && listed)
+        || matches!(kind, "note" | "status" | "line" | "box" | "integration")
+        || (info && matches!(kind, "text" | "heading"))
+}
+
+pub const fn form_trailing_switch(formed: bool, count: u32, starts_with_switch: bool) -> bool {
+    formed && count == 1 && starts_with_switch
+}
+
+pub const fn form_row_across(
+    horizontal: bool,
+    compact: bool,
+    stacks: bool,
+    trailing_switch: bool,
+) -> bool {
+    horizontal && (trailing_switch || !(compact && stacks))
+}
+
+pub const fn form_child_track(kind: NodeKind, columns: u32) -> (u32, bool, i32) {
+    if matches!(kind, NodeKind::Note) {
+        (columns, true, 0)
+    } else {
+        (1, false, -1)
+    }
+}
+
+pub const fn form_child_kind(parent: Look, child: Look, kind: NodeKind) -> NodeKind {
+    if matches!(
+        (parent, child, kind),
+        (Look::FormRow, Look::Tag(TagTone::Muted), NodeKind::Info)
+    ) {
+        NodeKind::Note
+    } else {
+        kind
+    }
+}
+
+pub const fn row_needs_stack(room: u32, fixed: u32, gap: u32, min_text: u32) -> bool {
+    room.saturating_sub(fixed).saturating_sub(gap) < min_text
+}
+
+pub struct RowMeasure {
+    pub room: u32,
+    pub gap: u32,
+    pub min_text: u32,
+}
+
+pub fn responsive_row_stacks(
+    compact: bool,
+    look: Look,
+    form: Compact,
+    measured: RowMeasure,
+    fixed: impl FnOnce() -> u32,
+    first_cluster: impl FnOnce() -> u32,
+) -> bool {
+    compact
+        || (matches!(look, Look::WindowRow) || matches!(form, Compact::Stack | Compact::Wrap))
+            && row_needs_stack(
+                measured.room,
+                fixed()
+                    + if look == Look::WindowRow {
+                        first_cluster()
+                    } else {
+                        0
+                    },
+                measured.gap,
+                measured.min_text,
+            )
+}
+
+pub fn compact_auto_grid(
+    rule: Option<(Measure, u32)>,
+    compact: bool,
+    children: usize,
+    side_pad: u32,
+) -> Option<(usize, u32)> {
+    (matches!(rule, Some((_, u32::MAX))) && compact && children > 1).then(|| {
+        (
+            2,
+            WindowSpec::PREFERENCES
+                .tight_width()
+                .saturating_sub(2 * side_pad),
+        )
+    })
+}
+
+pub fn titleless_control(node: &TreeNode, in_area_card: bool) -> bool {
+    node.kind == NodeKind::TextField
+        || node.kind == NodeKind::Choice
+            && (in_area_card || node.id == crate::preferences::pages::nav::selector_id())
+}

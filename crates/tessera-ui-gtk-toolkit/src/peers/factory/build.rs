@@ -2,6 +2,7 @@
 //! The widgets the factory builds beside the containers: chips, buttons, text lines, banners, owned and question windows, alignment, sheets, toasts and sizes.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 pub(super) fn chip() -> Built {
     let chip = gtk4::ToggleButton::new();
@@ -9,8 +10,7 @@ pub(super) fn chip() -> Built {
     Built::new(&chip, TextSink::Toggle(chip.clone()))
 }
 
-/// The longest button label that never breaks: half of the narrow window at most.
-const ONE_LINE_CHARS: usize = 24;
+use tessera_ui::toolkit::realize::{DISCLOSURE_POINTS, button_wraps};
 
 pub(super) fn button(link: bool, disclosure: bool) -> Built {
     let button = gtk4::Button::new();
@@ -24,7 +24,7 @@ pub(super) fn button(link: bool, disclosure: bool) -> Built {
         let content = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
         content.append(&gtk4::Label::new(None));
         // Drawn: the XFCE icon themes ship `pan-end-symbolic` as a filled triangle, not a chevron.
-        content.append(&stroked_glyph(&[&[(9.0, 5.0), (16.0, 12.0), (9.0, 19.0)]]));
+        content.append(&stroked_glyph(&[&DISCLOSURE_POINTS]));
         button.set_child(Some(&content));
     } else {
         // The label GTK makes inside a button never wraps, so a long text sets the button's
@@ -33,7 +33,7 @@ pub(super) fn button(link: bool, disclosure: bool) -> Built {
         // (`.btn { white-space: nowrap }`, `.ctl { flex: none }`).
         button.connect_notify_local(Some("label"), |button, _| {
             if let Some(label) = button.child().and_downcast::<gtk4::Label>() {
-                label.set_wrap(label.text().chars().count() > ONE_LINE_CHARS);
+                label.set_wrap(button_wraps(label.text().as_str()));
                 label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
                 // A row taller than one line asks for the width that fits its height: the label
                 // answers with its one line, so only a lack of room wraps it (`white-space: nowrap`).
@@ -354,21 +354,11 @@ pub(super) fn diagram_size(drawn: &DrawnValues) -> (i32, i32) {
     )
 }
 
-/// `tessera-window.svg` draws its artwork on 14 of its 16 grid units (1 unit of padding a side).
-pub(super) const WINDOW_ICON_ARTWORK_PERMILLE: i32 = 875;
-
-/// The pixel size at which the window icon's artwork fills the share of the `box_side` that the
-/// core declares (`Measure::BRAND_MARK_ARTWORK_PERMILLE`); the image sits centred in the box.
-pub(crate) fn icon_pixels_for_artwork(box_side: i32) -> i32 {
-    let wanted = box_side * Measure::BRAND_MARK_ARTWORK_PERMILLE as i32;
-    (wanted + WINDOW_ICON_ARTWORK_PERMILLE / 2) / WINDOW_ICON_ARTWORK_PERMILLE
-}
-
 /// The real icon of Tessera (`tessera-window` in the icon theme) for a square of `box_side`.
 pub(in crate::peers) fn brand_icon(box_side: i32) -> gtk4::Image {
     gtk4::Image::builder()
         .icon_name(tessera_ui::WINDOW_ICON_NAME)
-        .pixel_size(icon_pixels_for_artwork(box_side))
+        .pixel_size(DesignValues::window_icon_box_size(box_side))
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build()
 }
@@ -413,12 +403,13 @@ pub(super) fn application_icon(app: &str, glyph: &str) -> gtk4::Image {
         .build();
     image.add_css_class("tessera-area-icon");
     let theme = gtk4::IconTheme::for_display(&image.display());
-    let id = app.trim_end_matches(".desktop");
-    let last = id.rsplit('.').next().unwrap_or(id).to_lowercase();
-    let icon = [glyph, id, last.as_str()]
-        .into_iter()
-        .find(|name| !name.is_empty() && theme.has_icon(name));
-    image.set_icon_name(Some(icon.unwrap_or(super::super::GENERIC_LAUNCHER_ICON)));
+    let icon = tessera_ui::toolkit::app_glyph::application_icon(
+        app,
+        glyph,
+        super::super::GENERIC_LAUNCHER_ICON,
+        |name| theme.has_icon(name),
+    );
+    image.set_icon_name(Some(icon.as_ref()));
     image
 }
 

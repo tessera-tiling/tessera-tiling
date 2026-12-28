@@ -290,7 +290,7 @@ QQC2.ApplicationWindow {
                 text: window.title
                 elide: Text.ElideRight
                 Layout.fillWidth: true
-                Layout.minimumWidth: 48
+                Layout.minimumWidth: Translation.values.measureTitleCaptionMinWidth
 
                 MouseArea {
                     anchors.fill: parent

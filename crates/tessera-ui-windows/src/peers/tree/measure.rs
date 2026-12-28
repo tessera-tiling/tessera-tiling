@@ -42,22 +42,22 @@ impl Painter<'_, '_> {
             .saturating_sub(2 * (inset + drawn.card.border_width));
         let mut row = self.clone();
         row.room.set(room);
-        if !self.compact
-            && (node.look == Look::WindowRow
-                || matches!(
-                    self.child_hint(node).compact,
-                    Compact::Stack | Compact::Wrap
-                ))
-        {
-            // The first column of a window row also hosts a checkbox, icon and tags.
-            let mut fixed = self.fixed_width(node);
-            if node.look == Look::WindowRow
-                && let Some(says) = node.children.first()
-            {
-                fixed += self.fixed_width(says) + self.gap(says) as u32;
-            }
-            row.compact = paint::needs_stack(room, fixed, self.gap(node) as u32);
-        }
+        row.compact = tessera_ui::toolkit::layout::responsive_row_stacks(
+            self.compact,
+            node.look,
+            self.child_hint(node).compact,
+            tessera_ui::toolkit::layout::RowMeasure {
+                room,
+                gap: self.gap(node) as u32,
+                min_text: self.table.metric(Measure::MinTextWidth),
+            },
+            || self.fixed_width(node),
+            || {
+                node.children
+                    .first()
+                    .map_or(0, |first| self.fixed_width(first) + self.gap(first) as u32)
+            },
+        );
         row.inner(node)
     }
 

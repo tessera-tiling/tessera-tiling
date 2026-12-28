@@ -2,6 +2,7 @@
 //! The drawn values of the Xfce design.
 
 use super::*;
+use crate::toolkit::design_values::DesignValues;
 
 impl DrawnValues {
     /// The Xfce block.
@@ -21,7 +22,7 @@ impl DrawnValues {
         };
         Self {
             sheet_backdrop: PreviewColor(0, 0, 0),
-            sheet_backdrop_percent: 40,
+            sheet_backdrop_percent: DesignValues::XFCE_OWNER_DIALOG_BACKDROP_PERCENT,
             dark_detail_fill: ColorSpec::role(Color::Field),
             card,
             notice_fill_percent: 18,

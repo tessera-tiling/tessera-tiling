@@ -281,7 +281,7 @@ fn area_cards_show_their_name_and_only_the_shown_one_is_selected() {
         names.push(head.text.as_ref().expect("name").resolve(&localizer));
         let selected = card.state == NodeState::Checked(true);
         assert_eq!(
-            paint::selected_border(card, &drawn),
+            drawn.selected_area_border(card.look, &card.state),
             selected.then_some(drawn.areas.selected_border_width)
         );
     }
@@ -289,7 +289,7 @@ fn area_cards_show_their_name_and_only_the_shown_one_is_selected() {
     assert_eq!(
         cards
             .iter()
-            .filter(|card| paint::selected_border(card, &drawn).is_some())
+            .filter(|card| drawn.selected_area_border(card.look, &card.state).is_some())
             .count(),
         1,
         "one shown card"
@@ -392,17 +392,24 @@ fn shared_headings_follow_the_core_only_while_beside_each_other() {
 
 #[test]
 fn prominent_and_plain_chips_take_the_same_core_radius() {
+    use tessera_ui::toolkit::component::chip_radius;
     let mut drawn = DrawnValues::for_design(Design::Windows);
     let chip = TreeNode::new(content().child("example"), NodeKind::Chip);
     for node in [chip.clone(), chip.with_prominent()] {
         drawn.chip.radius = 99;
-        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(15.5));
+        assert_eq!(
+            chip_radius(node.kind, false, drawn.chip.radius, 31),
+            Some(15.5)
+        );
         drawn.chip.radius = 6;
-        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(6.0));
-        assert_eq!(paint::chip_radius(&node, true, &drawn, 31), None);
+        assert_eq!(
+            chip_radius(node.kind, false, drawn.chip.radius, 31),
+            Some(6.0)
+        );
+        assert_eq!(chip_radius(node.kind, true, drawn.chip.radius, 31), None);
     }
     let button = TreeNode::new(content().child("action"), NodeKind::Button);
-    assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
+    assert_eq!(chip_radius(button.kind, false, drawn.chip.radius, 31), None);
 }
 
 #[test]

@@ -115,7 +115,9 @@ pub(super) fn same_keycaps(button: &gtk4::Button, keys: &[String]) -> bool {
             let Some(plus) = child.as_ref().and_then(|w| w.downcast_ref::<gtk4::Label>()) else {
                 return false;
             };
-            if plus.has_css_class("keycap") || plus.text().as_str() != "+" {
+            if plus.has_css_class("keycap")
+                || plus.text().as_str() != tessera_ui::preferences::KEY_JOIN
+            {
                 return false;
             }
             child = plus.next_sibling();
@@ -142,7 +144,7 @@ pub(super) fn keycap_row(keys: &[String]) -> gtk4::Box {
     row.set_valign(gtk4::Align::Center);
     for (index, key) in keys.iter().enumerate() {
         if index > 0 {
-            let plus = gtk4::Label::new(Some("+"));
+            let plus = gtk4::Label::new(Some(tessera_ui::preferences::KEY_JOIN));
             plus.set_valign(gtk4::Align::Center);
             row.append(&plus);
         }

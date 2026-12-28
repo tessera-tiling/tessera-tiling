@@ -4,6 +4,7 @@
 
 use iced::widget::{column, slider};
 use tessera_ui::toolkit::component::NumberState;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui_tables::iced::IcedTable;
@@ -17,12 +18,12 @@ pub(super) fn title_bar<'a>(title: text::Text<'a>, inset: u32, dark: bool) -> El
         container(title)
             .padding(iced::Padding::ZERO.left(inset as f32))
             .center_y(Length::Fill),
-        iced::widget::rule::horizontal(1),
+        iced::widget::rule::horizontal(f32::from(DesignValues::ICED_TITLE_BAR_SEPARATOR)),
     ])
     .width(Length::Fill)
     .height(Length::Fill)
     .style(move |_: &Theme| container::Style {
-        background: Some(role(Color::Sidebar, dark).into()),
+        background: Some(role(DesignValues::ICED_TITLE_BAR_BACKGROUND, dark).into()),
         ..container::Style::default()
     })
     .into()
@@ -37,10 +38,7 @@ pub(super) fn keycap<'a>(
     let label = words(content)
         .size(BODY * cap.text_percent as f32 / 100.0)
         .color(role(cap.ink, dark))
-        .font(iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..FONT
-        });
+        .font(crate::hud_draw::font(DesignValues::ICED_KEYCAP_WEIGHT));
     let shape = cap.shape;
     container(
         container(label)
@@ -77,7 +75,7 @@ pub(super) fn number_slider<'a>(
         Msg(id.clone(), IcedInput::Number(value.round() as u32))
     });
     row![bar.step(step as f32), words(value.to_string()).size(BODY)]
-        .spacing(8)
+        .spacing(DesignValues::ICED_SLIDER_VALUE_GAP)
         .align_y(iced::Alignment::Center)
         .into()
 }
@@ -149,9 +147,9 @@ pub(super) fn stepper<'a>(
             )));
     }
     row![
-        button("\u{2212}", -1, item.enabled && less),
+        button(DesignValues::STEPPER_MINUS, -1, item.enabled && less),
         field,
-        button("+", 1, item.enabled && more),
+        button(DesignValues::STEPPER_PLUS, 1, item.enabled && more),
     ]
     .align_y(iced::Alignment::Center)
     .into()

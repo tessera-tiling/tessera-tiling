@@ -36,12 +36,13 @@ FormCard.AbstractFormDelegate {
             source: Ui.symbol(root.symbol)
             isMask: true
             color: {
-                switch (root.symbol) {
-                case "level(info)": return Ui.accentMark(Ui.surfaceBackground);
-                case "level(warning)": return Translation.colorWarning;
-                case "level(failure)": return Translation.colorDanger;
-                case "level(success)": return Translation.colorSuccess;
-                default: return root.statusOn ? Kirigami.Theme.positiveTextColor : Ui.mutedText;
+                switch (ShellActions.statusBandInk(root.symbol, root.statusOn)) {
+                case "accent": return Ui.accentMark(Ui.surfaceBackground);
+                case "warning": return Translation.colorWarning;
+                case "danger": return Translation.colorDanger;
+                case "success": return Translation.colorSuccess;
+                case "positive": return Kirigami.Theme.positiveTextColor;
+                default: return Ui.mutedText;
                 }
             }
             implicitWidth: Translation.iconRegular

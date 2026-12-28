@@ -20,16 +20,15 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::shortcuts::keycap_titles_on;
 use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
-    GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TreeNode,
+    GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TreeNode,
 };
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, TagValues};
 use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
-    Align, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable,
-    Weight, WindowSpec, child_hints, container_hints, describes_row, flow_lines,
-    flow_lines_with_breaks, shown,
+    Align, Axis, ChildHint, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable, Weight,
+    child_hints, container_hints, describes_row, flow_lines, flow_lines_with_breaks, shown,
 };
 use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ControlSize, Measure, Spacing};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
@@ -286,10 +285,8 @@ impl Painter<'_, '_> {
     /// The words a node draws: a fact that carries a value (a line, a tag) draws the value, as
     /// the core's `ResolvedNode::of` does; its own text then only names it.
     fn text(&self, node: &TreeNode) -> String {
-        if let (NodeKind::Info | NodeKind::Note | NodeKind::Chip, NodeState::Text(value)) =
-            (&node.kind, &node.state)
-        {
-            return value.clone();
+        if let Some(value) = tessera_ui::toolkit::component::fact_text(node.kind, &node.state) {
+            return value.to_owned();
         }
         node.text
             .as_ref()

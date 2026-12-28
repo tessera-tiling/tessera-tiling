@@ -17,6 +17,7 @@ use crate::preferences::diagram::{self, LineEnds};
 use crate::preview::{self, PreviewColor, PreviewPalette, WindowColors};
 use crate::provider::Design;
 
+mod container_edges;
 mod default;
 mod gnome;
 mod kde;
@@ -29,6 +30,7 @@ mod windows;
 mod xfce;
 pub use page_values::*;
 pub(crate) use palette::*;
+pub use palette::{GtkPillColor, GtkPillPaint, IcedButtonPaint, WinTagPaint, WinTagSkin};
 pub use scheme::*;
 pub use widgets::*;
 

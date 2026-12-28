@@ -100,7 +100,7 @@ impl Painter<'_, '_> {
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
-                    .spacing(6.0)
+                    .spacing(f64::from(DesignValues::LINK_GLYPH_GAP))
                     .keyed_children(parts),
             );
         match &self.focus_button {
@@ -233,13 +233,16 @@ impl Painter<'_, '_> {
         };
         frame
             .content(
-                text.font_size(14.0 * f64::from(values.text_percent) / 100.0)
-                    .font_weight(weight(values.text_weight))
-                    // A tag whose node asks for the text ink (`.pro-status`) reads as text.
-                    .foreground(match self.child_hint(node).ink {
-                        Some(Role::Text) if matches!(node.look, Look::Tag(_)) => role(Role::Text),
-                        _ => paint.ink,
-                    }),
+                text.font_size(DesignValues::tag_font_size(
+                    Win32Translation::FONT_PIXELS,
+                    values.text_percent,
+                ))
+                .font_weight(weight(values.text_weight))
+                // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+                .foreground(match self.child_hint(node).ink {
+                    Some(Role::Text) if matches!(node.look, Look::Tag(_)) => role(Role::Text),
+                    _ => paint.ink,
+                }),
             )
             .into()
     }
@@ -267,17 +270,7 @@ impl Painter<'_, '_> {
     }
 }
 
-/// The ink of a note or of a heading: the text role of the core unless its level or look names
-/// another, never the default of the theme, which is darker in the light scheme.
-pub(super) fn note_ink(node: &TreeNode) -> Role {
-    if node.level == Level::Success {
-        Role::Success
-    } else if matches!(node.look, Look::Help) {
-        Role::SecondaryText
-    } else {
-        Role::Text
-    }
-}
+use tessera_ui::toolkit::component::note_ink;
 
 /// The name of a key in its cap, in the ink of the core and not in the default of the theme, which
 /// is darker in the light scheme.

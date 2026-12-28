@@ -18,6 +18,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::names::Color;
 
@@ -107,7 +108,10 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         )
         + &GnomeHig.chrome_stylesheet()
         + &xfce_rules()
-        + &format!("window.{WINDOW_CLASS}.{DIMMED_CLASS} {{ filter: brightness(0.7); }}\n")
+        + &format!(
+            "window.{WINDOW_CLASS}.{DIMMED_CLASS} {{ filter: brightness({}); }}\n",
+            DesignValues::GTK_MODAL_OWNER_BRIGHTNESS,
+        )
         + &disabled_ink_rules()
         + &xfce_button_rules()
         + &xfce_segmented_rules()
@@ -147,9 +151,10 @@ pub fn disabled_ink_rules() -> String {
         "\
 {window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled,
 {window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled label,
-{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled image {{ opacity: 1; color: alpha(@theme_fg_color, 0.6); }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) button:disabled image {{ opacity: 1; color: alpha(@theme_fg_color, {plain_ink}); }}
 {window} row:disabled label, {window} label:disabled {{ opacity: 1; color: alpha(@theme_fg_color, {TINT_DISABLED_INK}); }}
-"
+",
+        plain_ink = DesignValues::GTK_PLAIN_DISABLED_INK,
     )
 }
 

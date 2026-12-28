@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSString};
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
+use tessera_ui::toolkit::component::{Look, NodeKind, Symbol};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{
     Align, Axis, GiveWay, Inset, ShellFrame, SizeRule, Span, TranslationTable,
@@ -54,21 +54,13 @@ impl AppKitFactory {
 /// Draws the leading `glyph` of `node`: the system's symbol, tinted with the colour of its level.
 /// A symbol with no system symbol of its own shows the glyph of the node's level.
 pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode, symbol: Symbol) {
-    let level = match symbol {
-        Symbol::Level(level) => level,
-        _ => node.level,
-    };
-    let name = match symbol {
-        Symbol::StatusGranted | Symbol::StatusDenied | Symbol::Warning | Symbol::Level(_) => symbol,
-        _ => Symbol::Level(level),
-    };
+    let (name, ink) = tessera_ui::toolkit::emphasis::status_glyph(node.level, symbol);
     let name = sf_symbol(name).expect("a level symbol has an SF symbol");
-    let tint = match level {
-        Level::Failure => system_color(Color::Danger),
-        Level::Warning => system_color(Color::Warning),
-        Level::Success => system_color(Color::Success),
+    let tint = if ink == Color::Accent {
         // The band under the glyph follows the appearance of its view, not that of the app.
-        Level::Info => super::helpers::declared_color(super::controls::accent_rgb),
+        super::helpers::declared_color(super::controls::accent_rgb)
+    } else {
+        system_color(ink)
     };
     glyph.setImage(
         NSImage::imageWithSystemSymbolName_accessibilityDescription(

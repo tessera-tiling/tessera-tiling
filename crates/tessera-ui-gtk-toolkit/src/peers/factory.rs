@@ -54,7 +54,7 @@ mod style;
 mod view;
 pub(crate) use board::cancel_row_drag;
 pub(super) use board::*;
-pub(crate) use build::*;
+pub(super) use build::*;
 use glyph::*;
 pub use layout::*;
 pub(in crate::peers) use style::*;

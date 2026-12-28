@@ -42,14 +42,12 @@ GridLayout {
             required property var modelData
             readonly property var title: Ui.part(modelData, "title")
             readonly property var status: Ui.part(modelData, "status")
-            readonly property color levelColor: {
-                switch (modelData.level) {
-                case "success": return Translation.colorSuccess;
-                case "warning": return Translation.colorWarning;
-                case "failure": return Translation.colorDanger;
-                default: return Ui.mutedText;
-                }
-            }
+            readonly property color levelColor: ({
+                success: Translation.colorSuccess,
+                warning: Translation.colorWarning,
+                danger: Translation.colorDanger,
+                secondarytext: Ui.mutedText
+            })[modelData.healthColor]
 
             objectName: "diag-health-" + (modelData.key ?? "")
             Layout.fillWidth: true

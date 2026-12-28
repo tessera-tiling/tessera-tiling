@@ -337,19 +337,15 @@ impl Painter<'_, '_> {
         if let Some(checked) = exclusive_choice(node, self.levels.get()) {
             return Some(self.radio(node, checked));
         }
+        if tessera_ui::toolkit::layout::titleless_control(node, self.in_area_card.get()) {
+            return Some(match node.kind {
+                NodeKind::TextField => self.filter(node),
+                _ => self.control(node),
+            });
+        }
         match (node.kind, &node.look) {
             (NodeKind::Switch, Look::Checkbox | Look::CaptionedCheckbox) => {
                 Some(self.checkbox(node))
-            }
-            (NodeKind::TextField, _) => Some(self.filter(node)),
-            // `.area-card select { width: 100% }`: the layout pop-up of an area card stands
-            // alone under the caption, its name spoken but never drawn beside it.
-            (NodeKind::Choice, _) if self.in_area_card.get() => Some(self.control(node)),
-            // The narrow section picker sits under its own caption node: no row title beside it.
-            (NodeKind::Choice, _)
-                if node.id == tessera_ui::preferences::pages::nav::selector_id() =>
-            {
-                Some(self.control(node))
             }
             _ => None,
         }
@@ -381,7 +377,12 @@ impl Painter<'_, '_> {
         let block = f64::from(values.row_padding_block);
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
-            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .border_thickness(Thickness::new(
+                0.0,
+                f64::from(DrawnValues::TOP_DIVIDER_WIDTH),
+                0.0,
+                0.0,
+            ))
             .border_brush(ThemeBrush::CardStroke)
             .content(
                 StackPanel::new()
@@ -449,7 +450,12 @@ impl Painter<'_, '_> {
             _ => button.into(),
         };
         Border::new()
-            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .border_thickness(Thickness::new(
+                0.0,
+                f64::from(DrawnValues::TOP_DIVIDER_WIDTH),
+                0.0,
+                0.0,
+            ))
             .border_brush(ThemeBrush::CardStroke)
             .content(button)
             .into()

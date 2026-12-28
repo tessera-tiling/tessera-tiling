@@ -63,7 +63,7 @@ GridLayout {
     readonly property real rowGap: compactWindow ? Translation.values.spacingRowCompact : Translation.values.spacingRow
     readonly property real labelWidth: Math.floor(width * Translation.values.measureFormLabelPercent / 100)
 
-    columns: flowing ? 4 : card ? 3 : helpBeside ? 3 : (wide || compactInline) ? 2 : 1
+    columns: ShellActions.formGridColumns(flowing, card, helpBeside, wide, compactInline)
     // The flow spaces its children by their own margins, so the filler at its end adds no gap.
     columnSpacing: flowing ? 0 : card ? rowGap : Translation.values.spacingRelated
     // The title and the help are one block of text, the help right under the title's line.

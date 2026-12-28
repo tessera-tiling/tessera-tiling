@@ -1,14 +1,205 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Product design values shared by UI providers.
 
+use super::component::{Look, Symbol};
+use super::layout::Weight;
 use super::names::{ControlSize, Measure, Spacing, Text};
+use crate::Platform;
 
 /// Product-owned dimensions; provider tables translate native-only metrics locally.
 pub struct DesignValues;
 
 impl DesignValues {
+    pub const ADWAITA_FIELD_TINT: f64 = 0.06;
+    pub const ADWAITA_TRACK_TINT: f64 = 0.12;
+    pub const ADWAITA_ACTIVE_TINT: f64 = 0.08;
+    pub const ADWAITA_ACTION_WEIGHT: Weight = Weight::Semibold;
+    pub const ADWAITA_LABEL_WEIGHT: Weight = Weight::Medium;
+    pub const ADWAITA_VALUE_WEIGHT: Weight = Weight::Regular;
+    pub const ADWAITA_AREA_NAME_WEIGHT: Weight = Weight::Heading;
+    pub const NAV_SELECTED_WEIGHT: Weight = Weight::Semibold;
+    pub const NAV_CAPTION_WEIGHT: Weight = Weight::Heading;
+    pub const NAV_CAPTION_TRACKING_EM: f64 = 0.08;
+    pub const ADWAITA_NAV_CAPTION_EM: f64 = 0.78;
+    pub const XFCE_NAV_CAPTION_PX: u8 = 10;
+    pub const XFCE_DESCRIPTION_FONT_PERCENT: u32 = Text::CAPTION_EM / 10;
+    pub const ICED_MIN_LINE_PX: f32 = 18.0;
+    pub const ICED_BODY_PX: f32 = 16.0;
+    pub const ICED_TITLE_PX: f32 = 28.0;
+    pub const ICED_KEYCAP_WEIGHT: Weight = Weight::Medium;
+    pub const FOLD_NAME_ROLE: Text = Text::Body;
+    pub const FOLD_SUMMARY_ROLE: Text = Text::Hint;
+    pub const QT_BODY_POINTS: f64 = 10.125;
+    pub const QT_NAV_CAPTION_POINTS: f64 = 8.25;
+    pub const QT_TITLE_EM: f64 = 1.35;
+    pub const QT_HEALTH_STATUS_EM: f64 = 0.82;
+    pub const QT_TAG_EM: f64 = 0.78;
+    pub const WINDOWS_PAGE_TITLE_PX: u32 = 18;
+    pub const WINDOWS_ROW_TITLE_WEIGHT: Weight = Weight::Medium;
+    pub const WINDOWS_RADIO_ROW_HEIGHT_PX: u32 = 38;
+    pub const WINDOWS_SIDEBAR_CAPTION_WEIGHT: Weight = Weight::Semibold;
+
+    pub const fn iced_sans_face(platform: Platform) -> &'static str {
+        match platform {
+            Platform::MacOs => "Helvetica",
+            Platform::Windows => "Segoe UI",
+            Platform::Linux => "DejaVu Sans",
+        }
+    }
+
+    pub fn qt_line_px(points: f64) -> f64 {
+        (points * 4.0 / 3.0 * (f64::from(Text::BODY_LINE) / 1000.0)).round()
+    }
+
+    pub fn qt_toast_type(body_points: f64) -> (f64, f64) {
+        let points = body_points * (f64::from(Text::NOTE_EM) / 1000.0);
+        (points, Self::qt_line_px(points))
+    }
+
+    pub const fn windows_banner_font(look: Look) -> Option<&'static str> {
+        match look {
+            Look::Command => Some("Consolas"),
+            _ => None,
+        }
+    }
+
+    pub const GRIP_SIZE: (i32, i32) = (12, 16);
+    pub const STEPPER_MINUS: &str = "−";
+    pub const STEPPER_PLUS: &str = "+";
+    pub const KNOB_UNIT_GAP: i32 = 3;
+    pub const SIDEBAR_SEPARATOR_INSET: u32 = 10;
+    pub const ICED_FIELD_MIN_WIDTH: u32 = 180;
+    pub const ICED_SWITCH_WIDTH: u32 = 48;
+    pub const ICED_CHECK_WIDTH: u32 = 20;
+    pub const ICED_CONTROL_MIN_HEIGHT: u32 = 30;
+    pub const ICED_MENU_GAP: u32 = 6;
+    pub const ICED_MENU_PAD: u16 = 12;
+    pub const ICED_DIVIDER_WIDTH: u32 = 1;
+    pub const ICED_SLIDER_VALUE_GAP: u32 = 8;
+    pub const ICED_CHECK_SIDE: u32 = 16;
+    pub const ICED_CHECK_CAPTION_GAP: u32 = 9;
+    pub const ICED_RADIO_SIDE: u32 = 16;
+    pub const ICED_RADIO_CAPTION_GAP: u32 = 8;
+    pub const QT_TITLE_CAPTION_MIN_WIDTH: u32 = 48;
+    pub const QT_RECORDER_DASH: [u8; 2] = [3, 2];
+    pub const QT_RULE_REORDER_MODIFIER: &str = "Alt";
+    pub const WINDOWS_LAYOUT_MARK_INSET: f64 = 8.0;
+    pub const WINDOWS_MONITOR_TITLE_PX: f64 = 14.0 * 0.88;
+    pub const WINDOWS_MONITOR_SUMMARY_PX: f64 = 14.0 * 0.78;
+    pub const WINDOWS_MONITOR_TITLE_WEIGHT: Weight = Weight::Semibold;
+    pub const WINDOWS_MONITOR_RADIUS: f64 = 8.0;
+    pub const WINDOWS_MONITOR_LINE_GAP: f64 = 2.0;
+    pub const WINDOWS_MONITOR_BORDER: f64 = 1.5;
+    pub const WINDOWS_APPLICATION_TILE_OUTLINE: f64 = 1.0;
+    pub const GTK_MODAL_OWNER_BRIGHTNESS: f64 = 0.7;
+    pub const GTK_PLAIN_DISABLED_INK: f64 = 0.6;
+    pub const GTK_LIGHT_FOCUS_ACCENT_PERCENT: u8 = 70;
+    pub const XFCE_SIDEBAR_SHADE: f64 = 1.07;
+    pub const XFCE_SELECTED_TINT: f64 = 0.25;
+    pub const XFCE_RAISED_SHADE: f64 = 1.04;
+    pub const XFCE_SUNKEN_SHADE: f64 = 0.96;
+    pub const XFCE_SECONDARY_INK: f64 = 0.85;
+    pub const XFCE_INSET_HIGHLIGHT: (f64, f64) = (1.9, 0.6);
+    pub const XFCE_SHADOW: (f64, f64) = (0.3, 0.4);
+    pub const XFCE_BUTTON_GRADIENT: (f64, f64) = (1.08, 0.98);
+    pub const XFCE_HOVER_GRADIENT: (f64, f64) = (1.16, 1.06);
+    pub const XFCE_PRESSED_GRADIENT: (f64, f64) = (0.9, 0.82);
+    pub const XFCE_PRIMARY_GRADIENT: (f64, f64) = (1.07, 0.99);
+    pub const XFCE_PRIMARY_HOVER_GRADIENT: (f64, f64) = (1.13, 1.05);
+    pub const XFCE_NAV_FOCUS_ALPHA: f64 = 0.9;
+    pub const XFCE_NAV_SHINE: f64 = 0.5;
+    pub const XFCE_NAV_BORDER_TOP: f64 = 0.85;
+    pub const XFCE_NAV_BORDER_BOTTOM: f64 = 1.12;
+    pub const XFCE_KEY_HINT_DARK_INK: f64 = 0.6;
+    pub const QT_VERDICT_ACCENT_ALPHA: f64 = 0.2;
+
+    pub fn drag_grip(width: f64, height: f64) -> ([(f64, f64); 6], f64) {
+        let columns = [width * 0.3, width * 0.7];
+        let rows = [height * 0.2, height * 0.5, height * 0.8];
+        let dots =
+            std::array::from_fn(|index| (columns[index / rows.len()], rows[index % rows.len()]));
+        (dots, (width / 8.0).max(1.0))
+    }
+
+    pub fn iced_menu_entries(
+        options: &[String],
+        marked: usize,
+    ) -> impl Iterator<Item = (usize, &str, bool)> {
+        options
+            .iter()
+            .enumerate()
+            .map(move |(index, label)| (index, label.as_str(), index == marked))
+    }
+
+    pub fn iced_action_glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+        Some(match symbol? {
+            Symbol::Section(section) => return section.glyph(),
+            Symbol::Plus => Self::STEPPER_PLUS,
+            Symbol::Copy => "⧉",
+            Symbol::MoveEarlier => "↑",
+            Symbol::MoveLater => "↓",
+            Symbol::Clear => "✕",
+            Symbol::Edit => "✎",
+            Symbol::Remove => Self::STEPPER_MINUS,
+            Symbol::Disclosure => "›",
+            Symbol::Search => "⌕",
+            _ => return None,
+        })
+    }
+
+    pub const fn qt_stepper_width(compact_control_width: u32) -> u32 {
+        3 * compact_control_width
+    }
+
+    pub fn ratio_readout(value: u32, unit: &str) -> String {
+        format!("{value} {unit}")
+    }
+
     /// Side of a leading icon tile in logical pixels.
     pub const ICON_TILE_SIDE: u32 = 32;
+
+    pub const GLYPH_SIDE: u32 = 16;
+    pub const GLYPH_GRID: f64 = 24.0;
+    pub const GLYPH_STROKE_ON_GRID: f64 = 1.6;
+    pub const GLYPH_CIRCLE_RADIUS_ON_GRID: f64 = 9.5;
+    pub const GTK_ICON_MOVE_EARLIER: [(f64, f64); 3] = [(6.0, 14.0), (12.0, 8.0), (18.0, 14.0)];
+    pub const GTK_ICON_MOVE_LATER: [(f64, f64); 3] = [(6.0, 10.0), (12.0, 16.0), (18.0, 10.0)];
+    pub const LINK_CHEVRON: [(f64, f64); 3] = [(10.0, 6.0), (16.0, 12.0), (10.0, 18.0)];
+    pub const TARGET_CIRCLE_RADIUS_RATIO: f64 = 0.30;
+    pub const TARGET_TICK_RATIOS: (f64, f64) = (0.18, 0.44);
+    pub const RULES_TRACK_RATIOS: (f64, f64) = (0.12, 0.88);
+    pub const RULES_KNOB_RADIUS_RATIO: f64 = 0.11;
+    pub const RULES_SLIDERS: [(f64, f64); 3] = [(0.24, 0.62), (0.50, 0.30), (0.76, 0.72)];
+
+    pub fn gtk_glyph_stroke(scale: f64) -> f64 {
+        (Self::GLYPH_STROKE_ON_GRID * scale).max(1.0)
+    }
+
+    pub fn glyph_stroke_for_extent(extent: f64) -> f64 {
+        (extent * 0.09).max(1.2)
+    }
+
+    pub const fn window_icon_box_size(box_side: i32) -> i32 {
+        // tessera-window.svg leaves one unit clear on each side of its 16-unit grid.
+        const ARTWORK_PERMILLE: i32 = 875;
+        let wanted = box_side * Measure::BRAND_MARK_ARTWORK_PERMILLE as i32;
+        (wanted + ARTWORK_PERMILLE / 2) / ARTWORK_PERMILLE
+    }
+
+    pub fn monitor_topology_size(aspect: f64) -> (f64, f64) {
+        const WIDTH: f64 = 1000.0;
+        (WIDTH, WIDTH * aspect)
+    }
+
+    pub const OWNER_DIALOG_TITLE_GAP: Spacing = Spacing::SheetHead;
+    pub const OWNER_DIALOG_EDGE_INSET: u16 = 16;
+    pub const XFCE_OWNER_DIALOG_BACKDROP_PERCENT: u8 = 40;
+    pub const SEARCH_RESULTS_GAP: Spacing = Spacing::Help;
+    pub const SEARCH_POPUP_INSET: Spacing = Spacing::Tight;
+    pub const LINK_GLYPH_GAP: u32 = 6;
+    pub const COMPACT_NAV_PADDING: (u32, u32) = (12, 4);
+    pub const SIDEBAR_CAPTION_SIZE: u32 = 11;
+    pub const SIDEBAR_BADGE_GAP: u32 = 8;
 
     pub(crate) const RULE_ROW_MIN_HEIGHT: u32 = 58;
     /// Inset of a card from the page edge, in logical pixels.
@@ -148,7 +339,7 @@ impl DesignValues {
             Measure::ParagraphMaxWidth => u32::MAX,
             Measure::HealthBar => 4,
             Measure::DropLine => 2,
-            Measure::IconSide | Measure::StatusItemSide => 16,
+            Measure::IconSide | Measure::StatusItemSide => Self::GLYPH_SIDE,
             Measure::ToastMaxWidth => 560,
             Measure::ControlHeight => 34,
             Measure::SidebarMaxPercent => 140,
@@ -174,6 +365,52 @@ impl DesignValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qt_toast_type_scales_with_body_and_keeps_the_line_height() {
+        for (body_points, expected_points, expected_height) in
+            [(10.0, 9.3, 18.0), (20.0, 18.6, 36.0)]
+        {
+            let (points, height) = DesignValues::qt_toast_type(body_points);
+            assert!((points - expected_points).abs() < f64::EPSILON * 16.0);
+            assert_eq!(height, expected_height);
+        }
+    }
+
+    #[test]
+    fn glyph_geometry_uses_the_declared_grid_at_two_scales() {
+        let [(x, y), _, (right, bottom)] = DesignValues::LINK_CHEVRON;
+        for (side, want, stroke) in [
+            (12.0, (5.0, 3.0, 5.0, 9.0), 1.0),
+            (48.0, (20.0, 12.0, 20.0, 36.0), 3.2),
+        ] {
+            let scale = side / DesignValues::GLYPH_GRID;
+            assert_eq!((x * scale, y * scale, right * scale, bottom * scale), want);
+            assert_eq!(DesignValues::gtk_glyph_stroke(scale), stroke);
+        }
+        assert_eq!(DesignValues::window_icon_box_size(32), 29);
+        assert_eq!(DesignValues::window_icon_box_size(56), 51);
+        assert_eq!(DesignValues::monitor_topology_size(0.5), (1000.0, 500.0));
+        assert_eq!(DesignValues::monitor_topology_size(1.25), (1000.0, 1250.0));
+        assert_eq!(DesignValues::glyph_stroke_for_extent(8.0), 1.2);
+        assert_eq!(DesignValues::glyph_stroke_for_extent(100.0), 9.0);
+    }
+
+    #[test]
+    fn surface_spacing_preserves_native_dialog_and_navigation_dimensions() {
+        assert_eq!(DesignValues::OWNER_DIALOG_EDGE_INSET, 16);
+        assert_eq!(DesignValues::XFCE_OWNER_DIALOG_BACKDROP_PERCENT, 40);
+        assert_eq!(
+            DesignValues::spacing(DesignValues::OWNER_DIALOG_TITLE_GAP),
+            12
+        );
+        assert_eq!(DesignValues::SEARCH_RESULTS_GAP, Spacing::Help);
+        assert_eq!(DesignValues::SEARCH_POPUP_INSET, Spacing::Tight);
+        assert_eq!(DesignValues::LINK_GLYPH_GAP, 6);
+        assert_eq!(DesignValues::COMPACT_NAV_PADDING, (12, 4));
+        assert_eq!(DesignValues::SIDEBAR_CAPTION_SIZE, 11);
+        assert_eq!(DesignValues::SIDEBAR_BADGE_GAP, 8);
+    }
 
     #[test]
     fn product_design_values_cover_shared_dimensions_and_leave_native_metrics_unset() {

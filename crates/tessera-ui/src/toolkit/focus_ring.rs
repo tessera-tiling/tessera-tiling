@@ -9,6 +9,14 @@ use crate::accent::{AccentPalette, accent_in_force};
 pub const WIDTH: f64 = 2.0;
 /// The width of the ring while the person asks for more contrast.
 pub const WIDTH_INCREASED_CONTRAST: f64 = 3.0;
+
+pub const fn painted_outline(focused: bool) -> Option<(f64, Color)> {
+    if focused {
+        Some((WIDTH, Color::Focus))
+    } else {
+        None
+    }
+}
 /// The corner of a ring around a control that rounds nothing itself.
 const FALLBACK_RADIUS: f64 = 6.0;
 

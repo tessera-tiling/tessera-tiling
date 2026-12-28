@@ -23,6 +23,133 @@ use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
 
+pub struct ChoiceDisplay<'a> {
+    pub placeholder: Option<&'a str>,
+    pub selected: usize,
+}
+
+impl<'a> ChoiceDisplay<'a> {
+    pub const fn new(title: &'a str, selected: Option<usize>) -> Self {
+        match selected {
+            Some(selected) => Self {
+                placeholder: None,
+                selected,
+            },
+            None => Self {
+                placeholder: Some(title),
+                selected: 0,
+            },
+        }
+    }
+
+    pub fn offset(&self) -> usize {
+        usize::from(self.placeholder.is_some())
+    }
+
+    pub const fn edit(index: usize, offset: usize) -> Option<usize> {
+        index.checked_sub(offset)
+    }
+}
+
+pub const DISCLOSURE_ICON: &str = "go-next-symbolic";
+pub const DISCLOSURE_GAP: i32 = 6;
+pub const DISCLOSURE_POINTS: [(f64, f64); 3] = [(9.0, 5.0), (16.0, 12.0), (9.0, 19.0)];
+
+pub fn direct_dialog_close(node: &ResolvedNode) -> bool {
+    node.parent.as_ref().is_some_and(|parent| {
+        node.id == parent.child(crate::preferences::pages::dialogs::CLOSE_KEY)
+    })
+}
+
+pub fn action_row_title(title: &str, button: Option<&str>) -> Option<bool> {
+    (!title.is_empty()).then(|| title != button.unwrap_or_default())
+}
+
+pub const fn captionless(row_captions: bool, parent: Option<NodeKind>) -> bool {
+    row_captions || matches!(parent, Some(NodeKind::Card))
+}
+
+pub const fn gtk_choice_minimum(
+    captionless: bool,
+    selected: Option<usize>,
+) -> (bool, i32, Option<i32>) {
+    if selected.is_none() {
+        (false, -1, Some(130))
+    } else if captionless {
+        (false, -1, None)
+    } else {
+        (true, super::layout::VALUE_TEXT_MIN_CHARS, None)
+    }
+}
+
+pub fn card_heading(
+    node: &ResolvedNode,
+    axis: super::layout::Axis,
+    parent: Option<NodeKind>,
+) -> Option<&str> {
+    (node.heading.is_some()
+        && axis == super::layout::Axis::Horizontal
+        && parent == Some(NodeKind::Card))
+    .then(|| node.text.as_deref().filter(|text| !text.is_empty()))
+    .flatten()
+}
+
+pub fn button_wraps(text: &str) -> bool {
+    text.chars().nth(24).is_some()
+}
+
+pub fn application_monogram(node: &ResolvedNode, text: &str) -> Option<String> {
+    use super::component::Symbol;
+    (node.kind == NodeKind::Diagram
+        && node.diagram.is_none()
+        && matches!(node.symbol, Some(Symbol::Application(_))))
+    .then(|| {
+        text.chars()
+            .next()
+            .map(char::to_uppercase)
+            .map_or_else(String::new, String::from_iter)
+    })
+}
+
+pub fn winui_menu_choice(id: &NodeId) -> bool {
+    *id == crate::preferences::pages::nav::selector_id()
+}
+
+pub fn placeholder_width(placeholder: &str) -> i32 {
+    i32::try_from(placeholder.chars().count()).unwrap_or(-1)
+}
+
+pub fn clipped_choice_width(cap: Option<f64>, widest: f64) -> Option<f64> {
+    cap.filter(|cap| widest > *cap)
+}
+
+pub fn winui_group_shows_title(node: &TreeNode) -> bool {
+    use super::component::Look;
+    node.text.is_some()
+        && (node.kind == NodeKind::Page
+            || matches!(node.look, Look::Headed | Look::FormHeading)
+            || node.kind == NodeKind::Group
+                && (node.heading.is_some()
+                    || node
+                        .children
+                        .iter()
+                        .any(|child| child.kind == NodeKind::Radio)))
+}
+
+#[test]
+fn no_selection_displays_the_title_without_editing_the_choice() {
+    let vacant = ChoiceDisplay::new("Move to…", None);
+    assert_eq!(vacant.placeholder, Some("Move to…"));
+    assert_eq!(vacant.selected, 0);
+    assert_eq!(ChoiceDisplay::edit(0, vacant.offset()), None);
+    assert_eq!(ChoiceDisplay::edit(1, vacant.offset()), Some(0));
+
+    let chosen = ChoiceDisplay::new("Move to…", Some(1));
+    assert_eq!(chosen.placeholder, None);
+    assert_eq!(chosen.selected, 1);
+    assert_eq!(ChoiceDisplay::edit(0, chosen.offset()), Some(0));
+}
+
 /// How the nodes of a realization get their [`Position`].
 #[derive(Clone, Copy, Debug)]
 pub enum Placement<'a> {

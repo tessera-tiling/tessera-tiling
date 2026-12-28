@@ -201,7 +201,8 @@ impl AdwFactory {
                 let at = row.property::<u32>("selected");
                 if at != gtk4::INVALID_LIST_POSITION
                     && let Ok(at) = usize::try_from(at)
-                    && let Some(option) = at.checked_sub(offset.get())
+                    && let Some(option) =
+                        tessera_ui::toolkit::realize::ChoiceDisplay::edit(at, offset.get())
                 {
                     send(Edit::Choice(option));
                 }
@@ -255,7 +256,7 @@ impl AdwFactory {
             let mut child = spin.first_child();
             while let Some(widget) = child {
                 if widget.is::<gtk4::Button>() {
-                    widget.set_visible(false);
+                    widget.set_visible(tessera_ui::toolkit::layout::NUMBER_STEPPERS_VISIBLE);
                 }
                 child = widget.next_sibling();
             }

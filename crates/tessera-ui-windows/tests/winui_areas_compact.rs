@@ -82,8 +82,10 @@ fn compact_areas_keep_every_monitor_button_inside_the_window() {
     // SAFETY: the window is live.
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
     assert_ne!(dpi, 0, "window DPI");
-    let inset =
-        2.0 * tessera_ui_windows::preferences::paint::MONITOR_BORDER_DIP * f64::from(dpi) / 96.0;
+    let inset = 2.0
+        * tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_BORDER
+        * f64::from(dpi)
+        / 96.0;
     let outer = |rect: RECT| f64::from(rect.right - rect.left) + inset;
     let (small, wide) = (outer(small), outer(wide));
     assert!(

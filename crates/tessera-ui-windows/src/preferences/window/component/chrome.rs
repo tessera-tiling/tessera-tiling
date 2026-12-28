@@ -5,6 +5,7 @@ use super::shell_chord::key_event;
 use super::*;
 use crate::platform::window::prepare_preferences_window;
 use tessera_ui::preferences::navigation::starts_search;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::recorder::KeyCaptureTranslator as _;
 use tessera_ui_platform_windows::Win32KeyCaptureTranslator;
 use windows_reactor::{TextTrimming, TooltipExt};
@@ -188,7 +189,7 @@ impl PreferencesWindow {
                 Some(badge) => row.content(
                     Grid::new()
                         .columns([GridLength::STAR, GridLength::Auto])
-                        .column_spacing(f64::from(sidebar::BADGE_GAP))
+                        .column_spacing(f64::from(DesignValues::SIDEBAR_BADGE_GAP))
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .keyed_children([
                             KeyedView::new("label", label),
@@ -205,25 +206,7 @@ impl PreferencesWindow {
             KeyedView::new(entry.slug, row)
         };
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let caption = |group: NavGroup| {
-            let title = group.title(&localizer);
-            let ink = crate::peers::tree::ink(
-                ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
-                dark,
-            );
-            KeyedView::new(
-                format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                TextBlock::new()
-                    .text(title.as_str())
-                    .automation_name(title.as_str())
-                    .text_trimming(TextTrimming::CharacterEllipsis)
-                    .font_size(f64::from(sidebar::CAPTION_SIZE))
-                    .font_weight(FontWeight::SEMI_BOLD)
-                    .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
-                    .foreground(ink)
-                    .tooltip(title),
-            )
-        };
+        let caption = |group: NavGroup| sidebar::caption(group, &localizer, dark);
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
         let menu: Vec<KeyedView> = menu_slots
             .into_iter()
@@ -315,7 +298,7 @@ impl PreferencesWindow {
                 "search",
                 Border::new()
                     .grid_row(1)
-                    .padding(Thickness::new(12.0, 4.0, 12.0, 4.0))
+                    .padding(sidebar::compact_padding())
                     .content(StackPanel::new().keyed_children(top)),
             ));
             children.push(KeyedView::new(

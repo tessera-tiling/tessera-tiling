@@ -105,10 +105,8 @@ QQC2.Control {
             text: root.message
             color: root.drawn.ink[root.dark ? "dark" : "light"]
             wrapMode: Text.Wrap
-            // `.toast { font-size: .93em }` at `line-height: 1.45` (`Text::Note`), in pixels as
-            // `Translation.values.textTitle` does it: points * 4/3.
-            font.pointSize: Translation.fontPointSizeBody * 0.93
-            lineHeight: Math.round(font.pointSize * 4 / 3 * 1.45)
+            font.pointSize: Translation.typography.toast
+            lineHeight: Translation.typography.toastLineHeight
             lineHeightMode: Text.FixedHeight
             Layout.maximumWidth: Translation.values.measureToastMaxWidth
             Accessible.role: Accessible.StatusBar

@@ -4,7 +4,7 @@
 use super::*;
 use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
-use tessera_ui::toolkit::drawn::NavBadgeValues;
+use tessera_ui::toolkit::drawn::WinTagSkin;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui_tables::windows::ContrastTheme;
 
@@ -243,13 +243,20 @@ pub(crate) fn title_bar_mark_icon() -> FontIcon {
     let (glyph, ink) = title_bar_mark(accent_ink());
     FontIcon::new()
         .glyph(glyph)
-        .font_size(16.0)
+        .font_size(f64::from(
+            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
+        ))
         .foreground(ink)
-        .margin(Thickness::new(8.0, 0.0, 0.0, 0.0))
+        .margin(Thickness::new(
+            tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
+            0.0,
+            0.0,
+            0.0,
+        ))
         .vertical_alignment(VerticalAlignment::Center)
 }
 
-pub(super) fn weight(weight: Weight) -> FontWeight {
+pub(crate) fn weight(weight: Weight) -> FontWeight {
     FontWeight::new(weight.css()).unwrap_or(FontWeight::NORMAL)
 }
 
@@ -308,60 +315,37 @@ pub(super) fn notice_fill(level_ink: Color, dark: bool) -> Color {
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
 pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let drawn = DrawnValues::for_design(Design::Windows);
-    let brand = native_color(accent_paint(dark, Role::Card).text());
-    let (values, outline, ink, fill) = match look {
-        Look::Tag(TagTone::Muted) => (
-            drawn.areas.tag,
-            role(Role::Separator),
-            role(Role::SecondaryText),
-            None,
-        ),
-        Look::Tag(TagTone::Brand) => (drawn.areas.tag, brand, brand, None),
-        // The nav badge (`.nav-badge`): its level's colour as ink, the same colour at a share as
-        // fill over whatever the item paints, and no border.
-        Look::NavBadge(level) => {
-            let ([r, g, b], [ir, ig, ib]) = drawn.nav_badge.colors(level, dark);
-            // The core names the roles of a contrast theme.
-            let (ground, text) = NavBadgeValues::theme_roles(theme::contrast().is_some())
-                .map_or_else(
-                    || (Color::argb(255, r, g, b), Color::argb(255, ir, ig, ib)),
-                    |(ground, text)| {
-                        (
-                            self::fill(ColorSpec::role(ground), dark),
-                            self::ink(ColorSpec::role(text), dark),
-                        )
-                    },
-                );
-            (drawn.nav_badge.pill, text, text, Some(ground))
+    let contrast = theme::contrast();
+    let plan = drawn.windows_tag_paint(look, contrast.is_some());
+    let (outline, ink, fill) = match plan.skin {
+        WinTagSkin::Roles(outline, ink) => (role(outline), role(ink), None),
+        WinTagSkin::AccentOutline => {
+            let ink = native_color(accent_paint(dark, Role::Card).text());
+            (ink, ink, None)
         }
-        Look::Effect => {
-            let (ground, ink) = accent_paint(dark, Role::Card).tag();
+        WinTagSkin::AccentTint => {
+            let paint = accent_paint(dark, Role::Card);
+            let (ground, ink) = paint.tag();
             (
-                drawn.areas.tag,
-                brand,
+                native_color(paint.text()),
                 native_color(ink),
                 Some(native_color(ground)),
             )
         }
-        _ => (drawn.areas.here, brand, brand, None),
+        WinTagSkin::Badge(level) => {
+            let (ground, ink) = drawn.nav_badge.colors(level, dark);
+            let ink = native_color(ink);
+            (ink, ink, Some(native_color(ground)))
+        }
+        WinTagSkin::ContrastWindow => {
+            let contrast = contrast.expect("contrast plan uses system colors");
+            let ink = rgb(contrast.window_text);
+            (ink, ink, Some(rgb(contrast.window)))
+        }
     };
-    if let Some(contrast) = theme::contrast() {
-        // The pill brings its ground: it also stands on a chosen entry, which has the highlight.
-        return TagPaint {
-            values,
-            border_width: values.border_width.max(1),
-            fill: Some(rgb(contrast.window)),
-            outline: rgb(contrast.window_text),
-            ink: rgb(contrast.window_text),
-        };
-    }
     TagPaint {
-        values,
-        border_width: if fill.is_some() {
-            0
-        } else {
-            values.border_width
-        },
+        values: plan.values,
+        border_width: plan.border_width,
         fill,
         outline,
         ink,

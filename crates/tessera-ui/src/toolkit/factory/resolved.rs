@@ -340,12 +340,7 @@ impl ResolvedNode {
         // A fact that carries a value (a line, or a tag) draws the value; its own text then
         // names it. A note whose state is a raw text (a message the system gave) draws that
         // text and is named by it.
-        let value = match (&node.kind, &node.state) {
-            (NodeKind::Info | NodeKind::Note | NodeKind::Chip, NodeState::Text(value)) => {
-                Some(value.clone())
-            }
-            _ => None,
-        };
+        let value = crate::toolkit::component::fact_text(node.kind, &node.state).map(str::to_owned);
         let text = node.text.as_ref().map(|text| text.resolve(localizer));
         let accessible_name = node
             .accessible_name
