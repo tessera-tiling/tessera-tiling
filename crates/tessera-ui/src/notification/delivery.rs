@@ -30,16 +30,17 @@ impl PictureAssets {
         Self { directory }
     }
 
-    pub fn write(&self, png: &[u8], expires: u64) -> std::io::Result<std::path::PathBuf> {
+    pub fn write(
+        &self,
+        png: &[u8],
+        expires: u64,
+        prepare: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
+        create: impl Fn(&std::path::Path) -> std::io::Result<std::fs::File>,
+    ) -> std::io::Result<std::path::PathBuf> {
         use std::io::Write;
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        std::fs::create_dir_all(&self.directory)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&self.directory, std::fs::Permissions::from_mode(0o700))?;
-        }
+        prepare(&self.directory)?;
         loop {
             let name = format!(
                 "tessera-picture-{expires}-{}-{}.png",
@@ -47,14 +48,7 @@ impl PictureAssets {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             );
             let path = self.directory.join(name);
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            match options.open(&path) {
+            match create(&path) {
                 Ok(mut file) => {
                     if let Err(error) = file.write_all(png) {
                         let _ = std::fs::remove_file(&path);
@@ -135,6 +129,17 @@ impl PictureAssets {
 mod tests {
     use super::*;
 
+    fn prepare(path: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(path)
+    }
+
+    fn create(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+    }
+
     #[test]
     fn swap_picture_delivery_retries_only_a_definite_rejection() {
         assert!(retry_without_picture(
@@ -168,8 +173,8 @@ mod tests {
     fn swap_picture_delivery_retires_only_expired_owned_assets_after_restart() {
         let dir = tempfile::tempdir().unwrap();
         let store = PictureAssets::new(dir.path().to_owned());
-        let old = store.write(b"old", 100).unwrap();
-        let current = store.write(b"new", 200).unwrap();
+        let old = store.write(b"old", 100, prepare, create).unwrap();
+        let current = store.write(b"new", 200, prepare, create).unwrap();
         assert_ne!(old, current);
         std::fs::write(dir.path().join("unrelated"), b"keep").unwrap();
         drop(store);
@@ -186,9 +191,9 @@ mod tests {
     fn swap_picture_delivery_write_failure_leaves_existing_notice_intact() {
         let dir = tempfile::tempdir().unwrap();
         let store = PictureAssets::new(dir.path().join("pictures"));
-        let old = store.write(b"old", 500).unwrap();
+        let old = store.write(b"old", 500, prepare, create).unwrap();
         let invalid = PictureAssets::new(old.clone());
-        assert!(invalid.write(b"new", 600).is_err());
+        assert!(invalid.write(b"new", 600, prepare, create).is_err());
         assert_eq!(std::fs::read(old).unwrap(), b"old");
     }
 
@@ -196,8 +201,8 @@ mod tests {
     fn swap_picture_delivery_cancelling_old_notice_keeps_replacement() {
         let dir = tempfile::tempdir().unwrap();
         let store = PictureAssets::new(dir.path().to_owned());
-        let old = store.write(b"old", 200).unwrap();
-        let newer = store.write(b"new", 200).unwrap();
+        let old = store.write(b"old", 200, prepare, create).unwrap();
+        let newer = store.write(b"new", 200, prepare, create).unwrap();
         store.retire(&old).unwrap();
         assert!(!old.exists());
         assert_eq!(std::fs::read(&newer).unwrap(), b"new");
