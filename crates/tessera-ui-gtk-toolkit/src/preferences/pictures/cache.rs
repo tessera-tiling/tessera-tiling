@@ -13,6 +13,11 @@ use tessera_ui::preview::artwork::{
 };
 use tessera_ui::toolkit::factory::ResolvedNode;
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_GATE: RefCell<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = const { RefCell::new(None) };
+}
+
 struct Key {
     node: ResolvedNode,
     context: PictureContext,
@@ -71,7 +76,10 @@ struct AnimationPixels {
 
 enum Frames {
     Pending,
-    Still(cairo::ImageSurface, PictureReservation),
+    Still {
+        frame: cairo::ImageSurface,
+        _reservation: PictureReservation,
+    },
     Animated {
         frames: Vec<cairo::ImageSurface>,
         duration_ms: u32,
@@ -162,6 +170,8 @@ impl PreviewCache {
         let mut submitted = false;
         let weak_area = area.downgrade();
         let token = cancelled.clone();
+        #[cfg(test)]
+        let mut gate = TEST_GATE.with_borrow_mut(Option::take);
         glib::timeout_add_local(Duration::from_millis(10), move || {
             let (Some(cache), Some(area)) = (cache.upgrade(), weak_area.upgrade()) else {
                 return glib::ControlFlow::Break;
@@ -174,6 +184,8 @@ impl PreviewCache {
                 let still_result = result.clone();
                 let animation_result = result.clone();
                 let worker_token = token.clone();
+                #[cfg(test)]
+                let gate = gate.take();
                 submitted = PictureQueue::shared().submit(
                     token.clone(),
                     move || {
@@ -191,6 +203,11 @@ impl PreviewCache {
                                 );
                                 Some((pixels, reservation))
                             });
+                        #[cfg(test)]
+                        if let Some((started, release)) = gate {
+                            let _ = started.send(());
+                            let _ = release.recv();
+                        }
                         if worker_token.is_cancelled()
                             || still_result.send(Message::Still(still)).is_err()
                             || !animated
@@ -257,8 +274,9 @@ impl PreviewCache {
                             .and_then(|(frame, reservation)| {
                                 frame.surface().map(|frame| (frame, reservation))
                             })
-                            .map_or(Frames::Failed, |(frame, reservation)| {
-                                Frames::Still(frame, reservation)
+                            .map_or(Frames::Failed, |(frame, reservation)| Frames::Still {
+                                frame,
+                                _reservation: reservation,
                             });
                         area.queue_draw();
                         if !animated {
@@ -309,7 +327,7 @@ impl PreviewCache {
 
     pub fn at(&self, elapsed_ms: u32) -> Option<&cairo::ImageSurface> {
         match &self.frames {
-            Frames::Still(frame, _) => Some(frame),
+            Frames::Still { frame, .. } => Some(frame),
             Frames::Animated {
                 frames,
                 duration_ms,

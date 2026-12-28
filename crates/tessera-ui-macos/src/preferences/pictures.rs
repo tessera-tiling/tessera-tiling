@@ -79,6 +79,16 @@ fn size_in(view: &NSImageView, frame: &PreviewFrame, drawn: &DrawnValues) -> (f6
 thread_local! {
     static TICKING: RefCell<HashMap<usize, u64>> = RefCell::new(HashMap::new());
     static NEXT_TOKEN: Cell<u64> = const { Cell::new(0) };
+    #[cfg(debug_assertions)]
+    static TEST_GATE: RefCell<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>> = const { RefCell::new(None) };
+}
+
+#[cfg(debug_assertions)]
+pub fn gate_next_picture_for_native_test(
+    started: std::sync::mpsc::Sender<()>,
+    release: std::sync::mpsc::Receiver<()>,
+) {
+    TEST_GATE.with_borrow_mut(|gate| *gate = Some((started, release)));
 }
 
 #[allow(unsafe_code)]
@@ -210,6 +220,8 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
         .is_some_and(|window| window.isVisible());
     let mut start = Instant::now();
     let mut suspended = false;
+    #[cfg(debug_assertions)]
+    let mut gate = TEST_GATE.with_borrow_mut(Option::take);
     let timer = crate::platform::runloop::every(
         Duration::from_millis(clock.map_or(50, |clock| u64::from(clock.frame_ms.max(1)))),
         Box::new(move || {
@@ -286,6 +298,8 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                 let source = source.clone();
                 let send = send.clone();
                 let work_cancel = cancel.clone();
+                #[cfg(debug_assertions)]
+                let gate = gate.take();
                 pending = PictureQueue::shared().submit(
                     cancel.clone(),
                     move || {
@@ -310,6 +324,11 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                                         ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
                                 }
                             }
+                        }
+                        #[cfg(debug_assertions)]
+                        if let Some((started, release)) = gate {
+                            let _ = started.send(());
+                            let _ = release.recv();
                         }
                         pixels
                     },

@@ -6,6 +6,11 @@ use tessera_ui::preview::artwork::{
 };
 use tessera_ui::toolkit::factory::ResolvedNode;
 use windows_reactor::{Component, ComponentContext, ComponentTimer};
+#[cfg(test)]
+thread_local! {
+    static TEST_GATE: std::cell::RefCell<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>> = const { std::cell::RefCell::new(None) };
+}
+
 pub(super) fn reduced_motion() -> bool {
     windows::UI::ViewManagement::UISettings::new()
         .and_then(|settings| settings.AnimationsEnabled())
@@ -82,6 +87,8 @@ impl Picture {
         let cancel = self.cancel.clone();
         let generation = self.generation;
         let completion = context.completion();
+        #[cfg(test)]
+        let gate = TEST_GATE.with_borrow_mut(Option::take);
         let submitted = PictureQueue::shared().submit(
             cancel,
             move || {
@@ -109,7 +116,17 @@ impl Picture {
                 image
             },
             move |image| {
+                #[cfg(test)]
+                let completed = gate.map(|(started, release)| {
+                    let _ = started.send(());
+                    let _ = release.recv();
+                    started
+                });
                 let _ = completion.complete(PictureMessage::Ready(generation, render, image));
+                #[cfg(test)]
+                if let Some(completed) = completed {
+                    let _ = completed.send(());
+                }
             },
         );
         if !submitted {
@@ -347,11 +364,13 @@ mod tests {
 
     fn finish_worker() {
         let (send, receive) = std::sync::mpsc::channel();
-        WORKER
-            .send(Box::new(move || {
+        assert!(PictureQueue::shared().submit(
+            PictureCancellation::default(),
+            || (),
+            move |()| {
                 let _ = send.send(());
-            }))
-            .unwrap();
+            }
+        ));
         receive.recv_timeout(Duration::from_secs(20)).unwrap();
     }
 
@@ -433,6 +452,34 @@ mod tests {
         assert_eq!(
             services.delays.lock().unwrap().last(),
             Some(&Duration::ZERO)
+        );
+    }
+
+    #[test]
+    fn replacing_running_picture_discards_late_result() {
+        let (signal, signals) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        TEST_GATE.with_borrow_mut(|gate| *gate = Some((signal, released)));
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            Arc::new(Services::default()),
+            [component::<Picture>("picture", input(0))],
+        );
+        signals
+            .recv_timeout(Duration::from_secs(20))
+            .expect("old job did not reach delivery");
+        let mut replacement = input(0);
+        replacement.name = "replacement".into();
+        host.update_input::<Picture>(&Key::from("picture"), replacement);
+        release.send(()).unwrap();
+        signals
+            .recv_timeout(Duration::from_secs(20))
+            .expect("old job did not deliver");
+        assert_eq!(host.drain(1).mutations, 0, "old picture changed the view");
+        finish_worker();
+        assert!(
+            host.drain(64).mutations > 0,
+            "replacement picture was not displayed"
         );
     }
 

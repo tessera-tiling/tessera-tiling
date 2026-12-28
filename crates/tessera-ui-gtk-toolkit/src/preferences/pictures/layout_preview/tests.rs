@@ -93,12 +93,32 @@ fn artwork_replaced_node_never_delivers_old_pixels() {
     };
     let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
     picture.held.borrow_mut().animations = false;
+    let (started_send, started) = std::sync::mpsc::channel();
+    let (release, release_recv) = std::sync::mpsc::channel();
+    super::super::cache::TEST_GATE
+        .with_borrow_mut(|gate| *gate = Some((started_send, release_recv)));
     picture.update(&resolved(&node(LayoutId::Tall)));
     let _ = render(|cr| {
         super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
     });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        if started.try_recv().is_ok() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "old picture job did not start"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     let replacement = node(LayoutId::Grid);
     picture.update(&resolved(&replacement));
+    let _ = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    release.send(()).unwrap();
     let actual = render_picture(&picture);
     let dark = crate::preferences::style::is_dark(&picture.area);
     let frame = replacement
@@ -109,7 +129,10 @@ fn artwork_replaced_node_never_delivers_old_pixels() {
         .paint(320, 200)
         .unwrap();
     let expected = render(|cr| draw_artwork(cr, &frame, 320., 200.));
-    assert_eq!(actual.data, expected.data);
+    assert!(
+        actual.data == expected.data,
+        "old picture replaced the new picture"
+    );
 }
 
 struct Pixels {

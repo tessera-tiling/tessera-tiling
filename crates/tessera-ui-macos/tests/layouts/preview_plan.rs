@@ -291,6 +291,46 @@ mod native {
         set_reduce_motion_for_test(None);
     }
 
+    #[cfg(debug_assertions)]
+    fn replacing_a_running_picture_discards_its_result() {
+        use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
+        set_reduce_motion_for_test(Some(true));
+        let replacement = PreviewFrame {
+            layout: Some(LayoutId::Grid),
+            ..THUMBNAIL
+        };
+        let reference = preview_view();
+        show(&reference, replacement);
+        let expected = pixels(&reference.image().unwrap());
+        let view = preview_view();
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release, release_recv) = std::sync::mpsc::channel();
+        gate_next_picture_for_native_test(started_send, release_recv);
+        show_raw(&view, THUMBNAIL);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while started.try_recv().is_err() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "old picture job did not start"
+            );
+            common::spin_for(0.01);
+        }
+        show_raw(&view, replacement);
+        release.send(()).unwrap();
+        while view.image().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "replacement picture did not arrive"
+            );
+            common::spin_for(0.01);
+        }
+        assert!(
+            pixels(&view.image().unwrap()) == expected,
+            "old picture replaced the new picture"
+        );
+        set_reduce_motion_for_test(None);
+    }
+
     /// The pill of the "+N" badge ends at the corner the plan declares, not at a corner the library
     /// works out from the scene.
     fn the_badge_pill_ends_at_the_corner_the_plan_declares() {
@@ -335,7 +375,12 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 12] = [
+        let cases: [(&str, fn()); 12 + cfg!(debug_assertions) as usize] = [
+            #[cfg(debug_assertions)]
+            (
+                "replacing_a_running_picture_discards_its_result",
+                replacing_a_running_picture_discards_its_result,
+            ),
             (
                 "a_hidden_view_does_not_schedule_a_timer",
                 a_hidden_view_does_not_schedule_a_timer,
