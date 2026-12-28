@@ -162,3 +162,32 @@ fn miniature_image_retains_live_windows_and_theme() {
         "moving a live window changes the visible miniature"
     );
 }
+
+#[test]
+fn animated_preview_changes_the_visible_frame_and_settles() {
+    use tessera_core::layout::LayoutOptions;
+    use tessera_ui::preferences::pages::previews::sample_preview;
+    use tessera_ui::preview::artwork::Playback;
+    let preview = sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "animated",
+        LayoutId::Tall,
+        &DrawnValues::DEFAULT,
+        None,
+        5,
+        Some(LayoutOptions::default()),
+    )
+    .preview
+    .unwrap();
+    let sample = |playback| {
+        let frame = preview
+            .artwork(&DrawnValues::DEFAULT, false, false, 160.0, 100.0, playback)
+            .unwrap();
+        pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
+    };
+    assert_ne!(sample(Playback::At(0)), sample(Playback::Still));
+    assert_eq!(
+        sample(Playback::at(0, true, false)),
+        sample(Playback::Still)
+    );
+}

@@ -416,27 +416,34 @@ pub(super) fn picture(
         Rc::new(drawn),
     );
     resolved.compact = compact;
-    let artwork = resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
+    let reduced = super::picture::reduced_motion();
+    let context = tessera_ui::preview::artwork::PictureContext {
         dark: scheme == ColorScheme::Dark,
         high_contrast: theme::contrast().is_some(),
         size: (width, height),
-        playback: tessera_ui::preview::artwork::Playback::Still,
-    })?;
-    let image = Image::new()
-        .source_data(EncodedImage::new(crate::preferences::svg::artwork_png(
-            &artwork, width, height,
-        )?))
-        .max_width(width)
-        .stretch(Stretch::Uniform);
-    // A reader hears the picture's name from the image on the live page. Under a test paint
-    // the node wrapper already carries the name, so the image stays bare to keep one name.
-    let named = !name.is_empty() && !expose_ids;
-    let image = if named {
-        image.automation_name(name)
-    } else {
-        image
+        playback: if reduced {
+            tessera_ui::preview::artwork::Playback::Still
+        } else {
+            tessera_ui::preview::artwork::Playback::At(0)
+        },
     };
-    Some(image.into())
+    let artwork = resolved.picture_artwork(context)?;
+    let initial = crate::preferences::svg::artwork_png(&artwork, width, height)?;
+    Some(View::component::<super::picture::Picture>(
+        super::picture::PictureInput {
+            node: node.clone(),
+            resolved: Rc::new(resolved),
+            context,
+            name: if !name.is_empty() && !expose_ids {
+                name.to_owned()
+            } else {
+                String::new()
+            },
+            initial,
+            duration_ms: artwork.duration_ms,
+            frame_ms: artwork.frame_ms,
+        },
+    ))
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.

@@ -51,6 +51,7 @@ mod controls;
 mod groups;
 mod labels;
 mod monitors;
+mod picture;
 mod rows;
 mod stepper;
 mod surfaces;
