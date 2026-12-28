@@ -206,8 +206,16 @@ impl GtkHud {
         self.swap_elapsed.set(0);
         let before = Rc::new(before);
         let after = Rc::new(after);
-        let cache: Rc<RefCell<Option<((u32, u32), bool, DrawnValues, PreparedSwap)>>> =
-            Rc::default();
+        let cache: Rc<
+            RefCell<
+                Option<(
+                    (u32, u32),
+                    bool,
+                    DrawnValues,
+                    PreparedSwap<gtk4::cairo::ImageSurface>,
+                )>,
+            >,
+        > = Rc::default();
         for (area, index) in [(&left, 0), (&right, 1)] {
             let (before, after, cache, elapsed) = (
                 Rc::clone(&before),
@@ -235,10 +243,19 @@ impl GtkHud {
                     })
                 {
                     *cached = PreparedSwap::for_hud(&before, &after, &values, size, dark, reduced)
+                        .and_then(|frames| {
+                            frames.map(|frame| {
+                                crate::preferences::pictures::artwork_surface(
+                                    frame.pixels.width,
+                                    frame.pixels.height,
+                                    frame.pixels.rgba,
+                                )
+                            })
+                        })
                         .map(|frames| (size, dark, values, frames));
                 }
                 if let Some((_, _, _, frames)) = cached.as_ref() {
-                    crate::preferences::pictures::draw_artwork(
+                    crate::preferences::pictures::draw_artwork_surface(
                         cr,
                         &frames.at(elapsed.get())[index],
                         f64::from(width),

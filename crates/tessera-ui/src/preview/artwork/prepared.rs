@@ -76,8 +76,8 @@ impl PreparedAnimation {
 }
 
 /// Prepare a single pass. Both passes share the same pixels, and the final pair stays still.
-pub struct PreparedSwap {
-    frames: Vec<[PaintedFrame; 2]>,
+pub struct PreparedSwap<T = PaintedFrame> {
+    frames: Vec<[T; 2]>,
     pub duration_ms: u32,
     pub frame_ms: u32,
 }
@@ -195,7 +195,26 @@ impl PreparedSwap {
             frame_ms,
         })
     }
-    pub fn at(&self, elapsed_ms: u32) -> &[PaintedFrame; 2] {
+    /// Converts every prepared frame once, before presentation starts.
+    pub fn map<T>(
+        self,
+        mut convert: impl FnMut(PaintedFrame) -> Option<T>,
+    ) -> Option<PreparedSwap<T>> {
+        let frames = self
+            .frames
+            .into_iter()
+            .map(|[left, right]| Some([convert(left)?, convert(right)?]))
+            .collect::<Option<Vec<_>>>()?;
+        Some(PreparedSwap {
+            frames,
+            duration_ms: self.duration_ms,
+            frame_ms: self.frame_ms,
+        })
+    }
+}
+
+impl<T> PreparedSwap<T> {
+    pub fn at(&self, elapsed_ms: u32) -> &[T; 2] {
         if elapsed_ms >= self.duration_ms {
             return self.frames.last().unwrap();
         }

@@ -98,32 +98,48 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
 
 /// Paints an already prepared neutral frame into the supplied Cairo surface.
 pub(crate) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64, height: f64) {
-    let w = frame.pixels.width;
-    let h = frame.pixels.height;
-    let bytes = frame
-        .pixels
-        .rgba
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|[r, g, b, a]| {
-            let component = |v: u8| (u32::from(v) * u32::from(*a) + 127) / 255;
-            ((u32::from(*a) << 24) | (component(*r) << 16) | (component(*g) << 8) | component(*b))
-                .to_ne_bytes()
-        })
-        .collect::<Vec<_>>();
-    let Ok(surface) = cairo::ImageSurface::create_for_data(
+    if let Some(surface) = artwork_surface(
+        frame.pixels.width,
+        frame.pixels.height,
+        frame.pixels.rgba.clone(),
+    ) {
+        draw_artwork_surface(cr, &surface, width, height);
+    }
+}
+
+pub(crate) fn artwork_surface(
+    w: usize,
+    h: usize,
+    mut bytes: Vec<u8>,
+) -> Option<cairo::ImageSurface> {
+    for pixel in bytes.chunks_exact_mut(4) {
+        let [r, g, b, a] = [pixel[0], pixel[1], pixel[2], pixel[3]];
+        let component = |v: u8| (u32::from(v) * u32::from(a) + 127) / 255;
+        let argb = (u32::from(a) << 24) | (component(r) << 16) | (component(g) << 8) | component(b);
+        pixel.copy_from_slice(&argb.to_ne_bytes());
+    }
+    cairo::ImageSurface::create_for_data(
         bytes,
         cairo::Format::ARgb32,
-        w as i32,
-        h as i32,
-        (w * 4) as i32,
-    ) else {
-        return;
-    };
+        i32::try_from(w).ok()?,
+        i32::try_from(h).ok()?,
+        i32::try_from(w.checked_mul(4)?).ok()?,
+    )
+    .ok()
+}
+
+pub(crate) fn draw_artwork_surface(
+    cr: &cairo::Context,
+    surface: &cairo::ImageSurface,
+    width: f64,
+    height: f64,
+) {
     let _ = cr.save();
-    cr.scale(width / w as f64, height / h as f64);
-    if cr.set_source_surface(&surface, 0., 0.).is_ok() {
+    cr.scale(
+        width / f64::from(surface.width()),
+        height / f64::from(surface.height()),
+    );
+    if cr.set_source_surface(surface, 0., 0.).is_ok() {
         let _ = cr.paint();
     }
     let _ = cr.restore();

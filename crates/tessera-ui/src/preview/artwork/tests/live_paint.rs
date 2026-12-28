@@ -10,6 +10,31 @@ fn pixel(image: &Thumbnail, x: usize, y: usize) -> [u8; 4] {
 }
 
 #[test]
+fn prepared_swap_converts_frames_once_and_keeps_timing() {
+    let drawn = DrawnValues::DEFAULT;
+    let before = preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
+    let after = preview::tiles::thumbnail_miniature(LayoutId::Grid, 4);
+    let frames = PreparedSwap::for_hud(&before, &after, &drawn, (30, 19), false, false).unwrap();
+    let expected = [
+        frames.at(0)[0].pixels.rgba.clone(),
+        frames.at(4900)[1].pixels.rgba.clone(),
+    ];
+    let mut converted = 0;
+    let native = frames
+        .map(|frame| {
+            converted += 1;
+            Some(frame.pixels.rgba)
+        })
+        .unwrap();
+    let count = converted;
+    assert!(count > 2);
+    assert_eq!(native.at(0)[0], expected[0]);
+    assert_eq!(native.at(4900)[1], expected[1]);
+    assert_eq!(native.at(4900), native.at(8000));
+    assert_eq!(converted, count);
+}
+
+#[test]
 fn artwork_preparation_rejects_oversize_before_raster_and_replaces_scale() {
     let d = &DrawnValues::DEFAULT;
     let plan = |id| {
