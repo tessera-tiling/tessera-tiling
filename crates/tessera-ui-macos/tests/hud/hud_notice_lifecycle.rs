@@ -372,6 +372,26 @@ mod native {
             .collect();
         assert_ne!(before[1], after[1], "suggested picture animates");
         assert_ne!(after[0], after[1], "current and suggested layouts differ");
+        let mut narrow = notice("Swap offer").with_actions(
+            tessera_ui::hud::NoticeAction {
+                label: tessera_ui::toolkit::component::TextRef::verbatim("Apply"),
+                action: tessera_ui::tray::TrayAction::OpenPreferences,
+            },
+            None,
+            &Localizer::with_locale("en"),
+        );
+        narrow.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Grid),
+        ));
+        hud.place_within(Area::new(0, 0, 140, 900).unwrap());
+        hud.show(&Hud::tree(&narrow));
+        spin_for(0.1);
+        let card = panels(&app)
+            .into_iter()
+            .next()
+            .expect("offer remains visible when artwork fails");
+        assert!(crate::common::titled(&card.contentView().unwrap(), "Apply").is_some());
         hud.destroy();
         tessera_ui_macos::set_reduce_motion_for_test(None);
     }

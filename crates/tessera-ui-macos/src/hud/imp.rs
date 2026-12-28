@@ -610,11 +610,14 @@ impl Realized {
             }
         });
         let comparison = self.comparison(tree);
-        if HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some())
-            && comparison.is_none()
-        {
-            self.driver.hide();
-            return;
+        if HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some()) {
+            let id = tessera_ui::toolkit::id::NodeId::root(Surface::Hud)
+                .child("hud")
+                .child("lines")
+                .child("comparison");
+            if let Some(view) = self.realizer.borrow().factory().view_of(&id) {
+                view.setHidden(comparison.is_none());
+            }
         }
         show_with_driver(&self.driver, tree);
         if let Some(run) = comparison {
