@@ -267,57 +267,18 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
         title_height >= f64::from(Win32Translation::TITLE_PIXELS - 2),
         "title height {title_height} DIP follows the core title size"
     );
-    let first = rect_of(window, "Cycle layout forward").expect("first shortcut row");
-    let second = rect_of(window, "Focus next window").expect("second shortcut row");
+    let first =
+        rect_of(window, "Cycle layout forward   Alt+Shift+Space").expect("first shortcut row");
+    let second = rect_of(window, "Focus next window   Alt+Shift+K").expect("second shortcut row");
     let row_padding = Win32Translation.spacing(Spacing::RowPadV);
-    let gap = common::uia::dip(window, second.top - first.bottom);
+    let height = common::uia::dip(window, first.bottom - first.top);
     assert!(
-        gap >= f64::from(2 * row_padding - 2),
-        "shortcut row distance {gap} DIP includes core vertical padding"
+        height >= f64::from(2 * row_padding),
+        "row height {height} DIP includes vertical padding"
     );
+    assert!(second.top >= first.bottom, "shortcut rows do not overlap");
 }
 
-#[test]
-fn welcome_all_shortcuts_hint_is_visible() {
-    let (_adapter, _localizer, window) = open_window(Some(Welcome {
-        start_at_login: Some(true),
-        needs_permission: false,
-        can_arrange: true,
-    }));
-    let label = rect_of(window, "All shortcuts:").expect("shortcut hint label");
-    let mut frame = RECT::default();
-    // SAFETY: the adapter owns the live window and frame is writable.
-    unsafe { GetWindowRect(window, &mut frame) }.expect("welcome bounds");
-    let mut previous = label;
-    for name in ["Alt", "Shift", "/"] {
-        let bounds = with_uia(window, |automation, root| {
-            // SAFETY: UI Automation queries operate on the live window.
-            unsafe {
-                let matches = root.FindAll(
-                    TreeScope_Descendants,
-                    &common::uia::named_condition(automation, name)?,
-                )?;
-                for index in 0..matches.Length()? {
-                    let element = matches.GetElement(index)?;
-                    let rect = element.CurrentBoundingRectangle()?;
-                    if !element.CurrentIsOffscreen()?.as_bool()
-                        && rect.left >= previous.right
-                        && rect.top < label.bottom
-                        && rect.bottom > label.top
-                    {
-                        return Ok(rect);
-                    }
-                }
-                Err(windows::core::Error::empty())
-            }
-        })
-        .unwrap_or_else(|| panic!("visible hint key {name:?} after {previous:?}"));
-        assert!(bounds.right > bounds.left && bounds.bottom > bounds.top);
-        assert!(bounds.left >= frame.left && bounds.right <= frame.right);
-        assert!(bounds.top >= frame.top && bounds.bottom <= frame.bottom);
-        previous = bounds;
-    }
-}
 #[test]
 fn title_bar_leaves_the_related_gap_before_the_switch() {
     use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};

@@ -96,7 +96,7 @@ impl Painter<'_, '_> {
             .map(|child| {
                 let view = self.member(child, siblings);
                 let view: View = if is_row_card(child) {
-                    self.chrome(Border::new().content(view), true)
+                    self.chrome(Border::new().content(view), true, Some(child.look))
                 } else {
                     view
                 };
@@ -212,7 +212,6 @@ impl Painter<'_, '_> {
             return row.into();
         }
         self.card_frame(row)
-            .min_height(f64::from(self.table.metric(Measure::SingleRowHeight)))
             .into()
     }
 }

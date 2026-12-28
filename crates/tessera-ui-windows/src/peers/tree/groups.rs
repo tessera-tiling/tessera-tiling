@@ -405,30 +405,4 @@ impl Painter<'_, '_> {
             .keyed_children(views)
             .into()
     }
-
-    /// The card of a row: its declared padding and the drawn border, fill, radius and height.
-    pub(super) fn chrome(&self, row: Border, full: bool, look: Option<Look>) -> View {
-        let drawn = DrawnValues::for_design(Design::Windows);
-        let look_box = look.and_then(|look| drawn.look_box(look));
-        let (padding_inline, padding_block) = look_box.map_or(
-            (drawn.card.padding_inline, drawn.card.padding_block),
-            |value| (value.padding_inline, value.padding_block),
-        );
-        let sides = Thickness::new(
-            f64::from(padding_inline),
-            f64::from(padding_block),
-            f64::from(padding_inline),
-            f64::from(padding_block),
-        );
-        let row = row.padding(sides);
-        if !full {
-            return row.into();
-        }
-        let min_height = look_box
-            .and_then(|value| value.min_height)
-            .unwrap_or_else(|| self.table.metric(Measure::SingleRowHeight));
-        self.card_frame(row)
-            .min_height(f64::from(min_height))
-            .into()
-    }
 }
