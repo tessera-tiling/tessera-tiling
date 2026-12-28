@@ -159,6 +159,7 @@ QQC2.ApplicationWindow {
     OverlaySheet {
         objectName: "placed-sheet"
         node: sheetNode({ kind: "center" })
+        onOpened: contentItem.parent.objectName = "placed-sheet-box"
     }
     OverlaySheet {
         objectName: "bare-sheet"
@@ -403,6 +404,7 @@ crate::support::qt_tests! {
                 ("QML QuestionPrompt:", "Binding loop detected"),
                 ("org/kde/kirigami/dialogs/Dialog.qml:", "Binding loop detected"),
                 ("OverlaySheet.qml:", "must be attached"),
+                ("QML OverlaySheet:", "Binding loop detected"),
             ],
             || {
                 let (_probe, open) = open_placement();
@@ -412,6 +414,7 @@ crate::support::qt_tests! {
                 (_probe, open)
             },
         );
+        assert_eq!(open.root.accessible_name("placed-sheet-box").as_deref(), Some("Sheet"));
         for dialog in ["placed-end", "placed-sheet"] {
             let at = |property: &str| open.number(dialog, &format!("contentItem.parent.{property}"));
             let (x, y, w, h) = (at("x"), at("y"), at("width"), at("height"));
