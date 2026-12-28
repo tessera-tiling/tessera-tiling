@@ -94,6 +94,8 @@ impl ActiveCustomLayout {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EvaluationOutcome {
     pub placements: Vec<Placement>,
+    /// The first window the script identifies as main, if it names one.
+    pub main_window: Option<tessera_core::layout::WindowId>,
     /// Layout state after the evaluation. It only differs from the state the
     /// evaluation started with when a command ran (`updateState`).
     pub state: Option<Value>,

@@ -736,7 +736,7 @@ fn swap_offer_trial_evaluates_without_changing_the_live_layout() {
     struct Isolated;
     impl LayoutEvaluator for Isolated {
         fn isolated(&self) -> Option<Arc<dyn LayoutEvaluator>> {
-            Some(Arc::new(Fake::default()))
+            Some(Arc::new(MainFake))
         }
         fn evaluate(
             &self,
@@ -744,6 +744,25 @@ fn swap_offer_trial_evaluates_without_changing_the_live_layout() {
             _deadline: Duration,
         ) -> Result<LayoutResponse, CustomLayoutError> {
             panic!("a trial must not run on the live evaluator")
+        }
+    }
+
+    struct MainFake;
+    impl LayoutEvaluator for MainFake {
+        fn evaluate(
+            &self,
+            request: LayoutRequest,
+            deadline: Duration,
+        ) -> Result<LayoutResponse, CustomLayoutError> {
+            let mut response = Fake::default().evaluate(request, deadline)?;
+            if let Some(frame) = response
+                .assignments
+                .as_mut()
+                .and_then(|frames| frames.get_mut("7"))
+            {
+                frame.is_main = Some(true);
+            }
+            Ok(response)
         }
     }
 
@@ -773,7 +792,10 @@ fn swap_offer_trial_evaluates_without_changing_the_live_layout() {
     };
     assert_eq!(generation, 42);
     assert_eq!(answer.output, output);
-    assert!(matches!(answer.result, tessera_app::LayoutResult::Done(_)));
+    let tessera_app::LayoutResult::Done(done) = answer.result else {
+        panic!("trial failed")
+    };
+    assert_eq!(done.main_window, Some(WindowId::new(7)));
     assert_eq!(host.layout("spiral"), Some(&live));
     assert_eq!(host.pending_jobs(), 0);
 }

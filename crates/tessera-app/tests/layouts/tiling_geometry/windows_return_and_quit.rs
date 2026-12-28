@@ -754,6 +754,7 @@ fn frames_from_before_the_dock_are_not_sent_again_while_the_script_computes() {
     answers.lock().unwrap().push((
         output_id(&f.session, "A"),
         LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
             placements: placements.to_vec(),
             state: None,
         }),

@@ -71,6 +71,7 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         frame: given,
     };
     let outcome = EvaluationOutcome {
+        main_window: None,
         placements: vec![placement],
         state: None,
     };
@@ -91,6 +92,7 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         answers.lock().unwrap().push((
             b,
             LayoutResult::Done(EvaluationOutcome {
+                main_window: None,
                 placements: vec![Placement {
                     window: REFUSING,
                     frame: rect(1000, 0, 500, 800),
@@ -111,6 +113,7 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         answers.lock().unwrap().push((
             b,
             LayoutResult::Done(EvaluationOutcome {
+                main_window: None,
                 placements: vec![
                     Placement {
                         window: REFUSING,
@@ -167,6 +170,7 @@ fn an_exchange_waits_for_the_script_on_the_destination(
     let neighbour = WindowId::new(4);
     let answer = |first, width| {
         LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
             placements: vec![
                 Placement {
                     window: first,
@@ -242,6 +246,7 @@ fn scripted_overflow(fail: bool) {
     let waiting = WindowId::new(1);
     let answer = |slots: &[(u64, i32, u32)]| {
         LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
             placements: slots
                 .iter()
                 .map(|&(id, x, width)| Placement {
