@@ -195,6 +195,17 @@ impl HudSurface for RuntimeHud {
                 captions: [text(parts.now_caption), text(parts.suggested_caption)],
                 names: [text(parts.now_name), text(parts.suggested_name)],
                 descriptions: [description(parts.now), description(parts.suggested)],
+                source: parts
+                    .now
+                    .miniature
+                    .clone()
+                    .zip(parts.suggested.miniature.clone())
+                    .map(|(now, suggested)| shell::SwapSource {
+                        pictures: [now, suggested],
+                        drawn: self.drawn,
+                        reduced_motion,
+                        pending: Arc::new(std::sync::Mutex::new(None)),
+                    }),
             }
         });
         self.send(HudCommand::Show(

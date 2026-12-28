@@ -238,6 +238,7 @@ fn swap_card_uses_both_prepared_pictures_and_accessible_descriptions() {
         names: ["Current".into(), "Alternative".into()],
         descriptions: [parts.now, parts.suggested]
             .map(|part| part.accessible_name.as_ref().unwrap().resolve(&en)),
+        source: None,
     });
     let work = Rect::new(0, 0, 430, 900).unwrap();
     let rect = card_geometry(&card, work).unwrap();

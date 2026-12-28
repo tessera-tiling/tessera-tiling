@@ -37,6 +37,79 @@ pub(crate) struct HudComparison {
     pub(crate) captions: [String; 2],
     pub(crate) names: [String; 2],
     pub(crate) descriptions: [String; 2],
+    pub(crate) source: Option<SwapSource>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct SwapSource {
+    pub(crate) pictures: [Miniature; 2],
+    pub(crate) drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    pub(crate) reduced_motion: bool,
+    pub(crate) pending: Arc<
+        std::sync::Mutex<
+            Option<
+                std::sync::mpsc::Receiver<
+                    Option<tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>>,
+                >,
+            >,
+        >,
+    >,
+}
+
+impl SwapSource {
+    fn request(&self, width: u32, scale: f32) {
+        let source = self.clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        *self.pending.lock().expect("preview receiver") = Some(receiver);
+        std::thread::spawn(move || {
+            let width = (width as f32 * scale).round() as u32;
+            let height = (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32;
+            let frames = tessera_ui::preview::artwork::PreparedSwap::for_hud(
+                &source.pictures[0],
+                &source.pictures[1],
+                &source.drawn,
+                (width, height),
+                tessera_ui::hud::HUD_SCHEME.is_dark(),
+                source.reduced_motion,
+            )
+            .and_then(|frames| {
+                frames.map(|frame| {
+                    let image = frame.pixels;
+                    Some(iced::widget::image::Handle::from_rgba(
+                        image.width.try_into().ok()?,
+                        image.height.try_into().ok()?,
+                        image.rgba,
+                    ))
+                })
+            });
+            let _ = sender.send(frames);
+        });
+    }
+}
+
+impl HudComparison {
+    fn request(&self, card: &HudCard, area: Rect, scale: f32) {
+        if let Some(source) = &self.source {
+            let room = tessera_ui::hud::fit_swap_card(card, area, None).text_room;
+            if let Some(width) = tessera_ui::hud::swap_picture_width(room) {
+                source.request(width, scale);
+            }
+        }
+    }
+
+    fn poll(&mut self) {
+        let Some(source) = &self.source else { return };
+        let mut pending = source.pending.lock().expect("preview receiver");
+        if let Some(result) = pending
+            .as_ref()
+            .and_then(|receiver| receiver.try_recv().ok())
+        {
+            if let Some(frames) = result {
+                self.frames = Some(Arc::new(frames));
+            }
+            *pending = None;
+        }
+    }
 }
 
 /// What a HUD card draws, owned so the poller thread can hand it over.
@@ -330,6 +403,16 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if let Message::Rescaled(id, scale) = message {
         a11y::adapter::rescale(id, scale);
+        if let Some(slot) = state
+            .windows
+            .get(&id)
+            .and_then(|key| state.slots.get_mut(key))
+        {
+            if slot.scale != scale {
+                slot.scale = scale;
+                slot.regenerate();
+            }
+        }
         return Task::none();
     }
     if let Message::Tick(due) = message
@@ -479,7 +562,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         Message::Escape => Some(PaneEvent::Escape),
         Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
-        Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
+        Message::Dark(dark) => {
+            for slot in state.slots.values_mut() {
+                if slot.dark != *dark {
+                    slot.dark = *dark;
+                    slot.regenerate();
+                }
+            }
+            Some(PaneEvent::Dark(*dark))
+        }
         _ => None,
     };
     if let Some(event) = reported {
@@ -564,6 +655,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     tasks.push(task);
                 }
             }
+        }
+    }
+    for slot in state.slots.values_mut() {
+        if let Some(comparison) = &mut slot.view.comparison {
+            comparison.poll();
         }
     }
     let now = Instant::now();

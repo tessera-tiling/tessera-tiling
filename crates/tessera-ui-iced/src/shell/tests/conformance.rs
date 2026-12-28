@@ -132,7 +132,76 @@ fn the_card_window_conforms() {
     };
     assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("de"));
 }
+#[test]
+fn swap_pictures_change_when_the_work_area_narrows() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
 
+    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    surface.show(&Hud::tree(&notice));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let before = state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .frames
+        .as_ref()
+        .unwrap()
+        .at(0)[0]
+        .clone();
+    surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let source = state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .source
+        .as_ref()
+        .unwrap();
+    let mut pending = source.pending.lock().unwrap();
+    let receiver = pending.take().unwrap();
+    drop(pending);
+    let result = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("preview worker finished");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(result).unwrap();
+    *source.pending.lock().unwrap() = Some(receiver);
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let after = &state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .frames
+        .as_ref()
+        .unwrap()
+        .at(0)[0];
+    assert_ne!(
+        &before, after,
+        "the picture must be regenerated for the narrower card"
+    );
+}
 /// The room of the window lies outside the card: the card stands where the core fits it.
 #[test]
 fn the_card_keeps_its_place_on_the_screen() {
