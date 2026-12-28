@@ -125,6 +125,7 @@ objc2-service-management = { workspace = true, features = [
 ] }
 objc2-user-notifications = { workspace = true, features = [
   "std",
+  "UNError",
   "UNNotification",
   "UNNotificationAttachment",
   "UNNotificationContent",

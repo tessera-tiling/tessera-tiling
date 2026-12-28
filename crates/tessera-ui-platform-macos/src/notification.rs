@@ -55,9 +55,7 @@ mod imp {
     use tessera_ui::{NotificationAccess, NotificationError};
 
     use super::access_from_raw;
-    use tessera_ui::notification::{
-        BODY_ACTION_INDEX, DELIVERY_REPLY_TIMEOUT, NotificationGate, complete_queued_notice,
-    };
+    use tessera_ui::notification::{BODY_ACTION_INDEX, DELIVERY_REPLY_TIMEOUT, NotificationGate};
 
     /// One identifier for every notice: a new post replaces the delivered one.
     const IDENTIFIER: &str = "tessera.notice";
@@ -287,6 +285,7 @@ mod imp {
             })
             .ok()
             .flatten();
+        let has_attachment = attachment.is_some();
         if let Some(attachment) = attachment {
             content.setAttachments(&NSArray::from_slice(&[&*attachment]));
         }
@@ -311,6 +310,8 @@ mod imp {
                 prompt_then_add(
                     &center,
                     request,
+                    content.clone(),
+                    has_attachment,
                     (
                         token,
                         actions,
@@ -337,12 +338,35 @@ mod imp {
                     )),
                 );
                 drop(active);
-                if let Err(error) = add(&center, &request, lifetime) {
+                let mut image_sent = has_attachment;
+                if let Err(error) = submit_picture(has_attachment, |with_picture| {
+                    let retry;
+                    let request = if has_attachment && !with_picture {
+                        image_sent = false;
+                        if let Some((path, _)) = picture {
+                            retire_picture(path);
+                        }
+                        content.setAttachments(&NSArray::new());
+                        retry = UNNotificationRequest::requestWithIdentifier_content_trigger(
+                            &NSString::from_str(IDENTIFIER),
+                            &content,
+                            None,
+                        );
+                        &retry
+                    } else {
+                        &request
+                    };
+                    add(&center, request, lifetime)
+                }) {
                     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = previous;
                     return Err(error);
                 }
                 if let Some((path, _)) = picture {
-                    retain_picture(path);
+                    if image_sent {
+                        retain_picture(path);
+                    } else {
+                        retire_picture(path);
+                    }
                 }
                 if hold_longer {
                     let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
@@ -354,24 +378,57 @@ mod imp {
             }
         }
     }
+    pub(super) enum AddFailure {
+        Picture(NotificationError),
+        Other(NotificationError),
+    }
+
+    pub(super) fn submit_picture(
+        picture: bool,
+        mut send: impl FnMut(bool) -> Result<(), AddFailure>,
+    ) -> Result<(), NotificationError> {
+        let first = send(picture);
+        let result = match first {
+            Err(AddFailure::Picture(_)) if picture => send(false),
+            result => result,
+        };
+        result.map_err(|error| match error {
+            AddFailure::Picture(error) | AddFailure::Other(error) => error,
+        })
+    }
 
     /// Adds the request and waits for the center's answer, so a failure is reported, not assumed.
     fn add(
         center: &UNUserNotificationCenter,
         request: &UNNotificationRequest,
         lifetime: std::time::Duration,
-    ) -> Result<(), NotificationError> {
-        let (tx, rx): (Sender<Option<String>>, _) = mpsc::channel();
+    ) -> Result<(), AddFailure> {
+        let (tx, rx): (Sender<Option<(String, bool)>>, _) = mpsc::channel();
         let on_added = RcBlock::new(move |error: *mut NSError| {
             // SAFETY: a non-null error is a live `NSError` for the duration of the call.
-            let reason =
-                unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string());
+            let reason = unsafe { error.as_ref() }.map(|error| {
+                let attachment = is_attachment_error(error);
+                (error.localizedDescription().to_string(), attachment)
+            });
             let _ = tx.send(reason);
         });
         center.addNotificationRequest_withCompletionHandler(request, Some(&on_added));
-        complete_queued_notice(rx.recv_timeout(DELIVERY_REPLY_TIMEOUT).ok().flatten())?;
+        if let Ok(Some((reason, attachment))) = rx.recv_timeout(DELIVERY_REPLY_TIMEOUT) {
+            let error = NotificationError::DeliveryFailed(reason);
+            return Err(if attachment {
+                AddFailure::Picture(error)
+            } else {
+                AddFailure::Other(error)
+            });
+        }
         schedule_removal(lifetime);
         Ok(())
+    }
+    pub(super) fn is_attachment_error(error: &NSError) -> bool {
+        // SAFETY: the framework exports an immutable domain constant.
+        let domain = unsafe { objc2_user_notifications::UNErrorDomain };
+        domain.is_some_and(|domain| &*error.domain() == domain)
+            && (100..=105).contains(&error.code())
     }
 
     /// The first notice: ask, then post it if the user allows. Runs off this thread; the system
@@ -379,6 +436,8 @@ mod imp {
     fn prompt_then_add(
         center: &Retained<UNUserNotificationCenter>,
         request: Retained<UNNotificationRequest>,
+        content: Retained<UNMutableNotificationContent>,
+        has_attachment: bool,
         pending: Pending,
         picture: Option<std::path::PathBuf>,
         lifetime: std::time::Duration,
@@ -392,12 +451,38 @@ mod imp {
                 *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) =
                     (!ready.1.is_empty()).then_some(ready);
                 let picture = picture.clone();
+                let retry_center = add_center.clone();
+                let content = content.clone();
                 let on_added = RcBlock::new(move |error: *mut NSError| {
                     if error.is_null() {
                         if let Some(path) = &picture {
                             retain_picture(path);
                         }
                         schedule_removal(lifetime);
+                        return;
+                    }
+                    // SAFETY: the center supplies a live error for this callback.
+                    if has_attachment && unsafe { error.as_ref() }.is_some_and(is_attachment_error)
+                    {
+                        if let Some(path) = &picture {
+                            retire_picture(path);
+                        }
+                        content.setAttachments(&NSArray::new());
+                        let text_request =
+                            UNNotificationRequest::requestWithIdentifier_content_trigger(
+                                &NSString::from_str(IDENTIFIER),
+                                &content,
+                                None,
+                            );
+                        let on_retry = RcBlock::new(move |error: *mut NSError| {
+                            if error.is_null() {
+                                schedule_removal(lifetime);
+                            }
+                        });
+                        retry_center.addNotificationRequest_withCompletionHandler(
+                            &text_request,
+                            Some(&on_retry),
+                        );
                     }
                 });
                 add_center.addNotificationRequest_withCompletionHandler(&request, Some(&on_added));
@@ -415,6 +500,14 @@ mod imp {
                 + std::time::Duration::from_secs(1);
             if let Err(error) = assets.retain_for(path, lifetime) {
                 tracing::warn!(%error, "Could not retain notification picture");
+            }
+        }
+    }
+    fn retire_picture(path: &std::path::Path) {
+        if let Some(directory) = path.parent() {
+            let assets = tessera_ui::notification::PictureAssets::new(directory.to_owned());
+            if let Err(error) = assets.retire(path) {
+                tracing::warn!(%error, "Could not retire rejected notification picture");
             }
         }
     }
@@ -686,6 +779,75 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
 mod tests {
     use super::*;
     use tessera_ui::notification::NotificationGate;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn rejected_attachment_is_retried_once_as_text() {
+        let mut attempts = Vec::new();
+        let result = imp::submit_picture(true, |picture| {
+            attempts.push(picture);
+            if picture {
+                Err(imp::AddFailure::Picture(NotificationError::DeliveryFailed(
+                    "attachment rejected".into(),
+                )))
+            } else {
+                Ok(())
+            }
+        });
+        assert!(result.is_ok());
+        assert_eq!(attempts, [true, false]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn accepted_or_non_attachment_failures_are_never_retried() {
+        let mut attempts = Vec::new();
+        let result = imp::submit_picture(true, |picture| {
+            attempts.push(picture);
+            Err(imp::AddFailure::Other(NotificationError::DeliveryFailed(
+                "service".into(),
+            )))
+        });
+        assert!(result.is_err());
+        assert_eq!(attempts, [true]);
+        attempts.clear();
+        assert!(
+            imp::submit_picture(true, |picture| {
+                attempts.push(picture);
+                Ok(())
+            })
+            .is_ok()
+        );
+        assert_eq!(attempts, [true]);
+        attempts.clear();
+        assert!(
+            imp::submit_picture(false, |picture| {
+                attempts.push(picture);
+                Err(imp::AddFailure::Picture(NotificationError::DeliveryFailed(
+                    "rejected".into(),
+                )))
+            })
+            .is_err()
+        );
+        assert_eq!(attempts, [false]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_native_attachment_errors_are_retried() {
+        use objc2_foundation::{NSError, NSString};
+        // SAFETY: the framework domain is a process-lifetime constant and the dictionaries are absent.
+        unsafe {
+            let domain = objc2_user_notifications::UNErrorDomain.unwrap();
+            let attachment = NSError::errorWithDomain_code_userInfo(domain, 100, None);
+            let denied = NSError::errorWithDomain_code_userInfo(domain, 1, None);
+            let foreign =
+                NSError::errorWithDomain_code_userInfo(&NSString::from_str("other"), 100, None);
+            assert!(imp::is_attachment_error(&attachment));
+            assert!(!imp::is_attachment_error(&denied));
+            assert!(!imp::is_attachment_error(&foreign));
+        }
+    }
     #[cfg(target_os = "macos")]
     #[test]
     fn startup_retires_expired_pictures_without_a_new_notification() {
