@@ -466,12 +466,43 @@ mod native {
         }
         spin_pooled();
     }
+    fn rule_edit_pencil_uses_approved_size(mtm: MainThreadMarker) {
+        let adapter = adapter();
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let localizer = Localizer::with_locale("en");
+        let edit = localizer.text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let button = labelled(&window.contentView().expect("content"), &edit).expect("Edit button");
+        let image = button.image().expect("Edit image");
+        assert_eq!(
+            image.size().width,
+            16.0,
+            "the pencil has its approved width"
+        );
+        assert_eq!(
+            image.size().height,
+            16.0,
+            "the pencil has its approved height"
+        );
+        assert!(image.isTemplate(), "the pencil follows the button ink");
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         type Case = (&'static str, Box<dyn Fn()>);
         let tests: Vec<Case> = vec![
+            (
+                "rule_edit_pencil_uses_approved_size",
+                Box::new(move || rule_edit_pencil_uses_approved_size(mtm)),
+            ),
             (
                 "saved_rule_editor_reopens_with_controls",
                 Box::new(move || saved_rule_editor_reopens_with_controls(mtm)),
