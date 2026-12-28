@@ -196,6 +196,17 @@ mod tests {
     use crate::hud::HudNotice;
 
     #[test]
+    fn swap_native_lifetime_keeps_ordinary_default() {
+        assert_eq!(
+            crate::notification::native_notice_lifetime(false),
+            std::time::Duration::from_secs(6)
+        );
+        assert_eq!(
+            crate::notification::native_notice_lifetime(true),
+            std::time::Duration::from_secs(8)
+        );
+    }
+    #[test]
     fn swap_delivery_callback_expires_and_replacement_invalidates_it() {
         let start = std::time::Instant::now();
         let deadline = start + std::time::Duration::from_secs(8);

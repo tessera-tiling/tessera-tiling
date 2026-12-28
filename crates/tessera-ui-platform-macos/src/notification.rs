@@ -8,7 +8,7 @@
 //! Delivery reflects what the user allowed: the authorization status and the alert setting are
 //! read before every post, a refusal is a typed error (so the notifier falls back to the HUD),
 //! and the first post raises the system prompt. Posts reuse one identifier and the delivered
-//! entry is removed after [`NOTICE_LIFETIME`], so the Notification Center never piles up. Off macOS it is
+//! entry is removed after its configured lifetime, so the Notification Center never piles up. Off macOS it is
 //! unavailable.
 
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -54,8 +54,7 @@ mod imp {
 
     use super::access_from_raw;
     use tessera_ui::notification::{
-        BODY_ACTION_INDEX, DELIVERY_REPLY_TIMEOUT, NOTICE_LIFETIME, NotificationGate,
-        complete_queued_notice,
+        BODY_ACTION_INDEX, DELIVERY_REPLY_TIMEOUT, NotificationGate, complete_queued_notice,
     };
 
     /// One identifier for every notice: a new post replaces the delivered one.
@@ -203,11 +202,7 @@ mod imp {
         body_action: bool,
         hold_longer: bool,
     ) -> Result<(), NotificationError> {
-        let lifetime = if hold_longer {
-            std::time::Duration::from_secs(8)
-        } else {
-            NOTICE_LIFETIME
-        };
+        let lifetime = tessera_ui::notification::native_notice_lifetime(hold_longer);
         if !has_bundle() {
             return Err(NotificationError::NoAppBundle);
         }
@@ -320,7 +315,7 @@ mod imp {
         );
     }
 
-    /// Removes the delivered notice after [`NOTICE_LIFETIME`] unless a newer one replaced it.
+    /// Removes the delivered notice after its lifetime unless a newer one replaced it.
     fn schedule_removal(lifetime: std::time::Duration) {
         let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         std::thread::spawn(move || {

@@ -26,23 +26,22 @@ pub(crate) fn deliver(
 ) -> Result<(), NotificationError> {
     let manager = manager()?;
     static NEXT: AtomicU64 = AtomicU64::new(1);
+    static LATEST: AtomicU64 = AtomicU64::new(0);
     static PROCESS: LazyLock<u128> = LazyLock::new(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos()
     });
-    let id = format!("{}-{}", *PROCESS, NEXT.fetch_add(1, Ordering::Relaxed));
+    let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = format!("{}-{serial}", *PROCESS);
     let toast = AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
         .map_err(delivery_failed)?;
-    let deadline = payload
-        .hold_longer
-        .then(|| std::time::Instant::now() + std::time::Duration::from_secs(8));
     if !payload.actions.is_empty() {
         PENDING
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(id.clone(), (payload.actions.clone(), callback, deadline));
+            .insert(id.clone(), (payload.actions.clone(), callback, None));
     }
     if let Err(err) = manager.Show(&toast) {
         PENDING
@@ -51,17 +50,38 @@ pub(crate) fn deliver(
             .remove(&id);
         return Err(delivery_failed(err));
     }
-    if payload.hold_longer {
-        super::retire_swap_deliveries(&mut PENDING.lock().unwrap_or_else(|e| e.into_inner()), &id);
-        if let Some(deadline) = deadline {
-            std::thread::spawn(move || {
-                std::thread::sleep(deadline.saturating_duration_since(std::time::Instant::now()));
-                PENDING
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(&id);
-            });
+    if LATEST.fetch_max(serial, Ordering::SeqCst) > serial {
+        PENDING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        return Ok(());
+    }
+    let deadline = payload.hold_longer.then(|| {
+        std::time::Instant::now() + tessera_ui::notification::native_notice_lifetime(true)
+    });
+    let armed = {
+        let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+        if LATEST.load(Ordering::SeqCst) != serial {
+            pending.remove(&id);
+            return Ok(());
         }
+        super::retire_swap_deliveries(&mut pending, &id);
+        if let (Some(deadline), Some(current)) = (deadline, pending.get_mut(&id)) {
+            current.2 = Some(deadline);
+            true
+        } else {
+            false
+        }
+    };
+    if armed && let Some(deadline) = deadline {
+        std::thread::spawn(move || {
+            std::thread::sleep(deadline.saturating_duration_since(std::time::Instant::now()));
+            PENDING
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+        });
     }
     Ok(())
 }
