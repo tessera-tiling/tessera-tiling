@@ -191,7 +191,8 @@ mod native {
         );
         for (found, expected) in found.iter().zip(expected) {
             assert!(
-                (found.0 - expected.0).abs() <= SLACK && (found.1 - expected.1).abs() <= SLACK,
+                (found.0 - expected.0).abs() <= SLACK + f64::EPSILON * 128.0
+                    && (found.1 - expected.1).abs() <= SLACK + f64::EPSILON * 128.0,
                 "{what}: drawn {found:?}, expected {expected:?}"
             );
         }

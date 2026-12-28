@@ -69,7 +69,11 @@ mod native {
                 model().drawn.light.preview.accent.fill
             };
             let [r, g, b] = accent(dark);
-            let wanted = PreviewColor(r, g, b);
+            let drawn = model().drawn.with_accent(PreviewColor(r, g, b));
+            let wanted = if dark { drawn.dark } else { drawn.light }
+                .preview
+                .accent
+                .fill;
             assert_ne!(
                 wanted, unaccented,
                 "the accent must differ for this test to bite"
@@ -98,12 +102,7 @@ mod native {
         mtm: MainThreadMarker,
     ) {
         tessera_ui::plugin::notify_accent(Some(ORANGE));
-        check(
-            adapter,
-            mtm,
-            || {},
-            |dark| tessera_ui::accent::painted_accent(ORANGE, dark),
-        );
+        check(adapter, mtm, || {}, |_| ORANGE);
         tessera_ui::plugin::notify_accent(None);
     }
 
@@ -117,7 +116,7 @@ mod native {
             adapter,
             mtm,
             || tessera_ui::plugin::notify_accent(Some(ORANGE)),
-            |dark| tessera_ui::accent::painted_accent(ORANGE, dark),
+            |_| ORANGE,
         );
         tessera_ui::plugin::notify_accent(None);
     }
@@ -132,12 +131,10 @@ mod native {
             adapter,
             mtm,
             || {},
-            |dark| {
+            |_| {
                 // The swatch of a window that follows the system shows the accent it reported.
-                let reported =
-                    tessera_ui::accent::parse_hex_rgb(&tessera_ui::accent::swatch_hex(true, ""))
-                        .expect("the window reported the system accent");
-                tessera_ui::accent::painted_accent(reported, dark)
+                tessera_ui::accent::parse_hex_rgb(&tessera_ui::accent::swatch_hex(true, ""))
+                    .expect("the window reported the system accent")
             },
         );
     }
