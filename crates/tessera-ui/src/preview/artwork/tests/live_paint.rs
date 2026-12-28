@@ -58,6 +58,60 @@ fn artwork_preparation_rejects_oversize_before_raster_and_replaces_scale() {
 }
 
 #[test]
+fn artwork_node_swap_animates_miniature_cells_and_rejects_reordered_identities() {
+    use crate::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let mut before = preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
+    for (index, piece) in before.tiled.iter_mut().enumerate() {
+        piece.letter = "same".into();
+        piece.window = Some(tessera_core::layout::WindowId::new(index as u64 + 1));
+    }
+    let mut after = before.clone();
+    after.tiled.swap(0, 1);
+    let first = after.tiled[0].rect;
+    after.tiled[0].rect = after.tiled[1].rect;
+    after.tiled[1].rect = first;
+    let resolve = |mini| {
+        let tree =
+            TreeNode::new(NodeId::root(Surface::Hud), NodeKind::Preview).with_miniature(mini);
+        ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 160,
+                height: 100,
+            }),
+            &locale,
+            DrawnValues::DEFAULT.into(),
+        )
+    };
+    let context = PictureContext {
+        dark: false,
+        high_contrast: false,
+        size: (160., 100.),
+        playback: Playback::At(0),
+    };
+    let left = resolve(before.clone());
+    assert!(
+        left.prepared_swap(&resolve(after.clone()), context, (160, 100), false)
+            .is_none()
+    );
+    after.tiled.swap(0, 1);
+    let swap = left
+        .prepared_swap(&resolve(after), context, (160, 100), false)
+        .unwrap();
+    assert_ne!(swap.at(0)[0].pixels, swap.at(600)[0].pixels);
+}
+
+#[test]
 fn artwork_live_miniature_retains_actual_panes_on_every_surface() {
     use crate::toolkit::{
         component::{NodeKind, TreeNode},
@@ -101,7 +155,6 @@ fn artwork_live_miniature_retains_actual_panes_on_every_surface() {
         };
         let actual = resolved.artwork(context).unwrap().paint(160, 100).unwrap();
         assert_eq!(actual.pixels, expected.pixels, "{surface:?}");
-        assert_eq!(actual.labels, expected.labels, "{surface:?}");
     }
 }
 

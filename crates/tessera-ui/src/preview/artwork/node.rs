@@ -30,6 +30,65 @@ pub struct PictureContext {
 }
 
 impl ResolvedNode {
+    /// Prepares paired node artwork. Miniature windows must have unique, matching identities.
+    pub fn prepared_swap(
+        &self,
+        after: &Self,
+        context: PictureContext,
+        pixels: (u32, u32),
+        reduced_motion: bool,
+    ) -> Option<super::PreparedSwap> {
+        let (width, height) = context.size;
+        if width <= 0. || height <= 0. || self.drawn != after.drawn {
+            return None;
+        }
+        let (before_plan, after_plan) = match (&self.miniature, &after.miniature) {
+            (Some(before), Some(after)) => {
+                let ids = |mini: &crate::toolkit::component::Miniature| -> Option<Vec<_>> {
+                    let mut seen = std::collections::HashSet::new();
+                    mini.tiled
+                        .iter()
+                        .chain(&mini.floating)
+                        .map(|piece| piece.window.filter(|id| seen.insert(*id)))
+                        .collect()
+                };
+                if ids(before)? != ids(after)? {
+                    return None;
+                }
+                let plan = |mini: &crate::toolkit::component::Miniature| {
+                    crate::preview::thumbnail_plan(
+                        &crate::preview::miniature_cells(mini),
+                        mini.hidden,
+                        &self.drawn,
+                        width,
+                        height,
+                        mini.picture_aspect,
+                    )
+                };
+                (plan(before)?, plan(after)?)
+            }
+            (None, None) => {
+                let plan = |node: &Self| {
+                    crate::preferences::pages::previews::picture_plan_settled(
+                        node.preview.as_ref()?,
+                        &node.drawn,
+                        width,
+                        height,
+                    )
+                };
+                (plan(self)?, plan(after)?)
+            }
+            _ => return None,
+        };
+        super::PreparedSwap::new(
+            &before_plan,
+            &after_plan,
+            preview_palette(&self.drawn, context.dark),
+            pixels,
+            reduced_motion,
+        )
+    }
+
     /// `None` leaves native controls, actual application icons and extension symbols alone.
     pub fn picture_artwork(&self, context: PictureContext) -> Option<Frame> {
         let PictureContext {
@@ -116,7 +175,7 @@ impl ResolvedNode {
                 Artwork::Status("emblem-warning")
             }
             (_, Design::Kde, Symbol::Level(Level::Info)) => Artwork::Status("emblem-information"),
-            (_, _, Symbol::OwnApplication) => Artwork::Brand {
+            (_, _, Symbol::OwnApplication | Symbol::BrandMark) => Artwork::Brand {
                 size: size.0.round() as u32,
                 active: true,
             },

@@ -33,12 +33,13 @@ fn artwork_every_packed_plate_matches_the_approved_bytes() {
 }
 
 fn compare(key: &str, expected: &str, frame: &Frame) {
-    let tree = usvg::Tree::from_str(
-        expected,
-        &usvg::Options::default(),
-        &usvg::Resolvers::default(),
-    )
-    .unwrap();
+    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+        std::sync::LazyLock::new(usvg::FontdbResolver::system);
+    let resolvers = usvg::Resolvers {
+        font: &*FONTS,
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_str(expected, &usvg::Options::default(), &resolvers).unwrap();
     let size = tree.size().to_int_size();
     let (w, h) = (size.width(), size.height());
     let mut reference = tiny_skia::Pixmap::new(w, h).unwrap();
@@ -62,7 +63,7 @@ fn compare(key: &str, expected: &str, frame: &Frame) {
             i / actual.width
         );
     }
-    // Native type is a separate layer, not part of the font-free raster.
+    // Check that the reference and selected artwork contain the same labels.
     let doc = roxmltree::Document::parse(expected).unwrap();
     let visible: Vec<_> = doc
         .descendants()

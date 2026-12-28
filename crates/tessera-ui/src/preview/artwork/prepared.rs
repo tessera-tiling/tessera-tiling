@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::{ArtworkLabel, Frame, Playback, Thumbnail};
-/// Maximum bytes retained by one prepared animation, including labels and frame storage.
+use super::{Frame, Playback, Thumbnail};
+/// Maximum bytes retained by one prepared animation, including frame storage.
 pub const PREPARED_BYTES_LIMIT: usize = 128 * 1024 * 1024;
 
 fn allocation(width: u32, height: u32, count: usize) -> Option<usize> {
@@ -12,40 +12,14 @@ fn allocation(width: u32, height: u32, count: usize) -> Option<usize> {
         .filter(|bytes| *bytes <= PREPARED_BYTES_LIMIT)
 }
 
-fn labels_size(frame: &PaintedFrame) -> Option<usize> {
-    frame
-        .labels
-        .capacity()
-        .checked_mul(std::mem::size_of::<ArtworkLabel>())?
-        .checked_add(frame.labels.iter().try_fold(0usize, |total, label| {
-            total.checked_add(label.text.capacity())
-        })?)
-}
-
-fn keep_labels(used: &mut usize, frame: &PaintedFrame) -> Option<()> {
-    *used = used.checked_add(labels_size(frame)?)?;
-    (*used <= PREPARED_BYTES_LIMIT).then_some(())
-}
-
-/// One raster and its native labels, ready for presentation without parsing or painting.
+/// One complete raster, ready for presentation without parsing or painting.
 pub struct PaintedFrame {
     pub pixels: Thumbnail,
-    pub labels: Vec<ArtworkLabel>,
 }
 impl Frame {
     pub fn paint(&self, width: u32, height: u32) -> Option<PaintedFrame> {
-        let scale = (f64::from(width) / self.view_box.0).min(f64::from(height) / self.view_box.1);
-        let mut labels = self.labels();
-        for label in &mut labels {
-            label.center.0 =
-                label.center.0 * scale + (f64::from(width) - self.view_box.0 * scale) / 2.;
-            label.center.1 =
-                label.center.1 * scale + (f64::from(height) - self.view_box.1 * scale) / 2.;
-            label.size *= scale;
-        }
         Some(PaintedFrame {
             pixels: self.raster(width, height)?,
-            labels,
         })
     }
 }
@@ -70,19 +44,16 @@ impl PreparedAnimation {
         let count = 1usize
             .checked_add((duration_ms.max(loop_ms).saturating_sub(1) / frame_ms) as usize)?
             .checked_add(usize::from(loop_ms == 0 && duration_ms > 0))?;
-        let mut used = allocation(width, height, count)?;
+        allocation(width, height, count)?;
         let mut frames = Vec::with_capacity(count);
         let first = first.paint(width, height)?;
-        keep_labels(&mut used, &first)?;
         frames.push(first);
         for ms in (frame_ms..duration_ms.max(loop_ms)).step_by(frame_ms as usize) {
             let frame = sample(Playback::At(ms))?.paint(width, height)?;
-            keep_labels(&mut used, &frame)?;
             frames.push(frame);
         }
         if loop_ms == 0 && duration_ms > 0 {
             let frame = sample(Playback::Still)?.paint(width, height)?;
-            keep_labels(&mut used, &frame)?;
             frames.push(frame);
         }
         Some(Self {
@@ -118,13 +89,20 @@ impl PreparedSwap {
         size: (u32, u32),
         reduced_motion: bool,
     ) -> Option<Self> {
+        if before.windows.len() != after.windows.len()
+            || before.cells.len() != after.cells.len()
+            || before.windows.len() + before.cells.len() < 2
+            || before.scene_size != after.scene_size
+        {
+            return None;
+        }
         let frame_ms = super::super::plan::FRAME_MS;
         let count = if reduced_motion {
             1
         } else {
             1 + (super::PASS_MS.saturating_sub(1) / frame_ms + 1) as usize
         };
-        let mut used = allocation(size.0, size.1, count.checked_mul(2)?)?;
+        allocation(size.0, size.1, count.checked_mul(2)?)?;
         let mut frames = Vec::with_capacity(count);
         let paint =
             |plan: &crate::preview::PicturePlan| plan.artwork(palette).paint(size.0, size.1);
@@ -132,29 +110,39 @@ impl PreparedSwap {
             let mut left = before.clone();
             let mut right = after.clone();
             let rects = |plan: &crate::preview::PicturePlan| {
-                plan.windows.iter().map(|w| w.body.rect).collect::<Vec<_>>()
+                plan.windows
+                    .iter()
+                    .map(|w| w.body.rect)
+                    .chain(plan.cells.iter().map(|c| c.body.rect))
+                    .collect::<Vec<_>>()
             };
             let (a, b) = (rects(before), rects(after));
             for t in (0..super::PASS_MS).step_by(frame_ms as usize) {
                 let (first, second) =
                     super::swap_frames(&a, &b, before.scene_size, Playback::At(t))?;
-                for (window, rect) in left.windows.iter_mut().zip(first) {
-                    window.body.rect = rect;
+                for (rect, value) in left
+                    .windows
+                    .iter_mut()
+                    .map(|w| &mut w.body.rect)
+                    .chain(left.cells.iter_mut().map(|c| &mut c.body.rect))
+                    .zip(first)
+                {
+                    *rect = value;
                 }
-                for (window, rect) in right.windows.iter_mut().zip(second) {
-                    window.body.rect = rect;
+                for (rect, value) in right
+                    .windows
+                    .iter_mut()
+                    .map(|w| &mut w.body.rect)
+                    .chain(right.cells.iter_mut().map(|c| &mut c.body.rect))
+                    .zip(second)
+                {
+                    *rect = value;
                 }
                 let pair = [paint(&left)?, paint(&right)?];
-                for frame in &pair {
-                    keep_labels(&mut used, frame)?;
-                }
                 frames.push(pair);
             }
         }
         let pair = [paint(before)?, paint(after)?];
-        for frame in &pair {
-            keep_labels(&mut used, frame)?;
-        }
         frames.push(pair);
         Some(Self {
             frames,

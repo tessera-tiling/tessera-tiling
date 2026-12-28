@@ -269,14 +269,15 @@ impl Frame {
     pub fn svg(&self) -> &str {
         &self.svg
     }
-    /// Straight-alpha artwork layer. Raster consumers draw [`Self::labels`] with native text.
+    /// Straight-alpha artwork, including text, in SVG document order.
     pub fn raster(&self, width: u32, height: u32) -> Option<Thumbnail> {
-        let tree = usvg::Tree::from_str(
-            &self.svg,
-            &usvg::Options::default(),
-            &usvg::Resolvers::default(),
-        )
-        .ok()?;
+        static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+            std::sync::LazyLock::new(usvg::FontdbResolver::system);
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..Default::default()
+        };
+        let tree = usvg::Tree::from_str(&self.svg, &usvg::Options::default(), &resolvers).ok()?;
         let mut pixels = tiny_skia::Pixmap::new(width, height)?;
         let factor = (width as f32 / tree.size().width()).min(height as f32 / tree.size().height());
         let left = (width as f32 - tree.size().width() * factor) / 2.;

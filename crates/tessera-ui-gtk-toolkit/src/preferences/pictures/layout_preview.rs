@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Cairo presentation of neutral picture pixels and native labels.
+//! Cairo presentation of neutral picture pixels.
 
 #[cfg(test)]
 use crate::hud::CairoVectorPainter;
@@ -125,27 +125,6 @@ pub(crate) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64
     cr.scale(width / w as f64, height / h as f64);
     if cr.set_source_surface(&surface, 0., 0.).is_ok() {
         let _ = cr.paint();
-    }
-    for label in &frame.labels {
-        cr.select_font_face(
-            tessera_ui_tables::gtk::SYSTEM_FONT_FAMILY,
-            cairo::FontSlant::Normal,
-            if label.weight >= 600 {
-                cairo::FontWeight::Bold
-            } else {
-                cairo::FontWeight::Normal
-            },
-        );
-        cr.set_font_size(label.size);
-        let (r, g, b) = label.color.unit();
-        cr.set_source_rgba(r, g, b, label.opacity);
-        if let Ok(extent) = cr.text_extents(&label.text) {
-            cr.move_to(
-                label.center.0 - extent.width() / 2. - extent.x_bearing(),
-                label.center.1 - extent.height() / 2. - extent.y_bearing(),
-            );
-            let _ = cr.show_text(&label.text);
-        }
     }
     let _ = cr.restore();
 }
