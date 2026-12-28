@@ -124,11 +124,31 @@ fn selected_area_and_focus_follow_the_accent() {
         .into_iter()
         .next()
         .expect("another focusable control");
+
         for dark in [false, true] {
             tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(&window, dark);
             for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
                 tessera_ui::plugin::notify_accent(Some(accent));
                 crate::support::settle();
+                use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+                let scheme = if dark {
+                    ColorScheme::Dark
+                } else {
+                    ColorScheme::Light
+                };
+                let theme = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+                let ground = |role| {
+                    let c = theme.color(role, scheme);
+                    [c.red, c.green, c.blue]
+                };
+                let focus = tessera_ui::accent::AccentPaint::in_preferences(
+                    accent,
+                    dark,
+                    ground(Color::WindowBackground),
+                    ground(Color::Card),
+                    ground(Color::Sidebar),
+                )
+                .text();
                 let expected = tessera_ui::accent::accent_in_force(dark).expect("accent");
                 let bounds = card.compute_bounds(root).expect("card bounds");
                 let pixels = crate::support::painted_pixels(root);
@@ -166,9 +186,9 @@ fn selected_area_and_focus_follow_the_accent() {
                         let offset = (row * width + col) * 4;
                         let p = &focused[offset..][..4];
                         p != &unfocused[offset..][..4]
-                            && p[2].abs_diff(expected[0]) <= 8
-                            && p[1].abs_diff(expected[1]) <= 8
-                            && p[0].abs_diff(expected[2]) <= 8
+                            && p[2].abs_diff(focus[0]) <= 8
+                            && p[1].abs_diff(focus[1]) <= 8
+                            && p[0].abs_diff(focus[2]) <= 8
                             && tessera_ui::wcag::contrast_ratio(
                                 [f64::from(p[2]), f64::from(p[1]), f64::from(p[0])],
                                 [

@@ -24,7 +24,7 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
     let a = to_hex(accent);
-    let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
+    let focus = to_hex(paint.text());
     let width = tessera_ui::toolkit::focus_ring::WIDTH;
     let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
     let on = to_hex(paint.symbol());

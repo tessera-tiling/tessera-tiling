@@ -482,21 +482,63 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                 button.set_margin_start(12);
                 button.set_margin_end(12);
                 parent.append(&button);
+                let other = gtk4::Button::with_label("Other");
+                parent.append(&other);
                 win.window.set_child(Some(&parent));
                 win.present_and_settle();
-                button.grab_focus();
                 win.window.set_focus_visible(true);
                 for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
                     tessera_ui::plugin::notify_accent(Some(accent));
                     settle();
-                    let expected = tessera_ui::toolkit::focus_ring::color(dark);
-                    let (bytes, _, _) = paint_widget(&win.window, &parent);
+                    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+                    let scheme = if dark {
+                        ColorScheme::Dark
+                    } else {
+                        ColorScheme::Light
+                    };
+                    let theme = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+                    let ground = |role| {
+                        let c = theme.color(role, scheme);
+                        [c.red, c.green, c.blue]
+                    };
+                    let expected = tessera_ui::accent::AccentPaint::in_preferences(
+                        accent,
+                        dark,
+                        ground(Color::WindowBackground),
+                        ground(Color::Card),
+                        ground(Color::Sidebar),
+                    )
+                    .text();
+                    other.grab_focus();
+                    crate::support::test_helpers::settle_frames();
+                    let (before, width, height) = paint_widget(&win.window, &win.window);
+                    button.grab_focus();
+                    crate::support::test_helpers::settle_frames();
+                    let (after, _, _) = paint_widget(&win.window, &win.window);
+                    let bounds = button.compute_bounds(&win.window).expect("button bounds");
+                    let left = (bounds.x() as i32 - 4).max(0) as usize;
+                    let top = (bounds.y() as i32 - 4).max(0) as usize;
+                    let right = ((bounds.x() + bounds.width()) as usize + 4).min(width - 1);
+                    let bottom = ((bounds.y() + bounds.height()) as usize + 4).min(height - 1);
                     assert!(
-                        bytes.as_chunks::<4>().0.iter().any(|px| px[3] > 200
-                            && px[2].abs_diff(expected[0]) < 4
-                            && px[1].abs_diff(expected[1]) < 4
-                            && px[0].abs_diff(expected[2]) < 4),
-                        "focused control ring must paint {expected:?}"
+                        (top..=bottom).any(|y| (left..=right).any(|x| {
+                            let i = (y * width + x) * 4;
+                            let p = &after[i..i + 4];
+                            p != &before[i..i + 4]
+                                && p[3] > 200
+                                && p[2].abs_diff(expected[0]) < 4
+                                && p[1].abs_diff(expected[1]) < 4
+                                && p[0].abs_diff(expected[2]) < 4
+                                && wcag::contrast_ratio(
+                                    [f64::from(p[2]), f64::from(p[1]), f64::from(p[0])],
+                                    [
+                                        f64::from(before[i + 2]),
+                                        f64::from(before[i + 1]),
+                                        f64::from(before[i]),
+                                    ],
+                                ) >= 3.0
+                        })),
+                        "focused control ring must paint {expected:?} with 3:1 contrast"
                     );
                 }
             }

@@ -121,6 +121,7 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
     let a = to_hex(accent);
+    let focus = to_hex(paint.text());
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&scope_window, accent, paint)
         + &preference_rules(
@@ -135,7 +136,7 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     format!(
         "\
 {labels}
-{scope_window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline-color: {a}; }}
+{scope_window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline-color: {focus}; }}
 {scope_window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current {{ border-color: {a}; }}
 {w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {w} .tessera-sidebar .navigation-results button:focus-visible \
