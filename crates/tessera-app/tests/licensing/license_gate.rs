@@ -142,6 +142,8 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
         set(&[
             "wiring/lifecycle/commands.rs::apply_classified",
             "wiring/lifecycle/commands.rs::run_command",
+            // Runs only on a cloned session; custom trials still require CustomLayouts.
+            "wiring/swap_acceptance.rs::refresh_stale_swap",
         ])
     );
     // The MCP dry runs apply to a scratch copy, never to the session.
