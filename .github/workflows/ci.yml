@@ -483,7 +483,7 @@ jobs:
         working-directory: crates/tessera-ui-macos
         # Allow artifact upload before reporting the native evidence failure.
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 25
         env:
           TESSERA_DISPOSABLE_DESKTOP: "1"
         run: |
@@ -502,9 +502,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Report macOS native evidence failure
-        if: ${{ !cancelled() && matrix.first && steps.macos-native-evidence.outcome == 'failure' }}
+        if: ${{ !cancelled() && matrix.first && steps.macos-native-evidence.outcome != 'success' }}
         run: |
-          echo 'FAIL: macOS native evidence. See the uploaded artifact for details.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'FAIL: macOS native evidence failed or was skipped. See the artifact if available.' >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
   windows:
