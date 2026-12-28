@@ -417,7 +417,14 @@ impl App {
             }
             return Err(error);
         }
-        self.swap_search_outcome = None;
+        if !confirmation.undo
+            && self
+                .swap_search_outcome
+                .as_ref()
+                .is_some_and(|offer| offer.id == confirmation.offer.id)
+        {
+            self.swap_search_outcome = None;
+        }
         self.swap_confirmation = Some(confirmation);
         self.record_preferences_change(tessera_ui::SessionChange::Values);
         Ok(())

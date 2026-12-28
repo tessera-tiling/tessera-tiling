@@ -88,6 +88,66 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_unrelated_refusal_preserves_undo_and_undo_preserves_offer() {
+    let mut inventory = desk();
+    inventory.windows.retain(|window| window.window.raw() <= 6);
+    let mut fx = fixture_with(
+        "per-workspace-layouts: false\nlayouts: [tall, bsp, row]\nindependent-layouts-per-output: true\ntessera-output-layouts: { A: tall, B: tall }\n",
+        Some(inventory),
+    );
+    for (id, height) in [(1, 700), (2, 300), (3, 300), (4, 700), (5, 300), (6, 300)] {
+        fx.shared.metadata.lock().unwrap().insert(
+            WindowId::new(id),
+            WindowMetadata {
+                minimum_size: Some(MinimumClientSize { width: 100, height }),
+                ..WindowMetadata::default()
+            },
+        );
+    }
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    settle(&mut fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let first = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    fx.handle(Input::Action(format!("swap-offer-accept:{first}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .unwrap()
+            .id,
+        first
+    );
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(4),
+            right: WindowId::new(5)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    let second = model.swap_offer.unwrap().id;
+    assert_eq!(model.swap_undo.unwrap().id, first);
+    fx.handle(Input::Action(format!("swap-offer-undo:{first}")))
+        .unwrap();
+    settle(&mut fx);
+    let model = tessera_app::wiring::preferences_model(&fx.session);
+    assert!(model.swap_undo.is_none());
+    assert_eq!(model.swap_offer.unwrap().id, second);
+}
+#[test]
 fn swap_offer_unconfirmed_rollback_keeps_later_user_layout() {
     use tessera_core::layout::LayoutId;
     let mut fx = start("tall", &TALL);
