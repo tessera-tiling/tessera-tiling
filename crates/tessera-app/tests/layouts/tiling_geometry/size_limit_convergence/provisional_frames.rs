@@ -36,6 +36,10 @@ fn computing() -> (Fixture, LayoutAnswers) {
     let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
     fx.session.install_custom_layouts(Box::new(layouts));
     fx.handle(Input::Start).unwrap();
+    fx.handle(Input::Command(Command::SelectArrangement(
+        tessera_core::ArrangementMode::IndependentPerOutput,
+    )))
+    .unwrap();
     fx.handle(Input::Tray(TrayAction::SelectCustomLayout("spiral".into())))
         .unwrap();
     assert!(fx.session.pending_custom_layouts() > 0);
@@ -76,6 +80,7 @@ fn on_a(fx: &Fixture) -> Vec<u64> {
 #[test]
 fn a_built_in_layout_moves_the_window_that_refuses_its_frame() {
     let mut fx = too_wide_for_a();
+    declare(&fx, &[(2, 500), (4, 500)]);
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
@@ -106,6 +111,7 @@ fn a_suspended_custom_layout_follows_the_normal_rule() {
             .is_some(),
         "the setup"
     );
+    declare(&fx, &[(2, 500), (4, 500)]);
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
 }
@@ -122,6 +128,8 @@ fn a_script_that_fails_leaves_the_windows_on_their_monitor() {
 #[test]
 fn the_normal_rule_applies_to_the_frames_of_the_script() {
     let (mut fx, answers) = computing();
+    let b = output_id(&fx.session, "B");
+    assert!(fx.session.custom_layout_of(Some(b)).is_none());
     settle(&mut fx);
     assert_eq!(on_a(&fx), [1, 2, 4]);
     // The same frames the windows refused as built-in ones.

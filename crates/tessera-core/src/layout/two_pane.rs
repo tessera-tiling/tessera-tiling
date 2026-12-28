@@ -41,7 +41,15 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
                 column_ceiling(ceilings, 0..main),
                 column_ceiling(ceilings, main..count),
             ];
-            apply_floors(&mut widths, &column_floors)?;
+            apply_floors(&mut widths, &column_floors).map_err(|error| {
+                group_error(
+                    error,
+                    super::SizeAxis::Width,
+                    0..count,
+                    &column_floors,
+                    area.width(),
+                )
+            })?;
             apply_ceilings(&mut widths, &column_floors, &column_ceilings)?;
             main_width = widths[0];
             secondary_width = widths[1];
@@ -99,7 +107,15 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
                 column_ceiling(height_ceilings, 0..main),
                 column_ceiling(height_ceilings, main..count),
             ];
-            apply_floors(&mut heights, &row_floors)?;
+            apply_floors(&mut heights, &row_floors).map_err(|error| {
+                group_error(
+                    error,
+                    super::SizeAxis::Height,
+                    0..count,
+                    &row_floors,
+                    area.height(),
+                )
+            })?;
             apply_ceilings(&mut heights, &row_floors, &row_ceilings)?;
             main_height = heights[0];
             secondary_height = heights[1];

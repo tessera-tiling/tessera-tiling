@@ -326,7 +326,8 @@ pub enum Command {
 /// Applies a command atomically.
 pub fn apply_command(state: &mut Session, command: Command) -> Result<Applied, CoreError> {
     let mut candidate = state.clone();
-    let effects = reduce(state, &mut candidate, command)?;
+    let effects = reduce(state, &mut candidate, command)
+        .map_err(|error| error.with_exchange_origin(state))?;
     let applied = Applied::between(state, &candidate, effects);
     *state = candidate;
     Ok(applied)

@@ -91,9 +91,8 @@ fn excessive_padding_and_margin_floor_addition_do_not_wrap() {
         ceiling_widths: &[],
         ceiling_heights: &[],
     };
-    assert_eq!(
-        compute_layout_with_floors(request, &[u32::MAX, 0], &[]),
-        Err(LayoutError::FloorsExceedArea)
+    assert!(
+        matches!(compute_layout_with_floors(request, &[u32::MAX, 0], &[]), Err(error) if error.is_floor_refusal())
     );
 }
 

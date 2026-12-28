@@ -174,7 +174,18 @@ impl LayoutError {
     /// when the area is too small for the requested frames.
     #[must_use]
     pub const fn is_refusal(self) -> bool {
-        matches!(self, Self::FloorsExceedArea | Self::DegenerateGeometry)
+        self.is_floor_refusal() || matches!(self, Self::DegenerateGeometry)
+    }
+
+    /// A split or a window could not retain its established floor.
+    #[must_use]
+    pub const fn is_floor_refusal(self) -> bool {
+        matches!(
+            self,
+            Self::FloorsExceedArea
+                | Self::StripFloorsExceedArea { .. }
+                | Self::GroupFloorsExceedArea(_)
+        )
     }
 }
 
@@ -294,32 +305,87 @@ fn compute_layout_from(
         FrameSource::Layout | FrameSource::BspTree(_) => &[],
     };
 
-    let frames = match layout {
-        LayoutId::Tall => tall(input)?,
-        LayoutId::TallRight => tall_right(input)?,
-        LayoutId::Wide => wide(input)?,
-        LayoutId::TwoPane => two_pane(input, PaneSide::Left)?,
-        LayoutId::TwoPaneRight => two_pane(input, PaneSide::Right)?,
-        LayoutId::ThreeColumnLeft => three_column(input, MainColumn::Left)?,
-        LayoutId::MiddleWide => three_column(input, MainColumn::Middle)?,
-        LayoutId::ThreeColumnRight => three_column(input, MainColumn::Right)?,
-        LayoutId::FourColumnLeft => four_column(input, FourColumnMain::MiddleLeft, line_weights)?,
-        LayoutId::FourColumnRight => four_column(input, FourColumnMain::MiddleRight, line_weights)?,
-        LayoutId::Maximized => maximized(input.area, input.count),
-        LayoutId::Column => column(input, line_weights)?,
-        LayoutId::Row => row(input, line_weights)?,
-        LayoutId::WidescreenTall => widescreen_tall(input, PaneSide::Left)?,
-        LayoutId::WidescreenTallRight => widescreen_tall(input, PaneSide::Right)?,
-        LayoutId::Bsp => match source {
-            FrameSource::Layout | FrameSource::Weights(_) => bsp::default_frames(input)?,
-            FrameSource::BspTree(tree) => bsp_tree_frames(tree, windows, input)?,
-        },
-        LayoutId::Grid => grid(input, line_weights)?,
-        LayoutId::Centered => centered(input)?,
-        LayoutId::AdaptiveColumns => adaptive_columns(input)?,
-        // Floating returns before the tiled path, so this arm is unreachable.
-        LayoutId::Floating => unreachable!("floating layouts return before the margin inset"),
-    };
+    let result = (|| {
+        Ok(match layout {
+            LayoutId::Tall => tall(input)?,
+            LayoutId::TallRight => tall_right(input)?,
+            LayoutId::Wide => wide(input)?,
+            LayoutId::TwoPane => two_pane(input, PaneSide::Left)?,
+            LayoutId::TwoPaneRight => two_pane(input, PaneSide::Right)?,
+            LayoutId::ThreeColumnLeft => three_column(input, MainColumn::Left)?,
+            LayoutId::MiddleWide => three_column(input, MainColumn::Middle)?,
+            LayoutId::ThreeColumnRight => three_column(input, MainColumn::Right)?,
+            LayoutId::FourColumnLeft => {
+                four_column(input, FourColumnMain::MiddleLeft, line_weights)?
+            }
+            LayoutId::FourColumnRight => {
+                four_column(input, FourColumnMain::MiddleRight, line_weights)?
+            }
+            LayoutId::Maximized => maximized(input.area, input.count),
+            LayoutId::Column => column(input, line_weights)?,
+            LayoutId::Row => row(input, line_weights)?,
+            LayoutId::WidescreenTall => widescreen_tall(input, PaneSide::Left)?,
+            LayoutId::WidescreenTallRight => widescreen_tall(input, PaneSide::Right)?,
+            LayoutId::Bsp => match source {
+                FrameSource::Layout | FrameSource::Weights(_) => bsp::default_frames(input)?,
+                FrameSource::BspTree(tree) => bsp_tree_frames(tree, windows, input)?,
+            },
+            LayoutId::Grid => grid(input, line_weights)?,
+            LayoutId::Centered => centered(input)?,
+            LayoutId::AdaptiveColumns => adaptive_columns(input)?,
+            // Floating returns before the tiled path, so this arm is unreachable.
+            LayoutId::Floating => unreachable!("floating layouts return before the margin inset"),
+        })
+    })();
+    let frames = result.map_err(|error| match error {
+        LayoutError::StripFloorsExceedArea {
+            axis,
+            first,
+            end,
+            available,
+            ..
+        } => {
+            let (floors, gap) = match axis {
+                super::SizeAxis::Width => (
+                    floors.widths,
+                    plan.window_insets.left + plan.window_insets.right,
+                ),
+                super::SizeAxis::Height => (
+                    floors.heights,
+                    plan.window_insets.top + plan.window_insets.bottom,
+                ),
+            };
+            let required: u64 = floors
+                .iter()
+                .skip(first)
+                .take(end - first)
+                .copied()
+                .map(u64::from)
+                .sum();
+            LayoutError::StripFloorsExceedArea {
+                axis,
+                first,
+                end,
+                required: required + u64::from(gap) * (end - first).saturating_sub(1) as u64,
+                available: available.saturating_sub(gap),
+            }
+        }
+        LayoutError::GroupFloorsExceedArea(mut group) => {
+            let gap = match group.axis {
+                super::SizeAxis::Width => plan.window_insets.left + plan.window_insets.right,
+                super::SizeAxis::Height => plan.window_insets.top + plan.window_insets.bottom,
+            };
+            let gap_total = u64::from(gap);
+            group.required = group
+                .required
+                .saturating_sub(gap_total * group.bounded as u64)
+                + gap_total * group.parts.saturating_sub(1) as u64;
+            group.available = group.available.saturating_sub(gap);
+            group.gap = gap;
+            LayoutError::GroupFloorsExceedArea(group)
+        }
+        other => other,
+    })?;
 
     if frames.len() != windows.len() {
         return Err(LayoutError::DegenerateGeometry);

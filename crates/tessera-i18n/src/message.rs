@@ -121,7 +121,9 @@ pub fn layout_error_id(error: &LayoutError) -> &'static str {
         LayoutError::InvalidMainPaneCount => "error-layout-invalid-main-pane-count",
         LayoutError::InvalidMainPaneRatio => "error-layout-invalid-main-pane-ratio",
         LayoutError::DegenerateGeometry => "error-layout-degenerate-geometry",
-        LayoutError::FloorsExceedArea => "error-layout-floors-exceed-area",
+        LayoutError::FloorsExceedArea
+        | LayoutError::StripFloorsExceedArea { .. }
+        | LayoutError::GroupFloorsExceedArea(_) => "error-layout-floors-exceed-area",
     }
 }
 

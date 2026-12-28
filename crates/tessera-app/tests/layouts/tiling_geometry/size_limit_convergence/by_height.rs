@@ -47,7 +47,7 @@ fn tiled_ids(fx: &Fixture, monitor: &str) -> Vec<u64> {
         .collect()
 }
 
-fn assert_derived_wide_fit(fx: &Fixture, output_name: &str, floors: &[(u64, u32)]) {
+fn assert_wide_fit(fx: &Fixture, output_name: &str, floors: &[(u64, u32)]) {
     let output = output_id(&fx.session, output_name);
     let state = fx.session.state();
     let area = state.output_work_area(output).unwrap();
@@ -63,26 +63,29 @@ fn assert_derived_wide_fit(fx: &Fixture, output_name: &str, floors: &[(u64, u32)
             assert!(first.frame.intersection(second.frame).is_none());
         }
     }
-    assert_eq!(placements[0].frame.y(), placements[1].frame.y());
+    assert_eq!(
+        state.effective(Some(output)).layout(),
+        tessera_core::layout::LayoutId::Wide
+    );
     assert!(
-        placements[2].frame.y() >= placements[0].frame.y() + placements[0].frame.height() as i32
+        placements[1].frame.y() >= placements[0].frame.y() + placements[0].frame.height() as i32
     );
     assert_eq!(state.effective(Some(output)).options.main_pane_count, 1);
 }
 
 #[test]
-fn a_height_floor_that_fits_in_derived_wide_columns_keeps_all_windows_tiled() {
+fn a_height_conflict_floats_a_window_without_expanding_the_main_group() {
     let mut fx = rows("overflow-policy: float\n");
     declare_heights(&fx, &[(1, 450), (2, 500), (3, 100)]);
     settle(&mut fx);
 
-    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3]);
-    assert_derived_wide_fit(&fx, "A", &[(1, 450), (2, 500), (3, 100)]);
-    assert!(fx.take_feedback().is_empty());
+    assert_eq!(tiled_ids(&fx, "A"), [1, 3]);
+    assert_wide_fit(&fx, "A", &[(1, 450), (3, 100)]);
+    assert!(floats(&fx, 2));
 }
 
 #[test]
-fn a_shorter_monitor_uses_derived_wide_columns_before_floating() {
+fn a_shorter_monitor_uses_overflow_in_the_selected_layout() {
     let mut fx = rows("overflow-policy: float\n");
     declare_heights(&fx, &[(1, 300), (2, 350), (3, 100)]);
     settle(&mut fx);
@@ -98,20 +101,20 @@ fn a_shorter_monitor_uses_derived_wide_columns_before_floating() {
     fx.shared.work_areas.lock().unwrap().insert(SCREEN_A, low);
     settle(&mut fx);
 
-    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3]);
-    assert_derived_wide_fit(&fx, "A", &[(1, 300), (2, 350), (3, 100)]);
-    assert!(fx.take_feedback().is_empty());
+    assert_eq!(tiled_ids(&fx, "A"), [1, 3]);
+    assert_wide_fit(&fx, "A", &[(1, 300), (3, 100)]);
+    assert!(floats(&fx, 2));
 }
 
 #[test]
-fn a_derived_wide_layout_keeps_windows_on_the_monitor_that_can_fit_them() {
+fn a_height_conflict_moves_an_eligible_window_to_a_monitor_with_room() {
     let mut fx = rows("");
     declare_heights(&fx, &[(1, 450), (2, 500), (3, 100)]);
     settle(&mut fx);
 
-    assert_eq!(tiled_ids(&fx, "A"), [1, 2, 3]);
-    assert_eq!(tiled_ids(&fx, "B"), [4, 5]);
-    assert_derived_wide_fit(&fx, "A", &[(1, 450), (2, 500), (3, 100)]);
+    assert_eq!(tiled_ids(&fx, "A"), [1, 3]);
+    assert_eq!(tiled_ids(&fx, "B"), [2, 4, 5]);
+    assert_wide_fit(&fx, "A", &[(1, 450), (3, 100)]);
 }
 
 #[test]

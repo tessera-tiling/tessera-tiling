@@ -59,7 +59,7 @@ impl App {
             Ok(Some(metadata)) => metadata.title,
             _ => String::new(),
         };
-        let label = crate::wiring::overflow::hud_window_label(&title, limited);
+        let label = crate::wiring::overflow::notices::hud_window_label(&title, limited);
         let notice = HudNotice::new(
             HudMessage::ResizeClamped { window: &label },
             &self.localizer,

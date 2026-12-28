@@ -136,18 +136,14 @@ fn superseded_neighbour_refusal_teaches_nothing_but_newest_refusal_teaches() {
 }
 
 #[test]
-fn an_untracked_refusal_still_teaches_and_a_rounded_answer_matches_its_request() {
+fn an_untracked_refusal_is_ignored_and_a_rounded_answer_matches_its_request() {
     let mut c = conciliator();
     let window = wid(2);
     let requested = rect(0, 0, 1000, 800);
     let larger = rect(0, 0, 1010, 800);
     assert_eq!(
-        c.settle(outcome(window, requested, larger, SettleStatus::Clamped))
-            .floor(),
-        Some(tessera_core::overflow::LearnedMinimum {
-            width: 1010,
-            height: 0
-        })
+        c.settle(outcome(window, requested, larger, SettleStatus::Clamped)),
+        Verdict::Nothing
     );
     c.plan_frames(&[place(window, requested)]);
     c.reconcile(
@@ -168,7 +164,7 @@ fn closing_a_window_removes_its_sent_order_identity() {
     c.plan_frames(&[place(window, requested)]);
     c.reconcile(&[seen(window, rect(0, 0, 80, 100))], &none(), now);
     c.forget(window);
-    assert!(c.accepts_outcome(outcome(
+    assert!(!c.accepts_outcome(outcome(
         window,
         requested,
         rect(0, 0, 120, 100),

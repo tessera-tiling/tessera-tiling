@@ -5,40 +5,27 @@
 use crate::tiling_geometry::common;
 use common::*;
 
-use tessera_backend::{BackendEvent, GeometryOutcome, GeometryStatus, WindowId};
+use tessera_backend::{BackendEvent, WindowId};
 
-/// A window the window manager places narrower than its learned floor proves
-/// the floor wrong (a transient frame, an earlier displacement): an `Applied`
-/// answer lowers the floor, so it never keeps distorting, or freezing, every
-/// later layout.
+/// A fresh accepted size below an overflow floater's earlier minimum disproves the bound.
 #[test]
-fn an_applied_frame_narrower_than_the_floor_lowers_it() {
-    let mut fx = fixture(CONFIG);
-    fx.shared
-        .events
-        .lock()
-        .unwrap()
-        .push(clamped(1, rect(0, 0, 500, 800), rect(0, 0, 520, 800)));
-    fx.tick();
-    assert_eq!(
-        fx.session
-            .state()
-            .learned_minimum(WindowId::new(1))
-            .map(|minimum| minimum.width),
-        Some(520),
-        "precondition: the clamp teaches 520 px"
-    );
-    // Later the window manager applies a 480 px frame: the window accepts it.
-    fx.shared
-        .events
-        .lock()
-        .unwrap()
-        .push(BackendEvent::GeometryReconciled(GeometryOutcome::new(
-            WindowId::new(1),
-            rect(0, 0, 480, 800),
-            rect(0, 0, 480, 800),
-            GeometryStatus::Applied,
-        )));
+fn a_floater_observed_narrower_than_its_floor_lowers_it() {
+    let mut fx = fixture("layouts: [tall]\noverflow-policy: float\n");
+    let id = WindowId::new(1);
+    fx.confirm_width_floor(id, 520);
+    assert!(fx.session.state().window(id).unwrap().waits_for_space());
+    fx.shared.min_widths.lock().unwrap().remove(&id);
+    let accepted = rect(0, 0, 380, 800);
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[0];
+        window.frame = accepted;
+        window.client = accepted;
+    }
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: id,
+        frame: accepted,
+    });
     fx.tick();
 
     let learned = fx.session.state().learned_minimum(WindowId::new(1));
@@ -53,14 +40,13 @@ fn an_applied_frame_narrower_than_the_floor_lowers_it() {
 #[test]
 fn a_closed_window_forgets_its_floor() {
     let mut fx = fixture(CONFIG);
-    fx.push_event(clamped(2, rect(500, 0, 500, 800), rect(480, 0, 520, 800)));
-    fx.tick();
+    fx.confirm_width_floor(WindowId::new(2), 520);
     assert!(
         fx.session
             .state()
             .learned_minimum(WindowId::new(2))
             .is_some(),
-        "precondition: the clamp teaches a floor"
+        "precondition: measurements bind the floor"
     );
     let mut inventory = snapshot();
     inventory.windows.retain(|window| window.window.raw() != 2);
