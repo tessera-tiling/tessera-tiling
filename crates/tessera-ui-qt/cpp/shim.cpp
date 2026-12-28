@@ -10,6 +10,7 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QSocketNotifier>
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtCore/QTranslator>
 #include <QtCore/QLibraryInfo>
@@ -585,6 +586,18 @@ int copy_out(const QByteArray &bytes, char *out, int capacity) {
 } // namespace tessera_qt
 
 extern "C" {
+void *tessera_qt_guard_root(void *root) {
+    return new QPointer<QObject>(static_cast<QObject *>(root));
+}
+
+void *tessera_qt_guarded_root(void *guard) {
+    return static_cast<QPointer<QObject> *>(guard)->data();
+}
+
+void tessera_qt_free_root_guard(void *guard) {
+    delete static_cast<QPointer<QObject> *>(guard);
+}
+
 
 int tessera_qt_swap_put(const char *key, const uint8_t *rgba, int width, int height, int length) {
     if (!key || !rgba || width <= 0 || height <= 0 || static_cast<int64_t>(width) * height * 4 != length) return 0;

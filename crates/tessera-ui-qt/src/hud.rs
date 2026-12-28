@@ -74,7 +74,7 @@ impl Timers for QtTimers {
 /// The Qt HUD surface.
 pub struct QtHud {
     input: tessera_ui::hud::HudInput,
-    root: Rc<Cell<Option<Root>>>,
+    root: Rc<RefCell<Option<Rc<shim::GuardedRoot>>>>,
     load: tessera_ui::hud::HudLoad,
     timeout: RefCell<Duration>,
     driver: HudDriver<QtHudLayer>,
@@ -89,6 +89,7 @@ pub struct QtHud {
     /// other surface of the library.
     realizer: RefCell<Realizer<QtFactory>>,
     shown: Rc<RefCell<Option<(Tree, DrawnValues)>>>,
+    comparison_worker: ComparisonWorker,
 }
 
 impl QtHud {
@@ -100,7 +101,7 @@ impl QtHud {
     ) -> Self {
         Self {
             input: Default::default(),
-            root: Rc::new(Cell::new(None)),
+            root: Rc::new(RefCell::new(None)),
             load: Default::default(),
             timeout: RefCell::new(timeout),
             driver: HudDriver::new(QtHudLayer::headless(), drawn.hud, timeout),
@@ -110,6 +111,7 @@ impl QtHud {
             drawn,
             realizer: RefCell::new(Realizer::new(QtFactory::new(Rc::new(|_| {})))),
             shown: Rc::new(RefCell::new(None)),
+            comparison_worker: ComparisonWorker::default(),
         }
     }
 
@@ -124,6 +126,12 @@ impl QtHud {
     #[must_use]
     pub const fn driver(&self) -> &HudDriver<QtHudLayer> {
         &self.driver
+    }
+
+    #[cfg(feature = "probe")]
+    #[doc(hidden)]
+    pub fn window_root(&self) -> Option<Root> {
+        self.root.borrow().as_ref().and_then(|root| root.get())
     }
 
     /// The content of the card, as the factory realized the tree of the notice; `None` when the
@@ -145,7 +153,7 @@ impl QtHud {
 
     /// The window, loaded on first use.
     fn window(&self) -> Option<Root> {
-        if let Some(root) = self.root.get() {
+        if let Some(root) = self.root.borrow().as_ref().and_then(|root| root.get()) {
             return Some(root);
         }
         let root = self.load.attempt(|| {
@@ -155,13 +163,17 @@ impl QtHud {
                 None
             })
         })?;
-        self.root.set(Some(root));
+        let guarded = Rc::new(shim::GuardedRoot::new(root));
+        self.root.replace(Some(Rc::clone(&guarded)));
         let window = Rc::downgrade(&self.root);
         let shown = Rc::downgrade(&self.shown);
         let localizer = self.localizer.clone();
         let card = self.drawn.hud;
         tessera_ui::plugin::connect_accent_changed(move |_| {
-            if let Some(root) = window.upgrade().and_then(|window| window.get()) {
+            if let Some(root) = window
+                .upgrade()
+                .and_then(|window| window.borrow().as_ref().and_then(|root| root.get()))
+            {
                 for (property, color) in tile_colors(card) {
                     root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
                 }
@@ -174,7 +186,9 @@ impl QtHud {
                 Duration::ZERO,
                 Box::new(move || {
                     let (Some(root), Some(shown)) = (
-                        window.upgrade().and_then(|window| window.get()),
+                        window.upgrade().and_then(|window| {
+                            window.borrow().as_ref().and_then(|root| root.get())
+                        }),
                         shown.upgrade(),
                     ) else {
                         return;
@@ -196,14 +210,15 @@ impl QtHud {
                 }),
             );
         });
-        self.driver.with_layer_mut(|layer| layer.attach(root));
+        self.driver.with_layer_mut(|layer| layer.attach(guarded));
         Some(root)
     }
 }
 
 impl Drop for QtHud {
     fn drop(&mut self) {
-        if let Some(root) = self.root.get() {
+        self.driver.destroy();
+        if let Some(root) = self.root.borrow().as_ref().and_then(|root| root.get()) {
             card::forget_comparison(root);
         }
     }
@@ -266,6 +281,7 @@ impl HudSurface for QtHud {
         };
         let direction = self.localizer.text_direction();
         show_card(
+            &self.comparison_worker,
             root,
             &content,
             &drawn,
@@ -289,9 +305,12 @@ impl HudSurface for QtHud {
 
     fn destroy(&self) {
         self.shown.replace(None);
+        if let Some(root) = self.root.borrow().as_ref().and_then(|root| root.get()) {
+            card::forget_comparison(root);
+        }
         self.input.current().cancel();
         self.driver.destroy();
-        if let Some(root) = self.root.get() {
+        if let Some(root) = self.root.borrow().as_ref().and_then(|root| root.get()) {
             root.invoke("dismiss");
         }
     }
@@ -304,7 +323,7 @@ impl HudSurface for QtHud {
     /// X11: the window the backend moves. Wayland: the layer-shell surface anchors
     /// itself; without the layer-shell module nothing can place the window.
     fn placement(&self) -> HudPlacement {
-        let Some(root) = self.root.get() else {
+        let Some(root) = self.root.borrow().as_ref().and_then(|root| root.get()) else {
             return HudPlacement::Unsupported;
         };
         if on_wayland() {

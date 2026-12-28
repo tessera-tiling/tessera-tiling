@@ -2,6 +2,7 @@
 use super::*;
 
 mod worker;
+pub use worker::ComparisonWorker;
 
 fn next_generation() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -14,6 +15,20 @@ static PREPARATION_THREADS: std::sync::Mutex<Vec<std::thread::ThreadId>> =
 #[cfg(feature = "probe")]
 pub fn take_comparison_preparation_threads() -> Vec<std::thread::ThreadId> {
     std::mem::take(&mut *PREPARATION_THREADS.lock().expect("preparation threads"))
+}
+
+#[cfg(feature = "probe")]
+static PREPARATION_GATE: std::sync::Mutex<
+    Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "probe")]
+pub fn gate_comparison_preparation() -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>)
+{
+    let (entered, wait) = std::sync::mpsc::channel();
+    let (release, resume) = std::sync::mpsc::channel();
+    *PREPARATION_GATE.lock().expect("preparation gate") = Some((entered, resume));
+    (wait, release)
 }
 
 #[derive(Clone)]
@@ -30,6 +45,7 @@ struct LiveComparison {
     count: u32,
     reduced: bool,
     timer_running: bool,
+    worker: std::rc::Weak<RefCell<Option<worker::Worker>>>,
     receiver: Option<Rc<std::sync::mpsc::Receiver<Option<worker::Result>>>>,
 }
 thread_local! { static LIVE_COMPARISON: RefCell<Option<LiveComparison>> = const { RefCell::new(None) }; }
@@ -57,9 +73,9 @@ pub(crate) fn forget_comparison_key(key: &str) {
 
 fn retire(live: Option<LiveComparison>) {
     if let Some(live) = live {
+        worker::cancel(&live.worker);
         shim::clear_swap_frames(&live.key);
         drop(live);
-        worker::shutdown();
     }
 }
 
@@ -133,6 +149,7 @@ pub(crate) fn refresh_comparison(key: Option<&str>) {
     let appearance = crate::platform::QtEnvironmentAppearance::new(None, None, reduced, more);
     let drawn = live.drawn.for_notice(&appearance);
     let Some(receiver) = worker::submit(
+        &live.worker,
         &live.source,
         drawn,
         live.room,
@@ -164,12 +181,23 @@ fn poll_preparation(generation: u64) {
             let Some((root, event)) = event else {
                 return false;
             };
-            let result = match event {
+            let mut result = match event {
                 Ok(Some(result)) => result,
                 Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    root.invoke("clearSwapPicture");
-                    root.set_text(OBJECT_NAME, "swapCacheKey", "");
-                    forget_comparison(root);
+                    let pending = LIVE_COMPARISON.with(|slot| {
+                        let mut slot = slot.borrow_mut();
+                        let Some(live) = slot.as_mut().filter(|live| live.generation == generation)
+                        else {
+                            return false;
+                        };
+                        live.receiver = None;
+                        live.key.starts_with("pending-")
+                    });
+                    if pending {
+                        root.invoke("clearSwapPicture");
+                        root.set_text(OBJECT_NAME, "swapCacheKey", "");
+                        forget_comparison(root);
+                    }
                     return false;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return true,
@@ -201,6 +229,7 @@ fn poll_preparation(generation: u64) {
                 shim::clear_swap_frames(&result.key);
                 return false;
             };
+            result.committed = true;
             root.set_text(OBJECT_NAME, "swapCacheKey", &result.key);
             shim::clear_swap_frames(&old);
             if complete {
@@ -224,6 +253,11 @@ fn prepare_comparison(
         .lock()
         .expect("preparation threads")
         .push(std::thread::current().id());
+    #[cfg(feature = "probe")]
+    if let Some((entered, resume)) = PREPARATION_GATE.lock().expect("preparation gate").take() {
+        let _ = entered.send(());
+        let _ = resume.recv();
+    }
     use std::sync::atomic::{AtomicU64, Ordering};
     use tessera_ui::preview::artwork::{PASS_MS, PreparedSwap};
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -285,6 +319,7 @@ fn comparison_json(
 /// shown, as no screen is picked here and the card has no size or place of its own. The badge
 /// stands on the leading side of `direction`, and only the card takes the mouse.
 pub fn show_card(
+    worker: &ComparisonWorker,
     root: Root,
     content: &CardContent,
     drawn: &DrawnValues,
@@ -293,6 +328,7 @@ pub fn show_card(
     milliseconds: i32,
 ) {
     let Some(work) = area else {
+        forget_comparison(root);
         if let Some(key) = root
             .text_of(OBJECT_NAME, "swapCacheKey")
             .filter(|key| !key.is_empty())
@@ -346,21 +382,31 @@ pub fn show_card(
     }
     let mut json = content.value();
     forget_comparison(root);
-    let displaced = LIVE_COMPARISON.with(|slot| slot.borrow_mut().take());
-    if let Some(live) = &displaced {
-        live.root.invoke("clearSwapPicture");
-        live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
-    }
-    retire(displaced);
+
     let mut generation = None;
     if let Some(comparison) = comparison {
+        if tessera_ui::hud::swap_picture_width(text_room).is_some() {
+            let displaced = LIVE_COMPARISON.with(|slot| slot.borrow_mut().take());
+            if let Some(live) = &displaced {
+                live.root.invoke("clearSwapPicture");
+                live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
+            }
+            retire(displaced);
+        }
         let scale = read_number(root, OBJECT_NAME, "deviceScale")
             .round()
             .max(1.0) as u32;
         let reduced = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
         if tessera_ui::hud::swap_picture_width(text_room).is_some()
-            && let Some(receiver) =
-                worker::submit(comparison, *drawn, text_room, scale, reduced, direction)
+            && let Some(receiver) = worker::submit(
+                &worker.weak(),
+                comparison,
+                *drawn,
+                text_room,
+                scale,
+                reduced,
+                direction,
+            )
         {
             let id = next_generation();
             let key = format!("pending-{id}");
@@ -379,6 +425,7 @@ pub fn show_card(
                     count: 0,
                     reduced,
                     timer_running: false,
+                    worker: worker.weak(),
                     receiver: Some(Rc::new(receiver)),
                 }))
             });
