@@ -110,14 +110,17 @@ fn plan_with(kinds: &[CellKind]) -> tessera_ui::preview::PicturePlan {
     let cells: Vec<ThumbnailCell> = kinds
         .iter()
         .enumerate()
-        .map(|(i, kind)| ThumbnailCell { window: None, rect: PreviewRect {
-            x: 10.0 * i as f64,
-            y: 5.0 * i as f64,
-            width: 40.0,
-            height: 30.0,
-        },
-        letter: "A".to_string(),
-        kind: *kind, })
+        .map(|(i, kind)| ThumbnailCell {
+            window: None,
+            rect: PreviewRect {
+                x: 10.0 * i as f64,
+                y: 5.0 * i as f64,
+                width: 40.0,
+                height: 30.0,
+            },
+            letter: "A".to_string(),
+            kind: *kind,
+        })
         .collect();
     thumbnail_plan(&cells, 0, &DrawnValues::DEFAULT, 80.0, 60.0, None).expect("thumb plan")
 }
@@ -160,14 +163,17 @@ fn painters_emit_expected_operations_and_balance_save_restore() {
     assert!(painter.ops.iter().any(|op| op == "fill_rounded_rect"));
     assert!(painter.ops.iter().any(|op| op == "stroke_rounded_rect"));
 
-    let cells = [ThumbnailCell { window: None, rect: PreviewRect {
-        x: 0.0,
-        y: 0.0,
-        width: 40.0,
-        height: 30.0,
-    },
-    letter: "A".to_string(),
-    kind: CellKind::Main, }];
+    let cells = [ThumbnailCell {
+        window: None,
+        rect: PreviewRect {
+            x: 0.0,
+            y: 0.0,
+            width: 40.0,
+            height: 30.0,
+        },
+        letter: "A".to_string(),
+        kind: CellKind::Main,
+    }];
     let thumb = thumbnail_plan(&cells, 0, &drawn, 80.0, 60.0, None).expect("thumb plan");
     let mut thumb_painter = RecordingPainter::default();
     paint_area_miniature(&mut thumb_painter, &thumb, &PALETTE_DARK);

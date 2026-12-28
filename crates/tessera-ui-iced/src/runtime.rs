@@ -36,6 +36,8 @@ use crate::services;
 use crate::shell::{self, HudCommand, HudView};
 use crate::surface_draw;
 
+mod duties;
+
 /// Which renderer booted the daemon: the GPU one or the software fallback.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum IcedRenderer {
@@ -306,37 +308,6 @@ impl AppLifecycle for IcedRuntime {
 
     fn quit(&self) {
         self.shared.request_quit();
-    }
-}
-
-impl ActionBus for IcedRuntime {
-    fn activate_action(&self, name: &str) {
-        self.actions.run(name);
-    }
-
-    fn add_action(&self, name: &str, callback: Rc<dyn Fn()>) {
-        self.actions.add(name, callback);
-    }
-
-    fn has_action(&self, name: &str) -> bool {
-        self.actions.has(name)
-    }
-}
-
-impl Timers for IcedRuntime {
-    fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {
-        self.shared.every(interval, callback);
-    }
-
-    fn register_wake(
-        &self,
-        callback: Box<dyn FnMut() -> bool>,
-    ) -> Result<(WakeRegistration, WakeTrigger), UiRuntimeError> {
-        Ok(shell::register_wake(&self.shared, callback))
-    }
-
-    fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
-        self.shared.once_after(delay, callback);
     }
 }
 

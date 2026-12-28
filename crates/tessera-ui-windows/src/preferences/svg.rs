@@ -194,14 +194,17 @@ mod tests {
     fn miniature_draws_a_cell_per_window_and_follows_the_scheme() {
         use tessera_ui::preview::PreviewRect;
         use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
-        let piece = |x, main| MiniaturePiece { window: None, rect: PreviewRect {
-            x,
-            y: 0.1,
-            width: 0.4,
-            height: 0.8,
-        },
-        letter: "K".into(),
-        main, };
+        let piece = |x, main| MiniaturePiece {
+            window: None,
+            rect: PreviewRect {
+                x,
+                y: 0.1,
+                width: 0.4,
+                height: 0.8,
+            },
+            letter: "K".into(),
+            main,
+        };
         let miniature = Miniature {
             layout: LayoutId::Tall,
             tiled: vec![piece(0.05, true), piece(0.55, false)],

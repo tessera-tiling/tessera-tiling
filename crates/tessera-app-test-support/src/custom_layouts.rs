@@ -150,7 +150,9 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn job_in_flight(&self, output: OutputId) -> bool {
-        self.in_flight.iter().any(|(running, _, _)| *running == output)
+        self.in_flight
+            .iter()
+            .any(|(running, _, _)| *running == output)
     }
 
     fn has_stateful_job(&self, _key: &str) -> bool {
@@ -166,7 +168,11 @@ impl CustomLayoutPort for FakeCustomLayouts {
     fn defer(&mut self, _key: &str, _output: Option<OutputId>, _effect: Effect) {}
 
     fn window_ids(&self, session: &Session, output: OutputId) -> Result<Vec<String>, AppError> {
-        Ok(session.tiled_window_ids(output).iter().map(|id| id.raw().to_string()).collect())
+        Ok(session
+            .tiled_window_ids(output)
+            .iter()
+            .map(|id| id.raw().to_string())
+            .collect())
     }
 
     fn start_geometry(
@@ -176,7 +182,8 @@ impl CustomLayoutPort for FakeCustomLayouts {
         session: &Session,
         _deliver: bool,
     ) -> Result<(), AppError> {
-        self.in_flight.push((output, layout, self.window_ids(session, output)?));
+        self.in_flight
+            .push((output, layout, self.window_ids(session, output)?));
         Ok(())
     }
 
@@ -236,7 +243,8 @@ impl CustomLayoutPort for FakeCustomLayouts {
         _command: &str,
         _session: &Session,
     ) -> Result<(), AppError> {
-        self.in_flight.push((output, layout, self.window_ids(_session, output)?));
+        self.in_flight
+            .push((output, layout, self.window_ids(_session, output)?));
         Ok(())
     }
 
@@ -246,16 +254,16 @@ impl CustomLayoutPort for FakeCustomLayouts {
         _localizer: &Localizer,
     ) -> Option<FinishedLayoutJob> {
         let mut answers = self.answers.lock().unwrap();
-        let (job, answer) = self
-            .in_flight
-            .iter()
-            .enumerate()
-            .find_map(|(job, (output, _, _))| {
-                let answer = answers
-                    .iter()
-                    .position(|(answered, _)| answered == output)?;
-                Some((job, answer))
-            })?;
+        let (job, answer) =
+            self.in_flight
+                .iter()
+                .enumerate()
+                .find_map(|(job, (output, _, _))| {
+                    let answer = answers
+                        .iter()
+                        .position(|(answered, _)| answered == output)?;
+                    Some((job, answer))
+                })?;
         let (output, result) = answers.remove(answer);
         let (_, layout, window_ids) = self.in_flight.remove(job);
         self.checks_wait = false;
