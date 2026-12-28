@@ -96,7 +96,7 @@ mod native {
 
     fn preview_view() -> Retained<NSImageView> {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-        NSImageView::new(mtm)
+        tessera_ui_macos::preferences::pictures::picture_view_for_native_test(mtm)
     }
 
     fn an_oversized_preview_does_not_allocate_a_frame() {
@@ -115,6 +115,18 @@ mod native {
         view.setHidden(true);
         common::spin_for(0.3);
         assert!(view.image().is_none(), "a hidden view received artwork");
+    }
+    fn a_hidden_view_does_not_schedule_a_timer() {
+        use objc2_foundation::{NSDefaultRunLoopMode, NSRunLoop};
+        let run_loop = NSRunLoop::mainRunLoop();
+        // SAFETY: the Foundation run-loop mode is a process-wide immutable constant.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        let before = run_loop.limitDateForMode(mode);
+        let view = preview_view();
+        view.setHidden(true);
+        show_raw(&view, FRAME);
+        let after = run_loop.limitDateForMode(mode);
+        assert_eq!(before, after, "a hidden picture scheduled a timer");
     }
 
     fn a_reshown_view_prepares_its_frame() {
@@ -323,7 +335,11 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 11] = [
+        let cases: [(&str, fn()); 12] = [
+            (
+                "a_hidden_view_does_not_schedule_a_timer",
+                a_hidden_view_does_not_schedule_a_timer,
+            ),
             (
                 "a_reshown_view_prepares_its_frame",
                 a_reshown_view_prepares_its_frame,

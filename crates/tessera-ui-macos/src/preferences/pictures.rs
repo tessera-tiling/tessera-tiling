@@ -14,6 +14,7 @@ use objc2::Message;
 use objc2::rc::{Retained, Weak};
 #[cfg(test)]
 use objc2::{AnyThread, Message};
+use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::NSAppearanceCustomization;
 #[cfg(test)]
 use objc2_app_kit::{NSAppearance, NSBezierPath, NSColor, NSGradient, NSImageScaling, NSImageView};
@@ -120,6 +121,29 @@ fn bitmap_image(
     Some(image)
 }
 
+pub fn picture_view_for_native_test(mtm: MainThreadMarker) -> Retained<NSImageView> {
+    Retained::into_super(crate::peers::picture::PictureView::new(mtm))
+}
+
+pub(crate) fn picture_visibility_changed(view: &crate::peers::picture::PictureView) {
+    let ivars = view.ivars();
+    if view.window().is_some() {
+        ivars.entered.set(true);
+    }
+    if view.isHiddenOrHasHiddenAncestor() || (ivars.entered.get() && view.window().is_none()) {
+        if let Some(timer) = ivars.timer.borrow_mut().take() {
+            timer.cancel();
+        }
+        let key = std::ptr::from_ref(&**view) as usize;
+        TICKING.with_borrow_mut(|ticking| ticking.remove(&key));
+    } else {
+        let node = ivars.node.borrow().clone();
+        if let Some(node) = node {
+            show_picture(view, &node);
+        }
+    }
+}
+
 pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
     use std::sync::{
         Arc,
@@ -132,6 +156,21 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
 
     let key = std::ptr::from_ref(view) as usize;
     TICKING.with_borrow_mut(|ticking| ticking.remove(&key));
+    if let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() {
+        let ivars = picture.ivars();
+        *ivars.node.borrow_mut() = Some(node.clone());
+        if let Some(timer) = ivars.timer.borrow_mut().take() {
+            timer.cancel();
+        }
+        if view.window().is_some() {
+            ivars.entered.set(true);
+        }
+        if view.isHiddenOrHasHiddenAncestor() || (ivars.entered.get() && view.window().is_none()) {
+            return;
+        }
+    } else if view.isHiddenOrHasHiddenAncestor() {
+        return;
+    }
     let frame = node.preview;
     if node.miniature.is_none() && frame.is_none_or(|f| f.layout.is_none() && f.spacing.is_none()) {
         view.setImage(None);
@@ -171,6 +210,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     let source = PictureSource::of(node);
     let view = Weak::from_retained(&view.retain());
+    let weak_for_timer = view.clone();
     let mut cancel = Arc::new(AtomicBool::new(false));
     let (mut send, mut receive) = sync_channel::<(
         ((f64, f64), bool, bool, Playback),
@@ -185,7 +225,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
         .is_some_and(|window| window.isVisible());
     let mut start = Instant::now();
     let mut suspended = false;
-    crate::platform::runloop::every(
+    let timer = crate::platform::runloop::every(
         Duration::from_millis(clock.map_or(50, |clock| u64::from(clock.frame_ms.max(1)))),
         Box::new(move || {
             let Some(view) = view.load() else {
@@ -251,6 +291,9 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                         view.setImage(Some(&image));
                     }
                     shown = Some(completed);
+                    if matches!(desired.3, Playback::Still) {
+                        return false;
+                    }
                 }
             }
             if !pending && shown != Some(desired) {
@@ -292,6 +335,11 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
             true
         }),
     );
+    if let Some(view) = weak_for_timer.load()
+        && let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>()
+    {
+        *picture.ivars().timer.borrow_mut() = Some(timer);
+    }
 }
 
 fn preview_image(

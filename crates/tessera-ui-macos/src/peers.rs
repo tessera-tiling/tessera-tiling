@@ -32,7 +32,7 @@ mod hud;
 pub(crate) mod native;
 mod number;
 mod peer;
-mod picture;
+pub(crate) mod picture;
 mod pill;
 pub(crate) mod place;
 mod query;
