@@ -387,6 +387,68 @@ fn a_card_with_an_action_stays_long_enough_to_press() {
 }
 
 #[test]
+fn swap_notice_uses_only_the_chosen_channel_and_never_prompts() {
+    use tessera_ui::hud::NoticeAction;
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::toolkit::component::TextRef;
+    struct Recorder {
+        access: NotificationAccess,
+        notices: RefCell<Vec<HudNotice>>,
+    }
+    impl NotificationStrategy for Recorder {
+        fn access(&self) -> NotificationAccess {
+            self.access
+        }
+        fn try_deliver(&self, _: &str, notice: &HudNotice) -> Result<(), NotificationError> {
+            self.notices.borrow_mut().push(notice.clone());
+            Ok(())
+        }
+    }
+    let button = NoticeAction {
+        label: TextRef::verbatim("Apply"),
+        action: TrayAction::AnswerSwap {
+            id: "offer".into(),
+            answer: SwapAnswer::Apply,
+        },
+    };
+    let mut notice = HudNotice::told(Level::Info, "Swap offer").with_actions(button, None, &en());
+    notice.unasked = true;
+    notice.body_action = false;
+    for (style, access, system_count, hud_count) in [
+        (NotificationStyle::Hud, NotificationAccess::Granted, 0, 1),
+        (NotificationStyle::System, NotificationAccess::Granted, 1, 0),
+        (
+            NotificationStyle::System,
+            NotificationAccess::NotDetermined,
+            0,
+            1,
+        ),
+    ] {
+        let system = Rc::new(Recorder {
+            access,
+            notices: RefCell::new(Vec::new()),
+        });
+        let hud = Rc::new(Recorder {
+            access: NotificationAccess::Granted,
+            notices: RefCell::new(Vec::new()),
+        });
+        let notifier = Notifier::with_strategies(style, system.clone(), hud.clone());
+        assert_eq!(
+            notifier.try_notify_content("Tessera", &notice, &en()),
+            Ok(None)
+        );
+        assert_eq!(system.notices.borrow().len(), system_count);
+        assert_eq!(hud.notices.borrow().len(), hud_count);
+        let received = if system_count == 1 {
+            system.notices.borrow()
+        } else {
+            hud.notices.borrow()
+        };
+        assert_eq!(received[0].actions, notice.actions);
+        assert!(!received[0].body_action);
+    }
+}
+#[test]
 fn problem_notice_does_not_prompt() {
     struct Unasked;
     impl NotificationStrategy for Unasked {
