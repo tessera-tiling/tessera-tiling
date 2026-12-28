@@ -31,6 +31,7 @@ crate::support::qt_tests! {
         assert_eq!(model["height"].as_f64(), Some(f64::from(drawn.diagram.height)));
         for scheme in ["light", "dark"] {
             assert!(model["artwork"][scheme]["still"].as_str().is_some_and(|s| s.starts_with("data:image/svg+xml;utf8,")));
+            assert!(model[scheme].as_array().is_some_and(Vec::is_empty), "artwork must not draw fallback operations");
         }
         let open = OpenWindow::open();
         open.show(tessera_ui::SectionId::Mouse);
