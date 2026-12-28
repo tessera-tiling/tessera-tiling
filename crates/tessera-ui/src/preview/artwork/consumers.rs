@@ -18,18 +18,21 @@ impl crate::toolkit::component::MonitorTopology {
         let cells: Vec<_> = self
             .fit_rects(width, height)
             .into_iter()
-            .map(|(monitor, r)| ThumbnailCell { window: None, rect: super::PreviewRect {
-                x: r.x,
-                y: r.y,
-                width: r.width,
-                height: r.height,
-            },
-            letter: monitor.connector_line().unwrap_or(&monitor.name).to_owned(),
-            kind: if monitor.active {
-                CellKind::Main
-            } else {
-                CellKind::Tiled
-            }, })
+            .map(|(monitor, r)| ThumbnailCell {
+                window: None,
+                rect: super::PreviewRect {
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                },
+                letter: monitor.connector_line().unwrap_or(&monitor.name).to_owned(),
+                kind: if monitor.active {
+                    CellKind::Main
+                } else {
+                    CellKind::Tiled
+                },
+            })
             .collect();
         if cells.is_empty() {
             return None;
@@ -60,13 +63,19 @@ impl TrayIcon {
     }
 }
 
-impl HudNotice {
-    pub fn sign_artwork(&self) -> Option<Artwork> {
-        match self.level {
-            Level::Warning => Some(Artwork::Status("hud-warning")),
-            Level::Failure => Some(Artwork::Status("hud-error")),
+impl Level {
+    pub fn hud_sign_artwork(self) -> Option<Artwork> {
+        match self {
+            Self::Warning => Some(Artwork::Status("hud-warning")),
+            Self::Failure => Some(Artwork::Status("hud-error")),
             _ => None,
         }
+    }
+}
+
+impl HudNotice {
+    pub fn sign_artwork(&self) -> Option<Artwork> {
+        self.level.hud_sign_artwork()
     }
     pub fn still_artwork(&self, drawn: &DrawnValues, dark: bool) -> Option<Frame> {
         Artwork::Layout(self.layout?, drawn.hud.thumbnail_width).frame(

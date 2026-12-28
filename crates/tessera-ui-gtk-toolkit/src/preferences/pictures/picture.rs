@@ -206,6 +206,15 @@ pub fn start_tick(held: &Rc<RefCell<Held>>, area: &gtk4::DrawingArea) {
             return glib::ControlFlow::Break;
         };
         let mut now = held.borrow_mut();
+        let fallback = now
+            .cache
+            .borrow()
+            .as_ref()
+            .is_some_and(super::cache::PreviewCache::is_animation_fallback);
+        if fallback {
+            now.tick = None;
+            return glib::ControlFlow::Break;
+        }
         let Some(current_clock) = now.clock.filter(|c| tick_allowed(now.animations, Some(*c)))
         else {
             now.tick = None;
@@ -262,9 +271,9 @@ impl Picture {
         {
             let held = Rc::clone(&held);
             area.connect_resize(move |area, width, _| {
-                let held = held.borrow();
+                let current = held.borrow();
                 // Keep the picture's aspect as its allocated width changes.
-                if let Some(frame) = held.frame.as_ref().filter(|f| f.spacing.is_none()) {
+                if let Some(frame) = current.frame.as_ref().filter(|f| f.spacing.is_none()) {
                     let wanted = (f64::from(width) * frame.aspect).round() as i32;
                     if area.content_height() != wanted {
                         // Set during the allocation, the new height is lost to a parent
@@ -276,6 +285,11 @@ impl Picture {
                             }
                         });
                     }
+                }
+                current.cache.borrow_mut().take();
+                drop(current);
+                if area.is_mapped() {
+                    start_tick(&held, area);
                 }
             });
         }
@@ -312,6 +326,7 @@ impl Picture {
                     };
                     let enabled = are_animations_enabled();
                     held.borrow_mut().animations = enabled;
+                    held.borrow().cache.borrow_mut().take();
                     if enabled && area.is_mapped() {
                         start_tick(&held, &area);
                     } else {
@@ -366,6 +381,14 @@ impl Picture {
                 .as_ref()
                 .and_then(|frame| frame_clock(frame, &node.drawn));
             let clock_changed = held.clock != next_clock;
+            if frame_changed
+                || clock_changed
+                || held.drawn.as_deref() != Some(node.drawn.as_ref())
+                || held.miniature != node.miniature
+                || held.diagram != node.diagram
+            {
+                held.cache.borrow_mut().take();
+            }
             held.drawn = Some(Rc::clone(&node.drawn));
             held.diagram.clone_from(&node.diagram);
             held.frame.clone_from(&node.preview);

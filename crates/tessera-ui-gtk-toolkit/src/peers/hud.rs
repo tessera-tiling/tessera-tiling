@@ -229,6 +229,8 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
                 width: side,
                 height: side,
             },
+            crate::preferences::style::is_dark(area),
+            area.scale_factor(),
         );
     });
 }

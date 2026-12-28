@@ -51,6 +51,9 @@ pub(super) struct PreviewCache {
     frames: Frames,
 }
 impl PreviewCache {
+    pub fn is_animation_fallback(&self) -> bool {
+        self.key.animated && matches!(self.frames, Frames::Still(_))
+    }
     pub fn matches(
         &self,
         node: &ResolvedNode,
