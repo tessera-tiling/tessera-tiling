@@ -281,14 +281,108 @@ mod session_model {
     }
 
     fn clamp(state: &mut Session, id: WindowId, requested: u32, effective: u32) {
-        state.learn_floor(
-            id,
-            Rect::new(10, 50, requested, 1109).unwrap(),
-            LearnedMinimum {
-                width: effective,
-                height: 0,
-            },
-        );
+        state.measure_size_reply(limit_evidence::measured(id, requested, effective));
+    }
+
+    mod limit_evidence {
+        use super::*;
+
+        #[test]
+        fn an_opening_floor_sample_and_its_duplicate_do_not_bind_the_tile() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 525);
+            clamp(&mut state, id, 400, 525);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn agreeing_opening_samples_at_different_requests_do_not_bind_the_tile() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 525);
+            clamp(&mut state, id, 450, 525);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn changing_size_steps_never_establish_a_floor() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 425);
+            clamp(&mut state, id, 430, 450);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        pub(super) fn measured(
+            id: WindowId,
+            requested: u32,
+            reached: u32,
+        ) -> tessera_core::conciliation::SettleOutcome {
+            tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: Rect::new(10, 50, requested, 800).unwrap(),
+                effective: Rect::new(10, 50, reached, 800).unwrap(),
+                status: tessera_core::conciliation::SettleStatus::Clamped,
+            }
+        }
+
+        pub(super) fn inventory(state: &mut Session, id: WindowId, frame: Option<Rect>) {
+            let workspace = WorkspaceId::new(0);
+            let mut windows = Vec::new();
+            if let Some(frame) = frame {
+                let mut window = Window::new(id, OUT_A, workspace);
+                window.observed.frame = Some(frame);
+                windows.push(window);
+            }
+            state.observe(ObservedChange::Rebuild(snapshot_with(
+                workspace, windows, None,
+            )));
+        }
+
+        #[test]
+        fn a_persistent_limit_binds_only_after_a_fresh_read_and_a_distinct_request() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 600);
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first.requested, first.requested))
+            );
+            assert!(!state.measure_size_reply(first));
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.minimum_floor(id).width, 0);
+            inventory(&mut state, id, Some(first.effective));
+            let confirming = measured(id, 500, 600);
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first.requested, confirming.requested))
+            );
+            assert!(!state.measure_size_reply(confirming));
+            assert_eq!(state.minimum_floor(id).width, 0);
+            inventory(&mut state, id, Some(confirming.effective));
+            assert!(state.corroborate_size_reply(id, first.requested, confirming.effective));
+            assert_eq!(
+                state.minimum_floor(id),
+                LearnedMinimum {
+                    width: 600,
+                    height: 0
+                }
+            );
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+        }
+
+        #[test]
+        fn a_reused_window_id_cannot_inherit_an_opening_sample() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 600);
+            assert!(!state.measure_size_reply(first));
+            inventory(&mut state, id, None);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+            assert!(!state.measure_size_reply(measured(id, 500, 600)));
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
     }
 
     #[test]
@@ -309,37 +403,43 @@ mod session_model {
     }
 
     #[test]
-    fn one_clamp_teaches_a_floor() {
+    fn a_confirmed_clamp_keeps_its_floor_at_the_accepted_limit() {
         let (mut state, id) = session();
-        clamp(&mut state, id, 400, 525);
+        confirm_width_floor(&mut state, id, 400, 525);
         assert_eq!(state.learned_minimum(id).map(|m| m.width), Some(525));
         // The window answers the floor it was asked for: stable, nothing changes.
-        state.learn_floor(
+        state.cap_learned_minimum(
             id,
-            Rect::new(10, 50, 525, 1109).unwrap(),
-            LearnedMinimum::default(),
+            LearnedMinimum {
+                width: 525,
+                height: 1109,
+            },
         );
         assert_eq!(state.learned_minimum(id).map(|m| m.width), Some(525));
     }
 
     #[test]
-    fn a_height_floor_from_one_clamp_is_learned() {
+    fn one_clamp_does_not_bind_a_height_floor() {
         let (mut state, id) = session();
-        state.learn_floor(
-            id,
-            Rect::new(909, 796, 881, 363).unwrap(),
-            LearnedMinimum {
-                width: 0,
-                height: 438,
-            },
-        );
-        assert_eq!(state.learned_minimum(id).map(|m| m.height), Some(438));
+        state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+            window: id,
+            requested: Rect::new(909, 796, 881, 363).unwrap(),
+            effective: Rect::new(909, 796, 881, 438).unwrap(),
+            status: tessera_core::conciliation::SettleStatus::Clamped,
+        });
+        assert_eq!(state.learned_minimum(id), None);
     }
 
     #[test]
     fn a_user_shrink_below_the_floor_invalidates_it() {
         let (mut state, id) = session();
-        clamp(&mut state, id, 400, 1124);
+        state.record_learned_minimum(
+            id,
+            LearnedMinimum {
+                width: 1124,
+                height: 0,
+            },
+        );
         state.cap_learned_minimum(
             id,
             LearnedMinimum {
@@ -357,10 +457,26 @@ mod session_model {
             clamp(&mut state, id, requested, effective);
         }
         assert_eq!(state.learned_minimum(id), None);
-        clamp(&mut state, id, 600, 700);
-        assert_eq!(state.learned_minimum(id), None);
-        clamp(&mut state, id, 650, 700);
+        confirm_width_floor(&mut state, id, 600, 700);
         assert_eq!(state.learned_minimum(id).map(|m| m.width), Some(700));
+    }
+
+    fn confirm_width_floor(state: &mut Session, id: WindowId, requested: u32, reached: u32) {
+        let opening = limit_evidence::measured(id, requested, reached);
+        state.measure_size_reply(opening);
+        limit_evidence::inventory(state, id, Some(opening.effective));
+        let (_, first) = state
+            .size_measurement_request(id, opening.effective)
+            .unwrap();
+        assert_eq!(first, opening.requested);
+        state.measure_size_reply(opening);
+        limit_evidence::inventory(state, id, Some(opening.effective));
+        let (_, target) = state
+            .size_measurement_request(id, opening.effective)
+            .unwrap();
+        state.measure_size_reply(limit_evidence::measured(id, target.width(), reached));
+        limit_evidence::inventory(state, id, Some(opening.effective));
+        assert!(state.corroborate_size_reply(id, opening.requested, opening.effective));
     }
     #[test]
     fn learned_minimum_and_natural_size_survive_rebuild() {

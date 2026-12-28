@@ -4,8 +4,30 @@
 
 use std::ops::Range;
 
-use super::{LayoutError, LayoutOptions};
+use super::{LayoutError, LayoutOptions, SizeAxis};
 use crate::geometry::Rect;
+
+pub(super) fn group_error(
+    error: LayoutError,
+    axis: SizeAxis,
+    members: Range<usize>,
+    floors: &[u32],
+    available: u32,
+) -> LayoutError {
+    if error != LayoutError::FloorsExceedArea {
+        return error;
+    }
+    LayoutError::GroupFloorsExceedArea(super::SplitGroupViolation {
+        axis,
+        first: members.start,
+        end: members.end,
+        required: floors.iter().copied().map(u64::from).sum(),
+        available,
+        parts: floors.len(),
+        bounded: floors.iter().filter(|&&floor| floor != 0).count(),
+        gap: 0,
+    })
+}
 
 /// The floor of the window at `index`, or zero when nothing is known.
 ///
@@ -74,6 +96,7 @@ pub(super) fn summed_floor(floors: &[u32], range: Range<usize>) -> u32 {
 /// with the floors and ceilings of those windows.
 #[derive(Clone)]
 pub(super) struct Strip<'a> {
+    pub(super) axis: Option<SizeAxis>,
     pub(super) start: i32,
     pub(super) length: u32,
     pub(super) floors: &'a [u32],
@@ -136,6 +159,7 @@ pub(super) fn restack(
     bottom_up: bool,
 ) -> Result<(), LayoutError> {
     let Strip {
+        axis,
         start,
         length,
         floors,
@@ -143,12 +167,27 @@ pub(super) fn restack(
         range,
     } = strip;
     let floors = floors_in(floors, range.clone());
-    let ceilings = ceilings_in(ceilings, range);
+    let ceilings = ceilings_in(ceilings, range.clone());
     if floors.iter().all(|floor| *floor == 0) && ceilings.iter().all(|ceiling| *ceiling == 0) {
         return Ok(());
     }
     let mut sizes: Vec<u32> = panes.iter().map(|(_, size)| *size).collect();
-    apply_floors(&mut sizes, floors)?;
+    let floor_error = |error| match axis {
+        Some(axis) => LayoutError::StripFloorsExceedArea {
+            axis,
+            first: range.start,
+            end: range.end,
+            required: floors.iter().copied().map(u64::from).sum(),
+            available: length,
+        },
+        None => error,
+    };
+    apply_floors(&mut sizes, floors).map_err(floor_error)?;
+    // A floor can consume the last point of an unbounded slot. Preserve the
+    // split responsible for that collapse so overflow can try its members.
+    if sizes.contains(&0) {
+        return Err(floor_error(LayoutError::FloorsExceedArea));
+    }
     apply_ceilings(&mut sizes, floors, ceilings)?;
     // `apply_floors` keeps the sum; `apply_ceilings` may leave a surplus
     // unplaced when every pane is at its ceiling, so the sizes can add up to

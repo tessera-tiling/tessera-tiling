@@ -326,6 +326,25 @@ impl App {
         self.run_effects_at(now)?;
         self.conciliate(now)?;
 
+        let mut checking_height = false;
+        for snapshot in self.state.windows.values() {
+            let window = snapshot.id();
+            if self.custom_layout_of(Some(snapshot.output())).is_some() {
+                continue;
+            }
+            if let Some(original) = self.frames.conciliator.planned_frame(window)
+                && let Some(target) = self.state.full_height_recheck(window)
+            {
+                checking_height |= self
+                    .frames
+                    .conciliator
+                    .measure_frame(window, original, target);
+            }
+        }
+        if checking_height {
+            self.reconcile_at(now)?;
+        }
+
         let requested = self
             .frames
             .reconciliation()

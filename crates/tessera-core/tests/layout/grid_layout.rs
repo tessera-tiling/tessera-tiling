@@ -262,9 +262,8 @@ fn a_portrait_row_keeps_the_learned_minimum_of_each_window() {
 
 #[test]
 fn minimums_that_do_not_fit_are_reported_instead_of_overlapping() {
-    assert_eq!(
-        with_floors(landscape(), &[600, 600]),
-        Err(LayoutError::FloorsExceedArea)
+    assert!(
+        matches!(with_floors(landscape(), &[600, 600]), Err(error) if error.is_floor_refusal())
     );
 }
 

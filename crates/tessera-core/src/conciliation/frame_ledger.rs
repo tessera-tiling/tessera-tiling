@@ -83,6 +83,7 @@ pub(super) enum GaveUp {
 #[derive(Debug)]
 pub(super) struct FrameLedger {
     pub(super) target: Rect,
+    pub(super) measurement: Option<Rect>,
     pub(super) core: Core,
     /// Set for an order outside the plan (`LayoutConciliator::order_frame`):
     /// it ends when satisfied or given up instead of when a plan omits it.
@@ -106,6 +107,7 @@ impl FrameLedger {
     pub(super) fn new(target: Rect, generation: u64, rearm: BackoffPolicy) -> Self {
         Self {
             target,
+            measurement: None,
             core: Core::new(generation),
             one_off: false,
             outcome: None,
@@ -118,20 +120,23 @@ impl FrameLedger {
     }
 
     pub(super) fn standing(&self, seen: &ObservedWindow, now: Instant) -> Standing {
-        if seen.frame == self.target {
+        if seen.frame == self.measurement.unwrap_or(self.target) {
             return Standing::Satisfied;
         }
         if self.gave_up == Some(GaveUp::Quiet(seen.frame)) {
             return Standing::Quiet;
         }
         let kind = DivergenceKind::FrameMismatch {
-            requested: self.target,
+            requested: self.measurement.unwrap_or(self.target),
             observed: seen.frame,
         };
         match self.outcome {
             // An answer arrived: it explains the observation, or the
             // observation contradicts it and a retry is due now.
             Some(outcome) if explains(outcome, seen.frame) => Standing::Explained(outcome),
+            Some(outcome) if self.measurement.is_some() && outcome.effective == seen.frame => {
+                Standing::Explained(outcome)
+            }
             Some(_) => Standing::Diverged(kind),
             None => self.core.unless_waiting(now, kind),
         }
@@ -140,7 +145,9 @@ impl FrameLedger {
     /// Records the answer to the latest request, unless it is for another
     /// frame or no request is out.
     pub(super) fn record_outcome(&mut self, outcome: SettleOutcome) {
-        if self.target == outcome.requested && !matches!(self.core.wait, Wait::Unsent) {
+        if self.measurement.unwrap_or(self.target) == outcome.requested
+            && !matches!(self.core.wait, Wait::Unsent)
+        {
             self.outcome = Some(outcome);
         }
     }
@@ -211,7 +218,7 @@ impl FrameLedger {
         self.outcome = None;
         Correction::RequestFrame {
             window,
-            frame: self.target,
+            frame: self.measurement.unwrap_or(self.target),
         }
     }
 

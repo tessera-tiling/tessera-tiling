@@ -279,6 +279,6 @@ pub fn reject_code(error: &CoreError) -> RejectCode {
         CoreError::InvalidWorkspace(_) => RejectCode::InvalidWorkspace,
         CoreError::UnknownPreset | CoreError::InvalidPresetName => RejectCode::InvalidArgument,
         CoreError::Unhandled => RejectCode::Unavailable,
-        CoreError::Layout(_) => RejectCode::Layout,
+        CoreError::Layout(_) | CoreError::ExchangeRefused(_) => RejectCode::Layout,
     }
 }

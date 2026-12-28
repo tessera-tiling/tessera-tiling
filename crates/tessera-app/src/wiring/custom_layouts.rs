@@ -18,6 +18,16 @@ use tessera_core::commands::{
 };
 use tessera_i18n::ids;
 
+mod discovery;
+
+pub(super) struct ScriptReadmission {
+    before: Session,
+    candidate: Session,
+    window: WindowId,
+    remaining: std::vec::IntoIter<WindowId>,
+    deliver: bool,
+}
+
 /// Why a discovered script is marked as failing.
 pub(super) enum ScriptFailure {
     /// It cannot be read or does not load.
@@ -27,123 +37,6 @@ pub(super) enum ScriptFailure {
 }
 
 impl App {
-    /// Directory holding the user's `.js` layouts: `layouts/` beside the
-    /// configuration file (`~/.config/tessera/layouts/`).
-    pub(super) fn custom_layouts_directory(&self) -> Option<PathBuf> {
-        Some(self.store.path().parent()?.join("layouts"))
-    }
-
-    /// Discovers the user's custom layouts again.
-    ///
-    /// A missing directory is the normal case. Any other I/O failure is
-    /// reported as localized feedback and never aborts the session.
-    pub fn refresh_custom_layouts(&mut self) {
-        let Some(directory) = self.custom_layouts_directory() else {
-            return;
-        };
-        if let Some(feedback) = self.layouts.discover(&directory, &self.localizer) {
-            self.push_feedback(tessera_ui::hud::HudNotice::told(Level::Failure, feedback));
-        }
-        self.check_custom_layouts();
-    }
-
-    /// Forgets whether the discovered scripts load and asks the engine again, for each one that
-    /// can be read. A session that may not use custom layouts runs none.
-    pub(super) fn check_custom_layouts(&mut self) {
-        let allowed = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
-        let mut readable = Vec::new();
-        self.discovered_layouts = self
-            .layouts
-            .keys()
-            .into_iter()
-            .map(|key| match self.layouts.load(&key, &self.localizer) {
-                Ok(script) => {
-                    readable.push(script);
-                    (key, None)
-                }
-                Err(error) => (key, Some(Err(ScriptFailure::Load(error)))),
-            })
-            .collect();
-        if !allowed {
-            readable.clear();
-        }
-        self.layouts.check_scripts(readable);
-    }
-
-    /// Takes the answers of the load checks, and tells an open preferences window.
-    fn take_custom_layout_checks(&mut self) {
-        while let Some((key, answer)) = self.layouts.next_checked() {
-            if let Some((_, loads)) = self
-                .discovered_layouts
-                .iter_mut()
-                .find(|(discovered, _)| *discovered == key)
-            {
-                // The script loads, and failed on a monitor before this answer came.
-                if answer.is_ok() && matches!(loads, Some(Err(ScriptFailure::Run(_)))) {
-                    continue;
-                }
-                *loads = Some(answer.map_err(ScriptFailure::Load));
-                self.record_preferences_change(SessionChange::Values);
-            }
-        }
-    }
-
-    /// Marks the script `key` by how its evaluation ended, `failure` being the feedback of one
-    /// that failed, and tells an open preferences window. A script that works on one monitor
-    /// stays marked while it fails on another.
-    fn mark_script(&mut self, key: &str, failure: Option<String>) {
-        let fails_elsewhere = || {
-            self.failed_layouts.keys().any(|output| {
-                self.custom_layout_of(Some(*output))
-                    .is_some_and(|layout| layout.key == key)
-            })
-        };
-        if failure.is_none() && fails_elsewhere() {
-            return;
-        }
-        let Some((_, loads)) = self
-            .discovered_layouts
-            .iter_mut()
-            .find(|(discovered, _)| discovered == key)
-        else {
-            return;
-        };
-        *loads = match (&*loads, failure) {
-            (Some(Err(ScriptFailure::Run(_))), None) => Some(Ok(())),
-            (Some(Err(ScriptFailure::Load(_))), _) | (_, None) => return,
-            (Some(Err(ScriptFailure::Run(known))), Some(feedback)) if *known == feedback => return,
-            (_, Some(feedback)) => Some(Err(ScriptFailure::Run(feedback))),
-        };
-        self.record_preferences_change(SessionChange::Values);
-    }
-
-    /// The rows of the discovered layouts on the Layouts page.
-    pub(crate) fn custom_layout_rows(&self) -> Vec<tessera_ui::preferences::CustomLayoutRow> {
-        use tessera_ui::preferences::{CustomLayoutRow, CustomLayoutStatus};
-        self.discovered_layouts
-            .iter()
-            .map(|(key, loads)| CustomLayoutRow {
-                id: key.clone(),
-                name: format!("{key}.js"),
-                status: match loads {
-                    None => CustomLayoutStatus::Unknown,
-                    Some(Ok(())) => CustomLayoutStatus::Loads,
-                    Some(Err(ScriptFailure::Load(error))) => {
-                        CustomLayoutStatus::Fails(error.render(&self.localizer))
-                    }
-                    Some(Err(ScriptFailure::Run(feedback))) => {
-                        CustomLayoutStatus::Fails(feedback.clone())
-                    }
-                },
-            })
-            .collect()
-    }
-
-    /// Keys of the discovered custom layouts, in stable filename order.
-    pub fn available_custom_layouts(&self) -> Vec<String> {
-        self.layouts.keys()
-    }
-
     /// Activates the discovered custom layout `key` on the focused output and
     /// tiles every output again. An unknown key or an unreadable script is
     /// refused and leaves the current arrangement untouched.
@@ -292,6 +185,9 @@ impl App {
     ) -> Result<Option<Vec<tessera_core::layout::Placement>>, EffectFailure> {
         self.failed_layouts.remove(&output);
         let job_in_flight = self.layouts.job_in_flight(output);
+        if !job_in_flight {
+            self.script_readmissions.remove(&output);
+        }
         // A job in flight needs no window set: the retile waits for it.
         let layout = self.custom_layout_of(Some(output)).cloned();
         let window_ids = if layout.is_some() && self.state.policy.tiling_enabled && !job_in_flight {
@@ -358,6 +254,19 @@ impl App {
             }
             OutputAction::Start { deliver } => {
                 let layout = layout.expect("started for an active layout");
+                let candidates = tessera_core::overflow::readmission_candidates(
+                    &self.state,
+                    output,
+                    self.overflow_policy(),
+                );
+                if self.start_script_readmission(
+                    &layout,
+                    output,
+                    candidates.into_iter(),
+                    deliver,
+                )? {
+                    return Ok(None);
+                }
                 self.layouts
                     .start_geometry(layout, output, &self.state, deliver)?;
                 Ok(None)
@@ -377,6 +286,7 @@ impl App {
             completed = true;
             self.complete_custom_job(job)?;
         }
+        self.advance_script_exchange()?;
         if completed {
             self.flush_effects_classified_or_drop_frames()?;
         }
@@ -399,9 +309,103 @@ impl App {
         self.flush_effects_classified()
     }
 
+    fn start_script_readmission(
+        &mut self,
+        layout: &ActiveCustomLayout,
+        output: OutputId,
+        mut remaining: std::vec::IntoIter<WindowId>,
+        deliver: bool,
+    ) -> Result<bool, EffectFailure> {
+        let Some((window, candidate)) = remaining.find_map(|window| {
+            let proposed =
+                tessera_core::overflow::readmission_candidate(&self.state, output, window)?;
+            Some((window, proposed))
+        }) else {
+            return Ok(false);
+        };
+        self.layouts
+            .start_geometry(layout.clone(), output, &candidate, false)?;
+        self.script_readmissions.insert(
+            output,
+            ScriptReadmission {
+                before: self.state.clone(),
+                candidate,
+                window,
+                remaining,
+                deliver,
+            },
+        );
+        Ok(true)
+    }
+
+    fn complete_script_readmission(
+        &mut self,
+        job: FinishedLayoutJob,
+        mut trial: ScriptReadmission,
+    ) -> Result<(), EffectFailure> {
+        let output = job.output;
+        self.effects.extend(job.deferred_commands);
+        let Some(layout) = self.custom_layout_of(Some(output)).cloned() else {
+            return Ok(());
+        };
+        if !super::custom_trials::trial_is_current(&mut trial.before, &self.state)
+            || !super::custom_trials::same_script(&layout, &job.layout)
+        {
+            self.push_retile(output, RelayoutCause::CustomLayout);
+            return Ok(());
+        }
+        if let LayoutResult::Done(done) = job.result
+            && self.layouts.window_ids(&trial.candidate, output)? == job.window_ids
+            && done.placements.len() == trial.candidate.tiled_window_ids(output).len()
+            && super::custom_trials::script_placements_fit(
+                &trial.candidate,
+                output,
+                &done.placements,
+            )
+            && done.placements.iter().any(|placement| {
+                placement.window == trial.window
+                    && tessera_core::overflow::accepts_readmission_slot(
+                        &self.state,
+                        trial.window,
+                        tessera_core::overflow::LearnedMinimum {
+                            width: placement.frame.width(),
+                            height: placement.frame.height(),
+                        },
+                    )
+            })
+        {
+            let from = self.state.window(trial.window).map(Window::output);
+            trial.candidate.observed_seq = self.state.observed_seq;
+            self.state = trial.candidate;
+            if let Some(from) = from.filter(|&from| from != output) {
+                self.effects.push(Effect::MoveWindowToOutput {
+                    window: trial.window,
+                    output,
+                });
+                self.push_retile(from, RelayoutCause::Overflow);
+            }
+            self.overflow.sync_readmitted(&self.state);
+            self.frames.record_membership(&self.state);
+            self.plan_output_frames(output, done.placements, Some(&layout.key))?;
+            if trial.deliver || job.retile_again || trial.remaining.len() != 0 {
+                self.push_retile(output, RelayoutCause::CustomLayout);
+            }
+        } else if !self.start_script_readmission(&layout, output, trial.remaining, trial.deliver)? {
+            self.layouts
+                .start_geometry(layout, output, &self.state, trial.deliver)?;
+        }
+        Ok(())
+    }
+
     /// Applies one finished evaluation, reports its failure, and schedules the
     /// work that arrived while it ran.
     fn complete_custom_job(&mut self, job: FinishedLayoutJob) -> Result<(), EffectFailure> {
+        if self.is_script_exchange_reply(job.output) {
+            return self.complete_script_exchange(job);
+        }
+        if let Some(trial) = self.script_readmissions.remove(&job.output) {
+            return self.complete_script_readmission(job, trial);
+        }
         let FinishedLayoutJob {
             output,
             layout,

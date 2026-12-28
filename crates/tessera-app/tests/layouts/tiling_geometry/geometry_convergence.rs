@@ -423,8 +423,26 @@ fn answered_once(status: GeometryStatus, first_tick_requests: usize) {
 }
 
 #[test]
-fn a_clamped_frame_is_requested_once_and_not_retried() {
-    answered_once(GeometryStatus::Clamped, 2);
+fn a_changing_clamp_does_not_teach_a_limit_or_spend_unbounded_requests() {
+    let mut fx = fixture(CONFIG);
+    let clock = fx.manual_clock();
+    let window = WindowId::new(4);
+    fx.shared
+        .geometry_answers
+        .lock()
+        .unwrap()
+        .insert(window, GeometryStatus::Clamped);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    window_four_appears(&mut fx, rect(20, 20, 600, 600));
+    assert_eq!(count(&fx.tick(), "geometry:4:"), 1);
+    let mut probes = 0;
+    for _ in 0..6 {
+        clock.advance(RetryPolicy::default().settle_timeout * 2);
+        probes += count(&fx.tick(), "geometry:4:");
+    }
+    assert_eq!(probes, 2);
+    assert!(fx.session.state().minimum_floor(window).is_unknown());
+    assert_eq!(count(&fx.tick(), "geometry:4:"), 0);
 }
 
 #[test]
@@ -1044,10 +1062,8 @@ fn restoring_initial_geometry_goes_through_the_conciliator() {
 /// A client that resizes itself back after every satisfied observation cannot
 /// keep the conciliator requesting forever: the budget refills only after the
 /// order was stable for `settle_timeout`, and this client never
-/// stays satisfied that long. Once the budget is spent, the size the client
-/// keeps at the requested origin is its minimum: the overflow handling learns
-/// it and re-tiles once with it, the client gets its size, and nothing is
-/// requested again.
+/// stays satisfied that long. A regrowth after one repeated request does not
+/// establish a floor without distinct settled requests.
 #[test]
 fn a_client_that_resizes_itself_back_is_requested_a_bounded_number_of_times() {
     let mut fx = fixture(CONFIG);
@@ -1097,10 +1113,15 @@ fn a_client_that_resizes_itself_back_is_requested_a_bounded_number_of_times() {
         "the conciliator kept requesting: {requests} requests in 20 cycles"
     );
     assert_eq!(
-        applied, own,
-        "the client's own size became the floor of its column"
+        applied, tile,
+        "repeated observations of one request cannot establish a floor"
     );
-    assert_eq!(divergence_of(&fx, 1), None);
+    assert!(
+        fx.session
+            .state()
+            .minimum_floor(WindowId::new(1))
+            .is_unknown()
+    );
 }
 
 /// A window only the inventory brings, with no `WindowAppeared`, is planned by

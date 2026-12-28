@@ -159,6 +159,7 @@ QQC2.ApplicationWindow {
     OverlaySheet {
         objectName: "placed-sheet"
         node: sheetNode({ kind: "center" })
+        onOpened: contentItem.parent.objectName = "placed-sheet-box"
     }
     OverlaySheet {
         objectName: "bare-sheet"
@@ -398,10 +399,22 @@ crate::support::qt_tests! {
     /// A question or a sheet sits where its node's `anchor` says: the centre of the window for
     /// `center`; a node that declares none gets no placement rule of the QML's own.
     fn a_dialog_sits_where_its_node_anchors_it() {
-        let (_probe, open) = open_placement();
-        for dialog in ["placed-end", "bare-question", "placed-sheet", "bare-sheet"] {
-            open_settled(&open, dialog);
-        }
+        let (_probe, open) = crate::qml_diagnostics::without_qml_diagnostics(
+            &[
+                ("QML QuestionPrompt:", "Binding loop detected"),
+                ("org/kde/kirigami/dialogs/Dialog.qml:", "Binding loop detected"),
+                ("OverlaySheet.qml:", "must be attached"),
+                ("QML OverlaySheet:", "Binding loop detected"),
+            ],
+            || {
+                let (_probe, open) = open_placement();
+                for dialog in ["placed-end", "bare-question", "wrapped", "placed-sheet", "bare-sheet"] {
+                    open_settled(&open, dialog);
+                }
+                (_probe, open)
+            },
+        );
+        assert_eq!(open.root.accessible_name("placed-sheet-box").as_deref(), Some("Sheet"));
         for dialog in ["placed-end", "placed-sheet"] {
             let at = |property: &str| open.number(dialog, &format!("contentItem.parent.{property}"));
             let (x, y, w, h) = (at("x"), at("y"), at("width"), at("height"));

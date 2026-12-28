@@ -64,10 +64,24 @@ impl FrameConciliation {
         window: WindowId,
         frame: Rect,
     ) -> bool {
-        self.planned.get(&output).is_some_and(|plan| {
-            plan.script.as_deref() == Some(key)
-                && plan.placements.contains(&Placement { window, frame })
-        })
+        self.script_frame(output, key, window) == Some(frame)
+    }
+
+    /// The current slot reported by the script, independent of request settlement.
+    pub(in crate::wiring) fn script_frame(
+        &self,
+        output: OutputId,
+        key: &str,
+        window: WindowId,
+    ) -> Option<Rect> {
+        let plan = self.planned.get(&output)?;
+        if plan.script.as_deref() != Some(key) {
+            return None;
+        }
+        plan.placements
+            .iter()
+            .find(|placement| placement.window == window)
+            .map(|placement| placement.frame)
     }
 
     /// Another workspace is another plan: the frames planned for the one the

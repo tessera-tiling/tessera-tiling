@@ -327,6 +327,7 @@ pub(super) fn flip_bsp_split(
             Target::Unchanged
         })
     })
+    .map_err(|error| error.exchange(state, output, &[window]))
 }
 
 /// Sets the main pane count idempotently (must be >= 1).

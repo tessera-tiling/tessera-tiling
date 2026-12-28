@@ -41,6 +41,8 @@ mod pages;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod provider;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod qml_diagnostics;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod question_dialog;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod save_toast;

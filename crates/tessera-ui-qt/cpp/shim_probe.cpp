@@ -143,6 +143,16 @@ int tessera_qt_window_accepts_pointer(void *object) {
     return window->flags().testFlag(Qt::WindowTransparentForInput) ? 0 : 1;
 }
 
+int tessera_qt_window_is_tool(void *object) {
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
+    return window ? (window->type() == Qt::Tool ? 1 : 0) : -1;
+}
+
+int tessera_qt_window_accepts_keyboard(void *object) {
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
+    return window ? (window->flags().testFlag(Qt::WindowDoesNotAcceptFocus) ? 0 : 1) : -1;
+}
+
 int tessera_qt_window_is_maximized(void *object) {
     auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
     if (!window) {

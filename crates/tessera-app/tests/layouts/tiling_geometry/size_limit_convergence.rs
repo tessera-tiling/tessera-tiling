@@ -308,3 +308,119 @@ fn fixed_width_window_drag_clears_a_stale_height_without_a_notice() {
     assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 1119));
     assert_eq!(fx.take_feedback(), Vec::<String>::new());
 }
+
+#[test]
+fn fixed_width_window_outgrows_its_transient_opening_height_without_a_drag() {
+    let area = rect(0, 0, 2000, 1119);
+    let windows = vec![
+        window(1, SCREEN_A, rect(0, 0, 1000, 1119)),
+        window(SETTINGS, SCREEN_A, rect(1000, 0, 740, 534)),
+    ];
+    let mut fx = fixture_with(
+        "layouts: [column]\nwindow-margins: false\n",
+        Some(single_output_snapshot(area, windows, 1)),
+    );
+    let settings = WindowId::new(SETTINGS);
+    fx.shared.max_widths.lock().unwrap().insert(settings, 740);
+    fx.shared.max_heights.lock().unwrap().insert(settings, 534);
+    fx.shared
+        .clamped_frames
+        .lock()
+        .unwrap()
+        .insert(settings, rect(1260, 292, 740, 534));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let clock = fx.manual_clock();
+    fx.handle(Input::Start).unwrap();
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(frames(&fx)[1], rect(1260, 292, 740, 534));
+    assert_eq!(fx.session.state().maximum_ceiling(settings).height, 0);
+
+    fx.shared.max_heights.lock().unwrap().remove(&settings);
+    fx.shared.clamped_frames.lock().unwrap().remove(&settings);
+    for _ in 0..5 {
+        clock.advance(std::time::Duration::from_secs(1));
+        settle(&mut fx);
+    }
+
+    assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 1119));
+}
+
+#[test]
+fn a_confirmed_learned_height_is_rechecked_on_a_user_retile_or_larger_read() {
+    use tessera_backend::BackendEvent;
+    for later_read in [false, true] {
+        let mut fx = fixed_width_fixture();
+        let settings = WindowId::new(SETTINGS);
+        let clock = fx.manual_clock();
+        fx.shared.max_heights.lock().unwrap().insert(settings, 534);
+        grow_fixed_width_fixture(&mut fx);
+        for _ in 0..4 {
+            clock.advance(std::time::Duration::from_secs(1));
+            settle(&mut fx);
+        }
+        assert_eq!(fx.session.state().maximum_ceiling(settings).height, 534);
+        fx.shared.max_heights.lock().unwrap().remove(&settings);
+        if later_read {
+            let taller = rect(1260, 0, 740, 831);
+            {
+                let mut inventory = fx.shared.inventory.lock().unwrap();
+                let window = &mut inventory.as_mut().unwrap().windows[1];
+                window.frame = taller;
+                window.client = taller;
+            }
+            fx.push_event(BackendEvent::WindowFrameChanged {
+                window: settings,
+                frame: taller,
+            });
+        } else {
+            fx.handle(Input::Command(Command::ReevaluateWindows))
+                .unwrap();
+        }
+        for _ in 0..4 {
+            clock.advance(std::time::Duration::from_secs(1));
+            settle(&mut fx);
+        }
+        assert_eq!(
+            frames(&fx)[1],
+            rect(1260, 0, 740, 1119),
+            "later read: {later_read}"
+        );
+        assert_eq!(fx.session.state().maximum_ceiling(settings).height, 0);
+    }
+}
+
+#[test]
+fn a_window_that_never_corroborates_the_reply_exhausts_its_retry_budget() {
+    use std::time::Duration;
+    let mut fx = fixed_width_fixture();
+    let settings = WindowId::new(SETTINGS);
+    let clock = fx.manual_clock();
+    // The backend reports a clamp, but no subsequent inventory sees it land.
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.shared.max_heights.lock().unwrap().insert(settings, 534);
+    fx.shared
+        .clamped_frames
+        .lock()
+        .unwrap()
+        .insert(settings, rect(1260, 12, 740, 534));
+    fx.shared.take();
+    grow_fixed_width_fixture(&mut fx);
+    for _ in 0..20 {
+        clock.advance(Duration::from_secs(1));
+        settle(&mut fx);
+    }
+    let prefix = format!("geometry:{}:", settings.raw());
+    let count = |log: Vec<String>| log.iter().filter(|line| line.starts_with(&prefix)).count();
+    let attempts = count(fx.shared.take());
+    assert!(attempts > 0 && attempts <= 5, "{attempts} resize attempts");
+    assert_eq!(fx.session.state().maximum_ceiling(settings).height, 0);
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(1));
+        settle(&mut fx);
+    }
+    assert_eq!(
+        count(fx.shared.take()),
+        0,
+        "unchanged input must not rearm retries"
+    );
+}

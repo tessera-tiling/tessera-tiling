@@ -28,7 +28,8 @@ FormCard.FormCard {
 
     objectName: "diag-help-card"
     Layout.fillWidth: true
-    maximumWidth: parent.width
+    // Qt detaches the card from its parent before it destroys the delegate.
+    maximumWidth: parent?.width ?? Number.POSITIVE_INFINITY
 
     // What the card paints behind its folds. kirigami-addons 1.16 draws it in a private
     // background that ignores the Theme overrides of its parents, so the fill is copied onto

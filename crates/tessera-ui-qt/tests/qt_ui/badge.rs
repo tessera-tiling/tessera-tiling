@@ -30,7 +30,10 @@ crate::support::qt_tests! {
         let drawn = DrawnValues::DEFAULT;
         let notice = hud(&HudNotice::layout_card(LayoutId::Tall, Some("DP-1"), Some(3), &en));
         let content = card_content(&notice, &en, &drawn);
-        let root = support::track(load(HUD_URL, &drawn)).expect("the HUD window loads");
+        let root = crate::qml_diagnostics::without_qml_diagnostics(
+            &[("HudWindow.qml:", "depends on non-NOTIFYable properties")],
+            || support::track(load(HUD_URL, &drawn)).expect("the HUD window loads"),
+        );
         for direction in [TextDirection::Ltr, TextDirection::Rtl] {
             show_card(root, &content, &drawn, direction, Rect::new(0, 0, 1280, 800), 5000);
             support::settle();

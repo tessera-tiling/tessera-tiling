@@ -3,7 +3,6 @@
 //! backend and permission errors, each bound to its message id.
 
 use tessera_core::CoreError;
-use tessera_core::layout::LayoutError;
 use tessera_i18n::{Localizer, Message};
 
 use super::AppError;
@@ -112,9 +111,10 @@ impl AppError {
                 tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
             }
             CoreError::Unhandled => message_ids::COMMAND_UNAVAILABLE,
-            CoreError::Layout(LayoutError::DegenerateGeometry | LayoutError::FloorsExceedArea) => {
-                COMMAND_GEOMETRY_REFUSED
+            CoreError::ExchangeRefused(facts) => {
+                return Self::with_detail(COMMAND_GEOMETRY_REFUSED, facts.to_string());
             }
+            CoreError::Layout(error) if error.is_refusal() => COMMAND_GEOMETRY_REFUSED,
             CoreError::InvalidWorkspace(_)
             | CoreError::InvalidMainPaneCount
             | CoreError::EmptyConfiguredLayouts
