@@ -113,8 +113,10 @@ Kirigami.PromptDialog {
             prompt.answerOnReturn(button, action);
             if (button.QQC2.DialogButtonBox.buttonBox)
                 prompt.lineUp(button);
-            if (prompt.question && prompt.question.failure && index === footerActions.count - 1)
-                button.palette.buttonText = Qt.binding(() => Translation.colorDanger);
+            if (prompt.question && prompt.question.failure && index === footerActions.count - 1) {
+                button.palette.active.buttonText = Qt.binding(() => Translation.colorDanger);
+                button.palette.inactive.buttonText = Qt.binding(() => Translation.colorDanger);
+            }
         }
         if (missing && prompt.dressPasses < 5) {
             prompt.dressPasses++;
