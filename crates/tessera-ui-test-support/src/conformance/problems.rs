@@ -10,6 +10,27 @@ use tessera_ui::{
     toolkit::component::{NodeKind, Tree, TreeNode},
 };
 
+/// The production notice for a representative file with ignored settings.
+pub fn ignored_settings_notice(localizer: &tessera_i18n::Localizer) -> tessera_ui::hud::HudNotice {
+    use tessera_ui::preferences::problems::{self, Problem};
+    let mut model = PreferencesModel::new(localizer);
+    model.debug.file_warnings = ["1  not-a-setting", "3  padding", "layouts"]
+        .map(|row| FileWarning {
+            row: row.to_owned(),
+            ..Default::default()
+        })
+        .into();
+    problems::notice(
+        &model,
+        &[Problem::Settings],
+        true,
+        false,
+        false,
+        true,
+        localizer,
+    )
+}
+
 pub fn problem_trees() -> [Tree; 2] {
     let l = Rc::new(tessera_i18n::Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&l);
