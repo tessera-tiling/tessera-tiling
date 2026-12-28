@@ -683,6 +683,19 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
             comparison_pixels(hud.window.window(), &suggested)
                 .is_some_and(|pixels| pixels != before_suggested)
         });
+        pump_until("comparison settles", || hud.swap_tick.borrow().is_none());
+        pump_until("distinct settled pictures", || {
+            comparison_pixels(hud.window.window(), &now)
+                .zip(comparison_pixels(hud.window.window(), &suggested))
+                .is_some_and(|(left, right)| left != right)
+        });
+        hud.show(&tree);
+        pump_until("comparison restarted", || hud.swap_started.get().is_some());
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.swap_failed.set(true);
+        pump_until("failed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
         crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
         now.queue_draw();
         pump_until("comparison theme changed", || {
@@ -697,6 +710,12 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         assert!(hud.swap_tick.borrow().is_none());
         hud.show(&tree);
         assert_eq!(hud.swap_elapsed.get(), 0);
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.driver.hide();
+        pump_until("closed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
+        hud.show(&tree);
         assert!(hud.swap_tick.borrow().is_some());
         settings.set_gtk_enable_animations(false);
         hud.show(&tree);
@@ -719,6 +738,37 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
                 .as_ref()
                 .is_some_and(|cache| cache.0 != (1, 1))
         });
+        let mut narrow = HudNotice::told(Level::Info, "Swap offer").with_actions(
+            tessera_ui::hud::NoticeAction {
+                label: tessera_ui::toolkit::component::TextRef::verbatim("Apply"),
+                action: tessera_ui::tray::TrayAction::OpenPreferences,
+            },
+            None,
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        narrow.comparison = notice.comparison.clone();
+        let narrow_tree = Hud::tree(&narrow);
+        hud.place_within(Rect::new(0, 0, 140, 720).unwrap());
+        hud.show(&narrow_tree);
+        let id = tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Hud)
+            .child("hud")
+            .child("lines");
+        let factory = hud.realizer.borrow();
+        assert!(
+            !factory
+                .factory()
+                .native(&id.child("comparison"))
+                .unwrap()
+                .is_visible()
+        );
+        assert!(
+            factory
+                .factory()
+                .native(&id.child("primary"))
+                .unwrap()
+                .is_visible()
+        );
+        drop(factory);
         hud.destroy();
         settings.set_gtk_enable_animations(old);
     });

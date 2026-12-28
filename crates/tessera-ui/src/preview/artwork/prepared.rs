@@ -76,6 +76,7 @@ impl PreparedAnimation {
 }
 
 /// Prepare a single pass. Both passes share the same pixels, and the final pair stays still.
+#[derive(Debug)]
 pub struct PreparedSwap<T = PaintedFrame> {
     frames: Vec<[T; 2]>,
     pub duration_ms: u32,

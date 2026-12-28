@@ -104,7 +104,7 @@ fn vk_to_chord_key(vk: u32) -> Option<ChordKey> {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct WindowsEnvironmentAppearance {
     override_scheme: Option<ColorScheme>,
-    reduced_motion: bool,
+    reduced_motion: Option<bool>,
     high_contrast: Option<bool>,
 }
 
@@ -114,7 +114,7 @@ impl WindowsEnvironmentAppearance {
     pub const fn fixed(scheme: ColorScheme, reduced_motion: bool, high_contrast: bool) -> Self {
         Self {
             override_scheme: Some(scheme),
-            reduced_motion,
+            reduced_motion: Some(reduced_motion),
             high_contrast: Some(high_contrast),
         }
     }
@@ -380,7 +380,17 @@ impl EnvironmentAppearance for WindowsEnvironmentAppearance {
     }
 
     fn prefers_reduced_motion(&self) -> bool {
-        self.reduced_motion
+        self.reduced_motion.unwrap_or_else(|| {
+            #[cfg(windows)]
+            {
+                return windows::UI::ViewManagement::UISettings::new()
+                    .and_then(|settings| settings.AnimationsEnabled())
+                    .map(|enabled| !enabled)
+                    .unwrap_or(false);
+            }
+            #[cfg(not(windows))]
+            false
+        })
     }
 
     fn prefers_high_contrast(&self) -> bool {

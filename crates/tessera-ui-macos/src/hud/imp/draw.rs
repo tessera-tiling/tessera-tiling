@@ -4,8 +4,8 @@
 use super::*;
 use objc2::AnyThread;
 use objc2_app_kit::{
-    NSAttributedStringNSStringDrawing, NSImageScaling, NSMutableParagraphStyle,
-    NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
+    NSAttributedStringNSStringDrawing, NSBitmapImageRep, NSDeviceRGBColorSpace, NSImageScaling,
+    NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
 };
 use objc2_foundation::NSMutableAttributedString;
 use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
@@ -151,6 +151,64 @@ pub(super) fn picture(mtm: MainThreadMarker) -> Retained<NSImageView> {
         picture.setContentCompressionResistancePriority_forOrientation(1000.0, orientation);
     }
     picture
+}
+
+/// Converts one prepared straight-alpha frame into a retained native bitmap.
+pub(super) fn prepared_image(
+    frame: tessera_ui::thumbnail::Thumbnail,
+    scale: f64,
+) -> Option<Retained<NSImage>> {
+    let width = isize::try_from(frame.width).ok()?;
+    let height = isize::try_from(frame.height).ok()?;
+    // SAFETY: null planes request an AppKit-owned RGBA buffer; the color space is an immutable AppKit constant.
+    let bitmap = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true, false, NSDeviceRGBColorSpace, 0, 0,
+        )
+    }?;
+    let stride = usize::try_from(bitmap.bytesPerRow()).ok()?;
+    let byte_count = stride.checked_mul(frame.height)?;
+    let destination = bitmap.bitmapData();
+    if destination.is_null() {
+        return None;
+    }
+    // SAFETY: AppKit owns at least bytesPerRow * height writable bytes for the lifetime of bitmap.
+    let rows = unsafe { std::slice::from_raw_parts_mut(destination, byte_count) };
+    for (source, target) in frame
+        .rgba
+        .chunks_exact(frame.width * 4)
+        .zip(rows.chunks_exact_mut(stride))
+    {
+        for (pixel, out) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(target.as_chunks_mut::<4>().0.iter_mut())
+        {
+            let alpha = u16::from(pixel[3]);
+            out[0] = ((u16::from(pixel[0]) * alpha + 127) / 255) as u8;
+            out[1] = ((u16::from(pixel[1]) * alpha + 127) / 255) as u8;
+            out[2] = ((u16::from(pixel[2]) * alpha + 127) / 255) as u8;
+            out[3] = pixel[3];
+        }
+    }
+    let logical = NSSize::new(width as f64 / scale, height as f64 / scale);
+    bitmap.setSize(logical);
+    let image = NSImage::initWithSize(NSImage::alloc(), logical);
+    image.addRepresentation(&bitmap);
+    Some(image)
+}
+
+pub(super) fn comparison_view(
+    factory: &AppKitFactory,
+    node: &tessera_ui::toolkit::component::TreeNode,
+) -> Option<Retained<NSImageView>> {
+    let view = factory.view_of(&node.id)?;
+    let holder = view.downcast_ref::<NSStackView>()?;
+    holder
+        .arrangedSubviews()
+        .iter()
+        .find_map(|view| view.downcast::<NSImageView>().ok())
 }
 
 /// Bounds the wrapping text of `view` at `width` points; zero leaves it unbounded.

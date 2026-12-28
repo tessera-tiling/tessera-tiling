@@ -5,7 +5,7 @@
 //! turns that into a window position and size and draws the card with the core's metrics.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::{Localizer, TextDirection};
@@ -91,6 +91,18 @@ pub(super) struct Around {
     /// The badge in this window, in logical pixels; `None` when the card has no place for it.
     pub(super) badge: Option<Rect>,
 }
+struct Comparison {
+    frames: Option<tessera_ui::preview::artwork::PreparedSwap<EncodedImage>>,
+    captions: [String; 2],
+    names: [String; 2],
+    descriptions: [String; 2],
+    width: u32,
+    direction: TextDirection,
+    reduced: bool,
+}
+
+mod planning;
+pub(crate) use planning::{RefreshHandle, RefreshSource, plan_show, refresh_worker};
 
 /// What one card shows and where it goes, resolved on the owner thread.
 pub(crate) struct HudShow {
@@ -100,6 +112,7 @@ pub(crate) struct HudShow {
     detail: Option<String>,
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
+    comparison: Option<Comparison>,
     /// The window of the shadow and the badge around the card.
     pub(super) around: Option<Around>,
     /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
@@ -119,8 +132,8 @@ pub(crate) struct HudShow {
     /// The label of each button and its width in logical pixels.
     buttons: Vec<(String, u32)>,
     speak: bool,
-    timeout: Duration,
-    /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
+    pub(crate) deadline: Option<Instant>,
+    /// Tells two cards apart: the caller counts the cards.
     pub(crate) seq: u64,
     /// The layered alpha of the card's latest frame, applied once the window exists.
     pub(crate) alpha: Arc<std::sync::atomic::AtomicU8>,
@@ -132,144 +145,12 @@ pub(crate) struct HudInput(pub(crate) Option<Arc<HudShow>>);
 
 impl PartialEq for HudInput {
     fn eq(&self, other: &Self) -> bool {
-        self.0.as_ref().map(|show| show.seq) == other.0.as_ref().map(|show| show.seq)
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (None, None) => true,
+            _ => false,
+        }
     }
-}
-
-/// The card `parts` declare, placed on the monitor that holds `area`. `None` when there is no
-/// area (the surface picks no screen of its own) or the core finds the card does not fit.
-pub(crate) fn plan_show(
-    parts: &HudParts<'_>,
-    content: (String, Vec<String>, bool),
-    localizer: &Localizer,
-    drawn: &DrawnValues,
-    contrast: Option<ContrastTheme>,
-    area: Option<Rect>,
-    timeout: Duration,
-) -> Option<HudShow> {
-    let (name, buttons, speak) = content;
-    let card = drawn.hud;
-    let say = |node: &tessera_ui::toolkit::component::TreeNode| {
-        node.text
-            .as_ref()
-            .map(|text| text.resolve(localizer))
-            .unwrap_or_default()
-    };
-    let title = say(parts.title);
-    let detail = parts.detail.map(say);
-    let stage = pick_stage(area?)?;
-    let thumbnail = parts
-        .thumbnail
-        .and_then(|node| node.miniature.as_ref())
-        .and_then(|miniature| {
-            miniature_svg(
-                miniature,
-                drawn,
-                picture_scheme(contrast),
-                f64::from(card.thumbnail_width),
-                f64::from(card.thumbnail_height()),
-            )
-        });
-    let sign = parts
-        .sign()
-        .map(|level| (level, sign_picture(level, &card, contrast)));
-    // Lengths of the text are logical, as its font sizes are.
-    let device = |logical: u32| scale_dpi(logical, stage.dpi);
-    let room = to_logical(
-        u32::try_from(stage.text_room(&card, thumbnail.is_some())).unwrap_or(0),
-        stage.dpi,
-    );
-    let block = |text: &str, size: u32, weight: u16| {
-        text.split('\n').fold((0, 0), |(wide, high), line| {
-            let (width, _) = text_size(line, size, weight.into(), room);
-            // GDI rounds each line to whole pixels, and WinUI cuts a line that lacks a part of one:
-            // the height is read at a larger size and rounded up.
-            const FINE: u32 = 8;
-            let high_at = room.saturating_mul(FINE);
-            let height = text_size(line, size * FINE, weight.into(), high_at)
-                .1
-                .div_ceil(FINE);
-            // WinUI may give a glyph a fraction more than GDI does.
-            let width = (width + width / 50 + 2).min(room);
-            (wide.max(width), high + height)
-        })
-    };
-    let title_weight = card.title_font_weight.css();
-    let lead = sign.as_ref().map_or_else(String::new, |_| sign_room(&card));
-    let sign = sign.map(|(level, picture)| {
-        let line = text_size(&lead, card.title_font_size, title_weight.into(), room).1;
-        (level, picture, card.sign_top(f64::from(line)))
-    });
-    let (title_w, title_h) = block(
-        &format!("{lead}{title}"),
-        card.title_font_size,
-        title_weight,
-    );
-    let (detail_w, detail_h) = detail.as_deref().map_or((0, 0), |text| {
-        block(text, card.detail_font_size, card.detail_font_weight.css())
-    });
-    let label_weight = HUD_BUTTON.font_weight.css();
-    let buttons: Vec<(String, u32)> = buttons
-        .into_iter()
-        .map(|label| {
-            let words = block(&label, HUD_BUTTON.font_size, label_weight).0;
-            (label, HUD_BUTTON.width(words, room))
-        })
-        .collect();
-    let button_width = buttons.iter().map(|(_, width)| *width).max().unwrap_or(0);
-    let button_height = buttons.len() as u32 * HUD_BUTTON.height;
-    let gap = parts.gap.map_or(0, |gap| Win32Translation.spacing(gap));
-    let gaps = gap * (usize::from(detail.is_some()) + buttons.len()) as u32;
-    let text_width = title_w.max(detail_w).max(button_width);
-    let frame = stage.card(
-        &card,
-        thumbnail.is_some(),
-        (
-            device(text_width),
-            device(title_h + detail_h + button_height + gaps),
-        ),
-    )?;
-    let inside = |device: i32| to_logical(device.unsigned_abs(), stage.dpi);
-    let size = (
-        inside(frame.right - frame.left),
-        inside(frame.bottom - frame.top),
-    );
-    let (top, side, bottom) = card.shadow_room();
-    let around = Rect::new(side as i32, top as i32, size.0, size.1).map(|place| Around {
-        bounds: (
-            frame.left - device(side),
-            frame.top - device(top),
-            frame.right - frame.left + 2 * device(side),
-            frame.bottom - frame.top + device(top) + device(bottom),
-        ),
-        card: size,
-        badge: card.badge(place, localizer.text_direction()),
-    });
-    Some(HudShow {
-        name,
-        title,
-        detail,
-        thumbnail,
-        around,
-        sign,
-        lead,
-        gap,
-        text_width,
-        card,
-        contrast,
-        buttons,
-        speak,
-        bounds: (
-            frame.left,
-            frame.top,
-            frame.right - frame.left,
-            frame.bottom - frame.top,
-        ),
-        timeout,
-        seq: 0,
-        press: Default::default(),
-        alpha: Arc::new(std::sync::atomic::AtomicU8::new(u8::MAX)),
-    })
 }
 
 /// The corner in device pixels and the frame in 96-dpi lengths of a toolkit window that `fit`
@@ -304,8 +185,13 @@ pub(super) fn expiry<C: Component<Message = Message>>(
     input: &HudInput,
     context: &ComponentContext<C>,
 ) -> Option<ComponentTimer> {
-    tessera_ui::hud::expiry_after(input.0.as_ref().map(|show| show.timeout))
-        .map(|timeout| context.set_timeout(timeout, Message::Expired))
+    let timeout = match &input.0 {
+        Some(show) => show
+            .deadline
+            .map(|deadline| deadline.saturating_duration_since(Instant::now())),
+        None => tessera_ui::hud::expiry_after(None),
+    };
+    timeout.map(|timeout| context.set_timeout(timeout, Message::Expired))
 }
 
 /// The window of one card.
@@ -315,6 +201,8 @@ pub(crate) struct HudWindow {
     _timer: Option<ComponentTimer>,
     /// Applies the card's alpha right after the window opens.
     _present: ComponentTimer,
+    started: Instant,
+    animation: Option<ComponentTimer>,
 }
 
 pub(crate) enum Message {
@@ -322,6 +210,7 @@ pub(crate) enum Message {
     Expired,
     /// The card's window is open: compose it with the latest alpha.
     Present,
+    Animate,
     Press(u64, usize),
 }
 
@@ -333,14 +222,55 @@ impl Component for HudWindow {
         Self {
             shown: input.0.clone(),
             _timer: expiry(input, context),
+            started: Instant::now(),
+            animation: input
+                .0
+                .as_ref()
+                .and_then(|show| show.comparison.as_ref())
+                .and_then(|comparison| {
+                    comparison
+                        .frames
+                        .as_ref()
+                        .filter(|_| !comparison.reduced)
+                        .map(|frames| {
+                            context.set_timeout(
+                                Duration::from_millis(u64::from(frames.frame_ms)),
+                                Message::Animate,
+                            )
+                        })
+                }),
             _present: context.set_timeout(Duration::ZERO, Message::Present),
         }
     }
 
     fn input_changed(&mut self, input: &HudInput, context: &ComponentContext<Self>) {
+        let same_card = self
+            .shown
+            .as_ref()
+            .zip(input.0.as_ref())
+            .is_some_and(|(old, new)| old.seq == new.seq);
         self.shown = input.0.clone();
         self._timer = expiry(input, context);
         self._present = context.set_timeout(Duration::ZERO, Message::Present);
+        if !same_card {
+            self.started = Instant::now();
+        }
+        self.animation = input
+            .0
+            .as_ref()
+            .and_then(|show| show.comparison.as_ref())
+            .and_then(|comparison| {
+                comparison
+                    .frames
+                    .as_ref()
+                    .filter(|_| !comparison.reduced)
+                    .map(|frames| {
+                        context.set_timeout(
+                            Duration::from_millis(u64::from(frames.frame_ms)),
+                            Message::Animate,
+                        )
+                    })
+            });
         if input.0.is_none() {
             // The card was taken down: the window goes with it.
             let _ = context.close_window();
@@ -349,17 +279,39 @@ impl Component for HudWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
+            Message::Animate => {
+                let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
+                clock.advance(self.started.elapsed());
+                self.animation = self
+                    .shown
+                    .as_ref()
+                    .and_then(|show| show.comparison.as_ref())
+                    .and_then(|comparison| {
+                        comparison
+                            .frames
+                            .as_ref()
+                            .filter(|_| clock.needs_frame())
+                            .map(|frames| {
+                                context.set_timeout(
+                                    Duration::from_millis(u64::from(frames.frame_ms)),
+                                    Message::Animate,
+                                )
+                            })
+                    });
+            }
             Message::Press(seq, index) => {
                 if let Some(show) = &self.shown
                     && show.seq == seq
                     && show.press.activate_button(index)
                 {
+                    self.animation = None;
                     let _ = context.close_window();
                     // The badge has a window of its own, which goes with the card.
                     crate::shell::hide_hud();
                 }
             }
             Message::Expired => {
+                self.animation = None;
                 let _ = context.close_window();
             }
             // The window now exists: compose it with the frame the fade reached meanwhile.
@@ -479,6 +431,67 @@ impl Component for HudWindow {
                     .foreground(brush(detail)),
             ));
         }
+        if let Some(comparison) = &show.comparison
+            && let Some(frames) = &comparison.frames
+        {
+            let mut clock = tessera_ui::hud::SwapContentTimeline::new(comparison.reduced);
+            clock.advance(self.started.elapsed());
+            let pair = frames.at(clock.elapsed_ms());
+            let column = |index: usize| {
+                StackPanel::new()
+                    .width(f64::from(comparison.width))
+                    .keyed_children(vec![
+                        KeyedView::new(
+                            "image",
+                            Image::new()
+                                .automation_name(&comparison.descriptions[index])
+                                .source_data(pair[index].clone())
+                                .width(f64::from(comparison.width))
+                                .height(
+                                    f64::from(comparison.width)
+                                        * tessera_ui::hud::SWAP_PICTURE_ASPECT,
+                                )
+                                .stretch(Stretch::Uniform),
+                        ),
+                        KeyedView::new(
+                            "caption",
+                            TextBlock::new()
+                                .text(comparison.captions[index].clone())
+                                .text_wrapping(TextWrapping::Wrap)
+                                .font_size(f64::from(card.detail_font_size))
+                                .foreground(brush(detail)),
+                        ),
+                        KeyedView::new(
+                            "name",
+                            TextBlock::new()
+                                .text(comparison.names[index].clone())
+                                .text_wrapping(TextWrapping::Wrap)
+                                .font_size(f64::from(card.title_font_size))
+                                .foreground(brush(text)),
+                        ),
+                    ])
+            };
+            let arrow = TextBlock::new()
+                .text(tessera_ui::hud::swap_arrow(comparison.direction))
+                .width(f64::from(tessera_ui::hud::SWAP_ARROW_WIDTH))
+                .foreground(brush(detail));
+            let order = if comparison.direction == TextDirection::Rtl {
+                [1, 0]
+            } else {
+                [0, 1]
+            };
+            lines.push(KeyedView::new(
+                "comparison",
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(f64::from(tessera_ui::hud::SWAP_PICTURE_GAP))
+                    .keyed_children(vec![
+                        KeyedView::new("first", column(order[0])),
+                        KeyedView::new("arrow", arrow),
+                        KeyedView::new("second", column(order[1])),
+                    ]),
+            ));
+        }
         let seq = show.seq;
         for (index, (label, width)) in show.buttons.iter().enumerate() {
             lines.push(KeyedView::new(
@@ -528,12 +541,21 @@ impl Component for HudWindow {
             .background(brush(ground(card.background, show.contrast)))
             .border_brush(brush(text))
             .border_thickness(Thickness::uniform(border))
-            .padding(Thickness::new(
-                f64::from(card.padding_left) - border,
-                f64::from(card.padding_top) - border,
-                f64::from(card.padding_right) - border,
-                f64::from(card.padding_bottom) - border,
-            ))
+            .padding(if show.comparison.is_some() {
+                Thickness::new(
+                    f64::from(tessera_ui::hud::SWAP_CARD_PADDING_X) - border,
+                    f64::from(tessera_ui::hud::SWAP_CARD_PADDING_TOP) - border,
+                    f64::from(tessera_ui::hud::SWAP_CARD_PADDING_X) - border,
+                    f64::from(tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM) - border,
+                )
+            } else {
+                Thickness::new(
+                    f64::from(card.padding_left) - border,
+                    f64::from(card.padding_top) - border,
+                    f64::from(card.padding_right) - border,
+                    f64::from(card.padding_bottom) - border,
+                )
+            })
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)

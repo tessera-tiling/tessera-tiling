@@ -105,6 +105,7 @@ pub struct GtkHud {
     swap_attempt: Rc<RefCell<Option<((u32, u32), bool, DrawnValues)>>>,
     swap_generation: Rc<Cell<u64>>,
     swap_started: Rc<Cell<Option<std::time::Instant>>>,
+    swap_failed: Rc<Cell<bool>>,
 }
 
 impl GtkHud {
@@ -156,6 +157,7 @@ impl GtkHud {
             swap_attempt: Rc::default(),
             swap_generation: Rc::default(),
             swap_started: Rc::default(),
+            swap_failed: Rc::default(),
         }
     }
 
@@ -208,6 +210,7 @@ impl GtkHud {
             .set(self.swap_generation.get().wrapping_add(1));
         self.swap_attempt.borrow_mut().take();
         self.swap_started.set(None);
+        self.swap_failed.set(false);
         self.swap_cache.borrow_mut().take();
     }
 
@@ -242,6 +245,7 @@ impl GtkHud {
             let expected_generation = generation.get();
             let (left, right) = (left.downgrade(), right.downgrade());
             let started = Rc::clone(&self.swap_started);
+            let failed = Rc::clone(&self.swap_failed);
             let drawn = self.drawn;
             area.set_draw_func(move |area, cr, width, height| {
                 if width <= 0 || height <= 0 {
@@ -273,6 +277,7 @@ impl GtkHud {
                     );
                     let (left, right) = (left.clone(), right.clone());
                     let started = Rc::clone(&started);
+                    let failed = Rc::clone(&failed);
                     glib::idle_add_local_once(move || {
                         if generation.get() != expected_generation
                             || attempt.borrow().as_ref() != Some(&key)
@@ -302,6 +307,8 @@ impl GtkHud {
                             if let Some(right) = right.upgrade() {
                                 right.queue_draw();
                             }
+                        } else {
+                            failed.set(true);
                         }
                     });
                 }
@@ -327,7 +334,13 @@ impl GtkHud {
         let (left, right) = (left.downgrade(), right.downgrade());
         let started = Rc::clone(&self.swap_started);
         let (tick, elapsed) = (Rc::clone(&self.swap_tick), Rc::clone(&self.swap_elapsed));
+        let failed = Rc::clone(&self.swap_failed);
+        let window = self.window.window().downgrade();
         let id = glib::timeout_add_local(Duration::from_millis(33), move || {
+            if failed.get() || window.upgrade().is_none_or(|window| !window.is_visible()) {
+                tick.borrow_mut().take();
+                return glib::ControlFlow::Break;
+            }
             let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
             if let Some(started) = started.get() {
                 clock.advance(started.elapsed());
@@ -393,6 +406,28 @@ impl HudSurface for GtkHud {
         };
         let comparison = HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some());
         self.window.comparison.set(comparison);
+        let pictures_fit = if comparison {
+            let (look, margin) = self.window.look();
+            let available = Rect::new(
+                work.x(),
+                work.y(),
+                work.width().saturating_sub(2 * margin.unsigned_abs()),
+                work.height(),
+            )
+            .unwrap_or(work);
+            let room = tessera_ui::hud::fit_swap_card(&look, available, None).text_room;
+            let fits = tessera_ui::hud::swap_picture_width(room).is_some();
+            let id = tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Hud)
+                .child("hud")
+                .child("lines")
+                .child("comparison");
+            if let Some(widget) = self.realizer.borrow().factory().native(&id) {
+                widget.set_visible(fits);
+            }
+            fits
+        } else {
+            false
+        };
         if comparison {
             self.window.card.add_css_class("tessera-hud-comparison");
         } else {
@@ -408,7 +443,9 @@ impl HudSurface for GtkHud {
         self.window.announced.set(true);
         self.driver
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
-        self.start_comparison(tree);
+        if pictures_fit {
+            self.start_comparison(tree);
+        }
     }
     fn destroy(&self) {
         self.input.current().cancel();

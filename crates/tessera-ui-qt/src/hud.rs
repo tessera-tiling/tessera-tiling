@@ -165,6 +165,7 @@ impl QtHud {
                 for (property, color) in tile_colors(card) {
                     root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
                 }
+                card::refresh_comparison(None);
             }
             let window = window.clone();
             let shown = shown.clone();
@@ -264,6 +265,7 @@ impl HudSurface for QtHud {
             self.area.get(),
             milliseconds,
         );
+        card::set_comparison_base(root, self.drawn);
         if let Some(bounds) = self.area.get() {
             self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {

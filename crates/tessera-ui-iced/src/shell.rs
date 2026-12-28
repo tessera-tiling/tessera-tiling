@@ -29,6 +29,9 @@ use tessera_ui::application::ICED_PANE_TITLE as PANE_TITLE;
 
 pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
+mod comparison;
+pub(crate) use comparison::{HudComparison, SwapSource};
+
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
@@ -45,6 +48,7 @@ pub(crate) struct HudView {
     pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
+    pub(crate) comparison: Option<HudComparison>,
     pub(crate) card: HudCard,
 }
 
@@ -337,6 +341,15 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if let Message::Rescaled(id, scale) = message {
         a11y::adapter::rescale(id, scale);
+        if let Some(slot) = state
+            .windows
+            .get(&id)
+            .and_then(|key| state.slots.get_mut(key))
+            && slot.scale != scale
+        {
+            slot.scale = scale;
+            slot.regenerate();
+        }
         return Task::none();
     }
     if let Message::Tick(due) = message
@@ -486,7 +499,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         Message::Escape => Some(PaneEvent::Escape),
         Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
-        Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
+        Message::Dark(dark) => {
+            for slot in state.slots.values_mut() {
+                if slot.dark != *dark {
+                    slot.dark = *dark;
+                    slot.regenerate();
+                }
+            }
+            Some(PaneEvent::Dark(*dark))
+        }
         _ => None,
     };
     if let Some(event) = reported {
@@ -571,6 +592,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     tasks.push(task);
                 }
             }
+        }
+    }
+    for slot in state.slots.values_mut() {
+        if let Some(comparison) = &mut slot.view.comparison {
+            comparison.poll();
         }
     }
     let now = Instant::now();
