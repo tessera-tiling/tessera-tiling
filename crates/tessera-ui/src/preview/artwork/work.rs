@@ -37,7 +37,9 @@ impl PictureQueue {
         let (sender, receiver) = mpsc::sync_channel::<Work>(capacity);
         std::thread::spawn(move || {
             while let Ok(work) = receiver.recv() {
-                work();
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_err() {
+                    tracing::error!("artwork picture worker panicked");
+                }
             }
         });
         Self { sender }
@@ -114,6 +116,8 @@ impl Drop for PictureBudgetWait {
 #[derive(Clone)]
 pub struct PictureBudget(Arc<BudgetState>);
 
+/// Counts a preparation or retained future frames until they are shown or discarded.
+/// The visible frame is not counted.
 #[derive(Debug)]
 pub struct PictureReservation {
     state: Arc<BudgetState>,

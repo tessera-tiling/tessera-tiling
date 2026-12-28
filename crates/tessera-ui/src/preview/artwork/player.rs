@@ -52,6 +52,8 @@ pub struct PictureAction {
     pub show: Option<Playback>,
     pub wake_ms: Option<u64>,
     pub drop: bool,
+    /// Discard retained future frames and their reservation before preparing, but keep the visible frame.
+    pub discard_non_visible: bool,
     pub clear: bool,
 }
 
@@ -92,6 +94,7 @@ pub struct PicturePlayer {
     started: Option<u128>,
     phase: Phase,
     spec: Option<PictureSpec>,
+    displayed: Option<PictureSource>,
     cancellation: PictureCancellation,
 }
 
@@ -112,6 +115,7 @@ impl Default for PicturePlayer {
             timing: None,
             started: None,
             spec: None,
+            displayed: None,
             cancellation: PictureCancellation::default(),
             phase: Phase::Idle,
         }
@@ -172,14 +176,19 @@ impl PicturePlayer {
             PictureAction::default()
         };
         action.drop = true;
+        action.discard_non_visible = true;
         action
     }
 
     pub fn event(&mut self, now_ms: u128, event: PictureEvent) -> PictureAction {
+        if matches!(&event, PictureEvent::Wake) {
+            tracing::trace!(target: "tessera_ui::artwork_playback", picture = ?self.spec.as_ref().map(|spec| spec.source.id()), "picture playback tick");
+        }
         match event {
             PictureEvent::Input(spec) => {
                 if !spec.source.has_picture() {
                     self.spec = None;
+                    self.displayed = None;
                     let mut action = self.reset();
                     action.clear = true;
                     return action;
@@ -192,12 +201,18 @@ impl PicturePlayer {
                 let mut action = self.reset();
                 if matches!(self.phase, Phase::Unavailable) {
                     tracing::warn!("artwork picture exceeds the shared byte budget");
-                    action.clear = true;
+                    action.clear = self.displayed.as_ref().is_none_or(|displayed| {
+                        !displayed.same_subject(&self.spec.as_ref().expect("input set").source)
+                    });
+                    if action.clear {
+                        self.displayed = None;
+                    }
                 }
                 action
             }
             PictureEvent::Empty => {
                 self.spec = None;
+                self.displayed = None;
                 let mut action = self.reset();
                 action.clear = true;
                 action
@@ -290,6 +305,7 @@ impl PicturePlayer {
                 if matches!(self.phase, Phase::Preparing { ticket: current, .. } | Phase::Pending { ticket: current, .. } if current == ticket)
                 {
                     self.phase = Phase::Idle;
+                    self.displayed = None;
                     PictureAction {
                         clear: true,
                         ..PictureAction::default()
@@ -328,6 +344,7 @@ impl PicturePlayer {
                     return self.prepare(Playback::Still);
                 }
                 self.timing = Some((duration_ms, loop_ms, frame_ms.max(1)));
+                self.displayed = self.spec.as_ref().map(|spec| spec.source.clone());
                 let started = *self.started.get_or_insert(now_ms);
                 let wake_ms =
                     if matches!(playback, Playback::Still) || (duration_ms == 0 && loop_ms == 0) {

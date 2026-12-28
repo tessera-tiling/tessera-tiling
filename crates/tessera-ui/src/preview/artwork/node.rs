@@ -65,6 +65,18 @@ impl PictureSource {
                 })
     }
 
+    pub(super) fn same_subject(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.preview == other.preview
+            && self.miniature == other.miniature
+            && self.diagram == other.diagram
+            && self.monitor_topology == other.monitor_topology
+    }
+
+    pub(super) fn id(&self) -> &crate::toolkit::id::NodeId {
+        &self.id
+    }
+
     /// Resolves the picture for the supplied appearance and size.
     pub fn artwork(&self, context: PictureContext) -> Option<Frame> {
         PictureParts {
