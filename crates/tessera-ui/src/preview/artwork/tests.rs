@@ -7,6 +7,521 @@ use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
 
+fn playback_test_spec() -> PictureSpec {
+    use crate::toolkit::component::{NodeKind, TreeNode};
+    use crate::toolkit::factory::{Position, ResolvedNode};
+    use crate::toolkit::id::{NodeId, Surface};
+    use crate::toolkit::layout::Rect;
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("playback"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DrawnValues::DEFAULT),
+    );
+    PictureSpec {
+        source: PictureSource::of(&node),
+        context: PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (72.0, 48.0),
+            playback: Playback::Still,
+        },
+        pixels: (72, 48),
+        reduced_motion: false,
+    }
+}
+
+#[test]
+fn a_visible_picture_without_a_source_does_not_prepare() {
+    let mut player = PicturePlayer::default();
+    let action = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    assert!(action.prepare.is_none());
+    assert!(action.wake_ms.is_none());
+}
+
+#[test]
+fn dropping_a_picture_player_cancels_running_work() {
+    let player = PicturePlayer::default();
+    let token = player.cancellation();
+    drop(player);
+    assert!(token.is_cancelled());
+}
+
+#[test]
+fn queued_picture_polls_until_the_result_or_cancellation() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    assert_eq!(
+        player.event(0, PictureEvent::Queued { ticket }).wake_ms,
+        Some(10)
+    );
+    assert_eq!(player.event(10, PictureEvent::Wake).wake_ms, Some(10));
+    let shown = player.event(
+        15,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 100,
+            loop_ms: 100,
+            frame_ms: 20,
+        },
+    );
+    assert_eq!(shown.show, Some(Playback::At(0)));
+    assert_eq!(shown.wake_ms, Some(20));
+    player.event(
+        16,
+        PictureEvent::Visibility {
+            visible: false,
+            attached: true,
+        },
+    );
+    assert_eq!(
+        player.event(30, PictureEvent::Wake),
+        PictureAction::default()
+    );
+}
+
+#[test]
+fn playback_invalidates_work_only_when_picture_inputs_change() {
+    use crate::toolkit::component::{NodeKind, TreeNode};
+    use crate::toolkit::factory::{Position, ResolvedNode};
+    use crate::toolkit::id::{NodeId, Surface};
+    use crate::toolkit::layout::Rect;
+    use std::rc::Rc;
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("picture"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let input = PictureSpec {
+        source: PictureSource::of(&resolved),
+        context: PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (72.0, 48.0),
+            playback: Playback::Still,
+        },
+        pixels: (72, 48),
+        reduced_motion: false,
+    };
+    let mut player = PicturePlayer::default();
+    player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    assert!(
+        player
+            .event(1, PictureEvent::Input(Box::new(input.clone())))
+            .prepare
+            .is_some()
+    );
+    let running = player.cancellation();
+    assert_eq!(
+        player.event(2, PictureEvent::Input(Box::new(input.clone()))),
+        PictureAction::default()
+    );
+    assert!(!running.is_cancelled());
+    let mut changed = input;
+    changed.context.dark = true;
+    let action = player.event(3, PictureEvent::Input(Box::new(changed)));
+    assert!(action.drop && action.prepare.is_some());
+    assert!(running.is_cancelled());
+}
+
+#[test]
+fn picture_budget_counts_encoded_and_raster_copies_across_pictures() {
+    let budget = PictureBudget::new(150);
+    let first = budget.reserve_picture(4, 2, 2, 10).unwrap();
+    assert!(budget.reserve_picture(4, 2, 2, 13).is_none());
+    let second = budget.reserve_picture(4, 2, 2, 12).unwrap();
+    assert!(budget.reserve(1).is_none());
+    drop(first);
+    assert!(budget.reserve_picture(4, 2, 2, 10).is_some());
+    drop(second);
+}
+
+#[test]
+fn budget_release_notifies_waiting_pictures_without_polling() {
+    let budget = PictureBudget::new(16);
+    let held = budget.reserve(16).unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    let wait = budget.reserve_or_wait(8, move || {
+        let _ = send.send(());
+    });
+    assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+    assert!(receive.try_recv().is_err());
+    drop(held);
+    assert_eq!(receive.try_recv(), Ok(()));
+    assert!(budget.reserve(8).is_some());
+}
+
+#[test]
+fn cancelling_a_budget_wait_removes_its_notification() {
+    let budget = PictureBudget::new(16);
+    let held = budget.reserve(16).unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    let wait = budget.reserve_or_wait(8, move || {
+        let _ = send.send(());
+    });
+    drop(wait);
+    drop(held);
+    assert!(receive.try_recv().is_err());
+}
+
+#[test]
+fn playback_waits_for_a_budget_notification() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let blocked = player.event(1, PictureEvent::BudgetBlocked { ticket });
+    assert!(blocked.wake_ms.is_none());
+    assert!(player.event(2, PictureEvent::Wake).prepare.is_none());
+    assert_eq!(
+        player
+            .event(3, PictureEvent::BudgetAvailable)
+            .prepare
+            .unwrap()
+            .0,
+        ticket
+    );
+}
+
+#[test]
+fn animation_that_exceeds_budget_uses_the_final_still() {
+    let mut spec = playback_test_spec();
+    spec.pixels = (4096, 4096);
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(spec)));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let action = player.event(
+        1,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 100,
+            loop_ms: 100,
+            frame_ms: 20,
+        },
+    );
+    assert_eq!(action.prepare.unwrap().1, Playback::Still);
+    assert!(action.show.is_none());
+}
+
+#[test]
+fn still_that_exceeds_budget_is_unavailable_without_retry() {
+    let mut spec = playback_test_spec();
+    spec.pixels = (4097, 4097);
+    let mut player = PicturePlayer::default();
+    let action = player.event(0, PictureEvent::Input(Box::new(spec)));
+    assert!(action.clear);
+    let visible = player.event(
+        1,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    assert!(visible.prepare.is_none());
+    assert!(visible.wake_ms.is_none());
+}
+
+#[test]
+fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    player.event(0, PictureEvent::Occlusion { visible: false });
+    let (ticket, playback) = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap();
+    assert_eq!(playback, Playback::Still);
+    let still = player.event(
+        1,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 100,
+            loop_ms: 100,
+            frame_ms: 20,
+        },
+    );
+    assert_eq!(still.show, Some(Playback::Still));
+    assert_eq!(still.wake_ms, None);
+    let visible = player.event(2, PictureEvent::Occlusion { visible: true });
+    assert_eq!(visible.prepare.unwrap().1, Playback::At(0));
+}
+
+#[test]
+fn failed_replacement_requires_a_visible_clear_action() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    assert!(player.event(1, PictureEvent::Failed { ticket }).clear);
+    assert!(player.event(2, PictureEvent::Empty).clear);
+}
+
+#[test]
+fn playback_selects_frames_loops_and_stops_for_reduced_motion() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let first = player.event(
+        100,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let (ticket, frame) = first.prepare.unwrap();
+    assert_eq!(frame, Playback::At(0));
+    let shown = player.event(
+        100,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 1000,
+            loop_ms: 1000,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(shown.show, Some(Playback::At(0)));
+    assert_eq!(shown.wake_ms, Some(100));
+    let (ticket, frame) = player.event(1350, PictureEvent::Wake).prepare.unwrap();
+    assert_eq!(frame, Playback::At(200));
+    let shown = player.event(
+        1350,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 1000,
+            loop_ms: 1000,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(shown.show, Some(Playback::At(200)));
+    assert_eq!(shown.wake_ms, Some(50));
+    let (ticket, frame) = player
+        .event(1400, PictureEvent::MotionChanged(true))
+        .prepare
+        .unwrap();
+    assert_eq!(frame, Playback::Still);
+    let still = player.event(
+        1400,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 1000,
+            loop_ms: 1000,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(still.show, Some(Playback::Still));
+    assert_eq!(still.wake_ms, None);
+}
+
+#[test]
+fn finite_playback_prepares_a_still_frame_and_stops() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let first = player.event(
+        0,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 250,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(first.wake_ms, Some(100));
+    let (ticket, frame) = player.event(300, PictureEvent::Wake).prepare.unwrap();
+    assert_eq!(frame, Playback::Still);
+    let final_frame = player.event(
+        300,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 250,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(final_frame.show, Some(Playback::Still));
+    assert_eq!(final_frame.wake_ms, None);
+}
+
+#[test]
+fn playback_cancels_hidden_work_and_ignores_its_completion() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let started = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let ticket = started.prepare.unwrap().0;
+    let hidden = player.event(
+        1,
+        PictureEvent::Visibility {
+            visible: false,
+            attached: true,
+        },
+    );
+    assert!(hidden.drop);
+    assert_eq!(hidden.wake_ms, None);
+    assert_eq!(
+        player.event(
+            2,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 1000,
+                loop_ms: 1000,
+                frame_ms: 100
+            }
+        ),
+        PictureAction::default()
+    );
+    let resumed = player.event(
+        3,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    assert!(resumed.prepare.is_some());
+    assert_ne!(resumed.prepare.unwrap().0, ticket);
+    let detached = player.event(
+        4,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: false,
+        },
+    );
+    assert!(detached.drop);
+    assert_eq!(detached.wake_ms, None);
+}
+
+#[test]
+fn playback_retries_busy_work_and_replaces_changed_input() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let retry = player.event(0, PictureEvent::Busy { ticket });
+    assert!(retry.wake_ms.is_some());
+    let early = player.event(1, PictureEvent::Wake);
+    assert!(early.prepare.is_none());
+    assert_eq!(early.wake_ms, Some(19));
+    assert_eq!(
+        player.event(20, PictureEvent::Wake).prepare.unwrap().0,
+        ticket
+    );
+    for event in [
+        PictureEvent::SourceChanged,
+        PictureEvent::ScaleChanged,
+        PictureEvent::ThemeChanged,
+        PictureEvent::MotionChanged(true),
+    ] {
+        let changed = player.event(21, event);
+        assert!(changed.drop);
+        assert!(changed.prepare.is_some());
+    }
+}
+
 #[test]
 fn picture_budget_limits_all_live_reservations_and_releases_them() {
     let budget = PictureBudget::new(16);
