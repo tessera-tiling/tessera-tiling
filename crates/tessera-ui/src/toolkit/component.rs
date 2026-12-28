@@ -62,6 +62,23 @@ mod tests {
     }
 
     #[test]
+    fn qt_row_metadata_disables_commands_and_disabled_controls() {
+        use super::{Look, NodeKind, TreeNode, qt_row_control_enabled};
+
+        let mut entry = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Entry);
+        for (look, enabled, expected) in [
+            (Look::Plain, true, true),
+            (Look::Plain, false, false),
+            (Look::Command, true, false),
+            (Look::Command, false, false),
+        ] {
+            entry.look = look;
+            entry.enabled = enabled;
+            assert_eq!(qt_row_control_enabled(&entry), expected, "{look:?}");
+        }
+    }
+
+    #[test]
     fn gtk_heading_is_ellipsized_and_its_page_title_is_not_painted() {
         use super::{HeadingLevel, gtk_info_heading};
         use crate::toolkit::names::Text;
