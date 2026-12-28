@@ -154,6 +154,62 @@ fn default_layout_preview_matches_the_approved_optical_plate() {
         "{matched}/{compared} matching pixels"
     );
 }
+#[test]
+fn animated_preview_matches_sampled_neutral_frames() {
+    use tessera_ui::preview::artwork::Playback;
+    let frame = tessera_ui::preferences::pages::previews::sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "animated",
+        LayoutId::Tall,
+        &DRAWN,
+        None,
+        4,
+        None,
+    )
+    .preview
+    .unwrap();
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let mut previous = None;
+    for playback in [Playback::At(0), Playback::Still] {
+        let expected = frame
+            .artwork(&DRAWN, dark, false, 160.0, 100.0, playback)
+            .unwrap()
+            .raster(160, 100)
+            .unwrap();
+        let image = super::preview_image(frame, (160.0, 100.0), DRAWN, playback);
+        let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+        let mut compared = 0;
+        let mut matched = 0;
+        for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+            if expected[3] > 8 {
+                compared += 1;
+                let alpha = u16::from(expected[3]);
+                let premultiplied = [
+                    (u16::from(expected[0]) * alpha / 255) as u8,
+                    (u16::from(expected[1]) * alpha / 255) as u8,
+                    (u16::from(expected[2]) * alpha / 255) as u8,
+                    expected[3],
+                ];
+                if pixel
+                    .iter()
+                    .zip(premultiplied)
+                    .all(|(a, b)| a.abs_diff(b) <= 16)
+                {
+                    matched += 1;
+                }
+            }
+        }
+        assert!(
+            compared > 0 && matched * 10 >= compared * 8,
+            "{playback:?}: {matched}/{compared}"
+        );
+        if let Some(previous) = previous {
+            assert_ne!(actual, previous, "the animation must change the picture");
+        }
+        previous = Some(actual);
+    }
+}
+
 /// The spacing picture keeps its menu bar above the windows.
 #[test]
 fn the_spacing_picture_has_its_bar_on_top_and_its_windows_under_it() {
