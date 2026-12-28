@@ -75,6 +75,7 @@ type SwapCache = Rc<
         )>,
     >,
 >;
+type SwapAttempt = Rc<RefCell<Option<((u32, u32), bool, DrawnValues)>>>;
 
 // The window of the HUD: the live seam the card and its thumbnail read the theme from. Its
 // style context is asked when a role is resolved, so a theme change needs neither a listener of
@@ -102,7 +103,7 @@ pub struct GtkHud {
     swap_tick: Rc<RefCell<Option<glib::SourceId>>>,
     swap_elapsed: Rc<Cell<u32>>,
     swap_cache: SwapCache,
-    swap_attempt: Rc<RefCell<Option<((u32, u32), bool, DrawnValues)>>>,
+    swap_attempt: SwapAttempt,
     swap_generation: Rc<Cell<u64>>,
     swap_started: Rc<Cell<Option<std::time::Instant>>>,
     swap_failed: Rc<Cell<bool>>,

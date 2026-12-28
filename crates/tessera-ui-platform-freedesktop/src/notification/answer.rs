@@ -154,9 +154,9 @@ impl Shown {
     }
 }
 
-fn image_data(
-    image: &tessera_ui::thumbnail::Thumbnail,
-) -> Option<(i32, i32, i32, bool, i32, i32, Vec<u8>)> {
+type ImageData = (i32, i32, i32, bool, i32, i32, Vec<u8>);
+
+fn image_data(image: &tessera_ui::thumbnail::Thumbnail) -> Option<ImageData> {
     let width = i32::try_from(image.width).ok().filter(|value| *value > 0)?;
     let height = i32::try_from(image.height)
         .ok()

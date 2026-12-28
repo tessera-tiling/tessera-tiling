@@ -166,8 +166,7 @@ impl App {
                 &self.localizer,
                 self.swap_search_generation,
                 allow_custom,
-                &choice,
-                restored,
+                (&choice, restored),
             )?
         } else {
             SwapSearch::begin_for_choice(
@@ -201,20 +200,19 @@ impl App {
             self.refresh_stale_swap(&pending.offer);
             return Ok(());
         }
-        if let Some(inverse) = &pending.inverse {
-            if !inverse.is_current(&self.state)
+        if let Some(inverse) = &pending.inverse
+            && (!inverse.is_current(&self.state)
                 || !pending
                     .offer
                     .original_scripts
                     .iter()
-                    .all(|script| script.is_current(self.layouts.as_ref(), &self.localizer))
-            {
-                self.push_feedback(HudNotice::told(
-                    Level::Warning,
-                    self.localizer.text("swap-offer-incomplete"),
-                ));
-                return Ok(());
-            }
+                    .all(|script| script.is_current(self.layouts.as_ref(), &self.localizer)))
+        {
+            self.push_feedback(HudNotice::told(
+                Level::Warning,
+                self.localizer.text("swap-offer-incomplete"),
+            ));
+            return Ok(());
         }
         let result = pending
             .search

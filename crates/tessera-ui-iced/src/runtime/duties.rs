@@ -3,6 +3,13 @@
 
 use super::*;
 
+impl Drop for IcedRuntime {
+    /// Provider shutdown leaves no painted window behind.
+    fn drop(&mut self) {
+        self.shared.send_pane(shell::PaneCommand::CloseAll);
+    }
+}
+
 impl ActionBus for IcedRuntime {
     fn activate_action(&self, name: &str) {
         self.actions.run(name);
