@@ -711,6 +711,12 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         hud.show(&tree);
         assert_eq!(hud.swap_elapsed.get(), 0);
         assert!(hud.swap_tick.borrow().is_some());
+        hud.driver.hide();
+        pump_until("closed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_some());
         settings.set_gtk_enable_animations(false);
         hud.show(&tree);
         assert!(hud.swap_tick.borrow().is_none());
