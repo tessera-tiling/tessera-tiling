@@ -56,8 +56,14 @@ fn key(window: &NSWindow, view: &NSView, layout: bool) {
         let _: () = unsafe { msg_send![view, keyDown: &*down] };
     } else {
         assert!(window.makeFirstResponder(Some(view)));
-        // SAFETY: the button belongs to the main-thread test window.
-        let _: bool = unsafe { msg_send![view, accessibilityPerformPress] };
+        let characters = NSString::from_str(" ");
+        for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                kind, Default::default(), NSEventModifierFlags::empty(),
+                0.0, window.windowNumber(), None, &characters, &characters, false, 49,
+            ).unwrap();
+            window.sendEvent(&event);
+        }
     }
 }
 
