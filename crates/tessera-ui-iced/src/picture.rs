@@ -10,12 +10,26 @@ use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 #[derive(Clone, Debug)]
 pub(crate) struct Picture {
     source: tessera_ui::preview::artwork::PictureSource,
-    cache: std::sync::Arc<std::sync::Mutex<Option<(bool, u32, u32, iced::widget::image::Handle)>>>,
+    reduced_motion: bool,
+    started: std::time::Instant,
+    cache: std::sync::Arc<std::sync::Mutex<PictureCache>>,
+}
+
+#[derive(Debug, Default)]
+struct PictureCache {
+    duration_ms: Option<u32>,
+    image: Option<(
+        bool,
+        u32,
+        u32,
+        tessera_ui::preview::artwork::Playback,
+        iced::widget::image::Handle,
+    )>,
 }
 
 impl PartialEq for Picture {
     fn eq(&self, other: &Self) -> bool {
-        self.source == other.source
+        self.source == other.source && self.reduced_motion == other.reduced_motion
     }
 }
 
@@ -23,7 +37,17 @@ impl Picture {
     pub(crate) fn new(node: &tessera_ui::toolkit::factory::ResolvedNode) -> Self {
         Self {
             source: tessera_ui::preview::artwork::PictureSource::of(node),
+            reduced_motion: true,
+            started: std::time::Instant::now(),
             cache: Default::default(),
+        }
+    }
+
+    pub(crate) fn set_reduced_motion(&mut self, reduced: bool) {
+        if self.reduced_motion != reduced {
+            self.reduced_motion = reduced;
+            self.started = std::time::Instant::now();
+            self.cache = Default::default();
         }
     }
 
@@ -33,9 +57,36 @@ impl Picture {
         width: u32,
         height: u32,
     ) -> Option<iced::widget::image::Handle> {
-        if let Some((cached_dark, cached_width, cached_height, image)) =
-            &*self.cache.lock().unwrap()
-            && (*cached_dark, *cached_width, *cached_height) == (dark, width, height)
+        self.image_at(dark, width, height, self.started.elapsed())
+    }
+
+    pub(crate) fn image_at(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        elapsed: std::time::Duration,
+    ) -> Option<iced::widget::image::Handle> {
+        use tessera_ui::preview::artwork::Playback;
+        let mut cache = self.cache.lock().unwrap();
+        let elapsed = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
+        let playback = if self.reduced_motion
+            || cache
+                .duration_ms
+                .is_some_and(|duration| elapsed >= duration)
+        {
+            Playback::Still
+        } else {
+            Playback::At(elapsed)
+        };
+        if let Some((cached_dark, cached_width, cached_height, cached_playback, image)) =
+            &cache.image
+            && (
+                *cached_dark,
+                *cached_width,
+                *cached_height,
+                *cached_playback,
+            ) == (dark, width, height, playback)
         {
             return Some(image.clone());
         }
@@ -45,15 +96,18 @@ impl Picture {
                 dark,
                 high_contrast: false,
                 size: (f64::from(width), f64::from(height)),
-                playback: tessera_ui::preview::artwork::Playback::Still,
+                playback,
             })?;
+        if cache.duration_ms.is_none() && !self.reduced_motion {
+            cache.duration_ms = Some(frame.duration_ms);
+        }
         let pixels = frame.raster(width.checked_mul(2)?, height.checked_mul(2)?)?;
         let image = iced::widget::image::Handle::from_rgba(
             pixels.width as u32,
             pixels.height as u32,
             pixels.rgba,
         );
-        *self.cache.lock().unwrap() = Some((dark, width, height, image.clone()));
+        cache.image = Some((dark, width, height, playback, image.clone()));
         Some(image)
     }
 }

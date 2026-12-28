@@ -175,6 +175,87 @@ fn iced_picture_matches_neutral_clips_and_gradients() {
     );
 }
 
+#[test]
+fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
+    use crate::picture::Picture;
+    use tessera_ui::preferences::pages::previews::sample_preview;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    let node = sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "animated",
+        tessera_core::layout::LayoutId::Tall,
+        &DrawnValues::DEFAULT,
+        None,
+        5,
+        Some(tessera_core::layout::LayoutOptions::default()),
+    );
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let mut picture = Picture::new(&node);
+    picture.set_reduced_motion(false);
+    let draw = |handle| {
+        let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
+            crate::surface_draw::FONT,
+            Pixels(16.0),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+        let mut image: iced::Element<'_, ()> =
+            iced::widget::image(handle).width(160).height(100).into();
+        let mut tree = Tree::new(&image);
+        let size = Size::new(160.0, 100.0);
+        let node = image.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        let theme = theme(false);
+        image.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &theme,
+            &Style {
+                text_color: theme.palette().text,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &Rectangle::with_size(size),
+        );
+        renderer.screenshot(iced::Size::new(160, 100), 1.0, theme.palette().background)
+    };
+    let first = draw(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::ZERO)
+            .unwrap(),
+    );
+    let settled = draw(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::from_secs(30))
+            .unwrap(),
+    );
+    assert_ne!(first, settled, "the rendered frame changes during playback");
+    picture.set_reduced_motion(true);
+    let reduced = draw(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::ZERO)
+            .unwrap(),
+    );
+    assert_eq!(reduced, settled, "reduced motion draws the settled image");
+}
+
 /// The picture of a portrait monitor stands in the centre of the picture area of its card.
 #[test]
 fn the_picture_of_a_portrait_monitor_is_drawn_in_the_centre_of_its_card() {

@@ -136,6 +136,14 @@ impl Widget {
     }
 }
 
+pub(crate) fn picture_motion(items: &mut [Item], reduced: bool) {
+    for item in items {
+        if let Widget::Picture(picture) = &mut item.widget {
+            picture.set_reduced_motion(reduced);
+        }
+    }
+}
+
 /// One node at its frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Item {

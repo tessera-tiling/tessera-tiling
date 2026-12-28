@@ -385,7 +385,9 @@ impl PreferencesHost for IcedRuntime {
             DrawnValues::DEFAULT,
             Box::new({
                 let shared = Arc::clone(&shared);
-                move |items, size, dark| {
+                let motion = Rc::clone(&self.reduced_motion);
+                move |mut items, size, dark| {
+                    surface_draw::picture_motion(&mut items, motion());
                     shared.send_pane(shell::PaneCommand::Show {
                         key: PREFERENCES_PANE,
                         parent: None,
@@ -411,14 +413,18 @@ impl PreferencesHost for IcedRuntime {
                 run: Box::new(move |name| actions.run(name)),
                 paint_dialog: Rc::new({
                     let shared = Arc::clone(&shared);
+                    let motion = Rc::clone(&self.reduced_motion);
                     move |items, dark| match items {
-                        Some((items, size)) => shared.send_pane(shell::PaneCommand::Show {
-                            key: DIALOG_PANE,
-                            parent: Some(PREFERENCES_PANE),
-                            size,
-                            dark,
-                            items,
-                        }),
+                        Some((mut items, size)) => {
+                            surface_draw::picture_motion(&mut items, motion());
+                            shared.send_pane(shell::PaneCommand::Show {
+                                key: DIALOG_PANE,
+                                parent: Some(PREFERENCES_PANE),
+                                size,
+                                dark,
+                                items,
+                            });
+                        }
                         None => shared.send_pane(shell::PaneCommand::Close(DIALOG_PANE)),
                     }
                 }),
