@@ -98,6 +98,28 @@ fn swap_offer_rank_rejects_a_stale_destination() {
 }
 
 #[test]
+fn swap_offer_rank_does_not_propose_a_partial_cross_output_exchange() {
+    let mut state = tall(&SEPARATE);
+    let other = OutputId::new(1);
+    state.set_work_area(other, rect(1800, 40, 700, 1129));
+    apply_command(&mut state, Command::AddWindow(Box::new(window(5)))).unwrap();
+    state
+        .move_window_to_output(WindowId::new(5), other)
+        .unwrap();
+    state.set_declared_minimum(WindowId::new(1), FLOOR);
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 5)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    let unchanged = state.clone();
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts),
+        None
+    );
+    assert_eq!(state, unchanged);
+}
+
+#[test]
 fn a_refused_exchange_reports_its_proposed_stack() {
     let mut state = tall(&SEPARATE);
     for id in [1, 3] {

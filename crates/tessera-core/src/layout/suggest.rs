@@ -218,9 +218,31 @@ fn swap_score(
             frames
                 .iter()
                 .find(|placement| placement.window == left)
+                .or_else(|| frames.iter().find(|placement| placement.window == right))
                 .unwrap_or(&frames[0])
         };
-        let area_size = u64::from(area.width()) * u64::from(area.height());
+        let tiles: Vec<_> = members
+            .iter()
+            .map(|&window| super::WindowTile { window })
+            .collect();
+        let options = state.effective(Some(*output)).options;
+        let request = state.layout_request(
+            *output,
+            layout,
+            area,
+            &tiles,
+            &options,
+            state.tiled_window_count(),
+        );
+        let empty = &[];
+        let floors = super::margins::Floors {
+            widths: empty,
+            heights: empty,
+            ceiling_widths: empty,
+            ceiling_heights: empty,
+        };
+        let interior = super::margins::margin_plan(&request, floors).ok()?.area;
+        let area_size = u64::from(interior.width()) * u64::from(interior.height());
         let size = |frame: Rect| u64::from(frame.width()) * u64::from(frame.height());
         score.main_fits &=
             u128::from(size(main.frame)) * frames.len() as u128 >= u128::from(area_size);
