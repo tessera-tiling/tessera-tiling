@@ -580,27 +580,31 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             == tessera_ui::toolkit::names::ColorScheme::Dark
     }
 
-    /// The accent a primary button fills with, read back from the pixels of the Rules page's
-    /// prominent button, which replaces the Layouts page (one live window at a time). The other
-    /// parts keep the system accent and are not read back.
+    /// Reads the button's labelled fill and returns to the previews without closing Preferences.
     fn part_accent(&self, part: tessera_ui::accent::AccentPart) -> Option<[u8; 3]> {
         if part != tessera_ui::accent::AccentPart::PrimaryButton {
             return None;
         }
-        let accent = tessera_ui::accent::accent_in_force(self.dark())?;
-        destroy_live(self.open.take());
-        let (adapter, window) = open_live(tessera_ui::SectionId::Rules);
-        self.open.replace(Some((adapter, window)));
+        let raw = tessera_ui::accent::raw_accent_in_force(self.dark())?;
+        let accent = tessera_ui::accent::accent_fill(raw).0;
+        use tessera_ui::ActionBus as _;
+        use tessera_ui::preferences::navigation::preferences_page_action;
+        let open = self.open.borrow();
+        let (adapter, window) = open.as_ref()?;
+        let window = *window;
+        adapter.activate_action(&preferences_page_action(tessera_ui::SectionId::Rules));
         let buttons = wait_until(APPEAR, || {
             let buttons = rules_new_button_bounds(window);
             (!buttons.is_empty()).then_some(buttons)
         })?;
-        wait_until(Duration::from_secs(10), || {
+        let painted = wait_until(Duration::from_secs(10), || {
             pixels_in(window, &buttons)
                 .iter()
                 .any(|pixel| pixel.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1))
                 .then_some(accent)
-        })
+        });
+        adapter.activate_action(&preferences_page_action(tessera_ui::SectionId::Layouts));
+        painted
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
@@ -770,7 +774,8 @@ fn assert_pointer_contrast(scheme: tessera_ui::color_scheme::SchemeChoice) {
         };
         // SAFETY: coordinates point inside the test window's button.
         unsafe { SetCursorPos((area.left + area.right) / 2, y) }.expect("hover Rules button");
-        std::thread::sleep(Duration::from_millis(250));
+        // SAFETY: waits for a compositor frame after the pointer move.
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.expect("flush hover frame");
         assert_eq!(
             pair(),
             [true; 2],
@@ -778,7 +783,8 @@ fn assert_pointer_contrast(scheme: tessera_ui::color_scheme::SchemeChoice) {
         );
         assert!(send_mouse(MOUSEEVENTF_LEFTDOWN));
         restore.pressed = true;
-        std::thread::sleep(Duration::from_millis(250));
+        // SAFETY: waits for a compositor frame after the pointer press.
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.expect("flush pressed frame");
         assert_eq!(
             pair(),
             [true; 2],
@@ -786,7 +792,8 @@ fn assert_pointer_contrast(scheme: tessera_ui::color_scheme::SchemeChoice) {
         );
         // SAFETY: leave the test button before releasing it to avoid triggering the action.
         unsafe { SetCursorPos(area.left - 8, y) }.expect("leave Rules button");
-        std::thread::sleep(Duration::from_millis(150));
+        // SAFETY: waits for a compositor frame after leaving the button.
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.expect("flush pointer exit");
         assert!(send_mouse(MOUSEEVENTF_LEFTUP));
         restore.pressed = false;
     });

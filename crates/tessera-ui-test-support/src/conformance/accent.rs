@@ -102,9 +102,14 @@ pub fn assert_accent_refresh_conforms<P: Profile>(
 fn assert_tinted_parts_paint<P: Profile>(surface: &impl RealizedAccent, accent: [u8; 3]) {
     use strum::IntoEnumIterator;
     for part in AccentPart::iter().filter(|part| P::accent_uptake(*part) == AccentUptake::Tinted) {
+        let expected = if part == AccentPart::PrimaryButton {
+            crate::accent::accent_fill(SYNTHETIC_ACCENT).0
+        } else {
+            accent
+        };
         assert_eq!(
             surface.part_accent(part),
-            Some(accent),
+            Some(expected),
             "accent conformance: {part:?} is answered tinted but does not paint the accent in force"
         );
     }

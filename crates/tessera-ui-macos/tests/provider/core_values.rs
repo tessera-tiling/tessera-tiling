@@ -158,7 +158,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
         .map_or_else(String::new, |field| field.stringValue().to_string())
 }
 
-fn page_notice_looks_and_values(mtm: MainThreadMarker) {
+pub fn page_notice_looks_and_values(mtm: MainThreadMarker) {
     use objc2_app_kit::{NSImage, NSImageView};
     use tessera_ui::toolkit::names::{Color, ColorSpec};
     let drawn = DrawnValues::for_design(tessera_ui::provider::Design::MacOs);
@@ -1215,7 +1215,7 @@ fn the_keyboard_reaches_the_core_and_the_focus_comes_back() {
     );
 }
 
-fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
+pub fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
     let mut hud = mac_hud::MacHud::new(mtm, "de");
     assert_hud_conforms(&mut hud, &Localizer::with_locale("de"));
     let card = tessera_ui::hud::HudCard {

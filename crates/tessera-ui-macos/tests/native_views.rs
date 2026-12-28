@@ -608,6 +608,16 @@ fn main() -> std::process::ExitCode {
                 "permission_segment_accent_input",
                 provider_core_values::check_reported_permission_accent,
             ),
+            ("appkit_notice_symbols", || {
+                provider_core_values::page_notice_looks_and_values(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("appkit_notice_contrast", || {
+                provider_core_values::the_hud_shows_and_speaks_what_the_core_built(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
             ("appkit_provider_core_values", || {
                 let name = "appkit_provider_core_values";
                 use tessera_backend_test_support::live_session::{needs_disposable_desktop, unrun};
