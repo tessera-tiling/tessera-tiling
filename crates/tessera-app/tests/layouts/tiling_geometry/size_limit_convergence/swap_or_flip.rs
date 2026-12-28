@@ -689,6 +689,285 @@ fn swap_offer_partial_backend_denial_restores_before_without_receipt() {
             .is_none()
     );
 }
+#[rstest]
+#[case::acceptance(false)]
+#[case::undo(true)]
+fn swap_offer_cross_output_does_not_resurrect_disconnected_monitor(#[case] during_undo: bool) {
+    let mut fx = start("tall", &TALL);
+    let clock = fx.manual_clock();
+    fx.shared.metadata.lock().unwrap().insert(
+        WindowId::new(4),
+        WindowMetadata {
+            minimum_size: Some(MinimumClientSize {
+                width: 100,
+                height: 700,
+            }),
+            ..WindowMetadata::default()
+        },
+    );
+    fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(4)));
+    settle(&mut fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(2),
+            right: WindowId::new(4)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    if during_undo {
+        fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+            .unwrap();
+        settle(&mut fx);
+        assert!(
+            tessera_app::wiring::preferences_model(&fx.session)
+                .swap_undo
+                .is_some()
+        );
+    }
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    let operation = if during_undo { "undo" } else { "accept" };
+    fx.handle(Input::Action(format!("swap-offer-{operation}:{id}")))
+        .unwrap();
+    let removed = if during_undo { SCREEN_B } else { SCREEN_A };
+    let remaining = if during_undo { SCREEN_A } else { SCREEN_B };
+    edit(&fx, |inventory| {
+        inventory.outputs.retain(|output| output.output != removed);
+        for window in &mut inventory.windows {
+            window.output = Some(remaining);
+        }
+    });
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    clock.advance(std::time::Duration::from_secs(3));
+    settle(&mut fx);
+    assert_eq!(fx.session.state().outputs.len(), 1);
+    let surviving_output = fx.session.state().outputs[0].id;
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(2))
+            .unwrap()
+            .output(),
+        surviving_output
+    );
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+}
+#[rstest]
+#[case::acceptance(false)]
+#[case::undo(true)]
+fn swap_offer_cross_output_user_move_is_preserved_while_other_participant_reverts(
+    #[case] during_undo: bool,
+) {
+    let mut fx = start("tall", &TALL);
+    fx.shared.metadata.lock().unwrap().insert(
+        WindowId::new(4),
+        WindowMetadata {
+            minimum_size: Some(MinimumClientSize {
+                width: 100,
+                height: 700,
+            }),
+            ..WindowMetadata::default()
+        },
+    );
+    fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(4)));
+    settle(&mut fx);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    fx.handle(Input::Preferences(
+        tessera_ui::preferences::PreferencesChange::SetMouseSwapsWindows(false),
+    ))
+    .unwrap();
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(2),
+            right: WindowId::new(4)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    if during_undo {
+        fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+            .unwrap();
+        settle(&mut fx);
+        assert!(
+            tessera_app::wiring::preferences_model(&fx.session)
+                .swap_undo
+                .is_some()
+        );
+    }
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    let operation = if during_undo { "undo" } else { "accept" };
+    fx.handle(Input::Action(format!("swap-offer-{operation}:{id}")))
+        .unwrap();
+    let target = if during_undo { SCREEN_B } else { SCREEN_A };
+    let frame = if during_undo {
+        rect(1400, 40, 400, 700)
+    } else {
+        rect(30, 40, 400, 700)
+    };
+    edit(&fx, |inventory| {
+        let window = inventory
+            .windows
+            .iter_mut()
+            .find(|window| window.window == WindowId::new(2))
+            .unwrap();
+        window.output = Some(target);
+        window.frame = frame;
+        window.client = frame;
+    });
+    fx.push_event(BackendEvent::WindowDragged {
+        window: WindowId::new(2),
+        frame,
+    });
+    fx.push_event(BackendEvent::WindowDropped {
+        window: WindowId::new(2),
+        target: DropTarget::Position {
+            x: frame.x() + 50,
+            y: frame.y() + 50,
+        },
+    });
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    settle(&mut fx);
+    let messages = fx.take_feedback();
+    let log = fx.shared.take();
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(2))
+            .unwrap()
+            .output(),
+        if during_undo { b } else { a }
+    );
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(4))
+            .unwrap()
+            .output(),
+        if during_undo { a } else { b },
+        "feedback={messages:?} backend={log:?} areas={:?}",
+        fx.session.state().areas
+    );
+    let output = if during_undo { a } else { b };
+    let expected = fx
+        .session
+        .state()
+        .placements_for_output(output)
+        .unwrap()
+        .into_iter()
+        .find(|placement| placement.window == WindowId::new(4))
+        .unwrap()
+        .frame;
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let actual = inventory
+        .as_ref()
+        .unwrap()
+        .windows
+        .iter()
+        .find(|window| window.window == WindowId::new(4))
+        .unwrap()
+        .frame;
+    assert_eq!(
+        actual, expected,
+        "the unaffected participant reaches its original slot"
+    );
+}
+#[rstest]
+#[case::acceptance(false)]
+#[case::undo(true)]
+fn swap_offer_cross_output_survivor_returns_when_partner_disappears(#[case] during_undo: bool) {
+    let mut fx = start("tall", &TALL);
+    fx.shared.metadata.lock().unwrap().insert(
+        WindowId::new(4),
+        WindowMetadata {
+            minimum_size: Some(MinimumClientSize {
+                width: 100,
+                height: 700,
+            }),
+            ..WindowMetadata::default()
+        },
+    );
+    fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(4)));
+    settle(&mut fx);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(2),
+            right: WindowId::new(4)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    if during_undo {
+        fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+            .unwrap();
+        settle(&mut fx);
+        assert!(
+            tessera_app::wiring::preferences_model(&fx.session)
+                .swap_undo
+                .is_some()
+        );
+    }
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    let operation = if during_undo { "undo" } else { "accept" };
+    fx.handle(Input::Action(format!("swap-offer-{operation}:{id}")))
+        .unwrap();
+    edit(&fx, |inventory| {
+        inventory
+            .windows
+            .retain(|window| window.window != WindowId::new(4))
+    });
+    fx.push_event(BackendEvent::WindowDisappeared(WindowId::new(4)));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    settle(&mut fx);
+    assert!(fx.session.state().window(WindowId::new(4)).is_none());
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(2))
+            .unwrap()
+            .output(),
+        if during_undo { b } else { a }
+    );
+    let output = if during_undo { b } else { a };
+    let expected = fx
+        .session
+        .state()
+        .placements_for_output(output)
+        .unwrap()
+        .into_iter()
+        .find(|placement| placement.window == WindowId::new(2))
+        .unwrap()
+        .frame;
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let actual = inventory
+        .as_ref()
+        .unwrap()
+        .windows
+        .iter()
+        .find(|window| window.window == WindowId::new(2))
+        .unwrap()
+        .frame;
+    assert_eq!(actual, expected, "the survivor reaches its reconciled slot");
+}
 #[test]
 fn swap_offer_cross_output_accept_and_undo_restore_both_monitors() {
     let mut fx = start("tall", &TALL);

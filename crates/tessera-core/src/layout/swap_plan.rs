@@ -49,27 +49,43 @@ impl SwapWitness {
         after: &Self,
         current: &Session,
         pair: [WindowId; 2],
-    ) -> Session {
+    ) -> (Session, bool) {
+        self.rollback_unconfirmed_except(after, current, pair, None)
+    }
+
+    /// Reverses still-owned changes while leaving a window under an explicit gesture alone.
+    pub fn rollback_unconfirmed_except(
+        &self,
+        after: &Self,
+        current: &Session,
+        pair: [WindowId; 2],
+        preserve: Option<WindowId>,
+    ) -> (Session, bool) {
         let mut restored = current.clone();
+        let mut complete = true;
         let old_outputs = pair.map(|id| self.before.window(id).map(|window| window.output()));
-        let unchanged_pair =
-            pair.iter()
-                .all(|id| match (current.window(*id), after.before.window(*id)) {
-                    (Some(now), Some(expected)) => {
-                        now.output() == expected.output()
-                            && now.observed.identity == expected.observed.identity
+        if old_outputs[0] != old_outputs[1] {
+            for (id, target) in pair.into_iter().zip(old_outputs) {
+                if preserve == Some(id) {
+                    continue;
+                }
+                let Some(target) = target else {
+                    continue;
+                };
+                let Some((now, expected)) = current.window(id).zip(after.before.window(id)) else {
+                    continue;
+                };
+                if now.output() == expected.output()
+                    && now.observed.identity == expected.observed.identity
+                    && now.output() != target
+                {
+                    if current.output(target).is_none()
+                        || restored.move_window_to_output(id, target).is_err()
+                    {
+                        complete = false;
                     }
-                    _ => false,
-                });
-        if unchanged_pair
-            && old_outputs[0] != old_outputs[1]
-            && old_outputs
-                .iter()
-                .flatten()
-                .all(|&output| current.output(output).is_some())
-            && let Ok(swapped) = stage_swap(current, pair[0], pair[1])
-        {
-            restored = swapped;
+                }
+            }
         }
         for &output in &self.outputs {
             let key = self.before.area_key(self.before.workspace, output);
@@ -81,16 +97,24 @@ impl SwapWitness {
             let old = self.before.areas.get(&key);
             let expected = after.before.areas.get(&key);
             let actual = current.areas.get(&key);
-            if old_outputs[0] == Some(output) && old_outputs[1] == Some(output) && unchanged_pair {
+            if old_outputs.contains(&Some(output)) {
                 let old_rank = old.map(|area| area.rank.as_slice()).unwrap_or_default();
                 let expected_rank = expected
                     .map(|area| area.rank.as_slice())
                     .unwrap_or_default();
                 let actual_rank = actual.map(|area| area.rank.as_slice()).unwrap_or_default();
                 let still_here = |id: &WindowId| {
-                    current.window(*id).is_some_and(|window| {
-                        window.output() == output && current.is_window_tiled(window)
-                    })
+                    if preserve == Some(*id) {
+                        return false;
+                    }
+                    current
+                        .window(*id)
+                        .zip(after.before.window(*id))
+                        .is_some_and(|(window, expected)| {
+                            window.output() == output
+                                && current.is_window_tiled(window)
+                                && window.observed.identity == expected.observed.identity
+                        })
                 };
                 let expected_known: Vec<_> = expected_rank
                     .iter()
@@ -103,12 +127,33 @@ impl SwapWitness {
                     .filter(|id| old_rank.contains(id) && still_here(id))
                     .collect();
                 if expected_known == actual_known {
-                    let ordered: Vec<_> = old_rank.iter().copied().filter(still_here).collect();
-                    let mut ordered = ordered.into_iter();
+                    let ordered: Vec<_> = old_rank
+                        .iter()
+                        .copied()
+                        .filter(|id| {
+                            if preserve == Some(*id) {
+                                return false;
+                            }
+                            restored
+                                .areas
+                                .get(&key)
+                                .is_some_and(|area| area.rank.contains(id))
+                                && restored
+                                    .window(*id)
+                                    .zip(after.before.window(*id))
+                                    .is_some_and(|(window, expected)| {
+                                        window.output() == output
+                                            && restored.is_window_tiled(window)
+                                            && window.observed.identity
+                                                == expected.observed.identity
+                                    })
+                        })
+                        .collect();
+                    let mut ordered_ids = ordered.iter().copied();
                     if let Some(area) = restored.areas.get_mut(&key) {
                         for id in &mut area.rank {
-                            if old_rank.contains(id)
-                                && let Some(next) = ordered.next()
+                            if ordered.contains(id)
+                                && let Some(next) = ordered_ids.next()
                             {
                                 *id = next;
                             }
@@ -146,7 +191,7 @@ impl SwapWitness {
                 }
             }
         }
-        restored
+        (restored, complete)
     }
     fn matches(&self, state: &Session, motion: bool, ignore_limits: bool) -> bool {
         let before = &self.before;

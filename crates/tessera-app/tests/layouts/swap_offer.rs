@@ -252,6 +252,30 @@ fn swap_offer_confirmation_allows_frames_but_not_changed_limits() {
     assert!(!witness.is_current_after_motion(&accepted));
 }
 #[test]
+fn swap_offer_rollback_restores_survivor_rank_when_partner_disappears() {
+    let (state, refusal) = refused_swap();
+    let output = OutputId::new(0);
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let accepted = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let after = plan.witness.rebase(&accepted);
+    let mut changed = accepted;
+    apply_command(&mut changed, Command::RemoveWindow(WindowId::new(4))).unwrap();
+    assert_eq!(
+        changed.tiled_window_ids(output),
+        [2, 3, 1].map(WindowId::new)
+    );
+    let (restored, _) =
+        plan.witness
+            .rollback_unconfirmed(&after, &changed, [WindowId::new(1), WindowId::new(4)]);
+    assert_eq!(
+        restored.tiled_window_ids(output),
+        [1, 2, 3].map(WindowId::new)
+    );
+    assert!(restored.window(WindowId::new(4)).is_none());
+}
+#[test]
 fn swap_offer_rollback_restores_layout_without_resurrecting_removed_output() {
     let (state, refusal) = refused_swap();
     let output = OutputId::new(0);
@@ -262,7 +286,7 @@ fn swap_offer_rollback_restores_layout_without_resurrecting_removed_output() {
     let after = plan.witness.rebase(&accepted);
     let mut changed = accepted;
     changed.outputs.retain(|candidate| candidate.id != output);
-    let restored =
+    let (restored, _) =
         plan.witness
             .rollback_unconfirmed(&after, &changed, [WindowId::new(1), WindowId::new(4)]);
     assert!(restored.output(output).is_none());
@@ -286,7 +310,7 @@ fn swap_offer_rollback_preserves_a_new_tiled_window() {
         ))),
     )
     .unwrap();
-    let restored =
+    let (restored, _) =
         plan.witness
             .rollback_unconfirmed(&after, &changed, [WindowId::new(1), WindowId::new(4)]);
     assert_eq!(

@@ -409,7 +409,7 @@ impl App {
             self.flush_effects()
         })();
         if let Err(error) = execution {
-            if let Err(rollback) = self.rollback_unconfirmed_swap(&confirmation) {
+            if let Err(rollback) = self.rollback_unconfirmed_swap(&confirmation, None) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,
                     rollback.render(&self.localizer),
@@ -441,11 +441,16 @@ impl App {
         Ok(())
     }
 
-    fn rollback_unconfirmed_swap(&mut self, confirmation: &Confirmation) -> Result<(), AppError> {
-        let restored = confirmation.before.rollback_unconfirmed(
+    fn rollback_unconfirmed_swap(
+        &mut self,
+        confirmation: &Confirmation,
+        preserve: Option<WindowId>,
+    ) -> Result<(), AppError> {
+        let (restored, complete) = confirmation.before.rollback_unconfirmed_except(
             &confirmation.after,
             &self.state,
             confirmation.pair,
+            preserve,
         );
         let previous_outputs = confirmation
             .pair
@@ -458,6 +463,9 @@ impl App {
             Effect::MoveWindowToOutput { window, .. } => !confirmation.pair.contains(window),
             _ => true,
         });
+        for placement in confirmation.frames.values().flatten() {
+            self.frames.conciliator.forget(placement.window);
+        }
         self.state = restored;
         self.persist_workspace_layouts();
         let saved = self.store.save();
@@ -482,20 +490,52 @@ impl App {
             }
         }
         self.record_preferences_change(tessera_ui::SessionChange::Values);
-        let flushed = self.flush_effects();
-        saved.and(flushed)
+        let flushed = if preserve.is_some() {
+            Ok(())
+        } else {
+            self.flush_effects()
+        };
+        saved.and(flushed)?;
+        if !complete {
+            return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
+        }
+        Ok(())
     }
     pub(super) fn swap_confirmation_deadline(&self) -> Option<Instant> {
         self.swap_confirmation
             .as_ref()
             .map(|confirmation| confirmation.due)
     }
+    pub(super) fn cancel_swap_for_user_drag(&mut self, window: WindowId) {
+        if !self
+            .swap_confirmation
+            .as_ref()
+            .is_some_and(|confirmation| confirmation.pair.contains(&window))
+        {
+            return;
+        }
+        let confirmation = self
+            .swap_confirmation
+            .take()
+            .expect("the confirmation was just checked");
+        if let Err(error) = self.rollback_unconfirmed_swap(&confirmation, Some(window)) {
+            self.push_feedback(HudNotice::told(
+                Level::Failure,
+                error.render(&self.localizer),
+            ));
+        }
+        self.push_feedback(HudNotice::told(
+            Level::Warning,
+            self.localizer
+                .text("error-app-operation-confirmation-timeout"),
+        ));
+    }
     pub(super) fn poll_swap_confirmation(&mut self) {
         let Some(confirmation) = self.swap_confirmation.take() else {
             return;
         };
         if !confirmation.after.is_current_after_motion(&self.state) {
-            if let Err(error) = self.rollback_unconfirmed_swap(&confirmation) {
+            if let Err(error) = self.rollback_unconfirmed_swap(&confirmation, None) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,
                     error.render(&self.localizer),
@@ -532,7 +572,7 @@ impl App {
         } else if self.clock.now() < confirmation.due {
             self.swap_confirmation = Some(confirmation);
         } else {
-            if let Err(error) = self.rollback_unconfirmed_swap(&confirmation) {
+            if let Err(error) = self.rollback_unconfirmed_swap(&confirmation, None) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,
                     error.render(&self.localizer),
