@@ -33,6 +33,7 @@ fn render_scaled(
                 dark,
                 item.frame.2,
                 item.frame.3,
+                scale as f32,
                 std::time::Duration::ZERO,
             );
         }
@@ -222,7 +223,7 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
             .is_none(),
         "drawing before preparation must not rasterize a frame"
     );
-    picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
     let draw = |handle| {
         let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
             crate::surface_draw::FONT,
@@ -268,10 +269,10 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
         .unwrap();
     assert!(frame.loop_ms > 0);
     let next_loop = std::time::Duration::from_millis(u64::from(frame.loop_ms));
-    picture.prepare_for_snapshot(false, 160, 100, next_loop);
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, next_loop);
     let repeated = draw(picture.image_at(false, 160, 100, next_loop).unwrap());
     assert_eq!(first, repeated, "the next loop starts at the first frame");
-    picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::from_secs(30));
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::from_secs(30));
     let settled = draw(
         picture
             .image_at(false, 160, 100, std::time::Duration::from_secs(30))
@@ -279,7 +280,7 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
     );
     assert_ne!(first, settled, "the rendered frame changes during playback");
     picture.set_reduced_motion(true);
-    picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
     let reduced = draw(
         picture
             .image_at(false, 160, 100, std::time::Duration::ZERO)
@@ -288,7 +289,7 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
     assert_ne!(reduced, first, "reduced motion draws the settled image");
     let hidden = Picture::new(&node);
     hidden.cancel();
-    hidden.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);
+    hidden.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
     assert!(
         hidden.image(false, 160, 100).is_none(),
         "a hidden picture must not prepare new frames"

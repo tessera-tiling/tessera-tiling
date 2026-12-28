@@ -51,6 +51,8 @@ struct PictureCache {
         bool,
         u32,
         u32,
+        u32,
+        u32,
         tessera_ui::preview::artwork::Playback,
         iced::widget::image::Handle,
     )>,
@@ -91,8 +93,8 @@ impl Picture {
         self.cancelled.shares_with(&other.cancelled)
     }
 
-    pub(crate) fn prepare(&self, dark: bool, width: u32, height: u32) {
-        self.prepare_at(dark, width, height, self.started.elapsed());
+    pub(crate) fn prepare(&self, dark: bool, width: u32, height: u32, scale: f32) {
+        self.prepare_at(dark, width, height, scale, self.started.elapsed());
     }
 
     pub(crate) fn prepare_at(
@@ -100,16 +102,15 @@ impl Picture {
         dark: bool,
         width: u32,
         height: u32,
+        scale: f32,
         elapsed: std::time::Duration,
     ) {
         use tessera_ui::preview::artwork::{PictureContext, Playback};
         if self.cancelled.is_cancelled() {
             return;
         }
-        let Some((pixel_width, pixel_height)) = width.checked_mul(2).zip(height.checked_mul(2))
-        else {
-            return;
-        };
+        let pixel_width = (width as f32 * scale).ceil() as u32;
+        let pixel_height = (height as f32 * scale).ceil() as u32;
         let mut cache = self.cache.lock().unwrap();
         if cache.pending {
             return;
@@ -132,11 +133,9 @@ impl Picture {
                 )
             },
         );
-        if cache
-            .image
-            .as_ref()
-            .is_some_and(|(d, w, h, p, _)| (*d, *w, *h, *p) == (dark, width, height, playback))
-        {
+        if cache.image.as_ref().is_some_and(|(d, w, h, pw, ph, p, _)| {
+            (*d, *w, *h, *pw, *ph, *p) == (dark, width, height, pixel_width, pixel_height, playback)
+        }) {
             return;
         }
         let Some(reservation) =
@@ -180,7 +179,17 @@ impl Picture {
                     let mut cache = cache.lock().unwrap();
                     cache.pending = false;
                     cache.timing = timing.or(cache.timing);
-                    cache.image = image.map(|image| (dark, width, height, playback, image));
+                    cache.image = image.map(|image| {
+                        (
+                            dark,
+                            width,
+                            height,
+                            pixel_width,
+                            pixel_height,
+                            playback,
+                            image,
+                        )
+                    });
                 }
             },
         );
@@ -195,9 +204,10 @@ impl Picture {
         dark: bool,
         width: u32,
         height: u32,
+        scale: f32,
         elapsed: std::time::Duration,
     ) {
-        self.prepare_at(dark, width, height, elapsed);
+        self.prepare_at(dark, width, height, scale, elapsed);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while self.cache.lock().unwrap().pending {
             assert!(
@@ -229,8 +239,8 @@ impl Picture {
             .unwrap()
             .image
             .as_ref()
-            .filter(|(d, w, h, _, _)| (*d, *w, *h) == (dark, width, height))
-            .map(|(_, _, _, _, image)| image.clone())
+            .filter(|(d, w, h, _, _, _, _)| (*d, *w, *h) == (dark, width, height))
+            .map(|(_, _, _, _, _, _, image)| image.clone())
     }
 }
 
@@ -390,6 +400,49 @@ impl<Message> canvas::Program<Message> for CardPicture {
 mod tests {
     use super::*;
 
+    #[test]
+    fn picture_raster_matches_the_window_scale() {
+        use std::rc::Rc;
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::Rect;
+        let node = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("picture"),
+            NodeKind::Diagram,
+        )
+        .with_diagram(tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry());
+        let node = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 72,
+                height: 48,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(tessera_ui::toolkit::drawn::DrawnValues::DEFAULT),
+        );
+        let picture = Picture::new(&node);
+        picture.prepare_for_snapshot(false, 72, 48, 1.0, std::time::Duration::ZERO);
+        let iced::widget::image::Handle::Rgba { width, height, .. } =
+            picture.image(false, 72, 48).unwrap()
+        else {
+            panic!("expected RGBA image")
+        };
+        assert_eq!((width, height), (72, 48));
+        for (scale, expected) in [(1.5, (108, 72)), (2.0, (144, 96)), (1.0, (72, 48))] {
+            picture.prepare_for_snapshot(false, 72, 48, scale, std::time::Duration::ZERO);
+            let iced::widget::image::Handle::Rgba { width, height, .. } =
+                picture.image(false, 72, 48).unwrap()
+            else {
+                panic!("expected RGBA image")
+            };
+            assert_eq!((width, height), expected);
+        }
+    }
     #[test]
     fn cloned_image_keeps_its_raster_reservation() {
         let budget = PictureBudget::new(4);
