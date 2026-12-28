@@ -155,6 +155,12 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
         SwapSearchResult::Found(SwapChoice::Custom("balanced".into()))
     );
     assert_eq!(state, original);
+    use tessera_app::CustomLayoutPort;
+    port.activate(tessera_app::ActiveCustomLayout::new("balanced", "changed"));
+    assert_eq!(
+        search.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Incomplete
+    );
 }
 
 #[test]

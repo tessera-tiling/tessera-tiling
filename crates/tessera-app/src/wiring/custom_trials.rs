@@ -86,10 +86,7 @@ impl App {
     /// The most recent completed search for a refused exchange.
     pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
         self.swap_search_outcome.as_ref().filter(|outcome| {
-            outcome
-                .witness
-                .as_ref()
-                .is_some_and(|witness| witness.is_current(&self.state))
+            outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         })
     }
 
@@ -118,6 +115,7 @@ impl App {
                     refusal: refusal.clone(),
                     result: tessera_core::layout::SwapSearchResult::Incomplete,
                     witness: None,
+                    scripts: Vec::new(),
                 });
             }
         }
@@ -125,10 +123,7 @@ impl App {
 
     pub(super) fn poll_swap_search(&mut self) {
         if self.swap_search_outcome.as_ref().is_some_and(|outcome| {
-            outcome
-                .witness
-                .as_ref()
-                .is_none_or(|witness| !witness.is_current(&self.state))
+            !outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         }) {
             self.swap_search_outcome = None;
         }
@@ -137,10 +132,12 @@ impl App {
         };
         let result = search.poll(self.layouts.as_mut(), &self.state, &self.localizer);
         if result != tessera_core::layout::SwapSearchResult::Waiting {
+            let scripts = search.revisions(&result);
             self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
                 refusal: search.refusal().clone(),
                 result,
                 witness: Some(search.witness().clone()),
+                scripts,
             });
             self.swap_search = None;
         }

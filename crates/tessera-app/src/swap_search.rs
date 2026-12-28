@@ -18,6 +18,53 @@ pub struct SwapSearchOutcome {
     pub refusal: ExchangeRefusal,
     pub result: SwapSearchResult,
     pub witness: Option<SwapWitness>,
+    pub(crate) scripts: Vec<ScriptRevision>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ScriptRevision {
+    layout: ActiveCustomLayout,
+    active: bool,
+}
+
+impl ScriptRevision {
+    fn capture(port: &dyn CustomLayoutPort, localizer: &Localizer, key: &str) -> Option<Self> {
+        let active = port.layout(key).cloned();
+        let layout = active.clone().or_else(|| port.load(key, localizer).ok())?;
+        Some(Self {
+            layout,
+            active: active.is_some(),
+        })
+    }
+
+    fn is_current(&self, port: &dyn CustomLayoutPort, localizer: &Localizer) -> bool {
+        let disk = port.load(&self.layout.key, localizer).ok();
+        let active = port.layout(&self.layout.key);
+        disk.is_some_and(|layout| layout.source == self.layout.source)
+            && match (self.active, active) {
+                (false, None) => true,
+                (true, Some(layout)) => {
+                    layout.source == self.layout.source && layout.state == self.layout.state
+                }
+                _ => false,
+            }
+    }
+}
+
+impl SwapSearchOutcome {
+    pub(crate) fn is_current(
+        &self,
+        state: &Session,
+        port: &dyn CustomLayoutPort,
+        localizer: &Localizer,
+    ) -> bool {
+        self.witness
+            .as_ref()
+            .is_some_and(|witness| witness.is_current(state))
+            && self
+                .scripts
+                .iter()
+                .all(|script| script.is_current(port, localizer))
+    }
 }
 struct Candidate {
     choice: SwapChoice,
@@ -25,6 +72,7 @@ struct Candidate {
     waiting: BTreeMap<OutputId, ActiveCustomLayout>,
     frames: BTreeMap<OutputId, Vec<Placement>>,
     mains: BTreeMap<OutputId, Option<WindowId>>,
+    scripts: Vec<ScriptRevision>,
 }
 
 /// One in-memory search. Candidate jobs never write a live layout or session.
@@ -36,6 +84,8 @@ pub struct SwapSearch {
     old_frames: BTreeMap<OutputId, Vec<Placement>>,
     ranking: SwapRanking,
     queued: VecDeque<SwapChoice>,
+    baseline_scripts: Vec<ScriptRevision>,
+    candidate_scripts: BTreeMap<SwapChoice, Vec<ScriptRevision>>,
     active: Option<Candidate>,
     generation: u64,
     incomplete: bool,
@@ -50,6 +100,15 @@ impl SwapSearch {
     /// The facts that keep this search current.
     pub fn witness(&self) -> &SwapWitness {
         &self.witness
+    }
+    pub(crate) fn revisions(&self, result: &SwapSearchResult) -> Vec<ScriptRevision> {
+        let mut revisions = self.baseline_scripts.clone();
+        if let SwapSearchResult::Found(choice) = result
+            && let Some(scripts) = self.candidate_scripts.get(choice)
+        {
+            revisions.extend(scripts.iter().cloned());
+        }
+        revisions
     }
     pub fn begin(
         port: &mut dyn CustomLayoutPort,
@@ -94,6 +153,22 @@ impl SwapSearch {
                 incomplete = true;
             }
         }
+        let mut baseline_scripts = Vec::new();
+        let mut missing_script = false;
+        for &output in &outputs {
+            if let Some(key) = state.custom_layout_key(Some(output)) {
+                if baseline_scripts
+                    .iter()
+                    .any(|revision: &ScriptRevision| revision.layout.key == key)
+                {
+                    continue;
+                }
+                match ScriptRevision::capture(port, localizer, key) {
+                    Some(revision) => baseline_scripts.push(revision),
+                    None => missing_script = true,
+                }
+            }
+        }
         let queued = entries.iter().map(|(choice, _)| choice.clone()).collect();
         let ranking = SwapRanking::new(entries);
         port.clear_swap_trials();
@@ -105,12 +180,16 @@ impl SwapSearch {
             old_frames,
             ranking,
             queued,
+            baseline_scripts,
+            candidate_scripts: BTreeMap::new(),
             active: None,
             generation,
             incomplete,
-            invalidated: false,
+            invalidated: missing_script,
         };
-        search.start_next(port, localizer);
+        if !missing_script {
+            search.start_next(port, localizer);
+        }
         Ok(search)
     }
 
@@ -136,6 +215,7 @@ impl SwapSearch {
                 waiting: BTreeMap::new(),
                 frames: BTreeMap::new(),
                 mains: BTreeMap::new(),
+                scripts: Vec::new(),
             };
             let mut failed = false;
             let mut unfit = false;
@@ -149,6 +229,10 @@ impl SwapSearch {
                         failed = true;
                         break;
                     };
+                    candidate.scripts.push(ScriptRevision {
+                        active: port.layout(script_key).is_some(),
+                        layout: script.clone(),
+                    });
                     if port
                         .start_swap_trial(
                             self.generation,
@@ -207,7 +291,13 @@ impl SwapSearch {
         if self.invalidated {
             return SwapSearchResult::Incomplete;
         }
-        if !self.witness.is_current(state) {
+        if !self.witness.is_current(state)
+            || !self
+                .baseline_scripts
+                .iter()
+                .all(|script| script.is_current(port, localizer))
+            || matches!(&self.ranking.result(), SwapSearchResult::Found(choice) if self.candidate_scripts.get(choice).is_some_and(|scripts| scripts.iter().any(|script| !script.is_current(port, localizer))))
+        {
             self.invalidated = true;
             port.clear_swap_trials();
             self.active = None;
@@ -295,6 +385,10 @@ impl SwapSearch {
         let score = plans.and_then(|plans| {
             score_swap_candidate(&candidate.session, &plans, left.window, right.window)
         });
+        if score.is_some() {
+            self.candidate_scripts
+                .insert(candidate.choice.clone(), candidate.scripts);
+        }
         self.ranking.answer(&candidate.choice, Ok(score));
     }
 }
