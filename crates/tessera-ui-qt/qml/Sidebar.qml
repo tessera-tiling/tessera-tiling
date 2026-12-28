@@ -333,7 +333,7 @@ Rectangle {
                             text: answer.model.subtitle
                             elide: Text.ElideRight
                             font: Kirigami.Theme.smallFont
-                            color: answer.highlighted ? Kirigami.Theme.highlightedTextColor : Ui.mutedText
+                            color: answer.highlighted ? (Ui.freeAccent ? answer.palette.highlightedText : Kirigami.Theme.highlightedTextColor) : Ui.mutedText
                         }
                     }
 

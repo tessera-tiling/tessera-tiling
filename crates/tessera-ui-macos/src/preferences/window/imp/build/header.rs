@@ -77,7 +77,10 @@ pub(super) fn organization_header(
         }
     });
     organization_switch(switch.view(), &header);
-    if !missing && let Some(message) = model.organization_warning() {
+    use tessera_ui::preferences::PreferencesWindowPolicy;
+    if let Some(message) =
+        PreferencesWindowPolicy::allowed_organization_warning(missing, model.organization_warning())
+    {
         switch.view().setEnabled(false);
         set_text(&state, &localizer.text(message));
     }
@@ -88,8 +91,9 @@ pub(super) fn organization_header(
     ));
     // The compact title bar keeps the switch alone (`.master span{display:none}`); the
     // switch keeps its accessible name.
-    state.setHidden(compact);
-    let strip = titlebar_strip(&state, switch.view(), if compact { 0.0 } else { width });
+    let show_status = PreferencesWindowPolicy::show_organization_status(compact, false);
+    state.setHidden(!show_status);
+    let strip = titlebar_strip(&state, switch.view(), if show_status { width } else { 0.0 });
     (Some(strip), Some((switch, state)))
 }
 

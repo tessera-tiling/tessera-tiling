@@ -59,6 +59,107 @@ mod values {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }
 
+    fn clicking_another_radio_moves_the_legible_ring() {
+        use crate::support::fixtures::{PinnedAccent, PinnedScheme};
+        let _scheme = PinnedScheme::new(false);
+        let _accent = PinnedAccent::new((0x3d, 0xae, 0xe9));
+        let qml = QmlProbe::write_file("RadioPaint.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: frame
+    objectName: "radio-probe"
+    width: 430; height: 300; visible: true
+    readonly property bool dark: false
+    readonly property color nativeRing: Translation.colorAccent
+    Component.onCompleted: Ui.host = frame
+    RadioRow {
+        id: radio
+        objectName: "radio"
+        anchors.left: parent.left; anchors.right: parent.right
+        title: "Placement"; options: ["Tile", "Float"]; selected: 0
+        onChosen: position => radio.selected = position
+    }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+        let ink = |name: &str| open.text(name, "indicatorColor");
+        let first = "radio-option-0";
+        let second = "radio-option-1";
+        let ring = ink(first);
+        assert_eq!(ring, open.text("radio-probe", "nativeRing"));
+        assert_ne!(ink(second), ring);
+        support::activated(open.root);
+        assert!(open.root.click_item(second), "the second radio takes a real click");
+        assert!(support::until(|| open.text(second, "checked") == "true"));
+        assert_ne!(ink(first), ring, "the old option kept the accent ring");
+        assert_eq!(ink(second), ring, "the live ring did not move to the selected option");
+    }
+
+    fn a_brand_tag_and_information_sign_read_on_their_painted_grounds() {
+        use crate::support::fixtures::{PinnedAccent, PinnedScheme};
+        use tessera_ui_qt::platform::bridge::{Announcement, announce};
+        use tessera_ui::accent::parse_hex_rgb;
+        use tessera_ui::wcag::contrast_ratio;
+        let qml = QmlProbe::write_file("TagAndSign.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: frame
+    objectName: "paint"
+    width: 500; height: 230; visible: true
+    readonly property bool dark: color.hslLightness < 0.5
+    readonly property color tint: Qt.tint(Ui.surfaceBackground, Ui.selectionColor)
+    readonly property color nativeLink: Kirigami.Theme.linkColor
+    readonly property color nativeHighlight: Kirigami.Theme.highlightColor
+    color: Ui.surfaceBackground
+    Component.onCompleted: { Ui.host = frame; Bus.attach(); }
+    Rectangle {
+        width: parent.width; height: 100; color: frame.tint
+        InfoRow {
+            width: parent.width; objectName: "tinted-row"
+            text: "Edition"; body: "Preview"; tagText: "Preview"
+            tagPill: ({radius: 99, borderWidth: 1, paddingInline: 8, paddingBlock: 3, textPercent: 85, weight: Font.DemiBold})
+        }
+    }
+    StatusBand {
+        y: 120; width: parent.width
+        objectName: "status-info"; text: "Information"; symbol: "level(info)"
+    }
+}"#);
+        for (dark, accent) in [(false, (0x3d, 0xae, 0xe9)), (true, (0x23, 0x47, 0x65))] {
+            let _scheme = PinnedScheme::new(dark);
+            let _accent = PinnedAccent::new(accent);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            support::settle();
+            let ink = |item, role| parse_hex_rgb(&open.text(item, role)).expect("opaque paint role");
+            let tag = || ink("tinted-row", "tagInk");
+            let mark = || ink("status-info-icon", "color");
+            assert_eq!(tag(), ink("paint", "nativeLink"), "{dark}: the tag keeps native Link");
+            assert_eq!(mark(), ink("paint", "nativeHighlight"), "{dark}: the sign keeps native Highlight");
+            assert!(open.root.notice_contrast("status-info") > 1.0, "{dark}: the native sign is not drawn");
+
+            announce(Announcement::FreeAccent(Some([0x35, 0x84, 0xe4])));
+            support::settle();
+            let free_tag = tag();
+            let tint = ink("paint", "tint");
+            assert!(contrast_ratio(free_tag.map(f64::from), tint.map(f64::from)) >= 4.5, "{dark}: the free tag {free_tag:?} fades into its tint {tint:?}");
+            assert_eq!(open.root.items_painting("tinted-row-tag", free_tag), Some(1), "{dark}: the free tag ink is not painted");
+            // Kirigami's software renderer does not apply the icon mask tint.
+            // The Breeze Wayland capture verifies the composited pixels separately.
+            let ground = ink("paint", "color");
+            assert!(contrast_ratio(mark().map(f64::from), ground.map(f64::from)) >= 3.0,
+                "{dark}: the free information mark does not contrast with its card");
+
+            announce(Announcement::FreeAccent(None));
+            support::settle();
+            assert_eq!(tag(), ink("paint", "nativeLink"));
+            assert_eq!(mark(), ink("paint", "nativeHighlight"));
+        }
+    }
+
     fn page_notice_looks_and_values() {
         let probe = QmlProbe::write_file("Notice.qml",r#"
 import QtQuick
@@ -72,7 +173,7 @@ Window {
     property string dataJson: "null"
     readonly property var node: JSON.parse(dataJson)
     readonly property string spoken: band.Accessible.name
-    readonly property color ground: Ui.surfaceBackground
+    readonly property color highlight: Translation.colorAccent
     readonly property color warning: Translation.colorWarning
     readonly property color danger: Translation.colorDanger
     readonly property color success: Translation.colorSuccess
@@ -96,21 +197,13 @@ Window {
             assert!(open.root.set_text("probe","dataJson",&node.to_string()));
             support::settle();
             let (icon,role) = match level {
-                Level::Info => ("dialog-information-symbolic","ground"),
+                Level::Info => ("dialog-information-symbolic","highlight"),
                 Level::Warning => ("dialog-warning-symbolic","warning"),
                 Level::Failure => ("dialog-error-symbolic","danger"),
                 Level::Success => ("emblem-ok-symbolic","success"),
             };
             assert_eq!(open.text("notice-icon","source"),icon);
-            if level == Level::Info {
-                let rgb = |value: String| tessera_ui::accent::parse_hex_rgb(&value)
-                    .expect("an opaque colour").map(f64::from);
-                let ink = rgb(open.text("notice-icon", "color"));
-                let ground = rgb(open.text("probe", role));
-                assert!(tessera_ui::wcag::contrast_ratio(ink, ground) >= 3.0, "information sign fades over the card");
-            } else {
-                assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
-            }
+            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
             let created = open.text("probe","created");
             assert_eq!(created,"1");
             (created,open.text("probe","spoken"))

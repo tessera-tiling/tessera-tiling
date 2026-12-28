@@ -7,6 +7,7 @@
 
 import QtQuick
 import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
 
 PaintedPicture {
     id: diagram
@@ -29,7 +30,7 @@ PaintedPicture {
     readonly property bool compact: Ui.compact
     // The delegate that holds this item as its `trailing` one decides its visibility, so a
     // switch without a picture is told by its size: none.
-    readonly property bool drawn: model !== null && !compact
+    readonly property bool drawn: SettingsPolicy.switchDiagram(model !== null, compact)
     ops: drawn ? model[dark ? "dark" : "light"] : []
     visible: drawn
     implicitWidth: drawn ? gridWidth : 0

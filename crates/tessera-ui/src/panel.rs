@@ -48,6 +48,11 @@ pub struct Panel {
 
 mod controller;
 pub use controller::Controller;
+mod interaction;
+pub use interaction::{
+    GUIDE_ABOVE_WINDOWS, GUIDE_FOCUS_OUTLINE, GUIDE_FOREGROUND_POLL, GuideForeground,
+    GuideForegroundStep, GuideScroll, GuideViewport,
+};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Held {
     pub ctrl: bool,
@@ -61,6 +66,24 @@ pub enum PanelEvent {
     Held(Held),
 }
 impl PanelEvent {
+    /// A guide that is not yet visible does not close on a native activation change.
+    pub const fn deactivated(visible: bool, active: bool) -> Option<Self> {
+        if visible && !active {
+            Some(Self::Closed)
+        } else {
+            None
+        }
+    }
+
+    pub const fn edit_activation(focused: bool) -> Option<Self> {
+        if focused { Some(Self::Change) } else { None }
+    }
+
+    /// The result of an ending control: shortcut change or ordinary dismissal.
+    pub const fn dismissal(change: bool) -> Self {
+        if change { Self::Change } else { Self::Closed }
+    }
+
     /// What one place for the last event holds when `self` comes after `earlier`: nothing takes
     /// the place of an event that ended the panel.
     #[must_use]

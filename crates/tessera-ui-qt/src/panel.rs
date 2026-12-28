@@ -4,7 +4,10 @@ use crate::platform::shim::{self, Root};
 use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
 use tessera_ui::hud::HUD_CARD;
-use tessera_ui::panel::{Contrast, LINE, Panel, PanelEvent, PanelSurface};
+use tessera_ui::panel::{
+    Contrast, GUIDE_ABOVE_WINDOWS, GUIDE_FOCUS_OUTLINE, GuideViewport, LINE, Panel, PanelEvent,
+    PanelSurface,
+};
 pub struct Guide(Option<Root>, Option<Rect>, TextDirection);
 impl Guide {
     pub fn new(direction: TextDirection) -> Self {
@@ -50,7 +53,12 @@ impl PanelSurface for Guide {
  "line":c.line.map(|(width,color)|serde_json::json!({"w":width,"color":tessera_ui::accent::to_hex(color)}))
  })).collect();
         let room = look.badge_room();
-        let data = serde_json::json!({"title":panel.title,"w":scene.width,"h":scene.height,"line":LINE,"frame":frame,"room":room,"cells":cells});
+        let (horizontal_margin, vertical_margin) = GuideViewport::Qt.margins();
+        let data = serde_json::json!({
+            "title":panel.title,"w":scene.width,"h":scene.height,"line":LINE,"frame":frame,
+            "room":room,"cells":cells,"aboveWindows":GUIDE_ABOVE_WINDOWS,
+            "outline":GUIDE_FOCUS_OUTLINE,"horizontalMargin":horizontal_margin,"verticalMargin":vertical_margin
+        });
         root.set_text("guide", "payload", &data.to_string());
         root.invoke("present");
         // The QML sizes a panel without a frame, so the size is read back.

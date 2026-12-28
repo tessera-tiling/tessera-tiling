@@ -50,6 +50,52 @@ impl BackendSession {
     }
 }
 
+/// The shortcut triggered to wake a script until its event arrives or is refused.
+///
+/// A compositor can deliver the wake shortcut late after this process has already registered
+/// the same sequence; the event must be discarded once so it does not trigger a second action.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WokenShortcut {
+    sequence: Option<String>,
+    id: Option<u32>,
+}
+
+impl WokenShortcut {
+    /// Records `sequence` when neither a session is open nor shutdown has begun.
+    pub fn begin_wake(&mut self, has_session: bool, leaving: bool, sequence: String) -> bool {
+        if has_session || leaving {
+            return false;
+        }
+        *self = Self {
+            sequence: Some(sequence),
+            id: None,
+        };
+        true
+    }
+
+    /// Updates the registered identifier matching the pending wake sequence.
+    pub fn registered<'a>(&mut self, hotkeys: impl IntoIterator<Item = (u32, &'a str)>) {
+        self.id = hotkeys
+            .into_iter()
+            .find(|(_, sequence)| Some(*sequence) == self.sequence.as_deref())
+            .map(|(id, _)| id);
+    }
+
+    /// Clears pending wake tracking after the event was refused before reaching the session.
+    pub fn refused(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Returns `true` once at most if `id` is the late wake shortcut event.
+    pub fn is_late(&mut self, id: u32) -> bool {
+        let late = self.id == Some(id);
+        if late {
+            *self = Self::default();
+        }
+        late
+    }
+}
+
 /// Observation and optional operation facets of one selected session.
 ///
 /// Adapters implement this on the same object they use for the facet traits;
@@ -259,4 +305,39 @@ pub trait SessionDriver {
     }
 
     for_each_facet!(driver_accessors);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WokenShortcut;
+
+    #[test]
+    fn a_late_event_is_dropped_once_and_only_for_the_triggered_shortcut() {
+        let mut woken = WokenShortcut::default();
+        assert!(woken.begin_wake(false, false, "Alt+Shift+I".to_owned()));
+        assert!(!woken.is_late(7), "nothing is registered yet");
+        woken.registered([(7, "Alt+Shift+I"), (8, "Alt+Shift+T")]);
+        assert!(!woken.is_late(8), "another shortcut acts");
+        assert!(woken.is_late(7));
+        assert!(!woken.is_late(7), "the next press is the user's");
+    }
+
+    #[test]
+    fn a_refused_event_leaves_the_next_press_to_the_user() {
+        let mut woken = WokenShortcut::default();
+        assert!(woken.begin_wake(false, false, "Alt+Shift+I".to_owned()));
+        woken.refused();
+        woken.registered([(7, "Alt+Shift+I")]);
+        assert!(!woken.is_late(7));
+    }
+
+    #[test]
+    fn wake_requires_no_session_and_no_shutdown() {
+        let mut woken = WokenShortcut::default();
+        assert!(!woken.begin_wake(true, false, "Alt+Shift+I".to_owned()));
+        assert!(!woken.begin_wake(false, true, "Alt+Shift+I".to_owned()));
+        assert!(!woken.begin_wake(true, true, "Alt+Shift+I".to_owned()));
+        woken.registered([(7, "Alt+Shift+I")]);
+        assert!(!woken.is_late(7));
+    }
 }

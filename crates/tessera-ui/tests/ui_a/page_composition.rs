@@ -188,3 +188,48 @@ fn panel_overlays_and_filtered_rows_keep_their_places_after_switching() {
         ["log"]
     );
 }
+
+#[test]
+fn settings_groups_keep_actions_at_the_first_button_and_only_fold_compatible_rows() {
+    use tessera_ui::toolkit::component::settings::{first_settings_button, settings_group_is_line};
+    let root = window().child("group");
+    let part = |name, kind| TreeNode::new(root.child(name), kind);
+    let compatible = part("items", NodeKind::Group).with_children([
+        part("title", NodeKind::Info),
+        part("a", NodeKind::Button),
+        part("comment", NodeKind::Note),
+        part("b", NodeKind::Button),
+    ]);
+    assert!(settings_group_is_line(&compatible, false));
+    assert_eq!(
+        first_settings_button(&compatible).map(|part| &part.id),
+        Some(&root.child("a"))
+    );
+    let mixed = compatible.with_child(part("switch", NodeKind::Switch));
+    assert!(!settings_group_is_line(&mixed, false));
+    assert_eq!(
+        first_settings_button(&mixed).map(|part| &part.id),
+        Some(&root.child("a"))
+    );
+}
+
+#[test]
+fn settings_folder_selection_ignores_empty_and_rejected_paths() {
+    use std::path::PathBuf;
+    use tessera_ui::preferences::window_controller::FolderChoice;
+    assert!(matches!(
+        FolderChoice::from_local_selection(true, None),
+        FolderChoice::Cancelled
+    ));
+    assert!(matches!(
+        FolderChoice::from_local_selection(true, Some(PathBuf::new())),
+        FolderChoice::Cancelled
+    ));
+    assert!(matches!(
+        FolderChoice::from_local_selection(false, Some(PathBuf::from("/layouts"))),
+        FolderChoice::Cancelled
+    ));
+    assert!(
+        matches!(FolderChoice::from_local_selection(true, Some(PathBuf::from("/layouts"))), FolderChoice::Selected(path) if path == std::path::Path::new("/layouts"))
+    );
+}

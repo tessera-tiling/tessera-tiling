@@ -2,6 +2,7 @@
 //! The HUD stylesheet and colours from the core's drawn values, and the display style of the card.
 
 use super::*;
+use tessera_ui::hud::HUD_SCHEME;
 
 /// Reads the theme of the HUD's window from now on.
 pub(super) fn set_hud_context(window: &gtk4::Window) {
@@ -19,8 +20,8 @@ pub(super) fn clear_hud_context() {
 pub(super) fn hud_color(spec: ColorSpec) -> HudColor {
     let live = HUD_WINDOW.with(|slot| slot.borrow().as_ref().and_then(glib::WeakRef::upgrade));
     live.map_or_else(
-        || spec.resolve(true),
-        |_| GtkThemePalette::resolve_live(spec, ColorScheme::Dark),
+        || spec.resolve(HUD_SCHEME == ColorScheme::Dark),
+        |_| GtkThemePalette::resolve_live(spec, HUD_SCHEME),
     )
 }
 
@@ -48,7 +49,7 @@ pub(super) fn css_rgba(color: HudColor) -> String {
 /// (its blur radius plus its vertical offset) and of the badge, the same on all four sides so the
 /// card stays centred in its window.
 pub fn hud_shadow_margin(card: HudCard) -> u32 {
-    (card.shadow_blur + card.shadow_offset_y).max(card.badge_room())
+    card.symmetric_shadow_room()
 }
 
 /// Renders the HUD stylesheet from `card`, the one source of its look.
@@ -71,17 +72,13 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
 }
 
 fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
-    let card = if cut {
-        card.for_shaped_window()
-    } else {
-        look_on(card, composited)
-    };
+    let card = card.gtk_surface(composited, cut);
     // A CSS border would take room from the content; an inner shadow draws the same line without.
     let edge = (card.border_width > 0).then(|| {
         format!(
             "inset 0 0 0 {}px {}",
             card.border_width,
-            css_color(card.text)
+            css_color(card.border_ink())
         )
     });
     let button_edge = edge.clone().unwrap_or_else(|| "none".to_owned());
@@ -101,7 +98,7 @@ fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
             hud_shadow_margin(card),
         )
     } else {
-        let solid = css_color(card.background.alpha(100));
+        let solid = css_color(card.background);
         let edge = edge.unwrap_or_else(|| "none".to_owned());
         (
             solid.clone(),
@@ -180,7 +177,7 @@ fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
         detail = css_color(card.detail),
         detail_size = points(card.detail_font_size),
         detail_weight = card.detail_font_weight.css(),
-        entrance = if composited {
+        entrance = if HudCard::gtk_composites(composited) {
             ENTRANCE
                 .map(|name| format!(
                     ".{name} {{ animation: {name} {ms}ms cubic-bezier({x1}, {y1}, {x2}, {y2}); }}

@@ -10,7 +10,8 @@
 use gtk4::gio;
 use gtk4::prelude::*;
 pub use tessera_ui::ColorScheme;
-use tessera_ui::{EnvironmentAppearance, classify_color_scheme, color_scheme::PORTAL_TIMEOUT_MS};
+use tessera_ui::toolkit::appearance::{composite_theme_background, desktop_color_scheme};
+use tessera_ui::{EnvironmentAppearance, color_scheme::PORTAL_TIMEOUT_MS};
 
 pub trait ColorSchemeSource {
     /// The portal preference, `None` when absent, invalid, or unavailable.
@@ -62,27 +63,9 @@ fn portal_answer(
     })
 }
 
-fn composite([r, g, b, alpha]: [f32; 4], [br, bg, bb]: [f32; 3]) -> [f32; 3] {
-    [
-        r * alpha + br * (1.0 - alpha),
-        g * alpha + bg * (1.0 - alpha),
-        b * alpha + bb * (1.0 - alpha),
-    ]
-}
-
-/// The local fallback, read before `adw_init` replaces GTK's theme: delegates
-/// theme-name and background-luminance classification to [`classify_color_scheme`].
-///
-/// The name is checked first without opening a temporary window: `adw-gtk3-dark`
-/// keeps its dark colours under `@media (prefers-color-scheme: dark)` and reads
-/// as light before `adw_init`, and the background is read only when the name
-/// does not decide.
+/// Read the local fallback before `adw_init` replaces GTK's theme.
 pub fn local_from(source: &dyn ColorSchemeSource) -> ColorScheme {
-    let name = source.theme_name();
-    if classify_color_scheme(Some(&name), None) == ColorScheme::Dark {
-        return ColorScheme::Dark;
-    }
-    classify_color_scheme(Some(&name), source.background())
+    desktop_color_scheme(None, || source.theme_name(), || source.background())
 }
 
 /// The real portal and GTK settings. Pattern: Strategy (concrete source).
@@ -90,7 +73,7 @@ pub struct SystemSource(pub &'static str);
 
 impl EnvironmentAppearance for SystemSource {
     fn color_scheme(&self) -> ColorScheme {
-        self.portal().unwrap_or_else(|| local_from(self))
+        desktop_color_scheme(self.portal(), || self.theme_name(), || self.background())
     }
 }
 
@@ -120,11 +103,8 @@ impl ColorSchemeSource for SystemSource {
     // foreground and reads as absent.
     fn background(&self) -> Option<[f32; 3]> {
         let colour = probe_named_color("theme_bg_color")?;
-        let window_bg = probe_named_color("window_bg_color").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        Some(composite(
-            colour,
-            [window_bg[0], window_bg[1], window_bg[2]],
-        ))
+        let window = probe_named_color("window_bg_color").map(|[r, g, b, _]| [r, g, b]);
+        Some(composite_theme_background(colour, window))
     }
 }
 
@@ -227,13 +207,5 @@ mod tests {
         assert_eq!(portal_color_scheme(Some(0)), None);
         assert_eq!(portal_color_scheme(Some(99)), None);
         assert_eq!(portal_color_scheme(None), None);
-    }
-
-    #[test]
-    fn theme_background_alpha_is_composited_over_window_background() {
-        assert_eq!(
-            composite([0.0, 0.0, 0.0, 0.5], [1.0, 1.0, 1.0]),
-            [0.5, 0.5, 0.5]
-        );
     }
 }

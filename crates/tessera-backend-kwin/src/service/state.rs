@@ -125,7 +125,7 @@ pub(crate) struct State {
     /// only when this key changes. Refusals are never stored.
     pub(super) admitted: Option<(String, String, u64)>,
     /// The shortcut that woke the script, while its event can still arrive.
-    pub(crate) woken: crate::client::wake::WokenShortcut,
+    pub(crate) woken: tessera_backend::WokenShortcut,
     /// The session bus, once the layout is followed.
     pub(crate) bus: Option<zbus::Connection>,
     /// What the keys type in the layout in use; `None` until KWin has given its keymap.

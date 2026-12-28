@@ -296,6 +296,7 @@ crate::support::qt_tests! {
     fn a_search_answer_names_its_section_at_aa_contrast_in_both_schemes() {
         let open = OpenWindow::open();
         for scheme in Scheme::BOTH {
+            let _accent = crate::support::fixtures::PinnedAccent::new((0x3d, 0xae, 0xe9));
             let _theme = scheme.pin();
             assert!(open.root.set_text("search", "text", "layout"));
             support::settle();
@@ -313,11 +314,9 @@ crate::support::qt_tests! {
             assert!(open.root.set_text("search-results", "currentIndex", "0"));
             support::settle();
             assert_eq!(open.text("search-result-0", "highlighted"), "true");
-            assert_eq!(
-                open.text("search-result-0-section", "color"),
+            assert_eq!(open.text("search-result-0-section", "color"),
                 open.text("search-result-0", "palette.highlightedText"),
-                "{scheme:?}: the selected answer keeps the selection ink"
-            );
+                "{scheme:?}: the selected section does not use the theme ink");
             assert_ne!(
                 open.text("search-result-0-section", "color"),
                 plain,

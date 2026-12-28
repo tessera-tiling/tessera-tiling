@@ -12,6 +12,7 @@ use tessera_ui::preferences::page_composition;
 use super::bridge::app;
 use crate::preferences::pictures::DiagnosticsState;
 use crate::preferences::shell::{self, panel_tree};
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::layout::{Size, Viewport, direction_of, solve};
 use tessera_ui_tables::qt::QtTable;
@@ -177,6 +178,23 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "activateNotice"]
         fn activate_notice(self: &ShellActions, index: u32);
+        #[qinvokable]
+        #[cxx_name = "guideDeactivated"]
+        fn guide_deactivated(self: &ShellActions, visible: bool, active: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "guidePageTravel"]
+        fn guide_page_travel(self: &ShellActions, height: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "pageToastChange"]
+        fn page_toast_change(
+            self: &ShellActions,
+            had: bool,
+            shown_id: &QString,
+            shown_text: &QString,
+            has: bool,
+            next_id: &QString,
+            next_text: &QString,
+        ) -> i32;
         /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
         #[qinvokable]
         #[cxx_name = "openResult"]
@@ -213,6 +231,12 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "isCompact"]
         fn is_compact(self: &ShellActions, width: i32, compact_width: i32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "showOrganizationStatus"]
+        fn show_organization_status(self: &ShellActions, compact: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "panelDark"]
+        fn panel_dark(self: &ShellActions, host_dark: bool, lightness: f64) -> bool;
         /// How many card columns the Areas board lays out at the window width, as the core counts.
         #[qinvokable]
         #[cxx_name = "boardColumns"]
@@ -298,6 +322,34 @@ impl qobject::ShellActions {
         tessera_ui::toolkit::input::numeric::main_count_width(detail_width)
     }
 
+    pub fn guide_deactivated(&self, visible: bool, active: bool) -> bool {
+        tessera_ui::panel::PanelEvent::deactivated(visible, active).is_some()
+    }
+
+    pub fn guide_page_travel(&self, height: f64) -> f64 {
+        tessera_ui::panel::GuideScroll::Page.distance(height, 0.)
+    }
+
+    pub fn page_toast_change(
+        &self,
+        had: bool,
+        shown_id: &QString,
+        shown_text: &QString,
+        has: bool,
+        next_id: &QString,
+        next_text: &QString,
+    ) -> i32 {
+        use tessera_ui::toolkit::peers::ToastChange;
+        match ToastChange::between(
+            had.then_some((shown_id, shown_text)),
+            has.then_some((next_id, next_text)),
+        ) {
+            ToastChange::Keep => 0,
+            ToastChange::Show => 1,
+            ToastChange::Dismiss => 2,
+        }
+    }
+
     pub fn activate_notice(&self, index: u32) {
         crate::hud::activate_notice(index);
     }
@@ -314,10 +366,11 @@ impl qobject::ShellActions {
             &app()
                 .and_then(|app| {
                     let model = app.model();
-                    model
-                        .pause_reason()
-                        .or_else(|| model.debug.integration_reason())
-                        .map(|reason| reason.text(&app.localizer()))
+                    PreferencesWindowPolicy::tiling_reason(
+                        model.pause_reason(),
+                        model.debug.integration_reason(),
+                    )
+                    .map(|reason| reason.text(&app.localizer()))
                 })
                 .unwrap_or_default(),
         )
@@ -458,6 +511,14 @@ impl qobject::ShellActions {
             u32::try_from(width).unwrap_or(0),
             u32::try_from(compact_width).unwrap_or(0),
         )
+    }
+
+    pub fn show_organization_status(&self, compact: bool) -> bool {
+        PreferencesWindowPolicy::show_organization_status(compact, false)
+    }
+
+    pub fn panel_dark(&self, host_dark: bool, lightness: f64) -> bool {
+        tessera_ui::toolkit::appearance::panel_dark(host_dark, lightness)
     }
 
     /// The space under the last row of the page shown; the core computes it from its tree.

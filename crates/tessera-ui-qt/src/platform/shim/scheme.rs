@@ -1,15 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The appearance a person chose, put in force.
 
-use std::ffi::c_int;
+use std::ffi::{c_char, c_int};
 
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::appearance::{keeps_native_palette, palette_dark, preferred_kde_schemes};
 use tessera_ui::toolkit::names::Color;
 
 use super::on_app_thread;
 
 unsafe extern "C" {
     fn tessera_qt_apply_scheme(code: c_int, fallback: Appearance);
+}
+
+// The C++ shim reads the result of the shared scheme decision; no Qt object crosses this ABI.
+#[unsafe(no_mangle)]
+extern "C" fn tessera_qt_preferred_scheme(code: c_int, index: usize) -> *const c_char {
+    preferred_kde_schemes(code == c_int::from(SchemeChoice::Dark.code()))
+        .get(index)
+        .map_or(std::ptr::null(), |name| name.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn tessera_qt_palette_dark(red: f64, green: f64, blue: f64) -> bool {
+    palette_dark([red, green, blue])
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn tessera_qt_keep_palette(code: c_int, dark: bool, high_contrast: bool) -> bool {
+    let choice = match u8::try_from(code).ok().and_then(SchemeChoice::from_code) {
+        Some(choice) => choice,
+        // The shim historically classified unknown nonzero codes as Light.
+        None => SchemeChoice::Light,
+    };
+    keeps_native_palette(choice, dark, high_contrast)
 }
 
 /// `tessera_qt_appearance`: the colours of one appearance as `0xRRGGBB` values.

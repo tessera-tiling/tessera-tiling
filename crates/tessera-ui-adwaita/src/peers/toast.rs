@@ -2,6 +2,7 @@
 //! The toast peer: notices queued on the window's AdwToastOverlay.
 
 use super::*;
+use tessera_ui::toolkit::peers::toast_is_high_priority;
 
 /// The caption of the button of a toast, and what pressing it reports.
 pub(super) type ToastButton = (String, Rc<dyn Fn(Edit)>, Option<gtk4::Widget>);
@@ -151,7 +152,7 @@ pub(super) fn present(notice: &Shared, adw: &Adw) {
         action
             .as_ref()
             .map(|(label, press)| (label.as_str(), Rc::clone(press))),
-        failure || action.is_some(),
+        toast_is_high_priority(failure, action.is_some()),
     );
     {
         let mut now = notice.borrow_mut();

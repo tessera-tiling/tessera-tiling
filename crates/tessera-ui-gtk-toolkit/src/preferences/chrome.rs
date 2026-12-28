@@ -12,6 +12,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::Design;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::shell::{ShellOptions, shell_with};
@@ -223,23 +224,19 @@ impl WindowChrome for PlainChrome {
         window.set_title(Some(&parts.title));
         // The XFCE look titles the frame of xfwm4 with the page and the application
         // ("Áreas e janelas — Tessera"); the other looks title their header bar with the page.
-        let xfce = self.0 == Design::Xfce;
+        let design = self.0;
+        let xfce = PreferencesWindowPolicy::plain_title_includes_brand(design);
         let localizer = Rc::clone(&parts.localizer);
         let bar_title = Rc::new(move |section: &str| {
-            if xfce {
-                let mut args = tessera_i18n::FluentArgs::new();
-                args.set("page", section.to_owned());
-                localizer.text_with("ui-preferences-window-title", &args)
-            } else {
-                section.to_owned()
-            }
+            PreferencesWindowPolicy::plain_title(design, &localizer, section)
         });
         if let Some(header_bar) = window.titlebar().and_downcast::<gtk4::HeaderBar>()
             && let Some(header_title) = header_bar.title_widget().and_downcast::<gtk4::Label>()
         {
             if xfce {
                 // GTK has no maximizable hint; its title bar offers close only.
-                header_bar.set_property("decoration-layout", ":close");
+                header_bar
+                    .set_property("decoration-layout", PreferencesWindowPolicy::GTK_CLOSE_ONLY);
             }
             header_title.set_accessible_role(gtk4::AccessibleRole::Heading);
             header_title.update_property(&[
@@ -266,7 +263,7 @@ impl WindowChrome for PlainChrome {
             window.set_title(Some(&bar_title(&parts.section_title.label())));
         }
         window.set_modal(parts.modal);
-        if self.0 == Design::Xfce
+        if PreferencesWindowPolicy::plain_toolbar_below_title(design)
             && let Some((switch, _)) = &nodes.tiling
             && let Some(end) = native(switch).parent().and_downcast::<gtk4::Box>()
             && let Some(bar) = end
@@ -421,7 +418,7 @@ impl WindowChrome for PlainChrome {
                 }
                 place_search(&search, &home, &band, is_narrow);
                 // The compact form holds the section selector alone.
-                search.set_visible(!is_narrow);
+                search.set_visible(PreferencesWindowPolicy::show_sidebar_search(is_narrow));
                 if !is_narrow && strip.parent().is_some() {
                     band.remove(&strip);
                 }

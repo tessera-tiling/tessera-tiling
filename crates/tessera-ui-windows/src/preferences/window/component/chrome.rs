@@ -269,24 +269,26 @@ impl PreferencesWindow {
         let title_bar = TitleBar::new()
             .preferred_height(WindowTitleBarHeight::Standard)
             .grid_row(0);
-        let title_bar = if compact {
-            title_bar.left_header(mark)
-        } else {
+        let title_bar = if let Some((gap, font)) =
+            tessera_ui::preferences::PreferencesWindowPolicy::windows_brand(compact)
+        {
             title_bar.left_header(
                 StackPanel::new()
                     .orientation(windows_reactor::Orientation::Horizontal)
-                    .spacing(14.0)
+                    .spacing(gap)
                     .keyed_children([
                         KeyedView::new("mark", mark),
                         KeyedView::new(
                             "name",
                             TextBlock::new()
                                 .text(ShellText::Brand.text(&localizer, 0))
-                                .font_size(12.0)
+                                .font_size(font)
                                 .vertical_alignment(VerticalAlignment::Center),
                         ),
                     ]),
             )
+        } else {
+            title_bar.left_header(mark)
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),

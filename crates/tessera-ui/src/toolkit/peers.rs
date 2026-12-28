@@ -12,6 +12,12 @@ use super::component::Live;
 use super::factory::ResolvedNode;
 use super::id::NodeId;
 
+mod toast;
+pub use toast::{
+    NoticeWindow, ToastChange, ToastFrame, ToastScheme, ToastWidth, iced_toast_frames,
+    toast_is_high_priority, toast_outline,
+};
+
 /// What every peer does when the tree changes around it. It keeps its identity through all
 /// three, so the focus, the scroll and the text in edit survive.
 pub trait Peer {

@@ -61,7 +61,7 @@ pub(crate) mod imp {
         AboutPaneModel, DiagnosticSummary, DisplayServer, Margins, OpenWindowRow, OpenWindows,
         SessionKind, WindowManagerId, WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
     };
-    use tessera_ui::provider::is_xfce_desktop;
+    use tessera_ui::toolkit::appearance::gtk_preview_design;
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::view_model::UiStyleChoice;
     use tessera_ui::{ChangeFailure, Design, PreferencesChange, PreferencesModel};
@@ -70,15 +70,6 @@ pub(crate) mod imp {
         configure_application_with_look, present_preferences_with_services,
     };
     use tessera_ui_test_support::test_support::extension::PreviewExtension;
-
-    /// The design the GTK provider draws on the desktop `xdg` (`XDG_CURRENT_DESKTOP`) names.
-    pub(super) fn design_of(xdg: &str) -> Design {
-        if is_xfce_desktop(xdg) {
-            Design::Xfce
-        } else {
-            Design::Gnome
-        }
-    }
 
     pub(super) fn page(name: &str) -> SectionId {
         match name {
@@ -284,7 +275,7 @@ pub(crate) mod imp {
         capture::reference(&mut model);
         reference(&mut model);
         let xdg = cfg.xdg_desktop().unwrap_or_default();
-        let design = design_of(&xdg);
+        let design = gtk_preview_design(&xdg);
         model.drawn = DrawnValues::for_design(design);
         model.active_tab = page;
         model.general.ui_styles = vec![
@@ -575,16 +566,6 @@ fn main() {}
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use tessera_ui::Design;
-
-    #[test]
-    fn the_design_follows_the_session_desktop() {
-        assert_eq!(super::imp::design_of("XFCE"), Design::Xfce);
-        assert_eq!(super::imp::design_of("X-Cinnamon:xfce"), Design::Xfce);
-        assert_eq!(super::imp::design_of("ubuntu:GNOME"), Design::Gnome);
-        assert_eq!(super::imp::design_of(""), Design::Gnome);
-    }
-
     /// The rules reach the sample windows, so the Rules page names their applications and the
     /// tester gives the verdict of the rule that matches, as the Qt preview does.
     #[test]
