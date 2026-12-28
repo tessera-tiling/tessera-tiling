@@ -242,6 +242,9 @@ static DRAWN: Mutex<DrawnValues> = Mutex::new(DrawnValues::DEFAULT);
 pub fn set_drawn(drawn: DrawnValues) {
     *lock(&DRAWN) = drawn;
 }
+pub(crate) fn drawn() -> DrawnValues {
+    *lock(&DRAWN)
+}
 
 /// The `file:` URI of the thumbnail of `layout`, written once per look and scale under the temp
 /// directory: the flyout item takes an image by URI.

@@ -8,6 +8,8 @@ pub mod lifetime;
 mod native;
 
 #[cfg(windows)]
+pub(crate) use native::drawn;
+#[cfg(windows)]
 pub(crate) use native::show_hud;
 #[cfg(windows)]
 pub use native::{

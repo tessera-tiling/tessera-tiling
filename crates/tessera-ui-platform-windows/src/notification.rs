@@ -3,6 +3,8 @@
 
 #[cfg(windows)]
 pub(crate) mod app_notification;
+#[cfg(windows)]
+mod picture_file;
 
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::Tree;
@@ -47,6 +49,10 @@ impl AppNotificationPayload {
     }
 
     fn xml_for(&self, id: &str) -> String {
+        self.xml_for_picture(id, None)
+    }
+
+    fn xml_for_picture(&self, id: &str, picture: Option<(&str, &str)>) -> String {
         let launch = self
             .body_action
             .then(|| tessera_ui::notification::body_action_index(self.actions.len()))
@@ -63,14 +69,24 @@ impl AppNotificationPayload {
             }
             buttons.push_str("</actions>");
         }
+        let image = picture.map_or_else(String::new, |(uri, description)| {
+            format!(
+                "<image placement=\"hero\" src=\"{}\" alt=\"{}\"/>",
+                xml_attribute(uri),
+                xml_attribute(description)
+            )
+        });
         format!(
-            "<toast{launch}><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{buttons}</toast>",
+            "<toast{launch}><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>{image}</binding></visual>{buttons}</toast>",
             xml_text(&self.title),
             xml_text(&self.body)
         )
     }
 }
 
+fn xml_attribute(text: &str) -> String {
+    xml_text(text).replace('"', "&quot;")
+}
 /// `text` as XML element content.
 fn xml_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -89,6 +105,19 @@ fn xml_text(text: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hero_picture_escapes_uri_and_alternative_text() {
+        let payload = AppNotificationPayload {
+            title: "App".into(),
+            body: "Offer".into(),
+            actions: vec![],
+            body_action: false,
+            hold_longer: false,
+        };
+        let xml =
+            payload.xml_for_picture("notice", Some(("file:///A&B.png", "A \"wide\" <layout>")));
+        assert!(xml.contains("<image placement=\"hero\" src=\"file:///A&amp;B.png\" alt=\"A &quot;wide&quot; &lt;layout&gt;\"/>"));
+    }
     #[test]
     fn swap_callback_expires_without_disabling_ordinary_notifications() {
         use tessera_ui::preferences::SwapAnswer;

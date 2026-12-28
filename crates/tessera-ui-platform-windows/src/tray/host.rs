@@ -86,7 +86,7 @@ impl NativeNotificationBackend for Win32TrayHost {
     ) -> Result<(), NotificationError> {
         let payload = AppNotificationPayload::from_tree(tree, localizer)
             .ok_or_else(|| NotificationError::DeliveryFailed("not a notification card".into()))?;
-        app_notification::deliver(&payload, callback)
+        app_notification::deliver(&payload, tree, localizer, callback)
     }
 }
 

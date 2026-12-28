@@ -22,6 +22,8 @@ pub(crate) fn availability() -> NotificationAvailability {
 /// notifier then posts the same payload to the HUD); a refusal after that is `DeliveryFailed`.
 pub(crate) fn deliver(
     payload: &AppNotificationPayload,
+    tree: &tessera_ui::toolkit::component::Tree,
+    localizer: &tessera_i18n::Localizer,
     callback: tessera_ui::tray::TrayActionCallback,
 ) -> Result<(), NotificationError> {
     let manager = manager()?;
@@ -35,8 +37,101 @@ pub(crate) fn deliver(
     });
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     let id = format!("{}-{serial}", *PROCESS);
-    let toast = AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
-        .map_err(delivery_failed)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| NotificationError::DeliveryFailed(e.to_string()))?
+        .as_secs();
+    let expires = now
+        .saturating_add(
+            tessera_ui::notification::native_notice_lifetime(payload.hold_longer).as_secs(),
+        )
+        .saturating_add(1);
+    let assets = super::picture_file::directory()
+        .ok()
+        .map(tessera_ui::notification::PictureAssets::new);
+    if let Some(assets) = &assets {
+        if let Err(error) = assets.cleanup(now) {
+            tracing::warn!(%error, "Could not clean expired notification pictures");
+        }
+    }
+    let picture = if windows::ApplicationModel::Package::Current()
+        .is_err_and(|error| error.code().0 as u32 == 0x8007_3d54)
+    {
+        use tessera_ui::EnvironmentAppearance;
+        let dark = crate::appearance::WindowsEnvironmentAppearance::default().color_scheme()
+            == tessera_ui::toolkit::names::ColorScheme::Dark;
+        tree.root()
+            .notice_picture
+            .as_ref()
+            .and_then(|picture| {
+                picture.raster(
+                    tessera_ui::notification::PicturePlatform::Windows,
+                    &crate::shell::drawn(),
+                    dark,
+                    localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+                )
+            })
+            .and_then(|raster| {
+                let png = raster.png()?;
+                let path = assets
+                    .as_ref()?
+                    .write(
+                        &png,
+                        expires,
+                        super::picture_file::prepare,
+                        super::picture_file::create,
+                    )
+                    .ok()?;
+                let uri = match file_uri(&path) {
+                    Some(uri) => uri,
+                    None => {
+                        let _ = assets.as_ref()?.retire(&path);
+                        return None;
+                    }
+                };
+                Some((path, uri, raster.description))
+            })
+    } else {
+        None
+    };
+    let xml = payload.xml_for_picture(
+        &id,
+        picture
+            .as_ref()
+            .map(|(_, uri, description)| (uri.as_str(), description.as_str())),
+    );
+    let (mut toast, has_picture) = match AppNotification::CreateInstance(&HSTRING::from(xml)) {
+        Ok(toast) => (toast, picture.is_some()),
+        Err(error) if picture.is_some() => {
+            if let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
+                let _ = assets.retire(path);
+            }
+            tracing::debug!(%error, "Windows rejected notification picture before delivery");
+            (
+                AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
+                    .map_err(delivery_failed)?,
+                false,
+            )
+        }
+        Err(error) => return Err(delivery_failed(error)),
+    };
+    if has_picture {
+        let ticks = expires
+            .saturating_add(11_644_473_600)
+            .saturating_mul(10_000_000);
+        let ticks =
+            i64::try_from(ticks).map_err(|e| NotificationError::DeliveryFailed(e.to_string()))?;
+        if let Err(error) = toast.SetExpiration(windows::Foundation::DateTime {
+            universal_time: ticks,
+        }) {
+            if let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
+                let _ = assets.retire(path);
+            }
+            tracing::debug!(%error, "Windows rejected notification picture expiry before delivery");
+            toast = AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
+                .map_err(delivery_failed)?;
+        }
+    }
     if !payload.actions.is_empty() {
         PENDING
             .lock()
@@ -84,6 +179,29 @@ pub(crate) fn deliver(
         });
     }
     Ok(())
+}
+fn file_uri(path: &std::path::Path) -> Option<String> {
+    use std::fmt::Write;
+    let path = path.to_str()?.replace('\\', "/");
+    let mut uri = String::from("file:///");
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/' | b':') {
+            uri.push(char::from(byte));
+        } else {
+            write!(uri, "%{byte:02X}").ok()?;
+        }
+    }
+    Some(uri)
+}
+
+#[cfg(test)]
+#[test]
+fn file_uri_encodes_spaces_unicode_and_reserved_characters() {
+    let path = std::path::Path::new("C:\\Users\\name\\A & café.png");
+    assert_eq!(
+        file_uri(path).as_deref(),
+        Some("file:///C:/Users/name/A%20%26%20caf%C3%A9.png")
+    );
 }
 
 fn manager() -> Result<AppNotificationManager, NotificationError> {
