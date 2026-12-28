@@ -81,6 +81,28 @@ fn swap_offer_rank_finds_wide_without_changing_the_current_arrangement() {
 }
 
 #[test]
+fn swap_offer_copy_group_floor_identifies_only_maximum_contributors() {
+    for (second_width, expected) in [(300, vec![3, 4]), (950, vec![3, 2, 4])] {
+        let mut state = tall(&SEPARATE);
+        for (id, width) in [(1, 100), (2, second_width), (3, 950), (4, 950)] {
+            state.set_declared_minimum(WindowId::new(id), LearnedMinimum { width, height: 0 });
+        }
+        let CoreError::ExchangeRefused(refusal) =
+            apply_command(&mut state, swap(1, 3)).unwrap_err()
+        else {
+            panic!("expected exchange refusal");
+        };
+        let tessera_core::layout::LayoutError::GroupFloorsExceedArea(group) = &refusal.reason
+        else {
+            panic!("expected a grouped floor refusal");
+        };
+        let expected = expected.into_iter().map(WindowId::new).collect::<Vec<_>>();
+        assert_eq!(group.contributors, expected);
+        let (_, ids) = refusal.conflicting_members().expect("group contributors");
+        assert_eq!(ids, expected);
+    }
+}
+#[test]
 fn swap_offer_rank_rejects_a_stale_destination() {
     let mut state = tall(&SEPARATE);
     for id in [1, 3] {

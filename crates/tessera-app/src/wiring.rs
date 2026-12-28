@@ -488,6 +488,7 @@ impl StartupConfig {
 
 mod custom_layouts;
 mod custom_trials;
+pub(crate) use custom_trials::{ControlSwapResult, is_swap};
 
 mod decorations;
 

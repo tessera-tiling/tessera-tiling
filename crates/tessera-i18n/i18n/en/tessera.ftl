@@ -2145,3 +2145,30 @@ ui-welcome-unavailable = Start at login is unavailable.
 ui-welcome-installed = Integration installed
 ui-welcome-relogin = Log out and in again to turn it on. Then open Tessera to arrange your windows.
 ui-welcome-open = Open the welcome
+swap-offer-title = This swap does not fit here
+swap-conflict-column = { $first } and { $second } do not fit in the same column.
+swap-conflict-row = { $first } and { $second } do not fit in the same row.
+swap-conflict-together = { $first } and { $second } do not fit together here.
+swap-conflict-one-column = The { $app } windows do not fit in the same column.
+swap-conflict-one-row = The { $app } windows do not fit in the same row.
+swap-conflict-one-together = The { $app } windows do not fit together here.
+swap-conflict-anonymous = An application
+swap-conflict-single = { $app } does not fit in its assigned space.
+swap-conflict-unknown = These windows do not fit together here.
+swap-offer-fits = In this other layout, they do.
+swap-offer-outside = This layout is not in your cycle.
+swap-offer-incomplete = Tessera could not finish checking other layouts.
+swap-offer-no-fit = { $count ->
+    [one] No other layout has room for the window.
+   *[other] No other layout has room for the { $count } windows.
+    }
+swap-offer-apply = Use this layout and swap
+swap-offer-dismiss = Dismiss
+swap-offer-undo = Undo
+swap-offer-receipt = { $first } and { $second } swapped places.
+swap-offer-receipt-one = The { $app } windows swapped places.
+swap-offer-now = Now
+swap-offer-suggested = Suggested
+swap-offer-description-now = Current layout: { $layout }.
+swap-offer-description-suggested = Suggested layout: { $layout }.
+swap-offer-open-layouts = Open Layouts to respond.

@@ -2123,3 +2123,30 @@ ui-welcome-unavailable = Der automatische Start ist nicht verfügbar.
 ui-welcome-installed = Integration installiert
 ui-welcome-relogin = Melden Sie sich ab und wieder an. Öffnen Sie anschließend Tessera, um Ihre Fenster anzuordnen.
 ui-welcome-open = Willkommen öffnen
+swap-offer-title = Dieser Tausch passt hier nicht
+swap-conflict-column = { $first } und { $second } passen nicht in dieselbe Spalte.
+swap-conflict-row = { $first } und { $second } passen nicht in dieselbe Zeile.
+swap-conflict-together = { $first } und { $second } passen hier nicht zusammen.
+swap-conflict-one-column = Die Fenster von { $app } passen nicht in dieselbe Spalte.
+swap-conflict-one-row = Die Fenster von { $app } passen nicht in dieselbe Zeile.
+swap-conflict-one-together = Die Fenster von { $app } passen hier nicht zusammen.
+swap-conflict-anonymous = Eine Anwendung
+swap-conflict-single = { $app } passt nicht in den zugewiesenen Bereich.
+swap-conflict-unknown = Diese Fenster passen hier nicht zusammen.
+swap-offer-fits = In dieser anderen Anordnung passen sie.
+swap-offer-outside = Diese Anordnung ist nicht in Ihrem Zyklus.
+swap-offer-incomplete = Tessera konnte die Prüfung anderer Anordnungen nicht abschließen.
+swap-offer-no-fit = { $count ->
+    [one] Keine andere Anordnung bietet Platz für das Fenster.
+   *[other] Keine andere Anordnung bietet Platz für die { $count } Fenster.
+    }
+swap-offer-apply = Diese Anordnung verwenden und tauschen
+swap-offer-dismiss = Verwerfen
+swap-offer-undo = Rückgängig
+swap-offer-receipt = { $first } und { $second } haben die Plätze getauscht.
+swap-offer-receipt-one = Die Fenster von { $app } haben die Plätze getauscht.
+swap-offer-now = Jetzt
+swap-offer-suggested = Vorgeschlagen
+swap-offer-description-now = Aktuelle Anordnung: { $layout }.
+swap-offer-description-suggested = Vorgeschlagene Anordnung: { $layout }.
+swap-offer-open-layouts = Öffnen Sie Anordnungen, um zu antworten.

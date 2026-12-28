@@ -10,6 +10,20 @@ use crate::{FinishedLayoutJob, LayoutResult};
 use super::*;
 
 type ScriptOutputs = VecDeque<(OutputId, ActiveCustomLayout)>;
+pub(crate) type ControlSwapResult = std::rc::Rc<std::cell::RefCell<Option<Result<(), AppError>>>>;
+#[derive(Default)]
+struct ControlSwapCompletion {
+    result: ControlSwapResult,
+}
+
+impl Drop for ControlSwapCompletion {
+    fn drop(&mut self) {
+        let mut result = self.result.borrow_mut();
+        if result.is_none() {
+            *result = Some(Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE)));
+        }
+    }
+}
 
 pub(super) struct ScriptExchange {
     before: Session,
@@ -20,10 +34,11 @@ pub(super) struct ScriptExchange {
     overflow: Option<overflow::PendingOverflowMove>,
     pair: Option<[WindowId; 2]>,
     is_swap: bool,
+    control_result: Option<ControlSwapCompletion>,
     started: bool,
 }
 
-pub(super) fn is_swap(command: &Command) -> bool {
+pub(crate) fn is_swap(command: &Command) -> bool {
     match command {
         Command::OnOutput { command, .. } => is_swap(command),
         Command::SwapWindows { .. }
@@ -117,6 +132,16 @@ impl App {
     }
 }
 impl App {
+    pub(crate) fn pending_control_swap(&self) -> Option<ControlSwapResult> {
+        Some(
+            self.script_exchange
+                .as_ref()?
+                .control_result
+                .as_ref()?
+                .result
+                .clone(),
+        )
+    }
     pub(super) fn changed_script_outputs(&self, candidate: &Session) -> ScriptOutputs {
         candidate
             .tiled_outputs()
@@ -144,11 +169,15 @@ impl App {
         waiting: ScriptOutputs,
         pair: Option<[WindowId; 2]>,
         is_swap: bool,
+        interactive: bool,
     ) -> Result<(), EffectFailure> {
         self.stage_script_trial(candidate, effects, waiting, None)?;
         if let Some(trial) = &mut self.script_exchange {
             trial.pair = pair;
             trial.is_swap = is_swap;
+            if is_swap && !interactive {
+                trial.control_result = Some(Default::default());
+            }
         }
         Ok(())
     }
@@ -174,6 +203,7 @@ impl App {
             overflow,
             pair: None,
             is_swap: false,
+            control_result: None,
             started: false,
         });
         self.advance_script_exchange()
@@ -267,12 +297,23 @@ impl App {
         let error = CoreError::Layout(reason)
             .exchange(&trial.candidate, output, participants)
             .with_exchange_origin(&trial.before);
-        if trial.is_swap
-            && let CoreError::ExchangeRefused(refusal) = &error
-        {
-            self.start_swap_search(refusal);
+        if trial.is_swap {
+            if let Some(result) = &trial.control_result {
+                let error = match &error {
+                    CoreError::ExchangeRefused(refusal) => self.swap_error(refusal),
+                    _ => AppError::command(&error),
+                };
+                *result.result.borrow_mut() = Some(Err(error));
+                return;
+            }
+            if let CoreError::ExchangeRefused(refusal) = &error {
+                self.start_swap_search(refusal);
+            }
         }
-        let error = self.room_error(output, &error);
+        let error = match &error {
+            CoreError::ExchangeRefused(refusal) if trial.is_swap => self.swap_error(refusal),
+            _ => self.room_error(output, &error),
+        };
         if let Some(detail) = error.detail() {
             self.failed_layouts.insert(output, detail.to_owned());
         }
@@ -305,6 +346,11 @@ impl App {
         let done = match job.result {
             LayoutResult::Done(done) => done,
             LayoutResult::Failed { feedback } => {
+                if let Some(result) = &trial.control_result {
+                    *result.result.borrow_mut() =
+                        Some(Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE)));
+                    return Ok(());
+                }
                 self.failed_layouts.insert(output, feedback.clone());
                 self.push_feedback(tessera_ui::hud::HudNotice::told(
                     tessera_ui::toolkit::component::Level::Failure,
@@ -362,6 +408,9 @@ impl App {
                 move_.window,
                 tessera_core::overflow::OverflowPolicy::MoveToOutput,
             );
+        }
+        if let Some(result) = trial.control_result {
+            *result.result.borrow_mut() = Some(Ok(()));
         }
         Ok(())
     }

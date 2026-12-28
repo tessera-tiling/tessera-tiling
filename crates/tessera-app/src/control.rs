@@ -50,11 +50,18 @@ pub struct ControlJob {
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
 }
+struct PendingLocalSwap {
+    action: String,
+    result: crate::wiring::ControlSwapResult,
+    due: Instant,
+    reply: oneshot::Sender<Response>,
+}
 
 /// The mutations waiting for an observation.
 #[derive(Default)]
 pub struct PendingOps {
     pending: Vec<Pending>,
+    local_swaps: Vec<PendingLocalSwap>,
     last_arrangement_snapshot: Option<ArrangementSnapshot>,
     layout_call: Option<u64>,
 }
@@ -155,20 +162,36 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::RunAction(action_id) => {
-                    let json = match session
-                        .execute_action(&action_id)
-                        .inspect_err(|error| session.notify_room_error(error))
-                    {
-                        Ok(()) => serde_json::json!({
-                            "ok": true,
-                            "action": action_id,
-                        }),
-                        Err(error) => {
-                            let mut json = failure(&error, error.message_id(), error.exit_status());
-                            json["action"] = action_id.into();
-                            json
-                        }
-                    };
+                    let json =
+                        match session
+                            .execute_control_action(&action_id)
+                            .inspect_err(|error| {
+                                if !error.is_swap() {
+                                    session.notify_room_error(error);
+                                }
+                            }) {
+                            Ok(Some(result)) => {
+                                self.local_swaps.push(PendingLocalSwap {
+                                    action: action_id,
+                                    result,
+                                    due: now + deadline,
+                                    reply,
+                                });
+                                return;
+                            }
+                            Ok(None) => serde_json::json!({ "ok": true, "action": action_id }),
+                            Err(error) => {
+                                let text = if error.is_swap() {
+                                    error.render(session.localizer())
+                                } else {
+                                    error.to_string()
+                                };
+                                let mut json =
+                                    failure(&text, error.message_id(), error.exit_status());
+                                json["action"] = action_id.into();
+                                json
+                            }
+                        };
                     let _ = reply.send(Response::Json(json));
                 }
                 // Reading and turning sync off stay free; writing the folder needs Pro.
@@ -362,7 +385,7 @@ impl PendingOps {
                 Err(error) => {
                     let outcome = Outcome::Rejected {
                         code: reject_code(&error),
-                        detail: known_outputs(session, &error),
+                        detail: known_outputs(session, command, &error),
                     };
                     return send_outcome(session, reply, outcome);
                 }
@@ -460,6 +483,7 @@ impl PendingOps {
             due: now + deadline,
             observed_after: session.observation_count(),
             in_part,
+            script_refusal: session.pending_control_swap(),
             reply,
         });
     }
@@ -477,7 +501,18 @@ impl PendingOps {
                 .observed(session)
                 .then(|| session.custom_layout_failure(pending.arranged()))
                 .flatten();
-            let outcome = if let Some(failure) = failure {
+            let script_refusal = pending.script_refusal.as_ref().and_then(|result| {
+                result
+                    .borrow()
+                    .as_ref()
+                    .and_then(|answer| answer.as_ref().err().cloned())
+            });
+            let outcome = if let Some(error) = script_refusal {
+                Outcome::Rejected {
+                    code: RejectCode::Layout,
+                    detail: error.render_cause(session.localizer()),
+                }
+            } else if let Some(failure) = failure {
                 Outcome::Unconfirmed {
                     reason: UnconfirmedReason::Divergence,
                     windows: pending.diverged(session),
@@ -511,11 +546,35 @@ impl PendingOps {
             };
             send_answer(session, pending.reply, outcome, pending.in_part);
         }
+        for pending in std::mem::take(&mut self.local_swaps) {
+            if pending.reply.is_closed() {
+                continue;
+            }
+            let answer = pending.result.borrow().clone();
+            let response = match answer {
+                Some(Ok(())) => serde_json::json!({"ok": true, "action": pending.action}),
+                Some(Err(error)) => {
+                    serde_json::json!({"ok": false, "action": pending.action, "error": error.render(session.localizer()), "error_id": error.message_id().as_str()})
+                }
+                None if now >= pending.due => {
+                    serde_json::json!({"ok": false, "action": pending.action, "error": session.localizer().text("error-app-operation-confirmation-timeout")})
+                }
+                None => {
+                    self.local_swaps.push(pending);
+                    continue;
+                }
+            };
+            let _ = pending.reply.send(Response::Json(response));
+        }
     }
 
     /// The nearest pending deadline, for the loop's sleep.
     pub fn next_deadline(&self) -> Option<Instant> {
-        self.pending.iter().map(|pending| pending.due).min()
+        self.pending
+            .iter()
+            .map(|pending| pending.due)
+            .chain(self.local_swaps.iter().map(|pending| pending.due))
+            .min()
     }
 
     /// The agents page's undo button: the same restore as the MCP tool, with no one to answer.
@@ -536,6 +595,9 @@ impl PendingOps {
         for pending in std::mem::take(&mut self.pending) {
             send_answer(session, pending.reply, unconfirmed(reason), pending.in_part);
         }
+        for pending in std::mem::take(&mut self.local_swaps) {
+            let _ = pending.reply.send(Response::Json(serde_json::json!({"ok": false, "action": pending.action, "error": session.localizer().text("error-app-operation-confirmation-timeout")})));
+        }
     }
 
     /// Answers every pending op, and `queued` without running them, with the refusal `error`.
@@ -546,6 +608,9 @@ impl PendingOps {
         error: &crate::AppError,
     ) {
         let refusal = refused(session, error);
+        for pending in std::mem::take(&mut self.local_swaps) {
+            let _ = pending.reply.send(Response::Json(serde_json::json!({"ok": false, "action": pending.action, "error": error.render(session.localizer())})));
+        }
         let pending = std::mem::take(&mut self.pending).into_iter();
         for reply in pending
             .map(|pending| pending.reply)

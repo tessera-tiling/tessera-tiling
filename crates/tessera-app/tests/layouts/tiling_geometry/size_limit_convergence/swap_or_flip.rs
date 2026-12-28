@@ -58,7 +58,10 @@ fn tiled(fx: &Fixture) -> Vec<u64> {
 fn assert_refused_swap(fx: &mut Fixture, before: &[Rect]) {
     assert_eq!(tiled(fx), [1, 2, 3]);
     assert_eq!(frames(fx), before);
-    assert_eq!(fx.take_feedback(), [REFUSED]);
+    assert_eq!(
+        fx.take_feedback(),
+        ["This swap does not fit here: These windows do not fit together here."]
+    );
 }
 
 #[rstest]
@@ -85,6 +88,58 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
     assert_refused_swap(&mut fx, &before);
 }
 
+#[test]
+fn swap_offer_copy_response_explains_an_anonymous_conflict_without_identifiers() {
+    let mut fx = start("tall", &TALL);
+    let error = fx
+        .handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2),
+        }))
+        .unwrap_err();
+    let text = error.render(&tessera_i18n::Localizer::with_locale("en"));
+    assert!(
+        text.contains("These windows do not fit together here."),
+        "{text}"
+    );
+    assert!(!text.contains("window 1"), "{text}");
+}
+#[test]
+fn swap_offer_copy_agent_receives_the_conflict_without_a_notice() {
+    use tessera_app::control::{ControlJob, PendingOps};
+    use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
+    use tessera_core::mcp::Outcome;
+    let mut fx = start("tall", &TALL);
+    let (reply, mut receiver) = tokio::sync::oneshot::channel();
+    PendingOps::default().submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            number: None,
+            request: Request::Agent(AgentRequest::Mutate {
+                tool: "swap_windows",
+                command: Command::SwapWindows {
+                    left: WindowId::new(1),
+                    right: WindowId::new(2),
+                },
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        std::time::Instant::now(),
+    );
+    let Response::Mutation(
+        Outcome::Rejected {
+            detail: Some(text), ..
+        },
+        _,
+    ) = receiver.try_recv().unwrap()
+    else {
+        panic!("expected a refused swap");
+    };
+    assert_eq!(text, "These windows do not fit together here.");
+    assert!(fx.take_feedback().is_empty());
+}
 #[test]
 fn a_flip_that_does_not_fit_is_refused() {
     let mut fx = start("bsp", &[(1, 500), (2, 500)]);

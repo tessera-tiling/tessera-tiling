@@ -82,6 +82,10 @@ pub(super) enum ErrorContext {
         output: String,
         minimum: bool,
     },
+    Swap {
+        refusal: Box<tessera_core::error::ExchangeRefusal>,
+        applications: std::collections::BTreeMap<tessera_core::layout::WindowId, String>,
+    },
     /// Typed probe refusals of a backend that could not start (never empty).
     BackendReasons(
         Vec<(
@@ -275,6 +279,37 @@ impl AppError {
         self.context = ErrorContext::Room { output, minimum };
         self
     }
+    pub(crate) fn with_swap(
+        mut self,
+        refusal: &tessera_core::error::ExchangeRefusal,
+        applications: std::collections::BTreeMap<tessera_core::layout::WindowId, String>,
+    ) -> Self {
+        self.detail = None;
+        self.context = ErrorContext::Swap {
+            refusal: Box::new(refusal.clone()),
+            applications,
+        };
+        self
+    }
+
+    pub(crate) fn is_swap(&self) -> bool {
+        matches!(self.context, ErrorContext::Swap { .. })
+    }
+
+    fn swap_conflict(&self, localizer: &Localizer) -> Option<String> {
+        let ErrorContext::Swap {
+            refusal,
+            applications,
+        } = &self.context
+        else {
+            return None;
+        };
+        Some(tessera_ui::hud::swap_conflict_text(
+            refusal,
+            localizer,
+            |window| applications.get(&window).cloned(),
+        ))
+    }
 
     /// The announcement of this error: a failure, in the words of [`Self::render`].
     pub(crate) fn notice(&self, localizer: &Localizer) -> tessera_ui::hud::HudNotice {
@@ -296,6 +331,12 @@ impl AppError {
     }
 
     pub(crate) fn room_notice(&self, localizer: &Localizer) -> Option<tessera_ui::hud::HudNotice> {
+        if let Some(conflict) = self.swap_conflict(localizer) {
+            return Some(tessera_ui::hud::HudNotice::told(
+                tessera_ui::toolkit::component::Level::Warning,
+                format!("{}: {conflict}", localizer.text("swap-offer-title")),
+            ));
+        }
         let ErrorContext::Room { output, minimum } = &self.context else {
             return None;
         };
@@ -326,6 +367,7 @@ impl AppError {
             ErrorContext::Unsupported(operation, reason) => {
                 Some(unsupported_reason_text(localizer, *operation, reason))
             }
+            ErrorContext::Swap { .. } => self.swap_conflict(localizer),
             ErrorContext::Room { .. } => self.room_notice(localizer).map(|notice| notice.text),
             ErrorContext::None | ErrorContext::Args(_) => self.detail.clone(),
         }

@@ -84,6 +84,23 @@ impl App {
         failure.with_room(name, configured_minimum_exceeds(&self.state, output))
     }
 
+    pub(crate) fn swap_error(&self, refusal: &tessera_core::error::ExchangeRefusal) -> AppError {
+        let applications = refusal
+            .members
+            .iter()
+            .filter_map(|(id, _, _)| {
+                let identity = &self.state.window(*id)?.observed.identity;
+                let name = identity
+                    .app_names
+                    .first()
+                    .map(|name| name.as_ref())
+                    .or_else(|| (!identity.class.is_empty()).then_some(identity.class.as_ref()))?;
+                Some((*id, name.to_owned()))
+            })
+            .collect();
+        AppError::command(&CoreError::ExchangeRefused(Box::new(refusal.clone())))
+            .with_swap(refusal, applications)
+    }
     /// A command outside the Preferences window reports a refusal through the notifier.
     pub(crate) fn notify_room_error(&mut self, error: &AppError) {
         if let Some(notice) = error.room_notice(&self.localizer) {

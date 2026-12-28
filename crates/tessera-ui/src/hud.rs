@@ -24,6 +24,7 @@ mod message;
 mod notice;
 mod place;
 mod shadow;
+mod swap_copy;
 #[cfg(test)]
 mod tests;
 mod timeline;
@@ -45,6 +46,7 @@ pub use notice::{
 };
 pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
 pub use shadow::card_shadow;
+pub use swap_copy::swap_conflict_text;
 pub use timeline::{
     HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, paint_hud_layer_card,
 };

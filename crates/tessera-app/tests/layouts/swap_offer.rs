@@ -59,7 +59,63 @@ fn refused_swap() -> (Session, Box<tessera_core::error::ExchangeRefusal>) {
     };
     (state, refusal)
 }
+#[test]
+fn swap_offer_copy_names_the_conflicting_windows_not_the_requested_pair() {
+    let (_, refusal) = refused_swap();
+    let localizer = Localizer::with_locale("en");
+    let text = tessera_ui::hud::swap_conflict_text(&refusal, &localizer, |id| match id.raw() {
+        1 => Some("Messages".into()),
+        2 => Some("Firefox".into()),
+        3 => Some("Music".into()),
+        4 => Some("Terminal".into()),
+        _ => None,
+    });
+    assert_eq!(text, "Music and Messages do not fit in the same column.");
+}
+#[test]
+fn swap_offer_copy_handles_a_shared_or_anonymous_application() {
+    let (_, refusal) = refused_swap();
+    let localizer = Localizer::with_locale("en");
+    let same = tessera_ui::hud::swap_conflict_text(&refusal, &localizer, |_| Some("Music".into()));
+    assert_eq!(same, "The Music windows do not fit in the same column.");
+    let anonymous = tessera_ui::hud::swap_conflict_text(&refusal, &localizer, |_| None);
+    assert_eq!(anonymous, "These windows do not fit together here.");
+    let mut single = *refusal;
+    single
+        .members
+        .retain(|(window, _, _)| *window == WindowId::new(3));
+    let text = tessera_ui::hud::swap_conflict_text(&single, &localizer, |_| None);
+    assert_eq!(text, "An application does not fit in its assigned space.");
+}
 
+#[test]
+fn swap_offer_copy_group_names_only_maximum_contributors() {
+    let (mut state, _) = refused_swap();
+    for (id, width) in [(1, 100), (2, 300), (3, 950), (4, 950)] {
+        state.set_declared_minimum(WindowId::new(id), LearnedMinimum { width, height: 0 });
+    }
+    let CoreError::ExchangeRefused(refusal) = apply_command(
+        &mut state,
+        Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(3),
+        },
+    )
+    .unwrap_err() else {
+        panic!("expected refusal")
+    };
+    let text =
+        tessera_ui::hud::swap_conflict_text(&refusal, &Localizer::with_locale("en"), |id| match id
+            .raw()
+        {
+            1 => Some("Messages".into()),
+            2 => Some("Firefox".into()),
+            3 => Some("Music".into()),
+            4 => Some("Terminal".into()),
+            _ => None,
+        });
+    assert_eq!(text, "Music and Terminal do not fit in the same row.");
+}
 #[test]
 fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
     let (state, refusal) = refused_swap();

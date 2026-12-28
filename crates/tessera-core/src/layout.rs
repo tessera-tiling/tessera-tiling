@@ -96,7 +96,7 @@ pub fn layout_windows<'a>(
 }
 
 /// Reasons a layout request cannot produce valid frames.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LayoutError {
     /// Applying the configured margins left no usable area.
     #[error("area is empty after applying margins")]
@@ -137,7 +137,7 @@ pub enum SizeAxis {
 }
 
 /// Minimum demand of a group of split parts on one axis.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[error(
     "minimum sizes of slots {first}..{end} require {required} of {available} points on {axis:?}"
 )]
@@ -150,14 +150,16 @@ pub struct SplitGroupViolation {
     pub parts: usize,
     pub(crate) bounded: usize,
     pub gap: u32,
+    /// Windows whose established floors contribute to this split.
+    pub contributors: Vec<WindowId>,
 }
 
 impl LayoutError {
-    pub(crate) fn floor_group(self) -> Option<(SizeAxis, std::ops::Range<usize>)> {
+    pub(crate) fn floor_group(&self) -> Option<(SizeAxis, std::ops::Range<usize>)> {
         match self {
             Self::StripFloorsExceedArea {
                 axis, first, end, ..
-            } => Some((axis, first..end)),
+            } => Some((*axis, *first..*end)),
             Self::GroupFloorsExceedArea(group) => Some((group.axis, group.first..group.end)),
             _ => None,
         }
