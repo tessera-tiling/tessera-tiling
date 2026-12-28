@@ -86,7 +86,18 @@ impl App {
     /// The most recent completed search for a refused exchange.
     pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
         self.swap_search_outcome.as_ref().filter(|outcome| {
-            outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
+            let custom = !outcome.scripts.is_empty()
+                || matches!(
+                    &outcome.result,
+                    tessera_core::layout::SwapSearchResult::Found(
+                        tessera_core::layout::SwapChoice::Custom(_)
+                    )
+                );
+            (!custom
+                || self
+                    .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                    .is_ok())
+                && outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         })
     }
     pub(super) fn dismiss_swap_offer(&mut self, token: &str) {
