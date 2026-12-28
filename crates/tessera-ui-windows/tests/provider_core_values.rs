@@ -637,6 +637,49 @@ fn a_system_accent_change_repaints_the_open_previews() {
     );
 }
 
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_open_rules_button_repaints_its_fill_and_caption_together() {
+    use tessera_ui::accent::accent_fill;
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::{notify_accent, notify_scheme};
+
+    let _exclusive = common::uia::live_window();
+    let open = open_live(tessera_ui::SectionId::Rules);
+    let result = std::panic::catch_unwind(|| {
+        let window = open.1;
+        for scheme in [SchemeChoice::Light, SchemeChoice::Dark] {
+            notify_scheme(scheme);
+            for accent in [[0x35, 0x84, 0xe4], [0xaf, 0xff, 0x00]] {
+                notify_accent(Some(accent));
+                let (fill, ink) = accent_fill(accent);
+                let actual = wait_until(APPEAR, || {
+                    let pixels = pixels_in(window, &rules_new_button_bounds(window));
+                    let contains = |rgb: [u8; 3]| {
+                        pixels.iter().any(|pixel| {
+                            pixel
+                                .iter()
+                                .zip(rgb)
+                                .all(|(channel, expected)| channel.abs_diff(expected) <= 2)
+                        })
+                    };
+                    (contains(fill) && contains(ink)).then_some(())
+                });
+                assert!(
+                    actual.is_some(),
+                    "{scheme:?}: live button did not paint both {fill:?} and {ink:?}"
+                );
+            }
+        }
+    });
+    notify_accent(None);
+    notify_scheme(SchemeChoice::System);
+    destroy_live(Some(open));
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
+    }
+}
+
 /// Where the keyboard focus is: the element UI Automation reports (class, name, automation id)
 /// and the foreground and focused windows.
 fn focus_report(window: HWND) -> String {
