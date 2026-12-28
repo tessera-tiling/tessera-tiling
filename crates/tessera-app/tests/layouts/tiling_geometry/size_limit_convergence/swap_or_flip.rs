@@ -88,6 +88,43 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_partial_backend_denial_restores_before_without_receipt() {
+    let mut fx = start("tall", &TALL);
+    let clock = fx.manual_clock();
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    fx.shared.take();
+    *fx.shared.faults.deny_geometry_window.lock().unwrap() = Some(WindowId::new(2));
+    let _ = fx.handle(Input::Action(format!("swap-offer-accept:{id}")));
+    assert!(
+        fx.shared
+            .take()
+            .iter()
+            .any(|entry| entry == "geometry-denied:2")
+    );
+    *fx.shared.faults.deny_geometry_window.lock().unwrap() = None;
+    clock.advance(tessera_control::CONFIRM_DEADLINE + std::time::Duration::from_secs(1));
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(frames(&fx), before);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+}
+#[test]
 fn swap_offer_cross_output_accept_and_undo_restore_both_monitors() {
     let mut fx = start("tall", &TALL);
     fx.shared.metadata.lock().unwrap().insert(
