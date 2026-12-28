@@ -47,7 +47,8 @@ mod native {
             .name()
             .to_string()
             .contains("Dark");
-        let accent = tessera_ui::accent::accent_in_force(dark).expect("the adapter reported one");
+        let accent =
+            tessera_ui::accent::raw_accent_in_force(dark).expect("the adapter reported one");
         let wanted = tessera_ui::accent::accent_fill(accent).0;
         button
             .layer()
@@ -126,6 +127,7 @@ mod native {
     fn open(
         mtm: MainThreadMarker,
         section: SectionId,
+        accent: Option<[u8; 3]>,
     ) -> (AppKitRuntimeAdapter, Retained<NSWindow>) {
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
@@ -136,6 +138,9 @@ mod native {
             None,
             Rc::new(|_: PreferencesChange| Ok(())),
         );
+        if let Some(accent) = accent {
+            tessera_ui::accent::report_system_accent(accent);
+        }
         let window = crate::common::present(&adapter, mtm, section);
         window.makeKeyWindow();
         (adapter, window)
@@ -152,8 +157,8 @@ mod native {
     /// The question is a sheet of the Preferences window, `FormDialogWidth` wide, fixed in size;
     /// its cancel button comes before the confirm button on one line, Escape presses cancel,
     /// Enter presses nothing that confirms, and confirm is drawn prominent.
-    fn the_question_is_the_sheet_the_core_declares(mtm: MainThreadMarker) {
-        let (adapter, window) = open(mtm, SectionId::About);
+    fn the_question_is_the_sheet_the_core_declares(mtm: MainThreadMarker, accent: [u8; 3]) {
+        let (adapter, window) = open(mtm, SectionId::About, Some(accent));
         let node = reset_layouts(&window_id());
         let declared = dialog_size(&node.layout, &AppKitTable);
         let sheet = ask(&adapter, &window);
@@ -291,7 +296,7 @@ mod native {
 
     /// The sheet that adds a layout keeps the margin of the prototype's layer under its foot.
     fn the_gallery_sheet_keeps_a_margin_under_its_foot(mtm: MainThreadMarker) {
-        let (_adapter, window) = open(mtm, SectionId::Layouts);
+        let (_adapter, window) = open(mtm, SectionId::Layouts, None);
         spin_pooled();
         let content = window.contentView().expect("the window has content");
         let label = Localizer::with_locale("en").text("ui-layouts-add-layout");
@@ -320,7 +325,7 @@ mod native {
     /// The gallery is as tall as its layouts, no shorter than the height its node declares and
     /// no taller than the screen; what does not fit scrolls inside it.
     fn the_gallery_fits_its_layouts_up_to_the_screen_and_scrolls(mtm: MainThreadMarker) {
-        let (_adapter, window) = open(mtm, SectionId::Layouts);
+        let (_adapter, window) = open(mtm, SectionId::Layouts, None);
         spin_pooled();
         let content = window.contentView().expect("the window has content");
         let label = Localizer::with_locale("en").text("ui-layouts-add-layout");
@@ -435,8 +440,8 @@ mod native {
 
     /// The rule editor is a sheet of the Preferences window, `FormDialogWidth` wide and no
     /// shorter than `FormDialogMinHeight`; Escape presses its close button and Enter its Save.
-    fn the_rule_editor_is_the_dialog_the_core_declares(mtm: MainThreadMarker) {
-        let (_adapter, window) = open(mtm, SectionId::Rules);
+    fn the_rule_editor_is_the_dialog_the_core_declares(mtm: MainThreadMarker, accent: [u8; 3]) {
+        let (_adapter, window) = open(mtm, SectionId::Rules, Some(accent));
         let localizer = Localizer::with_locale("en");
         let page = window.contentView().expect("the window has content");
         let new_rule = titled(&page, &localizer.text("ui-rules-new"));
@@ -519,11 +524,19 @@ mod native {
             ),
             (
                 "the_question_is_the_sheet_the_core_declares",
-                Box::new(move || the_question_is_the_sheet_the_core_declares(mtm)),
+                Box::new(move || {
+                    crate::common::with_system_accents(mtm, |accent| {
+                        the_question_is_the_sheet_the_core_declares(mtm, accent)
+                    })
+                }),
             ),
             (
                 "the_rule_editor_is_the_dialog_the_core_declares",
-                Box::new(move || the_rule_editor_is_the_dialog_the_core_declares(mtm)),
+                Box::new(move || {
+                    crate::common::with_system_accents(mtm, |accent| {
+                        the_rule_editor_is_the_dialog_the_core_declares(mtm, accent)
+                    })
+                }),
             ),
         ];
         let mut failed = Vec::new();

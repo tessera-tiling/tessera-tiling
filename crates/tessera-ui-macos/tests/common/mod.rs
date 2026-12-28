@@ -5,6 +5,43 @@
 pub const ESCAPE_KEY_CODE: u16 = 53;
 pub const RETURN_KEY_CODE: u16 = 36;
 
+pub fn with_system_accents(mtm: MainThreadMarker, mut run: impl FnMut([u8; 3])) {
+    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+    use tessera_ui::accent::{raw_accent_in_force, report_system_accent, user_accent};
+
+    struct Restore {
+        app: Retained<NSApplication>,
+        appearance: Option<Retained<NSAppearance>>,
+        accent: Option<[u8; 3]>,
+    }
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(accent) = self.accent {
+                report_system_accent(accent);
+            } else {
+                tessera_ui::system_appearance::stop_following_system_appearance();
+            }
+            self.app.setAppearance(self.appearance.as_deref());
+        }
+    }
+    assert!(user_accent().is_none(), "the cases follow the system");
+    let app = NSApplication::sharedApplication(mtm);
+    let _restore = Restore {
+        appearance: app.appearance(),
+        accent: raw_accent_in_force(false),
+        app: app.clone(),
+    };
+    // SAFETY: these are AppKit's named system appearances.
+    for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+        let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
+        app.setAppearance(Some(&appearance));
+        for accent in [[0, 122, 255], [175, 255, 0]] {
+            report_system_accent(accent);
+            run(accent);
+        }
+    }
+}
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
