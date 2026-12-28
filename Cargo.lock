@@ -6753,6 +6753,7 @@ dependencies = [
 name = "tessera-ui-windows"
 version = "1.0.0-beta.6"
 dependencies = [
+ "png",
  "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",

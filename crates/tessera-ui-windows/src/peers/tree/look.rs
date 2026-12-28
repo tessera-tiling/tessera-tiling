@@ -382,33 +382,71 @@ pub(super) fn preview_width(
         .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)))
 }
 
-pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
+pub(super) fn picture(
+    node: &TreeNode,
+    name: &str,
+    expose_ids: bool,
+    localizer: &Localizer,
+) -> Option<View> {
     let drawn = DrawnValues::DEFAULT.with_accent(accent());
     let scheme = picture_scheme();
-    let mut badge = None;
-    let (svg, width) = if let Some(frame) = &node.preview {
+    let (data, width, raster) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);
         let height = width * frame.aspect;
-        let svg = match &node.miniature {
-            Some(miniature) => miniature_svg(miniature, &drawn, scheme, width, height)?,
+        match &node.miniature {
+            Some(miniature) => (
+                miniature_svg(miniature, &drawn, scheme, width, height)?.into_bytes(),
+                width,
+                false,
+            ),
             None => {
-                badge = badge_label(frame, &drawn, scheme, width, height);
-                preview_svg(frame, &drawn, scheme, width, height)?
+                let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+                    node,
+                    None,
+                    0,
+                    tessera_ui::toolkit::factory::Position::Frame(
+                        tessera_ui::toolkit::layout::Rect {
+                            x: 0,
+                            y: 0,
+                            width: width.round() as u32,
+                            height: height.round() as u32,
+                        },
+                    ),
+                    localizer,
+                    Rc::new(drawn),
+                );
+                let artwork =
+                    resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                        dark: scheme == ColorScheme::Dark,
+                        high_contrast: theme::contrast().is_some(),
+                        size: (width, height),
+                        playback: tessera_ui::preview::artwork::Playback::Still,
+                    })?;
+                (
+                    crate::preferences::svg::artwork_png(&artwork, width, height)?,
+                    width,
+                    true,
+                )
             }
-        };
-        (svg, width)
+        }
     } else {
         let geometry = node.diagram.as_ref()?;
         let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
         let height = width * f64::from(geometry.height) / f64::from(geometry.width);
-        (diagram_svg(geometry, &drawn, scheme, width, height), width)
+        (
+            diagram_svg(geometry, &drawn, scheme, width, height).into_bytes(),
+            width,
+            false,
+        )
     };
-    let image = Image::new()
-        .source_svg(EncodedImage::new(svg.into_bytes()))
-        // The picture keeps its aspect and gives way to a narrower column.
-        // Its node wrapper carries the id; a second id here would twin it.
-        .max_width(width)
-        .stretch(Stretch::Uniform);
+    let image = Image::new();
+    let image = if raster {
+        image.source_data(EncodedImage::new(data))
+    } else {
+        image.source_svg(EncodedImage::new(data))
+    }
+    .max_width(width)
+    .stretch(Stretch::Uniform);
     // A reader hears the picture's name from the image on the live page. Under a test paint
     // the node wrapper already carries the name, so the image stays bare to keep one name.
     let named = !name.is_empty() && !expose_ids;
@@ -417,7 +455,7 @@ pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<V
     } else {
         image
     };
-    Some(badged(image, badge))
+    Some(image.into())
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.

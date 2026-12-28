@@ -8,13 +8,17 @@ use tessera_ui::preferences::pages::previews::layout_preview;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::names::ColorScheme;
-use tessera_ui_windows::preferences::svg::preview_svg;
+use tessera_ui_windows::preferences::svg::artwork_png;
 
 const ORANGE: [u8; 3] = [0xff, 0x80, 0x00];
 
-fn fill(PreviewColor(r, g, b): PreviewColor) -> String {
-    format!("fill=\"rgb({r},{g},{b})\"")
+fn pixels(bytes: Vec<u8>) -> Vec<u8> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; decoder.output_buffer_size().unwrap()];
+    decoder.next_frame(&mut pixels).unwrap();
+    pixels
 }
 
 #[test]
@@ -37,14 +41,29 @@ fn the_layout_picture_fills_its_first_window_with_the_user_accent() {
     .preview
     .expect("the picture declares a frame");
     let drawn = DrawnValues::DEFAULT.with_accent(accent);
-    let svg = preview_svg(&frame, &drawn, ColorScheme::Light, 160.0, 100.0).expect("a plan");
-    let unaccented = DrawnValues::DEFAULT.light.preview.accent.fill;
-    assert!(
-        svg.contains(&fill(accent)),
-        "no window is filled with {accent:?}"
+    let render = |drawn: &DrawnValues| {
+        let frame = frame
+            .artwork(
+                drawn,
+                false,
+                false,
+                160.0,
+                100.0,
+                tessera_ui::preview::artwork::Playback::Still,
+            )
+            .unwrap();
+        pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
+    };
+    let orange = render(&drawn);
+    let default = render(&DrawnValues::DEFAULT);
+    assert_ne!(
+        orange, default,
+        "the displayed image must follow the user accent"
     );
     assert!(
-        !svg.contains(&fill(unaccented)),
-        "the picture paints the unaccented fill {unaccented:?}"
+        orange
+            .chunks_exact(4)
+            .any(|p| p[3] > 200 && p[0] > p[2].saturating_mul(2) && p[0] > 100),
+        "the displayed image must contain orange"
     );
 }

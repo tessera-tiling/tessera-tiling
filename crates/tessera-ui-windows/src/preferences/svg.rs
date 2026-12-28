@@ -49,8 +49,33 @@ pub fn preview_svg(
     width: f64,
     height: f64,
 ) -> Option<String> {
-    let plan = picture_plan_settled(frame, drawn, width, height)?;
-    Some(plan_svg(&plan, drawn, scheme, width, height))
+    frame
+        .artwork(
+            drawn,
+            scheme == ColorScheme::Dark,
+            false,
+            width,
+            height,
+            tessera_ui::preview::artwork::Playback::Still,
+        )
+        .map(|artwork| artwork.into_svg())
+}
+
+pub fn artwork_png(
+    artwork: &tessera_ui::preview::artwork::Frame,
+    width: f64,
+    height: f64,
+) -> Option<Vec<u8>> {
+    let pixels = artwork.raster((width * 2.0).round() as u32, (height * 2.0).round() as u32)?;
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, pixels.width as u32, pixels.height as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .ok()?
+        .write_image_data(&pixels.rgba)
+        .ok()?;
+    Some(bytes)
 }
 
 /// The label of the "+N" badge of a picture, in the pixels of its rectangle. `SvgImageSource`
@@ -194,14 +219,17 @@ mod tests {
     fn miniature_draws_a_cell_per_window_and_follows_the_scheme() {
         use tessera_ui::preview::PreviewRect;
         use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
-        let piece = |x, main| MiniaturePiece { window: None, rect: PreviewRect {
-            x,
-            y: 0.1,
-            width: 0.4,
-            height: 0.8,
-        },
-        letter: "K".into(),
-        main, };
+        let piece = |x, main| MiniaturePiece {
+            window: None,
+            rect: PreviewRect {
+                x,
+                y: 0.1,
+                width: 0.4,
+                height: 0.8,
+            },
+            letter: "K".into(),
+            main,
+        };
         let miniature = Miniature {
             layout: LayoutId::Tall,
             tiled: vec![piece(0.05, true), piece(0.55, false)],
@@ -262,8 +290,30 @@ mod tests {
             height,
         )
         .expect("plan");
+        let expected = frame
+            .artwork(
+                &DrawnValues::DEFAULT,
+                false,
+                false,
+                width,
+                height,
+                tessera_ui::preview::artwork::Playback::Still,
+            )
+            .expect("neutral artwork");
+        assert_eq!(
+            light,
+            expected.svg(),
+            "WinUI must display the neutral picture"
+        );
         assert!(count(&light, "rect") >= 2, "screen and windows are rects");
         assert_ne!(light, dark);
-        assert_eq!(light.matches("<g ").count(), light.matches("</g>").count());
+        let encoded = artwork_png(&expected, width, height).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(encoded))
+            .read_info()
+            .unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        let expected_pixels = expected.raster(info.width, info.height).unwrap();
+        assert_eq!(&pixels[..info.buffer_size()], expected_pixels.rgba);
     }
 }
