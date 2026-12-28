@@ -77,7 +77,7 @@ ApplicationWindow {
                 repeat: true
                 running: picture.visible && !Translation.lessMotion && picture.track && picture.frameIndex < picture.track.frames.length
                 onTriggered: picture.frameIndex = picture.artwork.loopMs > 0
-                    ? (picture.frameIndex + 1) % picture.track.frames.length : picture.frameIndex + 1
+                    ? (picture.frameIndex + 1) % Math.min(picture.track.frames.length, Math.ceil(picture.artwork.loopMs / Math.max(1, picture.artwork.frameMs))) : picture.frameIndex + 1
             }
         }
         Label {

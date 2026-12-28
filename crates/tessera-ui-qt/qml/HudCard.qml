@@ -148,7 +148,7 @@ Kirigami.ShadowedRectangle {
                     repeat: true
                     running: thumbnail.visible && !Translation.lessMotion && thumbnailArt.track && thumbnailArt.frameIndex < thumbnailArt.track.frames.length
                     onTriggered: thumbnailArt.frameIndex = card.artwork.loopMs > 0
-                        ? (thumbnailArt.frameIndex + 1) % thumbnailArt.track.frames.length : thumbnailArt.frameIndex + 1
+                        ? (thumbnailArt.frameIndex + 1) % Math.min(thumbnailArt.track.frames.length, Math.ceil(card.artwork.loopMs / Math.max(1, card.artwork.frameMs))) : thumbnailArt.frameIndex + 1
                 }
             }
             readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,

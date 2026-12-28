@@ -26,7 +26,7 @@ QQC2.ScrollView {
         property url fallback
         readonly property var artwork: root.moreContrast ? picture?.preview?.artworkHighContrast ?? null : picture?.preview?.artwork ?? null
         readonly property var track: artwork?.[root.dark ? "dark" : "light"] ?? null
-        readonly property int frameCount: track ? track.frames.length : 0
+        readonly property int frameCount: !track ? 0 : artwork.loopMs > 0 ? Math.min(track.frames.length, Math.ceil(artwork.loopMs / Math.max(1, artwork.frameMs))) : track.frames.length
         readonly property int loopMs: artwork ? artwork.loopMs : 0
         property int frameIndex: 0
         onArtworkChanged: frameIndex = 0
@@ -37,7 +37,7 @@ QQC2.ScrollView {
             repeat: true
             running: artworkImage.visible && !Translation.lessMotion && artworkImage.track && artworkImage.frameIndex < artworkImage.track.frames.length
             onTriggered: artworkImage.frameIndex = artworkImage.artwork.loopMs > 0
-                ? (artworkImage.frameIndex + 1) % artworkImage.track.frames.length : artworkImage.frameIndex + 1
+                ? (artworkImage.frameIndex + 1) % artworkImage.frameCount : artworkImage.frameIndex + 1
         }
     }
 
