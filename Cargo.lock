@@ -6424,6 +6424,7 @@ version = "1.0.0-beta.6"
 dependencies = [
  "fluent-syntax",
  "insta",
+ "miniz_oxide 0.9.1",
  "percent-encoding",
  "resvg",
  "roxmltree",

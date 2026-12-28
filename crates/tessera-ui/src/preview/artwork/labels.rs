@@ -7,6 +7,7 @@ pub struct ArtworkLabel {
     pub text: String,
     pub center: (f64, f64),
     pub size: f64,
+    pub weight: u16,
     pub color: PreviewColor,
     pub opacity: f64,
 }
@@ -23,6 +24,7 @@ impl Frame {
                 let mut x = node.attribute("x")?.parse::<f64>().ok()?;
                 let mut y = node.attribute("y")?.parse::<f64>().ok()?;
                 let mut opacity = 1.;
+                let mut size = node.attribute("font-size")?.parse::<f64>().ok()?;
                 for group in node.ancestors() {
                     if let Some(alpha) = group.attribute("opacity") {
                         opacity *= alpha.parse::<f64>().ok()?;
@@ -34,9 +36,17 @@ impl Frame {
                         .attribute("transform")
                         .and_then(|v| v.strip_prefix("translate("))
                     {
-                        let (dx, dy) = shift.strip_suffix(')')?.split_once(' ')?;
-                        x += dx.parse::<f64>().ok()?;
-                        y += dy.parse::<f64>().ok()?;
+                        let (xy, rest) = shift.split_once(')')?;
+                        let (dx, dy) = xy.split_once(' ')?;
+                        let scale = rest
+                            .trim()
+                            .strip_prefix("scale(")
+                            .and_then(|s| s.strip_suffix(')'))
+                            .and_then(|s| s.parse::<f64>().ok())
+                            .unwrap_or(1.);
+                        x = x * scale + dx.parse::<f64>().ok()?;
+                        y = y * scale + dy.parse::<f64>().ok()?;
+                        size *= scale;
                     }
                 }
                 let rgb =
@@ -46,7 +56,11 @@ impl Frame {
                     text: node.text()?.to_owned(),
                     center: (x, y),
                     color: PreviewColor(red, green, blue),
-                    size: node.attribute("font-size")?.parse().ok()?,
+                    size,
+                    weight: node
+                        .attribute("font-weight")
+                        .and_then(|w| w.parse().ok())
+                        .unwrap_or(600),
                     opacity,
                 })
             })

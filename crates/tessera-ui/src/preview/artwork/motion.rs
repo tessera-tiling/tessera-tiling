@@ -109,6 +109,71 @@ fn value(node: roxmltree::Node<'_, '_>, ms: u32) -> Option<String> {
     Some(prev.to_owned())
 }
 
+struct Timeline {
+    doc: roxmltree::Document<'static>,
+    duration: u32,
+    edits: Vec<(std::ops::Range<usize>, Option<roxmltree::NodeId>, bool)>,
+}
+
+impl Timeline {
+    fn compile(source: &'static str) -> Option<Self> {
+        let doc = roxmltree::Document::parse(source).ok()?;
+        let run = doc
+            .descendants()
+            .find(|n| n.attribute("class") == Some("run"))?;
+        let mut edits = Vec::new();
+        let mut duration = 0;
+        for node in run
+            .descendants()
+            .filter(|n| n.has_tag_name("animate") || n.has_tag_name("animateTransform"))
+        {
+            let parent = node.parent()?;
+            let attr = node.attribute("attributeName")?;
+            duration = duration.max(
+                node.attribute("dur")?
+                    .strip_suffix("ms")?
+                    .parse::<u32>()
+                    .ok()?,
+            );
+            if let Some(old) = parent.attribute_node(attr) {
+                edits.push((old.range_value(), Some(node.id()), false));
+            } else {
+                let pos = parent.range().start + 1 + parent.tag_name().name().len();
+                edits.push((pos..pos, Some(node.id()), true));
+            }
+            edits.push((node.range(), None, false));
+        }
+        edits.sort_unstable_by_key(|e| e.0.start);
+        Some(Self {
+            doc,
+            duration,
+            edits,
+        })
+    }
+}
+
+// Only built-in, immutable files reach this cache. Never retain user data or tinted frames.
+fn timeline(source: &'static str) -> Option<std::sync::Arc<Timeline>> {
+    use std::sync::{Arc, LazyLock, Mutex};
+    static TRACKS: LazyLock<Mutex<std::collections::HashMap<usize, Arc<Timeline>>>> =
+        LazyLock::new(Default::default);
+    let mut tracks = TRACKS.lock().unwrap();
+    let key = source.as_ptr() as usize;
+    if let Some(t) = tracks.get(&key) {
+        return Some(Arc::clone(t));
+    }
+    let t = Arc::new(Timeline::compile(source)?);
+    tracks.insert(key, Arc::clone(&t));
+    Some(t)
+}
+
+pub(super) fn duration(source: &'static str) -> u32 {
+    if !source.contains("<style>") {
+        return 0;
+    }
+    timeline(source).map_or(0, |t| t.duration)
+}
+
 pub(super) fn sample(source: &'static str, playback: Playback) -> Option<Cow<'static, str>> {
     let Some((head, groups)) = source.split_once("<style>") else {
         return Some(Cow::Borrowed(source));
@@ -126,45 +191,34 @@ pub(super) fn sample(source: &'static str, playback: Playback) -> Option<Cow<'st
     let Playback::At(ms) = playback else {
         return Some(settled());
     };
-    let svg = format!("{head}{run}</svg>");
-    let doc = roxmltree::Document::parse(&svg).ok()?;
-    let mut edits = Vec::new();
-    let mut finished = true;
-    for node in doc
-        .descendants()
-        .filter(|n| n.has_tag_name("animate") || n.has_tag_name("animateTransform"))
-    {
-        let parent = node.parent()?;
-        let attr = node.attribute("attributeName")?;
-        let mut sample = value(node, ms)?;
-        finished &= ms
-            >= node
-                .attribute("dur")?
-                .strip_suffix("ms")?
-                .parse::<u32>()
-                .ok()?;
-        if let Some(transform) = node.attribute("type") {
-            sample = format!("{transform}({sample})");
-        }
-        if let Some(old) = parent.attribute_node(attr) {
-            edits.push((old.range_value(), sample));
-        } else {
-            let pos = parent.range().start + 1 + parent.tag_name().name().len();
-            edits.push((pos..pos, format!(" {attr}=\"{sample}\"")));
-        }
-        edits.push((node.range(), String::new()));
-    }
-    if finished {
+    let tracks = timeline(source)?;
+    if ms >= tracks.duration {
         return Some(settled());
     }
-    edits.sort_unstable_by_key(|e| e.0.start);
-    let mut result = String::with_capacity(svg.len());
-    let mut offset = 0;
-    for (range, replacement) in edits {
-        result.push_str(&svg[offset..range.start]);
-        result.push_str(&replacement);
+    let mut result = String::with_capacity(still.len());
+    result.push_str(head);
+    let mut offset = run.as_ptr() as usize - source.as_ptr() as usize;
+    let end = offset + run.len();
+    for (range, id, insert) in &tracks.edits {
+        result.push_str(&source[offset..range.start]);
         offset = range.end;
+        if let Some(id) = id {
+            let node = tracks.doc.get_node(*id)?;
+            if *insert {
+                write!(result, " {}=\"", node.attribute("attributeName")?).ok()?;
+            }
+            let sample = value(node, ms)?;
+            if let Some(transform) = node.attribute("type") {
+                write!(result, "{transform}({sample})").ok()?;
+            } else {
+                result.push_str(&sample);
+            }
+            if *insert {
+                result.push('"');
+            }
+        }
     }
-    result.push_str(&svg[offset..]);
+    result.push_str(&source[offset..end]);
+    result.push_str("</svg>");
     Some(Cow::Owned(result))
 }

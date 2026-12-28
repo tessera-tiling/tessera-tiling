@@ -17,11 +17,16 @@ pub use labels::ArtworkLabel;
 mod live;
 mod motion;
 mod node;
-pub use motion::{Playback, swap_frames};
+mod paths;
+mod prepared;
+pub use prepared::{PaintedFrame, PreparedAnimation, PreparedSwap};
+mod plates;
+pub use motion::{PASS_MS, Playback, swap_frames};
 pub use node::ArtworkContext;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
 static FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/artwork.rs"));
 const WIDTHS: [u32; 9] = [30, 38, 64, 83, 86, 101, 130, 160, 320];
 
@@ -119,7 +124,7 @@ impl Artwork {
     }
 
     pub fn source(self, dark: bool) -> Option<&'static str> {
-        let theme = if dark { "dark" } else { "light" };
+        let theme = "light";
         let key = match self {
             Self::Layout(layout, width) => {
                 let optical = WIDTHS.into_iter().min_by_key(|w| w.abs_diff(width))?;
@@ -161,10 +166,7 @@ impl Artwork {
                 format!("{theme}/diagrams/{name}")
             }
         };
-        FILES
-            .binary_search_by_key(&key.as_str(), |f| f.0)
-            .ok()
-            .map(|i| FILES[i].1)
+        plates::source(&key[6..], dark)
     }
 
     /// Each request is independent. Replacing an image never carries a clock or palette over.
@@ -199,24 +201,57 @@ impl Artwork {
                 }
             }
         }
-        Some(Frame(svg))
+        let mut frame = Frame::still(svg);
+        if let Playback::At(ms) = playback {
+            let duration = motion::duration(source);
+            if ms < duration {
+                frame.duration_ms = duration;
+            }
+        }
+        Some(frame)
     }
 }
 
 /// A complete, script-free image for the current instant.
 #[derive(Debug, Clone)]
-pub struct Frame(Cow<'static, str>);
+pub struct Frame {
+    svg: Cow<'static, str>,
+    pub view_box: (f64, f64),
+    pub duration_ms: u32,
+    pub loop_ms: u32,
+    pub frame_ms: u32,
+}
 impl Frame {
+    fn still(svg: Cow<'static, str>) -> Self {
+        let mut values = svg
+            .split_once("viewBox=\"")
+            .expect("approved viewBox")
+            .1
+            .split_once('"')
+            .unwrap()
+            .0
+            .split_whitespace()
+            .skip(2)
+            .map(|n| n.parse().unwrap());
+        let view_box = (values.next().unwrap(), values.next().unwrap());
+        Self {
+            svg,
+            view_box,
+            duration_ms: 0,
+            loop_ms: 0,
+            frame_ms: super::plan::FRAME_MS,
+        }
+    }
     pub fn into_svg(self) -> String {
-        self.0.into_owned()
+        self.svg.into_owned()
     }
     pub fn svg(&self) -> &str {
-        &self.0
+        &self.svg
     }
     /// Straight-alpha artwork layer. Raster consumers draw [`Self::labels`] with native text.
     pub fn raster(&self, width: u32, height: u32) -> Option<Thumbnail> {
         let tree = usvg::Tree::from_str(
-            &self.0,
+            &self.svg,
             &usvg::Options::default(),
             &usvg::Resolvers::default(),
         )

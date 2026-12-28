@@ -18,6 +18,20 @@ fn reference(source: &str) -> String {
     }
 }
 
+#[test]
+fn artwork_every_packed_plate_matches_the_approved_bytes() {
+    for &(key, expected) in FILES {
+        let (theme, name) = key.split_once('/').unwrap();
+        if name == "brand/shadow" {
+            continue;
+        }
+        assert!(
+            super::super::plates::source(name, theme == "dark") == Some(expected),
+            "{key}"
+        );
+    }
+}
+
 fn compare(key: &str, expected: &str, frame: &Frame) {
     let tree = usvg::Tree::from_str(
         expected,
@@ -42,7 +56,7 @@ fn compare(key: &str, expected: &str, frame: &Frame) {
         let rgb = [channel(p[0]), channel(p[1]), channel(p[2])];
         let wanted = [q.red(), q.green(), q.blue()];
         assert!(
-            p[3] == q.alpha() && rgb.into_iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 1),
+            p[3] == q.alpha() && rgb == wanted,
             "{key} {w}x{h} at ({},{}): {p:?} against {q:?}",
             i % actual.width,
             i / actual.width
@@ -65,7 +79,7 @@ fn compare(key: &str, expected: &str, frame: &Frame) {
     );
 }
 
-fn approved(key: &str) -> &'static str {
+pub(super) fn approved(key: &str) -> &'static str {
     FILES
         .iter()
         .find(|(name, _)| *name == key)
@@ -192,7 +206,7 @@ fn artwork_symbol_approved_pixels_ignore_the_layout_accent() {
                 compare(
                     key,
                     source,
-                    &Frame(motion::sample(source, Playback::at(0, true, false)).unwrap()),
+                    &Frame::still(motion::sample(source, Playback::at(0, true, false)).unwrap()),
                 );
                 continue;
             }

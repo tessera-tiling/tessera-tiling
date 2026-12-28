@@ -13,10 +13,10 @@ use crate::preferences::{
     ArrangementChoice, LAYOUT_ENTRIES, Margins, PreferencesModel, layout_entry, layout_message,
 };
 use crate::preview::{
-    LayoutSpacing, PreviewScene, SAMPLE_WINDOWS, SpacedWindow, SpacingStyle, build_scene_with,
-    preview_palette, render_spacing_windows_svg, render_svg, scene_plan_settled, spacing_windows,
+    LayoutSpacing, PreviewScene, SAMPLE_WINDOWS, build_scene_with, preview_palette,
+    scene_plan_settled, screen_frame_height, spacing_plan,
 };
-use crate::toolkit::component::{ChoiceOption, TextRef};
+use crate::toolkit::component::{ChoiceOption, PreviewSpacing, TextRef};
 use crate::toolkit::drawn::DrawnValues;
 use tessera_core::geometry::Insets;
 use tessera_core::layout::{LayoutId, LayoutOptions};
@@ -109,10 +109,18 @@ impl LayoutsGallery {
         &self.entries
     }
 
-    /// Renders an animated/static SVG preview of `layout` with active pane ratios.
+    /// The gallery sample follows the reader's color scheme.
     pub fn render_preview(&self, layout: LayoutId) -> String {
         self.preview_scene(layout, SAMPLE_WINDOWS)
-            .map(|scene| render_svg(&scene, &self.drawn))
+            .and_then(|scene| {
+                scene_plan_settled(
+                    &scene,
+                    &self.drawn,
+                    f64::from(scene.area.width()),
+                    f64::from(scene.area.height()),
+                )
+            })
+            .map(|plan| plan.reader_svg(&self.drawn))
             .unwrap_or_default()
     }
 
@@ -176,20 +184,7 @@ impl LayoutsGallery {
 
     /// Renders a spacing preview with `screen_padding` from each screen edge.
     pub fn render_spacing_preview(&self) -> String {
-        let gap_px = self.margins_enabled.then_some(self.margin_size);
-        let style = SpacingStyle {
-            gap_px,
-            top: self.screen_padding.top,
-            right: self.screen_padding.right,
-            bottom: self.screen_padding.bottom,
-            left: self.screen_padding.left,
-            reserved_top: 0,
-        };
-        let options = LayoutOptions {
-            main_pane_count: self.main_pane_count,
-            main_pane_ratio: self.main_pane_ratio,
-            margins: Insets::default(),
-        };
+        let menu_bar = !self.ignore_menu_bar;
         let Some(layout) = self
             .entries
             .iter()
@@ -198,15 +193,20 @@ impl LayoutsGallery {
         else {
             return String::new();
         };
-        let Some(windows) =
-            spacing_windows(layout, self.drawn.preview.spacing_windows, &options, style)
-        else {
-            return String::new();
+        let spacing = PreviewSpacing {
+            layout,
+            menu_bar,
+            main_pane_count: self.main_pane_count as u32,
+            main_pane_ratio_percent: (self.main_pane_ratio * 100.).round() as u32,
+            gap: self.margins_enabled.then_some(self.margin_size),
+            margins: self.screen_padding,
+            highlight: None,
         };
-        let Ok(windows): Result<[SpacedWindow; 3], _> = windows.try_into() else {
-            return String::new();
-        };
-        render_spacing_windows_svg(&windows, !self.ignore_menu_bar, &self.drawn)
+        let width = self.drawn.screen.width;
+        let height = screen_frame_height(width, menu_bar, &self.drawn);
+        spacing_plan(&spacing, &self.drawn, width.into(), height.into())
+            .map(|plan| plan.reader_svg(&self.drawn))
+            .unwrap_or_default()
     }
 }
 

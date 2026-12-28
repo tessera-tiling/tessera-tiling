@@ -13,6 +13,7 @@ use crate::toolkit::{
 pub struct ArtworkContext {
     pub design: Design,
     pub dark: bool,
+    pub high_contrast: bool,
     pub rtl: bool,
     pub foreground: PreviewColor,
     pub size: (f64, f64),
@@ -25,6 +26,7 @@ impl ResolvedNode {
         let ArtworkContext {
             design,
             dark,
+            high_contrast,
             rtl,
             foreground,
             size: (width, height),
@@ -40,7 +42,19 @@ impl ResolvedNode {
         if let Some(topology) = &self.monitor_topology {
             return topology.artwork(palette, width, height);
         }
-        let art = if let Some(mini) = &self.miniature {
+        let art = if surface == Surface::Notification && self.id.name() == Some("swap-notice") {
+            Artwork::Diagram(Diagram::SwapNotice)
+        } else if self.id.is_under(
+            &crate::preferences::pages::welcome::id()
+                .child("picture")
+                .child("after"),
+        ) && self
+            .miniature
+            .as_ref()
+            .is_some_and(|m| m.layout == tessera_core::layout::LayoutId::Tall)
+        {
+            Artwork::Diagram(Diagram::Welcome)
+        } else if let Some(mini) = &self.miniature {
             if matches!(
                 surface,
                 Surface::Tray | Surface::Notification | Surface::Hud
@@ -51,10 +65,14 @@ impl ResolvedNode {
                 return mini.artwork(&self.drawn, dark, width, height);
             }
         } else if let Some(frame) = self.preview {
-            return frame.artwork(&self.drawn, dark, width, height, playback);
+            return frame.artwork(&self.drawn, dark, high_contrast, width, height, playback);
         } else if let Some(geometry) = &self.diagram {
             let diagram = if geometry.shapes == crate::preferences::diagram::pro_tiles().shapes {
-                Diagram::Pro
+                if self.compact {
+                    Diagram::ProApp
+                } else {
+                    Diagram::Pro
+                }
             } else {
                 [
                     RowDiagram::PointerFollowsFocus,
@@ -92,7 +110,7 @@ impl ResolvedNode {
         if rtl && matches!(art, Artwork::Icon("right" | "arrow")) {
             let (head, rest) = frame.svg().split_once('>')?;
             let (body, _) = rest.rsplit_once("</svg>")?;
-            frame = Frame(
+            frame = Frame::still(
                 format!(r#"{head}><g transform="translate(16 0) scale(-1 1)">{body}</g></svg>"#)
                     .into(),
             );

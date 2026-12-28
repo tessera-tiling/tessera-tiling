@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod approved_pixels;
+mod live_paint;
 
 use super::*;
 use crate::toolkit::drawn::DrawnValues;
@@ -11,12 +12,16 @@ fn artwork_symbol_disabled_tray_retains_the_full_approved_mark() {
     use crate::tray::{ICON_SIZES, TrayIcon, icon_rgba};
     for state in [TrayIcon::Enabled, TrayIcon::Disabled] {
         for (size, pixels) in ICON_SIZES.into_iter().zip(icon_rgba(state)) {
-            let approved = state
-                .artwork(size)
-                .frame(false, None, None, Playback::Still)
-                .unwrap()
-                .raster(size, size)
-                .unwrap();
+            let variant = if state == TrayIcon::Enabled {
+                "compact"
+            } else {
+                "disabled"
+            };
+            let approved = Frame::still(
+                approved_pixels::approved(&format!("light/brand/{variant}-{size}")).into(),
+            )
+            .raster(size, size)
+            .unwrap();
             assert!(approved.rgba == pixels, "wrong {state:?} mark at {size}px");
         }
     }
@@ -129,6 +134,7 @@ fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
             .artwork(ArtworkContext {
                 design,
                 dark: false,
+                high_contrast: false,
                 rtl,
                 foreground: PreviewColor(130, 0, 201),
                 size: (16., 16.),
@@ -211,7 +217,7 @@ fn artwork_surface_every_approved_variant_survives_sampling() {
         for playback in [Playback::Still, Playback::At(173)] {
             let sample =
                 motion::sample(source, playback).unwrap_or_else(|| panic!("{key} {playback:?}"));
-            let raster = Frame(sample)
+            let raster = Frame::still(sample)
                 .raster(64, 40)
                 .unwrap_or_else(|| panic!("{key} {playback:?}"));
             assert!(
@@ -229,7 +235,7 @@ fn artwork_surface_gallery_uses_a_landscape_for_live_counts() {
     use tessera_i18n::Localizer;
     let locale = Localizer::with_locale("en");
     let gallery = LayoutsGallery::new(&PreferencesModel::new(&locale), &locale);
-    let frame = Frame(
+    let frame = Frame::still(
         gallery
             .render_preview_for(LayoutId::Tall, 3, super::super::PreviewColorScheme::Light)
             .into(),

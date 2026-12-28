@@ -62,18 +62,51 @@ impl TrayBitmapEncoder for PngBitmapEncoder {
     }
 }
 
-/// [`layout_thumbnail`] as a PNG, for the StatusNotifierItem menu. Empty, so the entry is
-/// text only, when the layout engine refuses the layout.
+/// One shared generation of GNOME pixels and StatusNotifierItem PNGs.
+#[derive(Default)]
+struct Thumbnails {
+    drawn: Option<DrawnValues>,
+    entries: std::collections::BTreeMap<LayoutId, (RgbaIcon, Option<Vec<u8>>)>,
+}
+
+fn thumbnail(layout: LayoutId, drawn: &DrawnValues, png: bool) -> Vec<u8> {
+    static CACHE: LazyLock<std::sync::Mutex<Thumbnails>> = LazyLock::new(Default::default);
+    let mut cache = CACHE.lock().expect("tray thumbnail cache");
+    if cache.drawn.as_ref() != Some(drawn) {
+        cache.entries.clear();
+        cache.drawn = Some(*drawn);
+    }
+    let entry = match cache.entries.entry(layout) {
+        std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+        std::collections::btree_map::Entry::Vacant(e) => {
+            let Some(image) = layout_thumbnail(layout, drawn) else {
+                return Vec::new();
+            };
+            e.insert((
+                RgbaIcon {
+                    width: image.width as u32,
+                    height: image.height as u32,
+                    pixels: image.rgba,
+                },
+                None,
+            ))
+        }
+    };
+    if png {
+        entry
+            .1
+            .get_or_insert_with(|| PngBitmapEncoder.encode(&entry.0).unwrap_or_default())
+            .clone()
+    } else {
+        entry.0.pixels.clone()
+    }
+}
+
 pub(super) fn thumbnail_png(layout: LayoutId, drawn: &DrawnValues) -> Vec<u8> {
-    let Some(thumbnail) = layout_thumbnail(layout, drawn) else {
-        return Vec::new();
-    };
-    let icon = RgbaIcon {
-        width: thumbnail.width as u32,
-        height: thumbnail.height as u32,
-        pixels: thumbnail.rgba,
-    };
-    PngBitmapEncoder.encode(&icon).unwrap_or_default()
+    thumbnail(layout, drawn, true)
+}
+pub(super) fn thumbnail_rgba(layout: LayoutId, drawn: &DrawnValues) -> Vec<u8> {
+    thumbnail(layout, drawn, false)
 }
 
 /// Builds the ARGB32 pixmaps a panel reads from the straight alpha RGBA rasters of `icon`.

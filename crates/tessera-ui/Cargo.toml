@@ -23,6 +23,7 @@ strum.workspace = true
 unicode-normalization = { workspace = true }
 resvg = { version = "0.51.0", default-features = false }
 roxmltree = "0.21.3"
+miniz_oxide = "0.9.1"
 
 [dev-dependencies]
 tessera-ui-tables = { workspace = true }
@@ -33,3 +34,6 @@ tempfile = { workspace = true }
 tessera-ui-test-support.workspace = true
 # Fluent parser used to verify localized variable references in the test common module.
 fluent-syntax = "0.12.0"
+
+[build-dependencies]
+miniz_oxide = "0.9.1"

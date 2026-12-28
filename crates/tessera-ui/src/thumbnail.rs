@@ -24,9 +24,25 @@ pub fn layout_thumbnail(layout: LayoutId, drawn: &DrawnValues) -> Option<Thumbna
     let (area_width, area_height) = (area.width() as usize, area.height() as usize);
     let width = drawn.menu.thumbnail_width.round().max(1.0) as usize;
     let height = (width * area_height + area_width / 2) / area_width;
-    Artwork::Layout(layout, width as u32)
+    let mut image = Artwork::Layout(layout, width as u32)
         .frame(true, Some(&drawn.dark.preview), None, Playback::Still)?
-        .raster(width as u32, height as u32)
+        .raster(width as u32, height as u32)?;
+    let color = drawn.menu.backdrop;
+    for [r, g, b, a] in image.rgba.as_chunks_mut::<4>().0 {
+        if *a == 255 {
+            continue;
+        }
+        let behind = f64::from(255 - *a) * drawn.menu.backdrop_alpha;
+        let alpha = f64::from(*a) + behind;
+        if alpha > 0. {
+            for (channel, bg) in [(r, color.0), (g, color.1), (b, color.2)] {
+                *channel = ((f64::from(*channel) * f64::from(*a) + f64::from(bg) * behind) / alpha)
+                    .round() as u8;
+            }
+            *a = alpha.round() as u8;
+        }
+    }
+    Some(image)
 }
 
 /// The finished thumbnail pixels of `layout` with the `drawn` values: the straight-alpha

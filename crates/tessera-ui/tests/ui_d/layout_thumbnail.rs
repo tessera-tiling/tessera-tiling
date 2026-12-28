@@ -19,12 +19,21 @@ fn rows(thumbnail: &Thumbnail) -> Vec<Vec<[u8; 4]>> {
 }
 
 #[test]
-fn artwork_palette_menu_keeps_the_landscape_and_clear_gaps() {
+fn artwork_palette_menu_keeps_the_landscape_and_translucent_gaps() {
     let thumbnail = tall();
     assert_eq!((thumbnail.width, thumbnail.height), (30, 19));
     assert_eq!(thumbnail.rgba.len(), 30 * 19 * 4);
     let rows = rows(&thumbnail);
-    assert!(rows.iter().flatten().any(|p| p[3] == 0));
+    let menu = DrawnValues::DEFAULT.menu;
+    assert_eq!(
+        rows[0][0],
+        [
+            menu.backdrop.0,
+            menu.backdrop.1,
+            menu.backdrop.2,
+            (menu.backdrop_alpha * 255.).round() as u8
+        ]
+    );
     let mut shades = std::collections::BTreeSet::new();
     for row in &rows {
         for pixel in &row[..12] {

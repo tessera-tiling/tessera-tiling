@@ -59,43 +59,72 @@ pub(super) fn tint(svg: &str, dark: bool, p: &PreviewPalette) -> String {
     result
 }
 
-fn layers(source: &'static str) -> (&'static str, &'static str) {
-    let gradients = source
+fn gradients(source: &'static str) -> &'static str {
+    source
         .split_once("<defs>")
         .unwrap()
         .1
         .split_once("<clipPath")
         .unwrap()
-        .0;
-    let wave = source
-        .split_once("<g transform=\"scale(")
-        .unwrap()
-        .1
-        .split_once('>')
-        .unwrap()
-        .1
-        .split_once("</g>")
-        .unwrap()
-        .0;
-    (gradients, wave)
+        .0
 }
 
 impl PicturePlan {
     /// A sampled live picture, including the geometry supplied by custom layouts.
+    pub(crate) fn reader_svg(&self, drawn: &crate::toolkit::drawn::DrawnValues) -> String {
+        let light = self.artwork(&drawn.light.preview);
+        let dark = self.artwork(&drawn.dark.preview);
+        let (head, day) = light.svg().split_once('>').unwrap();
+        let day = day
+            .strip_suffix("</svg>")
+            .unwrap()
+            .replace(".canvas{", ".day .canvas{");
+        let night = dark
+            .svg()
+            .split_once('>')
+            .unwrap()
+            .1
+            .replace(".canvas{", ".night .canvas{")
+            .replace("id=\"", "id=\"night-")
+            .replace("url(#", "url(#night-");
+        format!(
+            r#"{head}><style>.night{{display:none}}@media(prefers-color-scheme:dark){{.night{{display:inline}}.day{{display:none}}}}</style><g class="day">{day}</g><g class="night">{}</g></svg>"#,
+            night.strip_suffix("</svg>").unwrap()
+        )
+    }
+
     pub fn artwork(&self, palette: &PreviewPalette) -> Frame {
         let dark =
             classify_color_scheme(None, Some(rgb(palette.canvas).map(|c| f32::from(c) / 255.)))
                 .is_dark();
-        let (gradients, wave) = layers(
+        let gradients = gradients(
             Artwork::Diagram(super::Diagram::Monitors)
                 .source(dark)
                 .unwrap(),
         );
         let (width, height) = self.scene_size;
         let scale = self.fit.scale;
-        let mut svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><defs>{gradients}</defs>"#
+        let (left, top) = (self.fit.left, self.fit.top);
+        let (vw, vh) = self.screen.as_ref().map_or(
+            (width * scale + 2. * left, height * scale + 2. * top),
+            |s| {
+                (
+                    s.frame.rect.width + s.ring_width,
+                    s.frame.rect.height + s.ring_width,
+                )
+            },
         );
+        let mut svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}" viewBox="0 0 {vw} {vh}"><defs>{gradients}</defs>"#
+        );
+        if let Some(screen) = &self.screen {
+            super::paths::screen(&mut svg, screen, palette);
+        }
+        write!(
+            svg,
+            r#"<g transform="translate({left} {top}) scale({scale})">"#
+        )
+        .unwrap();
         if let Some(canvas) = self.canvas {
             let ink = palette.color(canvas.fill).hex();
             write!(svg,r#"<style>.canvas{{fill:{ink}}}</style><rect class="canvas" width="{width}" height="{height}" rx="{}" opacity="{}"/>"#,canvas.shape.radius,canvas.opacity).unwrap();
@@ -130,7 +159,25 @@ impl PicturePlan {
             }
             let main = fill == PaletteRole::AccentFill;
             let gradient = if main { "sea" } else { "ice" };
-            let rim = if dark { "#95a3b3" } else { "#667a91" };
+            let rim = if palette.window.stroke == palette.ink {
+                palette.ink.hex()
+            } else if dark {
+                "#95a3b3".into()
+            } else {
+                "#667a91".into()
+            };
+            let cell = index
+                .checked_sub(self.windows.len())
+                .and_then(|i| self.cells.get(i));
+            let dash = cell
+                .and_then(|c| c.dash)
+                .or_else(|| self.windows.get(index).and_then(|w| w.dash));
+            if let Some(cell) = cell {
+                for layer in &cell.shadow {
+                    let r = layer.rect;
+                    write!(svg,r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}" fill="{}" opacity="{}"/>"#,r.x,r.y,r.width,r.height,layer.radius,cell.shadow_color.hex(),cell.shadow_alpha).unwrap();
+                }
+            }
             let border = if width * scale < 60. {
                 0.6
             } else if width * scale >= 320. {
@@ -153,9 +200,12 @@ impl PicturePlan {
                 corner(left && bottom),
             );
             let class = if main { "accent" } else { "window" };
-            write!(svg,r##"<g class="{class}" opacity="{opacity}" transform="translate({x} {y})"><defs><path id="p{index}" d="M{a} 0H{}A{b} {b} 0 0 1 {w} {b}V{}A{c} {c} 0 0 1 {} {h}H{d}A{d} {d} 0 0 1 0 {}V{a}A{a} {a} 0 0 1 {a} 0Z"/><clipPath id="c{index}"><use href="#p{index}"/></clipPath></defs><g clip-path="url(#c{index})"><rect width="{w}" height="{h}" fill="url(#{gradient})"/>"##,w-b,h-c,w-c,h-d).unwrap();
+            let radii = [a, b, c, d];
+            write!(svg,r#"<g class="{class}" opacity="{opacity}" transform="translate({x} {y})"><path fill="url(#{gradient})" d=""#).unwrap();
+            super::paths::rounded(&mut svg, w, h, radii, 0.);
+            svg.push_str("\"/>");
             if main {
-                write!(svg, r#"<g transform="scale({w} {h})">{wave}</g>"#).unwrap();
+                super::paths::waves(&mut svg, w, h, radii);
             }
             if w * scale >= 28. && h * scale >= 16. {
                 let ink = if main {
@@ -175,10 +225,7 @@ impl PicturePlan {
                     .unwrap();
                 }
             }
-            if let Some(cell) = index
-                .checked_sub(self.windows.len())
-                .and_then(|i| self.cells.get(i))
-            {
+            if let Some(cell) = cell {
                 label(
                     &mut svg,
                     &cell.letter,
@@ -188,14 +235,20 @@ impl PicturePlan {
                 );
             }
             if !main {
+                let stroke = (border / scale).min(cap);
                 write!(
                     svg,
-                    r##"<use href="#p{index}" fill="none" stroke="{rim}" stroke-width="{}"/>"##,
-                    2. * border / scale
+                    r#"<path fill="none" stroke="{rim}" stroke-width="{stroke}" "#
                 )
                 .unwrap();
+                if let Some((length, gap)) = dash {
+                    write!(svg, r#"stroke-dasharray="{length} {gap}" "#).unwrap();
+                }
+                svg.push_str("d=\"");
+                super::paths::rounded(&mut svg, w, h, radii, stroke / 2.);
+                svg.push_str("\"/>");
             }
-            svg.push_str("</g></g>");
+            svg.push_str("</g>");
         };
         for (i, window) in self.windows.iter().enumerate() {
             pane(window.body.rect, window.fill, window.opacity, i);
@@ -237,7 +290,13 @@ impl PicturePlan {
                 label(&mut svg, &badge.label, x, y, badge.text_size);
             }
         }
-        svg.push_str("</svg>");
-        Frame(tint(&svg, dark, palette).into())
+        svg.push_str("</g></svg>");
+        let mut frame = Frame::still(tint(&svg, dark, palette).into());
+        if let Some(clock) = self.clock {
+            frame.duration_ms = clock.settled_ms;
+            frame.loop_ms = clock.loop_ms;
+            frame.frame_ms = clock.frame_ms;
+        }
+        frame
     }
 }

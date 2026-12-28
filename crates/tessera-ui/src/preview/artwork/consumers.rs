@@ -86,6 +86,7 @@ impl PreviewFrame {
         &self,
         drawn: &DrawnValues,
         dark: bool,
+        high_contrast: bool,
         width: f64,
         height: f64,
         playback: Playback,
@@ -93,7 +94,26 @@ impl PreviewFrame {
         if width <= 0. || height <= 0. {
             return None;
         }
-        let palette = preview_palette(drawn, dark);
+        let palette =
+            &super::super::spacing_preview_palette(drawn, dark, self.spacing.is_some(), || {
+                high_contrast
+            });
+        if let Some(spacing) = self.spacing
+            && spacing
+                == (crate::toolkit::component::PreviewSpacing {
+                    menu_bar: spacing.menu_bar,
+                    ..Default::default()
+                })
+            && !high_contrast
+            && matches!(width, 160.0 | 420.0)
+        {
+            return Artwork::Diagram(Diagram::spacing(spacing.menu_bar, width == 160.)).frame(
+                dark,
+                Some(palette),
+                None,
+                playback,
+            );
+        }
         if self.spacing.is_none()
             && self.layout_spacing.is_none()
             && self.options.is_none()
