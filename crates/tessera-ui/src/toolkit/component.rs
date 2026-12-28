@@ -36,6 +36,21 @@ mod tests {
     use super::CardPosition;
     use crate::toolkit::id::{NodeId, Surface};
 
+    #[test]
+    fn qt_shows_a_command_or_a_disabled_text_field_as_read_only() {
+        use super::{Look, NodeKind, qt_read_only_command};
+
+        assert!(qt_read_only_command(NodeKind::Info, Look::Command, true));
+        assert!(qt_read_only_command(
+            NodeKind::TextField,
+            Look::Plain,
+            false
+        ));
+        assert!(qt_read_only_command(NodeKind::Entry, Look::Plain, false));
+        assert!(!qt_read_only_command(NodeKind::Entry, Look::Plain, true));
+        assert!(!qt_read_only_command(NodeKind::Switch, Look::Plain, false));
+    }
+
     /// A row is named by where it sits in the card that holds it, and by nothing else.
     #[test]
     fn a_row_is_only_first_middle_or_last_in_the_card_that_holds_it() {
