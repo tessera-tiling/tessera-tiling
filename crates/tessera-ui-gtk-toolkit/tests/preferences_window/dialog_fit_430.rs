@@ -11,8 +11,8 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::PreferencesChange;
-use tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
+use tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME;
 
 use support::{settle, wait_until};
 
