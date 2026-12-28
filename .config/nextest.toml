@@ -39,6 +39,9 @@ inherits = "default"
 
 [profile.tier3]
 inherits = "default"
+[[profile.tier3.overrides]]
+filter = '(package(=tessera-ui-windows) and kind(lib) and (test(=preferences::window::component::tests::native_row_refusal_announcements) or test(=preferences::window::component::tests::native_shortcut_refusal_announcements))) or (package(=tessera-ui-windows) and binary(=winui_notices) and (test(=native_failure_announcements) or test(=native_toast_announcements)))'
+success-output = "immediate"
 
 
 # Tier 4: live and native smoke tests. Retries exist only here. A test that passes on a
