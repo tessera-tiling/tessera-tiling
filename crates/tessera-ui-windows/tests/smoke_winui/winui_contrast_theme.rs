@@ -10,7 +10,10 @@ use std::time::Duration;
 
 use super::common::{
     self,
-    uia::{bring_to_foreground, largest_live_named, process_window, wait_until, with_uia},
+    uia::{
+        bring_to_foreground, largest_live_named, process_window, toggle_named_switch, wait_until,
+        with_uia,
+    },
 };
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
@@ -149,6 +152,108 @@ fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
         .iter()
         .max_by_key(|(_, count)| **count)
         .map(|(color, _)| *color)
+}
+
+fn assert_failure_caption(window: HWND, dark: bool, required_ink: Option<u32>, label: &str) {
+    let colors = wait_until(APPEAR, || {
+        let colors = title_colors(window, "The disk is full.")?;
+        let background = ground(&colors)?;
+        (colors.len() > 2
+            && is_dark(background) == dark
+            && required_ink.is_none_or(|value| colors.contains_key(&value)))
+        .then_some(colors)
+    })
+    .expect("the Preferences failure caption paints on its expected ground");
+    let background = ground(&colors).expect("caption ground");
+    let rgb = |color: u32| [color & 255, color >> 8 & 255, color >> 16 & 255].map(f64::from);
+    let ratio = colors
+        .iter()
+        .filter(|(ink, count)| **count >= 2 && required_ink.is_none_or(|value| **ink == value))
+        .map(|(ink, _)| tessera_ui::wcag::contrast_ratio(rgb(*ink), rgb(background)))
+        .fold(0.0_f64, f64::max);
+    eprintln!("WinUI Preferences failure caption {label}: {ratio:.2}:1");
+    assert!(ratio >= 4.5, "{label} Preferences caption has {ratio:.2}:1");
+}
+
+#[test]
+#[ignore = "live Windows desktop"]
+fn preferences_failure_caption_light() {
+    assert!(
+        contrast_theme().is_none(),
+        "the session starts without high contrast"
+    );
+    caption_in_appearance(
+        tessera_ui::color_scheme::SchemeChoice::Light,
+        false,
+        None,
+        "light",
+    );
+}
+
+#[test]
+#[ignore = "live Windows desktop"]
+fn preferences_failure_caption_dark() {
+    assert!(
+        contrast_theme().is_none(),
+        "the session starts without high contrast"
+    );
+    caption_in_appearance(
+        tessera_ui::color_scheme::SchemeChoice::Dark,
+        true,
+        None,
+        "dark",
+    );
+}
+
+#[test]
+#[ignore = "live Windows desktop with high contrast already enabled"]
+fn preferences_failure_caption_high_contrast() {
+    let theme = contrast_theme().expect("high contrast was enabled before the process starts");
+    caption_in_appearance(
+        tessera_ui::color_scheme::SchemeChoice::System,
+        is_dark(theme.window),
+        Some(theme.window_text),
+        "high contrast",
+    );
+}
+
+fn caption_in_appearance(
+    choice: tessera_ui::color_scheme::SchemeChoice,
+    dark: bool,
+    ink: Option<u32>,
+    label: &str,
+) {
+    use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
+    let _live = crate::common::uia::live_window();
+    let _provider = tessera_ui_windows::WinUiProviderFactory::SYSTEM
+        .open(&UiSessionFacts::new(Platform::Windows).with_scheme(choice))
+        .expect("the WinUI provider starts");
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    let adapter = Win32RuntimeAdapter::new();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| {
+            Err(tessera_ui::ChangeFailure::NotSaved {
+                message: "The disk is full.".to_owned(),
+                detail: String::new(),
+            })
+        }),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Application));
+    let window = wait_until(APPEAR, process_window).expect("the Preferences window appears");
+    bring_to_foreground(window);
+    let switch = localizer.text("ui-header-tiling-switch");
+    wait_until(APPEAR, || {
+        toggle_named_switch(window, &switch).then_some(())
+    })
+    .expect("the tiling switch produces the failure caption");
+    assert_failure_caption(window, dark, ink, label);
 }
 
 #[test]
