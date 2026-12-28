@@ -16,18 +16,18 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tessera_app::wiring::{App, Input, preferences_model, preferences_on_change};
+use tessera_app::wiring::{preferences_model, preferences_on_change, App, Input};
 use tessera_backend::{BackendRegistry, InspectionRequest, InspectionScope, TitleVisibility};
 use tessera_core::geometry::Rect;
 use tessera_core::rules::WindowRuleSet;
-use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::navigation::{preferences_page_action, SectionId};
 use tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME;
 use tessera_ui::preferences::{ChangeFailure, OpenWindows, PreferencesChange};
 use tessera_ui::{
     ActionBus, AppLifecycle, NotificationStrategy, Notifier, PreferencesHost, Timers,
 };
 
-use crate::harness::{Factory, Shared, Silent, snapshot};
+use crate::harness::{snapshot, Factory, Shared, Silent};
 
 /// The gap in the file before the change, and the one the user gives.
 pub(crate) const GAP: u32 = 8;
@@ -441,7 +441,7 @@ where
 /// XWayland). The session of the test tiles no window of its own process.
 #[cfg(target_os = "linux")]
 pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String> {
-    use crate::harness::x11_session::{ProgramWindow, read_visible_frame};
+    use crate::harness::x11_session::{read_visible_frame, ProgramWindow};
     use x11rb::connection::Connection;
 
     let display = std::env::var("DISPLAY").map_err(|_| "DISPLAY is not set".to_owned())?;
@@ -488,6 +488,13 @@ pub(crate) fn mac_window_diagnostics(
         "owned pid={pid}; helper={child}; on-screen CG windows={onscreen:?}; backend AX windows={ax:?}; {details}"
     )
 }
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_poll(duration: Duration) {
+    // NSWorkspace refreshes runningApplications on the main run loop.
+    objc2_foundation::NSRunLoop::currentRunLoop().runUntilDate(
+        &objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(duration.as_secs_f64()),
+    );
+}
 
 /// Two windows of an application that the test starts, and the reader of their places. Dropping the
 /// first value closes them. The process needs the Accessibility permission.
@@ -526,7 +533,7 @@ pub fn mac_windows() -> Result<
                 windows.len()
             ));
         }
-        std::thread::sleep(Duration::from_millis(200));
+        mac_poll(Duration::from_millis(200));
     };
     let frames = move || {
         windows
@@ -539,7 +546,7 @@ pub fn mac_windows() -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::{Rect, apart, saved_gap};
+    use super::{apart, saved_gap, Rect};
 
     #[test]
     fn tiled_windows_do_not_lie_on_each_other() {
