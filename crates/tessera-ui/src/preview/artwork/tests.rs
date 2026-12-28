@@ -327,6 +327,41 @@ fn still_that_exceeds_budget_is_unavailable_without_retry() {
     assert!(visible.prepare.is_none());
     assert!(visible.wake_ms.is_none());
 }
+#[test]
+fn oversized_same_subject_keeps_the_displayed_frame() {
+    let mut player = PicturePlayer::default();
+    let spec = playback_test_spec();
+    player.event(0, PictureEvent::Input(Box::new(spec.clone())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    assert!(player
+        .event(
+            1,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 0,
+                loop_ms: 0,
+                frame_ms: 1
+            }
+        )
+        .show
+        .is_some());
+    let mut oversized = spec;
+    oversized.pixels = (4097, 4097);
+    let action = player.event(2, PictureEvent::Input(Box::new(oversized)));
+    assert!(action.drop);
+    assert!(!action.clear);
+    assert!(action.prepare.is_none());
+}
 
 #[test]
 fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
