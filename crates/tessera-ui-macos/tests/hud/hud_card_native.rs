@@ -13,6 +13,31 @@
 mod native {
     include!("hud_card_native_support.rs");
 
+    fn same_colour(
+        actual: &NSColor,
+        expected: &NSColor,
+        appearance: &objc2_app_kit::NSAppearance,
+    ) -> bool {
+        let equal = std::cell::Cell::new(false);
+        appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+            let space = objc2_app_kit::NSColorSpace::sRGBColorSpace();
+            let components = |colour: &NSColor| {
+                let colour = colour.colorUsingColorSpace(&space).expect("an sRGB colour");
+                let (mut r, mut g, mut b, mut a) = (0.0, 0.0, 0.0, 0.0);
+                // SAFETY: the four out-pointers refer to live f64 values.
+                unsafe { colour.getRed_green_blue_alpha(&mut r, &mut g, &mut b, &mut a) };
+                [r, g, b, a]
+            };
+            equal.set(
+                components(actual)
+                    .into_iter()
+                    .zip(components(expected))
+                    .all(|(a, b)| (a - b).abs() < 0.001),
+            );
+        }));
+        equal.get()
+    }
+
     fn the_card_is_a_hud_card(app: &NSApplication) {
         let hud = surface();
         let en = Localizer::with_locale("en");
@@ -52,11 +77,16 @@ mod native {
             .iter()
             .map(|text| text.textColor().expect("a text colour"))
             .collect();
-        assert!(
-            colours.contains(&tessera_ui_macos::peers::spec_color(DRAWN.hud.text))
-                && colours.contains(&tessera_ui_macos::peers::spec_color(DRAWN.hud.detail)),
-            "the card text colours follow the core's HUD values: {colours:?}"
-        );
+        let resolved = material.effectiveAppearance();
+        for spec in [DRAWN.hud.text, DRAWN.hud.detail] {
+            let expected = tessera_ui_macos::peers::spec_color(spec);
+            assert!(
+                colours
+                    .iter()
+                    .any(|actual| same_colour(actual, &expected, &resolved)),
+                "the card text colours follow the core's HUD values: {colours:?}"
+            );
+        }
         let sizes: Vec<f64> = texts
             .iter()
             .map(|text| text.font().expect("a font").pointSize())
@@ -135,8 +165,11 @@ mod native {
                 .iter()
                 .filter_map(|text| text.textColor())
                 .collect();
+            let expected = tessera_ui_macos::peers::spec_color(DRAWN.hud.text);
             assert!(
-                titles.contains(&tessera_ui_macos::peers::spec_color(DRAWN.hud.text)),
+                titles
+                    .iter()
+                    .any(|title| same_colour(title, &expected, &realized)),
                 "the title is the HUD text colour in the {scheme} scheme: {titles:?}"
             );
             let background = card

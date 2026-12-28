@@ -229,7 +229,7 @@ mod native {
                 } else {
                     &accented.light
                 };
-                let tessera_ui::preview::PreviewColor(r, g, b) = scheme.preview.accent.stroke;
+                let tessera_ui::preview::PreviewColor(r, g, b) = scheme.preview.accent.fill;
                 let (row, wanted) = row_and_wanted(diagram, 24.0, [r, g, b]);
                 assert!(
                     row.iter().any(|found| found

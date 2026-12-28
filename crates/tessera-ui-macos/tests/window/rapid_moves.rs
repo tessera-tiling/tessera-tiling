@@ -4,10 +4,10 @@ use std::{cell::RefCell, rc::Rc};
 
 use objc2::{MainThreadMarker, msg_send, rc::Retained};
 use objc2_app_kit::{
-    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSEvent,
+    NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSEvent, NSEventMask,
     NSEventModifierFlags, NSEventType, NSPopUpButton, NSView, NSWindow,
 };
-use objc2_foundation::NSString;
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSString};
 use tessera_i18n::Localizer;
 use tessera_ui::{PreferencesChange, SectionId, preferences::layout_label};
 use tessera_ui_test_support::conformance::rapid_moves::{
@@ -121,7 +121,16 @@ fn check(cases: &[(SectionId, MoveInput)]) {
             tessera_ui_platform_macos::runloop::activate();
             let deadline = Instant::now() + Duration::from_secs(2);
             while !(app.isActive() && window.isKeyWindow()) && Instant::now() < deadline {
-                crate::common::spin();
+                // SAFETY: AppKit owns the static run-loop mode name.
+                let mode = unsafe { NSDefaultRunLoopMode };
+                if let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+                    NSEventMask::Any,
+                    Some(&NSDate::dateWithTimeIntervalSinceNow(0.05)),
+                    mode,
+                    true,
+                ) {
+                    app.sendEvent(&event);
+                }
             }
             let state = (app.activationPolicy(), app.isActive(), window.isKeyWindow());
             println!(
