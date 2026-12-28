@@ -9,6 +9,22 @@ use std::sync::{
 
 use super::PREPARED_BYTES_LIMIT;
 
+/// Upper bound for an RGBA PNG using `png::Compression::Fastest` without metadata.
+pub fn png_rgba_bound(width: u32, height: u32) -> Option<usize> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let rows = (width as usize)
+        .checked_mul(4)?
+        .checked_add(1)?
+        .checked_mul(height as usize)?;
+    let deflate = rows
+        .checked_add(rows.div_ceil(u16::MAX as usize).checked_mul(5)?)?
+        .checked_add(6)?;
+    let chunks = deflate.div_ceil(i32::MAX as usize).checked_mul(12)?;
+    45usize.checked_add(deflate)?.checked_add(chunks)
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct PictureCancellation(Arc<AtomicBool>);
 
@@ -118,6 +134,7 @@ pub struct PictureBudget(Arc<BudgetState>);
 
 /// Counts a preparation or retained future frames until they are shown or discarded.
 /// The visible frame is not counted.
+/// The visible frame includes the native image and everything the toolkit must retain to show it, including an encoded source.
 #[derive(Debug)]
 pub struct PictureReservation {
     state: Arc<BudgetState>,
@@ -206,19 +223,39 @@ impl PictureBudget {
     }
 }
 
-impl Drop for PictureReservation {
-    fn drop(&mut self) {
+impl PictureReservation {
+    /// Releases surplus bytes; returns false without changing the reservation if it would grow.
+    pub fn shrink_to(&mut self, bytes: usize) -> bool {
+        let Some(released) = self.bytes.checked_sub(bytes) else {
+            return false;
+        };
+        self.bytes = bytes;
+        self.state.release(released);
+        true
+    }
+}
+
+impl BudgetState {
+    fn release(&self, bytes: usize) {
+        if bytes == 0 {
+            return;
+        }
         let callbacks = {
             let mut waiters = self
-                .state
                 .waiters
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            self.state.used.fetch_sub(self.bytes, Ordering::AcqRel);
+            self.used.fetch_sub(bytes, Ordering::AcqRel);
             std::mem::take(&mut waiters.callbacks)
         };
         for (_, notify) in callbacks {
             notify();
         }
+    }
+}
+
+impl Drop for PictureReservation {
+    fn drop(&mut self) {
+        self.state.release(self.bytes);
     }
 }
