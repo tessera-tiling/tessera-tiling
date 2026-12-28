@@ -104,6 +104,10 @@ mod headings_ax;
 #[path = "hud/card_badge.rs"]
 mod card_badge;
 #[cfg(target_os = "macos")]
+#[path = "common/guide_picture.rs"]
+mod guide_picture;
+
+#[cfg(target_os = "macos")]
 #[path = "hud/guide.rs"]
 mod guide;
 #[cfg(target_os = "macos")]
