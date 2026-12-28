@@ -88,6 +88,7 @@ pub struct QtHud {
     /// The peers the tree of the notice makes: the HUD is realized by the factory, like every
     /// other surface of the library.
     realizer: RefCell<Realizer<QtFactory>>,
+    shown: Rc<RefCell<Option<(Tree, DrawnValues)>>>,
 }
 
 impl QtHud {
@@ -108,6 +109,7 @@ impl QtHud {
             localizer,
             drawn,
             realizer: RefCell::new(Realizer::new(QtFactory::new(Rc::new(|_| {})))),
+            shown: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -155,6 +157,8 @@ impl QtHud {
         })?;
         self.root.set(Some(root));
         let window = Rc::downgrade(&self.root);
+        let shown = Rc::downgrade(&self.shown);
+        let localizer = self.localizer.clone();
         let card = self.drawn.hud;
         tessera_ui::plugin::connect_accent_changed(move |_| {
             if let Some(root) = window.upgrade().and_then(|window| window.get()) {
@@ -162,6 +166,34 @@ impl QtHud {
                     root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
                 }
             }
+            let window = window.clone();
+            let shown = shown.clone();
+            let localizer = localizer.clone();
+            shim::once(
+                Duration::ZERO,
+                Box::new(move || {
+                    let (Some(root), Some(shown)) = (
+                        window.upgrade().and_then(|window| window.get()),
+                        shown.upgrade(),
+                    ) else {
+                        return;
+                    };
+                    let shown = shown.borrow();
+                    let Some((tree, drawn)) = shown.as_ref() else {
+                        return;
+                    };
+                    let appearance = crate::platform::QtEnvironmentAppearance::new(
+                        None,
+                        None,
+                        false,
+                        root.text_of(OBJECT_NAME, "moreContrast").as_deref() == Some("true"),
+                    );
+                    let drawn = drawn.for_notice(&appearance);
+                    if let Some(artwork) = card_content(tree, &localizer, &drawn).artwork {
+                        root.set_text(OBJECT_NAME, "updatedArtwork", &artwork.to_string());
+                    }
+                }),
+            );
         });
         self.driver.with_layer_mut(|layer| layer.attach(root));
         Some(root)
@@ -197,6 +229,7 @@ impl HudSurface for QtHud {
         let Some(content) = self.content(tree, &drawn) else {
             return;
         };
+        self.shown.replace(Some((tree.clone(), self.drawn)));
         root.set_text(
             "hud",
             "pointerMode",
@@ -245,6 +278,7 @@ impl HudSurface for QtHud {
     }
 
     fn destroy(&self) {
+        self.shown.replace(None);
         self.input.current().cancel();
         self.driver.destroy();
         if let Some(root) = self.root.get() {

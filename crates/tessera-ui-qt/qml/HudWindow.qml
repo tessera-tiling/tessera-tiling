@@ -17,6 +17,11 @@ Window {
     // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels,
     // and `sign` what the core paints before the title.
     property var shown: ({ message: "", detail: "", summary: "", frames: "", sign: "" })
+    property string updatedArtwork: ""
+    onUpdatedArtworkChanged: {
+        if (updatedArtwork !== "")
+            shown = Object.assign({}, shown, { artwork: JSON.parse(updatedArtwork) });
+    }
 
     // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
     // timeline of the core moves the card, this window never does.
@@ -42,6 +47,7 @@ Window {
 
     // Shows `content` (the JSON object `shown` holds); the card goes away after `milliseconds`.
     function present(content, milliseconds) {
+        updatedArtwork = "";
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
