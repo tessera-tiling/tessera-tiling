@@ -26,6 +26,8 @@ fn swap_card_uses_the_prototype_width_and_stays_in_the_work_area() {
     let wide = area(0, 0, 1120, 900);
     assert_eq!(fit_swap_card(&HUD_CARD, narrow, None).text_room, 342);
     assert_eq!(fit_swap_card(&HUD_CARD, wide, None).text_room, 456);
+    assert_eq!(tessera_ui::hud::swap_picture_width(127), None);
+    assert_eq!(tessera_ui::hud::swap_picture_width(128), Some(32));
     let card = fit_swap_card(&HUD_CARD, narrow, Some(300)).card.unwrap();
     assert_eq!(card.width(), 406);
     assert_eq!(card.height(), 362);

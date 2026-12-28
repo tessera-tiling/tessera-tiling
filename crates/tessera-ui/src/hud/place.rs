@@ -93,6 +93,17 @@ pub const SWAP_CARD_PADDING_BOTTOM: u32 = 28;
 pub const SWAP_PICTURE_GAP: u32 = 16;
 pub const SWAP_ARROW_WIDTH: u32 = 32;
 pub const SWAP_PICTURE_ASPECT: f64 = 0.625;
+pub const SWAP_PICTURE_MIN_WIDTH: u32 = 32;
+
+/// The width of each equal picture when both can be read, otherwise no pictures fit.
+pub const fn swap_picture_width(room: u32) -> Option<u32> {
+    let width = room.saturating_sub(SWAP_ARROW_WIDTH + 2 * SWAP_PICTURE_GAP) / 2;
+    if width < SWAP_PICTURE_MIN_WIDTH {
+        None
+    } else {
+        Some(width)
+    }
+}
 
 /// The directional cue follows the reading direction of the offer.
 pub const fn swap_arrow(direction: tessera_i18n::TextDirection) -> &'static str {

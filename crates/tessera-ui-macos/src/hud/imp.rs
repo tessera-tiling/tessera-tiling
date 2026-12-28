@@ -240,7 +240,9 @@ impl NativeHud {
         // AppKit lays the lines out once, so they can be measured; the core then sizes
         // and places the card around what it measured.
         self.content.setAlignment(NSLayoutAttribute::CenterY);
-        center_text_block(&self.content);
+        if !comparison {
+            center_text_block(&self.content);
+        }
         let fit = self.content.fittingSize();
         self.panel
             .setContentSize(NSSize::new(fit.width.ceil(), fit.height.ceil()));
@@ -531,9 +533,7 @@ impl Realized {
             .with_layer(|native| (native.area.get(), native.panel.backingScaleFactor()));
         let work = work?;
         let room = tessera_ui::hud::fit_swap_card(&self.drawn.hud, work, None).text_room;
-        let width = room.saturating_sub(
-            tessera_ui::hud::SWAP_ARROW_WIDTH + 2 * tessera_ui::hud::SWAP_PICTURE_GAP,
-        ) / 2;
+        let width = tessera_ui::hud::swap_picture_width(room)?;
         let scale = scale.max(1.0);
         let reduced = crate::preferences::widgets::motion::reduce_motion();
         let drawn = self.drawn.for_notice(&AppKitEnvironmentAppearance);
