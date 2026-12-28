@@ -364,6 +364,52 @@ fn oversized_same_subject_keeps_the_displayed_frame() {
 }
 
 #[test]
+fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
+    for reduced in [false, true] {
+        let mut spec = playback_test_spec();
+        spec.reduced_motion = reduced;
+        let mut player = PicturePlayer::default();
+        player.event(0, PictureEvent::Input(Box::new(spec)));
+        let ticket = player
+            .event(
+                0,
+                PictureEvent::Visibility {
+                    visible: true,
+                    attached: true,
+                },
+            )
+            .prepare
+            .unwrap()
+            .0;
+        let settled = player.event(
+            1,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 0,
+                loop_ms: 0,
+                frame_ms: 1,
+            },
+        );
+        assert!(settled.show.is_some());
+        assert!(settled.wake_ms.is_none());
+        assert!(player.event(2, PictureEvent::Wake).wake_ms.is_none());
+        assert!(
+            player
+                .event(
+                    3,
+                    PictureEvent::Visibility {
+                        visible: false,
+                        attached: false
+                    }
+                )
+                .wake_ms
+                .is_none()
+        );
+        assert!(player.event(4, PictureEvent::Wake).wake_ms.is_none());
+    }
+}
+
+#[test]
 fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
