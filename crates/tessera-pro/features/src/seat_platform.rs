@@ -193,14 +193,13 @@ impl<T: Send + 'static> PendingRead<T> {
             let result = call();
             ready.store(true, Ordering::SeqCst);
             let _ = sender.send(result);
-            if waiting.load(Ordering::SeqCst) {
-                if let Some(waker) = waker
+            if waiting.load(Ordering::SeqCst)
+                && let Some(waker) = waker
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .as_ref()
-                {
-                    waker();
-                }
+            {
+                waker();
             }
         });
         let answer = receiver.recv_timeout(wait);
@@ -216,15 +215,14 @@ impl<T: Send + 'static> PendingRead<T> {
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 self.waiting.store(true, Ordering::SeqCst);
-                if self.ready.load(Ordering::SeqCst) {
-                    if let Some(waker) = self
+                if self.ready.load(Ordering::SeqCst)
+                    && let Some(waker) = self
                         .waker
                         .lock()
                         .unwrap_or_else(|error| error.into_inner())
                         .as_ref()
-                    {
-                        waker();
-                    }
+                {
+                    waker();
                 }
                 None
             }
