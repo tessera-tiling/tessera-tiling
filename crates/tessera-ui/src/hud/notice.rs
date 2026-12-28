@@ -88,6 +88,8 @@ pub struct HudNotice {
     /// A layout card's second line.
     pub detail: Option<String>,
     pub layout: Option<LayoutId>,
+    /// Built-in layouts shown using the fixed four-window comparison sample.
+    pub comparison: Option<(LayoutId, LayoutId)>,
     /// How bad the news is; the card shows a sign for a warning and for a failure.
     pub level: Level,
     pub(crate) refs: NoticeRefs,
@@ -124,6 +126,7 @@ impl HudNotice {
             title,
             detail,
             layout: None,
+            comparison: None,
             level: Level::Info,
             actions: None,
             body_action: true,
@@ -177,6 +180,7 @@ impl HudNotice {
                 unasked: false,
                 always: false,
                 layout: None,
+                comparison: None,
                 level: message.level(),
                 refs: NoticeRefs {
                     summary,
@@ -241,6 +245,7 @@ impl HudNotice {
             title: Some(title.resolve(localizer)),
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
+            comparison: None,
             level: Level::Info,
             actions: None,
             body_action: true,
@@ -318,6 +323,7 @@ impl HudNotice {
             text,
             detail: Some(detail),
             layout: self.layout,
+            comparison: self.comparison,
             level: self.level,
         }
     }

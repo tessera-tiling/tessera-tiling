@@ -163,6 +163,46 @@ fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
     };
     assert!(notice.unasked);
     assert!(!notice.body_action);
+    let tree = tessera_ui::hud::Hud::tree(notice);
+    let previews: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.kind == tessera_ui::toolkit::component::NodeKind::Preview)
+        .collect();
+    assert_eq!(
+        previews.len(),
+        2,
+        "the actual offer contains both comparison pictures"
+    );
+    for preview in &previews {
+        assert!(preview.accessible_name.is_some());
+        assert_eq!(preview.miniature.as_ref().unwrap().tiled.len(), 4);
+    }
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let resolve = |node: &tessera_ui::toolkit::component::TreeNode| {
+        tessera_ui::toolkit::factory::ResolvedNode::of(
+            node,
+            None,
+            0,
+            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+                x: 0,
+                y: 0,
+                width: 160,
+                height: 100,
+            }),
+            &localizer,
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.into(),
+        )
+    };
+    let context = tessera_ui::preview::artwork::PictureContext {
+        dark: false,
+        high_contrast: false,
+        size: (160., 100.),
+        playback: tessera_ui::preview::artwork::Playback::At(0),
+    };
+    let prepared = resolve(previews[0])
+        .prepared_swap(&resolve(previews[1]), context, (160, 100), false)
+        .expect("actual nodes prepare a paired animation");
+    assert_ne!(prepared.at(0)[0].pixels, prepared.at(600)[0].pixels);
     let (apply, dismiss) = notice.actions.as_ref().unwrap();
     let TrayAction::AnswerSwap {
         id,

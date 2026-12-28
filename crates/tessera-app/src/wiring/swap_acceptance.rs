@@ -73,6 +73,15 @@ impl App {
         self.push_feedback(notice);
     }
     pub(super) fn announce_swap_offer(&mut self) {
+        let comparison = self.swap_search_outcome().and_then(|outcome| {
+            let SwapSearchResult::Found(SwapChoice::Builtin(suggested)) = &outcome.result else {
+                return None;
+            };
+            self.state
+                .custom_layout_key(Some(outcome.refusal.output))
+                .is_none()
+                .then_some((outcome.refusal.layout, *suggested))
+        });
         use tessera_ui::preferences::SwapAnswer;
         let Some(offer) = super::preferences_model(self).swap_offer else {
             return;
@@ -106,6 +115,7 @@ impl App {
             &self.localizer,
         );
         notice.unasked = true;
+        notice.comparison = comparison;
         notice.body_action = false;
         self.push_feedback(notice);
     }

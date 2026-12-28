@@ -72,6 +72,60 @@ fn spoken(notice: &HudNotice) -> TextRef {
         .arg("text", TextArg::Text(notice.refs.summary.clone()))
 }
 
+fn swap_comparison(root: &NodeId, current: LayoutId, suggested: LayoutId) -> TreeNode {
+    let id = root.child("comparison");
+    let picture =
+        |key: &str, layout: LayoutId, caption: &'static str, description: &'static str| {
+            let group = id.keyed("sample", key);
+            let mut sample = thumbnail_miniature(layout, HUD_SAMPLE_WINDOWS);
+            for (index, piece) in sample
+                .tiled
+                .iter_mut()
+                .chain(&mut sample.floating)
+                .enumerate()
+            {
+                piece.window = Some(tessera_core::layout::WindowId::new(index as u64 + 1));
+            }
+            let name = TextRef::new(layout_message(layout));
+            let description = TextRef::new(tessera_i18n::Message::from_bundle(description))
+                .arg("layout", TextArg::Text(name.clone()));
+            TreeNode::new(group.clone(), NodeKind::Group)
+                .with_child(
+                    TreeNode::new(group.child("picture"), NodeKind::Preview)
+                        .with_miniature(sample)
+                        .with_accessible_name(description),
+                )
+                .with_child(
+                    TreeNode::new(group.child("caption"), NodeKind::Info)
+                        .with_text(TextRef::new(tessera_i18n::Message::from_bundle(caption))),
+                )
+                .with_child(TreeNode::new(group.child("name"), NodeKind::Info).with_text(name))
+        };
+    TreeNode::new(id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::Related),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(picture(
+            "now",
+            current,
+            "swap-offer-now",
+            "swap-offer-description-now",
+        ))
+        .with_child(
+            TreeNode::new(id.child("arrow"), NodeKind::Info)
+                .with_text(TextRef::verbatim("→"))
+                .with_decorative(true),
+        )
+        .with_child(picture(
+            "suggested",
+            suggested,
+            "swap-offer-suggested",
+            "swap-offer-description-suggested",
+        ))
+}
 pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
@@ -151,7 +205,14 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
             ..LayoutSpec::of(NodeKind::Hud)
         })
         .with_child(mark)
-        .with_children(thumbnail)
+        .with_children(
+            notice
+                .comparison
+                .map(|(current, suggested)| {
+                    swap_comparison(&NodeId::root(Surface::Hud).child("hud"), current, suggested)
+                })
+                .or(thumbnail),
+        )
         .with_child(lines);
     let mut card = card;
     card.live = speak.then_some(super::component::Live::Polite);
