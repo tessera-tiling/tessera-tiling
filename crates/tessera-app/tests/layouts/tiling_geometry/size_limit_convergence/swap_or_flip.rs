@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A swap that cannot fit the configured Tall layout uses the derived three-column arrangement
-//! when that keeps every minimum, order and window in bounds. BSP still refuses an impossible flip.
+//! Refusing infeasible swaps and flips keeps the selected arrangement and physical frames.
 
 use rstest::rstest;
 use tessera_backend::{BackendEvent, DropTarget};
@@ -56,18 +55,10 @@ fn tiled(fx: &Fixture) -> Vec<u64> {
     ids.into_iter().map(WindowId::raw).collect()
 }
 
-fn assert_derived_swap(fx: &mut Fixture) {
-    assert_eq!(tiled(fx), [2, 1, 3]);
-    assert_eq!(
-        frames(fx),
-        [
-            rect(640, 0, 320, 800),
-            rect(0, 0, 640, 800),
-            rect(960, 0, 320, 800),
-            rect(1280, 0, 1280, 800),
-        ]
-    );
-    assert!(fx.take_feedback().is_empty());
+fn assert_refused_swap(fx: &mut Fixture, before: &[Rect]) {
+    assert_eq!(tiled(fx), [1, 2, 3]);
+    assert_eq!(frames(fx), before);
+    assert_eq!(fx.take_feedback(), [REFUSED]);
 }
 
 #[rstest]
@@ -76,15 +67,13 @@ fn assert_derived_swap(fx: &mut Fixture) {
 #[case::by_direction(Command::SwapFocused { direction: Direction::Left })]
 #[case::by_cardinal_direction(Command::SwapCardinal(CardinalDirection::Left))]
 #[case::named(Command::SwapWindows { left: WindowId::new(1), right: WindowId::new(2) })]
-fn a_swap_uses_derived_columns_when_configured_tall_cannot_fit(#[case] command: Command) {
+fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command) {
     let mut fx = start("tall", &TALL);
     assert_eq!(tiled(&fx), [1, 2, 3], "the setup");
-
-    fx.handle(Input::Command(command))
-        .expect("the derived column arrangement has room after the requested swap");
+    let before = frames(&fx);
+    assert!(fx.handle(Input::Command(command)).is_err());
     settle(&mut fx);
-
-    assert_derived_swap(&mut fx);
+    assert_refused_swap(&mut fx, &before);
 }
 
 #[test]
@@ -102,7 +91,7 @@ fn a_flip_that_does_not_fit_is_refused() {
 
 /// A named swap uses the windows' output, even when focus is on another output.
 #[test]
-fn a_named_swap_uses_derived_columns_when_focus_is_elsewhere() {
+fn a_named_swap_is_refused_on_its_own_monitor_when_focus_is_elsewhere() {
     let mut fx = start("tall", &TALL);
     let on_b = Some(WindowId::new(4));
     edit(&fx, |inventory| inventory.active_window = on_b);
@@ -114,17 +103,17 @@ fn a_named_swap_uses_derived_columns_when_focus_is_elsewhere() {
         left: WindowId::new(1),
         right: WindowId::new(2),
     };
-    fx.handle(Input::Command(swap))
-        .expect("the named pair fits in the derived three-column arrangement");
+    let before = frames(&fx);
+    assert!(fx.handle(Input::Command(swap)).is_err());
     settle(&mut fx);
-
-    assert_derived_swap(&mut fx);
+    assert_refused_swap(&mut fx, &before);
 }
 
-/// A drop on another window swaps into the derived arrangement when it fits.
+/// An infeasible drop restores the pre-drag frames.
 #[test]
-fn a_drop_uses_derived_columns_when_configured_tall_cannot_fit() {
+fn a_drop_preserves_tall_when_its_new_order_cannot_fit() {
     let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
     edit(&fx, |inventory| {
         let dragged = &mut inventory.windows[1];
         dragged.frame = rect(40, 40, 640, 400);
@@ -136,5 +125,5 @@ fn a_drop_uses_derived_columns_when_configured_tall_cannot_fit() {
     });
     settle(&mut fx);
 
-    assert_derived_swap(&mut fx);
+    assert_refused_swap(&mut fx, &before);
 }

@@ -68,7 +68,7 @@ Kirigami.PromptDialog {
     readonly property real wrapWidth: Ui.measure(Ui.part(question, "body")?.wrapAt) * Translation.values.measureCharPx
     // Kirigami's prompt insets the body on each side.
     readonly property real boxWidth: prompt.wrapWidth + prompt.leftPadding + prompt.rightPadding + 2 * Translation.spacingPromptBodyInset
-    preferredWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : implicitWidth
+    preferredWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : -1
     maximumWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : Number.POSITIVE_INFINITY
     standardButtons: Kirigami.Dialog.NoButton
 

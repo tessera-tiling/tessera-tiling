@@ -66,6 +66,7 @@ impl WindowModel {
         self.declared_minimum = self.declared_minimum.or(previous.declared_minimum);
         self.learned_maximum = previous.learned_maximum.or(self.learned_maximum);
         self.declared_maximum = self.declared_maximum.or(previous.declared_maximum);
+        self.limit_measurement = previous.limit_measurement;
         self.ceiling_witness = previous.ceiling_witness;
         self.floor_witness = previous.floor_witness;
     }

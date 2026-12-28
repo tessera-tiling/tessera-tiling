@@ -2,16 +2,7 @@
 use common::*;
 use tessera_app_test_support::harness as common;
 
-use tessera_backend::{BackendEvent, GeometryOutcome, GeometryStatus, WindowId};
-
-fn refusal() -> BackendEvent {
-    BackendEvent::GeometryReconciled(GeometryOutcome::new(
-        WindowId::new(1),
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-        GeometryStatus::Clamped,
-    ))
-}
+use tessera_backend::{BackendEvent, WindowId};
 
 /// Five windows on output A under `window-max-count: 3`: the window limit
 /// iconifies windows 2 and 3 (the main pane stays, `new-windows-to-main` is

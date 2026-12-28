@@ -16,7 +16,7 @@ use crate::layout::commands_support::apply_and_confirm as apply_command;
 use tessera_core::commands::Command;
 use tessera_core::geometry::{Insets, Rect};
 use tessera_core::layout::{
-    LayoutError, LayoutId, LayoutOptions, LayoutRequest, Placement, WindowFrameMargins, WindowId,
+    LayoutId, LayoutOptions, LayoutRequest, Placement, WindowFrameMargins, WindowId,
     WindowMinimumSize, WindowTile, compute_layout_with_floors,
 };
 use tessera_core::model::{ArrangementMode, OutputId, Session, WorkspaceId};
@@ -444,13 +444,7 @@ fn layout_engine_overflow_bounds_and_error_handling() {
             }
             Err(e) => {
                 // Must return a typed error, never panic or return degenerate values
-                assert!(
-                    matches!(
-                        e,
-                        LayoutError::DegenerateGeometry | LayoutError::FloorsExceedArea
-                    ),
-                    "unexpected error variant: {e:?}"
-                );
+                assert!(e.is_refusal(), "unexpected error variant: {e:?}");
             }
         }
     }

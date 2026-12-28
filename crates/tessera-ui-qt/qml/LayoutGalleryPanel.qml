@@ -1068,13 +1068,14 @@ QQC2.ScrollView {
                             readonly property int wrapMode: item?.wrapMode ?? Text.NoWrap
                             id: part
                             required property var modelData
-                            sourceComponent: modelData.keycap ? hintKeycap : hintText
+                            readonly property var keycap: root.drawn?.keycap
+                            sourceComponent: modelData.keycap ? (keycap ? hintKeycap : null) : hintText
 
                             Component {
                                 id: hintKeycap
                                 Keycap {
                                     objectName: part.modelData.id
-                                    cap: root.drawn.keycap
+                                    cap: part.keycap
                                     text: Ui.text(part.modelData)
                                     Accessible.ignored: hint.Accessible.name !== ""
                                 }

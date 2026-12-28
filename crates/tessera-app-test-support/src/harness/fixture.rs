@@ -302,6 +302,35 @@ impl Fixture {
         clock
     }
 
+    /// Drives a Tall or Column client below its real width until the limit is confirmed.
+    pub fn confirm_width_floor(&mut self, id: tessera_core::layout::WindowId, width: u32) {
+        self.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .get_or_insert_with(snapshot);
+        *self.shared.apply_frames.lock().unwrap() = true;
+        self.shared.min_widths.lock().unwrap().insert(id, width);
+        let state = self.session.state();
+        let output = state.window(id).unwrap().output();
+        let first = state.tiled_window_ids(output).first() == Some(&id);
+        let clock = self.manual_clock();
+        self.handle(Input::Command(tessera_core::Command::OnOutput {
+            output,
+            command: Box::new(tessera_core::Command::SetMainPaneRatio(if first {
+                0.4
+            } else {
+                0.6
+            })),
+        }))
+        .unwrap();
+        for _ in 0..6 {
+            clock.advance(Duration::from_millis(500));
+            self.handle(Input::Tick).unwrap();
+        }
+        assert_eq!(self.session.state().minimum_floor(id).width, width);
+    }
+
     /// Lets the save delay pass and runs one tick, so the layouts the session
     /// remembers are in the file, as the controller writes them half a
     /// second after the last change. The session gets a [`ManualClock`].

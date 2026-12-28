@@ -434,8 +434,8 @@ fn a_declared_ceiling_beats_a_learned_one_and_a_clamp_does_not_contradict_it() {
 fn two_clamps_to_one_size_teach_a_ceiling_where_nothing_is_declared() {
     let (mut session, w0, _) = two_window_session();
     assert!(!session.observe_clamp(w0, clamped_answer(w0, 640, 525)));
-    // The confirming request stands in as the ceiling until the clamp is judged.
-    assert_eq!(session.maximum_ceiling(w0).width, 525 + (640 - 525) / 2);
+    // A pending probe must not stand in as a binding ceiling.
+    assert_eq!(session.maximum_ceiling(w0).width, 0);
     assert!(session.observe_clamp(w0, clamped_answer(w0, 582, 525)));
     assert_eq!(session.maximum_ceiling(w0).width, 525);
 }

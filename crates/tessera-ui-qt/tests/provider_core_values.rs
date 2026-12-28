@@ -413,9 +413,9 @@ Window {
             support::settle,
             |label, button| {
                 let window = LiveHud::window();
-                for (property, expected) in [("pointerMode", "button"), ("rejectsKeyboard", "true")] {
-                    assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
-                }
+                assert_eq!(window.text_of("hud", "pointerMode").as_deref(), Some("button"));
+                assert_eq!(window.accepts_keyboard(), Some(false));
+                assert_eq!(window.text_of("hud", "layerRejectsKeyboard").as_deref(), Some("true"));
                 assert_eq!(window.accepts_pointer(), Some(true));
                 use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
                 if !button {

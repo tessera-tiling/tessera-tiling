@@ -19,26 +19,20 @@ QtObject {
     readonly property var page: panel?.page ?? null
     readonly property var units: Translation.units
 
-    // Reading the children in a binding also catches a replacement delegate with the same ID.
-    // The implicit sizes are watched by their signals: reading one here can change another, and
-    // QML drops the update of a binding that asks for itself, so a measurement was lost.
     readonly property var items: {
         const entries = [];
         function visit(item) {
-            if (!item.visible)
-                return;
             const whole = Ui.placesItself(item);
             if (item.titleOf)
                 entries.push({ item, title: true, id: item.titleOf });
             if (item.nodeId)
                 entries.push({ item, whole, id: item.nodeId });
-            // Its parts stand where the item puts them: the resolver places the item alone.
-            if (whole)
-                return;
-            for (const child of item.children)
-                visit(child);
+            if (!whole) {
+                for (const child of item.visibleChildren)
+                    visit(child);
+            }
         }
-        if (panel && page)
+        if (panel && page && panel.visible)
             visit(panel);
         return entries;
     }

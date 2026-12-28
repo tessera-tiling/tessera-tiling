@@ -717,7 +717,7 @@ fn one_output_with_windows(
 }
 
 #[test]
-fn minimum_dimensions_use_derived_layouts_and_return_to_configured_layout() {
+fn minimum_dimensions_cannot_replace_the_selected_layout() {
     let fx = common::fixture_with(
         "layouts:\n  - tall\nwindow-margins: true\nwindow-margin-size: 40\nfloat-small-windows: false\n",
         Some(one_output_with_windows(
@@ -728,14 +728,6 @@ fn minimum_dimensions_use_derived_layouts_and_return_to_configured_layout() {
     *fx.shared.apply_frames.lock().unwrap() = true;
     let mut session = common::reopen(&fx.config, &fx.shared);
     let config_path = fx.config.clone();
-    let frame_of = |window| {
-        fx.shared
-            .inventory
-            .lock()
-            .unwrap()
-            .as_ref()
-            .and_then(|inventory| inventory.window(window).map(|info| info.frame))
-    };
     let requests = || common::count(&fx.shared.log.lock().unwrap(), "geometry:");
 
     let output_id = session.state().ordered_outputs()[0];
@@ -751,42 +743,27 @@ fn minimum_dimensions_use_derived_layouts_and_return_to_configured_layout() {
     }
 
     let before_requests = requests();
-    apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
-        .expect("the derived columns give each window its own row");
-    let derived = session.state().placements_for_output(output_id).unwrap();
-    assert_ne!(derived, initial_placements);
-    for placement in &derived {
-        assert!(placement.frame.height() >= 420, "{placement:?}");
-        assert_eq!(frame_of(placement.window), Some(placement.frame));
+    let before_yaml = std::fs::read_to_string(&config_path).unwrap();
+    for change in [
+        PreferencesChange::SetWindowMinimumHeight(420),
+        PreferencesChange::SetWindowMinimumWidth(600),
+    ] {
+        let error =
+            apply_change(&mut session, change).expect_err("the selected Tall layout cannot fit");
+        assert!(error.render(session.localizer()).contains("not fit"));
+        assert_eq!(
+            requests(),
+            before_requests,
+            "a refused minimum sends no frames"
+        );
+        assert_eq!(session.config().window_minimum_width, 0);
+        assert_eq!(session.config().window_minimum_height, 0);
+        assert_eq!(std::fs::read_to_string(&config_path).unwrap(), before_yaml);
+        assert_eq!(
+            session.state().placements_for_output(output_id).unwrap(),
+            initial_placements
+        );
     }
-    for (index, first) in derived.iter().enumerate() {
-        for second in derived.iter().skip(index + 1) {
-            assert!(
-                first.frame.intersection(second.frame).is_none(),
-                "derived frames overlap: {first:?}, {second:?}"
-            );
-        }
-    }
-    assert!(requests() > before_requests);
-    assert_eq!(session.config().window_minimum_height, 420);
-
-    let derived_requests = requests();
-    let derived_yaml = std::fs::read_to_string(&config_path).unwrap();
-    let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumWidth(600))
-        .expect_err("three 600-pixel columns do not fit the output");
-    assert!(error.render(session.localizer()).contains("not fit"));
-    assert_eq!(
-        requests(),
-        derived_requests,
-        "a refused minimum sends no frames"
-    );
-    assert_eq!(session.config().window_minimum_width, 0);
-    assert_eq!(session.config().window_minimum_height, 420);
-    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), derived_yaml);
-    assert_eq!(
-        session.state().placements_for_output(output_id).unwrap(),
-        derived
-    );
 
     apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(340))
         .expect("the configured Tall layout fits again");

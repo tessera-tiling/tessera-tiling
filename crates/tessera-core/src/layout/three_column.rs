@@ -71,7 +71,15 @@ pub(super) fn three_column(
     column_ceilings[main_index] = column_ceiling(ceilings, 0..main);
     column_ceilings[secondary_index] = column_ceiling(ceilings, main..main + secondary);
     column_ceilings[tertiary_index] = column_ceiling(ceilings, main + secondary..count);
-    apply_floors(&mut widths, &column_floors)?;
+    apply_floors(&mut widths, &column_floors).map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Width,
+            0..count,
+            &column_floors,
+            area.width(),
+        )
+    })?;
     // A column that holds no window is not a neighbour: it must not take the
     // surplus a ceiling frees, or a fixed-width window leaves a strip.
     if tertiary == 0 && widths[tertiary_index] > 0 {
@@ -100,6 +108,7 @@ pub(super) fn three_column(
         // The column stacks its windows; every row keeps its height floor.
         let rows = divide_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,

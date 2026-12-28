@@ -424,13 +424,10 @@ fn a_clamped_frame_is_announced_in_x_geometry_notation() {
     .map(drop)
     .unwrap();
 
-    // The clamp teaches the floor and the output is re-tiled once with it,
-    // so window 2 is asked for the planned frame and then for the one with
-    // its floor, which the fake clamps again. The first clamp is announced
-    // from the planned frame.
+    // A provisional clamp has one notice and does not change the arrangement.
     let log = fx.shared.take();
     let requested = requested_x_geometries(&log, 2);
-    assert_eq!(requested.len(), 2, "{requested:?}");
+    assert_eq!(requested.len(), 1, "{requested:?}");
     let frame = requested_frames(&log)
         .into_iter()
         .find_map(|(window, x, y, width, height)| (window == 2).then(|| rect(x, y, width, height)))

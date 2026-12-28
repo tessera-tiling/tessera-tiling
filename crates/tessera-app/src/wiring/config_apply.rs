@@ -146,7 +146,7 @@ pub(super) fn apply_config(
 mod tests {
     #[test]
     fn a_first_layout_without_room_is_selected_and_tiles_once_the_area_grows() {
-        use tessera_core::layout::{LayoutError, LayoutId, WindowId};
+        use tessera_core::layout::{LayoutId, WindowId};
         use tessera_core::model::WorkspaceId;
         use tessera_core::observed::Window;
         use tessera_core::overflow::LearnedMinimum;
@@ -175,9 +175,7 @@ mod tests {
         assert_eq!(state.effective(None).layout(), LayoutId::Tall);
         assert!(matches!(
             state.placements_for_output(output),
-            Err(tessera_core::CoreError::Layout(
-                LayoutError::FloorsExceedArea
-            ))
+            Err(tessera_core::CoreError::Layout(error)) if error.is_floor_refusal()
         ));
         state.set_work_area(output, rect(0, 0, 1000, 800));
         assert_eq!(state.placements_for_output(output).unwrap()[0].window, id);

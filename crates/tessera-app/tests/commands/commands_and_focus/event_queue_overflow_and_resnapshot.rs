@@ -355,22 +355,9 @@ fn live_session_surfaces_distinct_localized_diagnostics_and_hud_announcements_in
         fx.session.handle(Input::Tick).result.unwrap();
     }
 
-    // 2. Trigger geometry clamp which triggers overflow policy and HUD feedback.
+    // The localized overflow notice is emitted only after confirmed client evidence.
     for fx in [&mut fx_en, &mut fx_pt] {
-        fx.shared
-            .events
-            .lock()
-            .unwrap()
-            .push(BackendEvent::GeometryReconciled(GeometryOutcome::new(
-                WindowId::new(1),
-                rect(0, 0, 628, 800),
-                rect(0, 0, 638, 800),
-                GeometryStatus::Clamped,
-            )));
-        let handled = fx.session.handle(Input::Tick);
-        handled.result.unwrap();
-        fx.feedback
-            .extend(handled.feedback.into_iter().map(|notice| notice.text));
+        fx.confirm_width_floor(WindowId::new(1), 638);
     }
 
     // Extract feedback
