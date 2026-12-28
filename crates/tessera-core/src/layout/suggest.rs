@@ -97,15 +97,24 @@ pub fn suggest_builtin_swap_layout(
     state: &crate::Session,
     refusal: &crate::error::ExchangeRefusal,
 ) -> Option<LayoutId> {
-    use crate::commands::{Command, apply_command};
+    use crate::commands::stage_swap;
     use crate::model::ArrangementMode;
 
     let [left, right] = refusal.destinations.as_slice() else {
         return None;
     };
+    let staged = stage_swap(state, left.window, right.window).ok()?;
     let outputs = match state.policy.arrangement {
         ArrangementMode::Shared => state.tiled_outputs(),
-        ArrangementMode::IndependentPerOutput => vec![refusal.output],
+        ArrangementMode::IndependentPerOutput => {
+            let mut outputs = vec![refusal.output];
+            for destination in &refusal.destinations {
+                if !outputs.contains(&destination.output) {
+                    outputs.push(destination.output);
+                }
+            }
+            outputs
+        }
     };
     let before: Vec<_> = outputs
         .iter()
@@ -123,19 +132,8 @@ pub fn suggest_builtin_swap_layout(
         if layout == refusal.layout || layout == LayoutId::Floating {
             continue;
         }
-        let mut candidate = state.clone();
+        let mut candidate = staged.clone();
         candidate.set_output_layout(refusal.output, layout);
-        if apply_command(
-            &mut candidate,
-            Command::SwapWindows {
-                left: left.window,
-                right: right.window,
-            },
-        )
-        .is_err()
-        {
-            continue;
-        }
         if refusal.destinations.iter().any(|destination| {
             candidate.window(destination.window).is_none_or(|window| {
                 window.output() != destination.output
@@ -151,7 +149,7 @@ pub fn suggest_builtin_swap_layout(
         }) {
             continue;
         }
-        let Some(score) = swap_score(&candidate, &before, layout, left.window, right.window) else {
+        let Some(score) = swap_score(&candidate, &before, left.window, right.window) else {
             continue;
         };
         if best.as_ref().is_none_or(|(_, old)| score.better_than(old)) {
@@ -184,7 +182,6 @@ impl SwapScore {
 fn swap_score(
     state: &crate::Session,
     before: &[(crate::OutputId, Vec<super::Placement>)],
-    layout: LayoutId,
     left: super::WindowId,
     right: super::WindowId,
 ) -> Option<SwapScore> {
@@ -194,6 +191,7 @@ fn swap_score(
         displacement: 0,
     };
     for (output, old) in before {
+        let layout = state.effective(Some(*output)).layout();
         let area = state.output_work_area(*output)?;
         let frames = state.placements_for_output(*output).ok()?;
         let members = state.tiled_window_ids(*output);
