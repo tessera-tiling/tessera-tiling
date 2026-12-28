@@ -69,6 +69,7 @@ struct WinUiArtwork {
     window: Option<HWND>,
     case: Option<ArtworkCase>,
     scale: u32,
+    pictures: Option<[windows::Win32::UI::Accessibility::IUIAutomationElement; 2]>,
 }
 
 fn bounds(window: HWND, name: &str) -> Option<RECT> {
@@ -145,6 +146,12 @@ impl RealizedStillArtwork for WinUiArtwork {
         .expect("open artwork probe");
         let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
             .expect("artwork window");
+        if let Some(previous) = self.window {
+            assert_eq!(
+                window, previous,
+                "the artwork window must stay open between cases"
+            );
+        }
         // SAFETY: the live window belongs to this process.
         let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
         assert_eq!(dpi, case.scale * 96, "display scale");
@@ -196,6 +203,29 @@ impl RealizedStillArtwork for WinUiArtwork {
                 .then_some(())
         })
         .expect("picture painted");
+        let pictures = common::uia::with_uia(window, |automation, root| {
+            // SAFETY: the elements and walker belong to the live UI Automation tree.
+            unsafe {
+                let walker = automation.RawViewWalker()?;
+                let black = common::uia::named_element(automation, root, "artwork black")?;
+                let white = common::uia::named_element(automation, root, "artwork white")?;
+                let pictures = [
+                    walker.GetFirstChildElement(&black)?,
+                    walker.GetFirstChildElement(&white)?,
+                ];
+                if let Some(previous) = &self.pictures {
+                    for (old, current) in previous.iter().zip(&pictures) {
+                        assert!(
+                            automation.CompareElements(old, current)?.as_bool(),
+                            "the same Picture must receive each case"
+                        );
+                    }
+                }
+                Ok(pictures)
+            }
+        })
+        .expect("picture identity");
+        self.pictures = Some(pictures);
     }
     fn capture(&mut self) -> Thumbnail {
         let window = self.window.unwrap();
@@ -316,6 +346,7 @@ fn winui_artwork_still_conforms() {
         window: None,
         case: None,
         scale: 1,
+        pictures: None,
     };
     // SAFETY: this reads the current system DPI without changing the desktop.
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
