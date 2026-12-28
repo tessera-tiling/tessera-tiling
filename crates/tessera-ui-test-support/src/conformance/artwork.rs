@@ -17,6 +17,9 @@ use tessera_ui::toolkit::layout::Rect;
 /// Maximum per-channel difference after compositing over black and white.
 pub const ARTWORK_CHANNEL_TOLERANCE: u8 = 12;
 
+// AppKit 144×96: correct 330/13824, shifted 1352, missing rim 829, gap +1 pt 802.
+const ARTWORK_EDGE_PERCENT: usize = 4;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArtworkMotion {
     Normal,
@@ -68,7 +71,7 @@ fn picture_case(dark: bool, accent: PreviewColor, scale: u32, fallback: bool) ->
         NodeKind::Diagram,
     )
     .with_diagram(RowDiagram::SwapOnDrag.geometry());
-    let size = (160, 100);
+    let size = (72, 48);
     let node = ResolvedNode::of(
         &node,
         None,
@@ -105,6 +108,33 @@ pub trait RealizedArtwork {
     fn close(&mut self);
 }
 
+/// The still-picture portion of the native conformance case.
+pub trait RealizedStillArtwork {
+    fn show(&mut self, case: &ArtworkCase);
+    fn capture(&mut self) -> Thumbnail;
+    fn decoration_exposed(&self) -> bool;
+    fn close(&mut self);
+}
+
+/// Repaint one open control for each theme, accent, and physical scale.
+pub fn assert_still_artwork_conforms(surface: &mut impl RealizedStillArtwork) {
+    for dark in [false, true] {
+        for accent in [PreviewColor(30, 170, 70), PreviewColor(122, 53, 190)] {
+            for scale in [2, 1] {
+                let mut case = picture_case(dark, accent, scale, false);
+                case.motion = ArtworkMotion::Reduced;
+                surface.show(&case);
+                assert!(
+                    !surface.decoration_exposed(),
+                    "decorative artwork must not be exposed or focusable"
+                );
+                assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+            }
+        }
+    }
+    surface.close();
+}
+
 /// Compare each displayed pixel over contrasting backgrounds, including alpha and edges.
 pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
     assert_eq!(
@@ -115,12 +145,18 @@ pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
     let bytes = expected.width * expected.height * 4;
     assert_eq!(expected.rgba.len(), bytes, "reference pixel buffer");
     assert_eq!(actual.rgba.len(), bytes, "native pixel buffer");
+    let mut edge_pixels = 0usize;
+    let tolerance = u16::from(ARTWORK_CHANNEL_TOLERANCE);
     for (index, (a, e)) in actual
         .rgba
         .chunks_exact(4)
         .zip(expected.rgba.chunks_exact(4))
         .enumerate()
     {
+        let x = index % expected.width;
+        let y = index / expected.width;
+        let mut different = false;
+        let mut nonuniform = false;
         for background in [0u16, 255] {
             for channel in 0..3 {
                 let composite = |p: &[u8]| {
@@ -129,15 +165,38 @@ pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
                         + 127)
                         / 255
                 };
+                let value = composite(a);
+                let reference = composite(e);
+                different |= value.abs_diff(reference) > tolerance;
+                let mut low = reference;
+                let mut high = reference;
+                for ny in y.saturating_sub(1)..=(y + 1).min(expected.height - 1) {
+                    for nx in x.saturating_sub(1)..=(x + 1).min(expected.width - 1) {
+                        let offset = (ny * expected.width + nx) * 4;
+                        let neighbor = composite(&expected.rgba[offset..offset + 4]);
+                        low = low.min(neighbor);
+                        high = high.max(neighbor);
+                    }
+                }
+                nonuniform |= low != high;
                 assert!(
-                    composite(a).abs_diff(composite(e)) <= u16::from(ARTWORK_CHANNEL_TOLERANCE),
-                    "artwork pixel ({}, {}) channel {channel} on {background}: {a:?} != {e:?}",
-                    index % expected.width,
-                    index / expected.width
+                    value.saturating_add(tolerance) >= low && value <= high + tolerance,
+                    "artwork pixel ({x}, {y}) channel {channel} on {background}: {a:?} outside {low}..={high}"
                 );
             }
         }
+        if different {
+            assert!(
+                nonuniform,
+                "artwork pixel ({x}, {y}) differs on a uniform region"
+            );
+            edge_pixels += 1;
+        }
     }
+    assert!(
+        edge_pixels * 100 <= expected.width * expected.height * ARTWORK_EDGE_PERCENT,
+        "artwork has {edge_pixels} edge differences, above {ARTWORK_EDGE_PERCENT}%"
+    );
 }
 
 /// Exercise one open native control through animation, fallback, appearance and scale changes.
