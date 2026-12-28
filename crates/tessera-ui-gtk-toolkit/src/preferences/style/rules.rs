@@ -69,7 +69,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     } else {
         text_safe_ring(focus)
     };
-    let card_fill = if is_dark { &p.raised } else { &p.surface };
+    let card_fill = match DrawnValues::plain_gtk_card_role(is_dark) {
+        Color::Card => &p.raised,
+        _ => &p.surface,
+    };
     // libadwaita paints its own selection pill: the row colours are ours only off `tessera-adw`.
     let plain_rows =
         format!("{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row");
@@ -312,37 +315,45 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
              {{ background-color: mix(@card_bg_color, {color}, {tint}); }}\n"
         )
     };
-    let mut css = band("tessera-banner-warning", Color::Warning)
-        + &mark(
+    use tessera_ui::toolkit::component::Level;
+    let mut css = String::new();
+    for (level, banner, card) in [
+        (
+            Level::Warning,
             "tessera-banner-warning",
             "tessera-level-warning",
-            Color::Warning,
-        )
-        + &mark(
+        ),
+        (
+            Level::Success,
             "tessera-banner-success",
             "tessera-level-success",
-            Color::Success,
-        );
-    // In the light scheme the failure keeps the red of the theme, which is legible there.
-    if dark {
-        css += &band("tessera-drawn-failure", Color::Danger);
-        css += &mark(
+        ),
+        (
+            Level::Failure,
             "tessera-drawn-failure",
             "tessera-level-failure",
-            Color::Danger,
-        );
+        ),
+    ] {
+        if let Some((role, show_band)) = DrawnValues::gtk_plain_mark(level, dark) {
+            if show_band {
+                css += &band(banner, role);
+            }
+            css += &mark(banner, card, role);
+        }
     }
     // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
     let danger = to_hex(Color::Danger.srgb(dark));
     css += &format!(
-        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n"
+        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        DrawnValues::GTK_ERROR_LABEL_INK_SHARE,
     );
     // The theme lays a red veil under the text of a refused field, which takes more of that colour.
     css + &format!(
         "{w} entry.error, {w} spinbutton.error \
-         {{ color: mix({danger}, @theme_fg_color, 0.4); }}\n"
+         {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        DrawnValues::GTK_REJECTED_FIELD_INK_SHARE,
     )
 }
 

@@ -3,6 +3,7 @@
 //! the core solved.
 
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::emphasis::{described_row_title, notice_icon, trailing_row_title};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::Surface;
@@ -15,33 +16,6 @@ use super::{
 };
 use crate::mirror::MirrorStore;
 use crate::picture::Picture;
-
-/// The surface a look draws behind its node, if any: a card, a field well, or the tint of a pill.
-fn backdrop(node: &ResolvedNode) -> Option<Color> {
-    use tessera_ui::toolkit::component::GroupFrame;
-    match node.look {
-        Look::StatusLine => None,
-        Look::AreaCard
-        | Look::WindowRow
-        | Look::Boxed
-        | Look::RowList
-        | Look::Carded
-        | Look::Identity
-        | Look::Detail
-        | Look::Tester
-        | Look::Reach
-        | Look::CatalogCard
-        | Look::CycleRow
-        | Look::MonitorScope
-        | Look::StatusBanner => Some(Color::Card),
-        Look::Code | Look::Command | Look::Report | Look::ListFilter | Look::Verdict => {
-            Some(Color::Field)
-        }
-        Look::Tag(_) | Look::Here | Look::Effect => Some(Color::Selection),
-        _ if node.kind == NodeKind::Group && node.frame == GroupFrame::Framed => Some(Color::Card),
-        _ => None,
-    }
-}
 
 /// The style of `node`, under nodes of the `above` kinds, nearest first: the caption of the
 /// sidebar's list is the sidebar's caption, the shortcut hint of a search field its key cap.
@@ -65,7 +39,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         },
         ink: if node.dimmed {
             Some(Color::DisabledText)
-        } else if matches!(backdrop(node), Some(Color::Selection)) {
+        } else if matches!(DrawnValues::iced_backdrop(node), Some(Color::Selection)) {
             // A pill tinted with the selection fill reads in the ink laid over it.
             Some(Color::OnSelection)
         } else if let Look::NavBadge(level) = node.look {
@@ -299,11 +273,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
             let mut widget = widget_of(node);
             let mut frame = (frame.x, frame.y, frame.width, frame.height);
             let mut style = style_of(node, above);
-            if (node.kind == NodeKind::Button && node.prominent)
-                || (node.kind == NodeKind::Chip
-                    && matches!(node.state, NodeState::Checked(true))
-                    && parent.is_some_and(|group| group.look == Look::Segmented))
-            {
+            if DrawnValues::iced_on_accent(node, parent.map(|group| group.look)) {
                 style.ink = Some(Color::OnAccent);
             }
             let one_line = crate::preferences::on_one_line(&node.layout);
@@ -369,7 +339,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     *text = crate::preferences::one_line(text, room as f32, size, style.bold);
                 }
             }
-            let behind = backdrop(node).map(|fill| Item {
+            let behind = DrawnValues::iced_backdrop(node).map(|fill| Item {
                 id: node.id.child("backdrop"),
                 frame,
                 widget: Widget::Surface(fill),
@@ -397,7 +367,9 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     enabled: true,
                     style: Style {
                         ink: Some(ink),
-                        contrast_ground: Some(backdrop(node).unwrap_or(Color::WindowBackground)),
+                        contrast_ground: Some(
+                            DrawnValues::iced_backdrop(node).unwrap_or(Color::WindowBackground),
+                        ),
                         size: Some(side as f32),
                         ..Style::default()
                     },

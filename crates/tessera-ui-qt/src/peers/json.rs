@@ -162,10 +162,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         // The level the node reports (info, success, warning, failure): a card draws its mark and status in it.
         "level": word(&record.level),
         // The level's mark (glyph, border, status): the verdict fill itself is accent-soft.
-        "levelColor": match record.level {
-            Level::Success => "success",
-            _ => "danger",
-        },
+        "levelColor": word(&DrawnValues::verdict_mark(record.level)),
+        "healthColor": word(&DrawnValues::health_status_ink(record.level)),
         "axis": word(&container.axis),
         "align": word(&container.align),
         "gap": container.gap.map(|gap| word(&gap)),

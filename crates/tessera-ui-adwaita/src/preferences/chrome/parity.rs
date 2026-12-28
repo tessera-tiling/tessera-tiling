@@ -77,8 +77,8 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} spinbutton {{ min-width: %NUMBER_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
          {w} scale {{ min-width: %SLIDER_WIDTH%; min-height: %SLIDER_HEIGHT%; }}\n\
          {w} .tessera-strip, {w} .tessera-status-banner \
-         {{ border-left: %BANNER_BAR% solid @accent_color; border-radius: %CARD_RADIUS%; }}\n\
-         {w} .tessera-strip.on {{ border-left-color: @success_color; }}\n\
+         {{ border-left: %BANNER_BAR% solid {status_edge}; border-radius: %CARD_RADIUS%; }}\n\
+         {w} .tessera-strip.on {{ border-left-color: {status_on_edge}; }}\n\
          {w} button.toggle.tessera-fold \
          {{ min-height: {fold_height}px; padding: 0 {fold_inline}px; background: none; border: none; box-shadow: none; }}\n\
         {w} .tessera-compact-nav {{ padding: %COMPACT_NAV_PAD_V% %SIDEBAR_INSET%; }}\n\
@@ -92,6 +92,8 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
         tracking = DesignValues::NAV_CAPTION_TRACKING_EM,
         caption_weight = DesignValues::NAV_CAPTION_WEIGHT.css(),
         area_name_weight = DesignValues::ADWAITA_AREA_NAME_WEIGHT.css(),
+        status_edge = Libadwaita.color(DrawnValues::status_banner_edge(false)),
+        status_on_edge = Libadwaita.color(DrawnValues::status_banner_edge(true)),
     ))
 }
 

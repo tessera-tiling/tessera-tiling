@@ -137,10 +137,10 @@ pub(super) fn tab_style(
     dark: bool,
 ) -> button::Style {
     let mut style = button::text(theme, status);
-    if open {
-        style.background = Some(role(Color::Selection, dark).into());
-        style.text_color = role(Color::Text, dark);
-        style.border = container::bordered_box(theme).border.width(0);
+    if let Some((fill, ink, border_width)) = DrawnValues::iced_navigation_paint(open) {
+        style.background = Some(role(fill, dark).into());
+        style.text_color = role(ink, dark);
+        style.border = container::bordered_box(theme).border.width(border_width);
     }
     style
 }

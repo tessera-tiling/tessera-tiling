@@ -72,26 +72,20 @@ impl Painter<'_, '_> {
         let chosen = chip.is_some_and(|child| matches!(child.state, NodeState::Checked(true)));
         let dark = is_dark();
         let brand = accent();
-        let (outline, fill) = if chosen {
-            (
-                brand_color(brand),
-                rgb(Win32::blend(
-                    Win32::role(Role::Card, dark),
-                    u32::from(brand.0) | u32::from(brand.1) << 8 | u32::from(brand.2) << 16,
-                    14,
-                )),
-            )
+        let outline = if chosen {
+            brand_color(brand)
         } else {
-            (
-                role(Role::Separator),
-                rgb(Win32::blend(
-                    Win32::role(Role::Card, dark),
-                    Win32::role(Role::Separator, dark),
-                    22,
-                )),
-            )
+            role(Role::Separator)
         };
-        let fill = theme::contrast().map_or(fill, |contrast| rgb(contrast.window));
+        let channels = |bgr: u32| [bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8];
+        let [r, g, b] = DrawnValues::windows_monitor_fill(
+            chosen,
+            channels(Win32::role(Role::Card, dark)),
+            [brand.0, brand.1, brand.2],
+            channels(Win32::role(Role::Separator, dark)),
+            theme::contrast().map(|contrast| channels(contrast.window)),
+        );
+        let fill = Color::rgb(r, g, b);
         let name = TextBlock::new()
             .text(chip.map(|child| self.text(child)).unwrap_or_default())
             .font_size(tessera_ui::toolkit::design_values::DesignValues::WINDOWS_MONITOR_TITLE_PX)

@@ -1,7 +1,162 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Diagram and canvas constants, color blending and the diagram palettes.
 
+use super::super::component::{GroupFrame, NodeKind, NodeState};
+use super::super::factory::ResolvedNode;
 use super::*;
+
+pub enum IcedButtonPaint {
+    PermissionTrack(Color),
+    Destructive,
+    Accent,
+    OnSelection,
+    Plain,
+    Secondary,
+}
+
+impl DrawnValues {
+    pub const GTK_ERROR_LABEL_INK_SHARE: f64 = 0.2;
+    pub const GTK_REJECTED_FIELD_INK_SHARE: f64 = 0.4;
+
+    pub const fn status_banner_edge(on: bool) -> Color {
+        if on { Color::Success } else { Color::Focus }
+    }
+
+    pub const fn plain_gtk_card_role(dark: bool) -> Color {
+        if dark {
+            Color::Card
+        } else {
+            Color::WindowBackground
+        }
+    }
+
+    pub const fn gtk_plain_mark(level: Level, dark: bool) -> Option<(Color, bool)> {
+        match level {
+            Level::Warning => Some((Color::Warning, true)),
+            Level::Success => Some((Color::Success, false)),
+            Level::Failure if dark => Some((Color::Danger, true)),
+            _ => None,
+        }
+    }
+
+    pub const fn windows_monitor_fill(
+        selected: bool,
+        card: [u8; 3],
+        accent: [u8; 3],
+        separator: [u8; 3],
+        contrast_window: Option<[u8; 3]>,
+    ) -> [u8; 3] {
+        match contrast_window {
+            Some(window) => window,
+            None if selected => blend(card, accent, 14),
+            None => blend(card, separator, 22),
+        }
+    }
+
+    pub fn fluent_control_accent(
+        dark: bool,
+        thread: Option<[u8; 3]>,
+        published: impl FnOnce() -> Option<[u8; 3]>,
+        native_shades: impl FnOnce() -> Option<[[u8; 3]; 2]>,
+        native_base: impl FnOnce() -> [u8; 3],
+    ) -> [u8; 3] {
+        thread
+            .or_else(published)
+            .or_else(|| native_shades().map(|shades| shades[usize::from(dark)]))
+            .unwrap_or_else(native_base)
+    }
+
+    pub const fn iced_accent_uptake(
+        part: crate::accent::AccentPart,
+    ) -> crate::accent::AccentUptake {
+        use crate::accent::{AccentPart, AccentUptake};
+        match part {
+            AccentPart::Switch => AccentUptake::Tinted,
+            _ => AccentUptake::SystemAccent,
+        }
+    }
+
+    pub fn iced_button_paint(
+        level_track: Option<(Color, bool)>,
+        fill: Option<Color>,
+        ink: Option<Color>,
+        flat: bool,
+    ) -> IcedButtonPaint {
+        use IcedButtonPaint::*;
+        if let Some((track, selected)) = level_track {
+            return if selected {
+                Accent
+            } else {
+                PermissionTrack(track)
+            };
+        }
+        match (fill, ink, flat) {
+            (Some(Color::Danger), _, _) => Destructive,
+            (Some(Color::Accent), _, _) | (_, Some(Color::OnAccent), _) => Accent,
+            (_, Some(Color::OnSelection), _) => OnSelection,
+            (_, _, true) => Plain,
+            _ => Secondary,
+        }
+    }
+
+    pub const fn iced_navigation_paint(open: bool) -> Option<(Color, Color, f32)> {
+        if open {
+            Some((Color::Selection, Color::Text, 0.0))
+        } else {
+            None
+        }
+    }
+
+    pub fn iced_backdrop(node: &ResolvedNode) -> Option<Color> {
+        match node.look {
+            Look::StatusLine => None,
+            Look::AreaCard
+            | Look::WindowRow
+            | Look::Boxed
+            | Look::RowList
+            | Look::Carded
+            | Look::Identity
+            | Look::Detail
+            | Look::Tester
+            | Look::Reach
+            | Look::CatalogCard
+            | Look::CycleRow
+            | Look::MonitorScope
+            | Look::StatusBanner => Some(Color::Card),
+            Look::Code | Look::Command | Look::Report | Look::ListFilter | Look::Verdict => {
+                Some(Color::Field)
+            }
+            Look::Tag(_) | Look::Here | Look::Effect => Some(Color::Selection),
+            _ if node.kind == NodeKind::Group && node.frame == GroupFrame::Framed => {
+                Some(Color::Card)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn iced_on_accent(node: &ResolvedNode, parent: Option<Look>) -> bool {
+        (node.kind == NodeKind::Button && node.prominent)
+            || (node.kind == NodeKind::Chip
+                && matches!(node.state, NodeState::Checked(true))
+                && parent == Some(Look::Segmented))
+    }
+
+    pub const fn health_status_ink(level: Level) -> Color {
+        match level {
+            Level::Success => Color::Success,
+            Level::Warning => Color::Warning,
+            Level::Failure => Color::Danger,
+            Level::Info => Color::SecondaryText,
+        }
+    }
+
+    pub const fn verdict_mark(level: Level) -> Color {
+        match level {
+            Level::Success => Color::Success,
+            _ => Color::Danger,
+        }
+    }
+}
 
 /// Width of the Mouse option diagram grid.
 pub(crate) const DIAGRAM_WIDTH: i16 = 72;
