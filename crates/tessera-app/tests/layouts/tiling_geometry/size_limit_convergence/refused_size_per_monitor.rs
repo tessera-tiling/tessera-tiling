@@ -85,6 +85,25 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
             .unwrap();
         assert!(floats(&fx), "pass {pass}");
     }
+    let fit = rect(1000, 0, 500, 800);
+    for _ in 0..3 {
+        if !floats(&fx) {
+            break;
+        }
+        answers.lock().unwrap().push((
+            b,
+            LayoutResult::Done(EvaluationOutcome {
+                placements: vec![Placement {
+                    window: REFUSING,
+                    frame: fit,
+                }],
+                state: None,
+            }),
+        ));
+        settle(&mut fx);
+    }
+    assert!(!floats(&fx), "the current scripted slot now fits");
+    assert_eq!(frames(&fx)[2], fit);
 }
 
 /// A minimum width explains the refusal, so no slot counts as refused: the window returns as
@@ -109,9 +128,14 @@ fn a_window_returns_to_a_built_in_layout_when_its_minimum_fits(#[case] focused: 
 }
 
 #[rstest]
-#[case::feasible(500, true)]
-#[case::undersized(300, false)]
-fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[case] accepted: bool) {
+#[case::feasible(500, false, true)]
+#[case::undersized(300, false, false)]
+#[case::stale(500, true, false)]
+fn an_exchange_waits_for_the_script_on_the_destination(
+    #[case] width: u32,
+    #[case] stale: bool,
+    #[case] accepted: bool,
+) {
     let (mut fx, answers) = custom_on_the_monitor_of(3);
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
@@ -156,6 +180,9 @@ fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[cas
     assert_eq!(fx.session.state().window(left).unwrap().output(), a);
     assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), b);
     assert_eq!(frames(&fx), before);
+    if stale {
+        focus(&mut fx, 2);
+    }
     answers.lock().unwrap().push((b, answer(left, width)));
     settle(&mut fx);
     assert_eq!(
@@ -169,7 +196,7 @@ fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[cas
         fx.session.state().window(REFUSING).unwrap().output(),
         if accepted { a } else { b }
     );
-    if !accepted {
+    if !accepted && !stale {
         assert_eq!(frames(&fx), before);
     }
 }

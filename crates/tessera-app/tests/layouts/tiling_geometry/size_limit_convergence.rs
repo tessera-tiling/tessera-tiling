@@ -344,3 +344,39 @@ fn fixed_width_window_outgrows_its_transient_opening_height_without_a_drag() {
 
     assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 1119));
 }
+
+#[test]
+fn a_window_that_never_corroborates_the_reply_exhausts_its_retry_budget() {
+    use std::time::Duration;
+    let mut fx = fixed_width_fixture();
+    let settings = WindowId::new(SETTINGS);
+    let clock = fx.manual_clock();
+    // The backend reports a clamp, but no subsequent inventory sees it land.
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.shared.max_heights.lock().unwrap().insert(settings, 534);
+    fx.shared
+        .clamped_frames
+        .lock()
+        .unwrap()
+        .insert(settings, rect(1260, 12, 740, 534));
+    fx.shared.take();
+    grow_fixed_width_fixture(&mut fx);
+    for _ in 0..20 {
+        clock.advance(Duration::from_secs(1));
+        settle(&mut fx);
+    }
+    let prefix = format!("geometry:{}:", settings.raw());
+    let count = |log: Vec<String>| log.iter().filter(|line| line.starts_with(&prefix)).count();
+    let attempts = count(fx.shared.take());
+    assert!(attempts > 0 && attempts <= 5, "{attempts} resize attempts");
+    assert_eq!(fx.session.state().maximum_ceiling(settings).height, 0);
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(1));
+        settle(&mut fx);
+    }
+    assert_eq!(
+        count(fx.shared.take()),
+        0,
+        "unchanged input must not rearm retries"
+    );
+}
