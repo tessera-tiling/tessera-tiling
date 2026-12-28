@@ -549,8 +549,8 @@ mod native {
         let second = arranged(&realizer, &page);
         assert_eq!(
             realizer.factory().peers().len(),
-            made,
-            "no peer is made again"
+            made - 1,
+            "the removed peer leaves the live records"
         );
         assert_eq!(second.len(), 2);
         assert_eq!(

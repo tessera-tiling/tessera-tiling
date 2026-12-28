@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -132,7 +132,7 @@ fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
     match entry.map(Arc::new) {
         Some(entry) => {
             let keyring = KeyringStore::new(entry);
-            let first = keyring.read_entry(Arc::clone(&keyring.entry));
+            let first = keyring.read_entry(ACCOUNT, Arc::clone(&keyring.entry));
             let unusable = matches!(&first, Some(Err(keyring_core::Error::NoDefaultStore)));
             if unusable {
                 Arc::new(FileStore(fallback))
@@ -154,7 +154,8 @@ const UNLOCK_WAIT: Duration = Duration::from_secs(2);
 type Waker = Arc<dyn Fn() + Send + Sync>;
 
 struct PendingRead<T> {
-    pending: std::sync::Mutex<Option<std::sync::mpsc::Receiver<T>>>,
+    pending: std::sync::Mutex<Option<(std::sync::mpsc::Receiver<T>, String, u64)>>,
+    generation: AtomicU64,
     ready: Arc<AtomicBool>,
     waiting: Arc<AtomicBool>,
     waker: Arc<std::sync::Mutex<Option<Waker>>>,
@@ -164,6 +165,7 @@ impl<T> Default for PendingRead<T> {
     fn default() -> Self {
         Self {
             pending: std::sync::Mutex::new(None),
+            generation: AtomicU64::new(0),
             ready: Arc::new(AtomicBool::new(false)),
             waiting: Arc::new(AtomicBool::new(false)),
             waker: Arc::new(std::sync::Mutex::new(None)),
@@ -172,14 +174,32 @@ impl<T> Default for PendingRead<T> {
 }
 
 impl<T: Send + 'static> PendingRead<T> {
+    #[cfg(test)]
     fn get(&self, wait: Duration, call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        self.get_for("test", wait, call)
+    }
+
+    fn get_for(
+        &self,
+        account: &str,
+        wait: Duration,
+        call: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
         let mut pending = self
             .pending
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        if let Some(receiver) = pending.as_ref() {
+        if let Some((receiver, pending_account, generation)) = pending.as_ref() {
             match receiver.try_recv() {
                 Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+                Ok(value)
+                    if pending_account == account
+                        && *generation == self.generation.load(Ordering::SeqCst) =>
+                {
+                    *pending = None;
+                    self.waiting.store(false, Ordering::SeqCst);
+                    return Some(value);
+                }
                 Ok(_) | Err(std::sync::mpsc::TryRecvError::Disconnected) => *pending = None,
             }
         }
@@ -188,6 +208,7 @@ impl<T: Send + 'static> PendingRead<T> {
         let ready = Arc::clone(&self.ready);
         let waiting = Arc::clone(&self.waiting);
         let waker = Arc::clone(&self.waker);
+        let generation = self.generation.load(Ordering::SeqCst);
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         std::thread::spawn(move || {
             let result = call();
@@ -203,11 +224,25 @@ impl<T: Send + 'static> PendingRead<T> {
             }
         });
         let answer = receiver.recv_timeout(wait);
-        *pending = Some(receiver);
+        *pending = Some((receiver, account.to_owned(), generation));
         match answer {
             Ok(value) => {
                 *pending = None;
-                Some(value)
+                if generation == self.generation.load(Ordering::SeqCst) {
+                    Some(value)
+                } else {
+                    self.waiting.store(true, Ordering::SeqCst);
+                    self.ready.store(true, Ordering::SeqCst);
+                    if let Some(waker) = self
+                        .waker
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .as_ref()
+                    {
+                        waker();
+                    }
+                    None
+                }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 *pending = None;
@@ -227,6 +262,13 @@ impl<T: Send + 'static> PendingRead<T> {
                 None
             }
         }
+    }
+
+    fn write<R>(&self, write: impl FnOnce() -> R) -> R {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        let result = write();
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        result
     }
 }
 
@@ -271,8 +313,13 @@ impl KeyringStore {
         }
     }
 
-    fn read_entry(&self, entry: Arc<Entry>) -> Option<keyring_core::Result<Vec<u8>>> {
-        self.read.get(UNLOCK_WAIT, move || entry.get_secret())
+    fn read_entry(
+        &self,
+        account: &str,
+        entry: Arc<Entry>,
+    ) -> Option<keyring_core::Result<Vec<u8>>> {
+        self.read
+            .get_for(account, UNLOCK_WAIT, move || entry.get_secret())
     }
 
     fn backup_in(
@@ -287,12 +334,13 @@ impl KeyringStore {
                 .build(SERVICE, &account, None)
                 .map_err(|error| keyring_error(&error))?;
             let entry = Arc::new(entry);
-            match self.read_entry(Arc::clone(&entry)) {
+            match self.read_entry(&account, Arc::clone(&entry)) {
                 Some(Ok(saved)) if saved == bytes => return Ok(()),
                 Some(Ok(_)) => continue,
                 Some(Err(keyring_core::Error::NoEntry)) => {
-                    return entry
-                        .set_secret(bytes)
+                    return self
+                        .read
+                        .write(|| entry.set_secret(bytes))
                         .map_err(|error| keyring_error(&error));
                 }
                 Some(Err(error)) => return Err(keyring_error(&error)),
@@ -334,7 +382,7 @@ impl SeatStore for KeyringStore {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        match first.or_else(|| self.read_entry(Arc::clone(&self.entry))) {
+        match first.or_else(|| self.read_entry(ACCOUNT, Arc::clone(&self.entry))) {
             None => Err(SeatStoreError::Waiting),
             Some(Ok(bytes)) => Ok(Some(bytes)),
             Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
@@ -348,8 +396,12 @@ impl SeatStore for KeyringStore {
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
-        self.entry
-            .set_secret(bytes)
+        self.first
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.read
+            .write(|| self.entry.set_secret(bytes))
             .map_err(|error| keyring_error(&error))
     }
 }
@@ -586,6 +638,56 @@ mod tests {
     }
 
     #[test]
+    fn a_completed_slow_read_returns_its_result_without_another_read() {
+        let read = PendingRead::default();
+        let (wake, woke) = std::sync::mpsc::channel();
+        *read.waker.lock().unwrap() = Some(Arc::new(move || {
+            let _ = wake.send(());
+        }));
+        let (release, blocked) = std::sync::mpsc::channel();
+        assert_eq!(
+            read.get(Duration::ZERO, move || {
+                blocked.recv().unwrap();
+                7
+            }),
+            None
+        );
+        release.send(()).unwrap();
+        woke.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (_hold, never) = std::sync::mpsc::channel::<()>();
+        assert_eq!(
+            read.get(Duration::ZERO, move || {
+                let _ = never.recv();
+                8
+            }),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn a_late_read_is_not_reused_for_another_account() {
+        let read = PendingRead::default();
+        let (wake, woke) = std::sync::mpsc::channel();
+        *read.waker.lock().unwrap() = Some(Arc::new(move || {
+            let _ = wake.send(());
+        }));
+        let (release, blocked) = std::sync::mpsc::channel();
+        assert_eq!(
+            read.get_for("primary", Duration::ZERO, move || {
+                blocked.recv().unwrap();
+                7
+            }),
+            None
+        );
+        release.send(()).unwrap();
+        woke.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            read.get_for("backup", Duration::from_secs(5), || 8),
+            Some(8)
+        );
+    }
+
+    #[test]
     fn a_late_read_never_replaces_an_updated_record() {
         let read = PendingRead::default();
         let data = Arc::new(std::sync::Mutex::new(vec![1]));
@@ -602,7 +704,7 @@ mod tests {
             None
         );
         received.recv_timeout(Duration::from_secs(5)).unwrap();
-        *data.lock().unwrap() = vec![2];
+        read.write(|| *data.lock().unwrap() = vec![2]);
         release.send(()).unwrap();
         let limit = std::time::Instant::now() + Duration::from_secs(5);
         loop {
