@@ -219,25 +219,23 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
     Tree::of(card)
 }
 
-/// The nodes of a HUD tree a surface paints: the title, the detail line when the card has one,
-/// the thumbnail at its left when the notice names a layout, and the mark of Tessera, which
-/// stands on the card's top edge ([`HudCard::badge`]). A title with a symbol shows it before
-/// its first word.
-///
-/// [`HudCard::badge`]: crate::hud::HudCard::badge
-/// A surface that draws the card
-/// itself in pixels (a layered window) paints exactly these, in this order, from the
-/// geometry [`DrawnValues::hud`] gives; the title and the detail name their type in
-/// [`TreeNode::drawn_text`], and the thumbnail carries its [`Miniature`] in
-/// [`TreeNode::miniature`]. A surface that realizes every node through the factory reaches
-/// the same nodes.
-///
-/// [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
+/// The fixed sample pictures and labels of a swap offer.
+#[derive(Clone, Copy, Debug)]
+pub struct HudComparisonParts<'a> {
+    pub now: &'a TreeNode,
+    pub suggested: &'a TreeNode,
+    pub now_caption: &'a TreeNode,
+    pub suggested_caption: &'a TreeNode,
+    pub arrow: &'a TreeNode,
+}
+
+/// The parts of a HUD card that a surface paints, including optional comparison samples.
 #[derive(Clone, Copy, Debug)]
 pub struct HudParts<'a> {
     pub title: &'a TreeNode,
     pub detail: Option<&'a TreeNode>,
     pub thumbnail: Option<&'a TreeNode>,
+    pub comparison: Option<HudComparisonParts<'a>>,
     pub mark: Option<&'a TreeNode>,
     /// The space between two lines of the card, its buttons included.
     pub gap: Option<Spacing>,
@@ -257,10 +255,22 @@ impl<'a> HudParts<'a> {
     /// The parts of `tree`, or `None` when it is no HUD tree ([`hud`] builds the ones that are).
     pub fn of(tree: &'a Tree) -> Option<Self> {
         let lines = NodeId::root(Surface::Hud).child("hud").child(LINES);
+        let comparison_id = NodeId::root(Surface::Hud).child("hud").child("comparison");
+        let sample = |name| comparison_id.keyed("sample", name);
+        let comparison = (|| {
+            Some(HudComparisonParts {
+                now: tree.get(&sample("now").child("picture"))?,
+                suggested: tree.get(&sample("suggested").child("picture"))?,
+                now_caption: tree.get(&sample("now").child("caption"))?,
+                suggested_caption: tree.get(&sample("suggested").child("caption"))?,
+                arrow: tree.get(&comparison_id.child("arrow"))?,
+            })
+        })();
         Some(Self {
             gap: tree.get(&lines)?.layout.gap,
             mark: tree.get(&NodeId::root(Surface::Hud).child("hud").child(MARK)),
             title: tree.get(&lines.child(TITLE))?,
+            comparison,
             detail: tree.get(&lines.child(DETAIL)),
             thumbnail: tree
                 .nodes()

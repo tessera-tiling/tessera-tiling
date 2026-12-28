@@ -577,6 +577,12 @@ fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
         2,
         "the actual offer contains both comparison pictures"
     );
+    let parts = tessera_ui::toolkit::hud::HudParts::of(&tree).unwrap();
+    let comparison = parts
+        .comparison
+        .expect("the HUD exposes its two comparison samples");
+    assert_eq!(comparison.now.id, previews[0].id);
+    assert_eq!(comparison.suggested.id, previews[1].id);
     for preview in &previews {
         assert!(preview.accessible_name.is_some());
         assert_eq!(preview.miniature.as_ref().unwrap().tiled.len(), 4);
