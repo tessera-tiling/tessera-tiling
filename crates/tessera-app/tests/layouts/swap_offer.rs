@@ -155,6 +155,31 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
         SwapSearchResult::Found(SwapChoice::Custom("balanced".into()))
     );
     assert_eq!(state, original);
+    let offered_frames = search.selected_frames().unwrap()[&output].clone();
+    let choice = SwapChoice::Custom("balanced".into());
+    let mut preflight =
+        SwapSearch::begin_for_choice(&mut port, &state, &refusal, &localizer, 20, true, &choice)
+            .unwrap();
+    assert_eq!(
+        preflight.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Waiting
+    );
+    answers.lock().unwrap().push((
+        output,
+        LayoutResult::Done(EvaluationOutcome {
+            placements: offered_frames.clone(),
+            main_window: Some(WindowId::new(4)),
+            state: None,
+        }),
+    ));
+    assert_eq!(
+        preflight.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Found(choice)
+    );
+    assert_eq!(
+        preflight.selected_frames().unwrap()[&output],
+        offered_frames
+    );
     use tessera_app::CustomLayoutPort;
     port.activate(tessera_app::ActiveCustomLayout::new("balanced", "changed"));
     assert_eq!(
@@ -163,6 +188,31 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
     );
 }
 
+#[test]
+fn swap_offer_preflight_rechecks_only_the_chosen_layout_without_mutation() {
+    let (state, refusal) = refused_swap();
+    let original = state.clone();
+    let choice = SwapChoice::Builtin(LayoutId::Wide);
+    let mut port = FakeCustomLayouts::with_scripts(&[("unanswered", "source")]);
+    let localizer = Localizer::with_locale("en");
+    let mut search =
+        SwapSearch::begin_for_choice(&mut port, &state, &refusal, &localizer, 19, true, &choice)
+            .unwrap();
+    assert_eq!(
+        search.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Found(choice)
+    );
+    let frames = search
+        .selected_frames()
+        .unwrap()
+        .get(&OutputId::new(0))
+        .unwrap();
+    assert_eq!(
+        frames.iter().map(|frame| frame.window).collect::<Vec<_>>(),
+        [4, 2, 3, 1].map(WindowId::new)
+    );
+    assert_eq!(state, original);
+}
 #[test]
 fn swap_offer_lifecycle_ignores_an_unrelated_output_change() {
     let (mut state, refusal) = refused_swap();

@@ -76,6 +76,10 @@ impl SwapRanking {
         }
     }
 
+    /// The best answered candidate, even while other candidates are pending.
+    pub fn leader(&self) -> Option<&SwapChoice> {
+        self.best.as_ref().map(|(choice, _, _)| choice)
+    }
     pub fn result(&self) -> SwapSearchResult {
         if !self.pending.is_empty() {
             SwapSearchResult::Waiting

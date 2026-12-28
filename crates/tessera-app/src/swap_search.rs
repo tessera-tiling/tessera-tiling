@@ -84,6 +84,7 @@ pub struct SwapSearch {
     queued: VecDeque<SwapChoice>,
     baseline_scripts: Vec<ScriptRevision>,
     candidate_scripts: BTreeMap<SwapChoice, Vec<ScriptRevision>>,
+    best_frames: Option<BTreeMap<OutputId, Vec<Placement>>>,
     active: Option<Candidate>,
     generation: u64,
     incomplete: bool,
@@ -98,6 +99,10 @@ impl SwapSearch {
     /// The facts that keep this search current.
     pub fn witness(&self) -> &SwapWitness {
         &self.plan.witness
+    }
+    /// The frames of the best fully evaluated candidate.
+    pub fn selected_frames(&self) -> Option<&BTreeMap<OutputId, Vec<Placement>>> {
+        self.best_frames.as_ref()
     }
     pub(crate) fn revisions(&self, result: &SwapSearchResult) -> Vec<ScriptRevision> {
         let mut revisions = self.baseline_scripts.clone();
@@ -116,6 +121,47 @@ impl SwapSearch {
         generation: u64,
         allow_custom: bool,
     ) -> Result<Self, AppError> {
+        Self::begin_inner(
+            port,
+            state,
+            refusal,
+            localizer,
+            generation,
+            allow_custom,
+            None,
+        )
+    }
+
+    /// Rechecks one previously offered choice without evaluating other candidates.
+    pub fn begin_for_choice(
+        port: &mut dyn CustomLayoutPort,
+        state: &Session,
+        refusal: &ExchangeRefusal,
+        localizer: &Localizer,
+        generation: u64,
+        allow_custom: bool,
+        choice: &SwapChoice,
+    ) -> Result<Self, AppError> {
+        Self::begin_inner(
+            port,
+            state,
+            refusal,
+            localizer,
+            generation,
+            allow_custom,
+            Some(choice),
+        )
+    }
+
+    fn begin_inner(
+        port: &mut dyn CustomLayoutPort,
+        state: &Session,
+        refusal: &ExchangeRefusal,
+        localizer: &Localizer,
+        generation: u64,
+        allow_custom: bool,
+        choice: Option<&SwapChoice>,
+    ) -> Result<Self, AppError> {
         let keys = if allow_custom {
             port.keys()
         } else {
@@ -123,7 +169,15 @@ impl SwapSearch {
         };
         let plan =
             SwapSearchPlan::new(state, refusal, keys).map_err(|error| AppError::command(&error))?;
-        let entries = plan.choices.clone();
+        let entries: Vec<_> = plan
+            .choices
+            .iter()
+            .filter(|(candidate, _)| choice.is_none_or(|selected| selected == candidate))
+            .cloned()
+            .collect();
+        if entries.is_empty() {
+            return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
+        }
         let mut old_frames = BTreeMap::new();
         let mut incomplete = false;
         for &output in &plan.outputs {
@@ -175,6 +229,7 @@ impl SwapSearch {
             queued,
             baseline_scripts,
             candidate_scripts: BTreeMap::new(),
+            best_frames: None,
             active: None,
             generation,
             incomplete,
@@ -372,10 +427,14 @@ impl SwapSearch {
         let score = plans.and_then(|plans| {
             score_swap_candidate(&candidate.session, &plans, left.window, right.window)
         });
+        let valid = score.is_some();
         if score.is_some() {
             self.candidate_scripts
                 .insert(candidate.choice.clone(), candidate.scripts);
         }
         self.ranking.answer(&candidate.choice, Ok(score));
+        if valid && self.ranking.leader() == Some(&candidate.choice) {
+            self.best_frames = Some(candidate.frames);
+        }
     }
 }
