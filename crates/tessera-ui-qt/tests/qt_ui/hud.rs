@@ -223,6 +223,52 @@ crate::support::qt_tests! {
         assert_eq!(root.text("detail", "visible"), "false", "no second line");
     }
 
+    fn swap_offer_shows_both_comparison_pictures() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        let mut notice = HudNotice::told(Level::Info, "Swap offer\nThese windows do not fit");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 5000);
+        support::settle();
+        assert_eq!(root.text_of("comparison-now", "visible").as_deref(), Some("true"));
+        assert_eq!(root.text_of("comparison-suggested", "visible").as_deref(), Some("true"));
+        assert!(root.number("comparison-now", "width") > 0.0);
+        assert_eq!(root.number("comparison-now", "width"), root.number("comparison-suggested", "width"));
+        assert_eq!(root.text("comparison-now", "imageReady"), "true");
+        assert_eq!(root.text("comparison-suggested", "imageReady"), "true");
+        let pixels = |name: &str| {
+            let width = root.number(name, "width");
+            let height = root.number(name, "height");
+            [0.15, 0.35, 0.55, 0.75, 0.9].into_iter().flat_map(|y| [0.15, 0.35, 0.55, 0.75, 0.9].into_iter().map(move |x| root.item_pixel(name, x * width, y * height).unwrap())).collect::<Vec<_>>()
+        };
+        let current = pixels("comparison-now");
+        let proposed = pixels("comparison-suggested");
+        assert!(current.iter().any(|pixel| pixel[0] > 0));
+        assert!(proposed.iter().any(|pixel| pixel[0] > 0));
+        assert!(support::until(|| pixels("comparison-now") != current));
+        assert!(support::until(|| pixels("comparison-suggested") != proposed));
+        let old_key = root.text("hud", "swapCacheKey");
+        let old_tick = root.number("card", "comparisonTick");
+        let next_scale = if root.number("hud", "deviceScale") == 1.0 { "2" } else { "1" };
+        root.set_text("hud", "deviceScale", next_scale);
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != old_key));
+        assert!(root.number("card", "comparisonTick") >= old_tick);
+        assert_eq!(root.text("comparison-now", "imageReady"), "true");
+        assert_eq!(root.text("comparison-suggested", "imageReady"), "true");
+        let key = root.text("hud", "swapCacheKey");
+        let contrast = root.text("hud", "moreContrast") == "true";
+        root.set_text("hud", "moreContrast", if contrast { "false" } else { "true" });
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != key));
+        let screenshot = std::env::temp_dir().join(format!("tessera-qt-swap-comparison-{}.png", std::process::id()));
+        assert!(root.grab_png(&screenshot));
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Rtl, Some(Rect::new(0, 0, 1120, 900).unwrap()), 5000);
+        support::settle();
+        assert!(root.number("comparison-now-column", "x") > root.number("comparison-suggested-column", "x"));
+        assert_eq!(root.text("comparison-arrow", "text"), "←");
+        std::fs::remove_file(screenshot).unwrap();
+    }
+
     fn the_line_hides_itself_after_its_timeout() {
         let root = load_hud();
         assert!(root.invoke_text("present", &content_json("Bye", "", "", ""), 60));

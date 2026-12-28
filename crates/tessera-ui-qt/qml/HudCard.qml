@@ -24,6 +24,16 @@ Kirigami.ShadowedRectangle {
     // own pixels; empty draws none.
     property string frames: ""
     property var artwork: null
+    property var comparison: null
+    property int comparisonTick: 0
+    readonly property int comparisonIndex: !comparison || comparison.count === 0 || comparisonTick >= comparison.count * 2 ? (comparison?.count ?? 0) : comparisonTick % comparison.count
+    onComparisonChanged: comparisonTick = 0
+    Timer {
+        interval: card.comparison ? Math.max(1, card.comparison.frameMs) : 1
+        repeat: true
+        running: card.visible && card.comparison && card.comparison.count > 0 && card.comparisonTick < card.comparison.count * 2
+        onTriggered: card.comparisonTick++
+    }
     // Where the card model places the image (`CardBadge.qml`).
     property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
@@ -92,6 +102,7 @@ Kirigami.ShadowedRectangle {
     function layoutNow() {
         titleText.forceLayout();
         detailText.forceLayout();
+        comparisonRow.forceLayout();
         actions.forceLayout();
         lines.forceLayout();
         row.forceLayout();
@@ -256,6 +267,47 @@ Kirigami.ShadowedRectangle {
                 font.weight: card.detailWeight
                 // The alert above already says the whole line.
                 Accessible.ignored: true
+            }
+            Row {
+                id: comparisonRow
+                objectName: card.namePrefix + "comparison-row"
+                visible: card.comparison !== null
+                layoutDirection: card.comparison?.rtl ? Qt.RightToLeft : Qt.LeftToRight
+                width: Math.max(0, card.textRoom)
+                spacing: card.comparison?.gap ?? 0
+                Column {
+                    objectName: card.namePrefix + "comparison-now-column"
+                    width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
+                    Image {
+                        objectName: card.namePrefix + "comparison-now"
+                        readonly property bool imageReady: status === Image.Ready
+                        cache: false
+                        width: parent.width
+                        height: width * (card.comparison?.aspect ?? 0)
+                        source: card.comparison ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/0" : ""
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.name: card.comparison?.nowName ?? ""
+                    }
+                    Text { text: card.comparison?.nowCaption ?? ""; color: card.detailColor }
+                    Text { text: card.comparison?.nowName ?? ""; color: card.titleColor; width: parent.width; elide: Text.ElideRight }
+                }
+                Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
+                Column {
+                    objectName: card.namePrefix + "comparison-suggested-column"
+                    width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
+                    Image {
+                        objectName: card.namePrefix + "comparison-suggested"
+                        readonly property bool imageReady: status === Image.Ready
+                        cache: false
+                        width: parent.width
+                        height: width * (card.comparison?.aspect ?? 0)
+                        source: card.comparison ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/1" : ""
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.name: card.comparison?.suggestedName ?? ""
+                    }
+                    Text { text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor }
+                    Text { text: card.comparison?.suggestedName ?? ""; color: card.titleColor; width: parent.width; elide: Text.ElideRight }
+                }
             }
             Column {
                 id: actions

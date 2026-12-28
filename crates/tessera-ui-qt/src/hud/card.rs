@@ -207,8 +207,18 @@ pub fn card_style_json(drawn: &DrawnValues) -> String {
     serde_json::Value::Object(style).to_string()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct CardComparison {
+    pub now: Miniature,
+    pub suggested: Miniature,
+    pub now_caption: String,
+    pub suggested_caption: String,
+    pub now_name: String,
+    pub suggested_name: String,
+}
+
 /// What the card shows for the tree of a notice, as the strings its QML properties hold.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CardContent {
     /// The line in bold: the node drawn as [`DrawnText::HudTitle`].
     pub title: String,
@@ -222,6 +232,7 @@ pub struct CardContent {
     pub artwork: Option<serde_json::Value>,
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
+    pub comparison: Option<CardComparison>,
 }
 
 impl CardContent {
@@ -272,36 +283,50 @@ pub(super) fn card_content_of(
         title: text(parts.title),
         detail: parts.detail.map(text).unwrap_or_default(),
         summary: text(tree.root()),
-        artwork: parts.thumbnail.and_then(|node| {
-            use tessera_ui::preview::artwork::PictureContext;
-            use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-            let resolved = ResolvedNode::of(
-                node,
-                None,
-                0,
-                Position::Frame(tessera_ui::toolkit::layout::Rect {
-                    x: 0,
-                    y: 0,
-                    width: drawn.hud.thumbnail_width,
-                    height: drawn.hud.thumbnail_height(),
-                }),
-                localizer,
-                Rc::new(*drawn),
-            );
-            crate::preferences::pictures::artwork_json(|dark, playback| {
-                resolved.picture_artwork(PictureContext {
-                    dark,
-                    high_contrast: false,
-                    size: (
-                        f64::from(drawn.hud.thumbnail_width),
-                        f64::from(drawn.hud.thumbnail_height()),
-                    ),
-                    playback,
-                })
+        comparison: parts.comparison.and_then(|parts| {
+            Some(CardComparison {
+                now: parts.now.miniature.clone()?,
+                suggested: parts.suggested.miniature.clone()?,
+                now_caption: text(parts.now_caption),
+                suggested_caption: text(parts.suggested_caption),
+                now_name: text(parts.now_name),
+                suggested_name: text(parts.suggested_name),
             })
         }),
+        artwork: parts
+            .thumbnail
+            .filter(|_| parts.comparison.is_none())
+            .and_then(|node| {
+                use tessera_ui::preview::artwork::PictureContext;
+                use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+                let resolved = ResolvedNode::of(
+                    node,
+                    None,
+                    0,
+                    Position::Frame(tessera_ui::toolkit::layout::Rect {
+                        x: 0,
+                        y: 0,
+                        width: drawn.hud.thumbnail_width,
+                        height: drawn.hud.thumbnail_height(),
+                    }),
+                    localizer,
+                    Rc::new(*drawn),
+                );
+                crate::preferences::pictures::artwork_json(|dark, playback| {
+                    resolved.picture_artwork(PictureContext {
+                        dark,
+                        high_contrast: false,
+                        size: (
+                            f64::from(drawn.hud.thumbnail_width),
+                            f64::from(drawn.hud.thumbnail_height()),
+                        ),
+                        playback,
+                    })
+                })
+            }),
         frames: parts
             .thumbnail
+            .filter(|_| parts.comparison.is_none())
             .and_then(record)
             .and_then(|peer| peer.miniature)
             .map(|miniature| miniature_frames_json(drawn, &miniature))
@@ -356,6 +381,130 @@ fn size_buttons(root: Root, room: u32) {
     }
 }
 
+#[derive(Clone)]
+struct LiveComparison {
+    root: Root,
+    source: CardComparison,
+    drawn: DrawnValues,
+    room: u32,
+    direction: TextDirection,
+    key: String,
+}
+thread_local! { static LIVE_COMPARISON: RefCell<Option<LiveComparison>> = const { RefCell::new(None) }; }
+
+pub(super) fn forget_comparison(root: Root) {
+    LIVE_COMPARISON.with(|slot| {
+        if slot.borrow().as_ref().is_some_and(|live| live.root == root) {
+            slot.borrow_mut().take();
+        }
+    });
+}
+
+pub(super) fn set_comparison_base(root: Root, drawn: DrawnValues) {
+    LIVE_COMPARISON.with(|slot| {
+        if let Some(live) = slot.borrow_mut().as_mut().filter(|live| live.root == root) {
+            live.drawn = drawn;
+        }
+    });
+}
+
+pub(crate) fn refresh_comparison(key: Option<&str>) {
+    let current = LIVE_COMPARISON.with(|slot| slot.borrow().clone());
+    let Some(mut live) = current.filter(|live| key.is_none_or(|key| key == live.key)) else {
+        return;
+    };
+    if live.root.text_of(OBJECT_NAME, "visible").as_deref() != Some("true") {
+        return;
+    }
+    let scale = read_number(live.root, OBJECT_NAME, "deviceScale")
+        .round()
+        .max(1.0) as u32;
+    let reduced = live.root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
+    let more = live.root.text_of(OBJECT_NAME, "moreContrast").as_deref() == Some("true");
+    let appearance = crate::platform::QtEnvironmentAppearance::new(None, None, reduced, more);
+    let drawn = live.drawn.for_notice(&appearance);
+    let Some((next, value)) = prepare_comparison(
+        &live.source,
+        &drawn,
+        live.room,
+        scale,
+        reduced,
+        live.direction,
+    ) else {
+        return;
+    };
+    let tick = read_number(live.root, CARD_OBJECT_NAME, "comparisonTick") as i32;
+    if live
+        .root
+        .invoke_text("refreshSwapPicture", &value.to_string(), tick)
+    {
+        shim::clear_swap_frames(&live.key);
+        live.root.set_text(OBJECT_NAME, "swapCacheKey", &next);
+        live.key = next;
+        LIVE_COMPARISON.with(|slot| slot.replace(Some(live)));
+    } else {
+        shim::clear_swap_frames(&next);
+    }
+}
+
+fn prepare_comparison(
+    comparison: &CardComparison,
+    drawn: &DrawnValues,
+    room: u32,
+    scale: u32,
+    reduced: bool,
+    direction: TextDirection,
+) -> Option<(String, serde_json::Value)> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use tessera_ui::preview::artwork::{PASS_MS, PreparedSwap};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
+    let width = room
+        .saturating_sub(tessera_ui::hud::SWAP_ARROW_WIDTH + 2 * tessera_ui::hud::SWAP_PICTURE_GAP)
+        / 2;
+    let size = (
+        width.checked_mul(scale)?,
+        ((f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32)
+            .checked_mul(scale)?,
+    );
+    let frames = PreparedSwap::for_hud(
+        &comparison.now,
+        &comparison.suggested,
+        drawn,
+        size,
+        true,
+        reduced,
+    )?;
+    let count = if reduced {
+        0
+    } else {
+        PASS_MS.div_ceil(frames.frame_ms)
+    };
+    for i in 0..=count {
+        let pair = frames.at(if i == count {
+            frames.duration_ms
+        } else {
+            i * frames.frame_ms
+        });
+        for (side, frame) in pair.iter().enumerate() {
+            if !shim::put_swap_frame(&format!("{id}/{i}/{side}"), &frame.pixels) {
+                shim::clear_swap_frames(&id);
+                return None;
+            }
+        }
+    }
+    Some((
+        id.clone(),
+        serde_json::json!({
+            "id": id, "count": count, "frameMs": frames.frame_ms,
+            "gap": tessera_ui::hud::SWAP_PICTURE_GAP, "arrowWidth": tessera_ui::hud::SWAP_ARROW_WIDTH, "aspect": tessera_ui::hud::SWAP_PICTURE_ASPECT,
+            "nowCaption": comparison.now_caption, "suggestedCaption": comparison.suggested_caption,
+            "nowName": comparison.now_name, "suggestedName": comparison.suggested_name,
+            "arrow": tessera_ui::hud::swap_arrow(direction), "rtl": direction == TextDirection::Rtl,
+        }),
+    ))
+}
+
 /// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
 /// the work area, then the card takes the rectangle the core fits around the text Qt laid out
 /// and the window is put where that rectangle sits, its room around it. `area` is the work
@@ -371,20 +520,102 @@ pub fn show_card(
     milliseconds: i32,
 ) {
     let Some(work) = area else {
+        if let Some(key) = root
+            .text_of(OBJECT_NAME, "swapCacheKey")
+            .filter(|key| !key.is_empty())
+        {
+            shim::clear_swap_frames(&key);
+            root.set_text(OBJECT_NAME, "swapCacheKey", "");
+        }
         root.invoke("dismiss");
         return;
     };
     let screens = screens(root);
     let thumbnail = !content.frames.is_empty();
-    let text_room = fit_card(&drawn.hud, work, thumbnail, None).text_room;
+    let comparison = content.comparison.as_ref();
+    let text_room = if comparison.is_some() {
+        tessera_ui::hud::fit_swap_card(&drawn.hud, work, None).text_room
+    } else {
+        fit_card(&drawn.hud, work, thumbnail, None).text_room
+    };
+    let (top, bottom, horizontal) = if comparison.is_some() {
+        (
+            tessera_ui::hud::SWAP_CARD_PADDING_TOP,
+            tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM,
+            tessera_ui::hud::SWAP_CARD_PADDING_X,
+        )
+    } else {
+        (
+            drawn.hud.padding_top,
+            drawn.hud.padding_bottom,
+            drawn.hud.padding_left,
+        )
+    };
+    set_card_number(root, "paddingTop", f64::from(top));
+    set_card_number(root, "paddingBottom", f64::from(bottom));
+    set_card_number(root, "paddingLeft", f64::from(horizontal));
+    set_card_number(
+        root,
+        "paddingRight",
+        f64::from(if comparison.is_some() {
+            horizontal
+        } else {
+            drawn.hud.padding_right
+        }),
+    );
     set_card_number(root, "textRoom", f64::from(text_room));
     size_buttons(root, text_room);
-    root.invoke_text("present", &content.json(), milliseconds);
+    let old_key = root
+        .text_of(OBJECT_NAME, "swapCacheKey")
+        .unwrap_or_default();
+    let mut json: serde_json::Value =
+        serde_json::from_str(&content.json()).expect("card content is valid JSON");
+    if let Some(comparison) = comparison {
+        let scale = read_number(root, OBJECT_NAME, "deviceScale")
+            .round()
+            .max(1.0) as u32;
+        let reduced = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
+        let Some((key, value)) =
+            prepare_comparison(comparison, drawn, text_room, scale, reduced, direction)
+        else {
+            forget_comparison(root);
+            if !old_key.is_empty() {
+                shim::clear_swap_frames(&old_key);
+                root.set_text(OBJECT_NAME, "swapCacheKey", "");
+            }
+            root.invoke("dismiss");
+            return;
+        };
+        root.set_text(OBJECT_NAME, "swapCacheKey", &key);
+        LIVE_COMPARISON.with(|slot| {
+            slot.replace(Some(LiveComparison {
+                root,
+                source: comparison.clone(),
+                drawn: *drawn,
+                room: text_room,
+                direction,
+                key: key.clone(),
+            }))
+        });
+        json["comparison"] = value;
+    } else {
+        forget_comparison(root);
+        root.set_text(OBJECT_NAME, "swapCacheKey", "");
+    }
+    root.invoke_text("present", &json.to_string(), milliseconds);
+    if !old_key.is_empty() {
+        shim::clear_swap_frames(&old_key);
+    }
     let text = measured_text(root, !content.detail.is_empty());
     let line = read_number(root, "message", "firstLineHeight");
     set_card_number(root, "signTop", drawn.hud.sign_top(line));
     // A card the work area cannot hold stays at the size of its wrapped text.
-    let Some(card) = fit_card(&drawn.hud, work, thumbnail, Some(text)).card else {
+    let fitted = if comparison.is_some() {
+        tessera_ui::hud::fit_swap_card(&drawn.hud, work, Some(text.1)).card
+    } else {
+        fit_card(&drawn.hud, work, thumbnail, Some(text)).card
+    };
+    let Some(card) = fitted else {
         set_fitted(root, false);
         let side = |property| read_number(root, CARD_OBJECT_NAME, property).ceil() as u32;
         finish_card(root, &drawn.hud, direction, (side("width"), side("height")));
@@ -392,7 +623,15 @@ pub fn show_card(
     };
     // The lines keep the width Qt measured, so the wrap does not move.
     set_fitted(root, true);
-    set_card_number(root, "textRoom", f64::from(text.0));
+    set_card_number(
+        root,
+        "textRoom",
+        f64::from(if comparison.is_some() {
+            text_room
+        } else {
+            text.0
+        }),
+    );
     set_card_number(root, "fittedWidth", f64::from(card.width()));
     set_card_number(root, "fittedHeight", f64::from(card.height()));
     finish_card(root, &drawn.hud, direction, (card.width(), card.height()));

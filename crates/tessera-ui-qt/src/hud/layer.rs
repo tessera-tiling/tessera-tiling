@@ -163,14 +163,34 @@ impl HudWindowLayer for QtHudLayer {
     fn hide(&mut self) {
         self.visible = false;
         if let Some(root) = self.root {
+            super::card::forget_comparison(root);
+        }
+        if let Some(root) = self.root {
+            if let Some(key) = root
+                .text_of(OBJECT_NAME, "swapCacheKey")
+                .filter(|key| !key.is_empty())
+            {
+                shim::clear_swap_frames(&key);
+                root.set_text(OBJECT_NAME, "swapCacheKey", "");
+            }
             root.invoke("dismiss");
         }
     }
 
     fn destroy(&mut self) {
         self.visible = false;
+        if let Some(root) = self.root {
+            super::card::forget_comparison(root);
+        }
         self.destroyed = true;
         if let Some(root) = self.root.take() {
+            if let Some(key) = root
+                .text_of(OBJECT_NAME, "swapCacheKey")
+                .filter(|key| !key.is_empty())
+            {
+                shim::clear_swap_frames(&key);
+                root.set_text(OBJECT_NAME, "swapCacheKey", "");
+            }
             root.invoke("dismiss");
         }
     }

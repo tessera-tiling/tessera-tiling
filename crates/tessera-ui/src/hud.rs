@@ -46,8 +46,9 @@ pub use notice::{
     RestoreOutcome,
 };
 pub use place::{
-    HudFit, HudScreen, SWAP_CARD_CLEARANCE, SWAP_CARD_PADDING_BOTTOM, SWAP_CARD_PADDING_TOP,
-    SWAP_CARD_PADDING_X, SWAP_CARD_WIDTH, centered_origin, fit_card, fit_swap_card, hud_screen,
+    HudFit, HudScreen, SWAP_ARROW_WIDTH, SWAP_CARD_CLEARANCE, SWAP_CARD_PADDING_BOTTOM,
+    SWAP_CARD_PADDING_TOP, SWAP_CARD_PADDING_X, SWAP_CARD_WIDTH, SWAP_PICTURE_ASPECT,
+    SWAP_PICTURE_GAP, centered_origin, fit_card, fit_swap_card, hud_screen, swap_arrow,
 };
 pub use shadow::card_shadow;
 pub use swap_copy::swap_conflict_text;

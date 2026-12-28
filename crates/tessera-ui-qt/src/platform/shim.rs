@@ -54,6 +54,14 @@ impl ShimError {
 }
 
 unsafe extern "C" {
+    fn tessera_qt_swap_put(
+        key: *const c_char,
+        rgba: *const u8,
+        width: c_int,
+        height: c_int,
+        length: c_int,
+    ) -> c_int;
+    fn tessera_qt_swap_clear(prefix: *const c_char);
     fn tessera_qt_app_new(
         args: *const *const c_char,
         count: c_int,
@@ -123,6 +131,30 @@ unsafe extern "C" {
         done: FolderDone,
         context: *mut c_void,
     );
+}
+
+/// Copies a prepared RGBA frame into Qt's native image cache.
+pub(crate) fn put_swap_frame(key: &str, frame: &tessera_ui::thumbnail::Thumbnail) -> bool {
+    let (Ok(key), Ok(width), Ok(height), Ok(length)) = (
+        CString::new(key),
+        c_int::try_from(frame.width),
+        c_int::try_from(frame.height),
+        c_int::try_from(frame.rgba.len()),
+    ) else {
+        return false;
+    };
+    if width > c_int::MAX / 4 {
+        return false;
+    }
+    // SAFETY: Qt copies the live pixel buffer and key before returning; their lengths are checked above.
+    unsafe { tessera_qt_swap_put(key.as_ptr(), frame.rgba.as_ptr(), width, height, length) != 0 }
+}
+
+pub(crate) fn clear_swap_frames(prefix: &str) {
+    if let Ok(prefix) = CString::new(prefix) {
+        // SAFETY: Qt reads the NUL-terminated prefix only during this call.
+        unsafe { tessera_qt_swap_clear(prefix.as_ptr()) }
+    }
 }
 
 /// A callback the C++ side owns until its timer or watch is gone.

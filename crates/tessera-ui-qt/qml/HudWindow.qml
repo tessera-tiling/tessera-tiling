@@ -22,6 +22,11 @@ Window {
     // timeline of the core moves the card, this window never does.
     property bool lessMotion: Translation.lessMotion
     property bool moreContrast: Translation.moreContrast
+    property real deviceScale: Screen.devicePixelRatio
+    property string swapCacheKey: ""
+    onDeviceScaleChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
+    onMoreContrastChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
+    onLessMotionChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     // Where the core puts the card: the window's offset from the top-left corner of the screen
     // it appears on, set by `hud.rs` for each announcement (the layer-shell overlay reads it,
     // `HudLayer.qml`), and the index of that screen in `screenRects`.
@@ -53,6 +58,13 @@ Window {
             hideTimer.interval = milliseconds;
             hideTimer.start();
         }
+    }
+
+    function refreshSwapPicture(content, tick) {
+        const next = Object.assign({}, shown);
+        next.comparison = JSON.parse(content);
+        shown = next;
+        card.comparisonTick = tick;
     }
 
     // Takes the card away at once.
@@ -99,6 +111,7 @@ Window {
         summary: hud.shown.summary
         frames: hud.shown.frames
         artwork: hud.shown.artwork ?? null
+        comparison: hud.shown.comparison ?? null
         sign: hud.shown.sign
         announces: hud.speak
         labels: JSON.parse(hud.buttonLabels)

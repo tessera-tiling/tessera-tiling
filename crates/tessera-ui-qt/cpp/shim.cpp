@@ -15,11 +15,15 @@
 #include <QtCore/QLibraryInfo>
 #include <QtCore/QLocale>
 #include <QtCore/QUrl>
+#include <QtCore/QHash>
+#include <QtCore/QMutex>
+#include <QtCore/QMutexLocker>
 #include <QtCore/QFileInfo>
 #include <QtGui/QClipboard>
 #include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
+#include <QtGui/QImage>
 #include <QtGui/QIconEngine>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QPalette>
@@ -31,6 +35,7 @@
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtQuick/QQuickImageProvider>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 #include <QtGui/QAccessibilityHints>
 #endif
@@ -61,6 +66,20 @@ Arguments &arguments() {
 }
 
 QQmlApplicationEngine *g_engine = nullptr;
+
+QMutex g_swap_mutex;
+QHash<QString, QImage> g_swap_frames;
+
+class SwapImageProvider final : public QQuickImageProvider {
+public:
+    SwapImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override {
+        QMutexLocker locker(&g_swap_mutex);
+        const QImage image = g_swap_frames.value(id);
+        if (size) *size = image.size();
+        return image;
+    }
+};
 
 // The roots this file created itself (the engine owns the ones it loaded): they live as long
 // as the process, as every root the shim hands out does.
@@ -261,6 +280,7 @@ private:
 QQmlApplicationEngine *new_engine() {
     register_icons();
     auto *engine = new QQmlApplicationEngine();
+    engine->addImageProvider(QStringLiteral("tessera-swap"), new SwapImageProvider());
     auto *context = new KLocalizedQmlContext(engine);
     engine->rootContext()->setContextObject(context);
     QQmlEngine::setContextForObject(context, engine->rootContext());
@@ -565,6 +585,25 @@ int copy_out(const QByteArray &bytes, char *out, int capacity) {
 } // namespace tessera_qt
 
 extern "C" {
+
+int tessera_qt_swap_put(const char *key, const uint8_t *rgba, int width, int height, int length) {
+    if (!key || !rgba || width <= 0 || height <= 0 || static_cast<int64_t>(width) * height * 4 != length) return 0;
+    const QImage source(rgba, width, height, width * 4, QImage::Format_RGBA8888);
+    QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull()) return 0;
+    QMutexLocker locker(&g_swap_mutex);
+    g_swap_frames.insert(QString::fromUtf8(key), std::move(image));
+    return 1;
+}
+
+void tessera_qt_swap_clear(const char *prefix) {
+    if (!prefix) return;
+    const QString start = QString::fromUtf8(prefix) + QLatin1Char('/');
+    QMutexLocker locker(&g_swap_mutex);
+    for (auto it = g_swap_frames.begin(); it != g_swap_frames.end();) {
+        if (it.key().startsWith(start)) it = g_swap_frames.erase(it); else ++it;
+    }
+}
 
 void tessera_qt_flush_deferred_deletes(void) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);

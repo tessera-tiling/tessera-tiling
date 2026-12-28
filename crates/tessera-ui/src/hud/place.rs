@@ -90,6 +90,17 @@ pub const SWAP_CARD_CLEARANCE: u32 = 24;
 pub const SWAP_CARD_PADDING_X: u32 = 32;
 pub const SWAP_CARD_PADDING_TOP: u32 = 34;
 pub const SWAP_CARD_PADDING_BOTTOM: u32 = 28;
+pub const SWAP_PICTURE_GAP: u32 = 16;
+pub const SWAP_ARROW_WIDTH: u32 = 32;
+pub const SWAP_PICTURE_ASPECT: f64 = 0.625;
+
+/// The directional cue follows the reading direction of the offer.
+pub const fn swap_arrow(direction: tessera_i18n::TextDirection) -> &'static str {
+    match direction {
+        tessera_i18n::TextDirection::Ltr => "→",
+        tessera_i18n::TextDirection::Rtl => "←",
+    }
+}
 
 /// Fits the vertically stacked comparison after its content has been measured.
 pub fn fit_swap_card(card: &HudCard, work: Rect, content_height: Option<u32>) -> HudFit {
