@@ -88,6 +88,58 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_unconfirmed_swap_rolls_back_without_losing_new_window() {
+    let mut fx = start("tall", &[(1, 700), (2, 100), (3, 101)]);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    assert_eq!(tiled(&fx), [2, 1, 3]);
+    edit(&fx, |inventory| {
+        inventory
+            .windows
+            .push(window(5, SCREEN_A, rect(100, 100, 800, 700)))
+    });
+    fx.push_event(BackendEvent::WindowAppeared(WindowId::new(5)));
+    settle(&mut fx);
+    assert!(
+        fx.session.state().window(WindowId::new(5)).is_some(),
+        "window 5 must be observed"
+    );
+    assert_eq!(tiled(&fx), [2, 3, 5]);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        output_id(&fx.session, "B")
+    );
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output_id(&fx.session, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+}
+#[test]
 fn swap_offer_undo_restores_saved_bsp_tree() {
     let mut fx = start("bsp", &[(1, 600), (2, 300), (3, 300)]);
     let before = frames(&fx);

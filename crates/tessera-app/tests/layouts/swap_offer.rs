@@ -252,6 +252,53 @@ fn swap_offer_confirmation_allows_frames_but_not_changed_limits() {
     assert!(!witness.is_current_after_motion(&accepted));
 }
 #[test]
+fn swap_offer_rollback_restores_layout_without_resurrecting_removed_output() {
+    let (state, refusal) = refused_swap();
+    let output = OutputId::new(0);
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let accepted = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let after = plan.witness.rebase(&accepted);
+    let mut changed = accepted;
+    changed.outputs.retain(|candidate| candidate.id != output);
+    let restored =
+        plan.witness
+            .rollback_unconfirmed(&after, &changed, [WindowId::new(1), WindowId::new(4)]);
+    assert!(restored.output(output).is_none());
+    assert_eq!(restored.effective(Some(output)).layout(), LayoutId::Tall);
+}
+#[test]
+fn swap_offer_rollback_preserves_a_new_tiled_window() {
+    let (state, refusal) = refused_swap();
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let accepted = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let after = plan.witness.rebase(&accepted);
+    let mut changed = accepted;
+    apply_command(
+        &mut changed,
+        Command::AddWindow(Box::new(Window::new(
+            WindowId::new(5),
+            OutputId::new(0),
+            WorkspaceId::new(0),
+        ))),
+    )
+    .unwrap();
+    let restored =
+        plan.witness
+            .rollback_unconfirmed(&after, &changed, [WindowId::new(1), WindowId::new(4)]);
+    assert_eq!(
+        restored.tiled_window_ids(OutputId::new(0)),
+        [1, 2, 3, 4, 5].map(WindowId::new)
+    );
+    assert_eq!(
+        restored.effective(Some(OutputId::new(0))).layout(),
+        LayoutId::Tall
+    );
+}
+#[test]
 fn swap_offer_undo_restores_previous_main_selection() {
     let (mut state, refusal) = refused_swap();
     let output = OutputId::new(0);

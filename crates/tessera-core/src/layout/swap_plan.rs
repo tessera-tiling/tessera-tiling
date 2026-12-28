@@ -43,6 +43,111 @@ impl SwapWitness {
         &self.outputs
     }
 
+    /// Reverses the operation's still-owned changes without discarding later window or output edits.
+    pub fn rollback_unconfirmed(
+        &self,
+        after: &Self,
+        current: &Session,
+        pair: [WindowId; 2],
+    ) -> Session {
+        let mut restored = current.clone();
+        let old_outputs = pair.map(|id| self.before.window(id).map(|window| window.output()));
+        let unchanged_pair =
+            pair.iter()
+                .all(|id| match (current.window(*id), after.before.window(*id)) {
+                    (Some(now), Some(expected)) => {
+                        now.output() == expected.output()
+                            && now.observed.identity == expected.observed.identity
+                    }
+                    _ => false,
+                });
+        if unchanged_pair
+            && old_outputs[0] != old_outputs[1]
+            && old_outputs
+                .iter()
+                .flatten()
+                .all(|&output| current.output(output).is_some())
+            && let Ok(swapped) = stage_swap(current, pair[0], pair[1])
+        {
+            restored = swapped;
+        }
+        for &output in &self.outputs {
+            let key = self.before.area_key(self.before.workspace, output);
+            if key != after.before.area_key(after.before.workspace, output)
+                || key != current.area_key(current.workspace, output)
+            {
+                continue;
+            }
+            let old = self.before.areas.get(&key);
+            let expected = after.before.areas.get(&key);
+            let actual = current.areas.get(&key);
+            if old_outputs[0] == Some(output) && old_outputs[1] == Some(output) && unchanged_pair {
+                let old_rank = old.map(|area| area.rank.as_slice()).unwrap_or_default();
+                let expected_rank = expected
+                    .map(|area| area.rank.as_slice())
+                    .unwrap_or_default();
+                let actual_rank = actual.map(|area| area.rank.as_slice()).unwrap_or_default();
+                let still_here = |id: &WindowId| {
+                    current.window(*id).is_some_and(|window| {
+                        window.output() == output && current.is_window_tiled(window)
+                    })
+                };
+                let expected_known: Vec<_> = expected_rank
+                    .iter()
+                    .copied()
+                    .filter(|id| old_rank.contains(id) && still_here(id))
+                    .collect();
+                let actual_known: Vec<_> = actual_rank
+                    .iter()
+                    .copied()
+                    .filter(|id| old_rank.contains(id) && still_here(id))
+                    .collect();
+                if expected_known == actual_known {
+                    let ordered: Vec<_> = old_rank.iter().copied().filter(still_here).collect();
+                    let mut ordered = ordered.into_iter();
+                    if let Some(area) = restored.areas.get_mut(&key) {
+                        for id in &mut area.rank {
+                            if old_rank.contains(id)
+                                && let Some(next) = ordered.next()
+                            {
+                                *id = next;
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(area) = restored.areas.get_mut(&key) {
+                if actual.map(|area| &area.weights) == expected.map(|area| &area.weights) {
+                    area.weights = old.map(|area| area.weights.clone()).unwrap_or_default();
+                }
+                if actual.and_then(|area| area.bsp.as_ref())
+                    == expected.and_then(|area| area.bsp.as_ref())
+                {
+                    area.bsp = old.and_then(|area| area.bsp.clone());
+                }
+                if actual.and_then(|area| area.previous_main)
+                    == expected.and_then(|area| area.previous_main)
+                {
+                    area.previous_main = old.and_then(|area| area.previous_main);
+                }
+            }
+            let slot = self.before.layout_slot(Some(output));
+            if slot == after.before.layout_slot(Some(output))
+                && slot == current.layout_slot(Some(output))
+                && current.layouts.get(&slot) == after.before.layouts.get(&slot)
+            {
+                match self.before.layouts.get(&slot) {
+                    Some(layout) => {
+                        restored.layouts.insert(slot, layout.clone());
+                    }
+                    None => {
+                        restored.layouts.remove(&slot);
+                    }
+                }
+            }
+        }
+        restored
+    }
     fn matches(&self, state: &Session, motion: bool, ignore_limits: bool) -> bool {
         let before = &self.before;
         if before.epoch != state.epoch

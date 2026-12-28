@@ -435,13 +435,11 @@ impl App {
     }
 
     fn rollback_unconfirmed_swap(&mut self, confirmation: &Confirmation) -> Result<(), AppError> {
-        if !confirmation.after.has_same_arrangement(&self.state) {
-            return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
-        }
-        let inverse = confirmation.before.inverse(&self.state, confirmation.pair);
-        let restored = inverse
-            .restore(&self.state)
-            .map_err(|error| AppError::command(&error))?;
+        let restored = confirmation.before.rollback_unconfirmed(
+            &confirmation.after,
+            &self.state,
+            confirmation.pair,
+        );
         let previous_outputs = confirmation
             .pair
             .map(|id| self.state.window(id).map(|window| window.output()));
@@ -469,10 +467,12 @@ impl App {
         }
         self.frames.record_membership(&self.state);
         for output in outputs {
-            self.push_retile(
-                output,
-                super::frame_conciliation::trace::RelayoutCause::WorkspaceLayout,
-            );
+            if self.state.output(output).is_some() {
+                self.push_retile(
+                    output,
+                    super::frame_conciliation::trace::RelayoutCause::WorkspaceLayout,
+                );
+            }
         }
         self.record_preferences_change(tessera_ui::SessionChange::Values);
         let flushed = self.flush_effects();
@@ -488,9 +488,7 @@ impl App {
             return;
         };
         if !confirmation.after.is_current_after_motion(&self.state) {
-            if confirmation.after.has_same_arrangement(&self.state)
-                && let Err(error) = self.rollback_unconfirmed_swap(&confirmation)
-            {
+            if let Err(error) = self.rollback_unconfirmed_swap(&confirmation) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,
                     error.render(&self.localizer),
