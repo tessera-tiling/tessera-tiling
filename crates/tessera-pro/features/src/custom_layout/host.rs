@@ -322,7 +322,7 @@ impl CustomLayoutPort for CustomLayoutHost {
     }
 
     fn pending_jobs(&self) -> usize {
-        self.jobs.len()
+        self.jobs.len() + self.trials.len()
     }
 
     fn job_in_flight(&self, output: OutputId) -> bool {

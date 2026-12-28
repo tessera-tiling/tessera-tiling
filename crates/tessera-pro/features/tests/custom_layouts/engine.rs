@@ -754,6 +754,11 @@ fn swap_offer_trial_evaluates_without_changing_the_live_layout() {
     host.activate(live.clone());
     host.start_swap_trial(42, live.clone(), output, &state)
         .unwrap();
+    assert_eq!(
+        host.pending_jobs(),
+        1,
+        "trial must keep the poll loop awake"
+    );
     let localizer = Localizer::with_locale("en-US");
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
     let (generation, answer) = loop {

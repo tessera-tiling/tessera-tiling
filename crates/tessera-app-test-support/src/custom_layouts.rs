@@ -146,7 +146,7 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn pending_jobs(&self) -> usize {
-        self.in_flight.len()
+        self.in_flight.len() + self.trials.len()
     }
 
     fn job_in_flight(&self, output: OutputId) -> bool {
