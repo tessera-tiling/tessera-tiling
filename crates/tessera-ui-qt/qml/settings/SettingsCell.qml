@@ -763,6 +763,7 @@ Item {
                 objectName: row.objectName + "-diagram"
                 parent: row.leadingHost
                 shapes: cell.diagram ? (cell.diagram.diagram ?? "") : ""
+                decorative: cell.diagram?.decorative ?? false
                 description: Ui.text(cell.diagram)
             }
 
