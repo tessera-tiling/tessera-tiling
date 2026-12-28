@@ -11,5 +11,6 @@ mod guide_picture;
 mod mac_hud;
 
 fn main() {
+    core_values::check_reported_permission_accent();
     core_values::run();
 }

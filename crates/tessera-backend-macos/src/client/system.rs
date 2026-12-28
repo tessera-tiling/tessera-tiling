@@ -229,6 +229,21 @@ impl SystemAxClient {
         *lock(&self.probe_target) = Some(ProbeTarget { number, point });
     }
 
+    /// Reports where a test-owned application's windows leave the inventory.
+    #[cfg(feature = "test-doubles")]
+    pub fn owned_window_diagnostics(&self, pid: u32) -> String {
+        let listed = read_apps(None).iter().any(|(app, _)| *app == pid as i32);
+        // SAFETY: the pid is the test-owned child; the token does not borrow the process.
+        let root = unsafe { AXUIElement::new_application(pid as i32) };
+        let raw = copy(&root, AxAttribute::Custom("AXWindows"))
+            .and_then(|value| value.downcast::<CFArray>().map_err(|_| AxError::NoValue))
+            .map(|windows| windows.len());
+        let scan = Self::new()
+            .scan_app(pid)
+            .map(|scan| (scan.windows.len(), scan.subrole_unreadable));
+        format!("regular app listed={listed}; raw AXWindows={raw:?}; managed AX scan={scan:?}")
+    }
+
     /// Reads only the other processes of the bundle `only_app`, regular apps or not: a probe
     /// measures its own test apps and leaves the windows of the person alone.
     #[cfg(feature = "test-doubles")]

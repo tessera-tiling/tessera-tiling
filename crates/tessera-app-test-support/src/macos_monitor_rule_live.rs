@@ -126,7 +126,8 @@ fn run(name: &str, moves: bool) {
         }
         assert!(
             started.elapsed() < WAIT,
-            "the test-owned window did not appear in AX"
+            "the test-owned window did not appear in the rule inventory; {}",
+            crate::undo_live::mac_window_diagnostics(&mut windows, &SystemAxClient::new(), pid)
         );
         std::thread::sleep(POLL);
     };
