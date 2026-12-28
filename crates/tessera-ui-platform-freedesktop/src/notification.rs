@@ -156,6 +156,11 @@ impl NativeNotificationBackend for SystemNotificationBackend {
                 .notification(tree, localizer, self.body_markup())
                 .ok_or(NotificationError::UnsupportedPlatform)?;
             let buttons = tessera_ui::toolkit::tray::notification_actions(tree, localizer);
+            if tree.root().notice_hold_longer {
+                card.timeout(notify_rust::Timeout::Milliseconds(
+                    self.times.action_timeout_ms,
+                ));
+            }
             if !notice_has_interactive_actions(buttons.len(), self.actions.get().copied())? {
                 if let Some((_, body)) = notification_text_without_buttons(tree, localizer) {
                     card.body(&notification_body(&body, self.body_markup()));

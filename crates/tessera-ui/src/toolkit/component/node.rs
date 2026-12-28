@@ -76,6 +76,8 @@ pub struct TreeNode {
     /// line, a separator and a submenu that only opens. A library maps a click to it and keeps
     /// no table of ids.
     pub action: Option<crate::tray::TrayAction>,
+    /// A notification needing the longer reading time, including when it has no buttons.
+    pub notice_hold_longer: bool,
     /// The children that are the options of a single choice, in order: exactly one is checked,
     /// or none when the value chosen is not among them, and choosing one replaces the earlier
     /// choice. Empty for a node whose children are no choice. The tree declares the members
@@ -206,6 +208,7 @@ impl TreeNode {
             summary: None,
             selectable: false,
             action: None,
+            notice_hold_longer: false,
             choices: Vec::new(),
             described_by: Vec::new(),
             description: None,

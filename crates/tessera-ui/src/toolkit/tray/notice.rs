@@ -127,6 +127,7 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
         message_text(message),
         None,
         true,
+        false,
     )
 }
 
@@ -145,6 +146,7 @@ pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) ->
         body,
         notice.actions,
         notice.body_action,
+        notice.hold_longer,
     )
 }
 
@@ -166,6 +168,7 @@ fn card(
     body: TextRef,
     actions: Option<(crate::hud::NoticeAction, Option<crate::hud::NoticeAction>)>,
     body_action: bool,
+    hold_longer: bool,
 ) -> Tree {
     let id = NodeId::root(Surface::Notification).child("notification");
     let card = TreeNode::new(id.clone(), NodeKind::Notification)
@@ -173,6 +176,7 @@ fn card(
         .with_symbol(Symbol::BrandMark)
         .with_child(TreeNode::new(id.child("body"), NodeKind::Info).with_text(body));
     let mut card = card;
+    card.notice_hold_longer = hold_longer;
     if let Some((first, second)) = actions {
         card.action = body_action.then(|| first.action.clone());
         for (name, button) in ["primary", "secondary"]
@@ -245,8 +249,10 @@ fn swap_notification_requires_button_and_names_the_recovery_page() {
         &localizer,
     );
     notice.body_action = false;
+    notice.hold_longer = true;
     let tree = notification_of("Tessera", notice);
     assert!(tree.root().action.is_none());
+    assert!(tree.root().notice_hold_longer);
     assert_eq!(notification_actions(&tree, &localizer).len(), 2);
     let (_, body) = notification_text_without_buttons(&tree, &localizer).unwrap();
     assert_eq!(

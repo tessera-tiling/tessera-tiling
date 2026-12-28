@@ -185,8 +185,9 @@ mod imp {
         actions: Actions,
         callback: tessera_ui::tray::TrayActionCallback,
         body_action: bool,
+        hold_longer: bool,
     ) -> Result<(), NotificationError> {
-        let lifetime = if !body_action && !actions.is_empty() {
+        let lifetime = if hold_longer {
             std::time::Duration::from_secs(8)
         } else {
             NOTICE_LIFETIME
@@ -385,6 +386,7 @@ mod imp {
         _: Vec<(String, tessera_ui::tray::TrayAction)>,
         _: tessera_ui::tray::TrayActionCallback,
         _: bool,
+        _: bool,
     ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
@@ -461,6 +463,7 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
             tessera_ui::toolkit::tray::notification_actions(tree, localizer),
             callback,
             tree.root().action.is_some(),
+            tree.root().notice_hold_longer,
         )
     }
 
