@@ -107,10 +107,12 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        #[qproperty(bool, high_contrast, cxx_name = "highContrast")]
         type StyleCatalog = super::StyleCatalogRust;
     }
 
     impl cxx_qt::Threading for Bus {}
+    impl cxx_qt::Threading for StyleCatalog {}
 
     unsafe extern "RustQt" {
         #[inherit]
@@ -283,8 +285,8 @@ pub mod qobject {
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
         #[qinvokable]
-        #[cxx_name = "prefersHighContrast"]
-        fn prefers_high_contrast(self: &StyleCatalog) -> bool;
+        #[cxx_name = "watchContrast"]
+        fn watch_contrast(self: Pin<&mut StyleCatalog>);
         #[qinvokable]
         #[cxx_name = "refreshContrast"]
         fn refresh_contrast(self: &StyleCatalog);

@@ -175,14 +175,11 @@ QtObject {
     readonly property real measureKeyHintRadius: values.measureKeyHintRadius
     readonly property real measureOrigin: values.measureOrigin
     readonly property real opacityHint: values.opacityHint
-    property bool moreContrast: StyleCatalog.prefersHighContrast()
+    readonly property bool moreContrast: StyleCatalog.highContrast
     onMoreContrastChanged: StyleCatalog.refreshContrast()
-    Component.onCompleted: StyleCatalog.refreshContrast()
-    readonly property Timer contrastWatch: Timer {
-        interval: 250
-        repeat: true
-        running: true
-        onTriggered: moreContrast = StyleCatalog.prefersHighContrast()
+    Component.onCompleted: {
+        StyleCatalog.watchContrast()
+        StyleCatalog.refreshContrast()
     }
     // The least share of an outline: a colour scheme of high contrast asks for that of the
     // desktop's own frames.

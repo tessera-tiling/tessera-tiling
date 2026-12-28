@@ -39,7 +39,9 @@ const fn row_in(radius: f64, to_end: f64) -> InBox {
 
 /// The looks of the HUD and of the notices, as the QML reads them.
 #[derive(Default)]
-pub struct StyleCatalogRust {}
+pub struct StyleCatalogRust {
+    pub(super) high_contrast: bool,
+}
 
 /// The brand tag ink on the window, card, and sidebar of a live Qt palette.
 pub(crate) fn tag_text_ink(
@@ -55,8 +57,13 @@ fn rgb(color: &QString) -> Option<[u8; 3]> {
 }
 
 impl qobject::StyleCatalog {
-    pub fn prefers_high_contrast(&self) -> bool {
-        tessera_ui_platform_freedesktop::prefers_high_contrast()
+    pub fn watch_contrast(mut self: std::pin::Pin<&mut Self>) {
+        use cxx_qt::Threading;
+        let thread = self.qt_thread();
+        let current = tessera_ui_platform_freedesktop::watch_high_contrast(move |high| {
+            let _ = thread.queue(move |mut catalog| catalog.as_mut().set_high_contrast(high));
+        });
+        self.as_mut().set_high_contrast(current);
     }
 
     pub fn refresh_contrast(&self) {

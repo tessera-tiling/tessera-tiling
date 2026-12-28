@@ -101,6 +101,29 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
+    fn portal_contrast_changes_repaint_the_open_window() {
+        if std::env::var_os("TESSERA_TEST_PORTAL_TRANSITIONS").is_none() {
+            return;
+        }
+        const SCHEMA: &str = "org.gnome.desktop.a11y.interface";
+        const KEY: &str = "high-contrast";
+        let get = std::process::Command::new("gsettings").args(["get", SCHEMA, KEY]).output().expect("read contrast");
+        assert!(get.status.success());
+        struct Restore(String);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = std::process::Command::new("gsettings").args(["set", SCHEMA, KEY, &self.0]).status();
+            }
+        }
+        let _restore = Restore(String::from_utf8(get.stdout).expect("contrast value").trim().to_owned());
+        let probe = QmlProbe::write_file("StateTextContrast.qml", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/StateTextContrast.qml")));
+        let open = crate::support::fixtures::OpenWindow::builder().open_at(&probe.url);
+        for value in ["false", "true", "false"] {
+            assert!(std::process::Command::new("gsettings").args(["set", SCHEMA, KEY, value]).status().expect("set contrast").success());
+            assert!(support::until(|| open.text("state-text-window", "moreContrast") == value), "portal contrast did not become {value}");
+        }
+    }
+
     fn failure_text_reads_on_its_drawn_ground_in_both_schemes() {
         use crate::support::fixtures::{OpenWindow, PinnedScheme};
         use crate::support::colour::read_contrast;
