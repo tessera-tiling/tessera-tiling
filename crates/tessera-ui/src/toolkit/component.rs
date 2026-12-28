@@ -52,6 +52,16 @@ mod tests {
     }
 
     #[test]
+    fn qt_enabled_text_controls_stay_editable_even_with_command_look() {
+        use super::{Look, NodeKind, qt_read_only_command};
+
+        for kind in [NodeKind::Entry, NodeKind::TextField] {
+            assert!(!qt_read_only_command(kind, Look::Command, true), "{kind:?}");
+            assert!(qt_read_only_command(kind, Look::Command, false), "{kind:?}");
+        }
+    }
+
+    #[test]
     fn gtk_heading_is_ellipsized_and_its_page_title_is_not_painted() {
         use super::{HeadingLevel, gtk_info_heading};
         use crate::toolkit::names::Text;
