@@ -373,3 +373,55 @@ fn gtk_artwork_clears_a_picture_when_its_source_disappears() {
         settings.set_gtk_enable_animations(old_motion);
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_discards_an_old_theme_preparation() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(false);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let first = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.show(&first);
+
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        assert!(PictureQueue::shared().submit(
+            PictureCancellation::default(),
+            move || {
+                started_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+            },
+            |_| {},
+        ));
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("worker starts");
+        let mut replacement = diagram_case(RowDiagram::ResizeOnDrag, scale);
+        surface.peer.as_mut().unwrap().update(&replacement.node);
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        replacement.dark = true;
+        tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(&surface.window, true);
+        release_tx.send(()).unwrap();
+        surface.show(&replacement);
+        let expected = PictureSource::of(&replacement.node)
+            .artwork(PictureContext {
+                dark: true,
+                high_contrast: false,
+                size: (72.0, 48.0),
+                playback: Playback::Still,
+            })
+            .unwrap()
+            .raster(72 * scale, 48 * scale)
+            .unwrap();
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &expected);
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
