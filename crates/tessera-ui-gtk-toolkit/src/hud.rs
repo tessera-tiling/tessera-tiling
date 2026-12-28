@@ -15,7 +15,6 @@ mod badge;
 mod first_paint;
 pub(crate) use first_paint::after_map;
 pub mod paint;
-pub use badge::look_on;
 pub(crate) use badge::{badge, badge_shadow, place_badge};
 pub use paint::CairoVectorPainter;
 

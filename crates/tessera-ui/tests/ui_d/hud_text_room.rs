@@ -251,3 +251,60 @@ mod screen {
         assert_eq!(hud_screen(&[], None, Some(Point::new(0, 0))), None);
     }
 }
+
+#[test]
+fn hud_appearance_preserves_each_native_fallback() {
+    use tessera_ui::hud::{
+        HUD_BUTTON, HUD_CARD, HUD_CARD_MATERIAL_FILL, HUD_SCHEME, HudCard, center_hud_fields,
+        hud_picture_scheme,
+    };
+    use tessera_ui::toolkit::names::ColorScheme;
+    let card = HudCard {
+        shadow_blur: 19,
+        shadow_offset_y: 11,
+        ..HUD_CARD
+    };
+    assert_eq!(card.symmetric_shadow_room(), 30);
+    let flat = card.gtk_surface(false, false);
+    assert_eq!(
+        (
+            flat.radius,
+            flat.background.alpha,
+            flat.shadow_blur,
+            flat.shadow_offset_y
+        ),
+        (0, 100, 0, 0)
+    );
+    assert_eq!(card.gtk_surface(true, false), card);
+    assert_eq!(
+        card.gtk_surface(false, true).badge_room(),
+        card.badge_room()
+    );
+    assert_eq!(card.material_fill(), HUD_CARD_MATERIAL_FILL);
+    assert_eq!(flat.material_fill(), flat.background);
+    assert_eq!(card.border_ink(), card.text);
+    assert_eq!(card.material_border().0, 0.5);
+    assert_eq!(card.material_border().1, [1.0, 1.0, 1.0, 46.0 / 255.0]);
+    let outlined = card.with_more_contrast();
+    let ink = outlined.text.resolve(HUD_SCHEME == ColorScheme::Dark);
+    assert_eq!(
+        outlined.material_border().0,
+        f64::from(outlined.border_width)
+    );
+    assert_eq!(
+        outlined.material_border().1,
+        [
+            f64::from(ink.red) / 255.,
+            f64::from(ink.green) / 255.,
+            f64::from(ink.blue) / 255.,
+            f64::from(ink.alpha_percent) / 100.,
+        ]
+    );
+    assert_eq!(hud_picture_scheme(None), ColorScheme::Dark);
+    assert_eq!(hud_picture_scheme(Some(true)), ColorScheme::Dark);
+    assert_eq!(hud_picture_scheme(Some(false)), ColorScheme::Light);
+    assert!(!center_hud_fields(1));
+    assert!(center_hud_fields(2));
+    assert_eq!(HUD_BUTTON.width(90, 70), 70);
+    assert_eq!(HUD_BUTTON.width(90, 4096), 90 + 2 * HUD_BUTTON.padding);
+}

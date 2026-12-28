@@ -3,6 +3,7 @@
 
 mod layout;
 use super::*;
+use tessera_ui::toolkit::layout::{CompactWrap, TrackShare, WrapTrack};
 
 impl Painter<'_, '_> {
     pub(super) fn group(&self, node: &TreeNode) -> View {
@@ -152,33 +153,26 @@ impl Painter<'_, '_> {
                             && !paint::is_consumed_description(child, &node.children)
                     })
                     .collect();
-                let gap = self.table.spacing(hints.gap.unwrap_or(Spacing::Tight));
-                let compact_wrap = self.compact && self.child_hint(node).compact == Compact::Wrap;
-                let available = if compact_wrap {
-                    WindowSpec::PREFERENCES
-                        .narrow_width()
-                        .saturating_sub(2 * drawn.page_padding_compact)
-                        .min(self.room.get())
-                } else {
-                    self.room.get()
-                };
-                let room = available.saturating_sub(
-                    2 * self
-                        .table
-                        .spacing(self.container_hint(node).pad_name.unwrap_or(Spacing::Tight)),
+                let packing = CompactWrap::new(
+                    self.compact,
+                    self.child_hint(node).compact,
+                    self.room.get(),
+                    drawn.page_padding_compact,
+                    hints.gap,
+                    self.container_hint(node).pad_name,
+                    &self.table,
                 );
+                let gap = packing.gap();
                 let widths: Vec<u32> = kids
                     .iter()
-                    .map(|child| match self.child_hint(child).size {
-                        // A field that fills or spans the compact wrapping line asks for the whole line.
-                        SizeRule::Fill => self.part_width(child),
-                        _ if compact_wrap && self.child_hint(child).own_line => room,
-                        _ => self.part_width(child),
+                    .map(|child| {
+                        let hint = self.child_hint(child);
+                        packing.part_width(hint.size, hint.own_line, || self.part_width(child))
                     })
                     .collect();
                 let lines = flow_lines_with_breaks(
                     &widths,
-                    room,
+                    packing.room(),
                     |_| gap,
                     |index| self.child_hint(kids[index]).keeps_with_previous,
                     |index| self.child_hint(kids[index]).can_break_before,
@@ -208,14 +202,20 @@ impl Painter<'_, '_> {
                         continue;
                     }
                     let run = &kids[run];
-                    if run.iter().any(|child| child.kind == NodeKind::TextField) {
-                        let columns = run.iter().map(|child| match child.kind {
-                            NodeKind::TextField => GridLength::Star(1.0),
-                            NodeKind::Choice if self.child_hint(child).keeps_widest => {
-                                GridLength::Star(1.0)
+                    let tracks = WrapTrack::for_line(
+                        run.iter()
+                            .map(|child| (child.kind, self.child_hint(child).size)),
+                    );
+                    let columns = || {
+                        run.iter().map(|child| {
+                            let hint = self.child_hint(child);
+                            match tracks.track(child.kind, hint.size, hint.keeps_widest) {
+                                TrackShare::Equal => GridLength::Star(1.0),
+                                TrackShare::Intrinsic => GridLength::Auto,
                             }
-                            _ => GridLength::Auto,
-                        });
+                        })
+                    };
+                    if tracks == WrapTrack::Fields {
                         let cells: Vec<KeyedView> = run
                             .iter()
                             .enumerate()
@@ -237,23 +237,13 @@ impl Painter<'_, '_> {
                         views.push(KeyedView::new(
                             format!("line-{line}"),
                             Grid::new()
-                                .columns(columns)
+                                .columns(columns())
                                 .column_spacing(f64::from(gap))
                                 .keyed_children(cells),
                         ));
                         continue;
                     }
-                    if run
-                        .iter()
-                        .any(|child| self.child_hint(child).size == SizeRule::Fill)
-                    {
-                        let columns = run.iter().map(|child| {
-                            if self.child_hint(child).size == SizeRule::Fill {
-                                GridLength::Star(1.0)
-                            } else {
-                                GridLength::Auto
-                            }
-                        });
+                    if tracks == WrapTrack::Fill {
                         let cells = run.iter().enumerate().map(|(column, child)| {
                             KeyedView::new(
                                 child.id.to_string(),
@@ -266,7 +256,7 @@ impl Painter<'_, '_> {
                         views.push(KeyedView::new(
                             format!("line-{line}"),
                             Grid::new()
-                                .columns(columns)
+                                .columns(columns())
                                 .column_spacing(f64::from(gap))
                                 .keyed_children(cells),
                         ));

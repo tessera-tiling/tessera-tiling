@@ -75,7 +75,7 @@ Window {
                             for (let at = 0; at < footerActions.count; ++at) {
                                 const action = footerActions.objectAt(at);
                                 const button = customFooterButton(action);
-                                if (button && button.highlighted)
+                                if (button && button.Accessible.defaultButton)
                                     return action.nodeId;
                             }
                             return "";

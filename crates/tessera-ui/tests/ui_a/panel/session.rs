@@ -154,6 +154,72 @@ fn a_key_let_go_never_hides_the_end_of_the_panel() {
     ));
 }
 
+#[test]
+fn guide_stays_open_during_handoff_then_closes_after_activation() {
+    use tessera_ui::panel::{GUIDE_FOREGROUND_POLL, GuideForeground, GuideForegroundStep};
+    let mut guide = GuideForeground::new(Some(7));
+    let check = |guide: &mut GuideForeground<_>, front, held| guide.check(Some(8), front, || held);
+    assert_eq!(GUIDE_FOREGROUND_POLL.as_millis(), 32);
+    assert_eq!(check(&mut guide, None, false), GuideForegroundStep::Wait);
+    assert_eq!(check(&mut guide, Some(7), true), GuideForegroundStep::Wait);
+    for _ in 0..8 {
+        assert_eq!(
+            check(&mut guide, Some(7), false),
+            GuideForegroundStep::Request
+        );
+    }
+    assert_eq!(check(&mut guide, Some(7), false), GuideForegroundStep::Wait);
+    assert_eq!(
+        check(&mut guide, Some(8), false),
+        GuideForegroundStep::Activated(0)
+    );
+    assert_eq!(check(&mut guide, None, false), GuideForegroundStep::Wait);
+    assert_eq!(
+        check(&mut guide, Some(7), false),
+        GuideForegroundStep::Close
+    );
+    let mut lost_before_first_activation = GuideForeground::new(Some(7));
+    assert_eq!(
+        check(&mut lost_before_first_activation, Some(9), false),
+        GuideForegroundStep::Close
+    );
+}
+
+#[test]
+fn guide_scroll_and_edit_follow_the_viewport_and_focus() {
+    use tessera_ui::panel::{GuideScroll, GuideViewport};
+    assert_eq!(
+        GuideViewport::AppKit.fallback_size((500., 400.), (280., 240.)),
+        (248., 208.)
+    );
+    assert_eq!(
+        GuideViewport::Qt.fallback_size((500., 400.), (280., 240.)),
+        (248., 176.)
+    );
+    assert_eq!(GuideScroll::Line.distance(170., 585.), 40.);
+    assert_eq!(GuideScroll::Page.distance(170., 585.), 170.);
+    assert_eq!(
+        GuideScroll::Page.distance(GuideScroll::ICED_PAGE, 585.),
+        400.
+    );
+    assert_eq!(GuideScroll::Document.distance(170., 585.), 585.);
+    assert!(matches!(
+        PanelEvent::edit_activation(true),
+        Some(PanelEvent::Change)
+    ));
+    assert!(PanelEvent::edit_activation(false).is_none());
+    assert!(PanelEvent::deactivated(false, false).is_none());
+    assert!(PanelEvent::deactivated(true, true).is_none());
+    assert!(matches!(
+        PanelEvent::deactivated(true, false),
+        Some(PanelEvent::Closed)
+    ));
+    assert!(matches!(
+        PanelEvent::Closed.after(PanelEvent::edit_activation(true)),
+        PanelEvent::Change
+    ));
+}
+
 /// A window manager puts a new window where it likes: the session centres the panel, once per
 /// size, and leaves it alone while keys are held.
 #[test]

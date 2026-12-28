@@ -38,6 +38,7 @@ use tessera_ui::preview::{
 };
 #[cfg(not(test))]
 use tessera_ui::preview::{PicturePlan, PreviewPalette, extent, miniature_cells, thumbnail_plan};
+use tessera_ui::preview::{fluid_preview_size, preview_is_fluid, preview_width_changed};
 use tessera_ui::toolkit::component::{Miniature, MonitorTopology, PreviewFrame};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -80,17 +81,7 @@ fn rounded(rect: NSRect, radius: f64) -> Retained<NSBezierPath> {
 /// card that holds it, as tall as that width times the aspect the
 /// frame declares, until the view has a width; any other is the extent the core gives it.
 fn size_in(view: &NSImageView, frame: &PreviewFrame, drawn: &DrawnValues) -> (f64, f64) {
-    let width = view.frame().size.width;
-    if is_fluid(frame) && width >= 1.0 {
-        // Whole points tall, as the resolver lays it out: a fraction would drift every row under it.
-        return (width, (width * frame.aspect).round());
-    }
-    extent(frame, drawn)
-}
-
-/// Whether the picture takes the width of its holder.
-fn is_fluid(frame: &PreviewFrame) -> bool {
-    frame.cap_width.is_none() && frame.spacing.is_none()
+    fluid_preview_size(frame, view.frame().size.width).unwrap_or_else(|| extent(frame, drawn))
 }
 
 /// What a fluid picture needs from its view: a new picture, the one `plan` gives for a size, each
@@ -109,7 +100,7 @@ fn follow_width(
     let block = RcBlock::new(move |_notification: NonNull<NSNotification>| {
         let Some(view) = weak.load() else { return };
         let width = view.frame().size.width;
-        if (width - drawn_at.replace(width)).abs() < 0.5 {
+        if !preview_width_changed(drawn_at.replace(width), width) {
             return;
         }
         let size = size_in(&view, &frame, &drawn);
@@ -150,7 +141,7 @@ pub fn show_miniature(
     };
     let size = size_in(view, frame, &drawn);
     view.setImage(Some(&thumbnail_image(plan(size), size, drawn)));
-    if is_fluid(frame) {
+    if preview_is_fluid(frame) {
         follow_width(view, *frame, drawn, plan);
     }
 }
@@ -165,7 +156,7 @@ pub fn show_preview(view: &NSImageView, frame: PreviewFrame, drawn: DrawnValues)
         view.setImage(None);
         return;
     }
-    if is_fluid(&frame) {
+    if preview_is_fluid(&frame) {
         follow_width(view, frame, drawn, move |(width, height)| {
             picture_plan_settled(&frame, &drawn, width, height)
         });

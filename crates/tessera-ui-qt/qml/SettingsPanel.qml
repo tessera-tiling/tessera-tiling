@@ -137,13 +137,12 @@ QQC2.ScrollView {
             const parts = below(node);
             const texts = parts.filter(part => part.kind === "Info" || part.kind === "Note");
             const title = Ui.text(node) !== "" ? node : (node.children.find(part => part.kind === "Info") ?? null);
-            if (title && (node.kind === "ListRow" || parts.some(part => part.kind === "Button")) && !texts.some(part => part.headingLevel)
-                && parts.every(part => ["Info", "Note", "Button", "Group"].includes(part.kind)))
+            if (root.model.grouping?.[node.id]?.line && title)
                 return [{ type: "line", node: node, group: group, title: title,
                           notes: texts.filter(part => part !== title), buttons: parts.filter(part => part.kind === "Button") }];
-            const first = node.children.find(child => child.kind === "Button");
+            const first = root.model.grouping?.[node.id]?.button;
             const own = Ui.text(node) !== "" ? [{ type: "text", node: node, group: group }] : [];
-            return node.children.reduce((all, child) => all.concat(child === first ? [{ type: "actions", node: node, group: group }] : spread(child, node)), own);
+            return node.children.reduce((all, child) => all.concat(child.id === first ? [{ type: "actions", node: node, group: group }] : spread(child, node)), own);
         };
         // The shell draws the page head (title line and description) above this list: it is no block.
         const head = Ui.part(tree, "page-head");
@@ -178,7 +177,7 @@ QQC2.ScrollView {
                 members.forEach(item => { item.owner = owner; items.push(item); });
             } else if (node.kind === "Button") {
                 // The buttons of the page itself are one row of actions, where the first is.
-                if (node === tree.children.find(child => child.kind === "Button"))
+                if (node.id === root.model.grouping?.[tree.id]?.button)
                     items.push({ type: "actions", node: tree, group: tree, owner: "" });
             } else {
                 // A node no block draws (a contributed page's loose control) is drawn by `TreeNodeView`.

@@ -127,6 +127,7 @@ pub struct NumberState {
 
 impl NumberState {
     pub const PAGE_STEPS: u32 = 10;
+    pub const BOX_HIGH: u32 = u32::MAX;
 
     /// The number of the range that `typed` reads as; `None` for any other text.
     #[must_use]

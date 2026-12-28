@@ -86,7 +86,7 @@ QQC2.ItemDelegate {
             readonly property real pictureLeft: (width - pictureWidth) / 2
             implicitHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
             Accessible.ignored: true
-            readonly property color cell: card.scheme ? card.scheme.window.stroke : "transparent"
+            readonly property color cell: card.scheme?.miniature?.outline ?? "transparent"
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
             Connections {
@@ -109,30 +109,27 @@ QQC2.ItemDelegate {
                 const centre = piece => ctx.fillText(piece.letter, (pad + piece.rect[0] + piece.rect[2] / 2) * kx, (pad + piece.rect[1] + piece.rect[3] / 2) * ky);
                 const frame = piece => [(pad + piece.rect[0]) * kx, (pad + piece.rect[1]) * ky, piece.rect[2] * kx, piece.rect[3] * ky];
                 const tile = piece => {
-                    ctx.fillStyle = piece.main ? card.scheme.accent.fill : card.scheme.window.fill;
+                    ctx.fillStyle = card.scheme.miniature[piece.tone].fill;
                     ctx.beginPath();
                     ctx.roundedRect(...frame(piece), r, r);
                     ctx.fill();
                     ctx.stroke();
                 };
                 const letter = piece => {
-                    ctx.fillStyle = piece.main ? card.scheme.accent.dots : card.scheme.palette.ink;
+                    ctx.fillStyle = card.scheme.miniature[piece.tone].letter;
                     centre(piece);
                 };
                 // The grey canvas the windows lie on.
-                ctx.fillStyle = Qt.alpha(Ui.textColor, Translation.opacityHover).toString();
+                ctx.fillStyle = Qt.alpha(Ui.textColor, card.drawn.canvasOpacity).toString();
                 ctx.beginPath();
                 ctx.roundedRect(0, 0, pictureWidth, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
                 ctx.fill();
-                ctx.font = "600 " + Math.round(Translation.measureAreaGlyphSize) + "px sans-serif";
+                ctx.font = card.drawn.glyphWeight + " " + Math.round(Translation.measureAreaGlyphSize) + "px sans-serif";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.lineWidth = card.drawn.stroke;
                 ctx.strokeStyle = cell;
-                miniature.tiled.forEach(tile);
-                ctx.setLineDash(card.drawn.dash);
-                miniature.tiled.forEach(letter);
-                miniature.floating.forEach(piece => {
+                const floatingTile = piece => {
                     // A floating piece is opaque, rounded and shadowed (`.lv i.float`): it
                     // covers the tiled letter under it, corners and all. The shadow is the
                     // thumbnail's (DrawnValues): its layers, offset, growth, alpha and colour.
@@ -154,7 +151,17 @@ QQC2.ItemDelegate {
                     ctx.stroke();
                     ctx.fillStyle = cell;
                     centre(piece);
-                });
+                };
+                for (const pass of card.drawn.paintPasses) {
+                    switch (pass) {
+                    case "tiledBodies": miniature.tiled.forEach(tile); break;
+                    case "tiledLetters": miniature.tiled.forEach(letter); break;
+                    case "floating":
+                        ctx.setLineDash(card.drawn.dash);
+                        miniature.floating.forEach(floatingTile);
+                        break;
+                    }
+                }
             }
 
             // The count of the windows the layout covers lies over the picture, as far from its

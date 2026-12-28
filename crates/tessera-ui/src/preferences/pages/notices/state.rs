@@ -102,6 +102,14 @@ impl NoticesState {
     /// The notices of the window `window` whose pages sit under `content`. `saved_toast` says
     /// whether a saved preference floats the "Saved" toast; `permissions_page` whether the
     /// window has a permissions page to open.
+    pub const fn for_window(
+        window: NodeId,
+        content: NodeId,
+        values: crate::toolkit::peers::NoticeWindow,
+    ) -> Self {
+        Self::new(window, content, values.saved_toast, values.permissions_page)
+    }
+
     pub const fn new(
         window: NodeId,
         content: NodeId,

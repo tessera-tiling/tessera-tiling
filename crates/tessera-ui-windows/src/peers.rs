@@ -100,16 +100,11 @@ impl WinUiPeer {
         let scheme =
             tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme();
         self.drawn_svg = if let Some(miniature) = &node.miniature {
-            let width = match node.position {
-                tessera_ui::toolkit::factory::Position::Frame(rect) if rect.width > 0 => {
-                    f64::from(rect.width)
-                }
-                _ => f64::from(WinUiTranslation::default().metric(Measure::AreaCardMinWidth)),
-            };
-            let height = node
-                .preview
-                .as_ref()
-                .map_or(width * 10.0 / 16.0, |frame| width * frame.aspect);
+            let (width, height) = tessera_ui::preview::window_miniature_size(
+                node.position,
+                node.preview.as_ref(),
+                &WinUiTranslation::default(),
+            );
             crate::preferences::svg::miniature_svg(miniature, &drawn, scheme, width, height)
         } else if let Some(frame) = &node.preview {
             let width = frame.cap_width.unwrap_or_else(|| {

@@ -77,6 +77,17 @@ pub enum FolderChoice {
     Failed,
 }
 
+pub const FOLDER_DIALOG_POLL_MS: i32 = 50;
+
+impl FolderChoice {
+    pub fn from_local_selection(accepted: bool, path: Option<PathBuf>) -> Self {
+        match path {
+            Some(path) if accepted && !path.as_os_str().is_empty() => Self::Selected(path),
+            _ => Self::Cancelled,
+        }
+    }
+}
+
 /// What happened to the window, as the provider reports it.
 #[derive(Debug)]
 pub enum WindowInput {

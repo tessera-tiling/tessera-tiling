@@ -78,19 +78,12 @@ impl qobject::StyleCatalog {
         QString::from(tessera_ui::accent::to_hex(mark).as_str())
     }
 
-    pub fn on_accent(&self, ground: &QString) -> QString {
-        rgb(ground)
-            .map(tessera_ui::accent::on_accent)
-            .map(|rgb| QString::from(tessera_ui::accent::to_hex(rgb).as_str()))
-            .unwrap_or_default()
-    }
-
     /// The ink of the key hint in the search field, as `#rrggbb`.
     pub fn key_hint_ink(&self, dark: bool) -> QString {
         QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
     }
 
-    /// The shared small accent text rule on the grounds the live QML palette supplies.
+    /// The free-colour tag ink against the plain and tinted window, card, and sidebar grounds.
     pub fn tag_ink(
         &self,
         accent: &QString,
@@ -98,19 +91,36 @@ impl qobject::StyleCatalog {
         window: &QString,
         card: &QString,
         sidebar: &QString,
+        tints: &QStringList,
     ) -> QString {
         use tessera_ui::toolkit::names::Color;
         let rgb = |color: &QString, role: Color| {
             parse_hex_rgb(&color.to_string()).unwrap_or_else(|| role.srgb(dark))
         };
-        let raw = tessera_ui::accent::raw_accent_in_force(dark)
-            .unwrap_or_else(|| rgb(accent, Color::Accent));
+        let raw = rgb(accent, Color::Accent);
         let grounds = [
             rgb(window, Color::WindowBackground),
             rgb(card, Color::Card),
             rgb(sidebar, Color::Sidebar),
         ];
-        QString::from(tessera_ui::accent::to_hex(tag_text_ink(raw, dark, grounds)).as_str())
+        let mut tint_grounds = grounds;
+        for (ground, tint) in tint_grounds
+            .iter_mut()
+            .zip(tints.iter().filter_map(self::rgb))
+        {
+            *ground = tint;
+        }
+        let scheme = if dark {
+            tessera_ui::ColorScheme::Dark
+        } else {
+            tessera_ui::ColorScheme::Light
+        };
+        let ink = tessera_ui::accent::legible_text(
+            tag_text_ink(raw, dark, grounds),
+            &tint_grounds,
+            scheme,
+        );
+        QString::from(tessera_ui::accent::to_hex(ink).as_str())
     }
 
     /// The least share of `ink` that an outline on `ground` keeps

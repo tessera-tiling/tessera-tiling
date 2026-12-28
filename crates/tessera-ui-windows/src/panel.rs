@@ -5,9 +5,11 @@ use std::sync::{
     Arc,
     atomic::{AtomicU8, Ordering},
 };
-use std::time::Duration;
 use tessera_core::geometry::Rect;
-use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Picture, Scene};
+use tessera_ui::panel::{
+    Contrast, GUIDE_ABOVE_WINDOWS, GUIDE_FOREGROUND_POLL, GuideForeground, GuideForegroundStep,
+    Panel, PanelEvent, PanelSurface, Picture, Scene,
+};
 use tessera_ui_platform_windows::hud::{PanelBadge, PanelBadgeInput, badge_within, window_within};
 use tessera_ui_platform_windows::render::{SvgPainter, document};
 use tessera_ui_tables::windows::ContrastTheme;
@@ -59,8 +61,6 @@ impl PartialEq for Input {
             && Arc::ptr_eq(&self.result, &other.result)
     }
 }
-/// For how many checks after it opened the panel may ask for the front.
-const ASKS: u8 = 10;
 
 /// The answer of the window, its work area, and the window in front before the panel opened.
 pub struct Guide(Arc<AtomicU8>, Option<Rect>, Option<isize>);
@@ -135,9 +135,7 @@ impl PanelSurface for Guide {
 struct Window {
     result: Arc<AtomicU8>,
     timer: ComponentTimer,
-    active: Option<isize>,
-    before: isize,
-    asks: u8,
+    foreground: GuideForeground<isize>,
 }
 impl Drop for Window {
     fn drop(&mut self) {
@@ -156,28 +154,6 @@ fn down(key: u16) -> bool {
     unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
 }
 
-fn should_close(active: Option<isize>, before: isize, current: isize, front: isize) -> bool {
-    // During a handoff Windows can report no foreground window.
-    if front == 0 {
-        return false;
-    }
-    match active {
-        Some(panel) => front != panel,
-        // The previous window (including a notification) may still hold the keyboard.
-        None => front != current && front != before,
-    }
-}
-
-/// Whether a panel that is not in front asks for it at this check, which uses up one of `asks`.
-/// It takes the front only from the window it had `before`: the user chose any other one.
-fn asks_for_front(asks: &mut u8, before: isize, front: isize, button_held: bool) -> bool {
-    if front != 0 && front != before {
-        *asks = 0;
-    }
-    let left = *asks > 0;
-    *asks = asks.saturating_sub(1);
-    left && front != 0 && !button_held
-}
 /// Asks Windows to put `window` in front. Windows allows it to the program of the last input, and
 /// the shortcut does not count as one of this program, so this sends an input that does nothing.
 fn take_front(window: HWND) {
@@ -223,10 +199,8 @@ impl Component for Window {
     fn create(input: &Input, ctx: &ComponentContext<Self>) -> Self {
         Self {
             result: input.result.clone(),
-            active: None,
-            before: input.before,
-            asks: ASKS,
-            timer: ctx.set_timeout(Duration::from_millis(32), Message::Check),
+            foreground: GuideForeground::new((input.before != 0).then_some(input.before)),
+            timer: ctx.set_timeout(GUIDE_FOREGROUND_POLL, Message::Check),
         }
     }
     fn input_changed(&mut self, input: &Input, _: &ComponentContext<Self>) {
@@ -248,35 +222,34 @@ impl Component for Window {
                 // SAFETY: These accessors return borrowed handles. Compare only their identities
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
-                let front = foreground.0 as isize;
-                if should_close(self.active, self.before, current.0 as isize, front) {
-                    answer(1);
-                } else if self.active.is_none() && !current.0.is_null() {
-                    if current == foreground {
-                        tracing::debug!(asks_left = self.asks, "the shortcuts panel is in front");
-                        self.active = Some(front);
-                    } else {
-                        let held = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2]
+                let identity = |window: HWND| (!window.0.is_null()).then_some(window.0 as isize);
+                match self
+                    .foreground
+                    .check(identity(current), identity(foreground), || {
+                        [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2]
                             .iter()
-                            .any(|button| down(button.0));
-                        if asks_for_front(&mut self.asks, self.before, front, held) {
-                            take_front(current);
-                        }
+                            .any(|button| down(button.0))
+                    }) {
+                    GuideForegroundStep::Close => answer(1),
+                    GuideForegroundStep::Activated(asks_left) => {
+                        tracing::debug!(asks_left, "the shortcuts panel is in front");
                     }
+                    GuideForegroundStep::Request => take_front(current),
+                    GuideForegroundStep::Wait => {}
                 }
             }
         }
         if self.result.load(Ordering::Acquire) != 0 {
             let _ = ctx.close_window();
         } else {
-            self.timer = ctx.set_timeout(Duration::from_millis(32), Message::Check);
+            self.timer = ctx.set_timeout(GUIDE_FOREGROUND_POLL, Message::Check);
         }
     }
     fn view(&self, input: &Input, ctx: &mut ViewContext<Self>) -> View {
         let scene = &input.scene;
         ctx.window_title(input.title.clone());
         let mut visuals = WindowVisuals::new()
-            .always_on_top(true)
+            .always_on_top(GUIDE_ABOVE_WINDOWS)
             .backdrop(WindowBackdrop::Clear);
         visuals = if let Some((corner, frame)) = input
             .area

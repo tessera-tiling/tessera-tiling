@@ -449,7 +449,10 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             // The core starts recording from `Toggle(true)` on the recorder (the focus gesture of
             // other toolkits) or from its Change button; a press carries neither.
-            .on_click(self.unit(&node.id, Edit::Toggle(true)))
+            .on_click(self.unit(
+                &node.id,
+                tessera_ui::toolkit::event::routing::button_edit(node.kind),
+            ))
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         let button = match &self.focus_button {

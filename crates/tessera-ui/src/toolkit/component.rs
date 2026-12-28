@@ -21,6 +21,7 @@ mod kinds;
 mod look;
 mod node;
 mod preview;
+pub mod settings;
 mod text;
 mod tree;
 pub use kinds::*;

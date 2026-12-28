@@ -21,6 +21,9 @@ use crate::platform::bridge;
 use crate::preferences::pages::settings::*;
 
 #[derive(Default)]
+pub struct SettingsPolicyRust;
+
+#[derive(Default)]
 pub struct SettingsControllerRust {
     data: QString,
     /// Whether an integration change runs: the buttons are off meanwhile.
@@ -35,6 +38,31 @@ mod qobject {
         type QString = cxx_qt_lib::QString;
     }
     extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qml_singleton]
+        type SettingsPolicy = super::SettingsPolicyRust;
+        #[qinvokable]
+        #[cxx_name = "areasTail"]
+        fn areas_tail(self: &SettingsPolicy) -> QString;
+        #[qinvokable]
+        #[cxx_name = "helpFoldIndex"]
+        fn help_fold_index(self: &SettingsPolicy, name: &QString) -> i32;
+        #[qinvokable]
+        #[cxx_name = "recoveryActions"]
+        fn recovery_actions(self: &SettingsPolicy) -> QString;
+        #[qinvokable]
+        #[cxx_name = "pageCache"]
+        fn page_cache(self: &SettingsPolicy) -> i32;
+        #[qinvokable]
+        #[cxx_name = "switchDiagram"]
+        fn switch_diagram(self: &SettingsPolicy, has_picture: bool, compact: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "revealThreshold"]
+        fn reveal_threshold(self: &SettingsPolicy, enabled: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "ruleListAnchor"]
+        fn rule_list_anchor(self: &SettingsPolicy, has_row: bool) -> QString;
         #[qobject]
         #[qml_element]
         #[qproperty(QString, data)]
@@ -80,6 +108,40 @@ mod qobject {
         /// folds above it.
         #[qinvokable]
         fn reveal(self: Pin<&mut SettingsController>, anchor: &QString);
+    }
+}
+
+impl qobject::SettingsPolicy {
+    fn areas_tail(&self) -> QString {
+        use tessera_ui::toolkit::component::settings::AREAS_TAIL;
+        QString::from(serde_json::json!(AREAS_TAIL).to_string())
+    }
+    fn help_fold_index(&self, name: &QString) -> i32 {
+        use tessera_ui::toolkit::component::settings::HELP_FOLDS;
+        let name = String::from(name);
+        HELP_FOLDS
+            .iter()
+            .position(|fold| *fold == name)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1)
+    }
+    fn recovery_actions(&self) -> QString {
+        use tessera_ui::toolkit::component::settings::RECOVERY_ACTIONS;
+        QString::from(serde_json::json!(RECOVERY_ACTIONS).to_string())
+    }
+    fn page_cache(&self) -> i32 {
+        tessera_ui::toolkit::component::settings::PAGE_CACHE
+    }
+    fn switch_diagram(&self, has_picture: bool, compact: bool) -> bool {
+        tessera_ui::toolkit::component::settings::show_switch_diagram(has_picture, compact)
+    }
+    fn reveal_threshold(&self, enabled: bool) -> bool {
+        tessera_ui::toolkit::component::settings::reveal_threshold(enabled)
+    }
+    fn rule_list_anchor(&self, has_row: bool) -> QString {
+        QString::from(tessera_ui::toolkit::component::settings::rule_list_anchor(
+            has_row,
+        ))
     }
 }
 

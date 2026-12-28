@@ -84,12 +84,11 @@ void tessera_qt_clipboard_set(const char *text);
 int tessera_qt_clipboard_owned(void);
 
 // Opens one native directory dialog owned by the preferences window. `done` is called once:
-// code 1 with the native local path bytes (`length`, not necessarily UTF-8), 0 when the reader
-// cancels, -1 when the dialog cannot be shown or the result is not a local path. `initial`
-// (`initial_length` bytes) is the starting directory when length is greater than 0.
+// code 1 when accepted (with any native local path bytes), 0 when cancelled, -1 when the dialog
+// cannot be shown. The watcher reads the result every `poll_ms`. `initial` is a native path.
 typedef void (*tessera_qt_folder_done)(void *context, int code, const char *path, int length);
 void tessera_qt_choose_folder(const char *title, const char *initial, int initial_length,
-                              tessera_qt_folder_done done, void *context);
+                              int poll_ms, tessera_qt_folder_done done, void *context);
 
 // Loads the QML file at `url` into the shared engine and returns its root object, or null
 // when it fails to load (Qt prints why).

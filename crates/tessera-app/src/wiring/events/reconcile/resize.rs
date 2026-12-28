@@ -69,12 +69,20 @@ impl App {
 
     /// Stores the resize as splits, weights or a ratio, and returns why it is lost, if it is.
     fn resize_inside_limits(&mut self, window: WindowId, frame: Rect) -> Option<String> {
-        // A frame the user dragged the window to proves any larger learned floor wrong.
+        // The dragged frame is evidence against learned limits on either axis.
         self.state.cap_learned_minimum(
             window,
             tessera_core::overflow::LearnedMinimum {
                 width: frame.width(),
                 height: frame.height(),
+            },
+        );
+        crate::wiring::overflow::trace_learned_ceiling(
+            &mut self.state,
+            &self.localizer,
+            window,
+            |state| {
+                state.disprove_learned_maximum(window, frame);
             },
         );
         let output = self.state.window(window).map(Window::output);

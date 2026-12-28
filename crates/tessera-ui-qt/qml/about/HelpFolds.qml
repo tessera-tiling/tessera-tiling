@@ -78,8 +78,14 @@ FormCard.FormCard {
         Layout.rightMargin: 0
     }
 
+    GridLayout {
+        columns: 1
+        rowSpacing: 0
+        Layout.fillWidth: true
+
     FormDelegateCollapsible {
         readonly property string nodeId: help.report?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("report")
         id: reportToggle
         background: FoldBackground { control: reportToggle }
         objectName: "diag-details"
@@ -129,12 +135,14 @@ FormCard.FormCard {
     }
 
     FoldRule {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("recovery") - 1
         above: reportToggle
         below: recoveryToggle
     }
 
     FormDelegateCollapsible {
         readonly property string nodeId: help.recovery?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("recovery")
         id: recoveryToggle
         background: FoldBackground { control: recoveryToggle }
         objectName: "diag-recovery"
@@ -161,45 +169,32 @@ FormCard.FormCard {
                 Layout.fillWidth: true
                 spacing: Translation.values.spacingRelated
 
-                QQC2.Button {
-                    readonly property string nodeId: node?.id ?? ""
-                    objectName: "diag-reset-layouts"
-                    readonly property var node: Ui.part(help.buttons, "reset-layouts")
-                    text: Ui.text(node)
-                    Accessible.name: text
-                    Accessible.description: Ui.tr("ui-debug-recovery-reset-layouts-keeps")
-                    onClicked: if (node) help.controller.press(node.id)
-                }
-
-                QQC2.Button {
-                    readonly property string nodeId: node?.id ?? ""
-                    objectName: "diag-relaunch"
-                    readonly property var node: Ui.part(help.buttons, "relaunch")
-                    text: Ui.text(node)
-                    Accessible.name: text
-                    Accessible.description: Ui.tr("ui-debug-recovery-relaunch-keeps")
-                    onClicked: if (node) help.controller.press(node.id)
-                }
-
-                QQC2.Button {
-                    readonly property string nodeId: node?.id ?? ""
-                    objectName: "diag-quit"
-                    readonly property var node: Ui.part(help.buttons, "quit")
-                    text: Ui.text(node)
-                    Accessible.name: text
-                    onClicked: if (node) help.controller.press(node.id)
+                Repeater {
+                    model: JSON.parse(SettingsPolicy.recoveryActions())
+                    QQC2.Button {
+                        required property string modelData
+                        readonly property var node: Ui.part(help.buttons, modelData)
+                        readonly property string nodeId: node?.id ?? ""
+                        objectName: "diag-" + modelData
+                        text: Ui.text(node)
+                        Accessible.name: text
+                        Accessible.description: modelData === "quit" ? "" : Ui.tr("ui-debug-recovery-" + modelData + "-keeps")
+                        onClicked: if (node) help.controller.press(node.id)
+                    }
                 }
             }
         }
     }
 
     FoldRule {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("log") - 1
         above: recoveryToggle
         below: logToggle
     }
 
     FormDelegateCollapsible {
         readonly property string nodeId: help.advanced?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("log")
         id: logToggle
         background: FoldBackground { control: logToggle }
         objectName: "diag-log"
@@ -214,6 +209,7 @@ FormCard.FormCard {
     // The rows drawn as the page draws them, in the card's own row form; a list as tall
     // as its rows, the page scrolls.
     ListView {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("log") + 1
         objectName: "diag-log-rows"
         Layout.fillWidth: true
         implicitHeight: contentHeight
@@ -230,12 +226,14 @@ FormCard.FormCard {
     }
 
     FoldRule {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("license") - 1
         above: logToggle
         below: licenseToggle
     }
 
     FormDelegateCollapsible {
         readonly property string nodeId: help.license?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("license")
         id: licenseToggle
         background: FoldBackground { control: licenseToggle }
         objectName: "about-license-toggle"
@@ -295,5 +293,6 @@ FormCard.FormCard {
                 Accessible.role: Accessible.StatusBar
             }
         }
+    }
     }
 }

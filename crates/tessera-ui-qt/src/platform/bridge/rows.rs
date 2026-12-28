@@ -245,14 +245,19 @@ impl qobject::RowsModel {
             };
             let control = self.control(row);
             let radios = radios_of(control);
-            if radios.is_empty() {
-                popup_of(control).map(|popup| (popup.id.clone(), Edit::Choice(index)))
-            } else {
+            let empty = radios.is_empty();
+            tessera_ui::toolkit::event::routing::option_edit(
+                !empty,
                 radios
                     .get(index)
                     .and_then(|option| radio_of(option))
-                    .map(|radio| (radio.id.clone(), Edit::Toggle(true)))
-            }
+                    .map(|node| &node.id),
+                empty
+                    .then(|| popup_of(control))
+                    .flatten()
+                    .map(|node| &node.id),
+                index,
+            )
         };
         if let Some((node, edit)) = target {
             self.send(node, edit);
@@ -294,18 +299,10 @@ impl qobject::RowsModel {
 
     pub fn row_of_anchor(&self, anchor: &QString) -> i32 {
         let anchor = String::from(anchor);
-        let target: &str = match tessera_ui::preferences::navigation::control_of_key(&anchor) {
-            Some(id) => id.id(),
-            None => &anchor,
-        };
         self.tree
             .as_ref()
             .and_then(|tree| {
-                tree.nodes().find(|node| {
-                    node.anchor.as_deref() == Some(target)
-                        || node.id.key("row") == Some(target)
-                        || node.id.key("note") == Some(target)
-                })
+                tessera_ui::toolkit::component::settings::settings_anchor(tree, &anchor)
             })
             .and_then(|node| self.rows.iter().position(|row| row.node == node.id))
             .and_then(|row| i32::try_from(row).ok())

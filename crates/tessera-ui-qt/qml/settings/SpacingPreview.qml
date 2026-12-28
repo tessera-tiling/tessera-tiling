@@ -154,7 +154,7 @@ Item {
                     x: modelData.titleLine ? (modelData.titleLine.rect.x - modelData.body.x) * picture.winScale : 0
                     y: modelData.titleLine ? (modelData.titleLine.rect.y - modelData.body.y) * picture.winScale : 0
                     width: modelData.titleLine ? modelData.titleLine.rect.width * picture.winScale : 0
-                    height: modelData.titleLine ? Math.max(1, modelData.titleLine.rect.height * picture.winScale) : 0
+                    height: modelData.titleLine ? ShellActions.scaledTitleLine(modelData.titleLine.rect.height, picture.winScale) : 0
                     opacity: modelData.titleLine ? modelData.titleLine.opacity : 0
                     color: modelData.titleLine ? picture.colorOf(modelData.titleLine.role) : "transparent"
                 }

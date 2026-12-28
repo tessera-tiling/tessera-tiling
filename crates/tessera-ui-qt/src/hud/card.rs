@@ -2,6 +2,7 @@
 //! The HUD card: the frames, colours and style the QML reads, the card content and the rectangle Qt measures for it.
 
 use super::*;
+use tessera_ui::preview::{TileDashing, layout_tile_dashed, miniature_paint_order};
 
 /// The frames as the card's thumbnail draws them: the JSON array
 /// `[{"x","y","w","h","main","float"}, ...]` in the card's own pixels; empty when there are none.
@@ -49,7 +50,7 @@ pub(super) struct FrameJson {
 /// The frames of the tiles of `layout`, for the page previews that draw a layout without a
 /// miniature of the core's.
 pub fn layout_frames_json(drawn: &DrawnValues, layout: LayoutId) -> String {
-    let floating = layout == LayoutId::Floating;
+    let floating = layout_tile_dashed(layout);
     frames_json(
         drawn,
         hud_tiles(layout)
@@ -61,19 +62,10 @@ pub fn layout_frames_json(drawn: &DrawnValues, layout: LayoutId) -> String {
 /// The frames of a card's miniature: the tiled windows, then the floating ones, which are
 /// always dashed.
 pub fn miniature_frames_json(drawn: &DrawnValues, miniature: &Miniature) -> String {
-    let floating = miniature.layout == LayoutId::Floating;
     frames_json(
         drawn,
-        miniature
-            .tiled
-            .iter()
-            .map(|piece| (piece.rect, piece.main, floating))
-            .chain(
-                miniature
-                    .floating
-                    .iter()
-                    .map(|piece| (piece.rect, piece.main, true)),
-            ),
+        miniature_paint_order(miniature, TileDashing::Layout)
+            .map(|(piece, dashed)| (piece.rect, piece.main, dashed)),
     )
 }
 
@@ -97,7 +89,7 @@ pub(super) const fn text_properties(style: DrawnText) -> [&'static str; 3] {
 /// The clear room the window keeps on each side of the card: the larger of the reach of the card's
 /// shadow and of its badge.
 pub fn card_room(card: &HudCard) -> u32 {
-    (card.shadow_blur + card.shadow_offset_y).max(card.badge_room())
+    card.symmetric_shadow_room()
 }
 
 /// The badge of a card at `at`, as `CardBadge.qml` reads it: the rectangle of its image and its
@@ -161,7 +153,12 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
 }
 
 pub(super) fn tile_colors(card: tessera_ui::hud::HudCard) -> [(&'static str, HudColor); 3] {
-    let resolve = |spec| crate::palette::resolve(spec, true);
+    let resolve = |spec| {
+        crate::palette::resolve(
+            spec,
+            tessera_ui::hud::HUD_SCHEME == tessera_ui::ColorScheme::Dark,
+        )
+    };
     [
         ("tileBorder", resolve(card.tile_border)),
         ("tileFill", resolve(card.tile_fill)),
@@ -173,10 +170,15 @@ pub(super) fn tile_colors(card: tessera_ui::hud::HudCard) -> [(&'static str, Hud
 /// the card's own, then the colour of each of its text styles.
 pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> {
     let card = drawn.hud;
-    let resolve = |spec: ColorSpec| crate::palette::resolve(spec, true);
+    let resolve = |spec: ColorSpec| {
+        crate::palette::resolve(
+            spec,
+            tessera_ui::hud::HUD_SCHEME == tessera_ui::ColorScheme::Dark,
+        )
+    };
     let mut colors = vec![
         ("background", resolve(card.background)),
-        ("borderColor", resolve(card.text)),
+        ("borderColor", resolve(card.border_ink())),
         ("shadowColor", card.shadow),
         ("thumbnailBackground", resolve(card.thumbnail_background)),
         ("buttonFill", resolve(HUD_BUTTON.fill)),

@@ -26,16 +26,8 @@ pub(super) fn press(
     activate: bool,
     reverse: bool,
 ) -> Option<Msg> {
-    if activate {
-        if let Some(index) = marked.take() {
-            return Some(Msg(id.clone(), IcedInput::Choice(index)));
-        }
-        *marked = Some(0);
-    } else if let Some(index) = marked {
-        let delta = if reverse { len - 1 } else { 1 };
-        *index = (*index + delta) % len;
-    }
-    None
+    tessera_ui::toolkit::event::routing::menu_key(marked, len, activate, reverse)
+        .map(|index| Msg(id.clone(), IcedInput::Choice(index)))
 }
 
 impl Scene {
@@ -87,19 +79,25 @@ impl Scene {
 
 impl Panes {
     pub(super) fn dismiss_menu(&mut self, message: &Message) -> bool {
-        match message {
-            Message::Escape => self.scenes.values_mut().any(Scene::close_menu),
-            Message::CheckEntry(window, true)
-            | Message::Blur(window)
-            | Message::Released(window)
-            | Message::Control(window, _)
-            | Message::Drag(window, _) => {
-                if let Some(scene) = self.scene_of(*window) {
+        use tessera_ui::toolkit::event::routing::{MenuDismissal, MenuInput, menu_dismissal};
+        let (event, window) = match message {
+            Message::Escape => (MenuInput::Escape, None),
+            Message::CheckEntry(window, true) => (MenuInput::IgnoredPress, Some(*window)),
+            Message::Blur(window) => (MenuInput::Blur, Some(*window)),
+            Message::Released(window) => (MenuInput::Release, Some(*window)),
+            Message::Control(window, _) => (MenuInput::Control, Some(*window)),
+            Message::Drag(window, _) => (MenuInput::Drag, Some(*window)),
+            _ => (MenuInput::Other, None),
+        };
+        match menu_dismissal(event) {
+            MenuDismissal::First => self.scenes.values_mut().any(Scene::close_menu),
+            MenuDismissal::Window => {
+                if let Some(scene) = window.and_then(|window| self.scene_of(window)) {
                     scene.close_menu();
                 }
                 false
             }
-            _ => false,
+            MenuDismissal::Keep => false,
         }
     }
 }

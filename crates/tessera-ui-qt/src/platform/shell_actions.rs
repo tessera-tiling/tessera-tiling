@@ -12,6 +12,7 @@ use tessera_ui::preferences::page_composition;
 use super::bridge::app;
 use crate::preferences::pictures::DiagnosticsState;
 use crate::preferences::shell::{self, panel_tree};
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::layout::{Size, Viewport, direction_of, solve};
 use tessera_ui_tables::qt::QtTable;
@@ -46,6 +47,12 @@ mod qobject {
             height: u32,
             compact: bool,
         ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "layoutPassAllowed"]
+        fn layout_pass_allowed(self: &ShellActions, entries: u32, distinct_seen: u32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "scaledTitleLine"]
+        fn scaled_title_line(self: &ShellActions, height: f64, scale: f64) -> f64;
 
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
@@ -115,6 +122,23 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "activateNotice"]
         fn activate_notice(self: &ShellActions, index: u32);
+        #[qinvokable]
+        #[cxx_name = "guideDeactivated"]
+        fn guide_deactivated(self: &ShellActions, visible: bool, active: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "guidePageTravel"]
+        fn guide_page_travel(self: &ShellActions, height: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "pageToastChange"]
+        fn page_toast_change(
+            self: &ShellActions,
+            had: bool,
+            shown_id: &QString,
+            shown_text: &QString,
+            has: bool,
+            next_id: &QString,
+            next_text: &QString,
+        ) -> i32;
         /// A search result opened on a page that reveals nothing (`Areas`): the core empties the query.
         #[qinvokable]
         #[cxx_name = "openResult"]
@@ -123,10 +147,40 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "windowClosed"]
         fn window_closed(self: &ShellActions);
+        #[qinvokable]
+        #[cxx_name = "undoSequence"]
+        fn undo_sequence(self: &ShellActions) -> QString;
+        #[qinvokable]
+        #[cxx_name = "undoAllowed"]
+        fn undo_allowed(self: &ShellActions, editing: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "numberStep"]
+        fn number_step(self: &ShellActions) -> i32;
+        #[qinvokable]
+        #[cxx_name = "numberSnaps"]
+        fn number_snaps(self: &ShellActions) -> bool;
+        #[qinvokable]
+        #[cxx_name = "commitsSlider"]
+        fn commits_slider(self: &ShellActions, pressed: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "showNumberSlider"]
+        fn show_number_slider(self: &ShellActions, in_fold: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "confirmedNumberText"]
+        fn confirmed_number_text(self: &ShellActions, text: &QString) -> bool;
+        #[qinvokable]
+        #[cxx_name = "mainCountWidth"]
+        fn main_count_width(self: &ShellActions, detail_width: f64) -> f64;
         /// Whether the window is in compact form for the given width and threshold.
         #[qinvokable]
         #[cxx_name = "isCompact"]
         fn is_compact(self: &ShellActions, width: i32, compact_width: i32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "showOrganizationStatus"]
+        fn show_organization_status(self: &ShellActions, compact: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "panelDark"]
+        fn panel_dark(self: &ShellActions, host_dark: bool, lightness: f64) -> bool;
         /// How many card columns the Areas board lays out at the window width, as the core counts.
         #[qinvokable]
         #[cxx_name = "boardColumns"]
@@ -160,6 +214,74 @@ mod qobject {
 }
 
 impl qobject::ShellActions {
+    pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {
+        tessera_ui::toolkit::layout::layout_pass_allowed(entries, distinct_seen)
+    }
+
+    pub fn scaled_title_line(&self, height: f64, scale: f64) -> f64 {
+        tessera_ui::preview::scaled_title_line(height, scale)
+    }
+
+    pub fn undo_sequence(&self) -> QString {
+        QString::from(tessera_ui::toolkit::event::routing::UNDO_SHORTCUT)
+    }
+
+    pub fn undo_allowed(&self, editing: bool) -> bool {
+        tessera_ui::toolkit::event::routing::routes_undo(true, editing, false, false)
+    }
+
+    pub fn number_step(&self) -> i32 {
+        tessera_ui::toolkit::input::numeric::SLIDER_STEP
+    }
+
+    pub fn number_snaps(&self) -> bool {
+        tessera_ui::toolkit::input::numeric::SLIDER_SNAPS
+    }
+
+    pub fn commits_slider(&self, pressed: bool) -> bool {
+        tessera_ui::toolkit::input::numeric::commits_slider(pressed)
+    }
+
+    pub fn show_number_slider(&self, in_fold: bool) -> bool {
+        tessera_ui::toolkit::input::numeric::number_slider_visible(in_fold)
+    }
+
+    pub fn confirmed_number_text(&self, text: &QString) -> bool {
+        tessera_ui::toolkit::input::numeric::confirmed_number_text(&String::from(text))
+    }
+
+    pub fn main_count_width(&self, detail_width: f64) -> f64 {
+        tessera_ui::toolkit::input::numeric::main_count_width(detail_width)
+    }
+
+    pub fn guide_deactivated(&self, visible: bool, active: bool) -> bool {
+        tessera_ui::panel::PanelEvent::deactivated(visible, active).is_some()
+    }
+
+    pub fn guide_page_travel(&self, height: f64) -> f64 {
+        tessera_ui::panel::GuideScroll::Page.distance(height, 0.)
+    }
+
+    pub fn page_toast_change(
+        &self,
+        had: bool,
+        shown_id: &QString,
+        shown_text: &QString,
+        has: bool,
+        next_id: &QString,
+        next_text: &QString,
+    ) -> i32 {
+        use tessera_ui::toolkit::peers::ToastChange;
+        match ToastChange::between(
+            had.then_some((shown_id, shown_text)),
+            has.then_some((next_id, next_text)),
+        ) {
+            ToastChange::Keep => 0,
+            ToastChange::Show => 1,
+            ToastChange::Dismiss => 2,
+        }
+    }
+
     pub fn activate_notice(&self, index: u32) {
         crate::hud::activate_notice(index);
     }
@@ -176,10 +298,11 @@ impl qobject::ShellActions {
             &app()
                 .and_then(|app| {
                     let model = app.model();
-                    model
-                        .pause_reason()
-                        .or_else(|| model.debug.integration_reason())
-                        .map(|reason| reason.text(&app.localizer()))
+                    PreferencesWindowPolicy::tiling_reason(
+                        model.pause_reason(),
+                        model.debug.integration_reason(),
+                    )
+                    .map(|reason| reason.text(&app.localizer()))
                 })
                 .unwrap_or_default(),
         )
@@ -320,6 +443,14 @@ impl qobject::ShellActions {
             u32::try_from(width).unwrap_or(0),
             u32::try_from(compact_width).unwrap_or(0),
         )
+    }
+
+    pub fn show_organization_status(&self, compact: bool) -> bool {
+        PreferencesWindowPolicy::show_organization_status(compact, false)
+    }
+
+    pub fn panel_dark(&self, host_dark: bool, lightness: f64) -> bool {
+        tessera_ui::toolkit::appearance::panel_dark(host_dark, lightness)
     }
 
     /// The space under the last row of the page shown; the core computes it from its tree.

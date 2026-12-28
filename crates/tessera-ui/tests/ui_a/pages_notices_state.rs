@@ -148,6 +148,62 @@ fn a_window_without_the_saved_toast_floats_nothing_for_a_saved_preference() {
 }
 
 #[test]
+fn a_toast_replaces_changed_text_even_when_its_id_is_unchanged() {
+    use tessera_ui::toolkit::peers::ToastChange;
+    let first = Some((24, "Moved"));
+    let revised = Some((24, "Moved to the left"));
+    assert_eq!(ToastChange::between(None, first), ToastChange::Show);
+    assert_eq!(ToastChange::between(first, revised), ToastChange::Show);
+    assert_eq!(ToastChange::between(revised, revised), ToastChange::Keep);
+    assert_eq!(
+        ToastChange::between(revised, Some((25, "Moved to the left"))),
+        ToastChange::Show
+    );
+    assert_eq!(ToastChange::between(revised, None), ToastChange::Dismiss);
+    assert_eq!(
+        ToastChange::between::<i32, &str>(None, None),
+        ToastChange::Keep
+    );
+}
+
+#[test]
+fn narrow_toast_reserves_its_full_height_without_changing_wide_page_flow() {
+    use tessera_ui::toolkit::peers::ToastWidth;
+    let narrow = ToastWidth::new(true, 72);
+    let wide = ToastWidth::new(false, 72);
+    assert_eq!(narrow.room(320), 292);
+    assert_eq!(wide.room(1000), 720);
+    assert_eq!(narrow.reserved_height(|| 57), 57);
+    assert_eq!(
+        wide.reserved_height(|| panic!("wide notices do not measure a strip")),
+        0
+    );
+}
+
+#[test]
+fn toast_priority_bounds_and_contrast_do_not_depend_on_the_native_widget() {
+    use tessera_ui::toolkit::component::NodeKind;
+    use tessera_ui::toolkit::peers::{
+        ToastScheme, iced_toast_frames, toast_is_high_priority, toast_outline,
+    };
+    assert!(!toast_is_high_priority(false, false));
+    assert!(toast_is_high_priority(true, false));
+    assert!(toast_is_high_priority(false, true));
+    assert_eq!(
+        iced_toast_frames((640, 500), false),
+        ((0, 448, 640, 48), None)
+    );
+    assert_eq!(
+        iced_toast_frames((640, 500), true),
+        ((0, 448, 520, 48), Some((524, 454, 112, 40)))
+    );
+    assert_eq!(ToastScheme::for_bar(NodeKind::Toast), ToastScheme::System);
+    assert_eq!(ToastScheme::for_bar(NodeKind::Banner), ToastScheme::Window);
+    assert_eq!(toast_outline(false), 0);
+    assert_eq!(toast_outline(true), 1);
+}
+
+#[test]
 fn a_command_that_writes_nothing_floats_nothing() {
     let mut notices = state();
     saved(&mut notices, &PreferencesChange::OpenCustomLayoutsFolder);

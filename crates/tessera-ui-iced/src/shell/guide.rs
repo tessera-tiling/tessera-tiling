@@ -4,8 +4,10 @@ use iced::keyboard::key::{Key, Named};
 use iced::widget::{operation, scrollable};
 use tessera_i18n::TextDirection;
 use tessera_ui::hud::HUD_CARD;
-use tessera_ui::panel::Picture;
-use tessera_ui::panel::{LINE, Panel, Scene as GuideScene};
+use tessera_ui::panel::{
+    GUIDE_ABOVE_WINDOWS, GUIDE_FOCUS_OUTLINE, GuideScroll, Panel, PanelEvent, Picture,
+    Scene as GuideScene,
+};
 
 /// The guide and the work area it stands in, when the session knows one.
 pub(crate) type Placed = (Panel, Option<Rect>);
@@ -38,8 +40,8 @@ pub(crate) enum GuideKey {
 
 impl GuideKey {
     pub(crate) fn of(key: &Key) -> Option<Self> {
-        let line = LINE as f32;
-        let page = line * 10.;
+        let line = GuideScroll::Line.distance(0., 0.) as f32;
+        let page = GuideScroll::Page.distance(GuideScroll::ICED_PAGE, 0.) as f32;
         Some(match key {
             Key::Named(Named::Tab) => Self::Focus,
             Key::Named(Named::Enter | Named::Space) => Self::Press,
@@ -81,8 +83,8 @@ impl GuideWindow {
                 // The control stands at the foot of the guide.
                 operation::snap_to_end(SCROLL)
             }
-            GuideKey::Press if self.focused => Task::done(change),
-            GuideKey::Press => Task::none(),
+            GuideKey::Press => PanelEvent::edit_activation(self.focused)
+                .map_or_else(Task::none, |_| Task::done(change)),
             GuideKey::Scroll(x, y) => {
                 operation::scroll_by(SCROLL, scrollable::AbsoluteOffset { x, y })
             }
@@ -220,7 +222,11 @@ pub(super) fn apply_guide(
         position: window::Position::Centered,
         decorations: false,
         transparent: true,
-        level: window::Level::AlwaysOnTop,
+        level: if GUIDE_ABOVE_WINDOWS {
+            window::Level::AlwaysOnTop
+        } else {
+            window::Level::Normal
+        },
         // Until the accessibility adapter is attached, as for a pane window.
         visible: false,
         ..Default::default()
@@ -312,7 +318,11 @@ fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Fon
                 .color(color(c.ink))
                 .into()
         };
-        let ring = if c.edit && g.focused { 2. } else { 0. };
+        let ring = if c.edit && g.focused {
+            GUIDE_FOCUS_OUTLINE as f32
+        } else {
+            0.
+        };
         let tile = container(label)
             .center_y(c.height as f32)
             .width(c.width as f32)

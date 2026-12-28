@@ -12,7 +12,7 @@ use tessera_ui::system_appearance::follow_system_appearance;
 
 use crate::error::NativeError;
 use crate::platform::appearance::AdwSystemAppearance;
-use crate::platform::color_scheme::{self, ColorScheme, ColorSchemeSource};
+use crate::platform::color_scheme::{self, ColorSchemeSource};
 use crate::platform::loader::Adw;
 
 /// Initializes libadwaita for the application and keeps its colour scheme in step
@@ -87,13 +87,10 @@ fn follow(chosen: SchemeChoice) {
 /// The nick the system choice resolves to: `default` keeps the portal in control,
 /// otherwise the local GTK scheme is forced.
 fn system_nick(source: &dyn ColorSchemeSource) -> &'static str {
-    if source.portal().is_some() {
-        return "default";
-    }
-    match color_scheme::local_from(source) {
-        ColorScheme::Dark => "force-dark",
-        ColorScheme::Light => "default",
-    }
+    let choice = tessera_ui::toolkit::appearance::adwaita_system_scheme(source.portal(), || {
+        color_scheme::local_from(source)
+    });
+    scheme_nick(choice, "default")
 }
 
 fn scheme_nick(choice: SchemeChoice, system: &'static str) -> &'static str {

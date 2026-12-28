@@ -17,6 +17,7 @@ use gtk4::glib;
 
 use gtk4::prelude::*;
 use tessera_ui::WINDOW_ICON_NAME;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui_gtk_toolkit::preferences::{
     ChromeParts, ChromeWindow, WindowChrome, connect_section_selector, focus_section_row,
     hold_width, present_window, use_system_accent,
@@ -186,11 +187,11 @@ fn bind_header(
     brand.set_property("title", parts.localizer.text("ui-nav-brand"));
     // The bar shows the close button only: no minimize, no maximize.
     let header: glib::Object = object(builder, "header");
-    header.set_property("decoration-layout", ":close");
+    header.set_property("decoration-layout", PreferencesWindowPolicy::GTK_CLOSE_ONLY);
     // The sidebar title sits at the left, not centred in the bar.
     let brand_widget: gtk4::Widget = object(builder, "brand");
     let sidebar_header: gtk4::Widget = object(builder, "sidebar-header");
-    sidebar_header.set_property("decoration-layout", ":close");
+    sidebar_header.set_property("decoration-layout", PreferencesWindowPolicy::GTK_CLOSE_ONLY);
     sidebar_header.add_css_class("tessera-sidebar-header");
     brand_widget.set_halign(gtk4::Align::Start);
     brand_widget.set_hexpand(true);
@@ -453,7 +454,9 @@ fn follow_breakpoint(
         // The state text beside the switch gives way in the whole narrow form
         // (`.master span { display: none }`).
         if let Some(label) = state_label.as_ref().and_then(glib::WeakRef::upgrade) {
-            label.set_visible(!narrow);
+            label.set_visible(PreferencesWindowPolicy::show_organization_status(
+                narrow, false,
+            ));
         }
         hand_over(narrow);
         // The breakpoint bin hides the whole frame for the transition, and GTK then
@@ -484,7 +487,9 @@ fn report_first_paint(
             if let Some(narrow) = report(&window)
                 && let Some(label) = state_label.as_ref().and_then(glib::WeakRef::upgrade)
             {
-                label.set_visible(!narrow);
+                label.set_visible(PreferencesWindowPolicy::show_organization_status(
+                    narrow, false,
+                ));
             }
             if let Some(id) = handler.borrow_mut().take() {
                 clock.disconnect(id);

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
-use tessera_ui::toolkit::layout::SizeRule;
+use tessera_ui::toolkit::layout::{Axis, FlowMeasure, SizeRule, allocate_measured_flow};
 
 struct FlowState {
     orientation: Cell<gtk4::Orientation>,
@@ -194,156 +194,37 @@ fn visible_children(widget: &gtk4::Widget, state: &FlowState) -> Vec<(gtk4::Widg
     children
 }
 
-fn horizontal_widths(children: &[(gtk4::Widget, SizeRule)], available: i32) -> Vec<i32> {
-    let mut mins = Vec::with_capacity(children.len());
-    let mut nats = Vec::with_capacity(children.len());
-    for (child, _) in children {
-        let (min_w, nat_w, _, _) = child.measure(gtk4::Orientation::Horizontal, -1);
-        mins.push(min_w);
-        nats.push(nat_w.max(min_w));
-    }
-    let total_min: i32 = mins.iter().sum();
-    let has_fraction = children
+fn measured_extents(
+    children: &[(gtk4::Widget, SizeRule)],
+    axis: Axis,
+    for_size: i32,
+    room: i32,
+) -> Vec<i32> {
+    let orientation = match axis {
+        Axis::Horizontal => gtk4::Orientation::Horizontal,
+        Axis::Vertical => gtk4::Orientation::Vertical,
+    };
+    let measures: Vec<_> = children
         .iter()
-        .any(|(_, rule)| matches!(rule, SizeRule::Fraction(..)));
-
-    if has_fraction {
-        let mut widths = mins;
-        let mut remaining = (available - total_min).max(0);
-        for (i, (_, rule)) in children.iter().enumerate() {
-            if let SizeRule::Fraction(num, den) = rule {
-                let target = i32::try_from(
-                    (i64::from(available.max(0)) * i64::from(*num)) / i64::from(den.get()),
-                )
-                .unwrap_or(i32::MAX);
-                let extra = (target - widths[i]).max(0).min(remaining);
-                widths[i] += extra;
-                remaining -= extra;
+        .map(|(child, rule)| {
+            let (minimum, natural, _, _) = child.measure(orientation, for_size);
+            FlowMeasure {
+                minimum,
+                natural,
+                rule: *rule,
             }
-        }
-        for (i, (_, rule)) in children.iter().enumerate() {
-            if !matches!(rule, SizeRule::Fraction(..) | SizeRule::Fill) {
-                let extra = (nats[i] - widths[i]).max(0).min(remaining);
-                widths[i] += extra;
-                remaining -= extra;
-            }
-        }
-        let mut expanders: Vec<usize> = children
-            .iter()
-            .enumerate()
-            .filter_map(|(i, (_, rule))| matches!(rule, SizeRule::Fill).then_some(i))
-            .collect();
-        if expanders.is_empty() {
-            expanders = children
-                .iter()
-                .enumerate()
-                .filter_map(|(i, (child, _))| {
-                    child
-                        .compute_expand(gtk4::Orientation::Horizontal)
-                        .then_some(i)
-                })
-                .collect();
-        }
-        distribute_extra(&mut widths, &expanders, remaining);
-        return widths;
-    }
-
-    // Two or more `Fill` columns share the width the others leave equally (`1fr 1fr`), not
-    // by the natural width of their content.
-    let fills: Vec<usize> = children
-        .iter()
-        .enumerate()
-        .filter_map(|(i, (_, rule))| matches!(rule, SizeRule::Fill).then_some(i))
-        .collect();
-    if fills.len() > 1 && available > total_min {
-        let mut widths = nats.clone();
-        let mut free = fills.clone();
-        let mut room = available
-            - (0..children.len())
-                .filter(|i| !fills.contains(i))
-                .map(|i| nats[i])
-                .sum::<i32>();
-        // The gap between columns is the margin of a column, which is part of its allocation:
-        // the share is of what the column draws, so the columns draw equal widths.
-        let margin = |i: usize| {
-            let widget = &children[i].0;
-            widget.margin_start() + widget.margin_end()
-        };
-        // A column whose minimum is over its share keeps the minimum; the rest share what is left.
-        loop {
-            let margins: i32 = free.iter().map(|&i| margin(i)).sum();
-            let share = (room - margins) / i32::try_from(free.len()).unwrap_or(1).max(1);
-            let Some(pos) = free.iter().position(|&i| mins[i] > share + margin(i)) else {
-                free.iter().for_each(|&i| widths[i] = share + margin(i));
-                break;
-            };
-            let i = free.remove(pos);
-            widths[i] = mins[i];
-            room -= mins[i];
-            if free.is_empty() {
-                break;
-            }
-        }
-        return widths;
-    }
-
-    let total_nat: i32 = nats.iter().sum();
-    if available <= total_min {
-        return mins;
-    }
-    if available < total_nat {
-        let mut widths = mins.clone();
-        let mut remaining = available - total_min;
-        let total_flex = total_nat - total_min;
-        if total_flex > 0 {
-            for (i, (&min_w, &nat_w)) in mins.iter().zip(&nats).enumerate() {
-                let flex = nat_w - min_w;
-                let share =
-                    i32::try_from((i64::from(remaining) * i64::from(flex)) / i64::from(total_flex))
-                        .unwrap_or(0);
-                widths[i] += share;
-            }
-            remaining = available - widths.iter().sum::<i32>();
-            for (i, (&min_w, &nat_w)) in mins.iter().zip(&nats).enumerate() {
-                if remaining <= 0 {
-                    break;
-                }
-                let room = (nat_w - min_w) - (widths[i] - min_w);
-                if room > 0 {
-                    let add = room.min(remaining);
-                    widths[i] += add;
-                    remaining -= add;
-                }
-            }
-        }
-        return widths;
-    }
-
-    let mut widths = nats;
-    let remaining = available - total_nat;
-    let expanders: Vec<usize> = children
-        .iter()
-        .enumerate()
-        .filter_map(|(i, (child, _))| {
-            child
-                .compute_expand(gtk4::Orientation::Horizontal)
-                .then_some(i)
         })
         .collect();
-    distribute_extra(&mut widths, &expanders, remaining);
-    widths
-}
-
-fn distribute_extra(sizes: &mut [i32], expanders: &[usize], extra: i32) {
-    if extra <= 0 || expanders.is_empty() {
-        return;
-    }
-    let count = i32::try_from(expanders.len()).unwrap_or(i32::MAX);
-    let each = extra / count;
-    let rem = usize::try_from(extra % count).unwrap_or(0);
-    for (idx, &child_i) in expanders.iter().enumerate() {
-        sizes[child_i] += each + i32::from(idx < rem);
-    }
+    allocate_measured_flow(
+        axis,
+        &measures,
+        room,
+        |at| children[at].0.compute_expand(orientation),
+        |at| {
+            let child = &children[at].0;
+            child.margin_start() + child.margin_end()
+        },
+    )
 }
 
 fn measure_flow(
@@ -368,7 +249,7 @@ fn measure_flow(
         }
         (gtk4::Orientation::Horizontal, gtk4::Orientation::Vertical) => {
             if for_size >= 0 {
-                let widths = horizontal_widths(&children, for_size);
+                let widths = measured_extents(&children, Axis::Horizontal, -1, for_size);
                 for ((child, _), width) in children.iter().zip(widths) {
                     let (c_min, c_nat, _, _) = child.measure(gtk4::Orientation::Vertical, width);
                     min_total = min_total.max(c_min);
@@ -408,7 +289,7 @@ fn allocate_flow(widget: &gtk4::Widget, state: &FlowState, width: i32, height: i
     }
     match state.orientation.get() {
         gtk4::Orientation::Horizontal => {
-            let widths = horizontal_widths(&children, width);
+            let widths = measured_extents(&children, Axis::Horizontal, -1, width);
             let mut x = 0;
             for ((child, _), child_w) in children.into_iter().zip(widths) {
                 child.size_allocate(&gtk4::Allocation::new(x, 0, child_w, height), baseline);
@@ -416,31 +297,7 @@ fn allocate_flow(widget: &gtk4::Widget, state: &FlowState, width: i32, height: i
             }
         }
         gtk4::Orientation::Vertical => {
-            let mut mins = Vec::with_capacity(children.len());
-            let mut nats = Vec::with_capacity(children.len());
-            for (child, _) in &children {
-                let (min_h, nat_h, _, _) = child.measure(gtk4::Orientation::Vertical, width);
-                mins.push(min_h);
-                nats.push(nat_h.max(min_h));
-            }
-            let total_min: i32 = mins.iter().sum();
-            let mut heights = mins;
-            let mut remaining = (height - total_min).max(0);
-            for (i, &nat_h) in nats.iter().enumerate() {
-                let extra = (nat_h - heights[i]).max(0).min(remaining);
-                heights[i] += extra;
-                remaining -= extra;
-            }
-            let expanders: Vec<usize> = children
-                .iter()
-                .enumerate()
-                .filter_map(|(i, (child, _))| {
-                    child
-                        .compute_expand(gtk4::Orientation::Vertical)
-                        .then_some(i)
-                })
-                .collect();
-            distribute_extra(&mut heights, &expanders, remaining);
+            let heights = measured_extents(&children, Axis::Vertical, width, height);
             let mut y = 0;
             for ((child, _), child_h) in children.into_iter().zip(heights) {
                 child.size_allocate(&gtk4::Allocation::new(0, y, width, child_h), baseline);
