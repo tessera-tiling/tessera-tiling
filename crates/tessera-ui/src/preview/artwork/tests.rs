@@ -7,6 +7,32 @@ use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
 #[test]
+fn artwork_live_gallery_reports_duration_and_distinct_frames() {
+    use crate::preferences::pages::previews::sample_preview;
+    use crate::toolkit::id::{NodeId, Surface};
+    let drawn = DrawnValues::DEFAULT;
+    let node = sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "test",
+        LayoutId::Tall,
+        &drawn,
+        None,
+        5,
+        Some(LayoutOptions::default()),
+    );
+    let picture = node.preview.unwrap();
+    let first = picture
+        .artwork(&drawn, false, false, 160.0, 100.0, Playback::At(0))
+        .unwrap();
+    assert!(first.duration_ms > 0);
+    assert!(first.frame_ms > 0);
+    let settled = picture
+        .artwork(&drawn, false, false, 160.0, 100.0, Playback::Still)
+        .unwrap();
+    assert_ne!(first.svg(), settled.svg());
+}
+
+#[test]
 fn artwork_diagram_does_not_replace_custom_geometry_with_fixed_sample() {
     let mut geometry = RowDiagram::SwapOnDrag.geometry();
     geometry.frame_radius += 4.0;

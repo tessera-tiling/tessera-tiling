@@ -39,7 +39,7 @@ pub(crate) fn artwork_json(
     use tessera_ui::preview::artwork::Playback;
     let track = |dark| {
         let first = sample(dark, Playback::At(0))?;
-        let frames = (0..first.duration_ms)
+        let frames = (0..first.duration_ms.max(first.loop_ms))
             .step_by(first.frame_ms.max(1) as usize)
             .map(|time| sample(dark, Playback::At(time)).map(|frame| svg_data_url(frame.svg())))
             .collect::<Option<Vec<_>>>()?;
@@ -47,11 +47,42 @@ pub(crate) fn artwork_json(
         Some((
             serde_json::json!({"still": still, "frames": frames}),
             first.frame_ms,
+            first.loop_ms,
         ))
     };
-    let (light, frame_ms) = track(false)?;
-    let (dark, _) = track(true)?;
-    Some(serde_json::json!({"light": light, "dark": dark, "frameMs": frame_ms}))
+    let (light, frame_ms, loop_ms) = track(false)?;
+    let (dark, _, _) = track(true)?;
+    Some(serde_json::json!({"light": light, "dark": dark, "frameMs": frame_ms, "loopMs": loop_ms}))
+}
+#[test]
+fn artwork_json_preserves_live_picture_loop() {
+    use tessera_ui::preferences::pages::previews::sample_preview;
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let drawn = DrawnValues::DEFAULT;
+    let node = sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "test",
+        LayoutId::Tall,
+        &drawn,
+        None,
+        5,
+        Some(Default::default()),
+    );
+    let picture = node.preview.unwrap();
+    let first = picture
+        .artwork(&drawn, false, false, 160.0, 100.0, Playback::At(0))
+        .unwrap();
+    assert!(first.loop_ms > 0);
+    let data =
+        artwork_json(|dark, playback| picture.artwork(&drawn, dark, false, 160.0, 100.0, playback))
+            .unwrap();
+    assert_eq!(data["loopMs"], first.loop_ms);
+    assert_eq!(
+        data["light"]["frames"].as_array().unwrap().len(),
+        first.loop_ms.div_ceil(first.frame_ms) as usize
+    );
 }
 
 /// The `data:` URL of the preview of `layout` with `windows` sample windows, drawn in the dark
