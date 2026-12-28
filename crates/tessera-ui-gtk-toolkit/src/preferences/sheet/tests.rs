@@ -61,6 +61,28 @@ fn an_open_plain_sheet_is_a_modal_window_over_the_window() {
     });
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_reused_sheet_keeps_its_content_after_closing() {
+    require_display("a_reused_sheet_keeps_its_content_after_closing");
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let window = window();
+        let sheet = sheet();
+        let label = gtk4::Label::new(Some("retained content"));
+        sheet.set_child(&label);
+        sheet.present(&window);
+        sheet.close();
+        sheet.present(&window);
+        assert!(
+            label.is_mapped(),
+            "the original content is visible after reopening"
+        );
+        sheet.close();
+        window.destroy();
+    });
+}
+
 /// The core declares the sheet fixed in size and answers Escape: the plain dialog tells the
 /// page the user asked to close (the page presses the button the core names) and stays open
 /// until the core closes it.

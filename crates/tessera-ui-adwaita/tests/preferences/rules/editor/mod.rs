@@ -193,6 +193,62 @@ fn escape_closes_the_editor_and_it_opens_again() {
     });
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn cancel_or_save_then_reopen_keeps_the_form_and_escape_closes_it() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            for save in [false, true] {
+                let (open, _page) = open(style, look.clone(), false, None);
+                let (_, form) = open_editor(&open.window);
+                if save {
+                    type_into(&application_field(&form), "firefox");
+                }
+                let action = if save {
+                    "ui-rule-editor-save"
+                } else {
+                    "ui-rule-editor-cancel"
+                };
+                button_of(&form, &en(action)).emit_clicked();
+                assert!(
+                    support::wait_until(|| editor_anywhere(&open.window).is_none()),
+                    "{style}: editor closes"
+                );
+                let (_, reopened) = open_editor(&open.window);
+                assert!(
+                    support::find_named(&reopened, "rules.editor.app")
+                        .is_some_and(|field| field.is_mapped() && field.is_visible()),
+                    "{style}: the reopened application field is visible inside the form"
+                );
+                assert_eq!(
+                    application_field(&reopened).text(),
+                    "",
+                    "{style}: reopened form is present and empty"
+                );
+                let target = if style == "gtk" {
+                    holder(&reopened).upcast::<gtk4::Widget>()
+                } else {
+                    std::iter::successors(Some(reopened.clone()), gtk4::Widget::parent)
+                        .find(|widget| widget.type_().name() == "AdwDialog")
+                        .expect("the form is inside the native dialog")
+                };
+                assert!(
+                    support::press_key(
+                        &target,
+                        gtk4::gdk::Key::Escape,
+                        gtk4::gdk::ModifierType::empty()
+                    ) > 0,
+                    "{style}: the dialog handles Escape"
+                );
+                assert!(
+                    support::wait_until(|| editor_anywhere(&open.window).is_none()),
+                    "{style}: Escape closes the reopened form"
+                );
+            }
+        }
+    });
+}
+
 /// An editor opened a second time has the keyboard as the first one had: Escape closes it.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]

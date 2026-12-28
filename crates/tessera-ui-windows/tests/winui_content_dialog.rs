@@ -73,6 +73,39 @@ fn whole_dialog(title: &str) -> Option<Vec<String>> {
     });
     last
 }
+fn visible_content_in_popup(
+    window: windows::Win32::Foundation::HWND,
+    title: &str,
+    names: &[String],
+) -> bool {
+    with_uia(window, |automation, root| {
+        // SAFETY: UI Automation reads the live popup and its descendants.
+        unsafe {
+            let condition = automation.CreateTrueCondition()?;
+            let all = root.FindAll(TreeScope_Descendants, &condition)?;
+            for index in 0..all.Length()? {
+                let popup = all.GetElement(index)?;
+                if popup.CurrentClassName()? != "Popup" || popup.CurrentName()? != title {
+                    continue;
+                }
+                let content = popup.FindAll(TreeScope_Descendants, &condition)?;
+                for child in 0..content.Length()? {
+                    let item = content.GetElement(child)?;
+                    if !item.CurrentIsOffscreen()?.as_bool()
+                        && names.iter().any(|name| {
+                            item.CurrentName()
+                                .is_ok_and(|current| current == name.as_str())
+                        })
+                    {
+                        return Ok(true);
+                    }
+                }
+            }
+            Ok(false)
+        }
+    })
+    .unwrap_or(false)
+}
 
 /// Whether the keyboard focus is on one of the `ContentDialog`'s own buttons.
 fn dialog_has_focus(window: windows::Win32::Foundation::HWND) -> bool {
@@ -195,6 +228,10 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
     let title = localizer.text("ui-layouts-add-title");
     let add = localizer.text("ui-layouts-add-layout");
 
+    let layout_names: Vec<_> = tessera_ui::preferences::LAYOUT_ENTRIES
+        .iter()
+        .map(|entry| localizer.text(tessera_ui::preferences::layout_message(entry.id).as_str()))
+        .collect();
     let adapter = Win32RuntimeAdapter::new();
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(tessera_ui_windows::platform::STYLE);
@@ -267,7 +304,166 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
     );
 
     assert!(invoke_named(window, &add), "the add row answers again");
-    wait_until(APPEAR, || dialog_snapshot(&title).flatten()).expect("the sheet opens again");
+    let reopened = whole_dialog(&title).expect("the sheet opens again");
+    assert!(
+        reopened
+            .iter()
+            .any(|part| part.starts_with("Button|") && part.ends_with(&close)),
+        "the reopened sheet contains its close button: {reopened:?}"
+    );
+    assert!(
+        wait_until(APPEAR, || visible_content_in_popup(
+            window,
+            &title,
+            &layout_names
+        )
+        .then_some(()))
+        .is_some(),
+        "the reopened sheet shows a layout choice inside its popup"
+    );
+    assert!(
+        bring_to_foreground(window)
+            && wait_until(APPEAR, || sheet_has_focus(window, &title).then_some(())).is_some(),
+        "the reopened sheet holds focus"
+    );
+    assert!(press_escape(), "Escape reaches the reopened sheet");
+    wait_until(Duration::from_secs(3), || {
+        matches!(dialog_snapshot(&title), Some(None)).then_some(())
+    })
+    .expect("Escape dismisses the reopened sheet");
+}
+#[test]
+fn the_rule_editor_reopens_after_cancel_and_escape_closes_it() {
+    let _live = crate::common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    let new_rule = localizer.text("ui-rules-new");
+    let field = localizer.text("ui-label-assignment-id");
+    let title = localizer.text("ui-rules-dialog-new");
+    let popup = format!("Popup||{title}");
+    let cancel = localizer.text("ui-rule-editor-cancel");
+    let adapter = Win32RuntimeAdapter::new();
+    let model = PreferencesModel::new(&localizer);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_: PreferencesChange| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Rules));
+    let window = wait_until(APPEAR, process_window).expect("the Rules window appears");
+    wait_until(APPEAR, || {
+        has_named_element(window, &new_rule).then_some(())
+    })
+    .expect("New rule appears");
+    assert!(invoke_named(window, &new_rule), "open the editor");
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .flatten()
+            .filter(|parts| parts.contains(&popup))
+    })
+    .expect("the editor popup appears");
+    wait_until(APPEAR, || has_named_element(window, &cancel).then_some(()))
+        .expect("the Cancel button appears");
+    assert!(invoke_named(window, &cancel), "cancel the editor");
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .map(|snapshot| !snapshot.is_some_and(|parts| parts.contains(&popup)))
+            .filter(|closed| *closed)
+    })
+    .expect("the editor closes");
+    assert!(invoke_named(window, &new_rule), "reopen the editor");
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .flatten()
+            .filter(|parts| parts.contains(&popup))
+    })
+    .expect("the editor reopens");
+    wait_until(APPEAR, || {
+        visible_content_in_popup(window, &title, std::slice::from_ref(&field)).then_some(())
+    })
+    .expect("the reopened editor has its visible application field");
+    assert!(bring_to_foreground(window), "the window is in front");
+    assert!(press_escape(), "Escape reaches the reopened editor");
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .map(|snapshot| !snapshot.is_some_and(|parts| parts.contains(&popup)))
+            .filter(|closed| *closed)
+    })
+    .expect("Escape closes the reopened editor");
+    common::uia::pump_for(Duration::from_secs(1));
+    assert!(invoke_named(window, &new_rule), "open the editor for Save");
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .flatten()
+            .filter(|parts| parts.contains(&popup))
+    })
+    .unwrap_or_else(|| {
+        panic!(
+            "the editor opens for Save; UIA: {:?}",
+            dialog_snapshot(&title)
+        )
+    });
+    wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            use windows::Win32::UI::Accessibility::{
+                IUIAutomationValuePattern, UIA_EditControlTypeId, UIA_ValuePatternId,
+            };
+            use windows::core::Interface;
+            // SAFETY: UI Automation queries and edits the live editor field.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentControlType()? == UIA_EditControlTypeId
+                        && element.CurrentName()? == field.as_str()
+                    {
+                        return element
+                            .GetCurrentPattern(UIA_ValuePatternId)?
+                            .cast::<IUIAutomationValuePattern>()?
+                            .SetValue(&windows::core::BSTR::from("firefox"));
+                    }
+                }
+                Err(windows::core::Error::empty())
+            }
+        })
+    })
+    .expect("the application field accepts text");
+    let save = localizer.text("ui-rule-editor-save");
+    wait_until(APPEAR, || invoke_named(window, &save).then_some(()))
+        .expect("Save accepts the rule");
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .map(|snapshot| !snapshot.is_some_and(|parts| parts.contains(&popup)))
+            .filter(|closed| *closed)
+    })
+    .expect("Save closes the editor");
+    assert!(
+        invoke_named(window, &new_rule),
+        "reopen the editor after Save"
+    );
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .flatten()
+            .filter(|parts| parts.contains(&popup))
+    })
+    .expect("the editor opens after Save");
+    wait_until(APPEAR, || {
+        visible_content_in_popup(window, &title, std::slice::from_ref(&field)).then_some(())
+    })
+    .expect("the visible form returns after Save");
+    assert!(
+        bring_to_foreground(window) && press_escape(),
+        "Escape reaches the editor after Save"
+    );
+    wait_until(APPEAR, || {
+        dialog_snapshot(&title)
+            .map(|snapshot| !snapshot.is_some_and(|parts| parts.contains(&popup)))
+            .filter(|closed| *closed)
+    })
+    .expect("Escape closes the editor after Save");
 }
 
 fn press_escape() -> bool {
