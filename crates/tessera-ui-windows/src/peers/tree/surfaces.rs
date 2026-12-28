@@ -197,6 +197,14 @@ impl Painter<'_, '_> {
                 .automation_name(self.spoken(node))
                 .on_click(self.unit(&node.id, Edit::Press))
                 .content(card);
+            let button = if node.look == Look::CatalogCard {
+                button
+                    .vertical_alignment(VerticalAlignment::Stretch)
+                    .horizontal_content_alignment(HorizontalAlignment::Stretch)
+                    .vertical_content_alignment(VerticalAlignment::Stretch)
+            } else {
+                button
+            };
             return match &self.focus_button {
                 Some((target, reference)) if *target == node.id => {
                     button.element_ref(*reference).into()

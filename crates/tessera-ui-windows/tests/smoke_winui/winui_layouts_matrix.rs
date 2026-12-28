@@ -356,6 +356,27 @@ fn cards(node: &TreeNode, out: &mut Vec<TreeNode>) {
     }
 }
 
+fn card_rows(node: &TreeNode, columns: usize, localizer: &Localizer, out: &mut Vec<Vec<String>>) {
+    if !node.children.is_empty()
+        && node
+            .children
+            .iter()
+            .all(|child| child.kind == NodeKind::Card)
+    {
+        for row in node.children.chunks(columns) {
+            out.push(
+                row.iter()
+                    .map(|card| card.text.as_ref().unwrap().resolve(localizer))
+                    .collect(),
+            );
+        }
+    } else {
+        for child in &node.children {
+            card_rows(child, columns, localizer, out);
+        }
+    }
+}
+
 /// The gallery grid stays inside the window in each appearance at each width.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
@@ -418,6 +439,36 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
                 .count()
                 + 1;
             assert_eq!(actual_columns, expected_columns, "{what}: gallery columns");
+            let mut rows = Vec::new();
+            card_rows(&sheet, expected_columns, &localizer, &mut rows);
+            for row in rows.iter().filter(|row| row.len() > 1) {
+                let bounds = [0.0, 25.0, 50.0, 75.0, 100.0]
+                    .into_iter()
+                    .find_map(|position| {
+                        scroll_to(window, position);
+                        let bounds: Option<Vec<_>> = row
+                            .iter()
+                            .map(|name| gallery_viewport_bounds(window, name))
+                            .collect();
+                        let bounds = bounds?;
+                        bounds
+                            .iter()
+                            .all(|(viewport, card)| {
+                                card.top >= viewport.top && card.bottom <= viewport.bottom
+                            })
+                            .then_some(bounds)
+                    })
+                    .unwrap_or_else(|| panic!("{what}: row {row:?} was not fully visible"));
+                let first = bounds[0].1;
+                for (_, card) in &bounds[1..] {
+                    assert_eq!(
+                        (card.top, card.bottom),
+                        (first.top, first.bottom),
+                        "{what}: row {row:?} has uneven cards"
+                    );
+                }
+            }
+            scroll_to(window, 0.0);
             for name in names.iter().take(3) {
                 let (_, card) = gallery_viewport_bounds(window, name)
                     .unwrap_or_else(|| panic!("{what}: card {name} is missing"));
