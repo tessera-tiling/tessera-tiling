@@ -296,20 +296,20 @@ pub(crate) mod tree;
 
 #[test]
 fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
+    use tessera_ui::toolkit::design_values::DesignValues;
     let tree = tessera_ui_test_support::conformance::broken_configuration_tree();
     let lines = &tree.root().children[0].children;
     assert_eq!(
         lines
             .iter()
-            .filter_map(|n| banner_font(n.look))
+            .filter_map(|n| DesignValues::windows_banner_font(n.look))
             .collect::<Vec<_>>(),
         ["Consolas"]
     );
-    assert_eq!(banner_font(lines[3].look), Some("Consolas"));
-}
-
-fn banner_font(look: tessera_ui::toolkit::component::Look) -> Option<&'static str> {
-    (look == tessera_ui::toolkit::component::Look::Command).then_some("Consolas")
+    assert_eq!(
+        DesignValues::windows_banner_font(lines[3].look),
+        Some("Consolas")
+    );
 }
 
 /// Preserve the button role. A preset chip outside a segment remains a press button.

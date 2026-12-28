@@ -110,7 +110,10 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     let shaped_size = shaped(&text, line - box_width as f32, size, bold);
     let (text_width, height) = (
         (shaped_size.width.ceil() as u32).min(width),
-        shaped_size.height.ceil().max(18.0) as u32,
+        shaped_size
+            .height
+            .ceil()
+            .max(tessera_ui::toolkit::design_values::DesignValues::ICED_MIN_LINE_PX) as u32,
     );
     // An application's icon is a square of the icon side, whatever its name says.
     if node.kind == NodeKind::Diagram && node.diagram.is_none() && node.symbol.is_some() {

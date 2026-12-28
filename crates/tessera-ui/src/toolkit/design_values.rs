@@ -1,12 +1,68 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Product design values shared by UI providers.
 
+use super::component::Look;
+use super::layout::Weight;
 use super::names::{ControlSize, Measure, Spacing, Text};
+use crate::Platform;
 
 /// Product-owned dimensions; provider tables translate native-only metrics locally.
 pub struct DesignValues;
 
 impl DesignValues {
+    pub const ADWAITA_FIELD_TINT: f64 = 0.06;
+    pub const ADWAITA_TRACK_TINT: f64 = 0.12;
+    pub const ADWAITA_ACTIVE_TINT: f64 = 0.08;
+    pub const ADWAITA_ACTION_WEIGHT: Weight = Weight::Semibold;
+    pub const ADWAITA_LABEL_WEIGHT: Weight = Weight::Medium;
+    pub const ADWAITA_VALUE_WEIGHT: Weight = Weight::Regular;
+    pub const ADWAITA_AREA_NAME_WEIGHT: Weight = Weight::Heading;
+    pub const NAV_SELECTED_WEIGHT: Weight = Weight::Semibold;
+    pub const NAV_CAPTION_WEIGHT: Weight = Weight::Heading;
+    pub const NAV_CAPTION_TRACKING_EM: f64 = 0.08;
+    pub const ADWAITA_NAV_CAPTION_EM: f64 = 0.78;
+    pub const XFCE_NAV_CAPTION_PX: u8 = 10;
+    pub const XFCE_DESCRIPTION_FONT_PERCENT: u32 = Text::CAPTION_EM / 10;
+    pub const ICED_MIN_LINE_PX: f32 = 18.0;
+    pub const ICED_BODY_PX: f32 = 16.0;
+    pub const ICED_TITLE_PX: f32 = 28.0;
+    pub const ICED_KEYCAP_WEIGHT: Weight = Weight::Medium;
+    pub const FOLD_NAME_ROLE: Text = Text::Body;
+    pub const FOLD_SUMMARY_ROLE: Text = Text::Hint;
+    pub const QT_BODY_POINTS: f64 = 10.125;
+    pub const QT_NAV_CAPTION_POINTS: f64 = 8.25;
+    pub const QT_TITLE_EM: f64 = 1.35;
+    pub const QT_HEALTH_STATUS_EM: f64 = 0.82;
+    pub const QT_TAG_EM: f64 = 0.78;
+    pub const WINDOWS_PAGE_TITLE_PX: u32 = 18;
+    pub const WINDOWS_ROW_TITLE_WEIGHT: Weight = Weight::Medium;
+    pub const WINDOWS_RADIO_ROW_HEIGHT_PX: u32 = 38;
+    pub const WINDOWS_SIDEBAR_CAPTION_WEIGHT: Weight = Weight::Semibold;
+
+    pub const fn iced_sans_face(platform: Platform) -> &'static str {
+        match platform {
+            Platform::MacOs => "Helvetica",
+            Platform::Windows => "Segoe UI",
+            Platform::Linux => "DejaVu Sans",
+        }
+    }
+
+    pub fn qt_line_px(points: f64) -> f64 {
+        (points * 4.0 / 3.0 * (f64::from(Text::BODY_LINE) / 1000.0)).round()
+    }
+
+    pub fn qt_toast_type(body_points: f64) -> (f64, f64) {
+        let points = body_points * (f64::from(Text::NOTE_EM) / 1000.0);
+        (points, Self::qt_line_px(points))
+    }
+
+    pub const fn windows_banner_font(look: Look) -> Option<&'static str> {
+        match look {
+            Look::Command => Some("Consolas"),
+            _ => None,
+        }
+    }
+
     /// Side of a leading icon tile in logical pixels.
     pub const ICON_TILE_SIDE: u32 = 32;
 
@@ -217,6 +273,7 @@ impl DesignValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn qt_toast_type_scales_with_body_and_keeps_the_line_height() {
         for (body_points, expected_points, expected_height) in

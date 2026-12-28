@@ -99,7 +99,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              window.tessera-adw dropdown.tessera-card-select > button \
              { font-size: %CARD_SELECT_FONT%; padding-left: %CARD_SELECT_PAD%; padding-right: %CARD_SELECT_PAD%; }\n\
              window.tessera-adw dropdown.tessera-card-select > button arrow { margin-left: %CARD_SELECT_ARROW_GAP%; }\n\
-             window.tessera-adw spinbutton { background-color: alpha(currentColor, 0.06); \
+             window.tessera-adw spinbutton { background-color: alpha(currentColor, {FIELD_TINT}); \
              border: none; box-shadow: none; border-radius: %CONTROL_RADIUS%; }\n\
              window.tessera-adw spinbutton > text { padding: 0 %SPIN_TEXT_PAD%; }\n\
              window.tessera-adw colorbutton > button.color { padding-left: 0; padding-right: 0; }\n\
@@ -108,7 +108,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              { border: none; box-shadow: none; \
              min-width: %KNOB_SIZE%; min-height: %KNOB_SIZE%; margin: %KNOB_MARGIN%; }\n\
              window.tessera-adw scale > trough \
-             { background-color: alpha(currentColor, 0.12); min-height: %TRACK_HEIGHT%; border-radius: %PILL_RADIUS%; }\n\
+             { background-color: alpha(currentColor, {TRACK_TINT}); min-height: %TRACK_HEIGHT%; border-radius: %PILL_RADIUS%; }\n\
              window.tessera-adw scale > trough > highlight \
              { border-radius: %PILL_RADIUS%; }\n\
             window.tessera-adw frame.tessera-group-frame list row.tessera-row, \
@@ -170,7 +170,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw .tessera-row-card row > box.header > box.title \
             { margin: 0; padding: 0; }\n\
              window.tessera-adw button.tessera-add-row \
-             { border-radius: %NONE%; padding: %ADD_ROW_PAD_V% %ADD_ROW_PAD_H%; font-weight: 600; }\n\
+             { border-radius: %NONE%; padding: %ADD_ROW_PAD_V% %ADD_ROW_PAD_H%; font-weight: {ACTION_WEIGHT}; }\n\
              window.tessera-adw .tessera-shortcut-row button.flat \
              { padding-left: %NONE%; padding-right: %NONE%; }\n\
              window.tessera-adw scrolledwindow.tessera-boxed.tessera-cycle-scroller \
@@ -181,7 +181,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              window.tessera-adw list.boxed-list > row.tessera-cycle-row.tessera-divided:not(:first-child) \
              { border-top: %HAIRLINE% solid {SEPARATOR}; }\n\
              window.tessera-adw list.boxed-list > row.tessera-cycle-row.tessera-area-current \
-             { background-color: alpha(currentColor, 0.08); }\n\
+             { background-color: alpha(currentColor, {ACTIVE_TINT}); }\n\
              window.tessera-adw list.boxed-list > row.tessera-cycle-row.tessera-area-current\
              :not(.tessera-drop-above):not(.tessera-drop-below) { box-shadow: none; }\n\
              window.tessera-adw list.boxed-list, \
@@ -189,7 +189,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              { outline: none; }\n\
             window.tessera-adw button.tessera-drawn-chip \
             { min-height: %NONE%; min-width: %NONE%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border-radius: {CHIP_RADIUS}; border-width: {CHIP_BORDER}; \
-            font-size: %CHIP_FONT%; font-weight: 500; }\n\
+            font-size: %CHIP_FONT%; font-weight: {LABEL_WEIGHT}; }\n\
             window.tessera-adw .tessera-mon-nodes button.tessera-drawn-chip \
             { border-radius: {CONTROL_RADIUS}; }\n\
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child \
@@ -198,32 +198,32 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              { padding: 0; }\n\
             window.tessera-adw .tessera-stepper \
             { border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; \
-            background-color: alpha(currentColor, 0.06); }\n\
+            background-color: alpha(currentColor, {FIELD_TINT}); }\n\
             window.tessera-adw .tessera-stepper > button.tessera-stepper-button \
             { min-width: %BUTTON_SIDE%; min-height: %BUTTON_SIDE%; padding: 0; margin: 0; border: none; \
             border-radius: %NONE%; background: none; box-shadow: none; font-size: %STEPPER_FONT%; }\n\
             window.tessera-adw .tessera-stepper > button.tessera-stepper-button:hover:not(:disabled) \
-            { background-color: alpha(currentColor, 0.08); }\n\
+            { background-color: alpha(currentColor, {ACTIVE_TINT}); }\n\
             window.tessera-adw .tessera-stepper > entry.tessera-stepper-value \
-            { min-height: 0; padding: 0; font-weight: 400; border-radius: %NONE%; background: none; \
+            { min-height: 0; padding: 0; font-weight: {VALUE_WEIGHT}; border-radius: %NONE%; background: none; \
             box-shadow: none; outline: none; }\n\
             window.tessera-adw .tessera-stepper > entry.tessera-stepper-value > text \
             { min-width: %STEPPER_VALUE_WIDTH%; }\n\
             window.tessera-adw {SEG} \
-            { padding: %SEGMENT_PAD%; background-color: alpha(currentColor, 0.06); \
+            { padding: %SEGMENT_PAD%; background-color: alpha(currentColor, {FIELD_TINT}); \
             border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\
             window.tessera-adw {SEG} flowboxchild { padding: 0; margin: 0; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip \
             { min-height: %SEGMENT_CHIP_MIN%; padding: {CHIP_PAD_V} {CHIP_PAD_H}; border: none; border-radius: {CONTROL_RADIUS}; \
-            background: none; box-shadow: none; font-size: %BODY_FONT%; font-weight: 400; }\n\
+            background: none; box-shadow: none; font-size: %BODY_FONT%; font-weight: {VALUE_WEIGHT}; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip:checked \
             { background-color: {CARD}; box-shadow: %NONE% %HAIRLINE% %SHADOW_BLUR% {SEPARATOR}; \
-            font-weight: 600; outline: none; }\n\
+            font-weight: {ACTION_WEIGHT}; outline: none; }\n\
             window.tessera-adw list.tessera-window-list \
             { background-color: {CARD}; border: %HAIRLINE% solid {SEPARATOR}; \
             border-radius: %CARD_RADIUS%; }\n\
-            window.tessera-adw row label.title { font-weight: 500; }\n\
-            window.tessera-adw row label.subtitle { font-weight: 400; }\n\
+            window.tessera-adw row label.title { font-weight: {LABEL_WEIGHT}; }\n\
+            window.tessera-adw row label.subtitle { font-weight: {VALUE_WEIGHT}; }\n\
             window.tessera-adw headerbar { min-height: {TITLEBAR_HEIGHT}px; padding: 0 %HEADERBAR_PAD%; margin: 0; border-width: %NONE%; }\n\
             window.tessera-adw headerbar windowcontrols button { min-height: %WINDOW_CONTROL%; min-width: %WINDOW_CONTROL%; padding: 0; margin: 0; }\n\
             window.tessera-adw headerbar switch { margin: 0; }\n\
@@ -234,6 +234,30 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw label.heading { color: {TEXT}; }\n";
     let mut css = table
         .fill_drawn_lengths(css, drawn)
+        .replace(
+            "{FIELD_TINT}",
+            &DesignValues::ADWAITA_FIELD_TINT.to_string(),
+        )
+        .replace(
+            "{TRACK_TINT}",
+            &DesignValues::ADWAITA_TRACK_TINT.to_string(),
+        )
+        .replace(
+            "{ACTIVE_TINT}",
+            &DesignValues::ADWAITA_ACTIVE_TINT.to_string(),
+        )
+        .replace(
+            "{ACTION_WEIGHT}",
+            &DesignValues::ADWAITA_ACTION_WEIGHT.css().to_string(),
+        )
+        .replace(
+            "{LABEL_WEIGHT}",
+            &DesignValues::ADWAITA_LABEL_WEIGHT.css().to_string(),
+        )
+        .replace(
+            "{VALUE_WEIGHT}",
+            &DesignValues::ADWAITA_VALUE_WEIGHT.css().to_string(),
+        )
         .replace(
             "{TITLEBAR_HEIGHT}",
             &table.metric(Measure::TitlebarHeight).to_string(),

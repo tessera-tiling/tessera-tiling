@@ -249,7 +249,7 @@ pub(crate) fn title_bar_mark_icon() -> FontIcon {
         .vertical_alignment(VerticalAlignment::Center)
 }
 
-pub(super) fn weight(weight: Weight) -> FontWeight {
+pub(crate) fn weight(weight: Weight) -> FontWeight {
     FontWeight::new(weight.css()).unwrap_or(FontWeight::NORMAL)
 }
 

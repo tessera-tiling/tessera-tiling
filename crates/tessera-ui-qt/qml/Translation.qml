@@ -88,26 +88,23 @@ QtObject {
         font: fontFixedWidth
         text: "Ag"
     }
-    readonly property real fontPointSizeBrand: fontPointSizeBody * 1.3 // `Text::BRAND_EM`
+    readonly property var typography: values.typography
     readonly property real fontPointSizeBody: StyleCatalog.bodyPoints()
-    // The item name (13.5 px) and the group caption (11 px) of the sidebar, in points.
+    readonly property real fontPointSizeBrand: typography.brand
     readonly property real fontPointSizeNav: fontPointSizeBody
-    readonly property real fontPointSizeNavCaption: 8.25
-    // The keycap of a combination (`.key`, 0.85em).
-    // Page title (`h1`, 1.35em), in points.
-    readonly property real fontPointSizeTitle: fontPointSizeBody * 1.35
-    readonly property real fontPointSizeCardTitle: fontPointSizeBody * 1.15 // `Text::CARD_TITLE_EM`
-    readonly property real fontPointSizeCaption: fontPointSizeBody * 0.9 // `Text::CAPTION_EM`
-    readonly property real fontPointSizeKey: fontPointSizeBody * 0.85
-    // The mark of a regular expression (`.tag`, 0.78em) and the effect of a rule (`.fx`, 0.88em).
-    readonly property real fontPointSizeHealthTitle: fontPointSizeBody * 0.9 // `.health-card strong`
-    readonly property real fontPointSizeHealthStatus: fontPointSizeBody * 0.82 // `.health-card small`
-    readonly property real fontPointSizeTag: fontPointSizeBody * 0.78
-    readonly property real fontPointSizeEffect: fontPointSizeBody * 0.88
+    readonly property real fontPointSizeNavCaption: typography.navCaption
+    readonly property real fontPointSizeTitle: typography.title
+    readonly property real fontPointSizeCardTitle: typography.cardTitle
+    readonly property real fontPointSizeCaption: typography.caption
+    readonly property real fontPointSizeKey: typography.key
+    readonly property real fontPointSizeHealthTitle: typography.caption
+    readonly property real fontPointSizeHealthStatus: typography.healthStatus
+    readonly property real fontPointSizeTag: typography.tag
+    readonly property real fontPointSizeEffect: typography.effect
 
     // The height in pixels of a line of `pointSize` text (`Text::BODY_LINE`, 1.45).
     function textLineHeight(pointSize) {
-        return Math.round(pointSize * 4 / 3 * 1.45);
+        return StyleCatalog.textLineHeight(pointSize);
     }
 
     // Colour (the theme's own roles)

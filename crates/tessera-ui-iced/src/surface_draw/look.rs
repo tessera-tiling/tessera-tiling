@@ -3,25 +3,26 @@
 
 use iced::widget::{button, container};
 use iced::{Color as Rgb, Theme};
+use tessera_ui::Platform;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, IconTileValues, TagValues};
 use tessera_ui::toolkit::names::Color;
 
 /// The system sans-serif family every text of the provider uses. iced's bundled face ships
 /// without a bold weight, so a bold heading in it falls back to a monospace face.
 #[cfg(target_os = "macos")]
-const SYSTEM_SANS: &str = "Helvetica";
+const SYSTEM_SANS: &str = DesignValues::iced_sans_face(Platform::MacOs);
 #[cfg(windows)]
-const SYSTEM_SANS: &str = "Segoe UI";
+const SYSTEM_SANS: &str = DesignValues::iced_sans_face(Platform::Windows);
 #[cfg(not(any(target_os = "macos", windows)))]
-const SYSTEM_SANS: &str = "DejaVu Sans";
+const SYSTEM_SANS: &str = DesignValues::iced_sans_face(Platform::Linux);
 pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
 
 /// The painter's body text size; the measurer shapes at the same size.
-pub(crate) const BODY: f32 = 16.0;
-pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
-    tessera_ui::toolkit::names::Text::Subhead,
-) as f32;
+pub(crate) const BODY: f32 = DesignValues::ICED_BODY_PX;
+pub(crate) const HEADING_ONE: f32 = DesignValues::ICED_TITLE_PX;
+pub(crate) const HEADING_TWO: f32 =
+    DesignValues::text(tessera_ui::toolkit::names::Text::Subhead) as f32;
 /// The side of a check box, and the gap between it and its caption.
 pub(crate) const CHECK_SIDE: u32 = 16;
 pub(crate) const CHECK_GAP: u32 = 9;

@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::Tree;
+use tessera_ui::toolkit::design_values::DesignValues;
+use tessera_ui::toolkit::names::Text;
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
@@ -56,6 +58,10 @@ impl qobject::StyleCatalog {
         QtTable::BODY_POINTS
     }
 
+    pub fn text_line_height(&self, points: f64) -> f64 {
+        DesignValues::qt_line_px(points)
+    }
+
     pub fn reduced_motion_for_long_duration(&self, milliseconds: i32) -> bool {
         tessera_ui::toolkit::appearance::reduced_motion_for_long_duration(milliseconds)
     }
@@ -67,6 +73,22 @@ impl qobject::StyleCatalog {
         for (name, value) in table.chrome(&active_drawn()) {
             values[name] = value.into();
         }
+        let body = QtTable::BODY_POINTS;
+        let points = |permille| body * (f64::from(permille) / 1000.0);
+        let (toast_points, toast_line_height) = DesignValues::qt_toast_type(body);
+        values["typography"] = serde_json::json!({
+            "brand": points(Text::BRAND_EM),
+            "navCaption": DesignValues::QT_NAV_CAPTION_POINTS,
+            "title": body * DesignValues::QT_TITLE_EM,
+            "cardTitle": points(Text::CARD_TITLE_EM),
+            "caption": points(Text::CAPTION_EM),
+            "key": points(Text::STATUS_EM),
+            "healthStatus": body * DesignValues::QT_HEALTH_STATUS_EM,
+            "tag": body * DesignValues::QT_TAG_EM,
+            "effect": points(Text::SUBHEAD_EM),
+            "toast": toast_points,
+            "toastLineHeight": toast_line_height,
+        });
         QString::from(values.to_string().as_str())
     }
 

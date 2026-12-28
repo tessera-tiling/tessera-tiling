@@ -18,7 +18,7 @@ use crate::preferences::widgets::{
     activate, label, secondary_label, set_accessibility_label, view, weighted_font,
 };
 use tessera_ui::toolkit::layout::{Align, FoldHeader, TranslationTable, fold_summary_line_limit};
-use tessera_ui::toolkit::names::{Measure, Spacing, Text};
+use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui_tables::macos::AppKitTable;
 
 fn pad(name: Spacing) -> f64 {
@@ -144,13 +144,17 @@ pub fn fold_row(mtm: MainThreadMarker, body: &NSView, header_spec: &FoldHeader) 
     let arrow = &arrow;
     let name = label(mtm, "", false);
     name.setFont(Some(&weighted_font(
-        tessera_ui_tables::macos::font_size(Text::Body),
+        tessera_ui_tables::macos::font_size(
+            tessera_ui::toolkit::design_values::DesignValues::FOLD_NAME_ROLE,
+        ),
         header_spec.name_weight.css().into(),
     )));
     let summary = secondary_label(mtm, "");
     // `.fold>summary small`: the note is the hint of the scale, smaller than the caption.
     summary.setFont(Some(&NSFont::systemFontOfSize(
-        tessera_ui_tables::macos::font_size(Text::Hint),
+        tessera_ui_tables::macos::font_size(
+            tessera_ui::toolkit::design_values::DesignValues::FOLD_SUMMARY_ROLE,
+        ),
     )));
     let aligned = alignment(mtm, header_spec.summary_align);
     summary.setAlignment(aligned);

@@ -4,6 +4,7 @@
 use tessera_ui::Design;
 use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -16,9 +17,6 @@ use tessera_ui_tables::gtk::{
     CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, SMALL_MUTED_LIGHT, XfceGreybird,
     xfce::*,
 };
-
-/// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
-pub const XFCE_DESCRIPTION_FONT: &str = "90%";
 
 /// The CSS of one scheme; `scope` is empty for the light one and
 /// `.tessera-dark ` for the dark one, `window` the selector of the window in that scheme.
@@ -457,7 +455,7 @@ pub fn xfce_rules() -> String {
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
-{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {XFCE_DESCRIPTION_FONT}; }}
+{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {description_font}%; }}
 {window} spinbutton {{ min-width: {entry_w}; min-height: {control_h}; border-radius: {radius}; }}
 {window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
 {window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
@@ -524,8 +522,11 @@ pub fn xfce_rules() -> String {
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
 {window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; box-shadow: none; }}
 {window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
-{window} .tessera-sidebar list > label.tessera-group-title {{ font-size: 10px; letter-spacing: 0.08em; }}
-"
+{window} .tessera-sidebar list > label.tessera-group-title {{ font-size: {caption_size}px; letter-spacing: {caption_tracking}em; }}
+",
+        description_font = DesignValues::XFCE_DESCRIPTION_FONT_PERCENT,
+        caption_size = DesignValues::XFCE_NAV_CAPTION_PX,
+        caption_tracking = DesignValues::NAV_CAPTION_TRACKING_EM,
     )
 }
 

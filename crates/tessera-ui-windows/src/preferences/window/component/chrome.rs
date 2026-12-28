@@ -219,7 +219,9 @@ impl PreferencesWindow {
                     .automation_name(title.as_str())
                     .text_trimming(TextTrimming::CharacterEllipsis)
                     .font_size(f64::from(DesignValues::SIDEBAR_CAPTION_SIZE))
-                    .font_weight(FontWeight::SEMI_BOLD)
+                    .font_weight(crate::peers::tree::weight(
+                        DesignValues::WINDOWS_SIDEBAR_CAPTION_WEIGHT,
+                    ))
                     .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
                     .foreground(ink)
                     .tooltip(title),

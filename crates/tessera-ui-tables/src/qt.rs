@@ -29,7 +29,7 @@ impl QtTable {
         caption: 15.,
         mono: 18.,
     };
-    pub const BODY_POINTS: f64 = 10.125;
+    pub const BODY_POINTS: f64 = DesignValues::QT_BODY_POINTS;
 
     /// Reconstruct from the native inputs alone, independently of the exported values.
     pub fn from_units(units: &std::collections::BTreeMap<String, f64>) -> Self {

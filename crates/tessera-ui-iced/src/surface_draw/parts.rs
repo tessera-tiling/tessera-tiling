@@ -38,10 +38,7 @@ pub(super) fn keycap<'a>(
     let label = words(content)
         .size(BODY * cap.text_percent as f32 / 100.0)
         .color(role(cap.ink, dark))
-        .font(iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..FONT
-        });
+        .font(crate::hud_draw::font(DesignValues::ICED_KEYCAP_WEIGHT));
     let shape = cap.shape;
     container(
         container(label)

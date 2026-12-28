@@ -3,6 +3,7 @@
 //! band and the cards the values the core solves, installed on the window.
 
 use gtk4::prelude::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Color, Measure};
@@ -46,13 +47,13 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
           background-color: %SIDEBAR_SELECTED_TINT%; background-image: none; \
           color: @window_fg_color; }}\n\
          {w} .tessera-sidebar .navigation-sidebar row:selected label:not(.tessera-nav-badge) {{ \
-          color: @window_fg_color; font-weight: 600; }}\n\
+          color: @window_fg_color; font-weight: {selected_weight}; }}\n\
          {focus}\n\
          {w} .tessera-compact-nav, {w} .tessera-sidebar .tessera-search-bar \
          {{ background-color: {sidebar}; }}\n\
          {w} .tessera-sidebar entry.search {{ min-height: %NAV_ROW%; font-size: %BODY_FONT%; }}\n\
          {w} .tessera-sidebar list > label.tessera-group-title \
-         {{ color: {secondary}; font-size: 0.78em; letter-spacing: 0.08em; font-weight: 650; padding: %GROUP_PAD_TOP% %GROUP_PAD_SIDE% %GROUP_PAD_BOTTOM%; }}\n\
+         {{ color: {secondary}; font-size: {caption_em}em; letter-spacing: {tracking}em; font-weight: {caption_weight}; padding: %GROUP_PAD_TOP% %GROUP_PAD_SIDE% %GROUP_PAD_BOTTOM%; }}\n\
          {w} .tessera-drawn-card, {w} .tessera-area-card, {w} .tessera-catalog-card, \
          {w} .tessera-catalog, {w} .tessera-identity, {w} .tessera-area-bulk, \
          {w} list.boxed-list {{ border-radius: %CARD_RADIUS%; border-color: {separator}; box-shadow: none; }}\n\
@@ -60,7 +61,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-area-card {{ padding: %AREA_CARD_PAD%; }}\n\
          {w} .tessera-area-card dropdown > button \
          {{ font-size: %BODY_FONT%; font-weight: normal; min-height: %BUTTON_SIDE%; }}\n\
-         {w} .tessera-area-card .tessera-area-card-name {{ font-size: %ROW_TITLE_FONT%; font-weight: 650; }}\n\
+         {w} .tessera-area-card .tessera-area-card-name {{ font-size: %ROW_TITLE_FONT%; font-weight: {area_name_weight}; }}\n\
          {w} list.tessera-window-list > row {{ min-height: %NAV_ROW%; padding: 0; border: none; }}\n\
          {w} list.tessera-window-list > row.tessera-area-selected, \
          {w} .tessera-area-selected {{ background-color: {selection}; }}\n\
@@ -85,7 +86,12 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-drawn-card > box > box:first-child > separator:first-child \
          {{ min-height: %NONE%; background: none; margin: 0; }}\n\
          {w} .tessera-drawn-card:not(.tessera-row-card) > box > box > separator + box \
-         {{ margin-top: %FORM_ROW_GAP%; }}\n"
+         {{ margin-top: %FORM_ROW_GAP%; }}\n",
+        selected_weight = DesignValues::NAV_SELECTED_WEIGHT.css(),
+        caption_em = DesignValues::ADWAITA_NAV_CAPTION_EM,
+        tracking = DesignValues::NAV_CAPTION_TRACKING_EM,
+        caption_weight = DesignValues::NAV_CAPTION_WEIGHT.css(),
+        area_name_weight = DesignValues::ADWAITA_AREA_NAME_WEIGHT.css(),
     ))
 }
 
