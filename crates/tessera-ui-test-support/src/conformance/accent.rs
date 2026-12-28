@@ -30,10 +30,16 @@ pub trait RealizedAccent {
     /// (the tint, CSS colour or palette role it was handed), never from the model; `None` when
     /// the provider leaves `part` to the system accent or shows no such node.
     fn part_accent(&self, part: AccentPart) -> Option<[u8; 3]>;
+    /// Whether system-following leaves this part to the native toolkit.
+    fn system_part_is_native(&self, _part: AccentPart) -> bool {
+        false
+    }
     /// Expected paint for a tintable part, using the native ground when necessary.
     fn expected_part_accent(&self, part: AccentPart, mark: [u8; 3]) -> [u8; 3] {
         if part == AccentPart::PrimaryButton {
-            crate::accent::accent_fill(SYNTHETIC_ACCENT).0
+            let raw =
+                crate::accent::raw_accent_in_force(self.dark()).expect("the accent is in force");
+            crate::accent::accent_fill(raw).0
         } else {
             mark
         }
@@ -129,6 +135,17 @@ pub fn assert_accent_refresh_conforms<P: Profile>(
         !surface.preview_paints(chosen),
         "stale custom tile {chosen:?}"
     );
+    let resumed = accent_in_force(surface.dark()).expect("the system accent is in force");
+    use strum::IntoEnumIterator;
+    for part in AccentPart::iter().filter(|part| P::accent_uptake(*part) == AccentUptake::Tinted) {
+        let expected = (!surface.system_part_is_native(part))
+            .then(|| surface.expected_part_accent(part, resumed));
+        assert_eq!(
+            surface.part_accent(part),
+            expected,
+            "{part:?} after system follow resumes"
+        );
+    }
     surface.close();
 }
 

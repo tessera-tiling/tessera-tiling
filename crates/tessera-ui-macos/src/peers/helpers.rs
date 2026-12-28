@@ -139,7 +139,7 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Warning => declared_color(|dark| Color::Warning.srgb(dark)),
         Color::OnDanger => NSColor::alternateSelectedControlTextColor(),
         Color::Overlay => declared_color(|dark| Color::Overlay.srgb(dark)),
-        Color::OnOverlay => NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 1.0, 1.0, 1.0),
+        Color::OnOverlay => declared_color(|dark| Color::OnOverlay.srgb(dark)),
         Color::ToastFill => declared_color(|dark| Color::ToastFill.srgb(dark)),
         Color::ToastErrorFill => declared_color(|dark| Color::ToastErrorFill.srgb(dark)),
         Color::ToastOsdFill => declared_color(|dark| Color::ToastOsdFill.srgb(dark)),

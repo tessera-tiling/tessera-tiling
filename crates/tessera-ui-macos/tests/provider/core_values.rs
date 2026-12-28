@@ -763,6 +763,9 @@ impl LayoutsWindow<'_> {
 }
 
 impl RealizedAccent for LayoutsWindow<'_> {
+    fn system_part_is_native(&self, part: tessera_ui::accent::AccentPart) -> bool {
+        part == tessera_ui::accent::AccentPart::Number
+    }
     fn open(&mut self) {
         self.window = Some(common::present_invisibly(
             self.adapter,
