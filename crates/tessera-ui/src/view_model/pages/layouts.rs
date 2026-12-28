@@ -14,7 +14,7 @@ use crate::preferences::{
 };
 use crate::preview::{
     LayoutSpacing, PreviewScene, SAMPLE_WINDOWS, SpacedWindow, SpacingStyle, build_scene_with,
-    render_spacing_windows_svg, render_svg, render_svg_with, spacing_windows,
+    preview_palette, render_spacing_windows_svg, render_svg, scene_plan_settled, spacing_windows,
 };
 use crate::toolkit::component::{ChoiceOption, TextRef};
 use crate::toolkit::drawn::DrawnValues;
@@ -150,14 +150,18 @@ impl LayoutsGallery {
         scene: Option<PreviewScene>,
         scheme: crate::preview::PreviewColorScheme,
     ) -> String {
+        let dark = scheme == crate::preview::PreviewColorScheme::Dark;
+        let area = self.drawn.preview.area;
         scene
-            .map(|scene| {
-                render_svg_with(
+            .and_then(|scene| {
+                scene_plan_settled(
                     &scene,
                     &self.drawn,
-                    scheme == crate::preview::PreviewColorScheme::Dark,
+                    f64::from(area.width()),
+                    f64::from(area.height()),
                 )
             })
+            .map(|plan| plan.artwork(preview_palette(&self.drawn, dark)).into_svg())
             .unwrap_or_default()
     }
 

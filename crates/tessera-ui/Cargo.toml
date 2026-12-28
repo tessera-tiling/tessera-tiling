@@ -21,6 +21,8 @@ tessera-i18n = { workspace = true }
 thiserror = { workspace = true }
 strum.workspace = true
 unicode-normalization = { workspace = true }
+resvg = { version = "0.51.0", default-features = false }
+roxmltree = "0.21.3"
 
 [dev-dependencies]
 tessera-ui-tables = { workspace = true }
