@@ -40,6 +40,7 @@ pub const SYSTEM_FONT_FAMILY: &str = "sans-serif";
 /// The class the window carries while the dark scheme is on; the dark rules of every stylesheet
 /// of this crate follow it. The one place that spells it.
 pub const DARK_CLASS: &str = "tessera-dark";
+pub mod accent_rules;
 /// Accent paint for plain GTK focus and the selected area edge. Native windows keep their focus.
 #[must_use]
 pub fn accent_focus_selection_rules(
