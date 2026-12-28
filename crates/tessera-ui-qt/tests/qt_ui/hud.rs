@@ -658,6 +658,32 @@ crate::support::qt_tests! {
         assert!(preview.miniature.is_some(), "the preview keeps the core's miniature");
     }
 
+    fn the_hud_paints_the_neutral_layout_artwork() {
+        use tessera_ui::preview::artwork::{PictureContext, Playback};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        let localizer = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::layout_card(LayoutId::Tall, None, None, &localizer));
+        let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+        let root = load_hud();
+        assert!(root.invoke_text("present", &content.json(), 5000));
+        let image = "thumbnail-artwork";
+        assert!(support::until(|| root.text_of(image, "status").as_deref() == Some("Ready") && root.text_of(image, "settled").as_deref() == Some("true")));
+        let width = DrawnValues::DEFAULT.hud.thumbnail_width;
+        let height = DrawnValues::DEFAULT.hud.thumbnail_height();
+        let node = tree.nodes().find(|node| node.miniature.is_some()).unwrap();
+        let resolved = ResolvedNode::of(node, None, 0, Position::Frame(tessera_ui::toolkit::layout::Rect { x: 0, y: 0, width, height }), &localizer, Rc::new(DrawnValues::DEFAULT));
+        let expected = resolved.picture_artwork(PictureContext { dark: true, high_contrast: false, size: (f64::from(width), f64::from(height)), playback: Playback::Still }).unwrap().raster(width, height).unwrap();
+        for (x, y) in [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.75), (0.5, 0.75), (0.75, 0.75)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = root.item_pixel(image, px as f64, py as f64).expect("HUD artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
+        }
+    }
+
     /// The card's lines are the text of the nodes drawn in the two HUD styles, the summary is the
     /// root's, and the thumbnail draws the pieces of the core's miniature: the lib decides none.
     fn the_card_shows_the_lines_the_core_declared() {

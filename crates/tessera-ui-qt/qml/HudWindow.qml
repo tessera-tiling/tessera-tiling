@@ -100,6 +100,7 @@ Window {
         detail: hud.shown.detail
         summary: hud.shown.summary
         frames: hud.shown.frames
+        artwork: hud.shown.artwork ?? null
         sign: hud.shown.sign
         announces: hud.speak
         labels: JSON.parse(hud.buttonLabels)

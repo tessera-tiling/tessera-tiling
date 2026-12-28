@@ -23,6 +23,7 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
+    property var artwork: null
     // Where the card model places the image (`CardBadge.qml`).
     property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
@@ -126,12 +127,37 @@ Kirigami.ShadowedRectangle {
             anchors.verticalCenter: parent.verticalCenter
             // Decorative: the name beside it already says which layout.
             Accessible.ignored: true
+            Image {
+                id: thumbnailArt
+                objectName: card.namePrefix + "thumbnail-artwork"
+                anchors.fill: parent
+                visible: card.artwork !== null
+                readonly property var track: card.artwork?.dark ?? null
+                property int frameIndex: 0
+                readonly property bool settled: !track || Translation.lessMotion || frameIndex >= track.frames.length
+                onTrackChanged: frameIndex = 0
+                retainWhileLoading: true
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
+                source: !track ? "" : Translation.lessMotion || frameIndex >= track.frames.length
+                    ? track.still : track.frames[frameIndex]
+                Accessible.ignored: true
+                Timer {
+                    interval: card.artwork ? Math.max(1, card.artwork.frameMs) : 1
+                    repeat: true
+                    running: thumbnail.visible && !Translation.lessMotion && thumbnailArt.track && thumbnailArt.frameIndex < thumbnailArt.track.frames.length
+                    onTriggered: thumbnailArt.frameIndex++
+                }
+            }
             readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,
                                                 card.tileFill, card.tileBorder, card.tileBorderWidth]
             onPaintInputsChanged: requestPaint()
+            Connections { target: card; function onArtworkChanged() { thumbnail.requestPaint() } }
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
+                if (card.artwork !== null) return;
                 if (frames === "") {
                     return;
                 }
