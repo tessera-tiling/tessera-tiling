@@ -273,13 +273,18 @@ impl Frame {
     }
     /// Straight-alpha artwork, including text, in SVG document order.
     pub fn raster(&self, width: u32, height: u32) -> Option<Thumbnail> {
+        Self::raster_svg(&self.svg, width, height)
+    }
+
+    /// Rasterizes an already sampled artwork SVG with the same renderer as a frame.
+    pub fn raster_svg(svg: &str, width: u32, height: u32) -> Option<Thumbnail> {
         static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
             std::sync::LazyLock::new(usvg::FontdbResolver::system);
         let resolvers = usvg::Resolvers {
             font: &*FONTS,
             ..Default::default()
         };
-        let tree = usvg::Tree::from_str(&self.svg, &usvg::Options::default(), &resolvers).ok()?;
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).ok()?;
         let mut pixels = tiny_skia::Pixmap::new(width, height)?;
         let factor = (width as f32 / tree.size().width()).min(height as f32 / tree.size().height());
         let left = (width as f32 - tree.size().width() * factor) / 2.;

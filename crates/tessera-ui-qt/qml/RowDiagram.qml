@@ -31,6 +31,8 @@ Item {
     onDarkChanged: frameIndex = 0
 
     Image {
+        id: artworkImage
+        property int retryToken: 0
         anchors.fill: parent
         objectName: diagram.objectName + "-artwork"
         visible: diagram.artwork !== null
@@ -38,8 +40,18 @@ Item {
         fillMode: Image.PreserveAspectFit
         sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
         sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-        source: !diagram.track ? "" : diagram.lessMotion || diagram.frameIndex >= diagram.track.frames.length
+        readonly property string sampledSource: !diagram.track ? "" : diagram.lessMotion || diagram.frameIndex >= diagram.track.frames.length
             ? diagram.track.still : diagram.track.frames[diagram.frameIndex]
+        source: {
+            retryToken;
+            return sampledSource === "" || width <= 0 || height <= 0 ? "" : StyleCatalog.rasterArtwork(sampledSource, Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio));
+        }
+        Timer {
+            interval: diagram.artwork ? Math.max(1, diagram.artwork.frameMs) : 1
+            repeat: true
+            running: artworkImage.visible && diagram.visible && artworkImage.sampledSource !== "" && artworkImage.width > 0 && artworkImage.height > 0 && artworkImage.source.toString() === ""
+            onTriggered: artworkImage.retryToken++
+        }
         Accessible.ignored: true
     }
     PaintedPicture {

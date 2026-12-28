@@ -294,6 +294,14 @@ pub mod qobject {
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
+        #[cxx_name = "rasterArtwork"]
+        fn raster_artwork(
+            self: &StyleCatalog,
+            source: &QString,
+            width: u32,
+            height: u32,
+        ) -> QString;
+        #[qinvokable]
         #[cxx_name = "bodyPoints"]
         fn body_points(self: &StyleCatalog) -> f64;
         #[qinvokable]

@@ -131,43 +131,6 @@ mod values {
     }
 
     support::qt_tests! {
-        fn qt_svg_still_matches_neutral_raster() {
-            use tessera_ui::preview::artwork::{PictureContext, PictureSource, Playback};
-            use tessera_ui::preview::PreviewColor;
-            use tessera_ui::preferences::diagram::RowDiagram;
-            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
-            use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-            use tessera_ui::toolkit::id::Surface;
-            use tessera_ui::toolkit::layout::Rect;
-
-            let mut drawn = DrawnValues::DEFAULT;
-            drawn.light.preview = drawn.light.preview.with_accent(PreviewColor(30, 170, 70));
-            let node = TreeNode::new(NodeId::root(Surface::Preferences).child("svg-isolation"), NodeKind::Diagram)
-                .with_diagram(RowDiagram::SwapOnDrag.geometry()).with_decorative(true);
-            let node = ResolvedNode::of(&node, None, 0, Position::Frame(Rect { x: 0, y: 0, width: 72, height: 48 }), &Localizer::with_locale("en"), std::rc::Rc::new(drawn));
-            let frame = PictureSource::of(&node).artwork(PictureContext { dark: false, high_contrast: false, size: (72.0, 48.0), playback: Playback::Still }).unwrap();
-            let qml = QmlProbe::write_file("SvgIsolation.qml", r#"
-import QtQuick
-import QtQuick.Controls as QQC2
-import app.tesseratiling.tessera
-QQC2.ApplicationWindow {
-    id: probe
-    objectName: "svg-probe"
-    width: 100; height: 80; visible: true
-    property string svgSource: ""
-    Image { objectName: "direct-image"; width: 72; height: 48; source: probe.svgSource; fillMode: Image.PreserveAspectFit; sourceSize.width: width * Screen.devicePixelRatio; sourceSize.height: height * Screen.devicePixelRatio }
-}"#);
-            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
-            assert!(open.root.set_text("svg-probe", "svgSource", &tessera_ui_qt::preferences::pictures::svg_data_url(frame.svg())));
-            assert!(support::until(|| open.root.text_of("direct-image", "status").as_deref() == Some("Ready")));
-            let scale: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
-            assert_eq!(open.root.item_scale("direct-image"), f64::from(scale));
-            let (width, height) = (72 * scale, 48 * scale);
-            let actual = tessera_ui::thumbnail::Thumbnail { width: width as usize, height: height as usize, rgba: open.root.item_rgba("direct-image", width, height).expect("direct Qt image") };
-            let expected = frame.raster(width, height).unwrap();
-            tessera_ui_test_support::conformance::assert_artwork_pixels(&actual, &expected);
-        }
-
         fn qt_artwork_still_conforms() {
             let qml = QmlProbe::write_file("Artwork.qml", r#"
 import QtQuick
