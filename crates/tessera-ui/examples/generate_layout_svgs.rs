@@ -57,7 +57,7 @@ fn main() {
             .unwrap_or_else(|| panic!("missing approved artwork for {slug}"));
         let file_path = output_dir.join(format!("{slug}.svg"));
 
-        if let Err(err) = fs::write(&file_path, &svg_content) {
+        if let Err(err) = fs::write(&file_path, svg_content) {
             eprintln!("Failed to write {file_path:?}: {err}");
             std::process::exit(1);
         }
