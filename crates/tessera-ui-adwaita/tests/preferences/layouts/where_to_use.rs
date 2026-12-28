@@ -60,6 +60,7 @@ fn add_layout_offers_each_layout_outside_the_cycle() {
             add_choice(&page.scope).is_none(),
             "the gallery adds a layout with a button, not with a choice"
         );
+        let toplevels_before = gtk4::Window::list_toplevels().len();
         add.emit_clicked();
         settle();
         let sheet = find_named(
@@ -136,25 +137,23 @@ fn add_layout_offers_each_layout_outside_the_cycle() {
             )
             .filter(|sheet| sheet.is_mapped())
             .or_else(|| {
-                gtk4::Window::list_toplevels()
-                    .into_iter()
-                    .filter(|window| {
-                        window.widget_name()
-                            == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
-                            && window.is_mapped()
-                    })
-                    .next()
+                gtk4::Window::list_toplevels().into_iter().find(|window| {
+                    window.widget_name()
+                        == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
+                        && window.is_mapped()
+                })
             })
         };
         assert!(wait_until(|| reopened().is_some()), "the sheet reopens");
         let sheet = reopened().expect("the reopened sheet");
-        let listed: Vec<String> = Page::labels(&sheet)
-            .into_iter()
-            .map(|label| label.text().to_string())
-            .collect();
-        for name in &outside {
-            assert!(listed.contains(name), "the reopened sheet offers {name}");
-        }
+        assert!(
+            wait_until(|| Page::labels(&sheet)
+                .into_iter()
+                .any(|label| label.is_mapped()
+                    && label.is_visible()
+                    && outside.iter().any(|name| label.text() == *name))),
+            "the reopened sheet shows a layout choice"
+        );
         assert!(
             support::press_key(
                 &sheet,
@@ -166,6 +165,25 @@ fn add_layout_offers_each_layout_outside_the_cycle() {
         assert!(
             wait_until(|| !sheet.is_mapped()),
             "Escape closes the reopened sheet"
+        );
+        add.emit_clicked();
+        assert!(
+            wait_until(|| reopened().is_some()),
+            "the sheet opens a third time"
+        );
+        let third = reopened().expect("the third sheet");
+        assert!(
+            support::press_key(
+                &third,
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty()
+            ) > 0
+        );
+        assert!(wait_until(|| !third.is_mapped()), "the third sheet closes");
+        assert_eq!(
+            gtk4::Window::list_toplevels().len(),
+            toplevels_before,
+            "closing the sheet must not retain toplevel windows"
         );
     });
 }

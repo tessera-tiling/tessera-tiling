@@ -215,6 +215,11 @@ fn cancel_or_save_then_reopen_keeps_the_form_and_escape_closes_it() {
                     "{style}: editor closes"
                 );
                 let (_, reopened) = open_editor(&open.window);
+                assert!(
+                    support::find_named(&reopened, "rules.editor.app")
+                        .is_some_and(|field| field.is_mapped() && field.is_visible()),
+                    "{style}: the reopened application field is visible inside the form"
+                );
                 assert_eq!(
                     application_field(&reopened).text(),
                     "",

@@ -173,7 +173,9 @@ mod rules_page {
             assert!(changes.borrow().is_empty(), "Cancel sends nothing");
             let (_, reopened) = open_editor(&window);
             assert!(
-                support::find_typed::<gtk4::Entry>(&reopened).is_some(),
+                support::find_typed::<gtk4::Entry>(&reopened).is_some_and(|field| field
+                    .is_mapped()
+                    && gtk4::prelude::WidgetExt::is_visible(&field)),
                 "the reopened editor contains its application field"
             );
             support::press_key(
@@ -291,7 +293,9 @@ mod rules_page {
             assert_eq!(changes.borrow().len(), 1, "Save sends one change");
             let (_, reopened) = open_editor(&window);
             assert!(
-                support::find_typed::<gtk4::Entry>(&reopened).is_some(),
+                support::find_typed::<gtk4::Entry>(&reopened).is_some_and(|field| field
+                    .is_mapped()
+                    && gtk4::prelude::WidgetExt::is_visible(&field)),
                 "the reopened editor contains its application field"
             );
             support::press_key(
