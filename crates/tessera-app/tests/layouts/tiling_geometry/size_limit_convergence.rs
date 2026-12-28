@@ -233,3 +233,78 @@ fn a_floated_window_whose_minimum_still_does_not_fit_stays_floating() {
         assert!(floats(&fx, SETTINGS), "no flapping");
     }
 }
+
+fn fixed_width_fixture() -> Fixture {
+    let area = rect(0, 0, 2000, 534);
+    let windows = vec![
+        window(1, SCREEN_A, rect(0, 0, 1000, 534)),
+        window(SETTINGS, SCREEN_A, rect(1000, 0, 740, 534)),
+    ];
+    let mut fx = fixture_with(
+        "layouts: [column]\nwindow-margins: false\nmouse-resizes-windows: true\n",
+        Some(single_output_snapshot(area, windows, 1)),
+    );
+    fx.shared
+        .max_widths
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(SETTINGS), 740);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    settle(&mut fx);
+    assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 534));
+    fx
+}
+
+fn grow_fixed_width_fixture(fx: &mut Fixture) {
+    let area = rect(0, 0, 2000, 1119);
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let inventory = inventory.as_mut().unwrap();
+        inventory.screen = area;
+        inventory.outputs[0].frame = Some(area);
+    }
+    fx.shared.work_areas.lock().unwrap().insert(SCREEN_A, area);
+    fx.push_event(tessera_backend::BackendEvent::OutputsChanged);
+    settle(fx);
+}
+
+#[test]
+fn fixed_width_window_without_declared_limits_fills_a_taller_tile() {
+    let mut fx = fixed_width_fixture();
+    grow_fixed_width_fixture(&mut fx);
+    assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 1119));
+}
+
+#[test]
+fn fixed_width_window_drag_clears_a_stale_height_without_a_notice() {
+    use tessera_backend::{BackendEvent, GeometryStatus};
+
+    let mut fx = fixed_width_fixture();
+    let settings = WindowId::new(SETTINGS);
+    fx.shared
+        .geometry_answers
+        .lock()
+        .unwrap()
+        .insert(settings, GeometryStatus::Rejected);
+    grow_fixed_width_fixture(&mut fx);
+    assert_eq!(fx.session.state().maximum_ceiling(settings).height, 534);
+    fx.shared.geometry_answers.lock().unwrap().remove(&settings);
+    fx.take_feedback();
+
+    let dragged = rect(1260, 0, 740, 831);
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let window = &mut inventory.as_mut().unwrap().windows[1];
+        window.frame = dragged;
+        window.client = dragged;
+    }
+    fx.push_event(BackendEvent::WindowResizedByMouse {
+        window: settings,
+        frame: dragged,
+    });
+    settle(&mut fx);
+
+    assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 1119));
+    assert_eq!(fx.take_feedback(), Vec::<String>::new());
+}
