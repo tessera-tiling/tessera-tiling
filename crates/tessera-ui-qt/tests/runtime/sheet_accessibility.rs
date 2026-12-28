@@ -15,7 +15,7 @@ try:
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi, GLib
 except (ImportError, ValueError) as error:
-    print(f'UNRUN: sheet AT-SPI probe: {error}', file=sys.stderr)
+    print(error, file=sys.stderr)
     sys.exit(3)
 
 pid, title = int(sys.argv[1]), sys.argv[2]
@@ -58,12 +58,19 @@ crate::support::qt_tests! {
         let probe = Command::new("timeout")
             .args(["8", "python3", "-c", READ_DIALOG, &std::process::id().to_string(), title])
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("start the external AT-SPI probe");
         let probe = RefCell::new(probe);
         assert!(support::until(|| probe.borrow_mut().try_wait().expect("poll the AT-SPI probe").is_some()));
         let result = probe.into_inner().wait_with_output().expect("read the AT-SPI probe result");
-        assert!(result.status.success(), "AT-SPI did not find a showing dialog named {title:?}: {}", result.status);
+        let error = String::from_utf8_lossy(&result.stderr);
+        if matches!(result.status.code(), Some(3 | 127)) {
+            tessera_app_test_support::test_env::unrun(
+                "KDE sheet accessibility", "python3 GI and Atspi", error.trim(),
+            );
+        }
+        assert!(result.status.success(), "AT-SPI did not find a showing dialog named {title:?}: {}. {error}", result.status);
         print!("{}", String::from_utf8_lossy(&result.stdout));
     }
 }
