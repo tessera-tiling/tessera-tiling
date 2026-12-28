@@ -683,6 +683,19 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
             comparison_pixels(hud.window.window(), &suggested)
                 .is_some_and(|pixels| pixels != before_suggested)
         });
+        pump_until("comparison settles", || hud.swap_tick.borrow().is_none());
+        pump_until("distinct settled pictures", || {
+            comparison_pixels(hud.window.window(), &now)
+                .zip(comparison_pixels(hud.window.window(), &suggested))
+                .is_some_and(|(left, right)| left != right)
+        });
+        hud.show(&tree);
+        pump_until("comparison restarted", || hud.swap_started.get().is_some());
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.swap_failed.set(true);
+        pump_until("failed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
         crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
         now.queue_draw();
         pump_until("comparison theme changed", || {
