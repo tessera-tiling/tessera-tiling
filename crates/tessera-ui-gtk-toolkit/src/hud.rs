@@ -406,6 +406,28 @@ impl HudSurface for GtkHud {
         };
         let comparison = HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some());
         self.window.comparison.set(comparison);
+        let pictures_fit = if comparison {
+            let (look, margin) = self.window.look();
+            let available = Rect::new(
+                work.x(),
+                work.y(),
+                work.width().saturating_sub(2 * margin.unsigned_abs()),
+                work.height(),
+            )
+            .unwrap_or(work);
+            let room = tessera_ui::hud::fit_swap_card(&look, available, None).text_room;
+            let fits = tessera_ui::hud::swap_picture_width(room).is_some();
+            let id = tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Hud)
+                .child("hud")
+                .child("lines")
+                .child("comparison");
+            if let Some(widget) = self.realizer.borrow().factory().native(&id) {
+                widget.set_visible(fits);
+            }
+            fits
+        } else {
+            false
+        };
         if comparison {
             self.window.card.add_css_class("tessera-hud-comparison");
         } else {
@@ -421,7 +443,9 @@ impl HudSurface for GtkHud {
         self.window.announced.set(true);
         self.driver
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
-        self.start_comparison(tree);
+        if pictures_fit {
+            self.start_comparison(tree);
+        }
     }
     fn destroy(&self) {
         self.input.current().cancel();
