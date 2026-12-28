@@ -4,18 +4,15 @@
 
 #![allow(unsafe_code)]
 
-use std::collections::HashMap;
-
 use cxx_qt_lib::QString;
 use tessera_ui::preferences::page_composition;
 
 use super::bridge::app;
 use crate::preferences::pictures::DiagnosticsState;
-use crate::preferences::shell::{self, panel_tree};
+use crate::preferences::shell;
 use tessera_ui::preferences::PreferencesWindowPolicy;
-use tessera_ui::toolkit::component::NodeKind;
-use tessera_ui::toolkit::layout::{Size, Viewport, direction_of, solve};
-use tessera_ui_tables::qt::QtTable;
+
+mod row_fitting;
 
 /// The page the window opens on, the panels of its pages and the actions of the session.
 #[derive(Default)]
@@ -53,6 +50,63 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "scaledTitleLine"]
         fn scaled_title_line(self: &ShellActions, height: f64, scale: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "collapsibleTitleWidth"]
+        fn collapsible_title_width(self: &ShellActions, intrinsic: f64, room: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "formGridColumns"]
+        fn form_grid_columns(
+            self: &ShellActions,
+            flowing: bool,
+            card: bool,
+            side_help: bool,
+            wide: bool,
+            compact_inline: bool,
+        ) -> u32;
+        #[qinvokable]
+        #[cxx_name = "formRowFloor"]
+        fn form_row_floor(self: &ShellActions, described: bool, single: f64, two_lines: f64)
+        -> f64;
+        #[qinvokable]
+        #[cxx_name = "formMeasuresWhole"]
+        fn form_measures_whole(
+            self: &ShellActions,
+            modifier: bool,
+            formed: bool,
+            listed: bool,
+            trailing_switch: bool,
+            kind: &QString,
+            info: bool,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "formRowAcross"]
+        fn form_row_across(
+            self: &ShellActions,
+            horizontal: bool,
+            compact: bool,
+            stacks: bool,
+            trailing_switch: bool,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "formTrackSpan"]
+        fn form_track_span(self: &ShellActions, note: bool, columns: u32) -> u32;
+        #[qinvokable]
+        #[cxx_name = "formTrackFill"]
+        fn form_track_fill(self: &ShellActions, note: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "formTrackWidth"]
+        fn form_track_width(self: &ShellActions, note: bool) -> i32;
+        #[qinvokable]
+        #[cxx_name = "formTrailingSwitch"]
+        fn form_trailing_switch(
+            self: &ShellActions,
+            formed: bool,
+            count: u32,
+            starts_with_switch: bool,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "statusBandInk"]
+        fn status_band_ink(self: &ShellActions, symbol: &QString, on: bool) -> QString;
 
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
@@ -220,6 +274,18 @@ impl qobject::ShellActions {
 
     pub fn scaled_title_line(&self, height: f64, scale: f64) -> f64 {
         tessera_ui::preview::scaled_title_line(height, scale)
+    }
+
+    pub fn status_band_ink(&self, symbol: &QString, on: bool) -> QString {
+        use tessera_ui::toolkit::{component::Level, emphasis::status_band_ink};
+        let level = match String::from(symbol).as_str() {
+            "level(info)" => Some(Level::Info),
+            "level(warning)" => Some(Level::Warning),
+            "level(failure)" => Some(Level::Failure),
+            "level(success)" => Some(Level::Success),
+            _ => None,
+        };
+        QString::from(status_band_ink(level, on).key())
     }
 
     pub fn undo_sequence(&self) -> QString {
@@ -496,67 +562,5 @@ impl qobject::ShellActions {
             usize::try_from(choices).unwrap_or(0),
         );
         i32::try_from(columns).unwrap_or(i32::MAX)
-    }
-}
-
-impl qobject::ShellActions {
-    /// Each entry is a Quick item's implicit width and height in logical pixels, and 1 when its
-    /// text wraps.
-    pub fn panel_frames(
-        &self,
-        units: &QString,
-        measures: &QString,
-        width: u32,
-        height: u32,
-        compact: bool,
-    ) -> QString {
-        let Some(app) = app() else {
-            return QString::default();
-        };
-        let units = serde_json::from_str(&units.to_string()).expect("Kirigami measurements");
-        let sizes: HashMap<String, [u32; 3]> =
-            serde_json::from_str(&measures.to_string()).expect("Quick item sizes");
-        let whole = |id: &str| sizes.get(&format!("{id}#whole"));
-        let Some(tree) = app
-            .controller()
-            .finished_page()
-            .and_then(|page| panel_tree(page, &app.drawn(), |id| whole(id).is_some()))
-        else {
-            return QString::default();
-        };
-        let viewport = Viewport {
-            size: Size { width, height },
-            compact,
-        };
-        let frames = solve(
-            &tree,
-            &QtTable::from_units(&units),
-            viewport,
-            direction_of(&app.localizer()),
-            &app.drawn(),
-            |node, room| {
-                let id = node.id.to_string();
-                let title = (node.kind == NodeKind::ListRow && node.children.is_empty())
-                    .then(|| sizes.get(&format!("{id}#title")))
-                    .flatten();
-                let [width, height, wraps] = whole(&id)
-                    .or(title)
-                    .or_else(|| sizes.get(&id))
-                    .copied()
-                    .unwrap_or_default();
-                // A text that wraps takes the room it is given; its height follows it.
-                let width = if wraps == 1 { width.min(room) } else { width };
-                Size { width, height }
-            },
-        );
-        let mut result = serde_json::Map::new();
-        for frame in frames {
-            let r = frame.rect;
-            result.insert(
-                frame.id.to_string(),
-                serde_json::json!([r.x, r.y, r.width, r.height]),
-            );
-        }
-        QString::from(serde_json::Value::Object(result).to_string().as_str())
     }
 }

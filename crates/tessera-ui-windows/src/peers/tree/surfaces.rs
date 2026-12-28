@@ -140,7 +140,9 @@ impl Painter<'_, '_> {
         // The card the page shows as chosen wears the accent; any other the card stroke. The
         // wider border takes its room from the padding: the content stays on the lines of the
         // cards beside it.
-        let selected = paint::selected_border(node, &drawn).map(f64::from);
+        let selected = drawn
+            .selected_area_border(node.look, &node.state)
+            .map(f64::from);
         let border = selected.unwrap_or(stroke);
         let card = Border::new()
             .padding(Thickness::uniform(self.padding(node) + stroke - border))

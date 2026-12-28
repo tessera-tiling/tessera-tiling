@@ -289,6 +289,18 @@ pub mod qobject {
         #[cxx_name = "bodyPoints"]
         fn body_points(self: &StyleCatalog) -> f64;
         #[qinvokable]
+        #[cxx_name = "textLineHeight"]
+        fn text_line_height(self: &StyleCatalog, points: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "ratioReadout"]
+        fn ratio_readout(self: &StyleCatalog, value: u32, unit: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "rulePillRadius"]
+        fn rule_pill_radius(self: &StyleCatalog, height: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "rulePillBorder"]
+        fn rule_pill_border(self: &StyleCatalog, tinted: bool, has_glyph: bool, width: f64) -> f64;
+        #[qinvokable]
         #[cxx_name = "reducedMotionForLongDuration"]
         fn reduced_motion_for_long_duration(self: &StyleCatalog, milliseconds: i32) -> bool;
         #[qinvokable]

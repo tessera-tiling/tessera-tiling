@@ -157,12 +157,16 @@ pub fn system_accent() -> tessera_ui::preview::PreviewColor {
 /// The reported Fluent shade, before Tessera adjusts it for marks.
 #[must_use]
 pub fn system_raw_accent(dark: bool) -> [u8; 3] {
-    tessera_ui::accent::raw_accent_in_force(dark)
-        .or_else(|| published_accent(dark))
-        .unwrap_or_else(|| {
+    tessera_ui::toolkit::drawn::DrawnValues::fluent_control_accent(
+        dark,
+        tessera_ui::accent::raw_accent_in_force(dark),
+        || published_accent(dark),
+        live_shades,
+        || {
             let os = os_accent();
-            live_shades().map_or([os.0, os.1, os.2], |shades| shades[usize::from(dark)])
-        })
+            [os.0, os.1, os.2]
+        },
+    )
 }
 
 /// The accent in force the following thread published, light then dark.

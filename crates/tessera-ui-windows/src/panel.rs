@@ -170,13 +170,11 @@ fn take_front(window: HWND) {
 /// The colours of the panel in a contrast theme: all of them are colours of that theme.
 fn contrast(theme: ContrastTheme) -> Contrast {
     let rgb = |bgr: u32| [bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8];
-    Contrast {
-        ground: rgb(theme.window),
-        text: rgb(theme.window_text),
-        soft: rgb(theme.window_text),
-        line: 1,
-        accent: Some((rgb(theme.highlight), rgb(theme.highlight_text))),
-    }
+    Contrast::from_highlight(
+        rgb(theme.window),
+        rgb(theme.window_text),
+        (rgb(theme.highlight), rgb(theme.highlight_text)),
+    )
 }
 /// The picture of a layout as an image of `width` by `height`.
 fn drawing(picture: &Picture, width: f64, height: f64) -> View {

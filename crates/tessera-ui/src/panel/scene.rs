@@ -57,6 +57,20 @@ pub struct Contrast {
 }
 
 impl Contrast {
+    pub const fn from_highlight(
+        ground: [u8; 3],
+        text: [u8; 3],
+        highlight: ([u8; 3], [u8; 3]),
+    ) -> Self {
+        Self {
+            ground,
+            text,
+            soft: text,
+            line: 1,
+            accent: Some(highlight),
+        }
+    }
+
     /// The colours of the notice card that `appearance` asks for; `None` without a request for
     /// more contrast.
     #[must_use]

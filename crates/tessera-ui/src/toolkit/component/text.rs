@@ -3,6 +3,168 @@
 
 use super::*;
 
+pub struct InfoHeading {
+    pub level: u8,
+    pub visible: bool,
+    pub ellipsize_end: bool,
+}
+
+pub const fn gtk_info_heading(
+    heading: Option<HeadingLevel>,
+    text: Option<crate::toolkit::names::Text>,
+    pill: bool,
+    page_title: bool,
+) -> Option<InfoHeading> {
+    use crate::toolkit::names::Text;
+    if pill {
+        return None;
+    }
+    let level = match (heading, text) {
+        (Some(HeadingLevel::One), _) => 1,
+        (Some(HeadingLevel::Two), _) | (None, Some(Text::Title | Text::Brand | Text::Heading)) => 2,
+        (Some(HeadingLevel::Three), _) => 3,
+        (None, Some(Text::CardTitle | Text::SheetTitle)) => 4,
+        _ => return None,
+    };
+    Some(InfoHeading {
+        level,
+        visible: !page_title,
+        ellipsize_end: true,
+    })
+}
+
+pub const fn qt_read_only_command(kind: NodeKind, look: Look, enabled: bool) -> bool {
+    match kind {
+        NodeKind::Entry | NodeKind::TextField => !enabled,
+        _ => qt_is_command_content(look),
+    }
+}
+
+/// Whether the Qt row projection treats this look as command content.
+pub const fn qt_is_command_content(look: Look) -> bool {
+    matches!(look, Look::Command)
+}
+
+/// Editability in Qt's row metadata, separate from the text-field delegate.
+pub const fn qt_row_control_enabled(node: &TreeNode) -> bool {
+    node.enabled && !qt_is_command_content(node.look)
+}
+
+pub fn fact_text(kind: NodeKind, state: &NodeState) -> Option<&str> {
+    match (kind, state) {
+        (NodeKind::Info | NodeKind::Note | NodeKind::Chip, NodeState::Text(value)) => Some(value),
+        _ => None,
+    }
+}
+
+pub const fn note_ink(node: &TreeNode) -> Color {
+    if matches!(node.level, Level::Success) {
+        Color::Success
+    } else if matches!(node.look, Look::Help) {
+        Color::SecondaryText
+    } else {
+        Color::Text
+    }
+}
+
+pub fn preferred_font<'a>(
+    preferred: &'a str,
+    fallback: &'a str,
+    installed: impl FnOnce(&str) -> bool,
+) -> &'a str {
+    if installed(preferred) {
+        preferred
+    } else {
+        fallback
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum PillPlacement {
+    Start,
+    End,
+    Fill,
+}
+
+pub const fn pill_text_layout(look: Look, wraps: bool) -> (PillPlacement, bool) {
+    match look {
+        Look::Here => (PillPlacement::End, false),
+        Look::Command => (PillPlacement::Fill, wraps),
+        _ => (PillPlacement::Start, false),
+    }
+}
+
+pub fn pill_tooltip(node: &super::super::factory::ResolvedNode) -> Option<&str> {
+    if matches!(node.state, NodeState::Text(_)) {
+        node.text.as_deref()
+    } else {
+        node.accessible_name.as_deref()
+    }
+}
+
+pub fn is_permission_level(id: &NodeId) -> bool {
+    id.key("level").is_some()
+}
+
+pub fn iced_text_style(
+    node: &super::super::factory::ResolvedNode,
+) -> (Option<Color>, bool, Option<Color>) {
+    use super::super::drawn::{DrawnValues, NavBadgeValues};
+    let ink = if node.dimmed {
+        Some(Color::DisabledText)
+    } else if DrawnValues::iced_backdrop(node) == Some(Color::Selection) {
+        Some(Color::OnSelection)
+    } else if let Look::NavBadge(level) = node.look {
+        Some(NavBadgeValues::ink(level))
+    } else {
+        node.ink()
+    };
+    (
+        ink,
+        node.look == Look::Command,
+        node.prominent.then_some(Color::Accent),
+    )
+}
+
+pub enum IcedTextRole {
+    SidebarCaption,
+    Keycap,
+    SidebarKeycap,
+    Ordinary,
+}
+
+pub fn iced_text_role(
+    node: &super::super::factory::ResolvedNode,
+    above: [Option<NodeKind>; 2],
+) -> IcedTextRole {
+    match (node.kind, above) {
+        (NodeKind::Info, [Some(NodeKind::List), Some(NodeKind::Sidebar)]) => {
+            IcedTextRole::SidebarCaption
+        }
+        (NodeKind::Info, _) if node.look == Look::Keycap => IcedTextRole::Keycap,
+        (NodeKind::Info, [Some(NodeKind::Search), _]) if node.accelerator.is_some() => {
+            IcedTextRole::SidebarKeycap
+        }
+        _ => IcedTextRole::Ordinary,
+    }
+}
+
+pub const fn draws_tag_pill(tone: TagTone) -> bool {
+    matches!(tone, TagTone::Brand)
+}
+
+pub const fn rule_pill_radius(height: f64) -> f64 {
+    height / 2.0
+}
+
+pub const fn rule_pill_border(tinted: bool, has_glyph: bool, width: f64) -> f64 {
+    if tinted || has_glyph { 0.0 } else { width }
+}
+
+pub fn chip_radius(kind: NodeKind, segmented: bool, radius: u32, height: u32) -> Option<f64> {
+    (kind == NodeKind::Chip && !segmented).then(|| f64::from(radius).min(f64::from(height) / 2.0))
+}
+
 /// Text as a catalog id plus the arguments that fill it; the realizer resolves it with
 /// the localizer of the moment, so a language switch needs no new tree.
 #[derive(Clone, Debug, Eq, PartialEq)]

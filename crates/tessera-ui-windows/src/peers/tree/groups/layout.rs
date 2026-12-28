@@ -43,7 +43,12 @@ impl Painter<'_, '_> {
     /// The footer of a surface: a rule across its top, its reason and buttons under it.
     pub(in crate::peers::tree) fn footer(&self, node: &TreeNode) -> View {
         Border::new()
-            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .border_thickness(Thickness::new(
+                0.0,
+                f64::from(DrawnValues::TOP_DIVIDER_WIDTH),
+                0.0,
+                0.0,
+            ))
             .border_brush(ThemeBrush::CardStroke)
             .content(self.group(node))
             .into()

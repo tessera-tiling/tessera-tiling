@@ -6577,12 +6577,14 @@ dependencies = [
  "rstest",
  "serde_json",
  "strum",
+ "tempfile",
  "tessera-backend-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
  "tessera-ui",
  "tessera-ui-tables",
+ "windows 0.101.0",
 ]
 
 [[package]]

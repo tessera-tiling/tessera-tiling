@@ -9,8 +9,7 @@ use tessera_ui::preview::{
 };
 use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
-    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TagTone,
-    TreeNode,
+    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TreeNode,
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
@@ -118,7 +117,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "tag": match node.look {
             Look::Tag(tone) => {
                 let mut tag = tag_json(&record.drawn);
-                tag["brand"] = json!(tone == TagTone::Brand);
+                tag["brand"] = json!(tessera_ui::toolkit::component::draws_tag_pill(tone));
                 tag["textInk"] = json!(child.ink == Some(Color::Text));
                 Some(tag)
             }
@@ -158,14 +157,13 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             .collect::<Vec<_>>(),
         "selected": record.selected,
         "enabled": record.enabled,
+        "readOnlyCommand": tessera_ui::toolkit::component::qt_read_only_command(node.kind, node.look, record.enabled),
         "failure": record.level == Level::Failure,
         // The level the node reports (info, success, warning, failure): a card draws its mark and status in it.
         "level": word(&record.level),
         // The level's mark (glyph, border, status): the verdict fill itself is accent-soft.
-        "levelColor": match record.level {
-            Level::Success => "success",
-            _ => "danger",
-        },
+        "levelColor": word(&DrawnValues::verdict_mark(record.level)),
+        "healthColor": word(&DrawnValues::health_status_ink(record.level)),
         "axis": word(&container.axis),
         "align": word(&container.align),
         "gap": container.gap.map(|gap| word(&gap)),
@@ -240,11 +238,9 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 let mut json = node_json(factory, child)?;
                 // FormControl renders muted text beside the copy through its Note label.
                 // The Info nodes inside the copy keep their normal text delegates.
-                if node.look == Look::FormRow
-                    && child.kind == Kind::Info
-                    && child.look == Look::Tag(TagTone::Muted)
-                {
-                    json["kind"] = "Note".into();
+                let kind = tessera_ui::toolkit::layout::form_child_kind(node.look, child.look, child.kind);
+                if kind != child.kind {
+                    json["kind"] = format!("{kind:?}").into();
                 }
                 // Where the child sits in the card or list that holds it: only, first, middle
                 // or last, empty for a child no card holds.
@@ -254,6 +250,18 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             })
             .collect::<Vec<_>>(),
     });
+    if node.look == Look::RowList {
+        let children = json["children"].as_array().expect("serialized child array");
+        let kind =
+            |child: &serde_json::Value| (child["kind"] == "ListRow").then_some(Kind::ListRow);
+        let edges = (0..children.len())
+            .map(|at| {
+                let (position, count) = DrawnValues::list_row_neighbors(children, at, kind);
+                json!({ "position": position, "count": count })
+            })
+            .collect();
+        json["rowListEdges"] = serde_json::Value::Array(edges);
+    }
     json["monitorTopology"] = monitor_topology;
     json["maxWidth"] = json!(child.max_width_name.map(|measure| word(&measure)));
     json["lineGap"] = json!(container.line_gap.map(|gap| word(&gap)));
@@ -414,6 +422,11 @@ pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "paddingInline": drawn.button_padding_inline,
             "gap": drawn.button_gap,
             "iconSize": drawn.button_icon_size,
+            "linkChevron": {
+                "grid": tessera_ui::toolkit::design_values::DesignValues::GLYPH_GRID,
+                "stroke": tessera_ui::toolkit::design_values::DesignValues::GLYPH_STROKE_ON_GRID,
+                "points": tessera_ui::toolkit::design_values::DesignValues::LINK_CHEVRON,
+            },
             "fontSize": drawn.button_font_size,
         },
         // The picture of the margins: the canvas the windows stand on and the panel strip.

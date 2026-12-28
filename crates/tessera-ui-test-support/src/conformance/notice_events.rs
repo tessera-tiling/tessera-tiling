@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Observe the platform event stream from a separate accessibility client.
+#[cfg(target_os = "linux")]
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::process::Child;
+#[cfg(target_os = "linux")]
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+#[cfg(target_os = "linux")]
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
+
+#[cfg(windows)]
+mod windows;
 
 /// A listener scoped to the process that opened the test window.
 pub struct NoticeEvents {
     child: Child,
+    #[cfg(target_os = "linux")]
     events: Receiver<String>,
+    #[cfg(windows)]
+    events: windows::EventPipe,
+    #[cfg(windows)]
+    _assembly: Option<tempfile::TempDir>,
 }
 impl Drop for NoticeEvents {
     fn drop(&mut self) {
@@ -18,14 +31,19 @@ impl Drop for NoticeEvents {
 }
 impl NoticeEvents {
     /// Wait for the OS to register the client before making an edit.
+    #[cfg(windows)]
     pub fn listen() -> Self {
-        #[cfg(target_os = "linux")]
-        let mut command = {
-            let mut command = Command::new("python3");
-            command.args([
-                "-u",
-                "-c",
-                r#"import gi, os
+        windows::listen()
+    }
+
+    /// Wait for the OS to register the client before making an edit.
+    #[cfg(target_os = "linux")]
+    pub fn listen() -> Self {
+        let mut command = Command::new("python3");
+        command.args([
+            "-u",
+            "-c",
+            r#"import gi, os
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 Atspi.init()
@@ -37,40 +55,7 @@ assert listener.register("object:announcement")
 print("ready")
 Atspi.event_main()
 "#,
-            ]);
-            command
-        };
-        #[cfg(windows)]
-        let mut command = {
-            let mut command = Command::new("powershell.exe");
-            command.args(["-NoProfile","-NonInteractive","-Command",r#"
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
-using System;
-using System.Windows.Automation;
-public static class NoticeListener {
-    static int pid = int.Parse(Environment.GetEnvironmentVariable("NOTICE_PID"));
-    public static void Listen() {
-        Automation.AddAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent,
-            AutomationElement.RootElement, TreeScope.Subtree, Heard);
-    }
-    static void Heard(object sender, AutomationEventArgs args) {
-        try {
-            var current = ((AutomationElement)sender).Current;
-            // An event without a name says nothing: the region lost its words.
-            if (current.ProcessId == pid && current.Name != "") Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
-        } catch (ElementNotAvailableException) {}
-    }
-}
-'@
-[NoticeListener]::Listen()
-[Console]::WriteLine('ready')
-Start-Sleep -Seconds 120
-"#]);
-            command
-        };
+        ]);
         let mut child = command
             .env("NOTICE_PID", std::process::id().to_string())
             .stdout(Stdio::piped())
@@ -95,6 +80,7 @@ Start-Sleep -Seconds 120
         );
         client
     }
+
     /// For adapters that deliver events on a background thread, wait for the event
     /// and reject a second announcement or any announcement on an unchanged repaint.
     pub fn wait_for_announcement(&mut self, reason: Option<&str>) {
@@ -114,13 +100,26 @@ Start-Sleep -Seconds 120
 
     /// Drops what is still being said, until nothing comes any more.
     pub fn wait_for_quiet(&mut self) {
+        #[cfg(target_os = "linux")]
         while self.events.recv_timeout(Duration::from_millis(700)).is_ok() {}
+        #[cfg(windows)]
+        loop {
+            match self.events.recv_timeout(Duration::from_millis(700)) {
+                Ok(_) => (),
+                Err(mpsc::RecvTimeoutError::Disconnected) => panic!("listener event pipe closed"),
+                Err(_) => break,
+            }
+        }
     }
 
     /// Call after the native loop has drained each update.
     pub fn check(&mut self, reason: Option<&str>) {
         assert!(self.child.try_wait().expect("listener status").is_none());
+        #[cfg(target_os = "linux")]
         let heard: Vec<_> = self.events.try_iter().collect();
+        #[cfg(windows)]
+        let heard: Vec<_> =
+            std::iter::from_fn(|| self.events.try_recv().expect("listener event pipe")).collect();
         if let Some(reason) = reason {
             assert_eq!(heard.len(), 1, "{heard:?}");
             assert_eq!(heard[0].matches(reason).count(), 1, "{heard:?}");

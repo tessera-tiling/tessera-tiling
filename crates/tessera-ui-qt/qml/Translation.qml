@@ -46,7 +46,7 @@ QtObject {
     readonly property real measureSidebarSep: values.measureSidebarSep
     // The line over the untitled last group stops this far from each end of its row
     // (`.nav-sep`); the rule over a caption spans the row.
-    readonly property real spacingSidebarSepInset: 10
+    readonly property real spacingSidebarSepInset: values.spacingSidebarSepInset
     // Horizontal inset Kirigami.PromptDialog applies around its body on each side.
     readonly property real spacingPromptBodyInset: values.spacingPromptBodyInset
 
@@ -88,26 +88,23 @@ QtObject {
         font: fontFixedWidth
         text: "Ag"
     }
-    readonly property real fontPointSizeBrand: fontPointSizeBody * 1.3 // `Text::BRAND_EM`
+    readonly property var typography: values.typography
     readonly property real fontPointSizeBody: StyleCatalog.bodyPoints()
-    // The item name (13.5 px) and the group caption (11 px) of the sidebar, in points.
+    readonly property real fontPointSizeBrand: typography.brand
     readonly property real fontPointSizeNav: fontPointSizeBody
-    readonly property real fontPointSizeNavCaption: 8.25
-    // The keycap of a combination (`.key`, 0.85em).
-    // Page title (`h1`, 1.35em), in points.
-    readonly property real fontPointSizeTitle: fontPointSizeBody * 1.35
-    readonly property real fontPointSizeCardTitle: fontPointSizeBody * 1.15 // `Text::CARD_TITLE_EM`
-    readonly property real fontPointSizeCaption: fontPointSizeBody * 0.9 // `Text::CAPTION_EM`
-    readonly property real fontPointSizeKey: fontPointSizeBody * 0.85
-    // The mark of a regular expression (`.tag`, 0.78em) and the effect of a rule (`.fx`, 0.88em).
-    readonly property real fontPointSizeHealthTitle: fontPointSizeBody * 0.9 // `.health-card strong`
-    readonly property real fontPointSizeHealthStatus: fontPointSizeBody * 0.82 // `.health-card small`
-    readonly property real fontPointSizeTag: fontPointSizeBody * 0.78
-    readonly property real fontPointSizeEffect: fontPointSizeBody * 0.88
+    readonly property real fontPointSizeNavCaption: typography.navCaption
+    readonly property real fontPointSizeTitle: typography.title
+    readonly property real fontPointSizeCardTitle: typography.cardTitle
+    readonly property real fontPointSizeCaption: typography.caption
+    readonly property real fontPointSizeKey: typography.key
+    readonly property real fontPointSizeHealthTitle: typography.caption
+    readonly property real fontPointSizeHealthStatus: typography.healthStatus
+    readonly property real fontPointSizeTag: typography.tag
+    readonly property real fontPointSizeEffect: typography.effect
 
     // The height in pixels of a line of `pointSize` text (`Text::BODY_LINE`, 1.45).
     function textLineHeight(pointSize) {
-        return Math.round(pointSize * 4 / 3 * 1.45);
+        return StyleCatalog.textLineHeight(pointSize);
     }
 
     // Colour (the theme's own roles)
@@ -142,10 +139,8 @@ QtObject {
 
     // Floor of a settings row, mirroring the core's `row_size`: a description selects the
     // core's described-row height, a row with none keeps the one-line floor, in a fold or out.
-    function rowFloor(described, inFold) {
-        if (described)
-            return values.measureDescribedRowHeight
-        return values.measureSingleRowHeight
+    function rowFloor(described) {
+        return ShellActions.formRowFloor(described, values.measureSingleRowHeight, values.measureDescribedRowHeight)
     }
     // The knob and groove of the prototype's range input (16 px and 7 px).
     readonly property real measureSliderHandle: values.measureSliderHandle
@@ -218,7 +213,7 @@ QtObject {
     readonly property real opacityFoldHover: values.opacityFoldHover
     // The dashed field that waits for a shortcut: its stroke and its dash and gap.
     readonly property real measureRecordStroke: values.measureRecordStroke
-    readonly property var measureRecordDash: [3, 2]
+    readonly property var measureRecordDash: values.measureRecordDash
     // The least height of a row that only says something, and of a text-entry row.
     // The least height of a fold's summary (`.fold > summary { min-height: 50px }`).
     readonly property real measureFoldMinHeight: values.measureFoldMinHeight

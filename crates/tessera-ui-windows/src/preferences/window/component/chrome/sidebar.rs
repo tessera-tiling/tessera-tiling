@@ -7,8 +7,33 @@ use tessera_ui::toolkit::layout::{LayoutSpec, Weight, sidebar_width};
 use tessera_ui_platform_windows::render::text::text_width;
 use windows::UI::ViewManagement::UISettings;
 
-pub(super) const CAPTION_SIZE: u32 = 11;
-pub(super) const BADGE_GAP: u32 = 8;
+pub(super) fn compact_padding() -> Thickness {
+    let (inline, block) = DesignValues::COMPACT_NAV_PADDING;
+    let (inline, block) = (f64::from(inline), f64::from(block));
+    Thickness::new(inline, block, inline, block)
+}
+
+pub(super) fn caption(group: NavGroup, localizer: &Localizer, dark: bool) -> KeyedView {
+    let title = group.title(localizer);
+    let ink = crate::peers::tree::ink(
+        ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
+        dark,
+    );
+    KeyedView::new(
+        format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
+        TextBlock::new()
+            .text(title.as_str())
+            .automation_name(title.as_str())
+            .text_trimming(TextTrimming::CharacterEllipsis)
+            .font_size(f64::from(DesignValues::SIDEBAR_CAPTION_SIZE))
+            .font_weight(crate::peers::tree::weight(
+                DesignValues::WINDOWS_SIDEBAR_CAPTION_WEIGHT,
+            ))
+            .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
+            .foreground(ink)
+            .tooltip(title),
+    )
+}
 
 pub(super) fn badge<'a>(tree: &'a Tree, entry: &pages::NavEntry) -> Option<&'a TreeNode> {
     let id = nav_item_id(SectionId::from_id(entry.slug)?).child("badge");
@@ -85,14 +110,22 @@ fn measure(
     for entry in entries {
         let badge = badge_text(entry).map_or(0, |text| {
             let size = body * f64::from(pill.text_percent) / 100.0;
-            line(&text, size, pill.text_weight) + 2 * pill.padding_inline + BADGE_GAP
+            line(&text, size, pill.text_weight)
+                + 2 * pill.padding_inline
+                + DesignValues::SIDEBAR_BADGE_GAP
         });
         // Leave room for the selected name without resizing on every selection.
         page = page.max(line(&entry.label, body, Weight::Semibold) + badge + margins);
         if previous_group != Some(entry.group) && entry.group.message_id().is_some() {
             previous_group = Some(entry.group);
             let title = entry.group.title(localizer);
-            header = header.max(line(&title, f64::from(CAPTION_SIZE), Weight::Semibold) + margins);
+            header = header.max(
+                line(
+                    &title,
+                    f64::from(DesignValues::SIDEBAR_CAPTION_SIZE),
+                    Weight::Semibold,
+                ) + margins,
+            );
         }
     }
     sidebar_width(

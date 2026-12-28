@@ -56,7 +56,7 @@ Item {
                         textFormat: Text.PlainText
                         readonly property string nodeId: Ui.parts(cell.keys, "join")[index - 1]?.id ?? ""
                         visible: index > 0
-                        text: "+"
+                        text: Translation.values.keyJoin
                         color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
                     }
 

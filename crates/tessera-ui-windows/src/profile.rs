@@ -4,6 +4,7 @@
 //! holds the pixel values the preference pages draw at. Pure, so it is tested on every host.
 
 use tessera_ui::toolkit::component::{Look, NodeKind};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable};
 use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing, Text};
@@ -177,13 +178,13 @@ pub struct PrefsMetrics;
 
 impl PrefsMetrics {
     /// The page title size: the Body Large step of the Windows 11 type ramp, 18/24 epx.
-    pub const PAGE_TITLE_PX: u32 = 18;
+    pub const PAGE_TITLE_PX: u32 = DesignValues::WINDOWS_PAGE_TITLE_PX;
     /// The row title weight: 500 on the continuous `wght` axis of Segoe UI Variable, between
     /// its Regular (400) and Semibold (600).
-    pub const ROW_TITLE_WEIGHT: Weight = Weight::Medium;
+    pub const ROW_TITLE_WEIGHT: Weight = DesignValues::WINDOWS_ROW_TITLE_WEIGHT;
     /// The radio row floor: the 32 px glyph area of a WinUI `RadioButton` plus the 6 px top of
     /// its `Padding` (8,6,0,0).
-    pub const RADIO_ROW_HEIGHT_PX: u32 = 38;
+    pub const RADIO_ROW_HEIGHT_PX: u32 = DesignValues::WINDOWS_RADIO_ROW_HEIGHT_PX;
     /// The radio glyph: the Fluent `RadioButton` glyph of the Windows table,
     /// `Win32Translation::RADIO_GLYPH`.
     pub const RADIO_GLYPH_PX: u32 = Win32Translation::RADIO_GLYPH;

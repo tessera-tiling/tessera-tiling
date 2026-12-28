@@ -2,6 +2,7 @@
 //! The glyphs of the GTK peers: themed and drawn icons, button glyphs, targets, sliders and banner glyphs.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 /// The glyph a button or diagram draws for its symbol. A symbol with no glyph of its own draws none.
 pub(super) fn icon_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
@@ -14,10 +15,10 @@ pub(super) fn icon_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
         Some(Symbol::Plus) => Some(symbolic_icon("list-add-symbolic")),
         Some(Symbol::Copy) => Some(symbolic_icon("edit-copy-symbolic")),
         Some(Symbol::MoveEarlier) => {
-            Some(stroked_glyph(&[&[(6.0, 14.0), (12.0, 8.0), (18.0, 14.0)]]).upcast())
+            Some(stroked_glyph(&[&DesignValues::GTK_ICON_MOVE_EARLIER]).upcast())
         }
         Some(Symbol::MoveLater) => {
-            Some(stroked_glyph(&[&[(6.0, 10.0), (12.0, 16.0), (18.0, 10.0)]]).upcast())
+            Some(stroked_glyph(&[&DesignValues::GTK_ICON_MOVE_LATER]).upcast())
         }
         Some(Symbol::Clear) => Some(symbolic_icon("window-close-symbolic")),
         Some(Symbol::Edit) => Some(symbolic_icon("document-edit-symbolic")),
@@ -44,8 +45,8 @@ pub(super) fn drawn_glyph(
     circled: bool,
 ) -> gtk4::DrawingArea {
     let area = gtk4::DrawingArea::builder()
-        .content_width(16)
-        .content_height(16)
+        .content_width(px(DesignValues::GLYPH_SIDE))
+        .content_height(px(DesignValues::GLYPH_SIDE))
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build();
     area.set_draw_func(move |area, cr, width, height| {
@@ -53,7 +54,7 @@ pub(super) fn drawn_glyph(
         if side <= 0.0 {
             return;
         }
-        let scale = side / 24.0;
+        let scale = side / DesignValues::GLYPH_GRID;
         let (left, top) = (
             (f64::from(width) - side) / 2.0,
             (f64::from(height) - side) / 2.0,
@@ -65,14 +66,14 @@ pub(super) fn drawn_glyph(
             f64::from(ink.blue()),
             f64::from(ink.alpha()),
         );
-        cr.set_line_width((1.6 * scale).max(1.0));
+        cr.set_line_width(DesignValues::gtk_glyph_stroke(scale));
         cr.set_line_cap(gtk4::cairo::LineCap::Round);
         cr.set_line_join(gtk4::cairo::LineJoin::Round);
         if circled {
             cr.arc(
-                left + 12.0 * scale,
-                top + 12.0 * scale,
-                9.5 * scale,
+                left + (DesignValues::GLYPH_GRID / 2.0) * scale,
+                top + (DesignValues::GLYPH_GRID / 2.0) * scale,
+                DesignValues::GLYPH_CIRCLE_RADIUS_ON_GRID * scale,
                 0.0,
                 std::f64::consts::TAU,
             );
@@ -138,8 +139,8 @@ pub(super) fn attach_button_glyph(button: &gtk4::Button, glyph: &gtk4::Widget, s
 
 pub(super) fn target_glyph() -> gtk4::DrawingArea {
     let area = gtk4::DrawingArea::builder()
-        .content_width(16)
-        .content_height(16)
+        .content_width(px(DesignValues::GLYPH_SIDE))
+        .content_height(px(DesignValues::GLYPH_SIDE))
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build();
     area.set_draw_func(|area, cr, width, height| {
@@ -156,13 +157,20 @@ pub(super) fn target_glyph() -> gtk4::DrawingArea {
         );
         let side = w.min(h);
         let (cx, cy) = (w * 0.5, h * 0.5);
-        cr.set_line_width((side * 0.09).max(1.2));
+        cr.set_line_width(DesignValues::glyph_stroke_for_extent(side));
         cr.set_line_cap(gtk4::cairo::LineCap::Round);
-        cr.arc(cx, cy, side * 0.30, 0.0, std::f64::consts::TAU);
+        cr.arc(
+            cx,
+            cy,
+            side * DesignValues::TARGET_CIRCLE_RADIUS_RATIO,
+            0.0,
+            std::f64::consts::TAU,
+        );
         let _ = cr.stroke();
         for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-            cr.move_to(cx + dx * side * 0.18, cy + dy * side * 0.18);
-            cr.line_to(cx + dx * side * 0.44, cy + dy * side * 0.44);
+            let (inside, outside) = DesignValues::TARGET_TICK_RATIOS;
+            cr.move_to(cx + dx * side * inside, cy + dy * side * inside);
+            cr.line_to(cx + dx * side * outside, cy + dy * side * outside);
             let _ = cr.stroke();
         }
     });
@@ -172,8 +180,8 @@ pub(super) fn target_glyph() -> gtk4::DrawingArea {
 /// Three sliders, each with its knob: the mark of a rule.
 pub(super) fn sliders_glyph() -> gtk4::DrawingArea {
     let area = gtk4::DrawingArea::builder()
-        .content_width(16)
-        .content_height(16)
+        .content_width(px(DesignValues::GLYPH_SIDE))
+        .content_height(px(DesignValues::GLYPH_SIDE))
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build();
     area.set_draw_func(|area, cr, width, height| {
@@ -188,10 +196,11 @@ pub(super) fn sliders_glyph() -> gtk4::DrawingArea {
             f64::from(ink.blue()),
             f64::from(ink.alpha()),
         );
-        cr.set_line_width((h * 0.09).max(1.2));
+        cr.set_line_width(DesignValues::glyph_stroke_for_extent(h));
         cr.set_line_cap(gtk4::cairo::LineCap::Round);
-        let (x0, x1) = (w * 0.12, w * 0.88);
-        for (y, knob) in [(0.24, 0.62), (0.50, 0.30), (0.76, 0.72)] {
+        let (start, end) = DesignValues::RULES_TRACK_RATIOS;
+        let (x0, x1) = (w * start, w * end);
+        for (y, knob) in DesignValues::RULES_SLIDERS {
             let y = h * y;
             cr.move_to(x0, y);
             cr.line_to(x1, y);
@@ -199,7 +208,7 @@ pub(super) fn sliders_glyph() -> gtk4::DrawingArea {
             cr.arc(
                 x0 + (x1 - x0) * knob,
                 y,
-                h * 0.11,
+                h * DesignValues::RULES_KNOB_RADIUS_RATIO,
                 0.0,
                 std::f64::consts::TAU,
             );

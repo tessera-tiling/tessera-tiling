@@ -5,6 +5,7 @@ use super::{Element, Item, Message, Msg, NodeId, Panes, Report, Scene, a11y, sur
 use crate::{input::IcedInput, surface_draw::Widget};
 use iced::widget::{button, center, column, container, opaque, stack, text};
 use tessera_ui::toolkit::component::Role;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 pub(super) fn actions<'a>(items: &'a [Item], id: &NodeId) -> Option<&'a [String]> {
     let item = items
@@ -56,20 +57,20 @@ impl Scene {
         );
         let mut layers = stack![pane];
         if let Some((id, options, index)) = self.preview() {
-            let rows = options
-                .iter()
-                .enumerate()
-                .fold(column![], |rows, (i, label)| {
-                    let action = button(text(label.as_str()))
+            let rows = DesignValues::iced_menu_entries(options, index).fold(
+                column![],
+                |rows, (i, label, marked)| {
+                    let action = button(text(label))
                         .on_press(Report::Control(Msg(id.clone(), IcedInput::Choice(i))));
-                    rows.push(if i == index {
+                    rows.push(if marked {
                         action.style(button::primary)
                     } else {
                         action.style(button::secondary)
                     })
-                });
-            let menu = container(rows.spacing(6))
-                .padding(12)
+                },
+            );
+            let menu = container(rows.spacing(DesignValues::ICED_MENU_GAP))
+                .padding(DesignValues::ICED_MENU_PAD)
                 .style(container::bordered_box);
             layers = layers.push(center(opaque(menu)));
         }

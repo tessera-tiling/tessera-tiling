@@ -173,11 +173,8 @@ pub fn row_size(node: &TreeNode) -> SizeRule {
         .iter()
         .any(|child| describes_row(&node.id, &child.id, child.kind));
     match node.layout.size {
-        SizeRule::AtLeast(Measure::MinRowHeight) if node.kind == NodeKind::ListRow && described => {
-            SizeRule::AtLeast(Measure::DescribedRowHeight)
-        }
         SizeRule::AtLeast(Measure::MinRowHeight) if node.kind == NodeKind::ListRow => {
-            SizeRule::AtLeast(Measure::SingleRowHeight)
+            SizeRule::AtLeast(row_height_measure(described))
         }
         size => size,
     }

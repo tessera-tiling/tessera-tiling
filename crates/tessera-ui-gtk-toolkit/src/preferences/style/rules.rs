@@ -4,6 +4,7 @@
 use tessera_ui::Design;
 use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -17,16 +18,16 @@ use tessera_ui_tables::gtk::{
     xfce::*,
 };
 
-/// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
-pub const XFCE_DESCRIPTION_FONT: &str = "90%";
-
 /// The CSS of one scheme; `scope` is empty for the light one and
 /// `.tessera-dark ` for the dark one, `window` the selector of the window in that scheme.
 /// The neutral colours are named colours of the theme and tints of its text colour; the
 /// teal, the tint behind a seal and the failure border are the core's, per scheme.
 /// The ring ink of the light scheme: `accent` darkened 30 % toward black.
 pub fn text_safe_ring(accent: &str) -> String {
-    format!("color-mix(in srgb, {accent} 70%, black)")
+    format!(
+        "color-mix(in srgb, {accent} {}%, black)",
+        DesignValues::GTK_LIGHT_FOCUS_ACCENT_PERCENT
+    )
 }
 
 /// How far outside a row of a list its ring runs, and the corner it takes at an end of a card with
@@ -68,7 +69,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     } else {
         text_safe_ring(focus)
     };
-    let card_fill = if is_dark { &p.raised } else { &p.surface };
+    let card_fill = match DrawnValues::plain_gtk_card_role(is_dark) {
+        Color::Card => &p.raised,
+        _ => &p.surface,
+    };
     // libadwaita paints its own selection pill: the row colours are ours only off `tessera-adw`.
     let plain_rows =
         format!("{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row");
@@ -311,39 +315,48 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
              {{ background-color: mix(@card_bg_color, {color}, {tint}); }}\n"
         )
     };
-    let mut css = band("tessera-banner-warning", Color::Warning)
-        + &mark(
+    use tessera_ui::toolkit::component::Level;
+    let mut css = String::new();
+    for (level, banner, card) in [
+        (
+            Level::Warning,
             "tessera-banner-warning",
             "tessera-level-warning",
-            Color::Warning,
-        )
-        + &mark(
+        ),
+        (
+            Level::Success,
             "tessera-banner-success",
             "tessera-level-success",
-            Color::Success,
-        )
-        + &mark(
+        ),
+        (
+            Level::Failure,
             "tessera-drawn-failure",
             "tessera-level-failure",
-            Color::Danger,
-        );
-    let danger = to_hex(Color::Danger.srgb(dark));
+        ),
+    ] {
+        if let Some((role, show_band)) = DrawnValues::gtk_plain_mark(level, dark) {
+            if show_band {
+                css += &band(banner, role);
+            }
+            css += &mark(banner, card, role);
+        }
+    }
     css += &format!(
         "{w} .tessera-banner .tessera-notice-icon {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n"
     );
-    if dark {
-        css += &band("tessera-drawn-failure", Color::Danger);
-    }
+    let danger = to_hex(Color::Danger.srgb(dark));
     // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
     css += &format!(
-        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n"
+        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        DrawnValues::GTK_ERROR_LABEL_INK_SHARE,
     );
     // The theme lays a red veil under the text of a refused field, which takes more of that colour.
     css + &format!(
         "{w} entry.error, {w} spinbutton.error \
-         {{ color: mix({danger}, @theme_fg_color, 0.4); }}\n"
+         {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        DrawnValues::GTK_REJECTED_FIELD_INK_SHARE,
     )
 }
 
@@ -368,13 +381,6 @@ pub fn alpha_css(percent: u8) -> String {
     }
 }
 
-/// The sidebar of the XFCE design, the tint of its selected row and the two ends of the shine laid
-/// over that tint at half strength: the conflict badge is read on them (`badge_ink`).
-pub(super) const XFCE_SIDEBAR: &str = "shade(@theme_bg_color, 1.07)";
-pub(super) const XFCE_SELECTED_TINT: &str = "alpha(@theme_selected_bg_color, 0.25)";
-pub(super) const XFCE_RAISE: &str = "shade(@theme_bg_color, 1.04)";
-pub(super) const XFCE_SINK: &str = "shade(@theme_bg_color, 0.96)";
-
 /// The measures of the XFCE design over the rules above: a window that carries
 /// [`XFCE_CLASS`] takes the Greybird radius and row heights, and wins by its extra class.
 pub fn xfce_rules() -> String {
@@ -384,25 +390,25 @@ pub fn xfce_rules() -> String {
     // `@borders`) or a shade of one: a theme switch repaints the window with no rebuild.
     let bg = "@theme_bg_color";
     let fg = "@theme_fg_color";
-    let dim = "alpha(@theme_fg_color, 0.85)";
+    let dim = format!("alpha({fg}, {})", DesignValues::XFCE_SECONDARY_INK);
     let line = "@borders";
     let field = "@theme_base_color";
-    let tint = XFCE_SELECTED_TINT;
-    let raise = XFCE_RAISE;
-    let sink = XFCE_SINK;
-    let sidebar = XFCE_SIDEBAR;
-    let hi = "alpha(shade(@theme_bg_color, 1.9), 0.6)";
-    let shade = "alpha(shade(@theme_bg_color, 0.3), 0.4)";
-    let button =
-        "linear-gradient(to bottom, shade(@theme_bg_color, 1.08), shade(@theme_bg_color, 0.98))";
-    let hover =
-        "linear-gradient(to bottom, shade(@theme_bg_color, 1.16), shade(@theme_bg_color, 1.06))";
-    let pressed =
-        "linear-gradient(to bottom, shade(@theme_bg_color, 0.9), shade(@theme_bg_color, 0.82))";
-    // The primary button of the prototype. Greybird compiles its own gradient, which is darker than
-    // this one in the dark scheme.
-    let primary = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.07), shade(@theme_selected_bg_color, 0.99))";
-    let primary_hover = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.13), shade(@theme_selected_bg_color, 1.05))";
+    let accent = "@theme_selected_bg_color";
+    let tint = format!("alpha({accent}, {})", DesignValues::XFCE_SELECTED_TINT);
+    let raise = format!("shade({bg}, {})", DesignValues::XFCE_RAISED_SHADE);
+    let sink = format!("shade({bg}, {})", DesignValues::XFCE_SUNKEN_SHADE);
+    let sidebar = format!("shade({bg}, {})", DesignValues::XFCE_SIDEBAR_SHADE);
+    let shade_at = |(shade, alpha)| format!("alpha(shade({bg}, {shade}), {alpha})");
+    let hi = shade_at(DesignValues::XFCE_INSET_HIGHLIGHT);
+    let shade = shade_at(DesignValues::XFCE_SHADOW);
+    let gradient = |ink, (top, bottom)| {
+        format!("linear-gradient(to bottom, shade({ink}, {top}), shade({ink}, {bottom}))")
+    };
+    let button = gradient(bg, DesignValues::XFCE_BUTTON_GRADIENT);
+    let hover = gradient(bg, DesignValues::XFCE_HOVER_GRADIENT);
+    let pressed = gradient(bg, DesignValues::XFCE_PRESSED_GRADIENT);
+    let primary = gradient(accent, DesignValues::XFCE_PRIMARY_GRADIENT);
+    let primary_hover = gradient(accent, DesignValues::XFCE_PRIMARY_HOVER_GRADIENT);
     let radius = format!("{}px", table.metric(Measure::CardRadius));
     let nav_row = format!("{}px", table.metric(Measure::NavRowHeight));
     // GTK adds the hairline of the XFCE row to its content height: the row itself keeps the
@@ -459,7 +465,7 @@ pub fn xfce_rules() -> String {
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
-{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {XFCE_DESCRIPTION_FONT}; }}
+{window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {description_font}%; }}
 {window} spinbutton {{ min-width: {entry_w}; min-height: {control_h}; border-radius: {radius}; }}
 {window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
 {window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
@@ -477,11 +483,11 @@ pub fn xfce_rules() -> String {
 {window} .tessera-sidebar {{ border-right-color: {line}; }}
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: {NO_MARGIN}; padding: {NO_PADDING}; border-radius: {SQUARE_RADIUS}; \
  border-top: {hairline} solid transparent; border-bottom: {hairline} solid transparent; }}
-{window} .tessera-sidebar .navigation-sidebar row:focus-visible {{ outline: {XFCE_NAV_OUTLINE} alpha(@theme_selected_bg_color, 0.9); \
+{window} .tessera-sidebar .navigation-sidebar row:focus-visible {{ outline: {XFCE_NAV_OUTLINE} alpha({accent}, {nav_focus}); \
  outline-offset: {XFCE_NAV_OUTLINE_OFFSET}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ \
- background-color: {tint}; background-image: linear-gradient(to bottom, alpha({raise}, 0.5), alpha({sink}, 0.5)); \
- border-top-color: shade({bg}, 0.85); border-bottom-color: shade({bg}, 1.12); font-weight: {WEIGHT_REGULAR}; }}
+ background-color: {tint}; background-image: linear-gradient(to bottom, alpha({raise}, {nav_shine}), alpha({sink}, {nav_shine})); \
+ border-top-color: shade({bg}, {nav_top}); border-bottom-color: shade({bg}, {nav_bottom}); font-weight: {WEIGHT_REGULAR}; }}
 {window} .tessera-search-bar > * {{ margin: {NO_MARGIN}; }}
 {window} .tessera-search-bar entry {{ min-height: {XFCE_SEARCH_ENTRY_HEIGHT}; margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; \
  border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; background-color: {field}; box-shadow: none; }}
@@ -489,7 +495,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-search-bar entry > text:focus-visible {{ outline: none; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
  background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
-{window}.{DARK_CLASS} .tessera-kbd {{ color: alpha(@theme_fg_color, 0.6); }}
+{window}.{DARK_CLASS} .tessera-kbd {{ color: alpha({fg}, {hint_ink}); }}
 {window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
  background-image: {button}; background-color: transparent; \
  box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
@@ -526,8 +532,16 @@ pub fn xfce_rules() -> String {
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
 {window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; box-shadow: none; }}
 {window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
-{window} .tessera-sidebar list > label.tessera-group-title {{ font-size: 10px; letter-spacing: 0.08em; }}
-"
+{window} .tessera-sidebar list > label.tessera-group-title {{ font-size: {caption_size}px; letter-spacing: {caption_tracking}em; }}
+",
+        description_font = DesignValues::XFCE_DESCRIPTION_FONT_PERCENT,
+        caption_size = DesignValues::XFCE_NAV_CAPTION_PX,
+        caption_tracking = DesignValues::NAV_CAPTION_TRACKING_EM,
+        nav_focus = DesignValues::XFCE_NAV_FOCUS_ALPHA,
+        nav_shine = DesignValues::XFCE_NAV_SHINE,
+        nav_top = DesignValues::XFCE_NAV_BORDER_TOP,
+        nav_bottom = DesignValues::XFCE_NAV_BORDER_BOTTOM,
+        hint_ink = DesignValues::XFCE_KEY_HINT_DARK_INK,
     )
 }
 

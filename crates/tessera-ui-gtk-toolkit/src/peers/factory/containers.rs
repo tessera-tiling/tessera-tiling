@@ -145,9 +145,8 @@ impl GtkFactory {
             .as_ref()
             .and_then(|parent| self.placed.get(parent))
             .is_some_and(|(kind, _)| matches!(kind, NodeKind::List | NodeKind::Fold));
-        let is_framed = node.frame == DeclaredFrame::Framed
-            && container(node).axis == Axis::Vertical
-            && !in_card;
+        let is_framed =
+            DrawnValues::frames_vertical_group(node.frame, container(node).axis, in_card);
         let orientation = if container(node).axis == Axis::Horizontal {
             gtk4::Orientation::Horizontal
         } else {
@@ -411,21 +410,12 @@ impl GtkFactory {
                 // Granted and denied lead a health card as a circled mark (`.health-card .ic`); the
                 // warning triangle and the unknown state only lead a health card, a banner keeps
                 // its own.
-                let glyph = match node.symbol {
-                    Some(Symbol::StatusGranted) => {
-                        Some(circled_glyph(&[&[(7.5, 12.5), (10.5, 15.5), (16.5, 9.0)]]).upcast())
+                use tessera_ui::toolkit::app_glyph::{HealthGlyph, health_glyph};
+                let glyph = match health_glyph(node.symbol) {
+                    HealthGlyph::Circled(strokes) => Some(circled_glyph(strokes).upcast()),
+                    HealthGlyph::Banner(fallback) => {
+                        banner_glyph(node.symbol).or_else(|| fallback.map(symbolic_icon))
                     }
-                    Some(Symbol::StatusDenied) => Some(
-                        circled_glyph(&[&[(9.0, 9.0), (15.0, 15.0)], &[(15.0, 9.0), (9.0, 15.0)]])
-                            .upcast(),
-                    ),
-                    symbol => banner_glyph(symbol).or_else(|| match symbol {
-                        Some(Symbol::Warning) => Some(symbolic_icon("dialog-warning-symbolic")),
-                        Some(Symbol::StatusUnknown) => {
-                            Some(symbolic_icon("dialog-information-symbolic"))
-                        }
-                        _ => None,
-                    }),
                 };
                 if let (Some(glyph), Some(root)) = (glyph, built.root.downcast_ref::<gtk4::Box>()) {
                     glyph.set_valign(gtk4::Align::Center);

@@ -109,7 +109,7 @@ impl AdwFactory {
             .as_ref()
             .and_then(|parent| self.gtk.placement_of(parent))
             .is_some_and(|(kind, _)| kind == NodeKind::Card);
-        if node.frame == GroupFrame::Framed && container(node).axis == Axis::Vertical && !in_card {
+        if DrawnValues::frames_vertical_group(node.frame, container(node).axis, in_card) {
             self.rows_of.insert(node.id.clone());
         } else {
             self.rows_of.remove(&node.id);
@@ -137,12 +137,12 @@ impl AdwFactory {
         // such a group, and its name belongs on the line its pill trails.
         // shortcut: the label reads the name once; upgrade when an area can be renamed while
         // its card is on screen.
-        if node.heading.is_some()
-            && hint.axis == Axis::Horizontal
-            && let Some(text) = node.text.as_deref().filter(|text| !text.is_empty())
-            && node.parent.as_ref().is_some_and(|parent| {
-                matches!(self.gtk.placement_of(parent), Some((NodeKind::Card, _)))
-            })
+        let parent = node
+            .parent
+            .as_ref()
+            .and_then(|parent| self.gtk.placement_of(parent))
+            .map(|(kind, _)| kind);
+        if let Some(text) = tessera_ui::toolkit::realize::card_heading(node, hint.axis, parent)
             && let Some(line) = self
                 .gtk
                 .native(&node.id)

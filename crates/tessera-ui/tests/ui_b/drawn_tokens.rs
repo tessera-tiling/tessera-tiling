@@ -16,6 +16,129 @@ use tessera_ui::wcag::contrast_ratio;
 
 const TEXT_CONTRAST: f64 = 4.5;
 
+#[test]
+fn a_drag_grip_keeps_its_dot_grid_and_minimum_radius() {
+    use tessera_ui::toolkit::design_values::DesignValues;
+
+    let (dots, radius) = DesignValues::drag_grip(10.0, 20.0);
+    assert_eq!(
+        dots,
+        [
+            (3.0, 4.0),
+            (3.0, 10.0),
+            (3.0, 16.0),
+            (7.0, 4.0),
+            (7.0, 10.0),
+            (7.0, 16.0)
+        ]
+    );
+    assert_eq!(radius, 1.25);
+    let (dots, radius) = DesignValues::drag_grip(5.0, 10.0);
+    assert_eq!(dots[5], (3.5, 8.0));
+    assert_eq!(radius, 1.0);
+}
+
+#[test]
+fn monitor_fill_uses_selection_and_replaces_the_blend_in_high_contrast() {
+    for (selected, contrast, expected) in [
+        (true, None, [14, 28, 35]),
+        (false, None, [44, 22, 11]),
+        (true, Some([9, 8, 7]), [9, 8, 7]),
+        (false, Some([9, 8, 7]), [9, 8, 7]),
+    ] {
+        assert_eq!(
+            DrawnValues::windows_monitor_fill(
+                selected,
+                [0; 3],
+                [100, 200, 250],
+                [200, 100, 50],
+                contrast,
+            ),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn windows_accent_fallback_reads_base_before_shades_even_when_shades_succeed() {
+    use std::cell::RefCell;
+
+    let base = [3, 4, 5];
+    let light = [20, 30, 40];
+    let dark = [50, 60, 70];
+    for (is_dark, shades, expected) in [
+        (false, Some([light, dark]), light),
+        (true, Some([light, dark]), dark),
+        (true, None, base),
+    ] {
+        let reads = RefCell::new(Vec::new());
+        let accent = DrawnValues::fluent_control_accent(
+            is_dark,
+            None,
+            || {
+                reads.borrow_mut().push("published");
+                None
+            },
+            || {
+                reads.borrow_mut().push("shades");
+                shades
+            },
+            || {
+                reads.borrow_mut().push("base");
+                base
+            },
+        );
+        assert_eq!(accent, expected);
+        assert_eq!(reads.into_inner(), ["published", "base", "shades"]);
+    }
+}
+
+#[test]
+fn a_bare_page_end_keeps_the_tail_without_a_second_group_gap() {
+    assert_eq!(DrawnValues::page_bottom_margin(22, false), 112);
+    assert_eq!(DrawnValues::page_bottom_margin(22, true), 90);
+    assert_eq!(DrawnValues::page_bottom_margin(16, false), 106);
+}
+
+#[test]
+fn gtk_pill_paint_uses_monospace_and_keeps_muted_ink_legible() {
+    use tessera_ui::toolkit::component::{Look, TagTone};
+    use tessera_ui::toolkit::drawn::GtkPillColor;
+    let drawn = DrawnValues::DEFAULT;
+    for look in [Look::Code, Look::Command] {
+        let pill = drawn.gtk_pill_paint(look, false).unwrap();
+        assert!(pill.monospace);
+        assert_eq!(pill.outline, GtkPillColor::Native(Color::Separator));
+        assert_eq!(pill.ink, GtkPillColor::Native(Color::Text));
+        assert_eq!(pill.fill, GtkPillColor::Spec(drawn.light.field));
+    }
+    let muted = |dark| {
+        drawn
+            .gtk_pill_paint(Look::Tag(TagTone::Muted), dark)
+            .unwrap()
+    };
+    assert_eq!(muted(false).ink, GtkPillColor::StrongMutedLight);
+    assert_eq!(muted(true).ink, GtkPillColor::Native(Color::SecondaryText));
+}
+
+#[test]
+fn winui_filled_tags_drop_the_outline_except_in_high_contrast() {
+    use tessera_ui::toolkit::component::{Look, TagTone};
+    use tessera_ui::toolkit::drawn::WinTagSkin;
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let effect = drawn.windows_tag_paint(Look::Effect, false);
+    assert_eq!(effect.skin, WinTagSkin::AccentTint);
+    assert_eq!(effect.border_width, 0);
+    let contrast = drawn.windows_tag_paint(Look::Effect, true);
+    assert_eq!(contrast.skin, WinTagSkin::ContrastWindow);
+    assert_eq!(contrast.border_width, 1);
+    let muted = drawn.windows_tag_paint(Look::Tag(TagTone::Muted), false);
+    assert_eq!(
+        muted.skin,
+        WinTagSkin::Roles(Color::Separator, Color::SecondaryText)
+    );
+}
+
 fn channels(color: PreviewColor) -> [f64; 3] {
     [color.0, color.1, color.2].map(f64::from)
 }

@@ -29,6 +29,7 @@ mod frame;
 mod grid;
 mod hints;
 mod measure;
+mod row_fitting;
 mod solver;
 mod spec;
 mod types;
@@ -38,6 +39,7 @@ pub use frame::*;
 pub use grid::*;
 pub use hints::*;
 pub use measure::*;
+pub use row_fitting::*;
 use solver::*;
 pub use solver::{
     CompactWrap, FlowMeasure, InlineMeasure, TrackShare, WrapTrack, allocate_inline_line,
