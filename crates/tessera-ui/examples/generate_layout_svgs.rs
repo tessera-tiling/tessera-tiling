@@ -29,6 +29,13 @@ fn main() {
     let target = std::env::args_os().nth(1).map(PathBuf::from);
     let output_dir = target.as_deref().unwrap_or(&assets).join("layouts");
     if let Some(target) = &target {
+        fs::create_dir_all(target).expect("create export directory");
+        let source = fs::canonicalize(assets.join("artwork")).expect("approved artwork directory");
+        let destination = fs::canonicalize(target).expect("export directory");
+        assert!(
+            !destination.starts_with(&source) && destination.join("artwork") != source,
+            "export directory must not contain or be inside the approved artwork directory"
+        );
         copy_artwork(&assets.join("artwork"), &target.join("artwork"))
             .expect("copy approved artwork");
     }
