@@ -361,13 +361,42 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
                 crate::layout::SizeAxis::Height => floor.height,
             }
         };
-        return state
-            .allocation_order(output)
-            .into_iter()
-            .take(members.end)
-            .skip(members.start)
+        let order = state.allocation_order(output);
+        let failing = order.get(members.clone())?;
+        let rank = |&id: &WindowId| (demand(id), std::cmp::Reverse(id.raw()));
+        if let Some(id) = failing
+            .iter()
+            .copied()
             .filter(|&id| eligible(id) && demand(id) != 0)
-            .max_by_key(|&id| (demand(id), std::cmp::Reverse(id.raw())));
+            .max_by_key(rank)
+        {
+            return Some(id);
+        }
+        if failing.iter().copied().any(eligible) {
+            return None;
+        }
+        let mut siblings: Vec<_> = order
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(index, id)| !members.contains(index) && eligible(*id))
+            .collect();
+        // BSP's cascade introduces one sibling at each enclosing split, nearest first.
+        if state.effective(Some(output)).layout() == crate::layout::LayoutId::Bsp {
+            siblings.sort_unstable_by_key(|(index, _)| std::cmp::Reverse(*index));
+        } else {
+            siblings.sort_unstable_by_key(|(_, id)| std::cmp::Reverse(rank(id)));
+        }
+        return siblings.into_iter().map(|(_, id)| id).find(|&id| {
+            let mut candidate = state.clone();
+            let Some(window) = candidate.window_mut(id) else {
+                return false;
+            };
+            window.model.set_overflow_float(Some(OverflowFloat {
+                refused: LearnedMinimum::default(),
+            }));
+            candidate.placements_for_output(output).is_ok()
+        });
     }
     let mut without_heights = state.clone();
     for window in without_heights.windows.values_mut() {

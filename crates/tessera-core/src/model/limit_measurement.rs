@@ -14,6 +14,13 @@ pub(crate) enum LimitMeasurement {
     Rechecking(Rect),
     Rechecked(SettleOutcome, ObsSeq),
     Confirming(SettleOutcome, Rect),
+    Corroborating {
+        original: Rect,
+        reply: SettleOutcome,
+        sequence: ObsSeq,
+        floor: LearnedMinimum,
+        ceiling: LearnedMaximum,
+    },
     Measured(Rect),
 }
 
@@ -68,6 +75,11 @@ impl Session {
                 return false;
             }
             Confirming(first, _) if first.requested == outcome.requested => return false,
+            Corroborating {
+                original, reply, ..
+            } if original == outcome.requested || reply.requested == outcome.requested => {
+                return false;
+            }
             Measured(original) if original == outcome.requested => return false,
             _ => {
                 *measurement = if constrained(outcome) {
@@ -126,21 +138,50 @@ impl Session {
                 0
             },
         };
-        let before = (
-            self.minimum_floor(outcome.window),
-            self.maximum_ceiling(outcome.window),
-        );
+        if !floor.is_unknown() || !ceiling.is_unknown() {
+            *measurement = Corroborating {
+                original: first.requested,
+                reply: outcome,
+                sequence,
+                floor,
+                ceiling,
+            };
+        }
+        false
+    }
+
+    /// Promotes a distinct settled reply only when a newer inventory confirms it.
+    pub fn corroborate_size_reply(&mut self, id: WindowId, planned: Rect, observed: Rect) -> bool {
+        let now = self.observed_seq;
+        let Some(window) = self.window_mut(id) else {
+            return false;
+        };
+        let LimitMeasurement::Corroborating {
+            original,
+            reply,
+            sequence,
+            floor,
+            ceiling,
+        } = window.model.limit_measurement
+        else {
+            return false;
+        };
+        if planned != original {
+            window.model.limit_measurement = LimitMeasurement::Idle;
+            return false;
+        }
+        if now <= sequence || reply.effective != observed {
+            return false;
+        }
+        window.model.limit_measurement = LimitMeasurement::Measured(original);
+        let before = (self.minimum_floor(id), self.maximum_ceiling(id));
         if !floor.is_unknown() {
-            self.record_learned_minimum(outcome.window, floor);
+            self.record_learned_minimum(id, floor);
         }
         if !ceiling.is_unknown() {
-            self.record_learned_maximum(outcome.window, ceiling);
+            self.record_learned_maximum(id, ceiling);
         }
-        before
-            != (
-                self.minimum_floor(outcome.window),
-                self.maximum_ceiling(outcome.window),
-            )
+        before != (self.minimum_floor(id), self.maximum_ceiling(id))
     }
 
     /// Chooses a retry only from a fresh inventory that corroborates the latest reply.

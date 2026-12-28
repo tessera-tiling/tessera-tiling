@@ -18,6 +18,7 @@ pub(super) struct ScriptExchange {
     waiting: ScriptOutputs,
     replies: Vec<(OutputId, ActiveCustomLayout, Vec<Placement>)>,
     overflow: Option<overflow::PendingOverflowMove>,
+    pair: Option<[WindowId; 2]>,
     started: bool,
 }
 
@@ -80,8 +81,13 @@ impl App {
         candidate: Session,
         effects: Vec<Effect>,
         waiting: ScriptOutputs,
+        pair: Option<[WindowId; 2]>,
     ) -> Result<(), EffectFailure> {
-        self.stage_script_trial(candidate, effects, waiting, None)
+        self.stage_script_trial(candidate, effects, waiting, None)?;
+        if let Some(trial) = &mut self.script_exchange {
+            trial.pair = pair;
+        }
+        Ok(())
     }
 
     pub(super) fn stage_script_trial(
@@ -103,6 +109,7 @@ impl App {
             waiting,
             replies: Vec::new(),
             overflow,
+            pair: None,
             started: false,
         });
         self.advance_script_exchange()
@@ -176,8 +183,10 @@ impl App {
     ) {
         let mut changed = Vec::new();
         for target in trial.candidate.tiled_outputs() {
-            let old = trial.before.tiled_window_ids(target);
-            let new = trial.candidate.tiled_window_ids(target);
+            let old = trial.before.area_members(trial.before.workspace, target);
+            let new = trial
+                .candidate
+                .area_members(trial.candidate.workspace, target);
             changed.extend(
                 new.iter().enumerate().filter_map(|(rank, &window)| {
                     (old.get(rank) != Some(&window)).then_some(window)
@@ -187,7 +196,13 @@ impl App {
         if changed.is_empty() {
             changed.extend(trial.candidate.active_window());
         }
-        let error = CoreError::Layout(reason).exchange(&trial.candidate, output, &changed);
+        let participants = trial
+            .pair
+            .as_ref()
+            .map_or(changed.as_slice(), |pair| pair.as_slice());
+        let error = CoreError::Layout(reason)
+            .exchange(&trial.candidate, output, participants)
+            .with_exchange_origin(&trial.before);
         let error = self.room_error(output, &error);
         if let Some(detail) = error.detail() {
             self.failed_layouts.insert(output, detail.to_owned());
@@ -218,12 +233,16 @@ impl App {
             }
             return Ok(());
         }
-        let LayoutResult::Done(done) = job.result else {
-            if let Some(move_) = trial.overflow {
-                return self.try_overflow_move(move_);
+        let done = match job.result {
+            LayoutResult::Done(done) => done,
+            LayoutResult::Failed { feedback } => {
+                self.failed_layouts.insert(output, feedback.clone());
+                self.push_feedback(tessera_ui::hud::HudNotice::told(
+                    tessera_ui::toolkit::component::Level::Failure,
+                    feedback,
+                ));
+                return Ok(());
             }
-            self.report_script_refusal(output, &trial, LayoutError::DegenerateGeometry);
-            return Ok(());
         };
         let windows = trial.candidate.tiled_window_ids(output);
         let refusal = if self.layouts.window_ids(&trial.candidate, output)? != job.window_ids

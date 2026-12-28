@@ -133,16 +133,8 @@ impl App {
         verdict: Verdict,
     ) -> Result<(), EffectFailure> {
         let window = outcome.window;
-        let before = self.state.minimum_floor(window);
-        let mut changed = false;
-        trace_learned_ceiling(&mut self.state, &self.localizer, window, |state| {
-            changed =
-                state.measure_size_reply(crate::wiring::effects::geometry::settle_outcome(outcome));
-        });
-        if changed && self.state.minimum_floor(window) != before {
-            tracing::debug!(?window, floor = ?self.state.minimum_floor(window), "{}",
-                self.localizer.text("log-debug-overflow-learned-window-minimum-size"));
-        }
+        self.state
+            .measure_size_reply(crate::wiring::effects::geometry::settle_outcome(outcome));
         match verdict {
             Verdict::Fits(size) => {
                 // The frame the manager accepted retires the pending retile.
@@ -167,6 +159,36 @@ impl App {
             }
             Verdict::Nothing | Verdict::Refused { .. } => {}
         }
+        self.apply_size_conflict(window, outcome.requested, false)
+    }
+
+    pub(super) fn corroborate_size_limit(
+        &mut self,
+        window: WindowId,
+        planned: Rect,
+        observed: Rect,
+    ) -> Result<(), EffectFailure> {
+        let before = self.state.minimum_floor(window);
+        let mut changed = false;
+        trace_learned_ceiling(&mut self.state, &self.localizer, window, |state| {
+            changed = state.corroborate_size_reply(window, planned, observed);
+        });
+        if changed {
+            if self.state.minimum_floor(window) != before {
+                tracing::debug!(?window, floor = ?self.state.minimum_floor(window), "{}",
+                    self.localizer.text("log-debug-overflow-learned-window-minimum-size"));
+            }
+            self.apply_size_conflict(window, planned, true)?;
+        }
+        Ok(())
+    }
+
+    fn apply_size_conflict(
+        &mut self,
+        window: WindowId,
+        requested: Rect,
+        changed: bool,
+    ) -> Result<(), EffectFailure> {
         let Some(output) = self.state.window(window).map(Window::output) else {
             return Ok(());
         };
@@ -175,7 +197,7 @@ impl App {
         if !script && changed && !floors_fit(&self.state, output) {
             return self.apply_overflow_policy_for_output(output);
         }
-        if outcome.requested.width() >= floor.width && outcome.requested.height() >= floor.height {
+        if requested.width() >= floor.width && requested.height() >= floor.height {
             if changed && !script {
                 self.push_retile(output, RelayoutCause::WindowTopology);
             }
@@ -184,24 +206,21 @@ impl App {
 
         // A refilled conciliator budget expires the pending retile.
         self.overflow.observe_budget(
-            outcome.window,
-            outcome.requested,
+            window,
+            requested,
             self.frames
                 .conciliator
-                .generation(outcome.window, &Order::Frame(outcome.requested)),
+                .generation(window, &Order::Frame(requested)),
         );
 
         // At most one retile per refusal: a second refusal for the same
         // window arrives before the first retile was applied, and the manager
         // would refuse it again.
-        if !self.overflow.schedule(outcome.window) {
+        if !self.overflow.schedule(window) {
             return Ok(());
         }
 
-        self.apply_overflow_policy(
-            outcome.window,
-            self.refused_slot(outcome.window, outcome.requested),
-        )
+        self.apply_overflow_policy(window, self.refused_slot(window, requested))
     }
 
     /// Whether the script that arranges the output of `window` did not give it `frame`. The

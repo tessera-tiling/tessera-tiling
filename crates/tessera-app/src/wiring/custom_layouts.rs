@@ -471,6 +471,7 @@ impl App {
         }
         if let LayoutResult::Done(done) = job.result
             && self.layouts.window_ids(&trial.candidate, output)? == job.window_ids
+            && done.placements.len() == trial.candidate.tiled_window_ids(output).len()
             && super::custom_trials::script_placements_fit(
                 &trial.candidate,
                 output,

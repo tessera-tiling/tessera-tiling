@@ -158,6 +158,10 @@ impl App {
         };
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
+        let exchange_pair = match &command {
+            Command::SwapWindows { left, right } => Some([*left, *right]),
+            _ => None,
+        };
         let mut candidate = (super::super::custom_trials::is_exchange(&command)
             && !self.custom_layouts_in_use().is_empty())
         .then(|| self.state.clone());
@@ -221,7 +225,7 @@ impl App {
         if let Some(candidate) = candidate {
             let scripted = self.changed_script_outputs(&candidate);
             if !scripted.is_empty() {
-                self.stage_script_exchange(candidate, effects.effects, scripted)?;
+                self.stage_script_exchange(candidate, effects.effects, scripted, exchange_pair)?;
                 return Ok(false);
             }
             self.state = candidate;

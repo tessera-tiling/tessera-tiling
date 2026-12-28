@@ -250,8 +250,11 @@ impl App {
             if !seen.mapped || seen.fullscreen || held.contains(&window) {
                 continue;
             }
-            if let Some((original, target)) =
-                self.state.size_measurement_request(window, seen.frame)
+            let observed = seen.frame;
+            if let Some(planned) = self.frames.conciliator.planned_frame(window) {
+                self.corroborate_size_limit(window, planned, observed)?;
+            }
+            if let Some((original, target)) = self.state.size_measurement_request(window, observed)
             {
                 self.frames
                     .conciliator

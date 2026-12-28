@@ -7,6 +7,7 @@
 use crate::geometry::Direction;
 use crate::layout::{LayoutError, LayoutId, SizeAxis, WindowId};
 use crate::model::OutputId;
+use crate::overflow::{LearnedMaximum, LearnedMinimum};
 
 /// Typed command-layer failure. Never localized; presentation crates map these
 /// values to catalog keys.
@@ -62,10 +63,22 @@ pub enum CoreError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExchangeDestination {
     pub window: WindowId,
+    pub original_output: Option<OutputId>,
+    pub original_rank: Option<usize>,
     pub output: OutputId,
     pub rank: Option<usize>,
 }
 
+/// Bounds supplied by each owner, before resolving them for allocation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WindowLimitProvenance {
+    pub window: WindowId,
+    pub configured: LearnedMinimum,
+    pub declared_minimum: Option<LearnedMinimum>,
+    pub learned_minimum: Option<LearnedMinimum>,
+    pub declared_maximum: Option<LearnedMaximum>,
+    pub learned_maximum: Option<LearnedMaximum>,
+}
 /// Facts from the failed candidate, before its order and splits are discarded.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExchangeRefusal {
@@ -74,6 +87,7 @@ pub struct ExchangeRefusal {
     pub reason: LayoutError,
     pub destinations: Vec<ExchangeDestination>,
     pub members: Vec<(WindowId, u32, u32)>,
+    pub limits: Vec<WindowLimitProvenance>,
     pub gaps: Option<u64>,
 }
 
@@ -87,12 +101,14 @@ impl std::fmt::Display for ExchangeRefusal {
             self.reason
         )?;
         for target in &self.destinations {
-            write!(
-                f,
-                "; window {} to output {}",
-                target.window.raw(),
-                target.output.raw()
-            )?;
+            write!(f, "; window {}", target.window.raw())?;
+            if let Some(output) = target.original_output {
+                write!(f, " from output {}", output.raw())?;
+                if let Some(rank) = target.original_rank {
+                    write!(f, " rank {rank}")?;
+                }
+            }
+            write!(f, " to output {}", target.output.raw())?;
             if let Some(rank) = target.rank {
                 write!(f, " rank {rank}")?;
             }
@@ -102,6 +118,29 @@ impl std::fmt::Display for ExchangeRefusal {
         }
         for &(id, width, height) in &self.members {
             write!(f, "; window {} minimum {width}x{height}", id.raw())?;
+        }
+        for limit in &self.limits {
+            write!(f, "; window {} bounds:", limit.window.raw())?;
+            for (label, value) in [
+                (
+                    "configured",
+                    (!limit.configured.is_unknown()).then_some(limit.configured),
+                ),
+                ("declared", limit.declared_minimum),
+                ("learned", limit.learned_minimum),
+            ] {
+                if let Some(min) = value {
+                    write!(f, " {label} {}x{}", min.width, min.height)?;
+                }
+            }
+            for (label, value) in [
+                ("declared", limit.declared_maximum),
+                ("learned", limit.learned_maximum),
+            ] {
+                if let Some(max) = value {
+                    write!(f, " {label} maximum {}x{}", max.width, max.height)?;
+                }
+            }
         }
         Ok(())
     }
@@ -115,6 +154,25 @@ impl CoreError {
     pub fn is_size_refusal(&self) -> bool {
         matches!(self, Self::Layout(reason) if reason.is_refusal())
             || matches!(self, Self::ExchangeRefused(_))
+    }
+
+    /// Adds original ranks from the committed order, not the rejected candidate.
+    #[must_use]
+    pub fn with_exchange_origin(mut self, before: &crate::Session) -> Self {
+        if let Self::ExchangeRefused(facts) = &mut self {
+            for participant in &mut facts.destinations {
+                if let Some(window) = before.window(participant.window) {
+                    let output = window.output();
+                    participant.original_output = Some(output);
+                    participant.original_rank = before
+                        .tiled_window_ids(output)
+                        .iter()
+                        .position(|&id| id == participant.window)
+                        .map(|rank| rank + 1);
+                }
+            }
+        }
+        self
     }
 
     /// Adds facts from a proposed arrangement that has not been committed.
@@ -140,6 +198,24 @@ impl CoreError {
                     floor.width.max(state.policy.window_minimum_size.width),
                     floor.height.max(state.policy.window_minimum_size.height),
                 )
+            })
+            .collect();
+        let limits = members
+            .iter()
+            .filter_map(|&(id, _, _)| {
+                let model = &state.window(id)?.model;
+                let configured = state.policy.window_minimum_size;
+                Some(WindowLimitProvenance {
+                    window: id,
+                    configured: LearnedMinimum {
+                        width: configured.width,
+                        height: configured.height,
+                    },
+                    declared_minimum: model.declared_minimum,
+                    learned_minimum: model.learned_minimum,
+                    declared_maximum: model.declared_maximum,
+                    learned_maximum: model.learned_maximum,
+                })
             })
             .collect();
         let gaps = match reason {
@@ -171,6 +247,8 @@ impl CoreError {
                     .map(|rank| rank + 1);
                 Some(ExchangeDestination {
                     window,
+                    original_output: None,
+                    original_rank: None,
                     output,
                     rank,
                 })
@@ -182,6 +260,7 @@ impl CoreError {
             reason,
             destinations,
             members,
+            limits,
             gaps,
         }))
     }

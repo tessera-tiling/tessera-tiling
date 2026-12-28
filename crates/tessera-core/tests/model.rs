@@ -360,10 +360,7 @@ mod session_model {
             assert!(!state.measure_size_reply(confirming));
             assert_eq!(state.minimum_floor(id).width, 0);
             inventory(&mut state, id, Some(confirming.effective));
-            assert_eq!(
-                state.size_measurement_request(id, confirming.effective),
-                None
-            );
+            assert!(state.corroborate_size_reply(id, first.requested, confirming.effective));
             assert_eq!(
                 state.minimum_floor(id),
                 LearnedMinimum {
@@ -478,6 +475,8 @@ mod session_model {
             .size_measurement_request(id, opening.effective)
             .unwrap();
         state.measure_size_reply(limit_evidence::measured(id, target.width(), reached));
+        limit_evidence::inventory(state, id, Some(opening.effective));
+        assert!(state.corroborate_size_reply(id, opening.requested, opening.effective));
     }
     #[test]
     fn learned_minimum_and_natural_size_survive_rebuild() {
