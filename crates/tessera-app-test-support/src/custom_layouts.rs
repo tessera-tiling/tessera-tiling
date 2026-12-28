@@ -27,6 +27,8 @@ pub struct FakeCustomLayouts {
     scripts: BTreeMap<String, String>,
     layouts: BTreeMap<String, ActiveCustomLayout>,
     in_flight: Vec<(OutputId, ActiveCustomLayout)>,
+    trials: Vec<(u64, OutputId, ActiveCustomLayout, Vec<String>)>,
+    trial_answers: LayoutAnswers,
     answers: LayoutAnswers,
     waking: bool,
     /// Scripts that are discovered and cannot be read.
@@ -61,6 +63,12 @@ impl FakeCustomLayouts {
             answers: Arc::clone(answers),
             ..self
         }
+    }
+
+    /// Supplies answers for isolated candidate evaluations, separate from live jobs.
+    pub fn trial_answered_by(mut self, answers: &LayoutAnswers) -> Self {
+        self.trial_answers = Arc::clone(answers);
+        self
     }
 
     /// Answers the load checks only after an evaluation finished.
@@ -121,6 +129,7 @@ impl CustomLayoutPort for FakeCustomLayouts {
     fn set_waker(&mut self, _waker: LayoutWaker) {
         self.waking = true;
         self.in_flight.clear();
+        self.trials.clear();
     }
 
     fn has_waker(&self) -> bool {
@@ -133,6 +142,7 @@ impl CustomLayoutPort for FakeCustomLayouts {
 
     fn clear_pending(&mut self) {
         self.in_flight.clear();
+        self.trials.clear();
     }
 
     fn pending_jobs(&self) -> usize {
@@ -168,6 +178,55 @@ impl CustomLayoutPort for FakeCustomLayouts {
     ) -> Result<(), AppError> {
         self.in_flight.push((output, layout));
         Ok(())
+    }
+
+    fn start_swap_trial(
+        &mut self,
+        generation: u64,
+        layout: ActiveCustomLayout,
+        output: OutputId,
+        session: &Session,
+    ) -> Result<(), AppError> {
+        let ids = session
+            .tiled_window_ids(output)
+            .iter()
+            .map(|window| window.raw().to_string())
+            .collect();
+        self.trials.push((generation, output, layout, ids));
+        Ok(())
+    }
+
+    fn next_swap_trial(&mut self, _localizer: &Localizer) -> Option<(u64, FinishedLayoutJob)> {
+        let mut answers = self.trial_answers.lock().unwrap();
+        let (trial, answer) =
+            self.trials
+                .iter()
+                .enumerate()
+                .find_map(|(trial, (_, output, _, _))| {
+                    answers
+                        .iter()
+                        .position(|(answered, _)| answered == output)
+                        .map(|answer| (trial, answer))
+                })?;
+        let (output, result) = answers.remove(answer);
+        let (generation, _, layout, window_ids) = self.trials.remove(trial);
+        Some((
+            generation,
+            FinishedLayoutJob {
+                output,
+                layout,
+                window_ids,
+                carries_state: false,
+                retile_again: false,
+                last_try: true,
+                deferred_commands: Vec::new(),
+                result,
+            },
+        ))
+    }
+
+    fn clear_swap_trials(&mut self) {
+        self.trials.clear();
     }
 
     fn start_command(

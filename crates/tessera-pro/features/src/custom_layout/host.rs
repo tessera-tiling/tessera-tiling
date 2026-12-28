@@ -109,6 +109,7 @@ pub struct CustomLayoutHost {
     /// Custom-layout evaluations the sidecar is still answering, at most one
     /// per output. They are polled from the tick, never waited for.
     jobs: Vec<PendingLayoutJob>,
+    trials: Vec<(u64, OutputId, PendingEvaluation)>,
     /// Window, focus, space and layout changes each custom layout has not
     /// been told about yet, by key. They are delivered (`updateWithChange`) ahead
     /// of its next geometry evaluation.
@@ -135,6 +136,7 @@ impl CustomLayoutHost {
             waking,
             finished,
             jobs: Vec::new(),
+            trials: Vec::new(),
             changes: BTreeMap::new(),
             unchecked: VecDeque::new(),
             check: None,
@@ -300,6 +302,7 @@ impl CustomLayoutPort for CustomLayoutHost {
         self.wake = Self::announcing(Some(waker), &self.finished);
         self.evaluator = Self::waking(&self.sidecar, &self.wake);
         self.jobs.clear();
+        self.trials.clear();
         self.check_first();
     }
 
@@ -314,6 +317,7 @@ impl CustomLayoutPort for CustomLayoutHost {
     /// Drops the evaluations in flight and the queued changes of every layout.
     fn clear_pending(&mut self) {
         self.jobs.clear();
+        self.trials.clear();
         self.changes.clear();
     }
 
@@ -389,6 +393,63 @@ impl CustomLayoutPort for CustomLayoutHost {
             deferred_commands: Vec::new(),
         });
         Ok(())
+    }
+
+    fn start_swap_trial(
+        &mut self,
+        generation: u64,
+        layout: ActiveCustomLayout,
+        output: OutputId,
+        session: &Session,
+    ) -> Result<(), AppError> {
+        let evaluator = self
+            .evaluator
+            .isolated()
+            .ok_or_else(|| AppError::new(message_ids::COMMAND_UNAVAILABLE))?;
+        let inputs = layout_inputs(session, output)?;
+        let evaluation = PendingEvaluation::geometry_after(evaluator, layout, inputs, Vec::new());
+        let ended = evaluation.needs_no_answer();
+        self.trials.push((generation, output, evaluation));
+        if ended {
+            (self.wake)();
+        }
+        Ok(())
+    }
+
+    fn next_swap_trial(&mut self, localizer: &Localizer) -> Option<(u64, FinishedLayoutJob)> {
+        for index in 0..self.trials.len() {
+            if let Some(result) = self.trials[index].2.poll() {
+                let (generation, output, evaluation) = self.trials.remove(index);
+                return Some((
+                    generation,
+                    FinishedLayoutJob {
+                        output,
+                        layout: evaluation.layout().clone(),
+                        window_ids: evaluation
+                            .inputs()
+                            .windows
+                            .iter()
+                            .map(|window| window.id.clone())
+                            .collect(),
+                        carries_state: false,
+                        retile_again: false,
+                        last_try: true,
+                        deferred_commands: Vec::new(),
+                        result: match result {
+                            Ok(done) => LayoutResult::Done(done),
+                            Err(failure) => LayoutResult::Failed {
+                                feedback: failure.render(localizer),
+                            },
+                        },
+                    },
+                ));
+            }
+        }
+        None
+    }
+
+    fn clear_swap_trials(&mut self) {
+        self.trials.clear();
     }
 
     fn start_command(

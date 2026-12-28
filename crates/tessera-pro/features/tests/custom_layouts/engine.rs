@@ -728,3 +728,66 @@ fn the_core_build_engine_refuses_every_layout() {
         tessera_app::message_ids::COMMAND_UNAVAILABLE
     );
 }
+
+#[test]
+fn swap_offer_trial_evaluates_without_changing_the_live_layout() {
+    use tessera_app::CustomLayoutPort;
+
+    struct Isolated;
+    impl LayoutEvaluator for Isolated {
+        fn isolated(&self) -> Option<Arc<dyn LayoutEvaluator>> {
+            Some(Arc::new(Fake::default()))
+        }
+        fn evaluate(
+            &self,
+            _request: LayoutRequest,
+            _deadline: Duration,
+        ) -> Result<LayoutResponse, CustomLayoutError> {
+            panic!("a trial must not run on the live evaluator")
+        }
+    }
+
+    let (state, output) = state_with_window();
+    let mut host = CustomLayoutHost::new(Arc::new(Isolated), None);
+    let mut live = ActiveCustomLayout::new("spiral", "x");
+    live.state = Some(json!({ "n": 9 }));
+    host.activate(live.clone());
+    host.start_swap_trial(42, live.clone(), output, &state)
+        .unwrap();
+    let localizer = Localizer::with_locale("en-US");
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let (generation, answer) = loop {
+        if let Some(answer) = host.next_swap_trial(&localizer) {
+            break answer;
+        }
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        assert!(
+            !remaining.is_zero() && host.wait_finished(remaining),
+            "trial answer timed out"
+        );
+    };
+    assert_eq!(generation, 42);
+    assert_eq!(answer.output, output);
+    assert!(matches!(answer.result, tessera_app::LayoutResult::Done(_)));
+    assert_eq!(host.layout("spiral"), Some(&live));
+    assert_eq!(host.pending_jobs(), 0);
+}
+
+#[test]
+fn swap_offer_trial_refuses_a_shared_worker_without_disturbing_live_jobs() {
+    use tessera_app::CustomLayoutPort;
+    let (state, output) = state_with_window();
+    let mut host = CustomLayoutHost::new(Arc::new(Fake::default()), None);
+    let layout = ActiveCustomLayout::new("spiral", "x");
+    host.start_geometry(layout.clone(), output, &state, false)
+        .unwrap();
+    let error = host
+        .start_swap_trial(43, layout, output, &state)
+        .unwrap_err();
+    assert_eq!(
+        error.message_id(),
+        tessera_app::message_ids::COMMAND_UNAVAILABLE
+    );
+    assert!(host.job_in_flight(output));
+    assert_eq!(host.pending_jobs(), 1);
+}
