@@ -129,13 +129,11 @@ impl CoreError {
         if !reason.is_refusal() {
             return self;
         }
-        let ids = state.tiled_window_ids(output);
-        let members = match reason {
-            LayoutError::StripFloorsExceedArea { first, end, .. } => {
-                ids.get(first..end).unwrap_or(&ids)
-            }
-            _ => &ids,
-        };
+        let ids = state.allocation_order(output);
+        let members = reason
+            .floor_group()
+            .and_then(|(_, range)| ids.get(range))
+            .unwrap_or(&ids);
         let members: Vec<_> = members
             .iter()
             .map(|&id| {
@@ -159,6 +157,9 @@ impl CoreError {
                     })
                     .sum();
                 Some(required.saturating_sub(minimum))
+            }
+            LayoutError::GroupFloorsExceedArea(group) => {
+                Some(u64::from(group.gap) * group.parts.saturating_sub(1) as u64)
             }
             _ => None,
         };

@@ -28,7 +28,15 @@ pub(super) fn wide(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     let mut heights = [main_height, secondary_height];
     let row_floors = two_column_floors(height_floors, main, count);
     let row_ceilings = two_column_ceilings(height_ceilings, main, count);
-    apply_floors(&mut heights, &row_floors)?;
+    apply_floors(&mut heights, &row_floors).map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Height,
+            0..count,
+            &row_floors,
+            area.height(),
+        )
+    })?;
     apply_ceilings(&mut heights, &row_floors, &row_ceilings)?;
     let (main_height, secondary_height) = (heights[0], heights[1]);
 

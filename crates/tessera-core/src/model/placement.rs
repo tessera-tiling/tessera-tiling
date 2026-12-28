@@ -236,6 +236,15 @@ impl Session {
         tree
     }
 
+    pub(crate) fn allocation_order(&self, output: OutputId) -> Vec<WindowId> {
+        if self.effective(Some(output)).layout() == LayoutId::Bsp {
+            self.reconciled_bsp_tree(output, &self.tiles_for_output(output))
+                .windows()
+        } else {
+            self.tiled_window_ids(output)
+        }
+    }
+
     /// Placements of the BSP `tree` over `work_area`.
     ///
     /// The tree decides the order; the constraints (padding, frame margins,

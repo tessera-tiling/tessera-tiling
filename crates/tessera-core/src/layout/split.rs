@@ -7,6 +7,28 @@ use std::ops::Range;
 use super::{LayoutError, LayoutOptions, SizeAxis};
 use crate::geometry::Rect;
 
+pub(super) fn group_error(
+    error: LayoutError,
+    axis: SizeAxis,
+    members: Range<usize>,
+    floors: &[u32],
+    available: u32,
+) -> LayoutError {
+    if error != LayoutError::FloorsExceedArea {
+        return error;
+    }
+    LayoutError::GroupFloorsExceedArea(super::SplitGroupViolation {
+        axis,
+        first: members.start,
+        end: members.end,
+        required: floors.iter().copied().map(u64::from).sum(),
+        available,
+        parts: floors.len(),
+        bounded: floors.iter().filter(|&&floor| floor != 0).count(),
+        gap: 0,
+    })
+}
+
 /// The floor of the window at `index`, or zero when nothing is known.
 ///
 /// `floors` is indexed by window order, so a missing entry means "no floor".

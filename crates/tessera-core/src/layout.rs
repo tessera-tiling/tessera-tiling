@@ -121,6 +121,9 @@ pub enum LayoutError {
         required: u64,
         available: u32,
     },
+    /// An outer split failed; its parts can contain several window slots.
+    #[error(transparent)]
+    GroupFloorsExceedArea(SplitGroupViolation),
 }
 
 /// Axis of a size constraint.
@@ -128,4 +131,32 @@ pub enum LayoutError {
 pub enum SizeAxis {
     Width,
     Height,
+}
+
+/// Minimum demand of a group of split parts on one axis.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[error(
+    "minimum sizes of slots {first}..{end} require {required} of {available} points on {axis:?}"
+)]
+pub struct SplitGroupViolation {
+    pub axis: SizeAxis,
+    pub first: usize,
+    pub end: usize,
+    pub required: u64,
+    pub available: u32,
+    pub parts: usize,
+    pub(crate) bounded: usize,
+    pub gap: u32,
+}
+
+impl LayoutError {
+    pub(crate) fn floor_group(self) -> Option<(SizeAxis, std::ops::Range<usize>)> {
+        match self {
+            Self::StripFloorsExceedArea {
+                axis, first, end, ..
+            } => Some((axis, first..end)),
+            Self::GroupFloorsExceedArea(group) => Some((group.axis, group.first..group.end)),
+            _ => None,
+        }
+    }
 }

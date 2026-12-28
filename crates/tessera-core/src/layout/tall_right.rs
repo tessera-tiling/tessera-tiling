@@ -39,7 +39,15 @@ pub(super) fn tall_right(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError
     let mut widths = [main_width, secondary_width];
     let column_floors = two_column_floors(floors, main, count);
     let column_ceilings = two_column_ceilings(ceilings, main, count);
-    apply_floors(&mut widths, &column_floors)?;
+    apply_floors(&mut widths, &column_floors).map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Width,
+            0..count,
+            &column_floors,
+            area.width(),
+        )
+    })?;
     apply_ceilings(&mut widths, &column_floors, &column_ceilings)?;
     let (main_width, secondary_width) = (widths[0], widths[1]);
 

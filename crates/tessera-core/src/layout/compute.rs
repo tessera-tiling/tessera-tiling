@@ -174,9 +174,17 @@ impl LayoutError {
     /// when the area is too small for the requested frames.
     #[must_use]
     pub const fn is_refusal(self) -> bool {
+        self.is_floor_refusal() || matches!(self, Self::DegenerateGeometry)
+    }
+
+    /// A split or a window could not retain its established floor.
+    #[must_use]
+    pub const fn is_floor_refusal(self) -> bool {
         matches!(
             self,
-            Self::FloorsExceedArea | Self::StripFloorsExceedArea { .. } | Self::DegenerateGeometry
+            Self::FloorsExceedArea
+                | Self::StripFloorsExceedArea { .. }
+                | Self::GroupFloorsExceedArea(_)
         )
     }
 }
@@ -361,6 +369,20 @@ fn compute_layout_from(
                 required: required + u64::from(gap) * (end - first).saturating_sub(1) as u64,
                 available: available.saturating_sub(gap),
             }
+        }
+        LayoutError::GroupFloorsExceedArea(mut group) => {
+            let gap = match group.axis {
+                super::SizeAxis::Width => plan.window_insets.left + plan.window_insets.right,
+                super::SizeAxis::Height => plan.window_insets.top + plan.window_insets.bottom,
+            };
+            let gap_total = u64::from(gap);
+            group.required = group
+                .required
+                .saturating_sub(gap_total * group.bounded as u64)
+                + gap_total * group.parts.saturating_sub(1) as u64;
+            group.available = group.available.saturating_sub(gap);
+            group.gap = gap;
+            LayoutError::GroupFloorsExceedArea(group)
         }
         other => other,
     })?;

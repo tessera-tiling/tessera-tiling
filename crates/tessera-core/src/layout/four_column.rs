@@ -74,7 +74,15 @@ pub(super) fn four_column(
         next_window += pane_count;
     }
     let mut widths = columns.iter().map(|(_, width)| *width).collect::<Vec<_>>();
-    apply_floors(&mut widths, &column_floors)?;
+    apply_floors(&mut widths, &column_floors).map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Width,
+            0..count,
+            &column_floors,
+            area.width(),
+        )
+    })?;
     apply_ceilings(&mut widths, &column_floors, &column_ceilings)?;
     // The bounds changed the column widths, so the origins have to be
     // recomputed: a column that grew or shrank would otherwise overlap its

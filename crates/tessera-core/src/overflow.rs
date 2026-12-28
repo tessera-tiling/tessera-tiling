@@ -353,10 +353,7 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
             .window(id)
             .is_some_and(|window| window.model.user_float().is_none())
     };
-    if let LayoutError::StripFloorsExceedArea {
-        axis, first, end, ..
-    } = error
-    {
+    if let Some((axis, members)) = error.floor_group() {
         let demand = |id| {
             let floor = state.minimum_floor(id);
             match axis {
@@ -365,10 +362,10 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
             }
         };
         return state
-            .tiled_window_ids(output)
+            .allocation_order(output)
             .into_iter()
-            .take(end)
-            .skip(first)
+            .take(members.end)
+            .skip(members.start)
             .filter(|&id| eligible(id) && demand(id) != 0)
             .max_by_key(|&id| (demand(id), std::cmp::Reverse(id.raw())));
     }

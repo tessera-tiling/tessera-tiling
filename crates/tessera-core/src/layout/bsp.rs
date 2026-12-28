@@ -8,9 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::Rect;
 use crate::layout::compute::SplitInput;
 use crate::layout::split::{
-    column_ceiling, column_floor, divide_at, make_frame, summed_floor, window_ceiling, window_floor,
+    column_ceiling, column_floor, divide_at, group_error, make_frame, summed_floor, window_ceiling,
+    window_floor,
 };
-use crate::layout::{LayoutError, WindowId};
+use crate::layout::{LayoutError, SizeAxis, WindowId};
 
 /// Default split position, in thousandths of the area given to the first side.
 pub const DEFAULT_SPLIT_RATIO: u16 = 500;
@@ -336,8 +337,9 @@ fn cascade_with_flips(
         half_floor: summed_floor,
     };
     match cascade_with(area, count, ratios, flipped, largest) {
-        Err(LayoutError::FloorsExceedArea) => cascade_with(area, count, ratios, flipped, summed)
-            .map_err(|_| LayoutError::FloorsExceedArea),
+        Err(error @ LayoutError::GroupFloorsExceedArea(_)) => {
+            cascade_with(area, count, ratios, flipped, summed).map_err(|_| error)
+        }
         result => result,
     }
 }
@@ -384,7 +386,15 @@ fn cascade_with(
             ),
             ratios.get(index).copied().unwrap_or(DEFAULT_SPLIT_RATIO),
             flipped.get(index).copied().unwrap_or(false),
-        )?;
+        )
+        .map_err(|error| match error {
+            LayoutError::GroupFloorsExceedArea(mut group) => {
+                group.first = index;
+                group.end = count;
+                LayoutError::GroupFloorsExceedArea(group)
+            }
+            other => other,
+        })?;
         frames.push(first);
         frame = rest_frame;
     }
@@ -409,7 +419,8 @@ fn split_bsp(
     if (frame.width() > frame.height()) ^ flipped {
         let floors = [first_floor.0, rest_floor.0];
         let ceilings = [first_ceiling.0, rest_ceiling.0];
-        let columns = divide_at(frame.x(), frame.width(), milli, floors, ceilings)?;
+        let columns = divide_at(frame.x(), frame.width(), milli, floors, ceilings)
+            .map_err(|error| group_error(error, SizeAxis::Width, 0..2, &floors, frame.width()))?;
         let first = make_frame(
             i64::from(columns[0].0),
             i64::from(frame.y()),
@@ -426,7 +437,8 @@ fn split_bsp(
     } else {
         let floors = [first_floor.1, rest_floor.1];
         let ceilings = [first_ceiling.1, rest_ceiling.1];
-        let rows = divide_at(frame.y(), frame.height(), milli, floors, ceilings)?;
+        let rows = divide_at(frame.y(), frame.height(), milli, floors, ceilings)
+            .map_err(|error| group_error(error, SizeAxis::Height, 0..2, &floors, frame.height()))?;
         let first = make_frame(
             i64::from(frame.x()),
             i64::from(rows[0].0),

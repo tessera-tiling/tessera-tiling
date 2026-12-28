@@ -62,7 +62,16 @@ pub(super) fn grid(input: SplitInput<'_>, weights: &[u16]) -> Result<Vec<Rect>, 
             range: 0..lines,
         },
         &line_weights,
-    )?;
+    )
+    .map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Height,
+            0..count,
+            &row_floors,
+            area.height(),
+        )
+    })?;
     first = 0;
     for ((y, height), &size) in rows.into_iter().zip(&sizes) {
         // Each window of a row is a column of its own within that row.
@@ -131,7 +140,16 @@ pub(super) fn columns_of_rows(
             range: 0..lines,
         },
         &line_weights,
-    )?;
+    )
+    .map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Width,
+            0..count,
+            &column_floors,
+            area.width(),
+        )
+    })?;
 
     first = 0;
     for ((x, width), &size) in columns.into_iter().zip(sizes) {
