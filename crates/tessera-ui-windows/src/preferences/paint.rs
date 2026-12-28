@@ -4,7 +4,7 @@
 //! The painter calls these functions. Tests call the same functions on the
 //! trees the pages build, so a host can check the layout without WinUI.
 
-use tessera_ui::toolkit::component::{HeadingLevel, Look, NodeKind, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{HeadingLevel, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Align, Axis, TranslationTable, shown};
