@@ -25,32 +25,24 @@ impl AppKitPeer {
             }
             // The picture of a preview follows its frame: the spacing the session sets moves it.
             if node.kind == NodeKind::Preview
-                && let Some(frame) = &node.preview
+                && node.preview.is_some()
                 && let Some(image) = view.downcast_ref::<NSImageView>()
             {
-                match &node.miniature {
-                    Some(miniature) => crate::preferences::pictures::show_miniature(
-                        image,
-                        frame,
-                        miniature,
-                        *node.drawn,
-                    ),
-                    None => crate::preferences::pictures::show_preview(image, *frame, *node.drawn),
-                }
+                crate::preferences::pictures::show_picture(image, node);
             }
             // The thumbnail of a layout card: the miniature its node carries, drawn as the
             // notice draws it.
             if node.kind == NodeKind::Preview
                 && node.preview.is_none()
-                && let Some(miniature) = &node.miniature
+                && node.miniature.is_some()
                 && let Some(holder) = view.downcast_ref::<NSStackView>()
                 && let Some(picture) = holder
                     .arrangedSubviews()
                     .iter()
                     .find_map(|view| view.downcast::<NSImageView>().ok())
             {
-                let plan = tessera_ui::preview::tiles::card_thumbnail_plan(miniature, &node.drawn);
-                picture.setImage(Some(&crate::thumbnail::notice(&plan)));
+                view.setAccessibilityElement(false);
+                crate::preferences::pictures::show_picture(&picture, node);
             }
             if node.look == Look::ListFilter {
                 super::super::search::size_filter(view, node);

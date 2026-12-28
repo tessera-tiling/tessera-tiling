@@ -9,7 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSAccessibility, NSBox, NSImageView, NSLayoutConstraint, NSView};
 
 use objc2_core_foundation::{CGRect, CGSize};
-use tessera_ui::toolkit::component::{GroupFrame, Look, MonitorTopology, NodeKind};
+use tessera_ui::toolkit::component::{GroupFrame, Look, NodeKind};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{FoldHeader, TranslationTable};
 use tessera_ui::toolkit::names::Color;
@@ -31,17 +31,10 @@ pub(super) struct TopologyView {
 }
 
 impl TopologyView {
-    pub(super) fn update(
-        &self,
-        topology: &MonitorTopology,
-        aspect: f64,
-        drawn: tessera_ui::toolkit::drawn::DrawnValues,
-    ) {
+    pub(super) fn update(&self, node: &ResolvedNode, aspect: f64) {
         self.image
             .setImage(Some(&crate::preferences::pictures::topology_image(
-                topology.clone(),
-                aspect,
-                drawn,
+                node, aspect,
             )));
 
         self.aspect.borrow().setActive(false);
@@ -105,7 +98,7 @@ impl AppKitFactory {
             image,
             aspect: RefCell::new(ratio),
         };
-        owner.update(topology, aspect, *node.drawn);
+        owner.update(node, aspect);
 
         self.peer(
             node,

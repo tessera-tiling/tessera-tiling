@@ -15,7 +15,24 @@ use crate::thumbnail::is_dark;
 
 /// The drawn values the pictures are drawn with.
 const DRAWN: DrawnValues = DrawnValues::DEFAULT;
-
+fn resolved(frame: PreviewFrame) -> std::rc::Rc<tessera_ui::toolkit::factory::ResolvedNode> {
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::container_hints;
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("preview"),
+        NodeKind::Preview,
+    )
+    .with_preview(frame);
+    std::rc::Rc::new(ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Container(container_hints(&node, false, &DRAWN)),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DRAWN),
+    ))
+}
 /// The frame the Layouts page declares for the picture of `layout`.
 fn layout_frame(layout: LayoutId) -> PreviewFrame {
     layout_preview(&NodeId::root(Surface::Preferences), "test", layout, &DRAWN)
@@ -133,7 +150,7 @@ fn default_layout_preview_matches_the_approved_optical_plate() {
         .unwrap()
         .raster(160, 100)
         .unwrap();
-    let image = super::preview_image(frame, (160.0, 100.0), DRAWN, Playback::Still);
+    let image = super::preview_image(resolved(frame), (160.0, 100.0), Playback::Still);
     let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
     let mut compared = 0;
     let mut matched = 0;
@@ -176,7 +193,7 @@ fn animated_preview_matches_sampled_neutral_frames() {
             .unwrap()
             .raster(160, 100)
             .unwrap();
-        let image = super::preview_image(frame, (160.0, 100.0), DRAWN, playback);
+        let image = super::preview_image(resolved(frame), (160.0, 100.0), playback);
         let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
         let mut compared = 0;
         let mut matched = 0;
@@ -417,9 +434,10 @@ fn monitor_topology_matches_neutral_artwork() {
         .unwrap()
         .raster(size.0 as u32, size.1 as u32)
         .unwrap();
-    let actual = tessera_ui_test_support::macos::thumbnail::pixels(&super::topology_image(
-        topology, aspect, DRAWN,
-    ));
+    let mut node = resolved(layout_frame(LayoutId::Tall));
+    std::rc::Rc::get_mut(&mut node).unwrap().monitor_topology = Some(topology);
+    let actual =
+        tessera_ui_test_support::macos::thumbnail::pixels(&super::topology_image(&node, aspect));
     let mut compared = 0;
     let mut matched = 0;
     for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {

@@ -14,12 +14,11 @@ use crate::thumbnail;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
-    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSImage, NSImageResizingMode, NSImageView,
-    NSLayoutAttribute, NSLayoutConstraintOrientation, NSPanel, NSScreen, NSStackView,
-    NSStackViewGravity, NSTextField, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
-    NSVisualEffectState, NSVisualEffectView, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
-    NSWindowStyleMask,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark, NSBackingStoreType,
+    NSBox, NSBoxType, NSColor, NSImage, NSImageResizingMode, NSImageView, NSLayoutAttribute,
+    NSLayoutConstraintOrientation, NSPanel, NSScreen, NSStackView, NSStackViewGravity, NSTextField,
+    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::{NSEdgeInsets, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString};
 use objc2_quartz_core::{
@@ -29,7 +28,7 @@ use objc2_quartz_core::{
 use tessera_i18n::Localizer;
 use tessera_ui::UnsupportedOpener;
 use tessera_ui::hud::{Hud, HudCard, HudDriver, HudNotice, HudPlacement, HudSurface, fit_card};
-use tessera_ui::toolkit::component::{Level, Miniature, Tree};
+use tessera_ui::toolkit::component::{Level, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::hud::HudParts;

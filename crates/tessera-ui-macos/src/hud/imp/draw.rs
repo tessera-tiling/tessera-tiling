@@ -23,8 +23,7 @@ pub(super) fn realize(
     paint(realizer.factory(), tree, drawn, mtm);
 }
 
-/// Gives the parts of the realized card what the generic peers do not: the lines their
-/// drawn text (size, weight, colour) and the thumbnail its picture.
+/// Applies the HUD card's text styling and status sign.
 pub(super) fn paint(
     factory: &AppKitFactory,
     tree: &Tree,
@@ -49,22 +48,6 @@ pub(super) fn paint(
                 show_sign(label, parts.sign(), &drawn.hud, mtm);
             }
         }
-    }
-    let Some(node) = parts.thumbnail else {
-        return;
-    };
-    let (Some(miniature), Some(view)) = (&node.miniature, factory.view_of(&node.id)) else {
-        return;
-    };
-    if let Some(holder) = view.downcast_ref::<NSStackView>()
-        && let Some(picture) = holder
-            .arrangedSubviews()
-            .iter()
-            .find_map(|view| view.downcast::<NSImageView>().ok())
-    {
-        // The title names the layout: the picture is decoration, and so is its holder.
-        view.setAccessibilityElement(false);
-        picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
 }
 
@@ -168,16 +151,6 @@ pub(super) fn picture(mtm: MainThreadMarker) -> Retained<NSImageView> {
         picture.setContentCompressionResistancePriority_forOrientation(1000.0, orientation);
     }
     picture
-}
-
-/// The notice's thumbnail of `miniature` as the core plans it for `drawn`; none when the
-/// miniature has no window.
-pub(super) fn miniature_image(
-    miniature: &Miniature,
-    drawn: &DrawnValues,
-) -> Option<Retained<NSImage>> {
-    let plan = tessera_ui::preview::tiles::hud_thumbnail_plan(miniature, drawn)?;
-    Some(thumbnail::notice(&plan))
 }
 
 /// Bounds the wrapping text of `view` at `width` points; zero leaves it unbounded.

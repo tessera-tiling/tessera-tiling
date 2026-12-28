@@ -222,6 +222,47 @@ mod native {
             (f64::from(grid.width), f64::from(grid.height)),
             "the picture is the core's grid"
         );
+        tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+        let pro_tree = TreeNode::new(parent.child("compact-pro"), NodeKind::Diagram)
+            .with_diagram(tessera_ui::preferences::diagram::pro_tiles());
+        let mut pro = resolved(&pro_tree);
+        pro.compact = true;
+        let geometry = pro.diagram.as_ref().unwrap();
+        let size = (f64::from(geometry.width), f64::from(geometry.height));
+        let dark = tessera_ui_platform_macos::thumbnail::is_dark(
+            &objc2_app_kit::NSAppearance::currentDrawingAppearance(),
+        );
+        let expected = pro
+            .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                dark,
+                high_contrast: false,
+                size,
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            })
+            .unwrap()
+            .raster(size.0 as u32, size.1 as u32)
+            .unwrap();
+        let _peer = factory.diagram(&pro);
+        let actual = tessera_ui_test_support::macos::thumbnail::pixels(&shown_image(&factory));
+        let mut compared = 0;
+        let mut matched = 0;
+        for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+            if expected[3] == 255 {
+                compared += 1;
+                if pixel
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+                {
+                    matched += 1;
+                }
+            }
+        }
+        assert!(
+            compared > 0 && matched * 10 >= compared * 8,
+            "compact Pro: {matched}/{compared} pixels match"
+        );
+        tessera_ui_macos::set_reduce_motion_for_test(None);
     }
 
     /// A valid value the session refuses goes back to the confirmed one when the realizer

@@ -22,7 +22,7 @@ mod native {
     use tessera_ui::toolkit::component::PreviewFrame;
     use tessera_ui::toolkit::drawn::DrawnValues;
 
-    use tessera_ui_macos::preferences::pictures::{show_preview, thumbnail_image};
+    use tessera_ui_macos::preferences::pictures::{show_picture, thumbnail_image};
     use tessera_ui_macos::set_reduce_motion_for_test;
     use tessera_ui_test_support::macos::thumbnail::pixels;
 
@@ -48,7 +48,26 @@ mod native {
         cap_width: Some(SIZE.0),
         ..FRAME
     };
-
+    fn show(view: &NSImageView, frame: PreviewFrame) {
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::container_hints;
+        let tree = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("preview"),
+            NodeKind::Preview,
+        )
+        .with_preview(frame);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Container(container_hints(&tree, false, &DRAWN)),
+            &tessera_i18n::Localizer::with_locale("en"),
+            std::rc::Rc::new(DRAWN),
+        );
+        show_picture(view, &node);
+    }
     /// The pictures `view` shows over `frames` turns of the run loop, the first one straight away.
     fn shown_over(view: &NSImageView, frames: usize) -> Vec<Vec<[u8; 4]>> {
         let mut seen = vec![pixels(&view.image().expect("an image"))];
@@ -69,7 +88,7 @@ mod native {
     fn the_preview_view_changes_over_time_under_the_clock() {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
-        show_preview(&view, FRAME, DRAWN);
+        show(&view, FRAME);
         let seen = shown_over(&view, 12);
         set_reduce_motion_for_test(None);
         let mut distinct = seen.clone();
@@ -85,7 +104,7 @@ mod native {
     fn the_thumbnail_stays_still_under_the_clock() {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
-        show_preview(&view, THUMBNAIL, DRAWN);
+        show(&view, THUMBNAIL);
         let seen = shown_over(&view, 12);
         set_reduce_motion_for_test(None);
         assert!(
@@ -96,14 +115,10 @@ mod native {
 
     /// With Reduce Motion the preview shows the settled picture and keeps it.
     fn the_preview_view_stays_still_under_reduce_motion() {
-        let settled = pixels(&thumbnail_image(
-            picture_plan_settled(&FRAME, &DRAWN, SIZE.0, SIZE.1),
-            SIZE,
-            DRAWN,
-        ));
-        set_reduce_motion_for_test(Some(true));
         let view = preview_view();
-        show_preview(&view, FRAME, DRAWN);
+        set_reduce_motion_for_test(Some(true));
+        show(&view, FRAME);
+        let settled = pixels(&view.image().expect("settled image"));
         let seen = shown_over(&view, 8);
         set_reduce_motion_for_test(None);
         assert!(
@@ -140,7 +155,7 @@ mod native {
         window.setContentView(Some(&holder));
         let view = preview_view();
         holder.addSubview(&view);
-        show_preview(&view, FRAME, DRAWN);
+        show(&view, FRAME);
         if !before_a_tick {
             // The timer has seen the view in its window before it leaves.
             common::spin_for(0.15);
@@ -155,6 +170,21 @@ mod native {
             left,
             "the picture moved after its view left the window"
         );
+    }
+
+    fn replacing_an_animation_with_a_still_picture_stops_the_old_timer() {
+        set_reduce_motion_for_test(Some(false));
+        let view = preview_view();
+        show(&view, FRAME);
+        common::spin_for(0.1);
+        show(&view, THUMBNAIL);
+        let still = pixels(&view.image().expect("still image"));
+        common::spin_for(0.3);
+        assert!(
+            pixels(&view.image().expect("still image")) == still,
+            "the previous animation replaced the still picture"
+        );
+        set_reduce_motion_for_test(None);
     }
 
     /// The pill of the "+N" badge ends at the corner the plan declares, not at a corner the library
@@ -201,7 +231,11 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 6] = [
+        let cases: [(&str, fn()); 7] = [
+            (
+                "replacing_an_animation_with_a_still_picture_stops_the_old_timer",
+                replacing_an_animation_with_a_still_picture_stops_the_old_timer,
+            ),
             (
                 "the_preview_view_changes_over_time_under_the_clock",
                 the_preview_view_changes_over_time_under_the_clock,
