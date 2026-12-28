@@ -9,7 +9,7 @@ use std::sync::{
 
 use super::PREPARED_BYTES_LIMIT;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PictureCancellation(Arc<AtomicBool>);
 
 impl PictureCancellation {
@@ -19,6 +19,10 @@ impl PictureCancellation {
 
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Acquire)
+    }
+
+    pub fn shares_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -64,6 +68,7 @@ impl PictureQueue {
     }
 }
 
+#[derive(Debug)]
 struct BudgetState {
     limit: usize,
     used: AtomicUsize,
@@ -72,6 +77,7 @@ struct BudgetState {
 #[derive(Clone)]
 pub struct PictureBudget(Arc<BudgetState>);
 
+#[derive(Debug)]
 pub struct PictureReservation {
     state: Arc<BudgetState>,
     bytes: usize,

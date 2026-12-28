@@ -4,6 +4,9 @@
 use iced::widget::canvas::{self, Frame, Path, Stroke, Text};
 use iced::{Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
 use tessera_ui::preview::PictureWeights;
+use tessera_ui::preview::artwork::{
+    PictureBudget, PictureCancellation, PictureQueue, PictureReservation,
+};
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 
@@ -13,13 +16,14 @@ pub(crate) struct Picture {
     reduced_motion: bool,
     started: std::time::Instant,
     cache: std::sync::Arc<std::sync::Mutex<PictureCache>>,
-    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    cancelled: PictureCancellation,
 }
 
 #[derive(Debug, Default)]
 struct PictureCache {
     timing: Option<(u32, u32, u32)>,
     pending: bool,
+    reservation: Option<PictureReservation>,
     image: Option<(
         bool,
         u32,
@@ -28,18 +32,6 @@ struct PictureCache {
         iced::widget::image::Handle,
     )>,
 }
-
-type Work = Box<dyn FnOnce() + Send>;
-static WORKER: std::sync::LazyLock<std::sync::mpsc::SyncSender<Work>> =
-    std::sync::LazyLock::new(|| {
-        let (send, receive) = std::sync::mpsc::sync_channel::<Work>(128);
-        std::thread::spawn(move || {
-            while let Ok(work) = receive.recv() {
-                work();
-            }
-        });
-        send
-    });
 
 impl PartialEq for Picture {
     fn eq(&self, other: &Self) -> bool {
@@ -69,12 +61,11 @@ impl Picture {
     }
 
     pub(crate) fn cancel(&self) {
-        self.cancelled
-            .store(true, std::sync::atomic::Ordering::Release);
+        self.cancelled.cancel();
     }
 
     pub(crate) fn shares_work_with(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.cancelled, &other.cancelled)
+        self.cancelled.shares_with(&other.cancelled)
     }
 
     pub(crate) fn prepare(&self, dark: bool, width: u32, height: u32) {
@@ -88,21 +79,14 @@ impl Picture {
         height: u32,
         elapsed: std::time::Duration,
     ) {
-        use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureContext, Playback};
-        if self.cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        use tessera_ui::preview::artwork::{PictureContext, Playback};
+        if self.cancelled.is_cancelled() {
             return;
         }
         let Some((pixel_width, pixel_height)) = width.checked_mul(2).zip(height.checked_mul(2))
         else {
             return;
         };
-        if (pixel_width as usize)
-            .checked_mul(pixel_height as usize)
-            .and_then(|n| n.checked_mul(4))
-            .is_none_or(|bytes| bytes > PREPARED_BYTES_LIMIT)
-        {
-            return;
-        }
         let mut cache = self.cache.lock().unwrap();
         if cache.pending {
             return;
@@ -132,45 +116,52 @@ impl Picture {
         {
             return;
         }
+        let Some(reservation) =
+            PictureBudget::shared().reserve_raster(pixel_width, pixel_height, 1)
+        else {
+            return;
+        };
         cache.pending = true;
         let weak = std::sync::Arc::downgrade(&self.cache);
         let source = self.source.clone();
-        let cancelled = self.cancelled.clone();
-        let work = Box::new(move || {
-            if cancelled.load(std::sync::atomic::Ordering::Acquire) || weak.strong_count() == 0 {
-                return;
-            }
-            let frame = source.artwork(PictureContext {
-                dark,
-                high_contrast: false,
-                size: (f64::from(width), f64::from(height)),
-                playback,
-            });
-            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-                return;
-            }
-            let timing = frame
-                .as_ref()
-                .map(|frame| (frame.duration_ms, frame.loop_ms, frame.frame_ms.max(1)));
-            let image = frame
-                .and_then(|frame| frame.raster(pixel_width, pixel_height))
-                .map(|pixels| {
-                    iced::widget::image::Handle::from_rgba(
-                        pixels.width as u32,
-                        pixels.height as u32,
-                        pixels.rgba,
-                    )
+        let cancellation = self.cancelled.clone();
+        let delivery_cancellation = cancellation.clone();
+        let submitted = PictureQueue::shared().submit(
+            cancellation,
+            move || {
+                let frame = source.artwork(PictureContext {
+                    dark,
+                    high_contrast: false,
+                    size: (f64::from(width), f64::from(height)),
+                    playback,
                 });
-            if !cancelled.load(std::sync::atomic::Ordering::Acquire)
-                && let Some(cache) = weak.upgrade()
-            {
-                let mut cache = cache.lock().unwrap();
-                cache.pending = false;
-                cache.timing = timing.or(cache.timing);
-                cache.image = image.map(|image| (dark, width, height, playback, image));
-            }
-        });
-        if WORKER.try_send(work).is_err() {
+                let timing = frame
+                    .as_ref()
+                    .map(|frame| (frame.duration_ms, frame.loop_ms, frame.frame_ms.max(1)));
+                let image = frame
+                    .and_then(|frame| frame.raster(pixel_width, pixel_height))
+                    .map(|pixels| {
+                        iced::widget::image::Handle::from_rgba(
+                            pixels.width as u32,
+                            pixels.height as u32,
+                            pixels.rgba,
+                        )
+                    });
+                (timing, image, reservation)
+            },
+            move |(timing, image, reservation)| {
+                if !delivery_cancellation.is_cancelled()
+                    && let Some(cache) = weak.upgrade()
+                {
+                    let mut cache = cache.lock().unwrap();
+                    cache.pending = false;
+                    cache.timing = timing.or(cache.timing);
+                    cache.reservation = image.as_ref().map(|_| reservation);
+                    cache.image = image.map(|image| (dark, width, height, playback, image));
+                }
+            },
+        );
+        if !submitted {
             cache.pending = false;
         }
     }
