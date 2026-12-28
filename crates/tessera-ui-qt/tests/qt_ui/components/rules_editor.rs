@@ -7,13 +7,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, ScriptedPicker, KEY_ESCAPE, KEY_TAB};
+use crate::support::fixtures::{KEY_ESCAPE, KEY_TAB, OpenWindow, Probe, QmlProbe, ScriptedPicker};
+use tessera_ui::SectionId;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::preferences::{ClickPickOutcome, OpenWindows};
-use tessera_ui::SectionId;
 use tessera_ui_qt::platform::bridge;
 
-use super::common::{firefox_session, opening, Rules, Session};
+use super::common::{Rules, Session, firefox_session, opening};
 
 /// The editor of a new rule for Firefox that asks for a title, with the focus in the title field.
 fn title_field_of(page: &Rules) {

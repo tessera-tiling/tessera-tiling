@@ -60,7 +60,10 @@ fn german_layouts_use_the_page_term_and_keep_both_search_terms() {
 #[test]
 fn swap_offer_copy_formats_the_conflict_and_action() {
     let en = Localizer::with_locale("en");
-    assert_eq!(en.text("ui-swap-offer-title"), "This swap does not fit here");
+    assert_eq!(
+        en.text("ui-swap-offer-title"),
+        "This swap does not fit here"
+    );
     assert_eq!(
         en.text_with_pairs(
             "ui-swap-conflict-column",

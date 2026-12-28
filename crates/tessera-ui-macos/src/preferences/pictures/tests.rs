@@ -154,7 +154,7 @@ fn default_layout_preview_matches_the_approved_optical_plate() {
     let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
     let mut compared = 0;
     let mut matched = 0;
-    for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
         if expected[3] == 255 {
             compared += 1;
             if pixel
@@ -197,7 +197,7 @@ fn animated_preview_matches_sampled_neutral_frames() {
         let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
         let mut compared = 0;
         let mut matched = 0;
-        for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+        for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
             if expected[3] > 8 {
                 compared += 1;
                 let alpha = u16::from(expected[3]);
@@ -440,7 +440,7 @@ fn monitor_topology_matches_neutral_artwork() {
         tessera_ui_test_support::macos::thumbnail::pixels(&super::topology_image(&node, aspect));
     let mut compared = 0;
     let mut matched = 0;
-    for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
         if expected[3] == 255 {
             compared += 1;
             if pixel

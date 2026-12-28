@@ -742,15 +742,11 @@ fn the_painted_pane_receives_the_selected_sidebar_row() {
 
 #[test]
 fn a_system_accent_change_repaints_the_open_page() {
+    type PositionedThumbnail = ((u32, u32, u32, u32), tessera_ui::thumbnail::Thumbnail);
     struct OpenPage {
         host: Rc<RefCell<Host>>,
         sink: Rc<RefCell<Vec<Item>>>,
-        expected: RefCell<
-            std::collections::BTreeMap<
-                [u8; 3],
-                Vec<((u32, u32, u32, u32), tessera_ui::thumbnail::Thumbnail)>,
-            >,
-        >,
+        expected: RefCell<std::collections::BTreeMap<[u8; 3], Vec<PositionedThumbnail>>>,
     }
     impl OpenPage {
         /// Whether the rendered page paints `rgb`, give or take antialiasing, inside the frame of
@@ -863,8 +859,7 @@ fn a_system_accent_change_repaints_the_open_page() {
             for &((x, y, w, h), ref image) in pictures {
                 for yy in (2..h.saturating_sub(2)).step_by(4) {
                     for xx in (2..w.saturating_sub(2)).step_by(4) {
-                        let i =
-                            (((yy * 2) as usize * image.width + (xx * 2) as usize) * 4) as usize;
+                        let i = ((yy * 2) as usize * image.width + (xx * 2) as usize) * 4;
                         let pixel = &image.rgba[i..i + 4];
                         if pixel[3] != 255
                             || pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap()

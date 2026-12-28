@@ -305,8 +305,8 @@ fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> T
     use crate::toolkit::component::TextArg;
     let text = |key| TextRef::new(tessera_i18n::Message::from_bundle(key));
     let id = parent.keyed("banner", "swap-offer").keyed("offer", &row.id);
-    let suggested =
-        text("ui-swap-offer-description-suggested").arg("layout", TextArg::Data(row.layout.clone()));
+    let suggested = text("ui-swap-offer-description-suggested")
+        .arg("layout", TextArg::Data(row.layout.clone()));
     let mut band = banner_row(
         id.clone(),
         Level::Info,
@@ -320,7 +320,8 @@ fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> T
         Some(text("ui-swap-offer-apply")),
     );
     band.children.push(
-        TreeNode::new(id.child("dismiss"), NodeKind::Button).with_text(text("ui-swap-offer-dismiss")),
+        TreeNode::new(id.child("dismiss"), NodeKind::Button)
+            .with_text(text("ui-swap-offer-dismiss")),
     );
     band.role = crate::toolkit::component::Role::Status;
     band.live = Some(Live::Polite);
