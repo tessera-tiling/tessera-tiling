@@ -92,6 +92,14 @@ impl qobject::RowsModel {
                         .unwrap_or_default()
                 })
             }
+            RowRole::Swatch => variant(
+                control
+                    .and_then(|node| match &node.state {
+                        NodeState::Text(text) => tessera_ui::toolkit::component::color_swatch(text),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+            ),
             RowRole::Options => {
                 let radios = radios_of(control);
                 let options: QStringList = if radios.is_empty() {
