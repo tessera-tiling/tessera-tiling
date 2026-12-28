@@ -49,6 +49,7 @@ pub struct IcedRuntime {
     reduced_motion: Rc<dyn Fn() -> bool>,
     renderer: IcedRenderer,
     placement: HudPlacement,
+    picture_directory: Option<std::path::PathBuf>,
     pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
     /// The pages of the contributed sections, set by the composition root.
@@ -72,6 +73,7 @@ impl IcedRuntime {
                 placement,
                 std::env::var_os(crate::process::WINDOW_PROCESS_VARIABLE).is_some(),
             ),
+            picture_directory: None,
             shared: shell::Shared::new(),
             opener: RefCell::new(Rc::new(tessera_ui::UnsupportedOpener)),
             sections: RefCell::default(),
@@ -80,6 +82,10 @@ impl IcedRuntime {
         }
     }
 
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        self.picture_directory = directory;
+        self
+    }
     /// Which renderer booted this daemon.
     #[must_use]
     pub fn renderer(&self) -> IcedRenderer {
@@ -557,7 +563,7 @@ impl TrayHost for IcedRuntime {
             let _ = drawn;
             Rc::new(
                 tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
-                    services::platform_notifier(),
+                    services::platform_notifier(self.picture_directory.as_deref()),
                 ))
                 .with_callback(callback),
             )

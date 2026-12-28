@@ -49,4 +49,5 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 tessera-ui-test-support = { workspace = true }

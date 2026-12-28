@@ -25,6 +25,7 @@ pub(crate) fn deliver(
     tree: &tessera_ui::toolkit::component::Tree,
     localizer: &tessera_i18n::Localizer,
     callback: tessera_ui::tray::TrayActionCallback,
+    directory: Option<&std::path::Path>,
 ) -> Result<(), NotificationError> {
     let manager = manager()?;
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -46,11 +47,17 @@ pub(crate) fn deliver(
             tessera_ui::notification::native_notice_lifetime(payload.hold_longer).as_secs(),
         )
         .saturating_add(1);
-    let assets = super::picture_file::directory()
-        .ok()
-        .map(tessera_ui::notification::PictureAssets::new);
+    let assets = directory.and_then(|path| match super::picture_file::prepare(path) {
+        Ok(()) => Some(tessera_ui::notification::PictureAssets::new(
+            path.to_owned(),
+        )),
+        Err(error) => {
+            tracing::warn!(%error, "Could not prepare private notification picture directory");
+            None
+        }
+    });
     if let Some(assets) = &assets {
-        if let Err(error) = assets.cleanup(now) {
+        if let Err(error) = assets.cleanup(now, super::picture_file::is_regular) {
             tracing::warn!(%error, "Could not clean expired notification pictures");
         }
     }
@@ -60,78 +67,83 @@ pub(crate) fn deliver(
         use tessera_ui::EnvironmentAppearance;
         let dark = crate::appearance::WindowsEnvironmentAppearance::default().color_scheme()
             == tessera_ui::toolkit::names::ColorScheme::Dark;
-        tree.root()
-            .notice_picture
-            .as_ref()
-            .and_then(|picture| {
-                picture.raster(
+        tree.root().notice_picture.as_ref().and_then(|picture| {
+            let raster = picture
+                .raster(
                     tessera_ui::notification::PicturePlatform::Windows,
                     &crate::shell::drawn(),
                     dark,
                     localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
                 )
-            })
-            .and_then(|raster| {
-                let png = raster.png()?;
-                let path = assets
-                    .as_ref()?
-                    .write(
-                        &png,
-                        expires,
-                        super::picture_file::prepare,
-                        super::picture_file::create,
-                    )
-                    .ok()?;
-                let uri = match file_uri(&path) {
-                    Some(uri) => uri,
-                    None => {
-                        let _ = assets.as_ref()?.retire(&path);
-                        return None;
+                .or_else(|| {
+                    tracing::warn!("Could not render notification picture");
+                    None
+                })?;
+            let png = raster.png().or_else(|| {
+                tracing::warn!("Could not encode notification picture");
+                None
+            })?;
+            let assets = assets.as_ref().or_else(|| {
+                tracing::warn!("Notification picture directory unavailable");
+                None
+            })?;
+            let path = assets
+                .write(
+                    &png,
+                    expires,
+                    super::picture_file::prepare,
+                    super::picture_file::create,
+                )
+                .map_err(|error| tracing::warn!(%error, "Could not write notification picture"))
+                .ok()?;
+            let uri = match file_uri(&path) {
+                Some(uri) => uri,
+                None => {
+                    tracing::warn!("Could not encode notification picture URI");
+                    if let Err(error) = assets.retire(&path) {
+                        tracing::warn!(%error, "Could not retire notification picture");
                     }
-                };
-                Some((path, uri, raster.description))
-            })
+                    return None;
+                }
+            };
+            Some((path, uri, raster.description))
+        })
     } else {
         None
     };
-    let xml = payload.xml_for_picture(
-        &id,
-        picture
-            .as_ref()
-            .map(|(_, uri, description)| (uri.as_str(), description.as_str())),
-    );
-    let (mut toast, has_picture) = match AppNotification::CreateInstance(&HSTRING::from(xml)) {
-        Ok(toast) => (toast, picture.is_some()),
-        Err(error) if picture.is_some() => {
-            if let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
-                let _ = assets.retire(path);
+    let toast = tessera_ui::notification::prepare_picture(picture.is_some(), |with_picture| {
+        if !with_picture && let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
+            if let Err(error) = assets.retire(path) {
+                tracing::warn!(%error, "Could not retire rejected notification picture");
             }
-            tracing::debug!(%error, "Windows rejected notification picture before delivery");
-            (
-                AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
-                    .map_err(delivery_failed)?,
-                false,
-            )
         }
-        Err(error) => return Err(delivery_failed(error)),
-    };
-    if has_picture {
-        let ticks = expires
-            .saturating_add(11_644_473_600)
-            .saturating_mul(10_000_000);
-        let ticks =
-            i64::try_from(ticks).map_err(|e| NotificationError::DeliveryFailed(e.to_string()))?;
-        if let Err(error) = toast.SetExpiration(windows::Foundation::DateTime {
-            universal_time: ticks,
-        }) {
-            if let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
-                let _ = assets.retire(path);
+        let image = with_picture
+            .then(|| picture.as_ref())
+            .flatten()
+            .map(|(_, uri, description)| (uri.as_str(), description.as_str()));
+        let xml = payload.xml_for_picture(&id, image);
+        let result = (|| {
+            let toast =
+                AppNotification::CreateInstance(&HSTRING::from(xml)).map_err(delivery_failed)?;
+            if with_picture {
+                let ticks = expires
+                    .saturating_add(11_644_473_600)
+                    .saturating_mul(10_000_000);
+                let ticks = i64::try_from(ticks)
+                    .map_err(|error| NotificationError::DeliveryFailed(error.to_string()))?;
+                toast
+                    .SetExpiration(windows::Foundation::DateTime {
+                        universal_time: ticks,
+                    })
+                    .map_err(delivery_failed)?;
             }
-            tracing::debug!(%error, "Windows rejected notification picture expiry before delivery");
-            toast = AppNotification::CreateInstance(&HSTRING::from(payload.xml_for(&id)))
-                .map_err(delivery_failed)?;
+            Ok(toast)
+        })();
+        if let Err(error) = &result {
+            tracing::warn!(%error, "Could not prepare Windows notification");
         }
-    }
+        result
+    })?;
     if !payload.actions.is_empty() {
         PENDING
             .lock()

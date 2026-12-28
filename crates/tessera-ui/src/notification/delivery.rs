@@ -20,6 +20,19 @@ pub fn deliver_picture(mut post: impl FnMut(bool) -> PictureDelivery) -> Picture
     }
 }
 
+/// Retry a rejected pre-delivery picture preparation once without the picture.
+pub fn prepare_picture<T, E>(
+    picture: bool,
+    mut prepare: impl FnMut(bool) -> Result<T, E>,
+) -> Result<T, E> {
+    let result = prepare(picture);
+    if picture && result.is_err() {
+        prepare(false)
+    } else {
+        result
+    }
+}
+
 /// Private files retained until their notification expires, including after a restart.
 pub struct PictureAssets {
     directory: std::path::PathBuf,
@@ -51,8 +64,14 @@ impl PictureAssets {
             match create(&path) {
                 Ok(mut file) => {
                     if let Err(error) = file.write_all(png) {
-                        let _ = std::fs::remove_file(&path);
-                        return Err(error);
+                        drop(file);
+                        return match std::fs::remove_file(&path) {
+                            Ok(()) => Err(error),
+                            Err(cleanup) => Err(std::io::Error::new(
+                                error.kind(),
+                                format!("{error}; removing incomplete picture failed: {cleanup}"),
+                            )),
+                        };
                     }
                     return Ok(path);
                 }
@@ -81,7 +100,11 @@ impl PictureAssets {
         }
     }
 
-    pub fn cleanup(&self, now: u64) -> std::io::Result<()> {
+    pub fn cleanup(
+        &self,
+        now: u64,
+        is_regular: impl Fn(&std::fs::DirEntry) -> std::io::Result<bool>,
+    ) -> std::io::Result<()> {
         let entries = match std::fs::read_dir(&self.directory) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -111,7 +134,7 @@ impl PictureAssets {
                     .is_none()
                 || fields.next().is_some()
                 || expiry > now
-                || !entry.file_type()?.is_file()
+                || !is_regular(&entry)?
             {
                 continue;
             }
@@ -138,6 +161,27 @@ mod tests {
             .write(true)
             .create_new(true)
             .open(path)
+    }
+
+    #[test]
+    fn swap_picture_delivery_retries_rejected_preparation_once_without_image() {
+        let mut calls = Vec::new();
+        let result = prepare_picture(true, |picture| {
+            calls.push(picture);
+            if picture { Err("rejected") } else { Ok("text") }
+        });
+        assert_eq!(result, Ok("text"));
+        assert_eq!(calls, [true, false]);
+
+        calls.clear();
+        assert_eq!(
+            prepare_picture(false, |picture| {
+                calls.push(picture);
+                Err::<(), _>("rejected")
+            }),
+            Err("rejected")
+        );
+        assert_eq!(calls, [false]);
     }
 
     #[test]
@@ -179,11 +223,15 @@ mod tests {
         std::fs::write(dir.path().join("unrelated"), b"keep").unwrap();
         drop(store);
         let reopened = PictureAssets::new(dir.path().to_owned());
-        reopened.cleanup(150).unwrap();
+        reopened
+            .cleanup(150, |entry| Ok(entry.file_type()?.is_file()))
+            .unwrap();
         assert!(!old.exists());
         assert_eq!(std::fs::read(&current).unwrap(), b"new");
         assert!(dir.path().join("unrelated").exists());
-        reopened.cleanup(201).unwrap();
+        reopened
+            .cleanup(201, |entry| Ok(entry.file_type()?.is_file()))
+            .unwrap();
         assert!(!current.exists());
     }
 

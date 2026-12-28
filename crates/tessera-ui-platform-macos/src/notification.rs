@@ -12,6 +12,8 @@
 //! unavailable.
 
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(target_os = "macos")]
+mod picture_file;
 
 use tessera_ui::{
     NativeNotificationBackend, NotificationAccess, NotificationAvailability, NotificationError,
@@ -46,8 +48,8 @@ mod imp {
     use objc2_foundation::{NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
-        UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationSettings,
-        UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+        UNNotificationAttachment, UNNotificationPresentationOptions, UNNotificationRequest,
+        UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
     use std::ptr::NonNull;
     use tessera_ui::{NotificationAccess, NotificationError};
@@ -201,6 +203,61 @@ mod imp {
         Some((callback, actions.get(index)?.1.clone()))
     }
 
+    pub(super) fn attachment(
+        path: &std::path::Path,
+        crop: [f64; 4],
+    ) -> Option<Retained<UNNotificationAttachment>> {
+        use objc2_core_foundation::{CFRetained, CGPoint, CGRect, CGSize};
+        use objc2_core_graphics::CGRectCreateDictionaryRepresentation;
+        use objc2_foundation::{NSDictionary, NSURL};
+        use std::os::unix::ffi::OsStrExt;
+
+        let file = std::fs::File::open(path).ok()?;
+        if let Err(error) = png::Decoder::new(std::io::BufReader::new(file)).read_info() {
+            tracing::warn!(%error, "Could not validate notification picture");
+            return None;
+        }
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: the CString is NUL terminated and stays alive for the call.
+        let url = unsafe {
+            NSURL::fileURLWithFileSystemRepresentation_isDirectory_relativeToURL(
+                NonNull::new(path.as_ptr().cast_mut())?,
+                false,
+                None,
+            )
+        };
+        let rect = CGRect::new(
+            CGPoint::new(crop[0], crop[1]),
+            CGSize::new(crop[2], crop[3]),
+        );
+        let rect = CGRectCreateDictionaryRepresentation(rect);
+        // SAFETY: CFDictionary and NSDictionary are toll-free bridged and rect remains alive.
+        let value = unsafe { &*CFRetained::as_ptr(&rect).as_ptr().cast::<NSDictionary>() };
+        // SAFETY: the key is a public system constant and the value is a rectangle dictionary.
+        let key = unsafe {
+            objc2_user_notifications::UNNotificationAttachmentOptionsThumbnailClippingRectKey
+        };
+        let options = NSDictionary::from_slices(&[key], &[value]);
+        // SAFETY: NSString keys and rectangle dictionaries are the documented option types.
+        let options = unsafe {
+            &*((&*options as *const NSDictionary<NSString, NSDictionary>).cast::<NSDictionary>())
+        };
+        // SAFETY: the options dictionary contains the documented crop value.
+        match unsafe {
+            UNNotificationAttachment::attachmentWithIdentifier_URL_options_error(
+                &NSString::from_str("tessera.picture"),
+                &url,
+                Some(options),
+            )
+        } {
+            Ok(attachment) => Some(attachment),
+            Err(error) => {
+                tracing::warn!(error = %error.localizedDescription(), "Could not create notification attachment");
+                None
+            }
+        }
+    }
+
     pub fn post(
         title: &str,
         body: &str,
@@ -208,6 +265,7 @@ mod imp {
         callback: tessera_ui::tray::TrayActionCallback,
         body_action: bool,
         hold_longer: bool,
+        picture: Option<(&std::path::Path, [f64; 4])>,
     ) -> Result<(), NotificationError> {
         let lifetime = tessera_ui::notification::native_notice_lifetime(hold_longer);
         if !has_bundle() {
@@ -216,6 +274,22 @@ mod imp {
         let center = UNUserNotificationCenter::currentNotificationCenter();
         install_delegate(&center);
         let content = UNMutableNotificationContent::new();
+        let attachment =
+            tessera_ui::notification::prepare_picture(picture.is_some(), |with_picture| {
+                if with_picture {
+                    picture
+                        .and_then(|(path, crop)| attachment(path, crop))
+                        .map(Some)
+                        .ok_or(())
+                } else {
+                    Ok(None)
+                }
+            })
+            .ok()
+            .flatten();
+        if let Some(attachment) = attachment {
+            content.setAttachments(&NSArray::from_slice(&[&*attachment]));
+        }
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
         static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -425,6 +499,7 @@ mod imp {
         _: tessera_ui::tray::TrayActionCallback,
         _: bool,
         _: bool,
+        _: Option<(&std::path::Path, [f64; 4])>,
     ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
@@ -445,18 +520,73 @@ pub(crate) fn install_delegate_at_launch() {
 #[derive(Clone)]
 pub struct UserNotificationCenterBackend {
     opener: std::sync::Arc<dyn tessera_ui::Opener>,
+    picture_directory: Option<std::path::PathBuf>,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
 }
 
 impl UserNotificationCenterBackend {
     pub fn new(opener: std::sync::Arc<dyn tessera_ui::Opener>) -> Self {
-        Self { opener }
+        Self {
+            opener,
+            picture_directory: None,
+            drawn: tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        }
+    }
+
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        self.picture_directory = directory;
+        self
+    }
+
+    #[cfg(target_os = "macos")]
+    fn picture(
+        &self,
+        tree: &tessera_ui::toolkit::component::Tree,
+        localizer: &tessera_i18n::Localizer,
+    ) -> Option<(std::path::PathBuf, [f64; 4])> {
+        let directory = self.picture_directory.as_ref()?;
+        let assets = tessera_ui::notification::PictureAssets::new(directory.clone());
+        if let Err(error) = picture_file::prepare(directory) {
+            tracing::warn!(%error, "Could not prepare notification picture directory");
+            return None;
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs();
+        if let Err(error) = assets.cleanup(now, picture_file::is_regular) {
+            tracing::warn!(%error, "Could not clean expired notification pictures");
+        }
+        let picture = tree.root().notice_picture.as_ref()?;
+        let dark =
+            crate::thumbnail::is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+        let raster = picture.raster(
+            tessera_ui::notification::PicturePlatform::Macos,
+            &self.drawn,
+            dark,
+            localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+        )?;
+        let png = raster.png()?;
+        let expires = now
+            .saturating_add(
+                tessera_ui::notification::native_notice_lifetime(tree.root().notice_hold_longer)
+                    .as_secs(),
+            )
+            .saturating_add(1);
+        let path = assets
+            .write(&png, expires, picture_file::prepare, picture_file::create)
+            .map_err(|error| tracing::warn!(%error, "Could not write notification picture"))
+            .ok()?;
+        Some((path, raster.suggested_crop))
     }
 }
 
 /// The notifier posts through `NativeNotificationBackend::post`, called by the surface that
 /// owns it; its node carries no payload and the composition root removes it.
 impl tessera_ui::toolkit::peers::Peer for UserNotificationCenterBackend {
-    fn update(&mut self, _node: &tessera_ui::toolkit::factory::ResolvedNode) {}
+    fn update(&mut self, node: &tessera_ui::toolkit::factory::ResolvedNode) {
+        self.drawn = *node.drawn;
+    }
 
     fn move_to(&mut self, _index: usize) {}
 
@@ -495,6 +625,12 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
     ) -> Result<(), NotificationError> {
         let (title, body) = tessera_ui::toolkit::tray::notification_text(tree, localizer)
             .ok_or(NotificationError::UnsupportedPlatform)?;
+        #[cfg(target_os = "macos")]
+        let picture = imp::has_bundle()
+            .then(|| self.picture(tree, localizer))
+            .flatten();
+        #[cfg(not(target_os = "macos"))]
+        let picture: Option<(std::path::PathBuf, [f64; 4])> = None;
         imp::post(
             &title,
             &body,
@@ -502,6 +638,7 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
             callback,
             tree.root().action.is_some(),
             tree.root().notice_hold_longer,
+            picture.as_ref().map(|(path, crop)| (path.as_path(), *crop)),
         )
     }
 
@@ -518,6 +655,71 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
 mod tests {
     use super::*;
     use tessera_ui::notification::NotificationGate;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_attachment_accepts_png_and_rejects_invalid_image() {
+        let directory = tempfile::tempdir().unwrap();
+        let raster = tessera_ui::notification::PictureRaster {
+            pixels: tessera_ui::thumbnail::Thumbnail {
+                width: 2,
+                height: 2,
+                rgba: vec![255; 16],
+            },
+            suggested_crop: [0.5, 0.0, 0.5, 1.0],
+            description: "layout".into(),
+        };
+        let valid = directory.path().join("valid.png");
+        std::fs::write(&valid, raster.png().unwrap()).unwrap();
+        assert!(imp::attachment(&valid, raster.suggested_crop).is_some());
+        let invalid = directory.path().join("invalid.png");
+        std::fs::write(&invalid, b"not a PNG").unwrap();
+        assert!(imp::attachment(&invalid, raster.suggested_crop).is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn picture_asset_cycle_replaces_expires_and_falls_back_without_duplicate() {
+        use tessera_ui::notification::{PictureAssets, prepare_picture};
+        let root = tempfile::tempdir().unwrap();
+        let store = PictureAssets::new(root.path().join("pictures"));
+        let raster = tessera_ui::notification::PictureRaster {
+            pixels: tessera_ui::thumbnail::Thumbnail {
+                width: 2,
+                height: 2,
+                rgba: vec![255; 16],
+            },
+            suggested_crop: [0.5, 0.0, 0.5, 1.0],
+            description: "layout".into(),
+        };
+        let png = raster.png().unwrap();
+        let old = store
+            .write(&png, 100, picture_file::prepare, picture_file::create)
+            .unwrap();
+        let new = store
+            .write(&png, 200, picture_file::prepare, picture_file::create)
+            .unwrap();
+        store.cleanup(150, picture_file::is_regular).unwrap();
+        assert!(!old.exists());
+        assert!(new.exists());
+        assert!(imp::attachment(&new, raster.suggested_crop).is_some());
+        let invalid = store
+            .write(b"invalid", 200, picture_file::prepare, picture_file::create)
+            .unwrap();
+        let mut attempts = Vec::new();
+        let result = prepare_picture(true, |picture| {
+            attempts.push(picture);
+            if picture && imp::attachment(&invalid, raster.suggested_crop).is_none() {
+                Err(())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(attempts, [true, false]);
+        store.retire(&invalid).unwrap();
+        assert!(!invalid.exists());
+    }
 
     #[test]
     fn an_unbundled_refusal_reaches_the_hud_with_the_notice_and_the_reason() {

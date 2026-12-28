@@ -17,6 +17,11 @@ impl WinUiRuntimeAdapter {
     pub fn new() -> Self {
         Self::default()
     }
+
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        self.inner.picture_directory = directory;
+        self
+    }
 }
 
 impl AppLifecycle for WinUiRuntimeAdapter {
