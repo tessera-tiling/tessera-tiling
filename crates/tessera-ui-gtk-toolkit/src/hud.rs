@@ -102,6 +102,9 @@ pub struct GtkHud {
     swap_tick: Rc<RefCell<Option<glib::SourceId>>>,
     swap_elapsed: Rc<Cell<u32>>,
     swap_cache: SwapCache,
+    swap_attempt: Rc<RefCell<Option<((u32, u32), bool, DrawnValues)>>>,
+    swap_generation: Rc<Cell<u64>>,
+    swap_started: Rc<Cell<Option<std::time::Instant>>>,
 }
 
 impl GtkHud {
@@ -150,6 +153,9 @@ impl GtkHud {
             swap_tick: Rc::default(),
             swap_elapsed: Rc::default(),
             swap_cache: Rc::default(),
+            swap_attempt: Rc::default(),
+            swap_generation: Rc::default(),
+            swap_started: Rc::default(),
         }
     }
 
@@ -198,6 +204,10 @@ impl GtkHud {
         if let Some(source) = self.swap_tick.borrow_mut().take() {
             source.remove();
         }
+        self.swap_generation
+            .set(self.swap_generation.get().wrapping_add(1));
+        self.swap_attempt.borrow_mut().take();
+        self.swap_started.set(None);
         self.swap_cache.borrow_mut().take();
     }
 
@@ -221,12 +231,17 @@ impl GtkHud {
         let after = Rc::new(after);
         let cache = Rc::clone(&self.swap_cache);
         for (area, index) in [(&left, 0), (&right, 1)] {
-            let (before, after, cache, elapsed) = (
+            let (before, after, cache, elapsed, attempt, generation) = (
                 Rc::clone(&before),
                 Rc::clone(&after),
                 Rc::clone(&cache),
                 Rc::clone(&self.swap_elapsed),
+                Rc::clone(&self.swap_attempt),
+                Rc::clone(&self.swap_generation),
             );
+            let expected_generation = generation.get();
+            let (left, right) = (left.downgrade(), right.downgrade());
+            let started = Rc::clone(&self.swap_started);
             let drawn = self.drawn;
             area.set_draw_func(move |area, cr, width, height| {
                 if width <= 0 || height <= 0 {
@@ -239,24 +254,60 @@ impl GtkHud {
                     (width as u32).saturating_mul(scale),
                     (height as u32).saturating_mul(scale),
                 );
-                let mut cached = cache.borrow_mut();
-                if cached
-                    .as_ref()
-                    .is_none_or(|(old_size, old_dark, old_values, _)| {
-                        *old_size != size || *old_dark != dark || *old_values != values
-                    })
-                {
-                    *cached = PreparedSwap::for_hud(&before, &after, &values, size, dark, reduced)
-                        .and_then(|frames| {
-                            frames.map(|frame| {
-                                crate::preferences::pictures::artwork_surface(
-                                    frame.pixels.width,
-                                    frame.pixels.height,
-                                    frame.pixels.rgba,
-                                )
-                            })
-                        })
-                        .map(|frames| (size, dark, values, frames));
+                let key = (size, dark, values);
+                let valid =
+                    cache
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|(old_size, old_dark, old_values, _)| {
+                            (*old_size, *old_dark, *old_values) == key
+                        });
+                if !valid && attempt.borrow().as_ref() != Some(&key) {
+                    attempt.replace(Some(key));
+                    let (before, after, cache, attempt, generation) = (
+                        Rc::clone(&before),
+                        Rc::clone(&after),
+                        Rc::clone(&cache),
+                        Rc::clone(&attempt),
+                        Rc::clone(&generation),
+                    );
+                    let (left, right) = (left.clone(), right.clone());
+                    let started = Rc::clone(&started);
+                    glib::idle_add_local_once(move || {
+                        if generation.get() != expected_generation
+                            || attempt.borrow().as_ref() != Some(&key)
+                        {
+                            return;
+                        }
+                        let frames =
+                            PreparedSwap::for_hud(&before, &after, &values, size, dark, reduced)
+                                .and_then(|frames| {
+                                    frames.map(|frame| {
+                                        crate::preferences::pictures::artwork_surface(
+                                            frame.pixels.width,
+                                            frame.pixels.height,
+                                            frame.pixels.rgba,
+                                        )
+                                    })
+                                });
+                        if let Some(frames) = frames {
+                            if started.get().is_none() {
+                                started.set(Some(std::time::Instant::now()));
+                            }
+                            cache.replace(Some((size, dark, values, frames)));
+                            attempt.borrow_mut().take();
+                            if let Some(left) = left.upgrade() {
+                                left.queue_draw();
+                            }
+                            if let Some(right) = right.upgrade() {
+                                right.queue_draw();
+                            }
+                        }
+                    });
+                }
+                let cached = cache.borrow();
+                if !valid {
+                    return;
                 }
                 if let Some((_, _, _, frames)) = cached.as_ref() {
                     crate::preferences::pictures::draw_artwork_surface(
@@ -274,11 +325,13 @@ impl GtkHud {
             return;
         }
         let (left, right) = (left.downgrade(), right.downgrade());
-        let started = std::time::Instant::now();
+        let started = Rc::clone(&self.swap_started);
         let (tick, elapsed) = (Rc::clone(&self.swap_tick), Rc::clone(&self.swap_elapsed));
         let id = glib::timeout_add_local(Duration::from_millis(33), move || {
             let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
-            clock.advance(started.elapsed());
+            if let Some(started) = started.get() {
+                clock.advance(started.elapsed());
+            }
             elapsed.set(clock.elapsed_ms());
             if let (Some(left), Some(right)) = (left.upgrade(), right.upgrade()) {
                 left.queue_draw();

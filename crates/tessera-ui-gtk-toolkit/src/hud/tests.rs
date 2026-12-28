@@ -573,6 +573,34 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
         hud.destroy();
     });
 }
+fn comparison_pixels(window: &gtk4::Window, widget: &gtk4::DrawingArea) -> Option<Vec<u8>> {
+    let (width, height) = (widget.width(), widget.height());
+    let snapshot = gtk4::Snapshot::new();
+    gtk4::gdk::prelude::PaintableExt::snapshot(
+        &gtk4::WidgetPaintable::new(Some(widget)),
+        &snapshot,
+        f64::from(width),
+        f64::from(height),
+    );
+    let node = snapshot.to_node()?;
+    let texture = window
+        .native()
+        .and_then(|native| native.renderer())
+        .unwrap()
+        .render_texture(
+            &node,
+            Some(&gtk4::graphene::Rect::new(
+                0.0,
+                0.0,
+                width as f32,
+                height as f32,
+            )),
+        );
+    let stride = texture.width() as usize * 4;
+    let mut pixels = vec![0; stride * texture.height() as usize];
+    texture.download(&mut pixels, stride);
+    Some(pixels)
+}
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -636,10 +664,25 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         if let Ok(expected) = std::env::var("GDK_SCALE") {
             assert_eq!(scale, expected.parse::<u32>().unwrap());
         }
+        pump_until("both pictures painted", || {
+            comparison_pixels(hud.window.window(), &now).is_some()
+                && comparison_pixels(hud.window.window(), &suggested).is_some()
+        });
+        let before_now = comparison_pixels(hud.window.window(), &now).unwrap();
+        let before_suggested = comparison_pixels(hud.window.window(), &suggested).unwrap();
+        assert!(before_now.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert!(before_suggested.chunks_exact(4).any(|pixel| pixel[3] != 0));
         assert_eq!(
             hud.swap_cache.borrow().as_ref().unwrap().0,
             (now.width() as u32 * scale, now.height() as u32 * scale)
         );
+        pump_until("current picture moves", || {
+            comparison_pixels(hud.window.window(), &now).is_some_and(|pixels| pixels != before_now)
+        });
+        pump_until("suggested picture moves", || {
+            comparison_pixels(hud.window.window(), &suggested)
+                .is_some_and(|pixels| pixels != before_suggested)
+        });
         crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
         now.queue_draw();
         pump_until("comparison theme changed", || {
@@ -649,8 +692,6 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
                 .is_some_and(|cache| cache.1 != old_dark)
         });
         crate::preferences::style::set_provider_dark(hud.window.window(), old_dark);
-        pump_until("comparison advances", || hud.swap_elapsed.get() >= 600);
-        assert!(hud.swap_elapsed.get() >= 600);
         hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
         assert!(hud.swap_cache.borrow().is_none());
         assert!(hud.swap_tick.borrow().is_none());
