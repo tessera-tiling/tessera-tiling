@@ -49,7 +49,7 @@ impl App {
             self.state.outputs.len(),
             model.workspace_layout_rows.len(),
             tray::displayed_layout(self).key(),
-            tessera_ui::accent::accent_in_force(true)
+            tessera_ui::accent::raw_accent_in_force(true)
                 .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(true)),
         )
     }

@@ -31,6 +31,9 @@ pub(crate) fn button_style(
 }
 
 pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
+    if crate::platform::prefers_high_contrast() {
+        return button::primary(theme, status);
+    }
     let ([r, g, b], [red, green, blue]) =
         super::look::accent_paint(theme, theme.extended_palette().is_dark)
             .action(status != button::Status::Disabled);

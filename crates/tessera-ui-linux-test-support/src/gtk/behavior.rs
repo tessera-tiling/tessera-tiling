@@ -12,6 +12,10 @@ use tessera_ui_gtk_toolkit::preferences::GtkLook;
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
+mod accent_overlays;
+mod drop_edge;
+pub use drop_edge::assert_cycle_drop_edge;
+
 mod live_hud;
 mod notice_press;
 mod rapid_moves;
@@ -59,17 +63,83 @@ pub fn paints(widget: &gtk4::Widget, rgb: [u8; 3]) -> bool {
         .any(|&[blue, green, red, alpha]| alpha == 255 && [red, green, blue] == rgb)
 }
 
+pub fn assert_system_primary_pair(look: Rc<dyn GtkLook>) {
+    use tessera_ui::accent::accent_fill;
+    use tessera_ui::system_appearance::{
+        follow_system_appearance, stop_following_system_appearance,
+    };
+    use tessera_ui_test_support::adapters::FakeSystemAppearance;
+
+    let open = OpenPreferences::builder(look)
+        .id("systemPrimaryPair")
+        .model(|model| model.active_tab = SectionId::Rules)
+        .open();
+    let page = open.page(SectionId::Rules);
+    let button = super::find_widget(&page, &|w| {
+        w.is_mapped() && w.has_css_class("suggested-action")
+    })
+    .expect("the Rules page shows its primary button");
+    let label =
+        super::find_widget(&button, &|w| w.is::<gtk4::Label>()).expect("the primary caption");
+    let platform = FakeSystemAppearance::watching(Some([205, 77, 32]));
+    follow_system_appearance(platform.clone());
+    tessera_ui::plugin::notify_accent(None);
+    for chosen in [[205, 77, 32], [53, 132, 228]] {
+        platform.change(Some(chosen));
+        let (fill, ink) = accent_fill(chosen);
+        assert!(
+            super::wait_until(|| {
+                let got = label.color();
+                let channels =
+                    [got.red(), got.green(), got.blue()].map(|v| (v * 255.0).round() as u8);
+                channels == ink && paints(&button, fill)
+            }),
+            "the live primary button did not paint {ink:?} on {fill:?} for reported {chosen:?}"
+        );
+    }
+    let _cleanup = std::mem::DropGuard::new((), |()| {
+        tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(false);
+        tessera_ui::plugin::notify_accent(None);
+    });
+    tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(true);
+    pump_frames(&open.window, 3);
+    let native = label.color();
+    let forbidden = accent_fill([205, 77, 32]).0;
+    assert!(!paints(&button, forbidden), "native high-contrast baseline");
+    tessera_ui::plugin::notify_accent(Some([205, 77, 32]));
+    pump_frames(&open.window, 3);
+    assert_eq!(
+        label.color(),
+        native,
+        "a free colour changed the high-contrast label"
+    );
+    assert!(
+        !paints(&button, forbidden),
+        "a free colour changed the high-contrast primary face"
+    );
+    stop_following_system_appearance();
+    open.window.close();
+}
+
 /// The Preferences window of a look, opened on the page of the layout previews, as the accent
 /// suite reads it: the colour each realized preview paints.
 pub struct AccentWindow {
     look: Rc<dyn GtkLook>,
     open: Option<OpenPreferences>,
+    runtime: tessera_ui_gtk_toolkit::GtkRuntimeAdapter,
 }
 
 impl AccentWindow {
     #[must_use]
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
-        Self { look, open: None }
+        use tessera_ui::AppLifecycle;
+        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new(Rc::clone(&look));
+        runtime.register().expect("isolated GTK application");
+        Self {
+            look,
+            open: None,
+            runtime,
+        }
     }
 
     /// The previews on screen: the drawing areas the factory makes for a preview node.
@@ -107,6 +177,7 @@ impl RealizedAccent for AccentWindow {
         settle_layout();
         if let Some(open) = &self.open {
             pump_frames(&open.window, 3);
+            accent_overlays::check(&self.runtime, open);
         }
     }
 
@@ -170,10 +241,8 @@ pub fn live(test: &'static str, scenario: impl FnOnce() + Send + std::panic::Unw
     });
 }
 
-/// Two platform accents the accent suite switches between: legible in both schemes and far
-/// from the brand teal and from each other.
+/// The platform accent before the shared suite publishes its first change.
 pub const FIRST_ACCENT: [u8; 3] = [0x1c, 0x71, 0xd8];
-pub const SECOND_ACCENT: [u8; 3] = [0xc6, 0x46, 0x00];
 
 /// The shortcut recorder of a look, realized once from the core's reference tree in its own
 /// window, recording: each press is a real key event of the session, which reaches the recorder

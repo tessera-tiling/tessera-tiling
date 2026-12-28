@@ -488,6 +488,13 @@ pub(crate) fn mac_window_diagnostics(
         "owned pid={pid}; helper={child}; on-screen CG windows={onscreen:?}; backend AX windows={ax:?}; {details}"
     )
 }
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_poll(duration: Duration) {
+    // NSWorkspace refreshes runningApplications on the main run loop.
+    objc2_foundation::NSRunLoop::currentRunLoop().runUntilDate(
+        &objc2_foundation::NSDate::dateWithTimeIntervalSinceNow(duration.as_secs_f64()),
+    );
+}
 
 /// Two windows of an application that the test starts, and the reader of their places. Dropping the
 /// first value closes them. The process needs the Accessibility permission.
@@ -526,7 +533,7 @@ pub fn mac_windows() -> Result<
                 windows.len()
             ));
         }
-        std::thread::sleep(Duration::from_millis(200));
+        mac_poll(Duration::from_millis(200));
     };
     let frames = move || {
         windows

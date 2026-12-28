@@ -823,6 +823,7 @@ Item {
             description: Ui.text(cell.description)
             enabled: cell.control.enabled
             value: cell.control.value ?? ""
+            swatchValue: cell.control.swatch ?? ""
             flow: cell.cards
             formRow: !cell.cards
             descriptionNodeId: cell.described ? cell.description.id : ""

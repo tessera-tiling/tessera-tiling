@@ -14,6 +14,30 @@ use tessera_ui::toolkit::paint::*;
 
 const PALETTE_DARK: PreviewPalette = DrawnValues::DEFAULT.dark.preview;
 
+#[test]
+fn topology_canvas_reserves_width_for_each_monitor() {
+    use tessera_ui::toolkit::component::{MonitorRect, MonitorTopology};
+
+    let monitor = MonitorRect {
+        id: 1,
+        name: "One".into(),
+        connector: None,
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        active: false,
+        focused: false,
+    };
+    let empty = MonitorTopology::default();
+    let two = MonitorTopology {
+        monitors: vec![monitor.clone(), monitor],
+    };
+    assert_eq!(empty.canvas_size().0, 72.0);
+    assert_eq!(two.canvas_size().0, 144.0);
+    assert_eq!(two.canvas_size().1, 144.0 * two.aspect());
+}
+
 #[derive(Debug, Default)]
 struct RecordingPainter {
     ops: Vec<String>,

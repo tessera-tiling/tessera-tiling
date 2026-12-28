@@ -5,6 +5,8 @@
 mod common;
 #[path = "provider/core_values.rs"]
 mod core_values;
+#[path = "common/guide_picture.rs"]
+mod guide_picture;
 #[path = "hud/mac_hud.rs"]
 mod mac_hud;
 

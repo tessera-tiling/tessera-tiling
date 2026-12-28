@@ -247,7 +247,7 @@ impl Results {
     pub fn show_items(&self, mtm: MainThreadMarker, anchor: &NSView, items: &[Item]) {
         self.fill(anchor, |column, buttons, runs| {
             for item in items {
-                let button = row(mtm, item);
+                let button = row(mtm, item, self.drawn);
                 add_wide(column, button.view());
                 buttons.push(button);
                 runs.push(Rc::clone(&item.run));
@@ -448,7 +448,7 @@ fn watch(
 }
 
 /// The flat button of a hit: its label on the left, its page on the right.
-fn row(mtm: MainThreadMarker, item: &Item) -> Button {
+fn row(mtm: MainThreadMarker, item: &Item, drawn: DrawnValues) -> Button {
     let run = Rc::clone(&item.run);
     let button = push_button(mtm, "", move || run());
     let flat = button.view();
@@ -467,7 +467,7 @@ fn row(mtm: MainThreadMarker, item: &Item) -> Button {
         &item.page,
         tessera_ui_tables::macos::font_size(SearchHitRow::SECTION_TEXT),
     );
-    page.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    page.setTextColor(Some(&crate::peers::search_section_color(drawn)));
     for text in [&name, &page] {
         text.setTranslatesAutoresizingMaskIntoConstraints(false);
         flat.addSubview(text);

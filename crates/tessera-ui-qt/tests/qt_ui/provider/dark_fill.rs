@@ -87,10 +87,15 @@ fn check_dark() {
             line,
             "{control}: the ring is the prototype line"
         );
+        let expected = if control == "choice" {
+            rgb(&open.text("views", "viewFace"))
+        } else {
+            face
+        };
         assert_eq!(
             rgb(&open.text(control, "palette.button")),
-            face,
-            "{control}: the style face is the prototype field"
+            expected,
+            "{control}: the field uses its assigned face"
         );
         assert_eq!(
             open.number(control, "ring.width"),

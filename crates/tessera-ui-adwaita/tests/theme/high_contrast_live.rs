@@ -16,6 +16,11 @@ use tessera_ui_tables::adwaita::Libadwaita;
 fn an_open_window_follows_the_contrast_of_its_provider() {
     crate::support::synced(|| {
         gtk4::init().expect("GTK display is available");
+        if !crate::support::libadwaita_or_unrun(
+            "an_open_window_follows_the_contrast_of_its_provider",
+        ) {
+            return;
+        }
         let display = gtk4::gdk::Display::default().expect("display");
         let roles = [Color::SecondaryText, Color::Separator, Color::Outline];
         let inks = gtk4::CssProvider::new();
@@ -79,14 +84,27 @@ fn an_open_window_follows_the_high_contrast_switch_of_gnome() {
     crate::support::synced(|| {
         gtk4::init().expect("GTK display is available");
         let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
-        assert!(
-            !desktop.boolean(KEY),
-            "high contrast is on before the test: an earlier run left it, or the user wants it"
-        );
-        let desktop = DropGuard::new(desktop, |desktop| {
-            desktop.reset(KEY);
+        let original = desktop.user_value(KEY);
+        let desktop = DropGuard::new(desktop, move |desktop| {
+            if let Some(value) = original {
+                desktop
+                    .set_value(KEY, &value)
+                    .expect("restore high contrast override");
+            } else {
+                desktop.reset(KEY);
+            }
             gio::Settings::sync();
         });
+        desktop.set_boolean(KEY, false).expect("switch off");
+        gio::Settings::sync();
+        let look = tessera_ui_linux_test_support::adwaita::widget_suite_look()
+            .expect("libadwaita look is available");
+        tessera_ui_adwaita::runtime::start(
+            &look.adw(),
+            tessera_ui::color_scheme::SchemeChoice::System,
+            &crate::support::NoPortal("Adwaita"),
+        )
+        .expect("libadwaita starts");
         let page = new_pages(adwaita_look()).id("high-contrast-switch").open();
         let display = gtk4::gdk::Display::default().expect("display");
         let inks = gtk4::CssProvider::new();
@@ -110,7 +128,7 @@ fn an_open_window_follows_the_high_contrast_switch_of_gnome() {
             let share = probe.color().alpha() / page.window.color().alpha();
             (share * 100.0).round() as i32
         };
-        assert_eq!(share(), 66, "before the switch");
+        crate::support::settle_until("the initial secondary text", || share() == 66);
         desktop.set_boolean(KEY, true).expect("switch on");
         gio::Settings::sync();
         crate::support::settle_until("the stronger secondary text", || share() == 90);

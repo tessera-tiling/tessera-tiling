@@ -414,6 +414,44 @@ fn a_label_fits_the_width_it_is_measured_with() {
     assert!(last_word, "the last word wraps");
 }
 
+#[test]
+fn unsupported_control_text_reads_on_the_rendered_preferences_ground() {
+    if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !crate::platform::prefers_high_contrast() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            crate::platform::prefers_high_contrast(),
+            "portal did not report high contrast"
+        );
+    }
+    let size = (270, 42);
+    let item = Item {
+        id: window_id().child("unsupported-control"),
+        frame: (0, 0, size.0, size.1),
+        widget: Widget::Placeholder("Unsupported control: WWW".into()),
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    };
+    for dark in [false, true] {
+        let rgba = render(std::slice::from_ref(&item), size, dark);
+        let pixels = rgba.as_chunks::<4>().0;
+        let rgb = |[r, g, b, _]: [u8; 4]| [r, g, b].map(f64::from);
+        let ground = rgb(*pixels.last().expect("unpainted lower right corner"));
+        let best = pixels
+            .iter()
+            .map(|&pixel| tessera_ui::wcag::contrast_ratio(rgb(pixel), ground))
+            .fold(1.0, f64::max);
+        println!("iced unsupported control dark={dark}: {best:.2}:1");
+        assert!(
+            best >= 4.5,
+            "dark={dark}: the fallback text fades into {ground:?}"
+        );
+    }
+}
+
 /// Over a short window the editor is no taller than it: the footer stays at the bottom, and the
 /// form that scrolls paints nothing in its place.
 #[test]

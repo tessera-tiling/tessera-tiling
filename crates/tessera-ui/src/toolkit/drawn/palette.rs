@@ -140,7 +140,7 @@ impl DrawnValues {
         match level {
             Level::Warning => Some((Color::Warning, true)),
             Level::Success => Some((Color::Success, false)),
-            Level::Failure if dark => Some((Color::Danger, true)),
+            Level::Failure => Some((Color::Danger, dark)),
             _ => None,
         }
     }
