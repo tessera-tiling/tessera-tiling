@@ -25,13 +25,18 @@ pub(super) fn focus(fx: &mut Fixture, window: u64) {
 /// Two windows on each monitor, a layout for each monitor, and `spiral` on the monitor of the
 /// window `on`.
 pub(super) fn custom_on_the_monitor_of(on: u64) -> (Fixture, LayoutAnswers) {
+    custom_desk(on, "float")
+}
+
+fn custom_desk(on: u64, policy: &str) -> (Fixture, LayoutAnswers) {
     let mut inventory = snapshot();
     inventory.windows[2].frame = rect(1000, 0, 500, 800);
     inventory
         .windows
         .push(window(4, SCREEN_B, rect(1500, 0, 500, 800)));
-    let config = "layouts: [column, row]\nfloat-small-windows: false\noverflow-policy: float\n";
-    let mut fx = fixture_with(config, Some(inventory));
+    let config =
+        format!("layouts: [column, row]\nfloat-small-windows: false\noverflow-policy: {policy}\n");
+    let mut fx = fixture_with(&config, Some(inventory));
     *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
@@ -167,4 +172,45 @@ fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[cas
     if !accepted {
         assert_eq!(frames(&fx), before);
     }
+}
+
+#[test]
+fn overflow_waits_for_the_real_slot_on_a_scripted_output() {
+    let (mut fx, answers) = custom_desk(3, "move-to-output");
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    let waiting = WindowId::new(1);
+    let answer = |slots: &[(u64, i32, u32)]| {
+        LayoutResult::Done(EvaluationOutcome {
+            placements: slots
+                .iter()
+                .map(|&(id, x, width)| Placement {
+                    window: WindowId::new(id),
+                    frame: rect(x, 0, width, 800),
+                })
+                .collect(),
+            state: None,
+        })
+    };
+    answers
+        .lock()
+        .unwrap()
+        .push((b, answer(&[(3, 1000, 500), (4, 1500, 500)])));
+    settle(&mut fx);
+    declare(&fx, &[(1, 700), (2, 500)]);
+    settle(&mut fx);
+    let window = fx.session.state().window(waiting).unwrap();
+    assert_eq!(window.output(), a);
+    assert!(!window.is_floating());
+    for _ in 0..3 {
+        if fx.session.state().window(waiting).unwrap().output() == b {
+            break;
+        }
+        answers
+            .lock()
+            .unwrap()
+            .push((b, answer(&[(1, 1000, 700), (3, 1700, 150), (4, 1850, 150)])));
+        settle(&mut fx);
+    }
+    assert_eq!(fx.session.state().window(waiting).unwrap().output(), b);
 }
