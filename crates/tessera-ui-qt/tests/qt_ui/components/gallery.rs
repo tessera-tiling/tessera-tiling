@@ -77,6 +77,16 @@ fn main_size_label(locale: &'static str, width: u32) {
 }
 
 crate::support::qt_tests! {
+    fn gallery_artwork_updates_when_contrast_changes() {
+        let panel = open_panel(GALLERY_URL, gallery_model());
+        let image = "layout-detail-preview";
+        assert!(support::until(|| panel.text(image, "status") == IMAGE_READY));
+        assert!(panel.root.set_text("", "moreContrast", "false"));
+        let normal = panel.text(image, "source");
+        assert!(panel.root.set_text("", "moreContrast", "true"));
+        assert_ne!(normal, panel.text(image, "source"));
+    }
+
     fn the_gallery_detail_replays_at_the_loop_boundary() {
         let panel = open_panel(GALLERY_URL, gallery_model());
         let picture = "layout-detail-preview";
