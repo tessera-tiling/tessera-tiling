@@ -42,9 +42,7 @@ impl ResolvedNode {
         if let Some(topology) = &self.monitor_topology {
             return topology.artwork(palette, width, height);
         }
-        let art = if surface == Surface::Notification && self.id.name() == Some("swap-notice") {
-            Artwork::Diagram(Diagram::SwapNotice)
-        } else if self.id.is_under(
+        let art = if self.id.is_under(
             &crate::preferences::pages::welcome::id()
                 .child("picture")
                 .child("after"),

@@ -10,6 +10,109 @@ fn pixel(image: &Thumbnail, x: usize, y: usize) -> [u8; 4] {
 }
 
 #[test]
+fn artwork_real_welcome_pro_and_spacing_nodes_select_their_approved_pictures() {
+    use crate::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let mut model = crate::preferences::PreferencesModel::new(&locale);
+    model.welcome = Some(crate::preferences::Welcome {
+        can_arrange: true,
+        start_at_login: Some(true),
+        needs_permission: false,
+    });
+    let tree = crate::preferences::pages::welcome::tree(&model).unwrap();
+    let id = crate::preferences::pages::welcome::id()
+        .child("picture")
+        .child("after")
+        .child("preview");
+    fn find<'a>(node: &'a TreeNode, id: &NodeId) -> Option<&'a TreeNode> {
+        if &node.id == id {
+            return Some(node);
+        }
+        node.children.iter().find_map(|child| find(child, id))
+    }
+    let resolve = |node: &TreeNode, compact: bool| {
+        let mut resolved = ResolvedNode::of(
+            node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 160,
+                height: 100,
+            }),
+            &locale,
+            DrawnValues::DEFAULT.into(),
+        );
+        resolved.compact = compact;
+        resolved
+    };
+    let context = ArtworkContext {
+        design: crate::Design::MacOs,
+        dark: false,
+        high_contrast: false,
+        rtl: false,
+        foreground: PreviewColor(46, 52, 54),
+        size: (160., 100.),
+        playback: Playback::Still,
+    };
+    let expected = |diagram| {
+        Artwork::Diagram(diagram)
+            .frame(
+                false,
+                Some(&DrawnValues::DEFAULT.light.preview),
+                Some(context.foreground),
+                Playback::Still,
+            )
+            .unwrap()
+            .raster(160, 100)
+            .unwrap()
+    };
+    let welcome = resolve(find(&tree, &id).unwrap(), false);
+    assert_eq!(
+        welcome.artwork(context).unwrap().raster(160, 100).unwrap(),
+        expected(Diagram::Welcome)
+    );
+    let node = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Diagram)
+        .with_diagram(crate::preferences::diagram::pro_tiles());
+    assert_eq!(
+        resolve(&node, true)
+            .artwork(context)
+            .unwrap()
+            .raster(160, 100)
+            .unwrap(),
+        expected(Diagram::ProApp)
+    );
+    assert_eq!(
+        resolve(&node, false)
+            .artwork(context)
+            .unwrap()
+            .raster(160, 100)
+            .unwrap(),
+        expected(Diagram::Pro)
+    );
+    let frame = crate::toolkit::component::PreviewFrame {
+        spacing: Some(PreviewSpacing::default()),
+        ..crate::toolkit::component::PreviewFrame::monitor_topology(0.625)
+    };
+    let node =
+        TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Preview).with_preview(frame);
+    assert_eq!(
+        resolve(&node, false)
+            .artwork(context)
+            .unwrap()
+            .raster(160, 100)
+            .unwrap(),
+        expected(Diagram::SpacingSmall)
+    );
+}
+
+#[test]
 fn artwork_motion_swap_reuses_the_first_pass_and_stops() {
     let d = &DrawnValues::DEFAULT;
     let plan = |id| {
