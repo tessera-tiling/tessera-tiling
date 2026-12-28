@@ -107,7 +107,13 @@ mod imp {
         UNNotificationAction, UNNotificationCategory, UNNotificationResponse,
     };
     type Actions = Vec<(String, tessera_ui::tray::TrayAction)>;
-    pub(super) type Pending = (String, Actions, tessera_ui::tray::TrayActionCallback, bool);
+    pub(super) type Pending = (
+        String,
+        Actions,
+        tessera_ui::tray::TrayActionCallback,
+        bool,
+        Option<std::time::Instant>,
+    );
     static ACTIVE: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
 
     pub(super) fn category(actions: &Actions) -> Retained<UNNotificationCategory> {
@@ -170,7 +176,17 @@ mod imp {
         if active.as_ref()?.0 != id {
             return None;
         }
-        let (_, actions, callback, body_action) = active.take()?;
+        let (_, actions, callback, body_action, deadline) = active.take()?;
+        if deadline.is_some_and(|deadline| {
+            !tessera_ui::notification::notice_delivery_current(
+                0,
+                0,
+                deadline,
+                std::time::Instant::now(),
+            )
+        }) {
+            return None;
+        }
         let index = match index? {
             usize::MAX if body_action => BODY_ACTION_INDEX,
             usize::MAX => return None,
@@ -219,7 +235,13 @@ mod imp {
                 prompt_then_add(
                     &center,
                     request,
-                    (token, actions, callback, body_action),
+                    (
+                        token,
+                        actions,
+                        callback,
+                        body_action,
+                        hold_longer.then(|| std::time::Instant::now() + lifetime),
+                    ),
                     lifetime,
                 );
                 Err(NotificationError::PermissionPending)
@@ -229,12 +251,24 @@ mod imp {
                 let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
                 let previous = std::mem::replace(
                     &mut *active,
-                    (!actions.is_empty()).then_some((token, actions, callback, body_action)),
+                    (!actions.is_empty()).then_some((
+                        token.clone(),
+                        actions,
+                        callback,
+                        body_action,
+                        hold_longer.then(|| std::time::Instant::now() + lifetime),
+                    )),
                 );
                 drop(active);
                 if let Err(error) = add(&center, &request, lifetime) {
                     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = previous;
                     return Err(error);
+                }
+                if hold_longer {
+                    let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(current) = active.as_mut().filter(|current| current.0 == token) {
+                        current.4 = Some(std::time::Instant::now() + lifetime);
+                    }
                 }
                 Ok(())
             }
@@ -272,8 +306,10 @@ mod imp {
         let on_authorization = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
             // The core's transition: the user's answer to the prompt posts or refuses.
             if NotificationGate::Prompt.after_prompt(granted.as_bool()) == NotificationGate::Post {
+                let mut ready = pending.clone();
+                ready.4 = ready.4.map(|_| std::time::Instant::now() + lifetime);
                 *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) =
-                    (!pending.1.is_empty()).then(|| pending.clone());
+                    (!ready.1.is_empty()).then_some(ready);
                 add_center.addNotificationRequest_withCompletionHandler(&request, None);
                 schedule_removal(lifetime);
             }
@@ -569,6 +605,7 @@ fn notice_category_keeps_labels_and_routes_the_response() {
         actions.clone(),
         std::sync::Arc::new(move |action| tx.send(action).unwrap()),
         true,
+        None,
     ));
     assert!(imp::take_response(&mut active, "old", Some(0)).is_none());
     let mut button_only: Option<imp::Pending> = Some((
@@ -576,9 +613,19 @@ fn notice_category_keeps_labels_and_routes_the_response() {
         actions.clone(),
         std::sync::Arc::new(|_| {}),
         false,
+        None,
     ));
     assert!(imp::take_response(&mut button_only, "button-only", Some(usize::MAX)).is_none());
     assert!(button_only.is_none());
+    let expired = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    let mut late: Option<imp::Pending> = Some((
+        "late".into(),
+        actions.clone(),
+        std::sync::Arc::new(|_| {}),
+        false,
+        Some(expired),
+    ));
+    assert!(imp::take_response(&mut late, "late", Some(0)).is_none());
     let (callback, action) = imp::take_response(&mut active, "current", Some(1)).unwrap();
     callback(action);
     assert_eq!(rx.try_recv().unwrap(), CopyReport);
