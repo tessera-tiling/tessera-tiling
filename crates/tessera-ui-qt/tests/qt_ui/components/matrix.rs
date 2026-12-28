@@ -137,16 +137,9 @@ crate::support::qt_tests! {
         assert_eq!(reopened.text("sidebar", "accent").to_lowercase(), stroke.hex(), "the window reads it");
         reopened.show(SectionId::Mouse);
         let diagram = format!("{}-diagram", reopened.row("mouse.swaps-windows"));
-        let model: serde_json::Value =
-            serde_json::from_str(&reopened.text(&diagram, "shapes")).expect("the picture is JSON");
-        let expected: serde_json::Value = serde_json::from_str(
-            &tessera_ui_qt::preferences::pictures::diagram::shapes_json(
-                &drawn,
-                &tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry(),
-            ),
-        ).expect("the core picture is JSON");
-        assert_eq!(model["artwork"], expected["artwork"], "the diagram follows the published accent");
-        let image = format!("{diagram}-artwork");
-        assert!(support::until(|| reopened.root.text_of(&image, "status").as_deref() == Some("Ready")), "the diagram loads");
+        let other = drawn.with_accent(PreviewColor(red, green, blue));
+        let geometry = tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry();
+        assert!(support::until(|| support::diagram::matches_accent(reopened.root, &diagram, &geometry, &other, &drawn)),
+            "the displayed diagram paints the published accent, not a different one");
     }
 }

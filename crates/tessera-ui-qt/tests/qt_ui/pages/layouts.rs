@@ -872,8 +872,8 @@ crate::support::qt_tests! {
     /// Qt drops the picture that is shown before it has loaded the next one, unless the page
     /// tells it to keep it: without that, the picture is gone for a moment at every change.
     fn the_big_picture_stays_while_the_next_one_loads() {
+        use std::io::{Read, Write};
         let window = OpenWindow::open();
-        // Wide and high enough to have the big picture inside the window.
         assert!(window.root.set_text("preferences", "minHeight", "780"));
         assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
         window.show(SectionId::Layouts);
@@ -885,15 +885,24 @@ crate::support::qt_tests! {
         let painted = || window.root.item_pixel(image, width / 2.0, height / 2.0);
         let before = painted().expect("the big picture paints");
         assert_ne!(before[0], 0, "the big picture is visible");
-        assert_eq!(window.text(image, "retainWhileLoading"), "true");
-        let source = window.text(image, "source");
 
-        assert!(window.root.set_text("layout-sample-value", "value", "2"));
-        assert!(window.root.emit("layout-sample-value", "valueModified"));
-        if window.text(image, "status") == "Loading" {
-            assert_eq!(painted(), Some(before), "the old picture is still drawn");
-        }
-        assert!(support::until(|| window.text(image, "status") == "Ready" && window.text(image, "source") != source));
-        assert!(painted().is_some_and(|pixel| pixel[0] > 0), "the next picture is drawn");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("private image server");
+        let address = listener.local_addr().unwrap();
+        let (release, gate) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("image request");
+            let mut request = [0; 1024];
+            stream.read(&mut request).expect("request headers");
+            gate.recv().expect("release image");
+            let body = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="25"><rect width="40" height="25" fill="#ff0000"/></svg>"##;
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).expect("image response");
+        });
+        assert!(window.root.set_text(image, "source", &format!("http://{address}/next.svg")));
+        assert!(support::until(|| window.text(image, "status") == "Loading"), "the gated image never entered Loading");
+        assert_eq!(painted(), Some(before), "the old image remains visible while loading");
+        release.send(()).unwrap();
+        assert!(support::until(|| window.text(image, "status") == "Ready"), "the replacement image did not load");
+        assert!(support::until(|| painted().is_some_and(|p| p[0] == 255 && p[1] > 240 && p[2] < 16 && p[3] < 16)), "the replacement image is red");
+        server.join().expect("image server");
     }
 }

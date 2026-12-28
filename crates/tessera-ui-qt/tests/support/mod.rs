@@ -9,6 +9,7 @@ pub use host::*;
 
 pub mod badge;
 pub mod colour;
+pub mod diagram;
 pub mod fixtures;
 pub mod input;
 #[path = "rerun.rs"]
