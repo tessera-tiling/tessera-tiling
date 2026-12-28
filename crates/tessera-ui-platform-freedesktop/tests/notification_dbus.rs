@@ -240,6 +240,25 @@ fn notice_with_buttons() -> HudNotice {
     )
 }
 
+fn swap_notice(id: &str) -> HudNotice {
+    use tessera_ui::hud::NoticeAction;
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::toolkit::component::TextRef;
+    let mut notice = HudNotice::told(Level::Info, "Content").with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Apply"),
+            action: TrayAction::AnswerSwap {
+                id: id.into(),
+                answer: SwapAnswer::Apply,
+            },
+        },
+        None,
+        &Localizer::with_locale("en"),
+    );
+    notice.body_action = false;
+    notice.hold_longer = true;
+    notice
+}
 /// The child side of the fake-daemon case: a delivered system notification
 /// never reaches the HUD.
 fn fake_daemon_child_case() {
@@ -393,13 +412,41 @@ const NOTHING: Duration = Duration::from_millis(500);
 const ANSWER: Duration = Duration::from_secs(2);
 
 #[test]
+fn closing_swap_delivery_retires_its_callback() {
+    on_a_private_bus("closing_swap_delivery_retires_its_callback", |address| {
+        use tessera_ui::preferences::SwapAnswer;
+        let server = server_with_actions(address);
+        let (tx, rx) = channel();
+        let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(Arc::new(
+            move |action| {
+                let _ = tx.send(action);
+            },
+        ));
+        provider
+            .try_deliver("via-fake", &swap_notice("same-offer"))
+            .unwrap();
+        signal(&server, "NotificationClosed", &(1u32, 2u32));
+        press(&server, 1, "0");
+        assert_eq!(rx.recv_timeout(NOTHING), Err(RecvTimeoutError::Timeout));
+        provider
+            .try_deliver("via-fake", &swap_notice("same-offer"))
+            .unwrap();
+        press(&server, 2, "0");
+        assert_eq!(
+            rx.recv_timeout(ANSWER),
+            Ok(TrayAction::AnswerSwap {
+                id: "same-offer".into(),
+                answer: SwapAnswer::Apply
+            })
+        );
+    });
+}
+#[test]
 fn swap_delivery_replacement_invalidates_only_the_old_callback() {
     on_a_private_bus(
         "swap_delivery_replacement_invalidates_only_the_old_callback",
         |address| {
-            use tessera_ui::hud::NoticeAction;
             use tessera_ui::preferences::SwapAnswer;
-            use tessera_ui::toolkit::component::TextRef;
             let server = server_with_actions(address);
             let (tx, rx) = channel();
             let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(
@@ -407,22 +454,7 @@ fn swap_delivery_replacement_invalidates_only_the_old_callback() {
                     let _ = tx.send(action);
                 }),
             );
-            let notice = |id: &str| {
-                let mut notice = HudNotice::told(Level::Info, "Content").with_actions(
-                    NoticeAction {
-                        label: TextRef::verbatim("Apply"),
-                        action: TrayAction::AnswerSwap {
-                            id: id.into(),
-                            answer: SwapAnswer::Apply,
-                        },
-                    },
-                    None,
-                    &Localizer::with_locale("en"),
-                );
-                notice.body_action = false;
-                notice.hold_longer = true;
-                notice
-            };
+            let notice = swap_notice;
             provider.try_deliver("via-fake", &notice("old")).unwrap();
             provider.try_deliver("via-fake", &notice("new")).unwrap();
             press(&server, 1, "0");
