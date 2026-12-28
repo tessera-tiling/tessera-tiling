@@ -27,6 +27,35 @@ const LOG_OVERFLOW_LEARNED_WINDOW_MINIMUM_SIZE: &str =
 
 const LOG_OVERFLOW_IGNORED_MOVE: &str = "log-warning-overflow-ignored-move";
 
+pub(in crate::wiring) fn trace_learned_ceiling(
+    state: &mut tessera_core::model::Session,
+    localizer: &tessera_i18n::Localizer,
+    window: WindowId,
+    update: impl FnOnce(&mut tessera_core::model::Session),
+) {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        update(state);
+        return;
+    }
+    let before = state.learned_maximum(window).unwrap_or_default();
+    update(state);
+    let after = state.learned_maximum(window).unwrap_or_default();
+    for (axis, old, new) in [
+        ("width", before.width, after.width),
+        ("height", before.height, after.height),
+    ] {
+        if old == new {
+            continue;
+        }
+        let (message, size) = if new == 0 {
+            ("log-debug-overflow-dropped-window-size-ceiling", old)
+        } else {
+            ("log-debug-overflow-learned-window-size-ceiling", new)
+        };
+        tracing::debug!(?window, axis, size, "{}", localizer.text(message));
+    }
+}
+
 impl App {
     /// Reconciles one geometry outcome reported by the window manager.
     ///
@@ -101,7 +130,9 @@ impl App {
             return;
         }
         let before = self.state.maximum_ceiling(outcome.window);
-        self.state.observe_clamp(outcome.window, settled);
+        trace_learned_ceiling(&mut self.state, &self.localizer, outcome.window, |state| {
+            state.observe_clamp(outcome.window, settled);
+        });
         if self.state.maximum_ceiling(outcome.window) != before
             && let Some(output) = self.state.window(outcome.window).map(Window::output)
         {
@@ -124,8 +155,9 @@ impl App {
                 // A frame the manager applied proves the floor wrong when it is smaller.
                 let before = self.state.learned_minimum(outcome.window);
                 self.state.cap_learned_minimum(outcome.window, size);
-                self.state
-                    .disprove_learned_maximum(outcome.window, outcome.effective);
+                trace_learned_ceiling(&mut self.state, &self.localizer, outcome.window, |state| {
+                    state.disprove_learned_maximum(outcome.window, outcome.effective);
+                });
                 if self.state.learned_minimum(outcome.window) != before {
                     self.frames
                         .conciliator
@@ -143,7 +175,14 @@ impl App {
             Verdict::Nothing => return Ok(()),
             Verdict::Refused { floor, ceiling } => {
                 if let Some(maximum) = ceiling {
-                    self.state.record_learned_maximum(outcome.window, maximum);
+                    trace_learned_ceiling(
+                        &mut self.state,
+                        &self.localizer,
+                        outcome.window,
+                        |state| {
+                            state.record_learned_maximum(outcome.window, maximum);
+                        },
+                    );
                 }
                 floor
             }

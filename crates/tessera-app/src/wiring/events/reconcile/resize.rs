@@ -77,7 +77,14 @@ impl App {
                 height: frame.height(),
             },
         );
-        self.state.disprove_learned_maximum(window, frame);
+        crate::wiring::overflow::trace_learned_ceiling(
+            &mut self.state,
+            &self.localizer,
+            window,
+            |state| {
+                state.disprove_learned_maximum(window, frame);
+            },
+        );
         let output = self.state.window(window).map(Window::output);
         let old_ratio =
             output.map(|output| self.state.effective(Some(output)).options.main_pane_ratio);
