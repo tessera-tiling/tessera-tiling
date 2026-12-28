@@ -235,6 +235,8 @@ pub struct HudComparisonParts<'a> {
     pub suggested: &'a TreeNode,
     pub now_caption: &'a TreeNode,
     pub suggested_caption: &'a TreeNode,
+    pub now_name: &'a TreeNode,
+    pub suggested_name: &'a TreeNode,
     pub arrow: &'a TreeNode,
 }
 
@@ -272,6 +274,8 @@ impl<'a> HudParts<'a> {
                 suggested: tree.get(&sample("suggested").child("picture"))?,
                 now_caption: tree.get(&sample("now").child("caption"))?,
                 suggested_caption: tree.get(&sample("suggested").child("caption"))?,
+                now_name: tree.get(&sample("now").child("name"))?,
+                suggested_name: tree.get(&sample("suggested").child("name"))?,
                 arrow: tree.get(&comparison_id.child("arrow"))?,
             })
         })();

@@ -23,6 +23,20 @@ fn comparison_has_four_sample_windows_even_for_stacked_layouts() {
     notice.comparison = Some((LayoutId::Maximized, LayoutId::Tall));
     let tree = Hud::tree(&notice);
     let samples = HudParts::of(&tree).unwrap().comparison.unwrap();
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    assert_eq!(
+        samples.now_name.text.as_ref().unwrap().resolve(&localizer),
+        localizer.text(tessera_ui::preferences::layout_message(LayoutId::Maximized))
+    );
+    assert_eq!(
+        samples
+            .suggested_name
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&localizer),
+        localizer.text(tessera_ui::preferences::layout_message(LayoutId::Tall))
+    );
     let before = samples.now.miniature.as_ref().unwrap();
     let after = samples.suggested.miniature.as_ref().unwrap();
     assert_eq!(before.tiled.len() + before.floating.len(), 4);
