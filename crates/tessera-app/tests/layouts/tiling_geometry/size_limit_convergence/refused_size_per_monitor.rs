@@ -130,6 +130,18 @@ fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[cas
     answers.lock().unwrap().push((b, answer(REFUSING, 500)));
     declare(&fx, &[(1, 450)]);
     settle(&mut fx);
+    for _ in 0..3 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers.lock().unwrap().push((b, answer(REFUSING, 500)));
+        settle(&mut fx);
+    }
+    assert_eq!(
+        fx.session.pending_custom_layouts(),
+        0,
+        "baseline script did not settle"
+    );
     let before = frames(&fx);
     fx.handle(Input::Command(Command::SwapWindows {
         left,
@@ -143,7 +155,10 @@ fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[cas
     settle(&mut fx);
     assert_eq!(
         fx.session.state().window(left).unwrap().output(),
-        if accepted { b } else { a }
+        if accepted { b } else { a },
+        "feedback: {:?}; backend: {:?}",
+        fx.take_feedback(),
+        fx.shared.take()
     );
     assert_eq!(
         fx.session.state().window(REFUSING).unwrap().output(),

@@ -158,7 +158,12 @@ impl App {
         };
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
-        let ran = self.extensions.run_command(&mut self.state, command);
+        let mut candidate = (super::super::custom_trials::is_exchange(&command)
+            && !self.custom_layouts_in_use().is_empty())
+        .then(|| self.state.clone());
+        let ran = self
+            .extensions
+            .run_command(candidate.as_mut().unwrap_or(&mut self.state), command);
         if let Err(refusal @ CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
@@ -208,6 +213,14 @@ impl App {
                 CoreError::Layout(_) => EffectFailure::Fatal(app_error),
             }
         })?;
+        if let Some(candidate) = candidate {
+            let scripted = self.changed_script_outputs(&candidate);
+            if !scripted.is_empty() {
+                self.stage_script_exchange(candidate, effects.effects, scripted)?;
+                return Ok(false);
+            }
+            self.state = candidate;
+        }
         let clears_custom = clears_custom
             && !effects
                 .effects

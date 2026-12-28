@@ -167,6 +167,7 @@ pub struct App {
     /// The outputs whose latest custom-layout evaluation failed, with its report.
     failed_layouts: BTreeMap<OutputId, String>,
     script_readmissions: BTreeMap<OutputId, custom_layouts::ScriptReadmission>,
+    script_exchange: Option<custom_trials::ScriptExchange>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
@@ -482,6 +483,7 @@ impl StartupConfig {
 }
 
 mod custom_layouts;
+mod custom_trials;
 
 mod decorations;
 

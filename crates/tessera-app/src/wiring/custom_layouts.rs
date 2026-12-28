@@ -401,6 +401,7 @@ impl App {
             completed = true;
             self.complete_custom_job(job)?;
         }
+        self.advance_script_exchange()?;
         if completed {
             self.flush_effects_classified_or_drop_frames()?;
         }
@@ -526,6 +527,9 @@ impl App {
     /// Applies one finished evaluation, reports its failure, and schedules the
     /// work that arrived while it ran.
     fn complete_custom_job(&mut self, job: FinishedLayoutJob) -> Result<(), EffectFailure> {
+        if self.is_script_exchange_reply(job.output) {
+            return self.complete_script_exchange(job);
+        }
         if let Some(trial) = self.script_readmissions.remove(&job.output) {
             return self.complete_script_readmission(job, trial);
         }

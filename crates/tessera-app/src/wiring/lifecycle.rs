@@ -258,6 +258,7 @@ impl App {
             discovered_layouts: Vec::new(),
             failed_layouts: BTreeMap::new(),
             script_readmissions: BTreeMap::new(),
+            script_exchange: None,
             process_requests: BTreeSet::new(),
             first_question: env.first_question,
             welcome_login: true,
