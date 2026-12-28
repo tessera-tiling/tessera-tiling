@@ -45,6 +45,24 @@ class Release(unittest.TestCase):
                     self.assertEqual((dest / "usr/share/licenses/tessera/LICENSE").read_bytes(),
                                      (ROOT / "LICENSE").read_bytes())
 
+    def test_core_payload_includes_app_fallback_icons(self):
+        import tempfile
+
+        sys.path.insert(0, str(HERE.parent))
+        self.addCleanup(sys.path.pop, 0)
+        import package
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "tessera").write_bytes(b"core")
+            dest = root / "payload"
+            package.stage(dest, root, package.build_license("tessera-app"))
+            for name in ("browser", "calculator", "editor", "folder", "music", "terminal", "window"):
+                icon = f"tessera-app-{name}-symbolic.svg"
+                actual = dest / "usr/share/icons/hicolor/scalable/apps" / icon
+                expected = ROOT / "crates/tessera-ui/assets/icons" / icon
+                self.assertEqual(actual.read_bytes(), expected.read_bytes(), icon)
+
     def test_every_package_kind_shows_the_entry_on_each_supported_desktop(self):
         import configparser
         import tempfile
