@@ -89,15 +89,7 @@ impl Painter<'_, '_> {
             .child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY);
         let mut body = node.clone();
         body.children.retain(|child| child.id != close);
-        let mut header = vec![KeyedView::new(
-            "title",
-            self.heading_text(
-                node,
-                Win32Translation::FONT_PIXELS,
-                DrawnValues::for_design(Design::Windows).page_heading_weight,
-            )
-            .vertical_alignment(VerticalAlignment::Center),
-        )];
+        let mut header = Vec::new();
         if let Some(button) = node.children.iter().find(|child| child.id == close) {
             header.push(KeyedView::new(
                 "close",
