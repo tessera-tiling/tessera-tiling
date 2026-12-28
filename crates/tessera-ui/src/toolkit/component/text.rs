@@ -36,8 +36,18 @@ pub const fn gtk_info_heading(
 pub const fn qt_read_only_command(kind: NodeKind, look: Look, enabled: bool) -> bool {
     match kind {
         NodeKind::Entry | NodeKind::TextField => !enabled,
-        _ => matches!(look, Look::Command),
+        _ => qt_is_command_content(look),
     }
+}
+
+/// Whether the Qt row projection treats this look as command content.
+pub const fn qt_is_command_content(look: Look) -> bool {
+    matches!(look, Look::Command)
+}
+
+/// Editability in Qt's row metadata, separate from the text-field delegate.
+pub const fn qt_row_control_enabled(node: &TreeNode) -> bool {
+    node.enabled && !qt_is_command_content(node.look)
 }
 
 pub fn fact_text(kind: NodeKind, state: &NodeState) -> Option<&str> {
