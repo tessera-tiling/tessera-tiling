@@ -2,6 +2,7 @@
 //! The XAML objects stay on the window thread. Only the measured values cross.
 use super::*;
 use std::sync::Mutex;
+use std::time::Duration;
 use tessera_ui::{EnvironmentAppearance, toolkit::names::ColorScheme};
 use tessera_ui_platform_windows::{WindowsEnvironmentAppearance, contrast_theme};
 use tessera_ui_test_support::conformance::guide::{Value, fixture, json, verify};
