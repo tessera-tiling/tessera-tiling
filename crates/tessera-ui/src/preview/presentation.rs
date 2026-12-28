@@ -12,7 +12,7 @@ use crate::toolkit::layout::{TranslationTable, Weight};
 use crate::toolkit::names::Measure;
 use crate::toolkit::paint::{RectF, Rgba, VectorPainter};
 
-use super::{PreviewColor, PreviewPalette, PreviewRect, tiles};
+use super::{PreviewColor, PreviewPalette, tiles};
 
 /// A picture API with only regular and emphasized glyphs may choose where the two meet.
 #[derive(Clone, Copy)]
