@@ -450,14 +450,8 @@ pub(crate) fn picture_with(
         dark,
         high_contrast,
         size: (width, height),
-        playback: if reduced {
-            tessera_ui::preview::artwork::Playback::Still
-        } else {
-            tessera_ui::preview::artwork::Playback::At(0)
-        },
+        playback: tessera_ui::preview::artwork::Playback::Still,
     };
-    let animated = resolved.picture_artwork(context)?;
-    let initial = initial_artwork(&resolved, context)?;
     Some(View::component::<super::picture::Picture>(
         super::picture::PictureInput {
             node: node.clone(),
@@ -468,73 +462,9 @@ pub(crate) fn picture_with(
             } else {
                 String::new()
             },
-            initial,
-            duration_ms: if reduced { 0 } else { animated.duration_ms },
-            frame_ms: animated.frame_ms,
+            reduced,
         },
     ))
-}
-fn initial_artwork(
-    resolved: &tessera_ui::toolkit::factory::ResolvedNode,
-    context: tessera_ui::preview::artwork::PictureContext,
-) -> Option<tessera_ui::preview::artwork::Frame> {
-    resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
-        playback: tessera_ui::preview::artwork::Playback::Still,
-        ..context
-    })
-}
-
-#[cfg(test)]
-mod initial_picture_tests {
-    use super::*;
-    use tessera_ui::preview::artwork::{PictureContext, Playback};
-    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-    use tessera_ui::toolkit::id::{NodeId, Surface};
-    use tessera_ui::toolkit::layout::Rect;
-
-    #[test]
-    fn animated_picture_first_source_is_the_still() {
-        let node = tessera_ui::preferences::pages::previews::sample_preview(
-            &NodeId::root(Surface::Preferences),
-            "animated",
-            tessera_core::layout::LayoutId::Tall,
-            &DrawnValues::DEFAULT,
-            None,
-            5,
-            Some(tessera_core::layout::LayoutOptions::default()),
-        );
-        let resolved = ResolvedNode::of(
-            &node,
-            None,
-            0,
-            Position::Frame(Rect {
-                x: 0,
-                y: 0,
-                width: 160,
-                height: 100,
-            }),
-            &Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
-        );
-        let context = PictureContext {
-            dark: false,
-            high_contrast: false,
-            size: (160.0, 100.0),
-            playback: Playback::At(0),
-        };
-        let initial = initial_artwork(&resolved, context).unwrap();
-        let still = resolved
-            .picture_artwork(PictureContext {
-                playback: Playback::Still,
-                ..context
-            })
-            .unwrap();
-        assert_eq!(
-            crate::preferences::svg::artwork_png(&initial, 160.0, 100.0),
-            crate::preferences::svg::artwork_png(&still, 160.0, 100.0),
-            "the first published source must show the still picture"
-        );
-    }
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.
