@@ -8,6 +8,10 @@ use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
 
 fn playback_test_spec() -> PictureSpec {
+    playback_spec(false)
+}
+
+fn playback_spec(empty: bool) -> PictureSpec {
     use crate::toolkit::component::{NodeKind, TreeNode};
     use crate::toolkit::factory::{Position, ResolvedNode};
     use crate::toolkit::id::{NodeId, Surface};
@@ -15,8 +19,12 @@ fn playback_test_spec() -> PictureSpec {
     let node = TreeNode::new(
         NodeId::root(Surface::Preferences).child("playback"),
         NodeKind::Diagram,
-    )
-    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    );
+    let node = if empty {
+        node
+    } else {
+        node.with_diagram(RowDiagram::SwapOnDrag.geometry())
+    };
     let node = ResolvedNode::of(
         &node,
         None,
@@ -41,6 +49,38 @@ fn playback_test_spec() -> PictureSpec {
         pixels: (72, 48),
         reduced_motion: false,
     }
+}
+
+#[test]
+fn absent_input_clears_and_invalidates_old_work_immediately() {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    let empty = player.event(1, PictureEvent::Input(Box::new(playback_spec(true))));
+    assert!(empty.drop && empty.clear);
+    assert!(empty.prepare.is_none());
+    assert_eq!(
+        player.event(
+            2,
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms: 100,
+                loop_ms: 100,
+                frame_ms: 20
+            }
+        ),
+        PictureAction::default()
+    );
 }
 
 #[test]

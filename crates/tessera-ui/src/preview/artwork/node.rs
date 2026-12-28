@@ -54,6 +54,16 @@ impl PictureSource {
             compact: node.compact,
         }
     }
+    pub(super) fn has_picture(&self) -> bool {
+        self.monitor_topology.is_some()
+            || self.miniature.is_some()
+            || self
+                .preview
+                .as_ref()
+                .map_or(self.diagram.is_some(), |frame| {
+                    frame.layout.is_some() || frame.spacing.is_some()
+                })
+    }
 
     /// Resolves the picture for the supplied appearance and size.
     pub fn artwork(&self, context: PictureContext) -> Option<Frame> {

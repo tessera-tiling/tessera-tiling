@@ -178,6 +178,12 @@ impl PicturePlayer {
     pub fn event(&mut self, now_ms: u128, event: PictureEvent) -> PictureAction {
         match event {
             PictureEvent::Input(spec) => {
+                if !spec.source.has_picture() {
+                    self.spec = None;
+                    let mut action = self.reset();
+                    action.clear = true;
+                    return action;
+                }
                 if self.spec.as_ref() == Some(spec.as_ref()) {
                     return PictureAction::default();
                 }
