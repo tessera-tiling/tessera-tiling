@@ -18,6 +18,7 @@ mod margins;
 mod row;
 mod split;
 mod suggest;
+mod swap_search;
 mod tall;
 mod tall_right;
 mod three_column;
@@ -38,6 +39,7 @@ pub use suggest::{
     SwapCandidateOutput, SwapScore, ULTRAWIDE_MIN_ASPECT, classify_output, score_swap_candidate,
     suggest_builtin_swap_layout, suggest_layout,
 };
+pub use swap_search::{SwapChoice, SwapRanking, SwapSearchResult};
 pub use types::{
     ADAPTIVE_MAX_COLUMNS, ESTIMATE_LOGICAL_PPI, LayoutOptions, OutputWidth, Placement,
     ScreenPadding, SmartGapsMode, WidthLimits, WindowFrameMargins, WindowId, WindowMinimumSize,

@@ -201,6 +201,33 @@ fn swap_offer_rank_accepts_valid_script_geometry_and_rejects_shared_slots() {
 }
 
 #[test]
+fn swap_offer_rank_waits_for_all_trials_and_breaks_ties_by_cycle_order() {
+    use tessera_core::layout::{
+        SwapChoice, SwapRanking, SwapSearchResult, suggest_builtin_swap_layout,
+    };
+    let mut state = tall(&SEPARATE);
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected refusal")
+    };
+    let (_, score) = suggest_builtin_swap_layout(&state, &facts).unwrap();
+    let builtin = SwapChoice::Builtin(LayoutId::Wide);
+    let custom = SwapChoice::Custom("spiral".into());
+    let mut search = SwapRanking::new([(builtin.clone(), 0), (custom.clone(), 1)]);
+    search.answer(&custom, Ok(Some(score.clone())));
+    assert_eq!(search.result(), SwapSearchResult::Waiting);
+    search.answer(&builtin, Ok(Some(score)));
+    assert_eq!(search.result(), SwapSearchResult::Found(builtin));
+
+    let mut failed = SwapRanking::new([(custom.clone(), 0)]);
+    failed.answer(&custom, Err(()));
+    assert_eq!(failed.result(), SwapSearchResult::Incomplete);
+}
+
+#[test]
 fn a_refused_exchange_reports_its_proposed_stack() {
     let mut state = tall(&SEPARATE);
     for id in [1, 3] {
