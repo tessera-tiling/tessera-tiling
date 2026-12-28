@@ -88,6 +88,169 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_unconfirmed_monitor_disconnect_restores_its_saved_layout() {
+    let mut fx = start("tall", &TALL);
+    let clock = fx.manual_clock();
+    let original = fx.shared.inventory.lock().unwrap().clone().unwrap();
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    edit(&fx, |inventory| {
+        inventory.outputs.retain(|output| output.output != SCREEN_A);
+        for window in &mut inventory.windows {
+            window.output = Some(SCREEN_B);
+        }
+    });
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    clock.advance(std::time::Duration::from_secs(3));
+    settle(&mut fx);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+    *fx.shared.inventory.lock().unwrap() = Some(original);
+    fx.push_event(BackendEvent::OutputsChanged);
+    fx.handle(Input::Tick).unwrap();
+    clock.advance(std::time::Duration::from_secs(3));
+    settle(&mut fx);
+    let a = output_id(&fx.session, "A");
+    assert_eq!(
+        fx.session.state().effective(Some(a)).layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+    let mut reopened = tessera_app_test_support::harness::reopen(&fx.config, &fx.shared);
+    reopened.handle(Input::Start).result.unwrap();
+    let a = output_id(&reopened, "A");
+    assert_eq!(
+        reopened.state().effective(Some(a)).layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+}
+#[test]
+fn swap_offer_unconfirmed_participant_move_keeps_user_destination_and_reverts_layout() {
+    let mut fx = start("tall", &TALL);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    let frame = rect(1050, 50, 640, 700);
+    edit(&fx, |inventory| {
+        let window = inventory
+            .windows
+            .iter_mut()
+            .find(|window| window.window == WindowId::new(1))
+            .unwrap();
+        window.output = Some(SCREEN_B);
+        window.frame = frame;
+        window.client = frame;
+    });
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(1),
+        frame,
+    });
+    settle(&mut fx);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(
+        fx.session.state().effective(Some(a)).layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+    let mut reopened = tessera_app_test_support::harness::reopen(&fx.config, &fx.shared);
+    reopened.handle(Input::Start).result.unwrap();
+    assert_eq!(
+        reopened
+            .state()
+            .effective(Some(output_id(&reopened, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+}
+#[test]
+fn swap_offer_unconfirmed_participant_disappears_without_leaving_saved_layout() {
+    let mut fx = start("tall", &TALL);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    edit(&fx, |inventory| {
+        inventory
+            .windows
+            .retain(|window| window.window != WindowId::new(1))
+    });
+    fx.push_event(BackendEvent::WindowDisappeared(WindowId::new(1)));
+    settle(&mut fx);
+    assert!(fx.session.state().window(WindowId::new(1)).is_none());
+    assert_eq!(tiled(&fx), [2, 3]);
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output_id(&fx.session, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+    let mut reopened = tessera_app_test_support::harness::reopen(&fx.config, &fx.shared);
+    reopened.handle(Input::Start).result.unwrap();
+    let a = output_id(&reopened, "A");
+    assert_eq!(
+        reopened.state().effective(Some(a)).layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+}
+#[test]
 fn swap_offer_unconfirmed_swap_rolls_back_without_losing_new_window() {
     let mut fx = start("tall", &[(1, 700), (2, 100), (3, 101)]);
     assert!(
