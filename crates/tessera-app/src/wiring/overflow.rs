@@ -17,10 +17,11 @@ use tessera_core::overflow::{
     LearnedMinimum, OverflowAction, OverflowPolicy, configured_minimum_exceeds, floors_fit,
     resolve_for_window, window_to_take_out,
 };
-use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use crate::wiring::*;
+
+pub(in crate::wiring) mod notices;
 
 const LOG_OVERFLOW_IGNORED_MOVE: &str = "log-warning-overflow-ignored-move";
 
@@ -526,101 +527,6 @@ impl App {
         }
     }
 
-    /// What a notice calls `window`: its title, or its id when it has none or cannot be read.
-    pub(in crate::wiring) fn window_label(&mut self, window: WindowId) -> String {
-        let title = match self.backend.window_metadata(window) {
-            Ok(Some(metadata)) => metadata.title,
-            Ok(None) => String::new(),
-            Err(error) => {
-                let mut args = tessera_i18n::FluentArgs::new();
-                args.set("id", window.raw().to_string());
-                args.set("error", error.to_string());
-                let detail = self
-                    .localizer
-                    .text_with(crate::message_ids::OBSERVATION_WINDOW_FAILED, &args);
-                self.record_observation_failure(ObservationStage::WindowMetadata, detail);
-                String::new()
-            }
-        };
-        hud_window_label(&title, window)
-    }
-
-    /// Announces the applied overflow policy in the HUD.
-    ///
-    /// The warning is off by default: the policy is visible in the layout
-    /// itself, so the HUD only speaks up when the user asked for it.
-    pub(super) fn announce_overflow(&mut self, window: WindowId, policy: OverflowPolicy) {
-        if self.state.presentation_mode {
-            return;
-        }
-        // A float or a move caused by size limits is never silent; the
-        // preference only gates the quieter shrink of the neighbours.
-        let always = policy != OverflowPolicy::ShrinkNeighbors;
-        let enabled = always
-            || self
-                .store
-                .config
-                .preferences()
-                .is_ok_and(|preferences| preferences.overflow_hud_warning);
-        if !enabled {
-            return;
-        }
-
-        let window_label = self.window_label(window);
-
-        let message = if policy == OverflowPolicy::Float {
-            HudMessage::SizeLimitFloated {
-                window: &window_label,
-            }
-        } else {
-            HudMessage::OverflowApplied {
-                policy,
-                window: &window_label,
-            }
-        };
-        let message = HudNotice::new(message, &self.localizer);
-        self.push_feedback(message);
-    }
-
-    /// Capture the cause before Preferences rolls back the proposed size.
-    pub(in crate::wiring) fn room_error(&self, output: OutputId, error: &CoreError) -> AppError {
-        let failure = AppError::command(error);
-        if !error.is_size_refusal() {
-            return failure;
-        }
-        let name = self
-            .translator
-            .output_names()
-            .get(&output)
-            .cloned()
-            .unwrap_or_default();
-        failure.with_room(name, configured_minimum_exceeds(&self.state, output))
-    }
-
-    /// A command outside the Preferences window reports a refusal through the notifier.
-    pub(crate) fn notify_room_error(&mut self, error: &AppError) {
-        if let Some(notice) = error.room_notice(&self.localizer) {
-            self.push_feedback(notice);
-        }
-    }
-
-    /// Tells the user that the windows of `output` do not fit and none of them can leave, or
-    /// that the minimum size of the preferences is what does not fit.
-    pub(in crate::wiring) fn announce_windows_do_not_fit(&mut self, output: OutputId) {
-        if self.state.presentation_mode {
-            return;
-        }
-        let names = self.translator.output_names();
-        let name = names.get(&output).map_or("", String::as_str);
-        let message = if configured_minimum_exceeds(&self.state, output) {
-            HudMessage::MinimumSizeDoesNotFit { output: name }
-        } else {
-            HudMessage::WindowsDoNotFit { output: name }
-        };
-        let notice = HudNotice::new(message, &self.localizer);
-        self.push_feedback(notice);
-    }
-
     /// Applies the overflow policy to the windows of `output` that do not fit.
     ///
     /// The layout failed because the learned minimums need more room than the
@@ -651,52 +557,5 @@ impl App {
 
         self.apply_overflow_policy(window, LearnedMinimum::default())?;
         Ok(())
-    }
-}
-
-/// What the overflow warning calls a window: its title, stripped of control
-/// and bidi characters and cut (any X client sets it, up to 64 KiB), or its id
-/// when the title is empty.
-pub(in crate::wiring) fn hud_window_label(title: &str, window: WindowId) -> String {
-    let label = sanitize_text(title, WINDOW_LABEL_MAX_CHARS);
-    if label.is_empty() {
-        window.raw().to_string()
-    } else {
-        label
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_hostile_title_reaches_the_overflow_hud_cleaned_and_cut() {
-        let title = format!("Bank\u{202e}\u{2028}\u{1b}[2J{}", "A".repeat(64 * 1024));
-        let label = hud_window_label(&title, WindowId::new(7));
-        assert_eq!(
-            label,
-            format!("Bank[2J{}…", "A".repeat(WINDOW_LABEL_MAX_CHARS - 7))
-        );
-        assert_eq!(label.chars().count(), WINDOW_LABEL_MAX_CHARS + 1);
-
-        let hud = tessera_ui::hud_text(
-            HudMessage::OverflowApplied {
-                policy: OverflowPolicy::default(),
-                window: &label,
-            },
-            &tessera_i18n::Localizer::with_locale("en"),
-        );
-        assert!(
-            !hud.chars()
-                .any(|c| c == '\u{202e}' || c == '\u{2028}' || c == '\u{1b}')
-        );
-        assert!(hud.chars().count() < 200, "{}", hud.chars().count());
-    }
-
-    #[test]
-    fn a_title_of_only_hostile_characters_falls_back_to_the_window_id() {
-        assert_eq!(hud_window_label("\u{202e}\n", WindowId::new(7)), "7");
-        assert_eq!(hud_window_label("", WindowId::new(7)), "7");
     }
 }
