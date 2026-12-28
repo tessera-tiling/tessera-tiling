@@ -16,6 +16,8 @@ use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::layout::{Size, Viewport, direction_of, solve};
 use tessera_ui_tables::qt::QtTable;
 
+mod row_fitting;
+
 /// The page the window opens on, the panels of its pages and the actions of the session.
 #[derive(Default)]
 pub struct ShellActionsRust {}
@@ -247,77 +249,6 @@ impl qobject::ShellActions {
 
     pub fn scaled_title_line(&self, height: f64, scale: f64) -> f64 {
         tessera_ui::preview::scaled_title_line(height, scale)
-    }
-
-    pub fn collapsible_title_width(&self, intrinsic: f64, room: f64) -> f64 {
-        tessera_ui::toolkit::layout::collapsible_title_width(intrinsic, room)
-    }
-
-    pub fn form_grid_columns(
-        &self,
-        flowing: bool,
-        card: bool,
-        side_help: bool,
-        wide: bool,
-        compact_inline: bool,
-    ) -> u32 {
-        tessera_ui::toolkit::layout::form_grid_columns(
-            flowing,
-            card,
-            side_help,
-            wide,
-            compact_inline,
-        )
-    }
-
-    pub fn form_row_floor(&self, described: bool, single: f64, two_lines: f64) -> f64 {
-        match tessera_ui::toolkit::layout::row_height_measure(described) {
-            tessera_ui::toolkit::names::Measure::DescribedRowHeight => two_lines,
-            _ => single,
-        }
-    }
-
-    pub fn form_measures_whole(
-        &self,
-        modifier: bool,
-        formed: bool,
-        listed: bool,
-        trailing_switch: bool,
-        kind: &QString,
-        info: bool,
-    ) -> bool {
-        tessera_ui::toolkit::layout::form_measures_whole(
-            modifier,
-            formed,
-            listed,
-            trailing_switch,
-            &String::from(kind),
-            info,
-        )
-    }
-
-    pub fn form_row_across(
-        &self,
-        horizontal: bool,
-        compact: bool,
-        stacks: bool,
-        trailing_switch: bool,
-    ) -> bool {
-        tessera_ui::toolkit::layout::form_row_across(horizontal, compact, stacks, trailing_switch)
-    }
-
-    pub fn form_track_span(&self, note: bool, columns: u32) -> u32 {
-        use tessera_ui::toolkit::{component::NodeKind, layout::form_child_track};
-        form_child_track(if note { NodeKind::Note } else { NodeKind::Info }, columns).0
-    }
-
-    pub fn form_track_width(&self, note: bool) -> i32 {
-        use tessera_ui::toolkit::{component::NodeKind, layout::form_child_track};
-        form_child_track(if note { NodeKind::Note } else { NodeKind::Info }, 1).2
-    }
-
-    pub fn form_trailing_switch(&self, formed: bool, count: u32, starts_with_switch: bool) -> bool {
-        tessera_ui::toolkit::layout::form_trailing_switch(formed, count, starts_with_switch)
     }
 
     pub fn undo_sequence(&self) -> QString {
