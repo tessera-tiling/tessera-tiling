@@ -67,6 +67,7 @@ fn miniature_keeps_tiled_pieces_before_the_dashed_overlay() {
         TileDashing, hud_miniature_badge, hud_tile_letter_size, miniature_paint_order,
     };
     let piece = |letter: &str| MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x: 0.0,
             y: 0.0,
@@ -219,6 +220,7 @@ fn portrait_thumbnail_fills_its_frame() {
 #[test]
 fn the_preview_miniature_declares_the_kind_of_each_cell() {
     let piece = |letter: &str, main: bool, x: f64| MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x,
             y: 2.0,
@@ -346,6 +348,7 @@ fn a_preview_window_with_room_declares_the_line_of_its_title_bar_and_no_dots() {
 
 fn miniature_of(pieces: [(f64, f64, bool); 3]) -> Miniature {
     let piece = |(x, width, main): (f64, f64, bool), letter: &str| MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x,
             y: 0.0,

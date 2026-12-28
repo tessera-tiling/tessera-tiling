@@ -20,6 +20,33 @@ fn aside(thumbnail: bool) -> u32 {
 }
 
 #[test]
+fn swap_card_uses_the_prototype_width_and_stays_in_the_work_area() {
+    use tessera_ui::hud::fit_swap_card;
+    let narrow = area(-430, 25, 430, 900);
+    let wide = area(0, 0, 1120, 900);
+    assert_eq!(fit_swap_card(&HUD_CARD, narrow, None).text_room, 342);
+    assert_eq!(fit_swap_card(&HUD_CARD, wide, None).text_room, 456);
+    assert_eq!(tessera_ui::hud::swap_picture_width(127), None);
+    assert_eq!(tessera_ui::hud::swap_picture_width(128), Some(32));
+    let card = fit_swap_card(&HUD_CARD, narrow, Some(300)).card.unwrap();
+    assert_eq!(card.width(), 406);
+    assert_eq!(card.height(), 362);
+    assert_eq!(card.x(), -418);
+    assert!(card.y() >= narrow.y());
+    assert!(card.y() + card.height() as i32 <= narrow.y() + narrow.height() as i32);
+    assert!(
+        fit_swap_card(&HUD_CARD, area(0, 0, 40, 900), Some(300))
+            .card
+            .is_none()
+    );
+    assert!(
+        fit_swap_card(&HUD_CARD, area(0, 0, 430, 100), Some(300))
+            .card
+            .is_none()
+    );
+}
+
+#[test]
 fn a_wide_work_area_leaves_its_width_less_padding_spacing_and_thumbnail() {
     let work = area(0, 0, 1920, 1040);
     assert_eq!(

@@ -9,7 +9,7 @@ use super::reload::{open_on, open_on_mouse};
 use crate::support;
 use tessera_ui::SectionId;
 use tessera_ui::accent::accent_in_force;
-use tessera_ui::preferences::diagram::stroke_color;
+
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_qt::platform::shim;
 
@@ -33,17 +33,17 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
     let diagram = "settings-row-mouse.swaps-windows-diagram";
     let strokes = || {
         let drawn = DrawnValues::DEFAULT.with_accent_in_force();
-        let stroke = stroke_color(&drawn, dark(window));
-        let rgba = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
+        let expected: serde_json::Value = serde_json::from_str(
+            &tessera_ui_qt::preferences::pictures::diagram::shapes_json(
+                &drawn,
+                &tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry(),
+            ),
+        ).expect("the core picture is JSON");
         support::until(|| {
             let Some(text) = window.text_of(diagram, "shapes") else { return false };
             let model: serde_json::Value = serde_json::from_str(&text).expect("the picture is JSON");
-            let scheme = if dark(window) { "dark" } else { "light" };
-            model[scheme].as_array().is_some_and(|ops| {
-                ops.iter().any(|op| {
-                    op["o"] == "stroke" && op["c"].as_str().is_some_and(|c| c.starts_with(&rgba))
-                })
-            })
+            model["artwork"] == expected["artwork"]
+                && window.text_of(&format!("{diagram}-artwork"), "status").as_deref() == Some("Ready")
         })
     };
     assert!(strokes(), "the diagram strokes the accent in force");
@@ -60,30 +60,27 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
     assert!(strokes(), "the diagram did not return to the accent");
 }
 
-    /// The first stop of the spacing preview uses the theme's unaltered Highlight; its
-    /// other stop uses the core preview palette. Both can follow the system without writing
-    /// an adjusted accent into the native control palette.
+    /// The visible spacing artwork follows the theme's accent and restores it.
     fn an_open_window_repaints_the_spacing_preview_in_the_accent_the_theme_publishes() {
         let theme = shim::native_highlight();
         let (red, green, blue) = theme;
         let rotated = (green, blue, red);
         assert_ne!(theme, rotated, "the theme accent is not grey");
         let window = open_on(SectionId::Spacing);
-        let gradient = "appearance-spacing-gradient";
-        // A QML colour text ends in the `rrggbb` of the colour whatever its alpha.
-        let rgb = |property: &str| {
-            let text = support::wait_for(property, || window.text_of(gradient, property));
-            text[text.len() - 6..].to_owned()
-        };
-        let hex = |(r, g, b): (u8, u8, u8)| format!("{r:02x}{g:02x}{b:02x}");
-        assert_eq!(rgb("startColor"), hex(theme), "the first stop uses the native Highlight");
+        let image = "appearance-spacing-artwork";
+        let settled = || window.text_of(image, "status").as_deref() == Some("Ready") && window.text_of(image, "settled").as_deref() == Some("true");
+        assert!(support::until(settled));
+        let width: f64 = window.text_of(image, "width").unwrap().parse().unwrap();
+        let height: f64 = window.text_of(image, "height").unwrap().parse().unwrap();
+        let pixel = || window.item_pixel(image, width * 0.25, height * 0.25).expect("spacing artwork paints");
+        let before = pixel();
         shim::set_highlight(rotated);
         support::settle();
-        let followed = rgb("startColor");
+        let changed = support::until(|| settled() && pixel() != before);
         shim::set_highlight(theme);
         support::settle();
-        assert_eq!(followed, hex(rotated), "the first stop follows the published Highlight");
-        assert_eq!(rgb("startColor"), hex(theme), "the first stop restores the theme's Highlight");
+        assert!(changed, "the visible artwork did not follow the accent");
+        assert!(support::until(|| settled() && pixel() == before), "the artwork did not restore the accent");
     }
 
     /// The live change the theme publishes: a window open already re-reads the roles its QML

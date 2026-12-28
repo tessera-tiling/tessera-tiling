@@ -109,11 +109,8 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             spoken: node.value_text.clone(),
         };
     }
-    if let Some(miniature) = &node.miniature {
-        return Widget::Picture(
-            Picture::Miniature(miniature.clone()),
-            std::sync::Arc::new(*node.drawn),
-        );
+    if node.miniature.is_some() {
+        return Widget::Picture(Picture::new(node));
     }
     // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
     if node.text.is_none()
@@ -133,12 +130,8 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         return Widget::Label(mark);
     }
     match node.kind {
-        NodeKind::Diagram => node.diagram.clone().map_or(Widget::Container, |geometry| {
-            Widget::Picture(Picture::Diagram(geometry), std::sync::Arc::new(*node.drawn))
-        }),
-        NodeKind::Preview => node.preview.map_or(Widget::Container, |frame| {
-            Widget::Picture(Picture::Preview(frame), std::sync::Arc::new(*node.drawn))
-        }),
+        NodeKind::Diagram if node.diagram.is_some() => Widget::Picture(Picture::new(node)),
+        NodeKind::Preview if node.preview.is_some() => Widget::Picture(Picture::new(node)),
         // The board's cards are its children and draw at their own frames.
         NodeKind::AreaBoard => Widget::Container,
         NodeKind::Switch if matches!(node.look, Look::Checkbox | Look::CaptionedCheckbox) => {

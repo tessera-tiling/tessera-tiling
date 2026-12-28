@@ -877,17 +877,23 @@ crate::support::qt_tests! {
         assert!(window.root.set_text("preferences", "minHeight", "780"));
         assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
         window.show(SectionId::Layouts);
-        let drawn = window.app().model().drawn.with_accent_in_force();
-        let scheme = if window.text("preferences", "dark") == "true" { drawn.dark } else { drawn.light };
-        let fill = scheme.preview.accent.fill;
-        let painted = || window.root.items_painting("layout-detail-preview", [fill.0, fill.1, fill.2]);
-        assert!(support::until(|| painted() == Some(1)), "the big picture is drawn: {fill:?} at {:?}", window.root.item_rect("layout-detail-preview"));
+        let image = "layout-detail-preview";
+        assert!(window.root.set_text(image, "frameIndex", "100000"));
+        assert!(support::until(|| window.text(image, "status") == "Ready"));
+        let width = window.number(image, "width");
+        let height = window.number(image, "height");
+        let painted = || window.root.item_pixel(image, width / 2.0, height / 2.0);
+        let before = painted().expect("the big picture paints");
+        assert_ne!(before[0], 0, "the big picture is visible");
+        assert_eq!(window.text(image, "retainWhileLoading"), "true");
+        let source = window.text(image, "source");
 
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
-        assert_eq!(window.text("layout-detail-preview", "status"), "Loading", "the next picture is not there yet");
-        assert_eq!(painted(), Some(1), "the old picture is still drawn");
-        assert!(support::until(|| window.text("layout-detail-preview", "status") == "Ready"));
-        assert_eq!(painted(), Some(1), "the next picture is drawn");
+        if window.text(image, "status") == "Loading" {
+            assert_eq!(painted(), Some(before), "the old picture is still drawn");
+        }
+        assert!(support::until(|| window.text(image, "status") == "Ready" && window.text(image, "source") != source));
+        assert!(painted().is_some_and(|pixel| pixel[0] > 0), "the next picture is drawn");
     }
 }

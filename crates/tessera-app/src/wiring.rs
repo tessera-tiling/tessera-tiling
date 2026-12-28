@@ -168,6 +168,12 @@ pub struct App {
     failed_layouts: BTreeMap<OutputId, String>,
     script_readmissions: BTreeMap<OutputId, custom_layouts::ScriptReadmission>,
     script_exchange: Option<custom_trials::ScriptExchange>,
+    swap_search: Option<crate::swap_search::SwapSearch>,
+    swap_search_generation: u64,
+    swap_search_outcome: Option<crate::swap_search::SwapSearchOutcome>,
+    swap_acceptance: Option<swap_acceptance::Pending>,
+    swap_confirmation: Option<swap_acceptance::Confirmation>,
+    swap_undo: Option<swap_acceptance::Undo>,
     pending_overflow_moves: std::collections::VecDeque<overflow::PendingOverflowMove>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
@@ -485,6 +491,8 @@ impl StartupConfig {
 
 mod custom_layouts;
 mod custom_trials;
+mod swap_acceptance;
+pub(crate) use custom_trials::{ControlSwapResult, is_swap};
 
 mod decorations;
 

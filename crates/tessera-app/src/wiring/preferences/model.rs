@@ -411,6 +411,7 @@ fn preferences_model_with(
     model.workspace_output_layouts = live.chain(saved).collect();
     model.active_workspace = state.workspace.raw();
     model.layout_suggestions = session.layout_suggestion_rows();
+    swap::fill(session, &mut model);
     model.rule_monitor_choices = session
         .translator
         .output_keys()
@@ -568,6 +569,7 @@ fn preferences_model_with(
 mod about;
 mod controls;
 mod reasons;
+mod swap;
 use about::{about_facts, backend_facts, runtime_facts, session_desktop};
 pub(crate) use controls::unavailable_controls;
 pub use reasons::shortcut_collision_holder;

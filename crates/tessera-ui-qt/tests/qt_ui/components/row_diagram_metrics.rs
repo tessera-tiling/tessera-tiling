@@ -3,12 +3,14 @@
 //! The factory realizes them, and the drawing takes the values of `tessera-ui`: the QML holds
 //! no measure of its own.
 
+use crate::support;
+use crate::support::fixtures::{OpenWindow, Probe};
 use std::rc::Rc;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
-use tessera_ui::preferences::diagram::{DiagramGeometry, RowDiagram, stroke_color};
+use tessera_ui::preferences::diagram::{DiagramGeometry, RowDiagram};
 use tessera_ui::preferences::pages::previews;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -20,26 +22,26 @@ use tessera_ui_qt::preferences::pictures::diagram::shapes_json;
 use tessera_ui_qt::profile::QtProfile;
 
 crate::support::qt_tests! {
-    /// The picture the QML replays is what the core paints: its size is the row column of the
-    /// core and its strokes are drawn in the colour of each scheme, which the QML names nowhere.
+    /// Mouse artwork is present in both schemes and actually paints in Qt.
     fn the_diagram_model_carries_what_the_core_paints() {
         let drawn = DrawnValues::DEFAULT;
         let geometry = RowDiagram::PointerFollowsFocus.geometry();
-        let json = shapes_json(&drawn, &geometry);
-        let model: serde_json::Value = serde_json::from_str(&json).expect("the model is JSON");
+        let model: serde_json::Value = serde_json::from_str(&shapes_json(&drawn, &geometry)).unwrap();
         assert_eq!(model["width"].as_f64(), Some(f64::from(DiagramGeometry::ROW_COLUMN_WIDTH)));
         assert_eq!(model["height"].as_f64(), Some(f64::from(drawn.diagram.height)));
-        for (scheme, dark) in [("light", false), ("dark", true)] {
-            let stroke = stroke_color(&drawn, dark);
-            let rgb = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
-            let ops = model[scheme].as_array().expect("the ops are a list");
-            assert!(
-                ops.iter()
-                    .filter(|op| op["o"] == "stroke")
-                    .all(|op| op["c"].as_str().is_some_and(|c| c.starts_with(&rgb))),
-                "{scheme}"
-            );
+        for scheme in ["light", "dark"] {
+            assert!(model["artwork"][scheme]["still"].as_str().is_some_and(|s| s.starts_with("data:image/svg+xml;utf8,")));
+            assert!(model[scheme].as_array().is_some_and(Vec::is_empty), "artwork must not draw fallback operations");
         }
+        let open = OpenWindow::open();
+        open.show(tessera_ui::SectionId::Mouse);
+        let image = format!("{}-diagram-artwork", open.row("general.pointer-warp"));
+        assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")));
+        let width = open.number(&image, "width");
+        let height = open.number(&image, "height");
+        assert!([0.2, 0.4, 0.6, 0.8].into_iter().any(|x|
+            [0.2, 0.4, 0.6, 0.8].into_iter().any(|y|
+                open.root.item_pixel(&image, width * x, height * y).is_some_and(|p| p[0] > 0))));
     }
 
     /// The previews and the diagram of the core are nodes the factory realizes: each gets a

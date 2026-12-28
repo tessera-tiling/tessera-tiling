@@ -126,6 +126,9 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
         TextRef::new(tessera_i18n::ids::UI_NAV_BRAND),
         message_text(message),
         None,
+        true,
+        false,
+        None,
     )
 }
 
@@ -133,16 +136,24 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
 /// notifier hands a host that posts it.
 pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) -> Tree {
     let notice = notice.into();
+    let picture = crate::notification::picture::picture_for_notice(&notice);
     // The system draws this card without the sign, so the first word says that it is an error.
     let body = match notice.level {
         Level::Failure => TextRef::new(tessera_i18n::Message::from_bundle("hud-notified-error"))
             .arg("text", TextArg::Data(notice.text)),
         _ => TextRef::verbatim(notice.text),
     };
-    card(TextRef::verbatim(title), body, notice.actions)
+    card(
+        TextRef::verbatim(title),
+        body,
+        notice.actions,
+        notice.body_action,
+        notice.hold_longer,
+        picture,
+    )
 }
 
-/// Button labels and commands in display order. The body invokes button zero.
+/// Button labels and commands in display order, independently of the body target.
 pub fn notification_actions(
     tree: &Tree,
     localizer: &Localizer,
@@ -159,6 +170,9 @@ fn card(
     title: TextRef,
     body: TextRef,
     actions: Option<(crate::hud::NoticeAction, Option<crate::hud::NoticeAction>)>,
+    body_action: bool,
+    hold_longer: bool,
+    picture: Option<crate::notification::NoticePicture>,
 ) -> Tree {
     let id = NodeId::root(Surface::Notification).child("notification");
     let card = TreeNode::new(id.clone(), NodeKind::Notification)
@@ -166,8 +180,10 @@ fn card(
         .with_symbol(Symbol::BrandMark)
         .with_child(TreeNode::new(id.child("body"), NodeKind::Info).with_text(body));
     let mut card = card;
+    card.notice_hold_longer = hold_longer;
+    card.notice_picture = picture;
     if let Some((first, second)) = actions {
-        card.action = Some(first.action.clone());
+        card.action = body_action.then(|| first.action.clone());
         for (name, button) in ["primary", "secondary"]
             .into_iter()
             .zip(std::iter::once(first).chain(second))
@@ -200,7 +216,16 @@ pub fn notification_text_without_buttons(
     localizer: &Localizer,
 ) -> Option<(String, String)> {
     let (title, mut body) = notification_text(tree, localizer)?;
+    let mut swap_place = false;
     for (_, action) in notification_actions(tree, localizer) {
+        if matches!(action, TrayAction::AnswerSwap { .. }) {
+            if !swap_place {
+                body.push('\n');
+                body.push_str(&localizer.text("swap-offer-open-layouts"));
+                swap_place = true;
+            }
+            continue;
+        }
         let place = match action {
             TrayAction::OpenPage(SectionId::About) => HudMessage::SeeDiagnostics,
             TrayAction::ArrangeAgain => HudMessage::ArrangeTray,
@@ -210,4 +235,34 @@ pub fn notification_text_without_buttons(
         body.push_str(&message_text(place).resolve(localizer));
     }
     Some((title, body))
+}
+#[test]
+fn swap_notification_requires_button_and_names_the_recovery_page() {
+    use crate::hud::{HudNotice, NoticeAction};
+    use crate::preferences::SwapAnswer;
+    let localizer = Localizer::with_locale("en");
+    let button = |answer| NoticeAction {
+        label: TextRef::verbatim("Answer"),
+        action: TrayAction::AnswerSwap {
+            id: "one".into(),
+            answer,
+        },
+    };
+    let mut notice = HudNotice::told(Level::Info, "Offer").with_actions(
+        button(SwapAnswer::Apply),
+        Some(button(SwapAnswer::Dismiss)),
+        &localizer,
+    );
+    notice.body_action = false;
+    notice.hold_longer = true;
+    let tree = notification_of("Tessera", notice);
+    assert!(tree.root().action.is_none());
+    assert!(tree.root().notice_hold_longer);
+    assert_eq!(notification_actions(&tree, &localizer).len(), 2);
+    let (_, body) = notification_text_without_buttons(&tree, &localizer).unwrap();
+    assert_eq!(
+        body.matches(&localizer.text("swap-offer-open-layouts"))
+            .count(),
+        1
+    );
 }

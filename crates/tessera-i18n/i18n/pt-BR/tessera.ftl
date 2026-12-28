@@ -2146,3 +2146,30 @@ ui-welcome-unavailable = O início automático não está disponível.
 ui-welcome-installed = Integração instalada
 ui-welcome-relogin = Saia da sessão e entre de novo para ativar. Depois, abra o Tessera para organizar as janelas.
 ui-welcome-open = Abrir as boas-vindas
+swap-offer-title = Esta troca não cabe aqui
+swap-conflict-column = { $first } e { $second } não cabem na mesma coluna.
+swap-conflict-row = { $first } e { $second } não cabem na mesma linha.
+swap-conflict-together = { $first } e { $second } não cabem juntos aqui.
+swap-conflict-one-column = As janelas de { $app } não cabem na mesma coluna.
+swap-conflict-one-row = As janelas de { $app } não cabem na mesma linha.
+swap-conflict-one-together = As janelas de { $app } não cabem juntas aqui.
+swap-conflict-anonymous = Um aplicativo
+swap-conflict-single = { $app } não cabe no espaço atribuído.
+swap-conflict-unknown = Estas janelas não cabem juntas aqui.
+swap-offer-fits = Neste outro layout, cabem.
+swap-offer-outside = Este layout não está no seu ciclo.
+swap-offer-incomplete = O Tessera não conseguiu terminar de verificar os outros layouts.
+swap-offer-no-fit = { $count ->
+    [one] Nenhum outro layout tem espaço para a janela.
+   *[other] Nenhum outro layout tem espaço para as { $count } janelas.
+    }
+swap-offer-apply = Usar este layout e trocar
+swap-offer-dismiss = Dispensar
+swap-offer-undo = Desfazer
+swap-offer-receipt = { $first } e { $second } trocaram de lugar.
+swap-offer-receipt-one = As janelas de { $app } trocaram de lugar.
+swap-offer-now = Agora
+swap-offer-suggested = Sugerido
+swap-offer-description-now = Layout atual: { $layout }.
+swap-offer-description-suggested = Layout sugerido: { $layout }.
+swap-offer-open-layouts = Abra Layouts para responder.

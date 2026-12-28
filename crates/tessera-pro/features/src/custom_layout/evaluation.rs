@@ -239,7 +239,7 @@ impl PendingEvaluation {
     /// Consumes a finished step; `None` means another request was submitted.
     fn advance(&mut self, step: Step) -> Option<Result<EvaluationOutcome, CustomLayoutFailure>> {
         match step {
-            Step::Empty => Some(Ok(self.outcome(Vec::new()))),
+            Step::Empty => Some(Ok(self.outcome(Vec::new(), None))),
             Step::Command { handle, command } => {
                 let response = match finished(handle) {
                     Ok(response) => response,
@@ -283,15 +283,21 @@ impl PendingEvaluation {
                 }
             }
             Step::Failed(failure) => Some(Err(failure)),
-            Step::Evaluate(handle) => {
-                Some(finished(handle).map(|response| self.outcome(response.into_placements())))
-            }
+            Step::Evaluate(handle) => Some(finished(handle).map(|response| {
+                let main = response.main_window;
+                self.outcome(response.into_placements(), main)
+            })),
         }
     }
 
-    fn outcome(&self, placements: Vec<Placement>) -> EvaluationOutcome {
+    fn outcome(
+        &self,
+        placements: Vec<Placement>,
+        main_window: Option<WindowId>,
+    ) -> EvaluationOutcome {
         EvaluationOutcome {
             placements,
+            main_window,
             state: self.layout.state.clone(),
         }
     }

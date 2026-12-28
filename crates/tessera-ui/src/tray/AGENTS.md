@@ -29,7 +29,7 @@ The status menu model: protocol-neutral actions and entries, the native-tray bac
 ### Working In This Directory
 The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id).
 - The SNI/D-Bus tray lives in `tessera-ui-platform-freedesktop`, not here.
-- Tray image bytes come from `../../assets/tray-rgba/` through `include_bytes!` in `../tray.rs`.
+- `icon_rgba` caches the raster of each approved tray mark at its optical size.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui --lib tray`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^tray_menu::/)) or (binary(=ui_a) and test(/^tray_from_tree::/)) or (binary(=ui_b) and test(/^tray_node_action::/)) or (binary(=ui_d) and test(/^tray_menu_localization::/))'`.

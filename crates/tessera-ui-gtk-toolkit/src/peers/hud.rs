@@ -21,7 +21,7 @@ use tessera_ui::toolkit::peers::Peer;
 
 use super::{Host, px};
 use crate::hud::HudWindow;
-use crate::hud::paint::{paint_sign, paint_thumbnail};
+use crate::hud::paint::paint_sign;
 
 /// The peer of the HUD node: the window of the HUD. Its children are the peers of the thumbnail
 /// and of the lines, placed in its card by the container of the node.
@@ -229,6 +229,8 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
                 width: side,
                 height: side,
             },
+            crate::preferences::style::is_dark(area),
+            area.scale_factor(),
         );
     });
 }
@@ -236,112 +238,52 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
 /// Paints the thumbnail of a card from the miniature its node carries: the tiled windows, then
 /// the floating ones, which are all of them in a floating layout and are outlined dashed.
 pub(super) fn thumbnail_painter(
-    drawn: DrawnValues,
+    initial: ResolvedNode,
+    style: Rc<super::factory::Style>,
 ) -> impl Fn(&gtk4::DrawingArea, &gtk4::cairo::Context, f64, f64, &Miniature) + 'static {
-    move |_, cr, width, height, miniature| {
-        let tiled = miniature
-            .tiled
-            .iter()
-            .map(|piece| (piece.rect, piece.main, false));
-        let floating = miniature
-            .floating
-            .iter()
-            .map(|piece| (piece.rect, piece.main, true));
-        paint_thumbnail(cr, width, height, &drawn, tiled.chain(floating));
+    let cache = std::cell::RefCell::new(
+        None::<(
+            Miniature,
+            bool,
+            (u32, u32),
+            DrawnValues,
+            tessera_ui::preview::artwork::PaintedFrame,
+        )>,
+    );
+    move |area, cr, width, height, miniature| {
+        let dark = crate::preferences::style::is_dark(area);
+        let drawn = style.drawn(*initial.drawn);
+        let scale = area.scale_factor().max(1) as u32;
+        let size = (
+            (width.round() as u32).saturating_mul(scale),
+            (height.round() as u32).saturating_mul(scale),
+        );
+        let mut current = cache.borrow_mut();
+        if current
+            .as_ref()
+            .is_none_or(|(mini, scheme, previous, values, _)| {
+                mini != miniature || *scheme != dark || *previous != size || *values != drawn
+            })
+        {
+            let mut node = initial.clone();
+            node.miniature = Some(miniature.clone());
+            node.drawn = Rc::new(drawn);
+            let context = tessera_ui::preview::artwork::PictureContext {
+                dark,
+                high_contrast: false,
+                size: (width, height),
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            };
+            *current = node
+                .picture_artwork(context)
+                .and_then(|frame| frame.paint(size.0, size.1))
+                .map(|frame| (miniature.clone(), dark, size, drawn, frame));
+        }
+        if let Some((_, _, _, _, frame)) = current.as_ref() {
+            crate::preferences::pictures::draw_artwork(cr, frame, width, height);
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::preferences::display_available;
-    use gtk4::cairo::{Context, Format, ImageSurface};
-    use tessera_core::layout::LayoutId;
-    use tessera_i18n::Localizer;
-    use tessera_ui::hud::{Hud, HudNotice};
-
-    /// The pixels the thumbnail of `miniature` paints, with `drawn`, on a canvas of the card's
-    /// size.
-    fn painted_with(miniature: &Miniature, drawn: DrawnValues) -> Vec<u8> {
-        let (width, height) = thumbnail_size(&drawn);
-        let mut surface = ImageSurface::create(Format::ARgb32, width, height).expect("a surface");
-        let cr = Context::new(&surface).expect("a context");
-        gtk4::init().expect("GTK display required");
-        let area = gtk4::DrawingArea::new();
-        thumbnail_painter(drawn)(&area, &cr, f64::from(width), f64::from(height), miniature);
-        drop(cr);
-        surface.data().expect("the pixels").to_vec()
-    }
-
-    fn painted(miniature: &Miniature) -> Vec<u8> {
-        painted_with(miniature, DrawnValues::DEFAULT)
-    }
-
-    fn miniature_of(layout: LayoutId) -> Miniature {
-        let card = HudNotice::layout_card(layout, None, Some(3), &Localizer::with_locale("en"));
-        Hud::tree(&card)
-            .nodes()
-            .find_map(|node| node.miniature.clone())
-            .expect("a layout card carries the miniature of its thumbnail")
-    }
-
-    #[test]
-    #[ignore = "live session: run with --ignored under the live-session harness"]
-    fn the_floating_layout_draws_its_windows_over_the_empty_canvas() {
-        if !display_available("the_floating_layout_draws_its_windows_over_the_empty_canvas") {
-            return;
-        }
-        gtk4::test_synced(|| {
-            let floating = miniature_of(LayoutId::Floating);
-            assert!(
-                floating.tiled.is_empty() && !floating.floating.is_empty(),
-                "the core puts the windows of a floating layout in the floating pieces"
-            );
-            let empty = Miniature {
-                floating: Vec::new(),
-                ..floating.clone()
-            };
-            assert_ne!(painted(&floating), painted(&empty));
-        });
-    }
-
-    #[test]
-    #[ignore = "live session: run with --ignored under the live-session harness"]
-    fn a_tiled_layout_still_draws_its_windows() {
-        if !display_available("a_tiled_layout_still_draws_its_windows") {
-            return;
-        }
-        gtk4::test_synced(|| {
-            let tiled = miniature_of(LayoutId::Tall);
-            let empty = Miniature {
-                tiled: Vec::new(),
-                ..tiled.clone()
-            };
-            assert_ne!(painted(&tiled), painted(&empty));
-        });
-    }
-
-    #[test]
-    #[ignore = "live session: run with --ignored under the live-session harness"]
-    fn a_floating_window_is_outlined_with_the_dash_of_the_card() {
-        if !display_available("a_floating_window_is_outlined_with_the_dash_of_the_card") {
-            return;
-        }
-        gtk4::test_synced(|| {
-            let floating = miniature_of(LayoutId::Floating);
-            let as_tiled = Miniature {
-                tiled: floating.floating.clone(),
-                floating: Vec::new(),
-                ..floating.clone()
-            };
-            // The approved card draws its tiles without a border; the dash is the outline.
-            let mut drawn = DrawnValues::DEFAULT;
-            drawn.hud.tile_border_width = 1.0;
-            assert_ne!(
-                painted_with(&floating, drawn),
-                painted_with(&as_tiled, drawn),
-                "the same windows float dashed and tile solid"
-            );
-        });
-    }
-}
+mod tests;

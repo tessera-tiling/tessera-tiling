@@ -58,6 +58,7 @@ pub mod cli;
 pub mod control;
 pub mod platform;
 pub mod runtime;
+pub mod swap_search;
 pub mod wiring;
 
 mod entry;

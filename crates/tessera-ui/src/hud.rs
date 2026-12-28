@@ -24,6 +24,7 @@ mod message;
 mod notice;
 mod place;
 mod shadow;
+mod swap_copy;
 #[cfg(test)]
 mod tests;
 mod timeline;
@@ -41,12 +42,20 @@ pub use lifetime::{
 };
 pub use message::{HudMessage, hud_text};
 pub use notice::{
-    HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized, RestoreOutcome,
+    HudNotice, HudPictureSource, HudPlacement, NativeWindow, NoticeAction, Reorganized,
+    RestoreOutcome,
 };
-pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
+pub use place::{
+    HudFit, HudScreen, SWAP_ARROW_WIDTH, SWAP_CARD_CLEARANCE, SWAP_CARD_PADDING_BOTTOM,
+    SWAP_CARD_PADDING_TOP, SWAP_CARD_PADDING_X, SWAP_CARD_WIDTH, SWAP_PICTURE_ASPECT,
+    SWAP_PICTURE_GAP, SWAP_PICTURE_MIN_WIDTH, centered_origin, fit_card, fit_swap_card, hud_screen,
+    swap_arrow, swap_picture_width,
+};
 pub use shadow::card_shadow;
+pub use swap_copy::swap_conflict_text;
 pub use timeline::{
-    HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, paint_hud_layer_card,
+    HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, SwapContentTimeline,
+    paint_hud_layer_card,
 };
 
 /// HUD display duration: the settings default.
@@ -244,8 +253,12 @@ impl Hud {
     }
     /// Shows the announcement on this surface. A card with an action stays long enough to press.
     pub fn show(&self, tree: &Tree) {
+        self.show_for(tree, false);
+    }
+
+    pub(crate) fn show_for(&self, tree: &Tree, hold_longer: bool) {
         self.pressable
-            .set(tree.nodes().any(|node| node.action.is_some()));
+            .set(hold_longer || tree.nodes().any(|node| node.action.is_some()));
         self.hold();
         self.surface.show(tree);
     }

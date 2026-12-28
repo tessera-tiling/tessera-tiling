@@ -9,9 +9,9 @@ The pictures of the Preferences window, painted from what `tessera-ui` declares:
 ## Key Files
 | File | Description |
 |---|---|
-| `picture.rs` | The peer part of a drawing area: holds the declaration, the picture clock and area size. Respects desktop motion settings (a timer ticks only when animations run). |
+| `picture.rs`, `cache.rs` | Drawing-area peer and cached neutral frames. Replace prepared frames on size, appearance, motion or model changes. |
 | `../pictures.rs` | Module root; `draw_diagram`: the picture beside a Mouse option, via `CairoVectorPainter` and `paint_mouse_diagram`. |
-| `layout_preview.rs` | Painters turning a `PicturePlan` into Cairo strokes (`draw_plan`, `palette_for_scheme`, `ThumbnailPaint`, `PreviewPaint`). |
+| `layout_preview.rs` | Presents neutral RGBA frames and native labels through Cairo. |
 
 ## Subdirectories
 | Directory | Purpose |

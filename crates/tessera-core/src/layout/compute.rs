@@ -41,7 +41,7 @@ pub fn compute_layout(
 pub fn compute_layout_with_margins(
     request: LayoutRequest<'_>,
 ) -> Result<Vec<Placement>, LayoutError> {
-    compute_layout_from(request, &[], &[], FrameSource::Layout)
+    compute_layout_from(request, &[], &[], FrameSource::Layout, true)
 }
 
 /// Everything a constrained layout computation needs.
@@ -135,7 +135,7 @@ pub fn compute_layout_with_floors(
     floors: &[u32],
     height_floors: &[u32],
 ) -> Result<Vec<Placement>, LayoutError> {
-    compute_layout_from(request, floors, height_floors, FrameSource::Layout)
+    compute_layout_from(request, floors, height_floors, FrameSource::Layout, true)
 }
 
 impl LayoutId {
@@ -173,13 +173,13 @@ impl LayoutError {
     /// learned floors do not fit and with [`LayoutError::DegenerateGeometry`]
     /// when the area is too small for the requested frames.
     #[must_use]
-    pub const fn is_refusal(self) -> bool {
+    pub const fn is_refusal(&self) -> bool {
         self.is_floor_refusal() || matches!(self, Self::DegenerateGeometry)
     }
 
     /// A split or a window could not retain its established floor.
     #[must_use]
-    pub const fn is_floor_refusal(self) -> bool {
+    pub const fn is_floor_refusal(&self) -> bool {
         matches!(
             self,
             Self::FloorsExceedArea
@@ -219,6 +219,7 @@ pub fn compute_layout_with_weights(
         floors,
         height_floors,
         FrameSource::Weights(weights),
+        true,
     )
 }
 
@@ -236,7 +237,13 @@ pub fn compute_layout_with_bsp_tree(
     floors: &[u32],
     height_floors: &[u32],
 ) -> Result<Vec<Placement>, LayoutError> {
-    compute_layout_from(request, floors, height_floors, FrameSource::BspTree(tree))
+    compute_layout_from(
+        request,
+        floors,
+        height_floors,
+        FrameSource::BspTree(tree),
+        true,
+    )
 }
 
 /// What a tiled layout splits: the area after the margins, the window count,
@@ -262,6 +269,7 @@ fn compute_layout_from(
     floors: &[u32],
     height_floors: &[u32],
     source: FrameSource<'_>,
+    annotate: bool,
 ) -> Result<Vec<Placement>, LayoutError> {
     let LayoutRequest {
         layout,
@@ -382,6 +390,47 @@ fn compute_layout_from(
                 + gap_total * group.parts.saturating_sub(1) as u64;
             group.available = group.available.saturating_sub(gap);
             group.gap = gap;
+            if annotate {
+                let values = match group.axis {
+                    super::SizeAxis::Width => floors.widths,
+                    super::SizeAxis::Height => floors.heights,
+                };
+                // Raising one floor reveals tied maxima without changing the original plan.
+                let mut changed = values.to_vec();
+                for index in group.first..group.end.min(windows.len()) {
+                    let Some(&value) = values.get(index) else {
+                        continue;
+                    };
+                    if value == 0 {
+                        continue;
+                    }
+                    let Some(next) = value.checked_add(1) else {
+                        group.contributors.clear();
+                        break;
+                    };
+                    changed[index] = next;
+                    let (widths, heights) = match group.axis {
+                        super::SizeAxis::Width => (changed.as_slice(), floors.heights),
+                        super::SizeAxis::Height => (floors.widths, changed.as_slice()),
+                    };
+                    match compute_layout_from(request, widths, heights, source, false) {
+                        Err(LayoutError::GroupFloorsExceedArea(probe))
+                            if probe.axis == group.axis
+                                && probe.first == group.first
+                                && probe.end == group.end =>
+                        {
+                            if probe.required > group.required {
+                                group.contributors.push(windows[index].window);
+                            }
+                        }
+                        _ => {
+                            group.contributors.clear();
+                            break;
+                        }
+                    }
+                    changed[index] = value;
+                }
+            }
             LayoutError::GroupFloorsExceedArea(group)
         }
         other => other,

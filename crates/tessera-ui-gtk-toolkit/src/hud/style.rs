@@ -125,6 +125,9 @@ fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
         padding: {top}px {right}px {bottom}px {left}px;
         margin: {card_margin}px;
     }}
+    .tessera-hud-card.tessera-hud-comparison {{
+        padding: {swap_top}px {swap_x}px {swap_bottom}px;
+    }}
     .tessera-hud-title {{
         color: {text};
         font-size: {title_size};
@@ -158,6 +161,9 @@ fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
         {shadow}
     }}
     {entrance}",
+        swap_top = tessera_ui::hud::SWAP_CARD_PADDING_TOP,
+        swap_bottom = tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM,
+        swap_x = tessera_ui::hud::SWAP_CARD_PADDING_X,
         shadow = badge_shadow(),
         button_height = HUD_BUTTON.height,
         button_padding = HUD_BUTTON.padding,

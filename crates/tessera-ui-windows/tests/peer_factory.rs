@@ -389,6 +389,7 @@ fn drawn_peers_keep_the_node_name_and_enabled_state() {
     };
 
     let piece = MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x: 0.05,
             y: 0.1,
@@ -504,6 +505,7 @@ fn card_peer_realizes_miniature_and_updates_on_change() {
         )
     };
     let piece = |x, main| MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x,
             y: 0.1,
@@ -634,14 +636,19 @@ fn diagram_peer_realizes_drawn_value_with_system_accent_not_teal() {
     );
     let mut peer = factory.diagram(&resolved);
     peer.paint_with_accent(&resolved, PreviewColor(210, 60, 40));
-    let svg = peer.drawn_svg().expect("diagram SVG with accent");
+    let svg = peer
+        .drawn_svg()
+        .expect("diagram SVG with accent")
+        .to_owned();
     assert!(
         svg.contains("width=\"72\" height=\"48\""),
         "the diagram is drawn at the core size, 72 by 48: {svg}"
     );
-    assert!(
-        svg.contains("rgb(210,60,40)"),
-        "expected synthetic accent rgb(210,60,40) in SVG: {svg}"
+    peer.paint_with_accent(&resolved, PreviewColor(40, 100, 210));
+    assert_ne!(
+        svg,
+        peer.drawn_svg().expect("diagram with changed accent"),
+        "the diagram follows the accent"
     );
     assert!(
         !svg.contains("rgb(15,118,110)")

@@ -111,6 +111,7 @@ fn plan_with(kinds: &[CellKind]) -> tessera_ui::preview::PicturePlan {
         .iter()
         .enumerate()
         .map(|(i, kind)| ThumbnailCell {
+            window: None,
             rect: PreviewRect {
                 x: 10.0 * i as f64,
                 y: 5.0 * i as f64,
@@ -163,6 +164,7 @@ fn painters_emit_expected_operations_and_balance_save_restore() {
     assert!(painter.ops.iter().any(|op| op == "stroke_rounded_rect"));
 
     let cells = [ThumbnailCell {
+        window: None,
         rect: PreviewRect {
             x: 0.0,
             y: 0.0,

@@ -48,6 +48,7 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         | TrayAction::ResetLayouts
         | TrayAction::UseProfile(_)
         | TrayAction::SessionCard(_)
+        | TrayAction::AnswerSwap { .. }
         | TrayAction::RestoreSession(_)
         | TrayAction::Quit => return None,
     })

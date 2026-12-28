@@ -278,27 +278,13 @@ crate::support::qt_tests! {
             "the recorder is named by the catalog"
         );
     }
-
-    /// The picture of the margins is drawn by the window from the node the core declares: the
-    /// screen, the three windows and the panel bar.
     fn the_spacing_picture_is_drawn_by_the_window() {
-        let open = OpenWindow::builder()
-            .model(super::common::floating_model(&[]))
-            .open();
+        let open = OpenWindow::builder().model(super::common::floating_model(&[])).open();
         open.show(tessera_ui::SectionId::Spacing);
-        assert!(
-            open.root.type_of("appearance-spacing-canvas").is_some(),
-            "the picture has its screen"
-        );
-        for index in 0..3 {
-            assert!(
-                open.root
-                    .type_of(&format!("appearance-spacing-window-{index}"))
-                    .is_some(),
-                "the picture has its window {index}"
-            );
-        }
+        super::common::assert_spacing_pixels(&open, &[(0.08, 0.08), (0.25, 0.5), (0.5, 0.5), (0.75, 0.5)]);
     }
+
+
 
     /// Two commands with one combination: each row says so under its name, beside what another
     /// program holds, and the button of the row clears the other command.

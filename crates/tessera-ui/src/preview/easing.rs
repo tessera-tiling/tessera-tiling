@@ -12,7 +12,7 @@ fn bezier(first: f64, second: f64, t: f64) -> f64 {
 }
 
 /// The value of the CSS-style easing `curve` (control points `x1, y1, x2, y2`) at `progress`.
-fn cubic_bezier(curve: [f64; 4], progress: f64) -> f64 {
+pub(super) fn cubic_bezier(curve: [f64; 4], progress: f64) -> f64 {
     if progress <= 0.0 {
         return 0.0;
     }

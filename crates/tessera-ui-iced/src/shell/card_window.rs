@@ -20,6 +20,16 @@ pub(super) struct Slot {
     pub(super) attached: bool,
     pub(super) shown: Instant,
     pub(super) deadline: Option<Instant>,
+    pub(super) scale: f32,
+    pub(super) dark: bool,
+}
+
+impl Slot {
+    pub(super) fn regenerate(&self) {
+        if let (Some(area), Some(comparison)) = (self.area, &self.view.comparison) {
+            comparison.request(&self.view.card, area, self.scale);
+        }
+    }
 }
 
 impl State {
@@ -67,9 +77,12 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
                 attached: false,
                 shown: now,
                 deadline: None,
+                scale: 1.0,
+                dark: true,
             });
             slot.view = *view;
             slot.shown = now;
+            slot.regenerate();
             Some(place(state, id))
         }
         HudCommand::Destroy(id) => {
@@ -86,7 +99,10 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
         }
         HudCommand::PlaceWithin(id, area) => {
             let slot = state.slots.get_mut(&id)?;
-            slot.area = Some(area);
+            if slot.area != Some(area) {
+                slot.area = Some(area);
+                slot.regenerate();
+            }
             Some(place(state, id))
         }
     }

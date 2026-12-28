@@ -8,11 +8,13 @@ pub mod lifetime;
 mod native;
 
 #[cfg(windows)]
-pub(crate) use native::show_hud;
+pub(crate) use native::drawn;
 #[cfg(windows)]
 pub use native::{
     TrayContent, WindowFactory, hide_hud, publish, remove, set_action_sink, set_drawn,
 };
+#[cfg(windows)]
+pub(crate) use native::{refresh_hud, show_hud};
 
 #[cfg(windows)]
 use std::sync::Mutex;

@@ -50,6 +50,15 @@ impl tessera_ui::toolkit::factory::ResponsiveFactory for GtkFactory {
 }
 
 impl GtkFactory {
+    pub(crate) fn comparison_targets(&self, tree: &Tree) -> Option<(Shown, Shown)> {
+        let comparison = tessera_ui::toolkit::hud::HudParts::of(tree)?.comparison?;
+        let shown = self.miniatures.borrow();
+        Some((
+            shown.get(&comparison.now.id)?.clone(),
+            shown.get(&comparison.suggested.id)?.clone(),
+        ))
+    }
+
     /// Draws on every preview the miniature its node of `tree` carries: the realization leaves
     /// the picture out of the resolved node, so a caller shows it after each `realize`.
     pub fn show_miniatures(&self, tree: &Tree) {

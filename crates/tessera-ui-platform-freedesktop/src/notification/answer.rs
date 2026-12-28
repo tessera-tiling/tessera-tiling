@@ -76,7 +76,10 @@ pub(super) struct Shown {
 
 impl Shown {
     /// Sends `card` to the notification server. It listens first, so no answer is lost.
-    pub(super) fn send(card: &notify_rust::Notification) -> Result<Self, Error> {
+    pub(super) fn send(
+        card: &notify_rust::Notification,
+        picture: Option<&tessera_ui::thumbnail::Thumbnail>,
+    ) -> Result<Self, Error> {
         let bus = Channel::get_private(BusType::Session)?;
         for rule in [
             format!("type='signal',sender='{NAME}',interface='{NAME}'"),
@@ -87,6 +90,10 @@ impl Shown {
             })?;
         }
         let (reply, server) = ask(&bus, "Notify", &|message| {
+            let mut hints = PropMap::new();
+            if let Some(data) = picture.and_then(image_data) {
+                hints.insert("image-data".to_owned(), dbus::arg::Variant(Box::new(data)));
+            }
             message.append_all((
                 &*card.appname,
                 0u32,
@@ -94,7 +101,7 @@ impl Shown {
                 &*card.summary,
                 &*card.body,
                 &card.actions,
-                PropMap::new(),
+                hints,
                 i32::from(card.timeout),
             ));
         })?;
@@ -104,14 +111,19 @@ impl Shown {
 
     /// Blocks until the server says which button was pressed. `None` once the notice closed or its
     /// server went away: nothing can press it any more.
-    pub(super) fn answer(self) -> Option<String> {
+    pub(super) fn answer(&self, deadline: Option<std::time::Instant>) -> Option<String> {
         loop {
             while let Some(message) = self.bus.pop_message() {
                 if let Some(end) = self.end(&message) {
                     return end;
                 }
             }
-            self.bus.read_write(None).ok()?;
+            let timeout =
+                deadline.map(|until| until.saturating_duration_since(std::time::Instant::now()));
+            if timeout.is_some_and(|duration| duration.is_zero()) {
+                return None;
+            }
+            self.bus.read_write(timeout).ok()?;
         }
     }
 
@@ -139,5 +151,36 @@ impl Shown {
             }
             _ => None,
         }
+    }
+}
+
+fn image_data(
+    image: &tessera_ui::thumbnail::Thumbnail,
+) -> Option<(i32, i32, i32, bool, i32, i32, Vec<u8>)> {
+    let width = i32::try_from(image.width).ok().filter(|value| *value > 0)?;
+    let height = i32::try_from(image.height)
+        .ok()
+        .filter(|value| *value > 0)?;
+    let stride = width.checked_mul(4)?;
+    let len = image.width.checked_mul(image.height)?.checked_mul(4)?;
+    (image.rgba.len() == len).then(|| (width, height, stride, true, 8, 4, image.rgba.clone()))
+}
+
+#[cfg(test)]
+mod picture_tests {
+    #[test]
+    fn swap_picture_native_image_data_has_rgba_stride_and_bytes() {
+        let image = tessera_ui::thumbnail::Thumbnail {
+            width: 2,
+            height: 1,
+            rgba: vec![1, 2, 3, 4, 5, 6, 7, 8],
+        };
+        let result = super::image_data(&image).expect("valid image");
+        assert_eq!(result, (2, 1, 8, true, 8, 4, vec![1, 2, 3, 4, 5, 6, 7, 8]));
+        let invalid = tessera_ui::thumbnail::Thumbnail {
+            rgba: vec![1, 2],
+            ..image
+        };
+        assert!(super::image_data(&invalid).is_none());
     }
 }

@@ -4,16 +4,7 @@
 use tessera_core::layout::LayoutId;
 use tessera_ui::thumbnail::{Thumbnail, layout_thumbnail};
 use tessera_ui::toolkit::drawn::DrawnValues;
-
-const TILE: [u8; 4] = {
-    let canvas = DrawnValues::DEFAULT.dark.preview.canvas;
-    [canvas.0, canvas.1, canvas.2, 0x33]
-};
-
-const ACCENT: [u8; 4] = {
-    let accent = DrawnValues::DEFAULT.dark.preview.accent.fill;
-    [accent.0, accent.1, accent.2, 0xff]
-};
+use tessera_ui_test_support::assert_eq;
 
 fn tall() -> Thumbnail {
     layout_thumbnail(LayoutId::Tall, &DrawnValues::DEFAULT).expect("the engine arranges Tall")
@@ -28,16 +19,32 @@ fn rows(thumbnail: &Thumbnail) -> Vec<Vec<[u8; 4]>> {
 }
 
 #[test]
-fn the_raster_is_a_30_by_19_tile_over_a_translucent_grey() {
+fn artwork_palette_menu_keeps_the_landscape_and_translucent_gaps() {
     let thumbnail = tall();
     assert_eq!((thumbnail.width, thumbnail.height), (30, 19));
     assert_eq!(thumbnail.rgba.len(), 30 * 19 * 4);
+    let rows = rows(&thumbnail);
+    let menu = DrawnValues::DEFAULT.menu;
+    assert_eq!(
+        rows[0][0],
+        [
+            menu.backdrop.0,
+            menu.backdrop.1,
+            menu.backdrop.2,
+            (menu.backdrop_alpha * 255.).round() as u8
+        ]
+    );
+    let mut shades = std::collections::BTreeSet::new();
+    for row in &rows {
+        for pixel in &row[..12] {
+            if pixel[3] == 255 {
+                shades.insert(*pixel);
+            }
+        }
+    }
     assert!(
-        rows(&thumbnail)
-            .iter()
-            .flatten()
-            .all(|p| *p == TILE || *p == ACCENT),
-        "the tile has the background and the accent colour only"
+        shades.len() > 8,
+        "the landscape must not collapse to a solid tile"
     );
 }
 
@@ -61,34 +68,30 @@ fn the_raster_follows_the_logical_area_it_was_given() {
 }
 
 #[test]
-fn only_the_main_window_is_filled_the_others_keep_an_outline() {
-    let rows = rows(&tall());
-    let accent = |x: usize, y: usize| rows[y][x] == ACCENT;
-    // A 3x3 block of accent pixels exists only inside a filled window.
-    let filled = (0..rows.len() - 2).any(|y| {
-        (0..rows[0].len() - 2).any(|x| (0..3).all(|dy| (0..3).all(|dx| accent(x + dx, y + dy))))
-    });
-    assert!(filled, "the main window is filled");
-    // Background between two accent pixels of a row, 3 or more wide, is the
-    // inside of an outline: a gap between windows is 1 pixel.
-    let hollow = rows.iter().any(|row| {
-        let mut open = false;
-        let mut run = 0;
-        for p in row {
-            if *p == TILE {
-                run += 1;
-                continue;
-            }
-            if open && run >= 3 {
-                return true;
-            }
-            open = true;
-            run = 0;
-        }
-        false
-    });
+fn artwork_scene_every_menu_layout_has_a_complete_still() {
+    for layout in LayoutId::ALL {
+        let image = layout_thumbnail(layout, &DrawnValues::DEFAULT).unwrap();
+        assert!(
+            image.rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 255),
+            "{layout:?}"
+        );
+    }
+}
+
+#[test]
+fn artwork_palette_menu_reacts_to_a_live_accent() {
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.dark.preview = drawn
+        .dark
+        .preview
+        .with_accent(tessera_ui::preview::PreviewColor(224, 42, 88));
+    let tinted = layout_thumbnail(LayoutId::Tall, &drawn).unwrap();
     assert!(
-        hollow,
-        "an other window is an outline round the tile background"
+        tinted
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[0] > p[2] && p[3] == 255)
     );
 }

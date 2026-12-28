@@ -20,6 +20,26 @@ import app.tesseratiling.tessera
 
 QQC2.ScrollView {
     id: root
+    component ArtworkImage: Image {
+        id: artworkImage
+        property var picture
+        property url fallback
+        readonly property var artwork: root.moreContrast ? picture?.preview?.artworkHighContrast ?? null : picture?.preview?.artwork ?? null
+        readonly property var track: artwork?.[root.dark ? "dark" : "light"] ?? null
+        readonly property int frameCount: !track ? 0 : artwork.loopMs > 0 ? Math.min(track.frames.length, Math.ceil(artwork.loopMs / Math.max(1, artwork.frameMs))) : track.frames.length
+        readonly property int loopMs: artwork ? artwork.loopMs : 0
+        property int frameIndex: 0
+        onArtworkChanged: frameIndex = 0
+        onTrackChanged: frameIndex = 0
+        source: !track ? fallback : Translation.lessMotion || frameIndex >= track.frames.length ? track.still : track.frames[frameIndex]
+        Timer {
+            interval: artworkImage.artwork ? Math.max(1, artworkImage.artwork.frameMs) : 1
+            repeat: true
+            running: artworkImage.visible && !Translation.lessMotion && artworkImage.track && artworkImage.frameIndex < artworkImage.track.frames.length
+            onTriggered: artworkImage.frameIndex = artworkImage.artwork.loopMs > 0
+                ? (artworkImage.frameIndex + 1) % artworkImage.frameCount : artworkImage.frameIndex + 1
+        }
+    }
 
     component LayoutRows: Item {
         required property var modelData
@@ -516,9 +536,10 @@ QQC2.ScrollView {
                                 contentItem: ColumnLayout {
                                     spacing: Translation.values.spacingTight
 
-                                    Image {
+                                    ArtworkImage {
                                         readonly property string nodeId: card.picture?.id ?? ""
-                                        source: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
+                                        picture: card.picture
+                                        fallback: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
                                         fillMode: Image.PreserveAspectFit
                                         retainWhileLoading: true
                                         // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
@@ -601,10 +622,11 @@ QQC2.ScrollView {
             visible: !!picture
             implicitWidth: picture?.preview?.capWidth ?? 0
             implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
-            Image {
+            ArtworkImage {
                 anchors.fill: parent
                 objectName: bandItem.objectName + "-preview"
-                source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
+                picture: bandPicture.picture
+                fallback: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
                 fillMode: Image.PreserveAspectFit
                 retainWhileLoading: true
                 sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
@@ -909,7 +931,7 @@ QQC2.ScrollView {
                                         visible: row.picture !== null
                                         implicitWidth: thumb.reserve
                                         implicitHeight: implicitWidth * (row.picture?.preview?.aspect ?? 0)
-                                        Image {
+                                        ArtworkImage {
                                             anchors.fill: parent
                                             id: thumb
 
@@ -927,7 +949,8 @@ QQC2.ScrollView {
                                             retainWhileLoading: true
                                             // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                             sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-                                            source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
+                                            picture: row.picture
+                                            fallback: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
                                             Accessible.ignored: true
 
                                             HiddenBadge {
@@ -1132,7 +1155,7 @@ QQC2.ScrollView {
                             visible: detail.picture !== null
                             implicitWidth: detail.picture?.preview?.capWidth || detail.availableWidth
                             implicitHeight: implicitWidth * (detail.picture?.preview?.aspect ?? 0)
-                            Image {
+                            ArtworkImage {
                                 anchors.fill: parent
                                 objectName: "layout-detail-preview"
                                 fillMode: Image.PreserveAspectFit
@@ -1140,7 +1163,8 @@ QQC2.ScrollView {
                                 retainWhileLoading: true
                                 // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                 sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-                                source: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
+                                picture: detail.picture
+                                fallback: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
                                 Accessible.ignored: true
                             }
                         }

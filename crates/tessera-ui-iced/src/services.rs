@@ -48,11 +48,12 @@ pub(crate) fn platform_tray(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
 
 /// The platform notification backend of a runtime off Linux.
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn platform_notifier() -> PlatformNotifier {
+pub(crate) fn platform_notifier(directory: Option<&std::path::Path>) -> PlatformNotifier {
     #[cfg(target_os = "macos")]
-    return UserNotificationCenterBackend::new(Arc::new(UnsupportedOpener));
+    return UserNotificationCenterBackend::new(Arc::new(UnsupportedOpener))
+        .with_picture_directory(directory.map(std::path::Path::to_owned));
     #[cfg(target_os = "windows")]
-    Win32TrayHost::shared()
+    Win32TrayHost::shared().with_picture_directory(directory.map(std::path::Path::to_owned))
 }
 
 #[cfg(target_os = "macos")]

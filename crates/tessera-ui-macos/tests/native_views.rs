@@ -539,6 +539,7 @@ fn main() -> std::process::ExitCode {
             ("card_badge", card_badge::run),
             ("hud_notice_title", hud_notice_title::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
+            ("hud_swap_comparison", hud_notice_lifecycle::run_comparison),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
             (
                 "hud_notice_button_ink",

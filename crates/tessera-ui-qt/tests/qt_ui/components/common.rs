@@ -15,6 +15,58 @@ use tessera_ui::view_model::UiModel;
 use tessera_ui_qt::platform::bridge;
 use tessera_ui_qt::platform::shim::Root;
 use tessera_ui_qt::preferences::window::Services;
+pub(super) fn assert_spacing_pixels(open: &OpenWindow, points: &[(f64, f64)]) {
+    use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let image = "appearance-spacing-artwork";
+    assert!(support::until(|| open
+        .root
+        .text_of(image, "settled")
+        .as_deref()
+        == Some("true")));
+    assert!(support::until(|| open
+        .root
+        .text_of(image, "status")
+        .as_deref()
+        == Some("Ready")));
+    let drawn = open.app().drawn();
+    let dark = open.text(image, "schemeDark") == "true";
+    let node = spacing_preview(
+        &NodeId::root(Surface::Preferences),
+        spacing_of(&UiModel::for_locale("en").preferences),
+        &drawn,
+    );
+    let frame = node.preview.unwrap();
+    let (w, h) = tessera_ui::preview::extent(&frame, &drawn);
+    let width = open.number(image, "width").round() as u32;
+    let height = open.number(image, "height").round() as u32;
+    let expected = frame
+        .artwork(&drawn, dark, false, w, h, Playback::Still)
+        .unwrap()
+        .raster(width, height)
+        .unwrap();
+    for &(x, y) in points {
+        let px = (x * f64::from(width)) as usize;
+        let py = (y * f64::from(height)) as usize;
+        let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+        let alpha = u16::from(rgba[3]);
+        let want = [
+            rgba[3],
+            (u16::from(rgba[0]) * alpha / 255) as u8,
+            (u16::from(rgba[1]) * alpha / 255) as u8,
+            (u16::from(rgba[2]) * alpha / 255) as u8,
+        ];
+        let got = open
+            .root
+            .item_pixel(image, px as f64, py as f64)
+            .expect("spacing artwork paints");
+        assert!(
+            (0..4).all(|i| got[i].abs_diff(want[i]) <= 12),
+            "({px}, {py}): {got:?} != {want:?}"
+        );
+    }
+}
 
 /// An open window of `app`, not placed on any area.
 pub(super) fn opening(app: &str, instance: &str, title: Option<&str>) -> OpenWindowRow {

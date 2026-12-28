@@ -220,7 +220,7 @@ pub(in crate::peers) struct Style {
 }
 
 impl Style {
-    pub(super) fn install() -> Rc<Self> {
+    pub(in crate::peers) fn install() -> Rc<Self> {
         let provider = gtk4::CssProvider::new();
         let display = gtk4::gdk::Display::default();
         if let Some(display) = &display {
@@ -237,6 +237,9 @@ impl Style {
             provider,
             loaded: Cell::new(None),
         })
+    }
+    pub(in crate::peers) fn drawn(&self, fallback: DrawnValues) -> DrawnValues {
+        self.loaded.get().unwrap_or(fallback)
     }
 
     pub(in crate::peers) fn sync(&self, drawn: &DrawnValues) {

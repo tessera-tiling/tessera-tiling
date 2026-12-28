@@ -573,7 +573,206 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
         hud.destroy();
     });
 }
+fn comparison_pixels(window: &gtk4::Window, widget: &gtk4::DrawingArea) -> Option<Vec<u8>> {
+    let (width, height) = (widget.width(), widget.height());
+    let snapshot = gtk4::Snapshot::new();
+    gtk4::gdk::prelude::PaintableExt::snapshot(
+        &gtk4::WidgetPaintable::new(Some(widget)),
+        &snapshot,
+        f64::from(width),
+        f64::from(height),
+    );
+    let node = snapshot.to_node()?;
+    let texture = window
+        .native()
+        .and_then(|native| native.renderer())
+        .unwrap()
+        .render_texture(
+            &node,
+            Some(&gtk4::graphene::Rect::new(
+                0.0,
+                0.0,
+                width as f32,
+                height as f32,
+            )),
+        );
+    let stride = texture.width() as usize * 4;
+    let mut pixels = vec![0; stride * texture.height() as usize];
+    texture.download(&mut pixels, stride);
+    Some(pixels)
+}
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
+    if !display_available("gtk_swap_comparison_animates_and_replacement_cancels_it") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_core::layout::LayoutId;
+        use tessera_ui::toolkit::component::Level;
+        let hud = hud_on("swap_comparison");
+        let settings = gtk4::Settings::default().unwrap();
+        let old = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        hud.place_within(Rect::new(0, 0, 430, 720).unwrap());
+        let mut notice = HudNotice::told(Level::Info, "offer");
+        notice.comparison = Some((
+            tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Tall),
+            tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Grid),
+        ));
+        let tree = Hud::tree(&notice);
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_some());
+        pump_until("comparison prepared", || hud.swap_cache.borrow().is_some());
+        let old_dark = hud.swap_cache.borrow().as_ref().unwrap().1;
+        let (now, suggested) = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let now = now.0.upgrade().unwrap();
+        let suggested = suggested.0.upgrade().unwrap();
+        let card = &hud.window.card;
+        let left = now.compute_bounds(card).unwrap();
+        let title_id = tessera_ui::toolkit::hud::HudParts::of(&tree)
+            .unwrap()
+            .title
+            .id
+            .clone();
+        let title = hud
+            .realizer
+            .borrow()
+            .factory()
+            .control_of(&title_id)
+            .unwrap();
+        let title = title.compute_bounds(card).unwrap();
+        assert!(
+            title.y() + title.height() <= left.y(),
+            "title must precede previews"
+        );
+        let right = suggested.compute_bounds(card).unwrap();
+        assert!(card.width() <= 430, "card width {}", card.width());
+        assert!(
+            left.x() >= 0.0 && right.x() + right.width() <= card.width() as f32,
+            "previews must fit: {left:?} {right:?}, card {}",
+            card.width()
+        );
+        assert_eq!(now.width(), suggested.width());
+        let scale = now.scale_factor() as u32;
+        if let Ok(expected) = std::env::var("GDK_SCALE") {
+            assert_eq!(scale, expected.parse::<u32>().unwrap());
+        }
+        pump_until("both pictures painted", || {
+            comparison_pixels(hud.window.window(), &now).is_some()
+                && comparison_pixels(hud.window.window(), &suggested).is_some()
+        });
+        let before_now = comparison_pixels(hud.window.window(), &now).unwrap();
+        let before_suggested = comparison_pixels(hud.window.window(), &suggested).unwrap();
+        assert!(before_now.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert!(before_suggested.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert_eq!(
+            hud.swap_cache.borrow().as_ref().unwrap().0,
+            (now.width() as u32 * scale, now.height() as u32 * scale)
+        );
+        pump_until("current picture moves", || {
+            comparison_pixels(hud.window.window(), &now).is_some_and(|pixels| pixels != before_now)
+        });
+        pump_until("suggested picture moves", || {
+            comparison_pixels(hud.window.window(), &suggested)
+                .is_some_and(|pixels| pixels != before_suggested)
+        });
+        pump_until("comparison settles", || hud.swap_tick.borrow().is_none());
+        pump_until("distinct settled pictures", || {
+            comparison_pixels(hud.window.window(), &now)
+                .zip(comparison_pixels(hud.window.window(), &suggested))
+                .is_some_and(|(left, right)| left != right)
+        });
+        hud.show(&tree);
+        pump_until("comparison restarted", || hud.swap_started.get().is_some());
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.swap_failed.set(true);
+        pump_until("failed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
+        crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
+        now.queue_draw();
+        pump_until("comparison theme changed", || {
+            hud.swap_cache
+                .borrow()
+                .as_ref()
+                .is_some_and(|cache| cache.1 != old_dark)
+        });
+        crate::preferences::style::set_provider_dark(hud.window.window(), old_dark);
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
+        assert!(hud.swap_cache.borrow().is_none());
+        assert!(hud.swap_tick.borrow().is_none());
+        hud.show(&tree);
+        assert_eq!(hud.swap_elapsed.get(), 0);
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.driver.hide();
+        pump_until("closed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_some());
+        settings.set_gtk_enable_animations(false);
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_none());
+        pump_until("reduced comparison prepared", || {
+            hud.swap_cache.borrow().is_some()
+        });
+        let (now, _) = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let now = now.0.upgrade().unwrap();
+        hud.swap_cache.borrow_mut().as_mut().unwrap().0 = (1, 1);
+        now.notify("scale-factor");
+        pump_until("scale invalidation", || {
+            hud.swap_cache
+                .borrow()
+                .as_ref()
+                .is_some_and(|cache| cache.0 != (1, 1))
+        });
+        let mut narrow = HudNotice::told(Level::Info, "Swap offer").with_actions(
+            tessera_ui::hud::NoticeAction {
+                label: tessera_ui::toolkit::component::TextRef::verbatim("Apply"),
+                action: tessera_ui::tray::TrayAction::OpenPreferences,
+            },
+            None,
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        narrow.comparison = notice.comparison.clone();
+        let narrow_tree = Hud::tree(&narrow);
+        hud.place_within(Rect::new(0, 0, 140, 720).unwrap());
+        hud.show(&narrow_tree);
+        let id = tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Hud)
+            .child("hud")
+            .child("lines");
+        let factory = hud.realizer.borrow();
+        assert!(
+            !factory
+                .factory()
+                .native(&id.child("comparison"))
+                .unwrap()
+                .is_visible()
+        );
+        assert!(
+            factory
+                .factory()
+                .native(&id.child("primary"))
+                .unwrap()
+                .is_visible()
+        );
+        drop(factory);
+        hud.destroy();
+        settings.set_gtk_enable_animations(old);
+    });
+}
 /// A HUD on its own application, as the composition root builds one.
 fn hud_on(id: &str) -> GtkHud {
     gtk4::init().expect("GTK display required");

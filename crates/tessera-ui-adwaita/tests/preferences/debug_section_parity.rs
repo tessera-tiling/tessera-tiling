@@ -1009,6 +1009,7 @@ fn route(action: TrayAction) -> Route {
             Route::Exempt("the Diagnostics page does not repeat it; the tray menu owns it")
         }
         TrayAction::NewVersionNotes(_) => Route::Exempt("only a release notice sends this action"),
+        TrayAction::AnswerSwap { .. } => Route::Exempt("only a swap notice sends this action"),
         TrayAction::Relaunch => Route::Control {
             page: SectionId::About,
             anchor: "debug.recovery-relaunch",

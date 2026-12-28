@@ -43,7 +43,9 @@ fn custom_desk(on: u64, policy: &str) -> (Fixture, LayoutAnswers) {
     )))
     .unwrap();
     let answers = LayoutAnswers::default();
-    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
+    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")])
+        .answered_by(&answers)
+        .trial_answered_by(&answers);
     fx.session.install_custom_layouts(Box::new(layouts));
     focus(&mut fx, on);
     fx.handle(Input::Tray(TrayAction::SelectCustomLayout("spiral".into())))
@@ -71,6 +73,7 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         frame: given,
     };
     let outcome = EvaluationOutcome {
+        main_window: None,
         placements: vec![placement],
         state: None,
     };
@@ -91,6 +94,7 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         answers.lock().unwrap().push((
             b,
             LayoutResult::Done(EvaluationOutcome {
+                main_window: None,
                 placements: vec![Placement {
                     window: REFUSING,
                     frame: rect(1000, 0, 500, 800),
@@ -111,6 +115,7 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         answers.lock().unwrap().push((
             b,
             LayoutResult::Done(EvaluationOutcome {
+                main_window: None,
                 placements: vec![
                     Placement {
                         window: REFUSING,
@@ -151,6 +156,101 @@ fn a_window_returns_to_a_built_in_layout_when_its_minimum_fits(#[case] focused: 
     }
 }
 
+#[test]
+fn swap_offer_undo_rejects_script_replacement_during_preflight() {
+    let (mut fx, answers) = custom_on_the_monitor_of(3);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    let answer = |first, width| {
+        LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
+            placements: vec![
+                Placement {
+                    window: first,
+                    frame: rect(1000, 0, width, 800),
+                },
+                Placement {
+                    window: WindowId::new(4),
+                    frame: rect(1500, 0, 500, 800),
+                },
+            ],
+            state: None,
+        })
+    };
+    answers.lock().unwrap().push((b, answer(REFUSING, 500)));
+    declare(&fx, &[(1, 450)]);
+    settle(&mut fx);
+    for _ in 0..3 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers.lock().unwrap().push((b, answer(REFUSING, 500)));
+        settle(&mut fx);
+    }
+    fx.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: REFUSING,
+    }))
+    .unwrap();
+    answers
+        .lock()
+        .unwrap()
+        .push((b, answer(WindowId::new(1), 300)));
+    settle(&mut fx);
+    for _ in 0..tessera_core::layout::LayoutId::ALL.len() + 1 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers
+            .lock()
+            .unwrap()
+            .push((b, answer(WindowId::new(1), 500)));
+        settle(&mut fx);
+    }
+    let offer = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap();
+    fx.handle(Input::Action(format!("swap-offer-accept:{}", offer.id)))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), a);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_some()
+    );
+    let accepted = frames(&fx);
+    fx.handle(Input::Action(format!("swap-offer-undo:{}", offer.id)))
+        .unwrap();
+    assert!(
+        fx.session.pending_custom_layouts() > 0,
+        "undo must re-evaluate the old script"
+    );
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
+            "spiral",
+            "changed source",
+        )])));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), a);
+    assert_eq!(frames(&fx), accepted);
+}
 #[rstest]
 #[case::feasible(500, false, true)]
 #[case::undersized(300, false, false)]
@@ -167,6 +267,7 @@ fn an_exchange_waits_for_the_script_on_the_destination(
     let neighbour = WindowId::new(4);
     let answer = |first, width| {
         LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
             placements: vec![
                 Placement {
                     window: first,
@@ -222,9 +323,186 @@ fn an_exchange_waits_for_the_script_on_the_destination(
     );
     if !accepted && !stale {
         assert_eq!(frames(&fx), before);
+        assert!(
+            fx.session.pending_custom_layouts() > 0,
+            "a refused swap should search custom alternatives"
+        );
+        for _ in 0..tessera_core::layout::LayoutId::ALL.len() + 1 {
+            if fx.session.pending_custom_layouts() == 0 {
+                break;
+            }
+            answers.lock().unwrap().push((b, answer(left, 500)));
+            settle(&mut fx);
+        }
+        assert_eq!(
+            fx.session.pending_custom_layouts(),
+            0,
+            "the search consumes its answer"
+        );
+        assert!(
+            matches!(
+                fx.session
+                    .swap_search_outcome()
+                    .map(|outcome| &outcome.result),
+                Some(tessera_core::layout::SwapSearchResult::Found(_))
+            ),
+            "the refusal receives a fitting alternative: {:?}",
+            fx.session.swap_search_outcome()
+        );
+        assert_eq!(frames(&fx), before, "searching must not move windows");
     }
 }
 
+#[rstest]
+#[case::refused(false, 300, false)]
+#[case::stale(true, 300, false)]
+#[case::succeeded(false, 500, true)]
+fn swap_offer_copy_cli_waits_for_script_refusal_without_a_notice(
+    #[case] stale: bool,
+    #[case] width: u32,
+    #[case] accepted: bool,
+) {
+    use tessera_app::control::{ControlJob, PendingOps};
+    use tessera_control::{CONFIRM_DEADLINE, LocalRequest, Request, Response};
+    let (mut fx, answers) = custom_on_the_monitor_of(3);
+    let b = output_id(&fx.session, "B");
+    let answer = |first, width, second| {
+        LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
+            placements: vec![
+                Placement {
+                    window: WindowId::new(first),
+                    frame: rect(1000, 0, width, 800),
+                },
+                Placement {
+                    window: WindowId::new(second),
+                    frame: rect(1500, 0, 500, 800),
+                },
+            ],
+            state: None,
+        })
+    };
+    answers.lock().unwrap().push((b, answer(3, 500, 4)));
+    declare(&fx, &[(4, 450)]);
+    settle(&mut fx);
+    for _ in 0..3 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers.lock().unwrap().push((b, answer(3, 500, 4)));
+        settle(&mut fx);
+    }
+    focus(&mut fx, 4);
+    fx.take_feedback();
+    let (reply, mut receiver) = tokio::sync::oneshot::channel();
+    let mut pending = PendingOps::default();
+    let now = std::time::Instant::now();
+    pending.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            number: None,
+            request: Request::Local(LocalRequest::RunAction("swap-main".into())),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        now,
+    );
+    assert!(
+        receiver.try_recv().is_err(),
+        "the CLI must wait for the script"
+    );
+    if stale {
+        focus(&mut fx, 3);
+        fx.take_feedback();
+    }
+    answers.lock().unwrap().push((b, answer(4, width, 3)));
+    settle(&mut fx);
+    pending.evaluate(&fx.session, now);
+    let Response::Json(result) = receiver.try_recv().unwrap() else {
+        panic!("expected a local response")
+    };
+    assert_eq!(result["ok"], accepted);
+    if stale {
+        assert_eq!(
+            result["error_id"],
+            tessera_app::message_ids::COMMAND_UNAVAILABLE.as_str()
+        );
+    } else if !accepted {
+        assert!(result["error"].as_str().unwrap().contains("does not fit"));
+    }
+    assert!(fx.take_feedback().is_empty());
+}
+#[test]
+fn swap_offer_copy_agent_gets_script_refusal_without_a_notice() {
+    use tessera_app::control::{ControlJob, PendingOps};
+    use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, Response};
+    use tessera_core::mcp::Outcome;
+    let (mut fx, answers) = custom_on_the_monitor_of(3);
+    let b = output_id(&fx.session, "B");
+    let answer = |first, width| {
+        LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
+            placements: vec![
+                Placement {
+                    window: WindowId::new(first),
+                    frame: rect(1000, 0, width, 800),
+                },
+                Placement {
+                    window: WindowId::new(4),
+                    frame: rect(1500, 0, 500, 800),
+                },
+            ],
+            state: None,
+        })
+    };
+    answers.lock().unwrap().push((b, answer(3, 500)));
+    declare(&fx, &[(1, 450)]);
+    settle(&mut fx);
+    for _ in 0..3 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers.lock().unwrap().push((b, answer(3, 500)));
+        settle(&mut fx);
+    }
+    assert_eq!(fx.session.pending_custom_layouts(), 0);
+    fx.take_feedback();
+    let (reply, mut receiver) = tokio::sync::oneshot::channel();
+    let mut pending = PendingOps::default();
+    let now = std::time::Instant::now();
+    pending.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            number: None,
+            request: Request::Agent(AgentRequest::Mutate {
+                tool: "swap_windows",
+                command: Command::SwapWindows {
+                    left: WindowId::new(1),
+                    right: REFUSING,
+                },
+            }),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        now,
+    );
+    answers.lock().unwrap().push((b, answer(1, 300)));
+    settle(&mut fx);
+    pending.evaluate(&fx.session, now + CONFIRM_DEADLINE);
+    let Response::Mutation(
+        Outcome::Rejected {
+            detail: Some(text), ..
+        },
+        _,
+    ) = receiver.try_recv().unwrap()
+    else {
+        panic!("expected a refused swap");
+    };
+    assert!(text.contains("does not fit"), "{text}");
+    assert!(fx.take_feedback().is_empty());
+}
 #[test]
 fn overflow_waits_for_the_real_slot_on_a_scripted_output() {
     scripted_overflow(false);
@@ -242,6 +520,7 @@ fn scripted_overflow(fail: bool) {
     let waiting = WindowId::new(1);
     let answer = |slots: &[(u64, i32, u32)]| {
         LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
             placements: slots
                 .iter()
                 .map(|&(id, x, width)| Placement {

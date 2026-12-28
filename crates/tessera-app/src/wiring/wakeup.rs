@@ -67,6 +67,7 @@ impl App {
             self.profiles.next_check(),
             self.restore_deadline(),
             self.seat_deadline(),
+            self.swap_confirmation_deadline(),
             layouts,
         ]
         .into_iter()

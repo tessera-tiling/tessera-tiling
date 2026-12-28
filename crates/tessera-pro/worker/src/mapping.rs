@@ -43,15 +43,27 @@ pub struct ValidatedResponse {
     pub state: Option<serde_json::Value>,
     pub commands: Vec<String>,
     pub extends: Option<String>,
+    pub main_window: Option<WindowId>,
     placements: Vec<Placement>,
 }
 
 impl ValidatedResponse {
     pub(crate) fn new(response: LayoutResponse, placements: Vec<Placement>) -> Self {
+        let main_window = response.assignments.as_ref().and_then(|assignments| {
+            placements
+                .iter()
+                .find(|placement| {
+                    assignments
+                        .get(&placement.window.raw().to_string())
+                        .is_some_and(|frame| frame.is_main == Some(true))
+                })
+                .map(|placement| placement.window)
+        });
         Self {
             state: response.state,
             commands: response.commands,
             extends: response.extends,
+            main_window,
             placements,
         }
     }
