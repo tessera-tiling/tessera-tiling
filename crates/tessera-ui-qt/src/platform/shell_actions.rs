@@ -96,6 +96,9 @@ mod qobject {
         #[cxx_name = "formTrackSpan"]
         fn form_track_span(self: &ShellActions, note: bool, columns: u32) -> u32;
         #[qinvokable]
+        #[cxx_name = "formTrackFill"]
+        fn form_track_fill(self: &ShellActions, note: bool) -> bool;
+        #[qinvokable]
         #[cxx_name = "formTrackWidth"]
         fn form_track_width(self: &ShellActions, note: bool) -> i32;
         #[qinvokable]

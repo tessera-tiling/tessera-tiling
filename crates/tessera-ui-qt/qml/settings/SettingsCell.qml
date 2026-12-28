@@ -595,7 +595,7 @@ Item {
                     // and never widens the controls.
                     readonly property bool note: entry?.kind === "Note"
                     Layout.columnSpan: ShellActions.formTrackSpan(note, columns)
-                    Layout.fillWidth: note
+                    Layout.fillWidth: ShellActions.formTrackFill(note)
                     Layout.preferredWidth: ShellActions.formTrackWidth(note)
                     Layout.alignment: Ui.alignment(group, across)
                 }

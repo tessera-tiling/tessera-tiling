@@ -61,6 +61,10 @@ impl ShellActions {
         layout::form_child_track(form_child(note), columns).0
     }
 
+    pub fn form_track_fill(&self, note: bool) -> bool {
+        layout::form_child_track(form_child(note), 1).1
+    }
+
     pub fn form_track_width(&self, note: bool) -> i32 {
         layout::form_child_track(form_child(note), 1).2
     }
