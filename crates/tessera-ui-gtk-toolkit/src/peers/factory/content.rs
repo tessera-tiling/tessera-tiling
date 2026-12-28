@@ -2,6 +2,7 @@
 //! Realizing the content nodes: diagrams, previews, notes, feedback and info lines, banners and tables.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 impl GtkFactory {
     pub(super) fn realize_diagram(&mut self, node: &ResolvedNode) -> GtkDiagram {
@@ -76,7 +77,10 @@ impl GtkFactory {
                             (side, side)
                         }
                     } else {
-                        |_| (16, 16)
+                        |_| {
+                            let side = px(DesignValues::GLYPH_SIDE);
+                            (side, side)
+                        }
                     },
                     picture: None,
                 },

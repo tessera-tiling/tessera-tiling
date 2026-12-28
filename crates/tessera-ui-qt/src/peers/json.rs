@@ -412,6 +412,11 @@ pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "paddingInline": drawn.button_padding_inline,
             "gap": drawn.button_gap,
             "iconSize": drawn.button_icon_size,
+            "linkChevron": {
+                "grid": tessera_ui::toolkit::design_values::DesignValues::GLYPH_GRID,
+                "stroke": tessera_ui::toolkit::design_values::DesignValues::GLYPH_STROKE_ON_GRID,
+                "points": tessera_ui::toolkit::design_values::DesignValues::LINK_CHEVRON,
+            },
             "fontSize": drawn.button_font_size,
         },
         // The picture of the margins: the canvas the windows stand on and the panel strip.

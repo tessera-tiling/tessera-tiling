@@ -10,6 +10,39 @@ impl DesignValues {
     /// Side of a leading icon tile in logical pixels.
     pub const ICON_TILE_SIDE: u32 = 32;
 
+    pub const GLYPH_SIDE: u32 = 16;
+    pub const GLYPH_GRID: f64 = 24.0;
+    pub const GLYPH_STROKE_ON_GRID: f64 = 1.6;
+    pub const GLYPH_CIRCLE_RADIUS_ON_GRID: f64 = 9.5;
+    pub const GTK_ICON_MOVE_EARLIER: [(f64, f64); 3] = [(6.0, 14.0), (12.0, 8.0), (18.0, 14.0)];
+    pub const GTK_ICON_MOVE_LATER: [(f64, f64); 3] = [(6.0, 10.0), (12.0, 16.0), (18.0, 10.0)];
+    pub const LINK_CHEVRON: [(f64, f64); 3] = [(10.0, 6.0), (16.0, 12.0), (10.0, 18.0)];
+    pub const TARGET_CIRCLE_RADIUS_RATIO: f64 = 0.30;
+    pub const TARGET_TICK_RATIOS: (f64, f64) = (0.18, 0.44);
+    pub const RULES_TRACK_RATIOS: (f64, f64) = (0.12, 0.88);
+    pub const RULES_KNOB_RADIUS_RATIO: f64 = 0.11;
+    pub const RULES_SLIDERS: [(f64, f64); 3] = [(0.24, 0.62), (0.50, 0.30), (0.76, 0.72)];
+
+    pub fn gtk_glyph_stroke(scale: f64) -> f64 {
+        (Self::GLYPH_STROKE_ON_GRID * scale).max(1.0)
+    }
+
+    pub fn glyph_stroke_for_extent(extent: f64) -> f64 {
+        (extent * 0.09).max(1.2)
+    }
+
+    pub const fn window_icon_box_size(box_side: i32) -> i32 {
+        // tessera-window.svg leaves one unit clear on each side of its 16-unit grid.
+        const ARTWORK_PERMILLE: i32 = 875;
+        let wanted = box_side * Measure::BRAND_MARK_ARTWORK_PERMILLE as i32;
+        (wanted + ARTWORK_PERMILLE / 2) / ARTWORK_PERMILLE
+    }
+
+    pub fn monitor_topology_size(aspect: f64) -> (f64, f64) {
+        const WIDTH: f64 = 1000.0;
+        (WIDTH, WIDTH * aspect)
+    }
+
     pub const OWNER_DIALOG_TITLE_GAP: Spacing = Spacing::SheetHead;
     pub const OWNER_DIALOG_EDGE_INSET: u16 = 16;
     pub const XFCE_OWNER_DIALOG_BACKDROP_PERCENT: u8 = 40;
@@ -158,7 +191,7 @@ impl DesignValues {
             Measure::ParagraphMaxWidth => u32::MAX,
             Measure::HealthBar => 4,
             Measure::DropLine => 2,
-            Measure::IconSide | Measure::StatusItemSide => 16,
+            Measure::IconSide | Measure::StatusItemSide => Self::GLYPH_SIDE,
             Measure::ToastMaxWidth => 560,
             Measure::ControlHeight => 34,
             Measure::SidebarMaxPercent => 140,
@@ -184,6 +217,25 @@ impl DesignValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glyph_geometry_uses_the_declared_grid_at_two_scales() {
+        let [(x, y), _, (right, bottom)] = DesignValues::LINK_CHEVRON;
+        for (side, want, stroke) in [
+            (12.0, (5.0, 3.0, 5.0, 9.0), 1.0),
+            (48.0, (20.0, 12.0, 20.0, 36.0), 3.2),
+        ] {
+            let scale = side / DesignValues::GLYPH_GRID;
+            assert_eq!((x * scale, y * scale, right * scale, bottom * scale), want);
+            assert_eq!(DesignValues::gtk_glyph_stroke(scale), stroke);
+        }
+        assert_eq!(DesignValues::window_icon_box_size(32), 29);
+        assert_eq!(DesignValues::window_icon_box_size(56), 51);
+        assert_eq!(DesignValues::monitor_topology_size(0.5), (1000.0, 500.0));
+        assert_eq!(DesignValues::monitor_topology_size(1.25), (1000.0, 1250.0));
+        assert_eq!(DesignValues::glyph_stroke_for_extent(8.0), 1.2);
+        assert_eq!(DesignValues::glyph_stroke_for_extent(100.0), 9.0);
+    }
 
     #[test]
     fn surface_spacing_preserves_native_dialog_and_navigation_dimensions() {

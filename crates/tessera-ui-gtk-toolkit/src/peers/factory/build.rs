@@ -2,6 +2,7 @@
 //! The widgets the factory builds beside the containers: chips, buttons, text lines, banners, owned and question windows, alignment, sheets, toasts and sizes.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 pub(super) fn chip() -> Built {
     let chip = gtk4::ToggleButton::new();
@@ -354,21 +355,11 @@ pub(super) fn diagram_size(drawn: &DrawnValues) -> (i32, i32) {
     )
 }
 
-/// `tessera-window.svg` draws its artwork on 14 of its 16 grid units (1 unit of padding a side).
-pub(super) const WINDOW_ICON_ARTWORK_PERMILLE: i32 = 875;
-
-/// The pixel size at which the window icon's artwork fills the share of the `box_side` that the
-/// core declares (`Measure::BRAND_MARK_ARTWORK_PERMILLE`); the image sits centred in the box.
-pub(crate) fn icon_pixels_for_artwork(box_side: i32) -> i32 {
-    let wanted = box_side * Measure::BRAND_MARK_ARTWORK_PERMILLE as i32;
-    (wanted + WINDOW_ICON_ARTWORK_PERMILLE / 2) / WINDOW_ICON_ARTWORK_PERMILLE
-}
-
 /// The real icon of Tessera (`tessera-window` in the icon theme) for a square of `box_side`.
 pub(in crate::peers) fn brand_icon(box_side: i32) -> gtk4::Image {
     gtk4::Image::builder()
         .icon_name(tessera_ui::WINDOW_ICON_NAME)
-        .pixel_size(icon_pixels_for_artwork(box_side))
+        .pixel_size(DesignValues::window_icon_box_size(box_side))
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build()
 }
