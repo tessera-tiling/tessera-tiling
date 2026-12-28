@@ -10,6 +10,7 @@ exec > >(tee "$out/native-evidence.log") 2>&1
 unset LANGUAGE TESSERA_LANG TESSERA_RUNNER_CHILD
 
 if [[ ${GITHUB_ACTIONS:-} != true || ${TESSERA_DISPOSABLE_DESKTOP:-} != 1 ]]; then
+    [[ -z ${TESSERA_NATIVE_SLICE:-} ]] || exit 1
     unset TESSERA_DISPOSABLE_DESKTOP
     "$native_views" --list
     "$native_views" --exact chip_radius_and_tag_ink toast units_column
@@ -21,6 +22,7 @@ if [[ $(stat -f %u /dev/console) != "$(id -u)" ]] || ! launchctl print "gui/$(id
     echo 'UNRUN: native_views: no logged-in Aqua console for the runner user'
     echo 'UNRUN: put-back Focus notice: no logged-in Aqua console for the runner user'
     echo 'UNRUN: put-back menu picture: no logged-in Aqua console for the runner user'
+    [[ -z ${TESSERA_NATIVE_SLICE:-} ]] || exit 1
     exit 0
 fi
 

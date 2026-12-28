@@ -516,7 +516,6 @@ jobs:
       - name: Native evidence (disposable macOS desktop)
         id: macos-native-evidence
         working-directory: crates/tessera-ui-macos
-        continue-on-error: true
         timeout-minutes: 25
         env:
           TESSERA_DISPOSABLE_DESKTOP: "1"
@@ -535,11 +534,6 @@ jobs:
           path: ${{ runner.temp }}/macos-native-evidence
           retention-days: 1
           if-no-files-found: error
-      - name: Report macOS native evidence failure
-        if: ${{ !cancelled() && steps.macos-native-evidence.outcome != 'success' }}
-        run: |
-          echo 'FAIL: macOS native evidence failed or was skipped. See the artifact if available.' >> "$GITHUB_STEP_SUMMARY"
-          exit 1
 
   windows:
     name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
