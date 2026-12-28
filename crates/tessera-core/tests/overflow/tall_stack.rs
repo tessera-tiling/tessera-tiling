@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use proptest::prelude::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
-use tessera_core::commands::{apply_command, Command};
+use tessera_core::CoreError;
+use tessera_core::commands::{Command, apply_command};
 use tessera_core::conciliation::{SettleOutcome, SettleStatus};
 use tessera_core::layout::{LayoutId, WindowFrameMargins, WindowId};
 use tessera_core::model::{OutputId, Session};
-use tessera_core::overflow::{window_to_take_out, LearnedMinimum};
-use tessera_core::CoreError;
+use tessera_core::overflow::{LearnedMinimum, window_to_take_out};
 
 use super::rects::rect;
 use super::windows::window;
@@ -73,6 +73,26 @@ fn late_stack_floors_reach_overflow_instead_of_creating_a_third_column() {
     );
     assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(1)));
     assert_eq!(state.tiled_window_ids(OUTPUT), STACKED.map(WindowId::new));
+}
+
+#[test]
+fn exchange_refuses_if_only_one_destination_fits() {
+    let mut state = tall(&SEPARATE);
+    let other = OutputId::new(1);
+    state.set_work_area(other, rect(1800, 40, 700, 1129));
+    apply_command(&mut state, Command::AddWindow(Box::new(window(5)))).unwrap();
+    state
+        .move_window_to_output(WindowId::new(5), other)
+        .unwrap();
+    state.set_declared_minimum(WindowId::new(1), FLOOR);
+    let before = [OUTPUT, other].map(|output| state.placements_for_output(output).unwrap());
+    assert!(
+        matches!(apply_command(&mut state, swap(1, 5)), Err(CoreError::Layout(error)) if error.is_refusal())
+    );
+    assert_eq!(
+        [OUTPUT, other].map(|output| state.placements_for_output(output).unwrap()),
+        before
+    );
 }
 
 #[test]
