@@ -73,6 +73,15 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
     let before = frames(&fx);
     assert!(fx.handle(Input::Command(command)).is_err());
     settle(&mut fx);
+    assert!(
+        matches!(
+            fx.session
+                .swap_search_outcome()
+                .map(|outcome| &outcome.result),
+            Some(tessera_core::layout::SwapSearchResult::Found(_))
+        ),
+        "the refused swap yields a layout alternative"
+    );
     assert_refused_swap(&mut fx, &before);
 }
 
@@ -87,6 +96,10 @@ fn a_flip_that_does_not_fit_is_refused() {
 
     assert_eq!((tiled(&fx), frames(&fx)), before);
     assert_eq!(fx.take_feedback(), [REFUSED]);
+    assert!(
+        fx.session.swap_search_outcome().is_none(),
+        "a split flip is not a swap offer"
+    );
 }
 
 /// A named swap uses the windows' output, even when focus is on another output.

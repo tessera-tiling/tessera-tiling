@@ -158,6 +158,7 @@ impl App {
         };
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
+        let is_swap = super::super::custom_trials::is_swap(&command);
         let exchange_pair = match &command {
             Command::SwapWindows { left, right } => Some([*left, *right]),
             _ => None,
@@ -168,6 +169,9 @@ impl App {
         let state = candidate.as_mut().unwrap_or(&mut self.state);
         let ran = self.extensions.run_command(state, command);
         if let Err(error @ CoreError::ExchangeRefused(facts)) = &ran {
+            if is_swap {
+                self.start_swap_search(facts);
+            }
             return Err(EffectFailure::Transient(
                 self.room_error(facts.output, error),
             ));
@@ -225,7 +229,13 @@ impl App {
         if let Some(candidate) = candidate {
             let scripted = self.changed_script_outputs(&candidate);
             if !scripted.is_empty() {
-                self.stage_script_exchange(candidate, effects.effects, scripted, exchange_pair)?;
+                self.stage_script_exchange(
+                    candidate,
+                    effects.effects,
+                    scripted,
+                    exchange_pair,
+                    is_swap,
+                )?;
                 return Ok(false);
             }
             self.state = candidate;

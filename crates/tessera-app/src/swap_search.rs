@@ -6,15 +6,21 @@ use crate::{ActiveCustomLayout, AppError, CustomLayoutPort, LayoutResult, messag
 use tessera_core::commands::stage_swap;
 use tessera_core::error::ExchangeRefusal;
 use tessera_core::layout::{
-    Placement, SwapCandidateOutput, SwapChoice, SwapRanking, SwapSearchResult, WindowId,
-    score_swap_candidate, suggest_builtin_swap_layout,
+    LayoutId, Placement, SwapCandidateOutput, SwapChoice, SwapRanking, SwapSearchResult, WindowId,
+    score_swap_candidate,
 };
 use tessera_core::model::{ArrangementMode, LayoutChoice};
 use tessera_core::{OutputId, Session};
 use tessera_i18n::Localizer;
 
+/// A completed search and the refusal it answers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwapSearchOutcome {
+    pub refusal: ExchangeRefusal,
+    pub result: SwapSearchResult,
+}
 struct Candidate {
-    key: String,
+    choice: SwapChoice,
     session: Session,
     waiting: BTreeMap<OutputId, ActiveCustomLayout>,
     frames: BTreeMap<OutputId, Vec<Placement>>,
@@ -29,7 +35,7 @@ pub struct SwapSearch {
     outputs: Vec<OutputId>,
     old_frames: BTreeMap<OutputId, Vec<Placement>>,
     ranking: SwapRanking,
-    queued: VecDeque<String>,
+    queued: VecDeque<SwapChoice>,
     active: Option<Candidate>,
     generation: u64,
     incomplete: bool,
@@ -37,6 +43,10 @@ pub struct SwapSearch {
 }
 
 impl SwapSearch {
+    /// The refused exchange being searched.
+    pub fn refusal(&self) -> &ExchangeRefusal {
+        &self.refusal
+    }
     pub fn begin(
         port: &mut dyn CustomLayoutPort,
         state: &Session,
@@ -50,6 +60,21 @@ impl SwapSearch {
         };
         let staged = stage_swap(state, left.window, right.window)
             .map_err(|error| AppError::command(&error))?;
+        if refusal.destinations.iter().any(|destination| {
+            staged.window(destination.window).is_none_or(|window| {
+                window.output() != destination.output
+                    || destination.rank.is_some_and(|rank| {
+                        rank.checked_sub(1).and_then(|index| {
+                            staged
+                                .tiled_window_ids(destination.output)
+                                .get(index)
+                                .copied()
+                        }) != Some(destination.window)
+                    })
+            })
+        }) {
+            return Err(AppError::new(message_ids::COMMAND_UNAVAILABLE));
+        }
         let outputs = match state.policy.arrangement {
             ArrangementMode::Shared => state.tiled_outputs(),
             ArrangementMode::IndependentPerOutput => {
@@ -86,29 +111,33 @@ impl SwapSearch {
                 incomplete = true;
             }
         }
-        let builtin = suggest_builtin_swap_layout(state, refusal);
-        let keys = if allow_custom {
-            port.keys()
-        } else {
-            Vec::new()
-        };
-        let mut entries: Vec<_> = keys
+        let cycle = state.configured_layouts();
+        let mut outside = LayoutId::ALL;
+        outside.sort_unstable_by_key(|layout| layout.key());
+        let mut entries: Vec<_> = cycle
             .iter()
-            .cloned()
-            .map(|key| (SwapChoice::Custom(key), usize::MAX))
+            .copied()
+            .chain(outside.into_iter().filter(|layout| !cycle.contains(layout)))
+            .filter(|layout| *layout != refusal.layout && *layout != LayoutId::Floating)
+            .map(|layout| {
+                (
+                    SwapChoice::Builtin(layout),
+                    cycle
+                        .iter()
+                        .position(|id| *id == layout)
+                        .unwrap_or(usize::MAX),
+                )
+            })
             .collect();
-        if let Some((layout, _)) = &builtin {
-            let order = state
-                .configured_layouts()
-                .iter()
-                .position(|id| id == layout)
-                .unwrap_or(usize::MAX);
-            entries.push((SwapChoice::Builtin(*layout), order));
+        if allow_custom {
+            entries.extend(
+                port.keys()
+                    .into_iter()
+                    .map(|key| (SwapChoice::Custom(key), usize::MAX)),
+            );
         }
-        let mut ranking = SwapRanking::new(entries);
-        if let Some((layout, score)) = builtin {
-            ranking.answer(&SwapChoice::Builtin(layout), Ok(Some(score)));
-        }
+        let queued = entries.iter().map(|(choice, _)| choice.clone()).collect();
+        let ranking = SwapRanking::new(entries);
         port.clear_swap_trials();
         let mut search = Self {
             before: state.clone(),
@@ -117,7 +146,7 @@ impl SwapSearch {
             outputs,
             old_frames,
             ranking,
-            queued: keys.into(),
+            queued,
             active: None,
             generation,
             incomplete,
@@ -129,36 +158,35 @@ impl SwapSearch {
 
     fn start_next(&mut self, port: &mut dyn CustomLayoutPort, localizer: &Localizer) {
         while self.active.is_none() {
-            let Some(key) = self.queued.pop_front() else {
+            let Some(choice) = self.queued.pop_front() else {
                 break;
             };
-            let selected = port
-                .layout(&key)
-                .cloned()
-                .or_else(|| port.load(&key, localizer).ok());
-            let Some(selected) = selected else {
-                self.ranking.answer(&SwapChoice::Custom(key), Err(()));
-                continue;
-            };
             let mut session = self.staged.clone();
-            session.set_layout_choice(Some(self.refusal.output), LayoutChoice::Custom(key.clone()));
+            match &choice {
+                SwapChoice::Builtin(layout) => {
+                    session.set_layout_choice(Some(self.refusal.output), LayoutChoice::Native);
+                    session.set_output_layout(self.refusal.output, *layout);
+                }
+                SwapChoice::Custom(key) => session.set_layout_choice(
+                    Some(self.refusal.output),
+                    LayoutChoice::Custom(key.clone()),
+                ),
+            }
             let mut candidate = Candidate {
-                key: key.clone(),
+                choice: choice.clone(),
                 session,
                 waiting: BTreeMap::new(),
                 frames: BTreeMap::new(),
                 mains: BTreeMap::new(),
             };
             let mut failed = false;
+            let mut unfit = false;
             for &output in &self.outputs {
                 if let Some(script_key) = candidate.session.custom_layout_key(Some(output)) {
-                    let script = if script_key == key {
-                        Some(selected.clone())
-                    } else {
-                        port.layout(script_key)
-                            .cloned()
-                            .or_else(|| port.load(script_key, localizer).ok())
-                    };
+                    let script = port
+                        .layout(script_key)
+                        .cloned()
+                        .or_else(|| port.load(script_key, localizer).ok());
                     let Some(script) = script else {
                         failed = true;
                         break;
@@ -190,7 +218,7 @@ impl SwapSearch {
                             candidate.mains.insert(output, main);
                         }
                         Err(_) => {
-                            failed = true;
+                            unfit = true;
                             break;
                         }
                     }
@@ -198,9 +226,16 @@ impl SwapSearch {
             }
             if failed || self.incomplete {
                 port.clear_swap_trials();
-                self.ranking.answer(&SwapChoice::Custom(key), Err(()));
+                self.ranking.answer(&choice, Err(()));
+            } else if unfit {
+                port.clear_swap_trials();
+                self.ranking.answer(&choice, Ok(None));
             } else {
+                let ready = candidate.waiting.is_empty();
                 self.active = Some(candidate);
+                if ready {
+                    self.finish_candidate();
+                }
             }
         }
     }
@@ -251,8 +286,7 @@ impl SwapSearch {
                 || expected_ids != actual_ids
             {
                 port.clear_swap_trials();
-                self.ranking
-                    .answer(&SwapChoice::Custom(candidate.key.clone()), Err(()));
+                self.ranking.answer(&candidate.choice, Err(()));
                 self.active = None;
                 self.start_next(port, localizer);
                 continue;
@@ -264,8 +298,7 @@ impl SwapSearch {
                 }
                 LayoutResult::Failed { .. } => {
                     port.clear_swap_trials();
-                    self.ranking
-                        .answer(&SwapChoice::Custom(candidate.key.clone()), Err(()));
+                    self.ranking.answer(&candidate.choice, Err(()));
                     self.active = None;
                     self.start_next(port, localizer);
                     continue;
@@ -306,7 +339,6 @@ impl SwapSearch {
         let score = plans.and_then(|plans| {
             score_swap_candidate(&candidate.session, &plans, left.window, right.window)
         });
-        self.ranking
-            .answer(&SwapChoice::Custom(candidate.key), Ok(score));
+        self.ranking.answer(&candidate.choice, Ok(score));
     }
 }

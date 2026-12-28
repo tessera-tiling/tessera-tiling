@@ -261,6 +261,7 @@ impl App {
             script_exchange: None,
             swap_search: None,
             swap_search_generation: 0,
+            swap_search_outcome: None,
             pending_overflow_moves: Default::default(),
             process_requests: BTreeSet::new(),
             first_question: env.first_question,

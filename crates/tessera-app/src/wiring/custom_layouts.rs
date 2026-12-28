@@ -287,6 +287,7 @@ impl App {
             self.complete_custom_job(job)?;
         }
         self.advance_script_exchange()?;
+        self.poll_swap_search();
         if completed {
             self.flush_effects_classified_or_drop_frames()?;
         }

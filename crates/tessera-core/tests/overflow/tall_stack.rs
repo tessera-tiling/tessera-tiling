@@ -154,6 +154,48 @@ fn swap_offer_trial_stages_both_outputs_without_moving_the_session() {
 }
 
 #[test]
+fn swap_offer_rank_accepts_a_thin_main_when_the_plan_fits() {
+    use tessera_core::layout::{
+        Placement, SwapCandidateOutput, SwapChoice, SwapRanking, SwapSearchResult,
+        score_swap_candidate,
+    };
+    let mut state = tall(&SEPARATE);
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    let trial =
+        tessera_core::commands::stage_swap(&state, WindowId::new(1), WindowId::new(4)).unwrap();
+    let frames = [
+        (4, 5, 45, 100, 1119),
+        (1, 105, 45, 800, 600),
+        (2, 105, 645, 800, 519),
+        (3, 905, 45, 890, 1119),
+    ]
+    .map(|(id, x, y, width, height)| Placement {
+        window: WindowId::new(id),
+        frame: rect(x, y, width, height),
+    });
+    let score = score_swap_candidate(
+        &trial,
+        &[SwapCandidateOutput {
+            output: OUTPUT,
+            before: &before,
+            after: &frames,
+            main: Some(WindowId::new(4)),
+        }],
+        WindowId::new(1),
+        WindowId::new(4),
+    )
+    .expect("a narrow main does not invalidate a fitting plan");
+    let thin = SwapChoice::Custom("thin".into());
+    let other = SwapChoice::Builtin(LayoutId::Wide);
+    let mut ranking = SwapRanking::new([(other.clone(), 0), (thin.clone(), usize::MAX)]);
+    ranking.answer(&other, Ok(None));
+    ranking.answer(&thin, Ok(Some(score)));
+    assert_eq!(ranking.result(), SwapSearchResult::Found(thin));
+}
+#[test]
 fn swap_offer_rank_accepts_valid_script_geometry_and_rejects_shared_slots() {
     use tessera_core::layout::{SwapCandidateOutput, score_swap_candidate};
 

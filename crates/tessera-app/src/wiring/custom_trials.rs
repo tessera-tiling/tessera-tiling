@@ -19,9 +19,21 @@ pub(super) struct ScriptExchange {
     replies: Vec<(OutputId, ActiveCustomLayout, Vec<Placement>)>,
     overflow: Option<overflow::PendingOverflowMove>,
     pair: Option<[WindowId; 2]>,
+    is_swap: bool,
     started: bool,
 }
 
+pub(super) fn is_swap(command: &Command) -> bool {
+    match command {
+        Command::OnOutput { command, .. } => is_swap(command),
+        Command::SwapWindows { .. }
+        | Command::Swap(_)
+        | Command::SwapMain
+        | Command::SwapFocused { .. }
+        | Command::SwapCardinal(_) => true,
+        _ => false,
+    }
+}
 pub(super) fn is_exchange(command: &Command) -> bool {
     match command {
         Command::OnOutput { command, .. } => is_exchange(command),
@@ -56,6 +68,55 @@ pub(super) fn trial_is_current(expected: &mut Session, current: &Session) -> boo
 }
 
 impl App {
+    /// The most recent completed search for a refused exchange.
+    pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
+        self.swap_search_outcome.as_ref()
+    }
+
+    pub(super) fn start_swap_search(&mut self, refusal: &tessera_core::error::ExchangeRefusal) {
+        self.swap_search_outcome = None;
+        self.swap_search_generation = self.swap_search_generation.wrapping_add(1);
+        let allow_custom = self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok();
+        self.layouts.clear_swap_trials();
+        match crate::swap_search::SwapSearch::begin(
+            self.layouts.as_mut(),
+            &self.state,
+            refusal,
+            &self.localizer,
+            self.swap_search_generation,
+            allow_custom,
+        ) {
+            Ok(search) => {
+                self.swap_search = Some(search);
+                self.poll_swap_search();
+            }
+            Err(_) => {
+                self.swap_search = None;
+                self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
+                    refusal: refusal.clone(),
+                    result: tessera_core::layout::SwapSearchResult::Incomplete,
+                });
+            }
+        }
+    }
+
+    pub(super) fn poll_swap_search(&mut self) {
+        let Some(search) = self.swap_search.as_mut() else {
+            return;
+        };
+        let result = search.poll(self.layouts.as_mut(), &self.state, &self.localizer);
+        if result != tessera_core::layout::SwapSearchResult::Waiting {
+            self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
+                refusal: search.refusal().clone(),
+                result,
+            });
+            self.swap_search = None;
+        }
+    }
+}
+impl App {
     pub(super) fn changed_script_outputs(&self, candidate: &Session) -> ScriptOutputs {
         candidate
             .tiled_outputs()
@@ -82,10 +143,12 @@ impl App {
         effects: Vec<Effect>,
         waiting: ScriptOutputs,
         pair: Option<[WindowId; 2]>,
+        is_swap: bool,
     ) -> Result<(), EffectFailure> {
         self.stage_script_trial(candidate, effects, waiting, None)?;
         if let Some(trial) = &mut self.script_exchange {
             trial.pair = pair;
+            trial.is_swap = is_swap;
         }
         Ok(())
     }
@@ -110,6 +173,7 @@ impl App {
             replies: Vec::new(),
             overflow,
             pair: None,
+            is_swap: false,
             started: false,
         });
         self.advance_script_exchange()
@@ -203,22 +267,10 @@ impl App {
         let error = CoreError::Layout(reason)
             .exchange(&trial.candidate, output, participants)
             .with_exchange_origin(&trial.before);
-        if let CoreError::ExchangeRefused(refusal) = &error
-            && refusal.destinations.len() == 2
+        if trial.is_swap
+            && let CoreError::ExchangeRefused(refusal) = &error
         {
-            self.swap_search_generation = self.swap_search_generation.wrapping_add(1);
-            let allow_custom = self
-                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
-                .is_ok();
-            self.swap_search = crate::swap_search::SwapSearch::begin(
-                self.layouts.as_mut(),
-                &trial.before,
-                refusal,
-                &self.localizer,
-                self.swap_search_generation,
-                allow_custom,
-            )
-            .ok();
+            self.start_swap_search(refusal);
         }
         let error = self.room_error(output, &error);
         if let Some(detail) = error.detail() {

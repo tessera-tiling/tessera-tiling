@@ -138,3 +138,70 @@ fn swap_offer_trial_failure_does_not_erase_a_valid_builtin() {
         SwapSearchResult::Found(SwapChoice::Builtin(LayoutId::Wide))
     );
 }
+#[test]
+fn swap_offer_trial_rejects_stale_destination_rank() {
+    let (state, mut refusal) = refused_swap();
+    refusal.destinations[0].rank = Some(999);
+    let mut port = FakeCustomLayouts::default();
+    let localizer = Localizer::with_locale("en-US");
+    assert!(SwapSearch::begin(&mut port, &state, &refusal, &localizer, 15, false).is_err());
+}
+#[test]
+fn swap_offer_trial_checks_an_unchanged_custom_layout_on_the_other_output() {
+    use tessera_core::model::{ArrangementMode, LayoutChoice};
+    let (mut state, _) = refused_swap();
+    let other = OutputId::new(1);
+    state.update_policy(|policy| policy.arrangement = ArrangementMode::IndependentPerOutput);
+    state.set_work_area(other, Rect::new(1800, 40, 1000, 1129).unwrap());
+    let mut window = Window::new(WindowId::new(5), other, WorkspaceId::new(0));
+    window.observed.frame = Some(Rect::new(1805, 45, 990, 1119).unwrap());
+    apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
+    state.set_declared_minimum(
+        WindowId::new(5),
+        LearnedMinimum {
+            width: 0,
+            height: 600,
+        },
+    );
+    state.set_layout_choice(Some(other), LayoutChoice::Custom("other".into()));
+    let CoreError::ExchangeRefused(refusal) = apply_command(
+        &mut state,
+        Command::SwapWindows {
+            left: WindowId::new(4),
+            right: WindowId::new(5),
+        },
+    )
+    .unwrap_err() else {
+        panic!("expected refusal")
+    };
+    let original = state.clone();
+    let answers = Arc::new(Mutex::new(Vec::new()));
+    let mut port =
+        FakeCustomLayouts::with_scripts(&[("other", "source")]).trial_answered_by(&answers);
+    let localizer = Localizer::with_locale("en-US");
+    let mut search = SwapSearch::begin(&mut port, &state, &refusal, &localizer, 14, false).unwrap();
+    assert_eq!(
+        search.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Waiting
+    );
+    let mut result = SwapSearchResult::Waiting;
+    for _ in 0..LayoutId::ALL.len() {
+        answers.lock().unwrap().push((
+            other,
+            LayoutResult::Done(EvaluationOutcome {
+                placements: vec![Placement {
+                    window: WindowId::new(4),
+                    frame: Rect::new(1805, 45, 990, 1119).unwrap(),
+                }],
+                main_window: None,
+                state: None,
+            }),
+        ));
+        result = search.poll(&mut port, &state, &localizer);
+        if result != SwapSearchResult::Waiting {
+            break;
+        }
+    }
+    assert!(matches!(result, SwapSearchResult::Found(_)), "{result:?}");
+    assert_eq!(state, original);
+}

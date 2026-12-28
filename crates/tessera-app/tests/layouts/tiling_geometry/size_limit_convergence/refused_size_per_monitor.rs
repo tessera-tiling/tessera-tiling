@@ -5,8 +5,8 @@
 use rstest::rstest;
 use tessera_app::{EvaluationOutcome, LayoutResult};
 use tessera_app_test_support::{FakeCustomLayouts, LayoutAnswers};
-use tessera_core::layout::Placement;
 use tessera_core::ArrangementMode;
+use tessera_core::layout::Placement;
 use tessera_ui::tray::TrayAction;
 
 use super::readmission::edit;
@@ -43,7 +43,9 @@ fn custom_desk(on: u64, policy: &str) -> (Fixture, LayoutAnswers) {
     )))
     .unwrap();
     let answers = LayoutAnswers::default();
-    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
+    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")])
+        .answered_by(&answers)
+        .trial_answered_by(&answers);
     fx.session.install_custom_layouts(Box::new(layouts));
     focus(&mut fx, on);
     fx.handle(Input::Tray(TrayAction::SelectCustomLayout("spiral".into())))
@@ -230,6 +232,29 @@ fn an_exchange_waits_for_the_script_on_the_destination(
             fx.session.pending_custom_layouts() > 0,
             "a refused swap should search custom alternatives"
         );
+        for _ in 0..tessera_core::layout::LayoutId::ALL.len() + 1 {
+            if fx.session.pending_custom_layouts() == 0 {
+                break;
+            }
+            answers.lock().unwrap().push((b, answer(left, 500)));
+            settle(&mut fx);
+        }
+        assert_eq!(
+            fx.session.pending_custom_layouts(),
+            0,
+            "the search consumes its answer"
+        );
+        assert!(
+            matches!(
+                fx.session
+                    .swap_search_outcome()
+                    .map(|outcome| &outcome.result),
+                Some(tessera_core::layout::SwapSearchResult::Found(_))
+            ),
+            "the refusal receives a fitting alternative: {:?}",
+            fx.session.swap_search_outcome()
+        );
+        assert_eq!(frames(&fx), before, "searching must not move windows");
     }
 }
 

@@ -170,6 +170,7 @@ pub struct App {
     script_exchange: Option<custom_trials::ScriptExchange>,
     swap_search: Option<crate::swap_search::SwapSearch>,
     swap_search_generation: u64,
+    swap_search_outcome: Option<crate::swap_search::SwapSearchOutcome>,
     pending_overflow_moves: std::collections::VecDeque<overflow::PendingOverflowMove>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
