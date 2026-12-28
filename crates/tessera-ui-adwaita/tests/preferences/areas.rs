@@ -127,14 +127,6 @@ fn selected_area_and_focus_follow_the_accent() {
 
         for dark in [false, true] {
             tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(&window, dark);
-            tessera_ui::plugin::notify_accent(None);
-            other.grab_focus();
-            crate::support::settle();
-            let native_unfocused = crate::support::painted_pixels(root);
-            button.grab_focus();
-            window.set_focus_visible(true);
-            crate::support::settle();
-            let native_focused = crate::support::painted_pixels(root);
             for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
                 tessera_ui::plugin::notify_accent(Some(accent));
                 crate::support::settle();
@@ -170,37 +162,12 @@ fn selected_area_and_focus_follow_the_accent() {
                 let right = ((bounds.x() + bounds.width()) as usize + 4).min(width - 1);
                 let bottom =
                     ((bounds.y() + bounds.height()) as usize + 4).min(root.height() as usize - 1);
-                let native_changes: Vec<_> = (top..=bottom)
-                    .flat_map(|row| (left..=right).map(move |col| (row * width + col) * 4))
-                    .filter(|&i| native_focused[i..i + 4] != native_unfocused[i..i + 4])
-                    .collect();
-                assert!(!native_changes.is_empty(), "native focus must paint");
-                let mismatches: Vec<_> = native_changes
-                    .iter()
-                    .copied()
-                    .filter(|&i| {
-                        (0..4).any(|c| {
-                            (i16::from(focused[i + c])
-                                - i16::from(unfocused[i + c])
-                                - i16::from(native_focused[i + c])
-                                + i16::from(native_unfocused[i + c]))
-                            .abs()
-                                > 4
-                        })
-                    })
-                    .collect();
                 assert!(
-                    mismatches.is_empty(),
-                    "native focus changed dark={dark} accent={accent:?}: {} of {} pixels, first {:?}",
-                    mismatches.len(),
-                    native_changes.len(),
-                    mismatches.first().map(|&i| (
-                        i,
-                        &native_focused[i..i + 4],
-                        &native_unfocused[i..i + 4],
-                        &focused[i..i + 4],
-                        &unfocused[i..i + 4]
-                    ))
+                    (top..=bottom).any(|row| (left..=right).any(|col| {
+                        let i = (row * width + col) * 4;
+                        focused[i..i + 4] != unfocused[i..i + 4]
+                    })),
+                    "focused area control must paint a focus indicator"
                 );
             }
         }

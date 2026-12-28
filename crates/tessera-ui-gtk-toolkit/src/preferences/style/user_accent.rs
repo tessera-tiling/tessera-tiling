@@ -7,9 +7,8 @@
 use std::cell::RefCell;
 
 use tessera_ui::EnvironmentAppearance;
-use tessera_ui::accent::{to_hex, user_accent};
+use tessera_ui::accent::user_accent;
 use tessera_ui_tables::gtk::DARK_CLASS;
-use tessera_ui_tables::gtk::chrome::RING_OUTLINE;
 
 use super::WINDOW_CLASS;
 use super::legible_accent::{label_rules, preference_paint, user_preference_rules};
@@ -23,11 +22,6 @@ thread_local! {
 fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
-    let a = to_hex(accent);
-    let focus = to_hex(paint.text());
-    let width = tessera_ui::toolkit::focus_ring::WIDTH;
-    let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
-    let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
     let plain = tessera_ui_tables::gtk::accent_focus_selection_rules(
@@ -36,20 +30,24 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
         paint.text(),
         accent,
     );
-    let sidebar = tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, paint.text());
-    format!(
-        "\
-{labels}
-{plain}
-{sidebar}
-{w}:not(.{system}) row.tessera-cycle-row:focus-visible, {w}:not(.{system}) button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}
-{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
-{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}
-{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}
-",
-        system = super::SYSTEM_ACCENT_CLASS,
-    )
+    let sidebar = tessera_ui_tables::gtk::accent_sidebar_focus_rules(
+        &format!("{w}:not(.{})", super::SYSTEM_ACCENT_CLASS),
+        paint.text(),
+    );
+    labels
+        + &plain
+        + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(
+            &format!("{w}.{}", super::SYSTEM_ACCENT_CLASS),
+            accent,
+        )
+        + &sidebar
+        + &tessera_ui_tables::gtk::accent_rules::control_rules(
+            &w,
+            super::SYSTEM_ACCENT_CLASS,
+            paint,
+            true,
+            dark,
+        )
 }
 
 /// The stylesheet of the user accent in force; empty while the system accent is.
@@ -118,10 +116,7 @@ mod tests {
             "the checked switch track is a solid light accent, covering a theme image"
         );
         assert!(
-            css.contains(&format!(
-                ".{DARK_CLASS}:not(.{}) {{ --accent-color",
-                super::super::SYSTEM_ACCENT_CLASS
-            )),
+            css.contains(&format!(".{DARK_CLASS} {{ --accent-color")),
             "dark scope"
         );
         assert!(css.find("--accent-bg-color").unwrap() < css.rfind(DARK_CLASS).unwrap());
