@@ -70,7 +70,8 @@ fn picture_case(dark: bool, accent: PreviewColor, scale: u32, fallback: bool) ->
         NodeId::root(Surface::Preferences).child("artwork-conformance"),
         NodeKind::Diagram,
     )
-    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    .with_diagram(RowDiagram::SwapOnDrag.geometry())
+    .with_decorative(true);
     let size = (72, 48);
     let node = ResolvedNode::of(
         &node,
@@ -118,9 +119,18 @@ pub trait RealizedStillArtwork {
 
 /// Repaint one open control for each theme, accent, and physical scale.
 pub fn assert_still_artwork_conforms(surface: &mut impl RealizedStillArtwork) {
+    assert_still_artwork_at_scales(surface, &[2, 1]);
+}
+
+/// Run the matrix at a scale provided by the native display.
+pub fn assert_still_artwork_at_scale(surface: &mut impl RealizedStillArtwork, scale: u32) {
+    assert_still_artwork_at_scales(surface, &[scale]);
+}
+
+fn assert_still_artwork_at_scales(surface: &mut impl RealizedStillArtwork, scales: &[u32]) {
     for dark in [false, true] {
         for accent in [PreviewColor(30, 170, 70), PreviewColor(122, 53, 190)] {
-            for scale in [2, 1] {
+            for &scale in scales {
                 let mut case = picture_case(dark, accent, scale, false);
                 case.motion = ArtworkMotion::Reduced;
                 surface.show(&case);
