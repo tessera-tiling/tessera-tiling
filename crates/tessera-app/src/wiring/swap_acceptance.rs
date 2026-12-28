@@ -70,6 +70,7 @@ impl App {
         );
         let mut notice = HudNotice::told(Level::Info, text);
         notice.unasked = true;
+        notice.hold_longer = true;
         self.push_feedback(notice);
     }
     pub(super) fn announce_swap_offer(&mut self) {
@@ -115,6 +116,7 @@ impl App {
             &self.localizer,
         );
         notice.unasked = true;
+        notice.hold_longer = true;
         notice.comparison = comparison;
         notice.body_action = false;
         self.push_feedback(notice);
@@ -139,6 +141,7 @@ impl App {
             &self.localizer,
         );
         notice.unasked = true;
+        notice.hold_longer = true;
         notice.body_action = false;
         self.push_feedback(notice);
     }

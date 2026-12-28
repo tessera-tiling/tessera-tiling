@@ -246,8 +246,12 @@ impl Hud {
     }
     /// Shows the announcement on this surface. A card with an action stays long enough to press.
     pub fn show(&self, tree: &Tree) {
+        self.show_for(tree, false);
+    }
+
+    pub(crate) fn show_for(&self, tree: &Tree, hold_longer: bool) {
         self.pressable
-            .set(tree.nodes().any(|node| node.action.is_some()));
+            .set(hold_longer || tree.nodes().any(|node| node.action.is_some()));
         self.hold();
         self.surface.show(tree);
     }

@@ -166,13 +166,13 @@ impl NotificationStrategy for HudNotificationStrategy {
         if self.show_with(|hud| {
             if let (Some(input), Some(callback)) = (hud.input(), &self.callback) {
                 input.bind(callback.clone());
-                hud.show(&Hud::tree(notice));
+                hud.show_for(&Hud::tree(notice), notice.hold_longer);
             } else if notice.actions.is_some() {
                 let mut plain = notice.clone();
                 plain.actions = None;
-                hud.show(&Hud::tree(&plain));
+                hud.show_for(&Hud::tree(&plain), notice.hold_longer);
             } else {
-                hud.show(&Hud::tree(notice));
+                hud.show_for(&Hud::tree(notice), notice.hold_longer);
             }
         }) {
             Ok(())

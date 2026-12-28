@@ -358,6 +358,15 @@ fn a_card_with_an_action_stays_long_enough_to_press() {
     show(&action);
     show(&plain);
     assert_eq!(shown.take(), [press, HUD_TIMEOUT], "the default time");
+    let mut explanation = plain.clone();
+    explanation.hold_longer = true;
+    show(&explanation);
+    show(&plain);
+    assert_eq!(
+        shown.take(),
+        [press, HUD_TIMEOUT],
+        "an explanation gets the same reading time without a button"
+    );
 
     let short = Duration::from_millis(600);
     show(&action);
