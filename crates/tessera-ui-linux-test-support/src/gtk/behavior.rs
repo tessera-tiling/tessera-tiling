@@ -59,6 +59,44 @@ pub fn paints(widget: &gtk4::Widget, rgb: [u8; 3]) -> bool {
         .any(|&[blue, green, red, alpha]| alpha == 255 && [red, green, blue] == rgb)
 }
 
+pub fn assert_system_primary_pair(look: Rc<dyn GtkLook>) {
+    use tessera_ui::accent::accent_fill;
+    use tessera_ui::system_appearance::{
+        follow_system_appearance, stop_following_system_appearance,
+    };
+    use tessera_ui_test_support::adapters::FakeSystemAppearance;
+
+    let open = OpenPreferences::builder(look)
+        .id("systemPrimaryPair")
+        .model(|model| model.active_tab = SectionId::Rules)
+        .open();
+    let page = open.page(SectionId::Rules);
+    let button = super::find_widget(&page, &|w| {
+        w.is_mapped() && w.has_css_class("suggested-action")
+    })
+    .expect("the Rules page shows its primary button");
+    let label =
+        super::find_widget(&button, &|w| w.is::<gtk4::Label>()).expect("the primary caption");
+    let platform = FakeSystemAppearance::watching(Some([205, 77, 32]));
+    follow_system_appearance(platform.clone());
+    tessera_ui::plugin::notify_accent(None);
+    for chosen in [[205, 77, 32], [53, 132, 228]] {
+        platform.change(Some(chosen));
+        let (fill, ink) = accent_fill(chosen);
+        assert!(
+            super::wait_until(|| {
+                let got = label.color();
+                let channels =
+                    [got.red(), got.green(), got.blue()].map(|v| (v * 255.0).round() as u8);
+                channels == ink && paints(&button, fill)
+            }),
+            "the live primary button did not paint {ink:?} on {fill:?} for reported {chosen:?}"
+        );
+    }
+    stop_following_system_appearance();
+    open.window.close();
+}
+
 /// The Preferences window of a look, opened on the page of the layout previews, as the accent
 /// suite reads it: the colour each realized preview paints.
 pub struct AccentWindow {

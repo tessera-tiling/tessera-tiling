@@ -915,11 +915,20 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
         use tessera_ui_test_support::adapters::FakeSystemAppearance;
 
         let _exclusive = support::exclusive();
+        let display = gtk4::gdk::Display::default().expect("a display");
+        let theme = gtk4::CssProvider::new();
+        theme.load_from_string("@define-color card_bg_color #e4e9ee; @define-color sidebar_bg_color #dae0e6; @define-color window_bg_color #f4f5f6;");
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &theme,
+            gtk4::STYLE_PROVIDER_PRIORITY_SETTINGS,
+        );
         let previous = tessera_ui::accent::user_accent();
         let blue = [53, 132, 228];
         let system = FakeSystemAppearance::watching(Some(blue));
         follow_system_appearance(system);
-        for (name, look) in looks() {
+        let xfce: Rc<dyn GtkLook> = Rc::new(PlainLook::xfce());
+        for (name, look) in looks().into_iter().chain([("xfce-custom", xfce)]) {
             let win = open(&format!("labels.{name}"), look);
             let root = win.window.upcast_ref::<gtk4::Widget>();
             let host = find_widget(root, &|w| w.has_css_class("tessera-sidebar"))
@@ -932,9 +941,12 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
             tag.add_css_class("tessera-tag-brand");
             let link = gtk4::Button::with_label("Link");
             link.add_css_class("link");
+            let add = gtk4::Button::with_label("Add layout");
+            add.add_css_class("tessera-add-row");
             host.append(&action);
             host.append(&tag);
             host.append(&link);
+            host.append(&add);
             for (free, pick) in [
                 (None, blue),
                 (Some([205, 77, 32]), [205, 77, 32]),
@@ -959,6 +971,7 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
                     (action.first_child().unwrap().color(), ink),
                     (tag.color(), roles.tag().1),
                     (link.first_child().unwrap().color(), roles.text()),
+                    (add.first_child().unwrap().color(), roles.text()),
                 ] {
                     let actual = [color.red(), color.green(), color.blue()]
                         .map(|c| (c * 255.).round() as u8);
@@ -968,6 +981,7 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
                 for (what, widget, ink) in [
                     ("tag", tag.upcast_ref::<gtk4::Widget>(), roles.tag().1),
                     ("link", link.upcast_ref::<gtk4::Widget>(), roles.text()),
+                    ("add link", add.upcast_ref::<gtk4::Widget>(), roles.text()),
                 ] {
                     let bounds = widget.compute_bounds(root).expect("the widget is laid out");
                     let (x, y) = (
@@ -986,5 +1000,6 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
         }
         stop_following_system_appearance();
         tessera_ui::plugin::notify_accent(previous);
+        gtk4::style_context_remove_provider_for_display(&display, &theme);
     });
 }

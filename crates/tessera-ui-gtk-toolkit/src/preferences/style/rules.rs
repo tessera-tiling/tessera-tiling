@@ -321,20 +321,22 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
             "tessera-banner-success",
             "tessera-level-success",
             Color::Success,
-        );
-    // In the light scheme the failure keeps the red of the theme, which is legible there.
-    if dark {
-        css += &band("tessera-drawn-failure", Color::Danger);
-        css += &mark(
+        )
+        + &mark(
             "tessera-drawn-failure",
             "tessera-level-failure",
             Color::Danger,
         );
+    let danger = to_hex(Color::Danger.srgb(dark));
+    css += &format!(
+        "{w} .tessera-banner .tessera-notice-icon {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n"
+    );
+    if dark {
+        css += &band("tessera-drawn-failure", Color::Danger);
     }
     // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
-    let danger = to_hex(Color::Danger.srgb(dark));
     css += &format!(
         "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n"
     );

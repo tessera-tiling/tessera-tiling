@@ -536,3 +536,13 @@ fn permission_level_colors() {
         );
     });
 }
+
+#[test]
+#[ignore = "needs a live desktop session"]
+fn the_primary_label_follows_the_reported_mid_blue_accent() {
+    tessera_ui_linux_test_support::gtk::synced(|| {
+        tessera_ui_linux_test_support::gtk::behavior::assert_system_primary_pair(
+            tessera_ui_linux_test_support::adwaita::adwaita_look(),
+        );
+    });
+}
