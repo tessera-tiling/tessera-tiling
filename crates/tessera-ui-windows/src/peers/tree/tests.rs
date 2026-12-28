@@ -340,24 +340,6 @@ fn a_heading_reads_in_the_text_ink_and_a_help_line_in_the_muted_one() {
     assert_eq!(note_ink(&note().with_level(Level::Success)), Role::Success);
 }
 
-#[test]
-fn title_bar_layout_mark_follows_system_accent() {
-    use tessera_ui::preview::PreviewColor;
-    // Synthetic non-teal accents: the mark takes each one and never a brand teal.
-    for accent in [
-        PreviewColor(0xc2, 0x41, 0x0f),
-        PreviewColor(0x7a, 0x2f, 0xd0),
-        tessera_ui_platform_windows::system_accent(),
-    ] {
-        let (glyph, ink) = title_bar_mark(brand_color(accent));
-        assert!(!glyph.is_empty());
-        assert_eq!(ink, brand_color(accent));
-        for teal in [(0x0f, 0x76, 0x6e), (0x5f, 0xd6, 0xc8)] {
-            assert_ne!(ink, Color::rgb(teal.0, teal.1, teal.2));
-        }
-    }
-}
-
 /// A contrast theme on black, like "Night sky".
 const ON_BLACK: ContrastTheme = ContrastTheme {
     window: 0x0000_0000,

@@ -213,9 +213,27 @@ impl Panes {
         parent: Option<u64>,
         size: iced::Size,
         dark: bool,
-        items: Vec<Item>,
+        mut items: Vec<Item>,
     ) -> Option<window::Id> {
         let open = self.scenes.get(&key).filter(|scene| scene.window.is_some());
+        if let Some(previous) = open.filter(|scene| scene.dark == dark) {
+            let pictures: HashMap<_, _> = previous
+                .items
+                .iter()
+                .filter_map(|item| match &item.widget {
+                    surface_draw::Widget::Picture(picture) => Some((&item.id, picture)),
+                    _ => None,
+                })
+                .collect();
+            for item in &mut items {
+                if let surface_draw::Widget::Picture(picture) = &mut item.widget
+                    && let Some(previous) = pictures.get(&item.id)
+                    && *previous == picture
+                {
+                    *picture = (*previous).clone();
+                }
+            }
+        }
         let window = open.and_then(|scene| scene.window);
         let origin = open.and_then(|scene| scene.origin);
         let drag = open.and_then(|scene| scene.drag.clone());

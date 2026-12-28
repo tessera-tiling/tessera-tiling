@@ -85,6 +85,49 @@ mod native {
         window.close();
     }
 
+    fn mouse_diagrams_animate_without_gestures(
+        adapter: &AppKitRuntimeAdapter,
+        mtm: MainThreadMarker,
+    ) {
+        tessera_ui_macos::set_reduce_motion_for_test(Some(false));
+        adapter.once_after(Duration::ZERO, Box::new(|| {}));
+        crate::common::spin();
+        let window = crate::common::present_invisibly(adapter, mtm, SectionId::Mouse);
+        let content = window.contentView().expect("window content");
+        content.layoutSubtreeIfNeeded();
+        crate::common::spin_for(0.1);
+        let mut pictures = Vec::new();
+        crate::common::pictures(&content, &mut pictures);
+        let snapshot = |view: &objc2_app_kit::NSView| {
+            let bitmap = view
+                .bitmapImageRepForCachingDisplayInRect(view.bounds())
+                .unwrap();
+            view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
+            (0..bitmap.pixelsHigh())
+                .flat_map(|y| (0..bitmap.pixelsWide()).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    let color = bitmap.colorAtX_y(x, y).unwrap();
+                    [
+                        color.redComponent(),
+                        color.greenComponent(),
+                        color.blueComponent(),
+                        color.alphaComponent(),
+                    ]
+                    .map(|value| (value * 255.0).round() as u8)
+                })
+                .collect::<Vec<_>>()
+        };
+        let first: Vec<_> = pictures.iter().map(|view| snapshot(view)).collect();
+        crate::common::spin_for(0.4);
+        let second: Vec<_> = pictures.iter().map(|view| snapshot(view)).collect();
+        assert!(
+            first != second,
+            "at least one approved diagram must animate without a gesture"
+        );
+        window.close();
+        tessera_ui_macos::set_reduce_motion_for_test(None);
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
@@ -103,6 +146,13 @@ mod native {
             "diagrams_match_artwork",
             || {
                 diagrams_match_artwork(&adapter, mtm);
+            }
+        ));
+        assert!(crate::common::run_case(
+            mtm,
+            "mouse_diagrams_animate_without_gestures",
+            || {
+                mouse_diagrams_animate_without_gestures(&adapter, mtm);
             }
         ));
     }

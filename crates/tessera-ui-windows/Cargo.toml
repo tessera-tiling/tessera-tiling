@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+png = { workspace = true }
 tessera-settings = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
@@ -45,4 +46,6 @@ tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
-windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0", features = ["test"] }
+windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0", features = [
+  "test",
+] }

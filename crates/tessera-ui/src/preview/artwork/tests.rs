@@ -33,10 +33,103 @@ fn artwork_live_gallery_reports_duration_and_distinct_frames() {
 }
 
 #[test]
-fn artwork_diagram_does_not_replace_custom_geometry_with_fixed_sample() {
+fn artwork_diagram_preserves_custom_geometry_in_visible_pixels() {
+    use crate::toolkit::component::{NodeKind, TreeNode};
+    use crate::toolkit::factory::{Position, ResolvedNode};
+    use crate::toolkit::id::{NodeId, Surface};
+    use crate::toolkit::layout::Rect;
+    use std::rc::Rc;
     let mut geometry = RowDiagram::SwapOnDrag.geometry();
     geometry.frame_radius += 4.0;
-    assert!(Diagram::for_geometry(&geometry, false).is_none());
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("diagram"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(geometry.clone());
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let context = PictureContext {
+        dark: false,
+        high_contrast: false,
+        size: (72.0, 48.0),
+        playback: Playback::Still,
+    };
+    let custom = resolved
+        .picture_artwork(context)
+        .expect("custom geometry remains visible")
+        .raster(144, 96)
+        .unwrap();
+    geometry.frame_radius += 6.0;
+    let mut changed = resolved;
+    changed.diagram = Some(geometry);
+    let changed = changed
+        .picture_artwork(context)
+        .unwrap()
+        .raster(144, 96)
+        .unwrap();
+    assert!(
+        custom.rgba != changed.rgba,
+        "geometry changes the visible diagram"
+    );
+}
+
+#[test]
+fn owned_picture_source_preserves_neutral_pixels_across_thread_boundary() {
+    use crate::toolkit::component::{NodeKind, TreeNode};
+    use crate::toolkit::factory::{Position, ResolvedNode};
+    use crate::toolkit::id::{NodeId, Surface};
+    use crate::toolkit::layout::Rect;
+    use std::rc::Rc;
+    fn send_sync<T: Send + Sync>() {}
+    send_sync::<PictureSource>();
+    let mut geometry = RowDiagram::SwapOnDrag.geometry();
+    geometry.frame_radius += 4.0;
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("diagram"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(geometry);
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let context = PictureContext {
+        dark: false,
+        high_contrast: false,
+        size: (72.0, 48.0),
+        playback: Playback::Still,
+    };
+    let expected = node
+        .picture_artwork(context)
+        .unwrap()
+        .raster(144, 96)
+        .unwrap();
+    let source = PictureSource::of(&node);
+    let actual =
+        std::thread::spawn(move || source.artwork(context).unwrap().raster(144, 96).unwrap())
+            .join()
+            .unwrap();
+    assert!(actual.rgba == expected.rgba);
 }
 
 #[test]

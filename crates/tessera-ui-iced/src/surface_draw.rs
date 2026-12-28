@@ -9,8 +9,7 @@
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
 use iced::widget::{
-    button, canvas, column, container, mouse_area, pick_list, pin, row, stack, text, text_input,
-    toggler,
+    button, column, container, mouse_area, pick_list, pin, row, stack, text, text_input, toggler,
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
@@ -24,7 +23,7 @@ use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::names::Color;
 
 use crate::input::IcedInput;
-use crate::picture::{Picture, PictureProgram};
+use crate::picture::Picture;
 
 mod button_look;
 #[cfg(test)]
@@ -124,11 +123,8 @@ pub(crate) enum Widget {
         label: String,
         selected: bool,
     },
-    /// A picture the core plans and this crate paints on a canvas.
-    Picture(
-        Picture,
-        std::sync::Arc<tessera_ui::toolkit::drawn::DrawnValues>,
-    ),
+    /// A neutral picture rendered into a bounded raster.
+    Picture(Picture),
     /// A node kind the painter has no widget for: shown, never dropped.
     Placeholder(String),
 }
@@ -137,6 +133,14 @@ impl Widget {
     /// Whether the reader types in it.
     pub(crate) const fn takes_text(&self) -> bool {
         matches!(self, Self::Entry { .. } | Self::Stepper { .. })
+    }
+}
+
+pub(crate) fn picture_motion(items: &mut [Item], reduced: bool) {
+    for item in items {
+        if let Widget::Picture(picture) = &mut item.widget {
+            picture.set_reduced_motion(reduced);
+        }
     }
 }
 
@@ -422,14 +426,16 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 .style(move |_| style)
                 .into()
         }
-        Widget::Picture(picture, drawn) => canvas(PictureProgram {
-            picture: picture.clone(),
-            drawn: std::sync::Arc::clone(drawn),
-            dark,
-        })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into(),
+        Widget::Picture(picture) => match picture.image(dark, item.frame.2, item.frame.3) {
+            Some(image) => iced::widget::image(image)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+            None => iced::widget::Space::new()
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+        },
         Widget::Placeholder(label) => text(label.as_str())
             .color(notice_ink(Color::Danger, Color::WindowBackground, dark))
             .into(),

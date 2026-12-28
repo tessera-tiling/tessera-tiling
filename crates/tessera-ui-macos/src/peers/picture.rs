@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Pictures: diagrams and previews.
 
-use objc2::rc::Retained;
-use objc2::{AnyThread, MainThreadMarker};
+use objc2::rc::{Retained, Weak};
+use objc2::{AnyThread, MainThreadMarker, Message};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSApplication, NSBox, NSGraphicsContext, NSImage,
     NSImageScaling, NSImageView, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh,
@@ -26,14 +26,50 @@ use crate::preferences::widgets::{self};
 /// The picture of a Mouse option: the diagram its control names (`diagram:<control id>` or the
 /// `diagram` of the row of that control), drawn as the page draws it, at the grid of the drawn
 /// values. `None` for a diagram of no known control.
-fn diagram_image(mtm: MainThreadMarker, node: &ResolvedNode) -> Option<Retained<NSImage>> {
+fn diagram_image(
+    mtm: MainThreadMarker,
+    node: &ResolvedNode,
+    playback: tessera_ui::preview::artwork::Playback,
+) -> Option<Retained<NSImage>> {
     let diagram = node.diagram.clone()?;
     let size = (f64::from(diagram.width), f64::from(diagram.height));
+    use tessera_ui::preview::artwork::PictureContext;
+    if node
+        .picture_artwork(PictureContext {
+            dark: false,
+            high_contrast: false,
+            size,
+            playback,
+        })
+        .is_some()
+    {
+        let node = node.clone();
+        return Some(crate::thumbnail::drawn(size, false, move |rect| {
+            let dark = crate::thumbnail::is_dark(&NSAppearance::currentDrawingAppearance());
+            let high_contrast =
+                NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+            if let Some(frame) = node.picture_artwork(PictureContext {
+                dark,
+                high_contrast,
+                size,
+                playback,
+            }) {
+                let image = NSImage::initWithData(
+                    NSImage::alloc(),
+                    &NSData::with_bytes(frame.svg().as_bytes()),
+                )
+                .expect("AppKit must decode the diagram artwork");
+                image.drawInRect(rect);
+            }
+        }));
+    }
     let view = crate::preferences::pictures::diagram::diagram_view(
         mtm,
         diagram,
         node.text.as_deref().unwrap_or(""),
         *node.drawn,
+        playback,
+        node.compact,
     );
     view.setFrameSize(CGSize::new(size.0, size.1));
     view.layoutSubtreeIfNeeded();
@@ -45,6 +81,64 @@ fn diagram_image(mtm: MainThreadMarker, node: &ResolvedNode) -> Option<Retained<
             view.displayRectIgnoringOpacity_inContext(rect, &context);
         }
     }))
+}
+fn animate_diagram(view: &NSImageView, node: &ResolvedNode, mtm: MainThreadMarker) {
+    use std::time::{Duration, Instant};
+    use tessera_ui::preview::artwork::{PictureContext, Playback};
+    let Some(geometry) = &node.diagram else {
+        return;
+    };
+    let Some(frame) = node.picture_artwork(PictureContext {
+        dark: false,
+        high_contrast: false,
+        size: (f64::from(geometry.width), f64::from(geometry.height)),
+        playback: Playback::At(0),
+    }) else {
+        return;
+    };
+    if frame.duration_ms == 0 || crate::preferences::widgets::motion::reduce_motion() {
+        return;
+    }
+    let mut owner = view
+        .image()
+        .map(|image| std::ptr::from_ref(&*image) as usize);
+    let mut entered = view.window().is_some();
+    let view = Weak::from_retained(&view.retain());
+    let node = node.clone();
+    let start = Instant::now();
+    crate::platform::runloop::every(
+        Duration::from_millis(u64::from(frame.frame_ms)),
+        Box::new(move || {
+            let Some(view) = view.load() else {
+                return false;
+            };
+            if view
+                .image()
+                .map(|image| std::ptr::from_ref(&*image) as usize)
+                != owner
+            {
+                return false;
+            }
+            entered |= view.window().is_some();
+            if entered && view.window().is_none() {
+                return false;
+            }
+            let elapsed = u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX);
+            let finished = elapsed >= frame.duration_ms
+                || crate::preferences::widgets::motion::reduce_motion();
+            let playback = if finished {
+                Playback::Still
+            } else {
+                Playback::At(elapsed)
+            };
+            let image = diagram_image(mtm, &node, playback);
+            owner = image
+                .as_ref()
+                .map(|image| std::ptr::from_ref(&**image) as usize);
+            view.setImage(image.as_deref());
+            !finished
+        }),
+    );
 }
 
 /// The icon of the installed application with the bundle id `id`; `None` when no bundle has it
@@ -201,7 +295,13 @@ impl AppKitFactory {
             let built = Built::view(stack.clone()).with_slot(Slot::Titled(stack));
             return self.peer(node, NodeKind::Diagram, built);
         }
-        image.setImage(diagram_image(self.mtm, node).as_deref());
+        let playback = tessera_ui::preview::artwork::Playback::at(
+            0,
+            crate::preferences::widgets::motion::reduce_motion(),
+            false,
+        );
+        image.setImage(diagram_image(self.mtm, node, playback).as_deref());
+        animate_diagram(&image, node, self.mtm);
         // A picture is the grid the core declares: the row never shrinks it to its image's
         // intrinsic fit.
         if let Some(grid) = &node.diagram {
@@ -257,17 +357,7 @@ impl AppKitFactory {
             return self.container(node, NodeKind::Preview);
         };
         let image = NSImageView::new(self.mtm);
-        match &node.miniature {
-            Some(miniature) => {
-                crate::preferences::pictures::show_miniature(
-                    &image,
-                    &frame,
-                    miniature,
-                    *node.drawn,
-                );
-            }
-            None => crate::preferences::pictures::show_preview(&image, frame, *node.drawn),
-        }
+        crate::preferences::pictures::show_picture(&image, node);
         // A card narrower than the picture shows it smaller instead of widening the page.
         image.setImageScaling(NSImageScaling::ScaleProportionallyDown);
         image.setContentCompressionResistancePriority_forOrientation(
