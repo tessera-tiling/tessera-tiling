@@ -1011,4 +1011,20 @@ crate::support::qt_tests! {
         );
         hud.destroy();
     }
+    fn comparison_worker_stops_when_the_hud_is_dropped() {
+        use tessera_ui::hud::HudPictureSource;
+        let workers = || std::fs::read_dir("/proc/self/task").unwrap().filter_map(|entry| {
+            std::fs::read_to_string(entry.ok()?.path().join("comm")).ok()
+        }).filter(|name| name.trim() == "tessera-qt-pict").count();
+        let baseline = workers();
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let hud = QtHud::detached(std::time::Duration::from_secs(15), std::sync::Arc::new(Localizer::with_locale("en")), DrawnValues::DEFAULT);
+        hud.place_within(Rect::new(0, 0, 1120, 900).unwrap());
+        hud.show(&Hud::tree(&notice));
+        let _window = support::track(shim::top_window("hud")).expect("visible HUD");
+        assert!(support::until(|| workers() == baseline + 1));
+        drop(hud);
+        assert!(support::until(|| workers() == baseline), "the comparison worker survived HUD shutdown");
+    }
 }
