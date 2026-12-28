@@ -73,6 +73,39 @@ fn whole_dialog(title: &str) -> Option<Vec<String>> {
     });
     last
 }
+fn visible_content_in_popup(
+    window: windows::Win32::Foundation::HWND,
+    title: &str,
+    names: &[String],
+) -> bool {
+    with_uia(window, |automation, root| {
+        // SAFETY: UI Automation reads the live popup and its descendants.
+        unsafe {
+            let condition = automation.CreateTrueCondition()?;
+            let all = root.FindAll(TreeScope_Descendants, &condition)?;
+            for index in 0..all.Length()? {
+                let popup = all.GetElement(index)?;
+                if popup.CurrentClassName()? != "Popup" || popup.CurrentName()? != title {
+                    continue;
+                }
+                let content = popup.FindAll(TreeScope_Descendants, &condition)?;
+                for child in 0..content.Length()? {
+                    let item = content.GetElement(child)?;
+                    if !item.CurrentIsOffscreen()?.as_bool()
+                        && names.iter().any(|name| {
+                            item.CurrentName()
+                                .is_ok_and(|current| current == name.as_str())
+                        })
+                    {
+                        return Ok(true);
+                    }
+                }
+            }
+            Ok(false)
+        }
+    })
+    .unwrap_or(false)
+}
 
 /// Whether the keyboard focus is on one of the `ContentDialog`'s own buttons.
 fn dialog_has_focus(window: windows::Win32::Foundation::HWND) -> bool {
@@ -195,6 +228,10 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
     let title = localizer.text("ui-layouts-add-title");
     let add = localizer.text("ui-layouts-add-layout");
 
+    let layout_names: Vec<_> = tessera_ui::preferences::LAYOUT_ENTRIES
+        .iter()
+        .map(|entry| localizer.text(tessera_ui::preferences::layout_message(entry.id).as_str()))
+        .collect();
     let adapter = Win32RuntimeAdapter::new();
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(tessera_ui_windows::platform::STYLE);
@@ -275,6 +312,16 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
         "the reopened sheet contains its close button: {reopened:?}"
     );
     assert!(
+        wait_until(APPEAR, || visible_content_in_popup(
+            window,
+            &title,
+            &layout_names
+        )
+        .then_some(()))
+        .is_some(),
+        "the reopened sheet shows a layout choice inside its popup"
+    );
+    assert!(
         bring_to_foreground(window)
             && wait_until(APPEAR, || sheet_has_focus(window, &title).then_some(())).is_some(),
         "the reopened sheet holds focus"
@@ -333,8 +380,10 @@ fn the_rule_editor_reopens_after_cancel_and_escape_closes_it() {
             .filter(|parts| parts.contains(&popup))
     })
     .expect("the editor reopens");
-    wait_until(APPEAR, || has_named_element(window, &field).then_some(()))
-        .expect("the reopened editor has its application field");
+    wait_until(APPEAR, || {
+        visible_content_in_popup(window, &title, std::slice::from_ref(&field)).then_some(())
+    })
+    .expect("the reopened editor has its visible application field");
     assert!(bring_to_foreground(window), "the window is in front");
     assert!(press_escape(), "Escape reaches the reopened editor");
     wait_until(APPEAR, || {
@@ -401,8 +450,10 @@ fn the_rule_editor_reopens_after_cancel_and_escape_closes_it() {
             .filter(|parts| parts.contains(&popup))
     })
     .expect("the editor opens after Save");
-    wait_until(APPEAR, || has_named_element(window, &field).then_some(()))
-        .expect("the form returns after Save");
+    wait_until(APPEAR, || {
+        visible_content_in_popup(window, &title, std::slice::from_ref(&field)).then_some(())
+    })
+    .expect("the visible form returns after Save");
     assert!(
         bring_to_foreground(window) && press_escape(),
         "Escape reaches the editor after Save"
