@@ -298,6 +298,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 /// the same red for a failure in both schemes, which reads 2.2:1 on a dark one.
 fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
     let w = format!("{window}:not(.{SYSTEM_ACCENT_CLASS})");
+    let card_ground = to_hex(DrawnValues::plain_gtk_card_role(dark).srgb(dark));
     let tint = f64::from(band_percent) / 100.0;
     let mark = |banner: &str, card: &str, role: Color| {
         let color = to_hex(role.srgb(dark));
@@ -312,7 +313,7 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
         let color = to_hex(role.srgb(dark));
         format!(
             "{w} .tessera-banner.{banner}:not(.tessera-status-line) \
-             {{ background-color: mix(@card_bg_color, {color}, {tint}); }}\n"
+             {{ background-color: mix({card_ground}, {color}, {tint}); }}\n"
         )
     };
     use tessera_ui::toolkit::component::Level;
@@ -342,14 +343,21 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
         }
     }
     css += &format!(
-        "{w} .tessera-banner .tessera-notice-icon {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n"
+        "{w} .tessera-banner .tessera-notice-icon, {w} .tessera-health-card.tessera-level-warning image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n{w} .tessera-health-card.tessera-level-warning {{ background-color: {card_ground}; }}\n"
     );
     let danger = to_hex(Color::Danger.srgb(dark));
+    let ink = to_hex(Color::Text.srgb(dark));
+    css += &format!(
+        "{w} .tessera-banner.tessera-banner-warning label, {w} .tessera-banner.tessera-drawn-failure label {{ color: {ink}; }}\n"
+    );
+    css += &format!(
+        "{w} .tessera-banner.tessera-banner-warning button label, {w} .tessera-banner.tessera-drawn-failure button label {{ color: inherit; }}\n"
+    );
     // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
     // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
     // 4.5:1 in both schemes.
     css += &format!(
-        "{w} label.error, {w} image.error {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        "{w} label.error {{ color: @theme_fg_color; }}\n{w} image.error {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
         DrawnValues::GTK_ERROR_LABEL_INK_SHARE,
     );
     // The theme lays a red veil under the text of a refused field, which takes more of that colour.
@@ -530,7 +538,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-area-bulk, {window} .tessera-catalog-card, {window} .tessera-catalog, \
 {window} .tessera-identity, {window} .tessera-area-card, \
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
-{window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; box-shadow: none; }}
+{window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; }}
 {window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
 {window} .tessera-sidebar list > label.tessera-group-title {{ font-size: {caption_size}px; letter-spacing: {caption_tracking}em; }}
 ",

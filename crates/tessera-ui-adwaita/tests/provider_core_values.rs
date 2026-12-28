@@ -546,3 +546,13 @@ fn the_primary_label_follows_the_reported_mid_blue_accent() {
         );
     });
 }
+
+#[test]
+#[ignore = "needs a private GTK display"]
+fn the_selected_cycle_row_keeps_a_distinct_drop_edge() {
+    tessera_ui_linux_test_support::gtk::synced(|| {
+        tessera_ui_linux_test_support::gtk::behavior::assert_cycle_drop_edge(
+            tessera_ui_linux_test_support::adwaita::adwaita_look(),
+        );
+    });
+}

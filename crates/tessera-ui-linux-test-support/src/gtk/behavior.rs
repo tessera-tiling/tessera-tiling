@@ -12,6 +12,9 @@ use tessera_ui_gtk_toolkit::preferences::GtkLook;
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
+mod drop_edge;
+pub use drop_edge::assert_cycle_drop_edge;
+
 mod live_hud;
 mod notice_press;
 mod rapid_moves;
