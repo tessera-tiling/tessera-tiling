@@ -408,6 +408,7 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder().drawn(drawn).open();
         open.show(SectionId::Spacing);
         let image = "appearance-spacing-artwork";
+        assert!(support::until(|| open.root.text_of(image, "settled").as_deref() == Some("true")));
         assert!(support::until(|| open.root.text_of(image, "status").as_deref() == Some("Ready")));
         let drawn = open.app().drawn();
         let dark = open.text(image, "schemeDark") == "true";

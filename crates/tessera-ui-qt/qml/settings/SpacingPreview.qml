@@ -33,7 +33,7 @@ Item {
         implicitHeight: height
         // The settled plan computed by core for this spacing preview, scaled when narrower than capWidth.
         readonly property var plan: frame && frame.picturePlanSettled ? frame.picturePlanSettled : null
-        readonly property var artwork: frame?.artwork ?? null
+        readonly property var artwork: Translation.moreContrast ? frame?.artworkHighContrast ?? null : frame?.artwork ?? null
         readonly property var track: artwork ? artwork[header.dark ? "dark" : "light"] : null
         property int frameIndex: 0
         onArtworkChanged: frameIndex = 0
@@ -56,7 +56,8 @@ Item {
             interval: picture.artwork ? Math.max(1, picture.artwork.frameMs) : 1
             repeat: true
             running: picture.visible && !Translation.lessMotion && picture.track && picture.frameIndex < picture.track.frames.length
-            onTriggered: picture.frameIndex++
+            onTriggered: picture.frameIndex = picture.artwork.loopMs > 0
+                ? (picture.frameIndex + 1) % picture.track.frames.length : picture.frameIndex + 1
         }
         readonly property var screen: plan && plan.screen ? plan.screen : null
         readonly property var fit: plan && plan.fit ? plan.fit : null
