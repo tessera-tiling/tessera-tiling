@@ -1529,9 +1529,13 @@ fn swap_offer_accept_unconfirmed_frames_restore_previous_arrangement() {
     assert_eq!(frames(&fx), before);
 }
 #[rstest]
-#[case(false)]
-#[case(true)]
-fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(#[case] stale: bool) {
+#[case::current(false, false)]
+#[case::changed_script(true, false)]
+#[case::licence_lost(false, true)]
+fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(
+    #[case] stale: bool,
+    #[case] licence_lost: bool,
+) {
     use std::sync::{Arc, Mutex};
     use tessera_app::{EvaluationOutcome, LayoutResult};
     use tessera_app_test_support::{FakeCustomLayouts, harness::pro};
@@ -1633,6 +1637,17 @@ fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(#[ca
             "custom-fit".into()
         ))
     );
+    if licence_lost {
+        fx.session
+            .with_feature_access(tessera_app_test_support::harness::free());
+        let before_accept = frames(&fx);
+        fx.handle(Input::Action(format!("swap-offer-accept:{}", offer.id)))
+            .unwrap();
+        settle(&mut fx);
+        assert_eq!(fx.session.pending_custom_layouts(), 0);
+        assert_eq!(frames(&fx), before_accept);
+        return;
+    }
     if stale {
         fx.session.install_custom_layouts(Box::new(
             FakeCustomLayouts::with_scripts(&[("custom-fit", "changed script")])

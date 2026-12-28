@@ -193,8 +193,28 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
 }
 
 #[test]
-fn swap_offer_never_searches_or_accepts_a_custom_layout_without_access() {
+fn swap_search_refuses_a_stale_authorization_projection() {
+    use tessera_app::CustomLayoutPort;
     let (state, refusal) = refused_swap();
+    let mut port = FakeCustomLayouts::with_scripts(&[("balanced", "source")]);
+    assert!(
+        SwapSearch::begin(
+            &mut port,
+            &state,
+            &refusal,
+            &Localizer::with_locale("en"),
+            20,
+            false
+        )
+        .is_err()
+    );
+    assert_eq!(port.pending_jobs(), 0);
+}
+
+#[test]
+fn swap_offer_never_searches_or_accepts_a_custom_layout_without_access() {
+    let (mut state, refusal) = refused_swap();
+    state.update_policy(|policy| policy.custom_layouts = false);
     let mut port = FakeCustomLayouts::with_scripts(&[("balanced", "source")]);
     let localizer = Localizer::with_locale("en");
     let mut search = SwapSearch::begin(&mut port, &state, &refusal, &localizer, 21, false).unwrap();
@@ -443,6 +463,80 @@ fn swap_offer_trial_rejects_stale_destination_rank() {
     assert!(SwapSearch::begin(&mut port, &state, &refusal, &localizer, 15, false).is_err());
 }
 #[test]
+fn suspended_custom_layout_on_another_output_is_never_evaluated() {
+    use tessera_app::CustomLayoutPort;
+    use tessera_core::model::{ArrangementMode, LayoutChoice};
+    let (mut state, _) = refused_swap();
+    let other = OutputId::new(1);
+    state.update_policy(|policy| {
+        policy.arrangement = ArrangementMode::IndependentPerOutput;
+        policy.custom_layouts = false;
+    });
+    state.set_work_area(other, Rect::new(1800, 40, 1000, 1129).unwrap());
+    let mut window = Window::new(WindowId::new(5), other, WorkspaceId::new(0));
+    window.observed.frame = Some(Rect::new(1805, 45, 990, 1119).unwrap());
+    apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
+    state.set_declared_minimum(
+        WindowId::new(5),
+        LearnedMinimum {
+            width: 0,
+            height: 600,
+        },
+    );
+    state.set_layout_choice(Some(other), LayoutChoice::Custom("other".into()));
+    let CoreError::ExchangeRefused(refusal) = apply_command(
+        &mut state,
+        Command::SwapWindows {
+            left: WindowId::new(4),
+            right: WindowId::new(5),
+        },
+    )
+    .unwrap_err() else {
+        panic!("expected refusal")
+    };
+    let plan =
+        tessera_core::layout::SwapSearchPlan::new(&state, &refusal, vec!["other".into()]).unwrap();
+    assert!(
+        !plan
+            .choices
+            .iter()
+            .any(|(choice, _)| matches!(choice, SwapChoice::Custom(_)))
+    );
+    let mut port = FakeCustomLayouts::with_scripts(&[("other", "source")]);
+    let localizer = Localizer::with_locale("en");
+    let mut search = SwapSearch::begin(&mut port, &state, &refusal, &localizer, 14, false).unwrap();
+    let result = search.poll(&mut port, &state, &localizer);
+    assert!(
+        matches!(result, SwapSearchResult::Found(SwapChoice::Builtin(_))),
+        "{result:?}"
+    );
+    assert_eq!(port.pending_jobs(), 0, "a suspended script must not run");
+    assert_eq!(state.custom_layout_key(Some(other)), Some("other"));
+    let SwapSearchResult::Found(choice) = result else {
+        unreachable!()
+    };
+    let mut preflight =
+        SwapSearch::begin_for_choice(&mut port, &state, &refusal, &localizer, 15, false, &choice)
+            .unwrap();
+    assert_eq!(
+        preflight.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Found(choice.clone())
+    );
+    assert_eq!(port.pending_jobs(), 0);
+    let accepted = plan.candidate(&choice).unwrap();
+    assert_eq!(
+        preflight.selected_frames().unwrap()[&other],
+        accepted.placements_for_output(other).unwrap()
+    );
+    let inverse = plan
+        .witness
+        .inverse(&accepted, [WindowId::new(4), WindowId::new(5)]);
+    let restored = inverse.restore(&accepted).unwrap();
+    assert_eq!(restored.custom_layout_key(Some(other)), Some("other"));
+    assert_eq!(port.pending_jobs(), 0);
+}
+
+#[test]
 fn swap_offer_trial_checks_an_unchanged_custom_layout_on_the_other_output() {
     use tessera_core::model::{ArrangementMode, LayoutChoice};
     let (mut state, _) = refused_swap();
@@ -475,13 +569,19 @@ fn swap_offer_trial_checks_an_unchanged_custom_layout_on_the_other_output() {
     let mut port =
         FakeCustomLayouts::with_scripts(&[("other", "source")]).trial_answered_by(&answers);
     let localizer = Localizer::with_locale("en-US");
-    let mut search = SwapSearch::begin(&mut port, &state, &refusal, &localizer, 14, false).unwrap();
+    let mut search = SwapSearch::begin(&mut port, &state, &refusal, &localizer, 14, true).unwrap();
+    answers.lock().unwrap().push((
+        OutputId::new(0),
+        LayoutResult::Failed {
+            feedback: "not selected".into(),
+        },
+    ));
     assert_eq!(
         search.poll(&mut port, &state, &localizer),
         SwapSearchResult::Waiting
     );
     let mut result = SwapSearchResult::Waiting;
-    for _ in 0..LayoutId::ALL.len() {
+    for _ in 0..=LayoutId::ALL.len() {
         answers.lock().unwrap().push((
             other,
             LayoutResult::Done(EvaluationOutcome {

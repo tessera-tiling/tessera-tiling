@@ -377,7 +377,8 @@ impl SwapSearchPlan {
             .chain(outside.into_iter().filter(|layout| !cycle.contains(layout)))
             .filter(|layout| {
                 *layout != LayoutId::Floating
-                    && (state.custom_layout_key(Some(refusal.output)).is_some()
+                    && ((state.policy.custom_layouts
+                        && state.custom_layout_key(Some(refusal.output)).is_some())
                         || *layout != refusal.layout)
             })
             .map(|layout| {
@@ -393,6 +394,7 @@ impl SwapSearchPlan {
         choices.extend(
             custom_keys
                 .into_iter()
+                .filter(|_| state.policy.custom_layouts)
                 .map(|key| (SwapChoice::Custom(key), usize::MAX)),
         );
         let witness = SwapWitness {

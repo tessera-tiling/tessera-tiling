@@ -143,6 +143,18 @@ impl App {
             self.swap_search_outcome = None;
             self.record_preferences_change(tessera_ui::SessionChange::Values);
         }
+        if self
+            .swap_search
+            .as_ref()
+            .is_some_and(|search| search.requires_custom_access())
+            && self
+                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                .is_err()
+        {
+            self.layouts.clear_swap_trials();
+            self.swap_search = None;
+            return;
+        }
         let Some(search) = self.swap_search.as_mut() else {
             return;
         };
