@@ -257,7 +257,13 @@ pub fn score_swap_candidate(
             ceiling_widths: empty,
             ceiling_heights: empty,
         };
-        let interior = super::margins::margin_plan(&request, floors).ok()?.area;
+        let margins = super::margins::margin_plan(&request, floors).ok()?;
+        if frames.iter().any(|placement| {
+            margins.screen_padded_area.intersection(placement.frame) != Some(placement.frame)
+        }) {
+            return None;
+        }
+        let interior = margins.area;
         let area_size = u64::from(interior.width()) * u64::from(interior.height());
         let size = |frame: Rect| u64::from(frame.width()) * u64::from(frame.height());
         score.main_fits &=

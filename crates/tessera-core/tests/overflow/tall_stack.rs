@@ -196,6 +196,22 @@ fn swap_offer_rank_accepts_valid_script_geometry_and_rejects_shared_slots() {
         )
         .is_none()
     );
+    let mut padded = trial.clone();
+    padded.update_policy(|policy| policy.screen_padding.insets.left = 200);
+    assert!(
+        score_swap_candidate(
+            &padded,
+            &[SwapCandidateOutput {
+                output: OUTPUT,
+                before: &before,
+                after: &frames,
+                main: Some(WindowId::new(4))
+            }],
+            WindowId::new(1),
+            WindowId::new(4),
+        )
+        .is_none()
+    );
     frames[1].frame = frames[0].frame;
     assert!(score(&frames).is_none());
 }
