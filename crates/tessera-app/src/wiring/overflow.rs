@@ -133,11 +133,16 @@ impl App {
         verdict: Verdict,
     ) -> Result<(), EffectFailure> {
         let window = outcome.window;
+        let before = self.state.minimum_floor(window);
         let mut changed = false;
         trace_learned_ceiling(&mut self.state, &self.localizer, window, |state| {
             changed =
                 state.measure_size_reply(crate::wiring::effects::geometry::settle_outcome(outcome));
         });
+        if changed && self.state.minimum_floor(window) != before {
+            tracing::debug!(?window, floor = ?self.state.minimum_floor(window), "{}",
+                self.localizer.text("log-debug-overflow-learned-window-minimum-size"));
+        }
         match verdict {
             Verdict::Fits(size) => {
                 // The frame the manager accepted retires the pending retile.

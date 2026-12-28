@@ -149,6 +149,7 @@ impl Tick<'_> {
     }
 
     fn decide_waiting(&mut self, window: WindowId, ledger: &Ledger) -> bool {
+        self.note_unapplied(window, ledger);
         // Not applied long after the request: already a late client, before
         // it ever lands.
         if let Some(target) = ledger.requested_frame() {

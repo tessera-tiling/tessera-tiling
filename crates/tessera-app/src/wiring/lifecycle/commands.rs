@@ -161,9 +161,8 @@ impl App {
         let mut candidate = (super::super::custom_trials::is_exchange(&command)
             && !self.custom_layouts_in_use().is_empty())
         .then(|| self.state.clone());
-        let ran = self
-            .extensions
-            .run_command(candidate.as_mut().unwrap_or(&mut self.state), command);
+        let state = candidate.as_mut().unwrap_or(&mut self.state);
+        let ran = self.extensions.run_command(state, command);
         if let Err(error @ CoreError::ExchangeRefused(facts)) = &ran {
             return Err(EffectFailure::Transient(
                 self.room_error(facts.output, error),
