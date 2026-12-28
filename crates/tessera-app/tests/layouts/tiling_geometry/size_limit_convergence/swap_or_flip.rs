@@ -1703,6 +1703,12 @@ fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(
                 .swap_offer
                 .is_none()
         );
+        let action = notice.actions.as_ref().unwrap().0.action.clone();
+        let result = fx.session.handle(Input::Tray(action));
+        result.result.unwrap();
+        assert!(result.feedback.iter().any(|notice| notice.text == "Tessera Pro is no longer active."));
+        assert_eq!(frames(&fx), before);
+        assert_eq!(fx.session.pending_custom_layouts(), 0);
         return;
     }
     if licence_lost {

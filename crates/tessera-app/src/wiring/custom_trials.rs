@@ -86,14 +86,7 @@ impl App {
     /// The most recent completed search for a refused exchange.
     pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
         self.swap_search_outcome.as_ref().filter(|outcome| {
-            let custom = !outcome.scripts.is_empty()
-                || matches!(
-                    &outcome.result,
-                    tessera_core::layout::SwapSearchResult::Found(
-                        tessera_core::layout::SwapChoice::Custom(_)
-                    )
-                );
-            (!custom
+            (!outcome.requires_custom_access()
                 || self
                     .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
                     .is_ok())
