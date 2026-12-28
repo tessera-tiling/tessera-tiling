@@ -255,14 +255,18 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     // The unit's TimeoutStartSec must leave room for startup.
     println!("TIME-TO-READY {} ms", spawned.elapsed().as_millis());
     let mut before = settle_frames(placed, true);
-    let target = before
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, frame)| frame.x())
-        .unwrap()
-        .0;
+    let target = if layout == "tall" {
+        before
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, frame)| frame.x())
+            .unwrap()
+            .0
+    } else {
+        0
+    };
 
-    // Grab the right border of the leftmost window, drag it outwards in steps, release.
+    // Grab the right border of the selected window, drag it outwards in steps, release.
     let frame = before[target];
     let edge_x = frame.x() + i32::try_from(frame.width()).expect("fits") - 1;
     let mid_y = frame.y() + i32::try_from(frame.height() / 2).expect("fits");
