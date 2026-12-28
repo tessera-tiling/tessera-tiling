@@ -262,6 +262,33 @@ function Add-Type {
     }
 
     #[test]
+    fn rejects_ready_emitted_after_the_deadline() {
+        let (ack_reader, ack_writer) = io::pipe().unwrap();
+        let mut ack = EventPipe {
+            reader: BufReader::new(AvailablePipe(ack_reader)),
+            line: Vec::new(),
+        };
+        let mut command = powershell(
+            "[void][Console]::ReadLine(); [Console]::WriteLine('ready'); \
+             [Console]::Error.WriteLine('emitted'); [void][Console]::ReadLine()",
+        );
+        command
+            .stdin(Stdio::piped())
+            .stderr(Stdio::from(ack_writer));
+        let mut listener = spawn(command, io::pipe().unwrap(), None);
+        let mut release = listener.child.stdin.take().unwrap();
+        let start = Instant::now();
+        let timeout = Duration::from_millis(50);
+        let before = listener.wait_ready(start, timeout);
+        assert!(matches!(before, Err(ReadyError::Timeout)), "{before:?}");
+
+        release.write_all(b"\n").unwrap();
+        assert_eq!(ack.recv_timeout(Duration::from_secs(6)).unwrap(), "emitted");
+        let after = listener.wait_ready(start, timeout);
+        assert!(matches!(after, Err(ReadyError::Timeout)), "{after:?}");
+    }
+
+    #[test]
     fn times_out_without_ready_and_cleans_up_on_unwind() {
         let pipe = io::pipe().unwrap();
         let mut writer = pipe.1.try_clone().unwrap();
