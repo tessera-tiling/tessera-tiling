@@ -93,7 +93,7 @@ impl App {
 
     /// Tells the user that the windows of `output` do not fit and none of them can leave, or
     /// that the minimum size of the preferences is what does not fit.
-    pub(in crate::wiring) fn announce_windows_do_not_fit(&mut self, output: OutputId) {
+    pub(super) fn announce_windows_do_not_fit(&mut self, output: OutputId) {
         if self.state.presentation_mode {
             return;
         }

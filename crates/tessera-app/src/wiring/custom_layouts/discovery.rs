@@ -95,7 +95,9 @@ impl App {
     }
 
     /// The rows of the discovered layouts on the Layouts page.
-    pub(crate) fn custom_layout_rows(&self) -> Vec<tessera_ui::preferences::CustomLayoutRow> {
+    pub(in crate::wiring) fn custom_layout_rows(
+        &self,
+    ) -> Vec<tessera_ui::preferences::CustomLayoutRow> {
         use tessera_ui::preferences::{CustomLayoutRow, CustomLayoutStatus};
         self.discovered_layouts
             .iter()
