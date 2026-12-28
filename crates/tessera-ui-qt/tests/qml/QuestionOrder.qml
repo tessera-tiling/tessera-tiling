@@ -16,6 +16,7 @@ QQC2.ApplicationWindow {
     visible: true
 
     property string logged: ""
+    readonly property color danger: Translation.colorDanger
     QQC2.Label { objectName: "log"; text: window.logged }
     property string sampledDefaults: ""
     function sampleDefaults() {
