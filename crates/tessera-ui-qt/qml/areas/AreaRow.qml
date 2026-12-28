@@ -143,7 +143,7 @@ Rectangle {
                 indicator: Rectangle {
                     implicitWidth: Translation.iconSmall
                     implicitHeight: Translation.iconSmall
-                    radius: Translation.measureControlRadius / 2
+                    radius: ShellActions.checkboxRadius(Translation.measureControlRadius)
                     color: pick.checked ? (Ui.freeAccent ? pick.palette.highlight : Translation.colorAccent) : "transparent"
                     border.width: Translation.values.measureCardBorder
                     border.color: pick.checked ? color : Ui.mutedText
@@ -160,7 +160,7 @@ Rectangle {
                     Kirigami.Icon {
                         objectName: pick.objectName + "-check"
                         anchors.centerIn: parent
-                        width: parent.width - 2
+                        width: ShellActions.checkboxMarkSize(parent.width)
                         height: width
                         source: "checkmark-symbolic"
                         isMask: true

@@ -185,3 +185,25 @@ pub fn titleless_control(node: &TreeNode, in_area_card: bool) -> bool {
         || node.kind == NodeKind::Choice
             && (in_area_card || node.id == crate::preferences::pages::nav::selector_id())
 }
+
+pub fn checkbox_geometry(control_radius: f64, indicator: f64) -> (f64, f64) {
+    (control_radius / 2.0, indicator - 2.0)
+}
+
+pub fn rule_tile_size(icon: f64, tight_spacing: f64) -> f64 {
+    icon + 2.0 * tight_spacing
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WindowRowForm {
+    Inline,
+    StackedWithIndent,
+}
+
+pub const fn window_row_form(compact: bool) -> WindowRowForm {
+    if compact {
+        WindowRowForm::StackedWithIndent
+    } else {
+        WindowRowForm::Inline
+    }
+}

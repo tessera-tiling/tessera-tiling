@@ -3,8 +3,8 @@
 // A `Question` node of `tessera-ui`, realized as a Kirigami prompt. The node decides everything:
 // its text is the title, its `body` child the subtitle, and its buttons follow in the order the
 // node lists them, the default one being the button the node names (`defaultButton`: cancel, so
-// Enter never confirms). A question that carries `failure` is destructive: its last
-// button is drawn in the negative colour. Pressing a button emits `answered` with the button's
+// Enter never confirms). A question that carries `failure` names its destructive button.
+// Pressing a button emits `answered` with the button's
 // name; closing the prompt any other way (Escape, the close button) answers `dismissName`, the
 // name of the button the node declares for Escape (`dialog.escape`), and the icon of a button is the
 // symbol the node gives it, none when it gives none.
@@ -113,10 +113,10 @@ Kirigami.PromptDialog {
             prompt.answerOnReturn(button, action);
             if (button.QQC2.DialogButtonBox.buttonBox)
                 prompt.lineUp(button);
-            if (prompt.question && prompt.question.failure && index === footerActions.count - 1)
+            if (action.nodeId === prompt.question?.destructiveButton)
                 button.palette.buttonText = Qt.binding(() => Translation.colorDanger);
         }
-        if (missing && prompt.dressPasses < 5) {
+        if (ShellActions.retryMissingFooter(missing, prompt.dressPasses)) {
             prompt.dressPasses++;
             Qt.callLater(prompt.dress);
         }

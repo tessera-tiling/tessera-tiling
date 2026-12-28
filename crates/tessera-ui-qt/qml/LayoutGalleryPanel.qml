@@ -624,8 +624,8 @@ QQC2.ScrollView {
                     readonly property string nodeId: modelData.id
                     Layout.fillWidth: true
                     text: Ui.text(modelData)
-                    font.weight: !bandItem.failed && index === 0 ? Font.DemiBold : Font.Normal
-                    color: bandItem.failed || index === 0 ? Kirigami.Theme.textColor : Ui.mutedText
+                    font.weight: ShellActions.bannerLineHeading(bandItem.failed, index) ? Font.DemiBold : Font.Normal
+                    color: ShellActions.bannerLineMuted(bandItem.failed, index) ? Ui.mutedText : Kirigami.Theme.textColor
                     wrapMode: Text.Wrap
                     Accessible.ignored: true
                 }

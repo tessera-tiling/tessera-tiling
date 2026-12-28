@@ -2402,3 +2402,9 @@ fn answer_lines_include_padding_and_lead_and_keep_each_line_at_the_end() {
         assert_eq!(ids, [id.child("cancel"), id.child("confirm")]);
     }
 }
+
+#[test]
+fn checkbox_and_rule_tile_geometry_come_from_neutral_layout() {
+    assert_eq!(super::checkbox_geometry(9.0, 16.5), (4.5, 14.5));
+    assert_eq!(super::rule_tile_size(24.0, 3.5), 31.0);
+}

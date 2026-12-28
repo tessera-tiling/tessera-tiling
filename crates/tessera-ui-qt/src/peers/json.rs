@@ -87,6 +87,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         // The button Enter presses on a dialog, question or sheet, as the core declares it.
         "defaultButton": dialogs::default_button(node)
             .map(|button| button.to_string()),
+        "destructiveButton": dialogs::destructive_button(node)
+            .map(|button| button.to_string()),
         // How the group is framed and how the surface acts as a window, as the core declares
         // them: QML realizes both and decides neither.
         "frame": match node.frame {

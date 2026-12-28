@@ -109,8 +109,41 @@ pub const fn failure_band_visible(panel_open: bool, present: bool) -> bool {
     panel_shows_restart(panel_open, present)
 }
 
+pub fn page_header_separator(panel_open: bool, position: f64, origin: f64) -> bool {
+    !panel_open && position > origin + 1.0
+}
+
+pub const fn retry_missing_footer(missing: bool, passes: i32) -> bool {
+    missing && passes < 5
+}
+
+pub const fn banner_line_style(failure: bool, index: i32) -> (bool, bool) {
+    (!failure && index == 0, !failure && index != 0)
+}
+
 #[cfg(test)]
 mod feedback_tests {
+    #[test]
+    fn banner_lines_emphasize_only_the_first_nonfailure_line() {
+        assert_eq!(super::banner_line_style(false, 0), (true, false));
+        assert_eq!(super::banner_line_style(false, 1), (false, true));
+        assert_eq!(super::banner_line_style(true, 0), (false, false));
+        assert_eq!(super::banner_line_style(true, 1), (false, false));
+    }
+
+    #[test]
+    fn header_separator_waits_until_the_list_has_scrolled_past_one_pixel() {
+        assert!(!super::page_header_separator(false, 11.0, 10.0));
+        assert!(super::page_header_separator(false, 11.1, 10.0));
+        assert!(!super::page_header_separator(true, 20.0, 10.0));
+    }
+
+    #[test]
+    fn missing_footer_buttons_are_retried_at_most_five_times() {
+        assert!(super::retry_missing_footer(true, 4));
+        assert!(!super::retry_missing_footer(true, 5));
+        assert!(!super::retry_missing_footer(false, 0));
+    }
     #[test]
     fn failure_band_is_hidden_under_a_rich_panel() {
         assert!(!super::failure_band_visible(true, true));

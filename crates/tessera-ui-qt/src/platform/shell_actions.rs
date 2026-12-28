@@ -273,6 +273,32 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "failureBandVisible"]
         fn failure_band_visible(self: &ShellActions, panel_open: bool, present: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "pageHeaderSeparator"]
+        fn page_header_separator(
+            self: &ShellActions,
+            panel_open: bool,
+            position: f64,
+            origin: f64,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "retryMissingFooter"]
+        fn retry_missing_footer(self: &ShellActions, missing: bool, passes: i32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "checkboxRadius"]
+        fn checkbox_radius(self: &ShellActions, control_radius: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "checkboxMarkSize"]
+        fn checkbox_mark_size(self: &ShellActions, indicator: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "ruleTileSize"]
+        fn rule_tile_size(self: &ShellActions, icon: f64, tight_spacing: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "bannerLineHeading"]
+        fn banner_line_heading(self: &ShellActions, failure: bool, index: i32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "bannerLineMuted"]
+        fn banner_line_muted(self: &ShellActions, failure: bool, index: i32) -> bool;
     }
 }
 
@@ -285,6 +311,28 @@ impl qobject::ShellActions {
     }
     pub fn failure_band_visible(&self, panel_open: bool, present: bool) -> bool {
         page_composition::failure_band_visible(panel_open, present)
+    }
+
+    pub fn page_header_separator(&self, panel_open: bool, position: f64, origin: f64) -> bool {
+        page_composition::page_header_separator(panel_open, position, origin)
+    }
+    pub fn retry_missing_footer(&self, missing: bool, passes: i32) -> bool {
+        page_composition::retry_missing_footer(missing, passes)
+    }
+    pub fn checkbox_radius(&self, control_radius: f64) -> f64 {
+        tessera_ui::toolkit::layout::checkbox_geometry(control_radius, 0.0).0
+    }
+    pub fn checkbox_mark_size(&self, indicator: f64) -> f64 {
+        tessera_ui::toolkit::layout::checkbox_geometry(0.0, indicator).1
+    }
+    pub fn rule_tile_size(&self, icon: f64, tight_spacing: f64) -> f64 {
+        tessera_ui::toolkit::layout::rule_tile_size(icon, tight_spacing)
+    }
+    pub fn banner_line_heading(&self, failure: bool, index: i32) -> bool {
+        page_composition::banner_line_style(failure, index).0
+    }
+    pub fn banner_line_muted(&self, failure: bool, index: i32) -> bool {
+        page_composition::banner_line_style(failure, index).1
     }
 
     pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {

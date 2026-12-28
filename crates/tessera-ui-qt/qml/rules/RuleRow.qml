@@ -252,11 +252,11 @@ Item {
                 Rectangle {
                     objectName: line.base + "tile-" + line.index
                     visible: line.iconNode !== null
-                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.values.spacingTight
-                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
+                    Layout.preferredWidth: ShellActions.ruleTileSize(Translation.iconLarge, Translation.values.spacingTight)
+                    Layout.preferredHeight: ShellActions.ruleTileSize(Translation.iconLarge, Translation.values.spacingTight)
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline) // state-color: non-text
+                    color: Qt.alpha(Translation[Translation.values.ruleTileTint], Translation.values.opacityPillOutline) // state-color: non-text
                     Accessible.ignored: true
 
                     Kirigami.Icon {

@@ -428,12 +428,7 @@ impl ResolvedNode {
             frame: node.frame,
             dialog: dialogs::behavior(node),
             default_button: dialogs::default_button(node),
-            destructive_button: node
-                .children
-                .iter()
-                .find(|child| child.prominent)
-                .filter(|_| node.kind == NodeKind::Question && node.level == Level::Failure)
-                .map(|child| child.id.clone()),
+            destructive_button: dialogs::destructive_button(node),
             prominent: node.prominent,
             dimmed: node.dimmed,
             margin: margin_of(node, &drawn),

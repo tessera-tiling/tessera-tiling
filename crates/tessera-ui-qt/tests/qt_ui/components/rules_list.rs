@@ -39,6 +39,10 @@ crate::support::qt_tests! {
     fn an_exception_row_has_a_tile_one_separator_and_a_neutral_bin() {
         let page = Session::with(&["org.mozilla.firefox"]).open();
         assert_eq!(page.text("rules-exceptions-tile-0", "visible"), "true");
+        let tile_width: f64 = page.text("rules-exceptions-tile-0", "width").parse().unwrap();
+        let icon_width: f64 = page.text("rules-exceptions-icon-0", "width").parse().unwrap();
+        assert!(tile_width > icon_width, "the icon has a visible tile around it");
+        assert_ne!(page.text("rules-exceptions-tile-0", "color"), "#00000000");
         let said = page.text("rules-exceptions-text-0", "text");
         assert!(!said.contains("· ·"), "no loose dots: {said}");
         assert_eq!(
