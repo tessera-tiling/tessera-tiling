@@ -15,11 +15,10 @@ use std::time::Instant;
 
 use gtk4::glib;
 use gtk4::prelude::*;
+use tessera_ui::EnvironmentAppearance;
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::pages::previews::picture_plan;
-use tessera_ui::preview::{
-    PictureClock, effective_preview_cap, extent, miniature_cells, screen_frame_height,
-};
+use tessera_ui::preview::{PictureClock, effective_preview_cap, extent, screen_frame_height};
 use tessera_ui::toolkit::component::{Miniature, PreviewFrame};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -27,7 +26,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 pub use crate::preferences::chrome::column::ColumnLayout;
 
 use super::draw_diagram;
-use super::layout_preview::{draw_preview, draw_thumbnail};
+use super::layout_preview::draw_artwork;
 
 /// What the node of the area declares now, and the animation clock from its plan.
 pub struct Held {
@@ -45,6 +44,8 @@ pub struct Held {
     pub tick: Option<glib::SourceId>,
     /// Whether the window is in its compact form: a capped picture then fills the page.
     pub compact: bool,
+    cache: RefCell<Option<super::cache::PreviewCache>>,
+    node: Option<ResolvedNode>,
 }
 
 /// The drawing area of a diagram or a preview node and what it paints.
@@ -153,32 +154,32 @@ pub fn paint(
         return;
     };
     let dark = crate::preferences::style::is_dark(area);
-    if let Some(geometry) = &held.diagram {
-        draw_diagram(cr, width, height, drawn, dark, geometry);
-    } else if let Some(miniature) = &held.miniature {
-        draw_thumbnail(
-            cr,
-            super::layout_preview::ThumbnailPaint {
-                width,
-                height,
-                drawn,
-                dark,
-                cells: &miniature_cells(miniature),
-                hidden: miniature.hidden,
-                picture_aspect: miniature.picture_aspect,
-            },
+    if let Some(node) = &held.node {
+        let scale = area.scale_factor().max(1) as u32;
+        let size = (
+            (width.round() as u32).saturating_mul(scale),
+            (height.round() as u32).saturating_mul(scale),
         );
-    } else if let Some(frame) = &held.frame {
-        draw_preview(
-            cr,
-            super::layout_preview::PreviewPaint {
-                size: (width, height),
-                drawn,
-                dark,
-                frame,
-                time_ms: held.paint_time_ms(),
-            },
-        );
+        let context = tessera_ui::preview::artwork::PictureContext {
+            dark,
+            high_contrast: crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+            size: (width, height),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        };
+        let animated = tick_allowed(held.animations, held.clock);
+        let mut cache = held.cache.borrow_mut();
+        if cache
+            .as_ref()
+            .is_none_or(|old| !old.matches(node, held.compact, context, size, animated))
+        {
+            *cache =
+                super::cache::PreviewCache::prepare(node, held.compact, context, size, animated);
+        }
+        if let Some(prepared) = cache.as_ref() {
+            draw_artwork(cr, prepared.at(held.paint_time_ms()), width, height);
+        } else if let Some(geometry) = &held.diagram {
+            draw_diagram(cr, width, height, drawn, dark, geometry);
+        }
     }
 }
 
@@ -205,6 +206,15 @@ pub fn start_tick(held: &Rc<RefCell<Held>>, area: &gtk4::DrawingArea) {
             return glib::ControlFlow::Break;
         };
         let mut now = held.borrow_mut();
+        let fallback = now
+            .cache
+            .borrow()
+            .as_ref()
+            .is_some_and(super::cache::PreviewCache::is_animation_fallback);
+        if fallback {
+            now.tick = None;
+            return glib::ControlFlow::Break;
+        }
         let Some(current_clock) = now.clock.filter(|c| tick_allowed(now.animations, Some(*c)))
         else {
             now.tick = None;
@@ -241,6 +251,8 @@ impl Picture {
             animations: are_animations_enabled(),
             tick: None,
             compact: false,
+            cache: RefCell::new(None),
+            node: None,
         }));
         {
             let held = Rc::clone(&held);
@@ -259,9 +271,9 @@ impl Picture {
         {
             let held = Rc::clone(&held);
             area.connect_resize(move |area, width, _| {
-                let held = held.borrow();
+                let current = held.borrow();
                 // Keep the picture's aspect as its allocated width changes.
-                if let Some(frame) = held.frame.as_ref().filter(|f| f.spacing.is_none()) {
+                if let Some(frame) = current.frame.as_ref().filter(|f| f.spacing.is_none()) {
                     let wanted = (f64::from(width) * frame.aspect).round() as i32;
                     if area.content_height() != wanted {
                         // Set during the allocation, the new height is lost to a parent
@@ -273,6 +285,11 @@ impl Picture {
                             }
                         });
                     }
+                }
+                current.cache.borrow_mut().take();
+                drop(current);
+                if area.is_mapped() {
+                    start_tick(&held, area);
                 }
             });
         }
@@ -309,6 +326,7 @@ impl Picture {
                     };
                     let enabled = are_animations_enabled();
                     held.borrow_mut().animations = enabled;
+                    held.borrow().cache.borrow_mut().take();
                     if enabled && area.is_mapped() {
                         start_tick(&held, &area);
                     } else {
@@ -363,10 +381,19 @@ impl Picture {
                 .as_ref()
                 .and_then(|frame| frame_clock(frame, &node.drawn));
             let clock_changed = held.clock != next_clock;
+            if frame_changed
+                || clock_changed
+                || held.drawn.as_deref() != Some(node.drawn.as_ref())
+                || held.miniature != node.miniature
+                || held.diagram != node.diagram
+            {
+                held.cache.borrow_mut().take();
+            }
             held.drawn = Some(Rc::clone(&node.drawn));
             held.diagram.clone_from(&node.diagram);
             held.frame.clone_from(&node.preview);
             held.miniature.clone_from(&node.miniature);
+            held.node = Some(node.clone());
             if frame_changed || clock_changed {
                 held.clock = next_clock;
                 held.started = Instant::now();

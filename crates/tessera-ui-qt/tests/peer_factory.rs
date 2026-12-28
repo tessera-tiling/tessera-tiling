@@ -488,6 +488,7 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let miniature = Miniature {
         layout: LayoutId::Tall,
         tiled: vec![MiniaturePiece {
+            window: None,
             rect: PreviewRect {
                 x: 0.0,
                 y: 0.0,
@@ -567,6 +568,13 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let n5_json = node_json(factory, tree.get(&root.keyed("preview", "sample")).unwrap()).unwrap();
     assert!(n5_json["picture_plan_settled"].is_object());
     assert!(n5_json["preview"]["picturePlanSettled"].is_object());
+    for theme in ["light", "dark"] {
+        assert!(
+            n5_json["preview"]["artwork"][theme]["still"]
+                .as_str()
+                .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
+        );
+    }
     assert!(
         !n5_json["picture_plan_settled"]["windows"]
             .as_array()
@@ -576,6 +584,17 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
 
     let n6_json = node_json(factory, tree.get(&root.child("spacing-preview")).unwrap()).unwrap();
     assert!(n6_json["picture_plan_settled"].is_object());
+    for theme in ["light", "dark"] {
+        assert!(
+            n6_json["preview"]["artwork"][theme]["still"]
+                .as_str()
+                .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
+        );
+        assert_ne!(
+            n6_json["preview"]["artwork"][theme]["still"],
+            n6_json["preview"]["artworkHighContrast"][theme]["still"]
+        );
+    }
 
     // In compact form, Compact::Only realizes
     realizer.set_compact(true);

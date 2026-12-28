@@ -49,11 +49,78 @@ impl Fnv {
 }
 
 fn main() {
+    artwork_index();
     println!("cargo:rustc-env=TESSERA_RUSTC_VERSION={}", rustc_version());
     println!("cargo:rustc-env=TESSERA_UI_FINGERPRINT={}", fingerprint());
     println!("cargo:rerun-if-env-changed=RUSTC");
     println!("cargo:rerun-if-env-changed=TARGET");
     println!("cargo:rerun-if-changed=build.rs");
+}
+
+fn artwork_index() {
+    fn visit(dir: &Path, entries: &mut BTreeSet<String>) {
+        for entry in fs::read_dir(dir).expect("read artwork directory") {
+            let path = entry.expect("read artwork entry").path();
+            if path.is_dir() {
+                visit(&path, entries);
+            } else if path.extension().is_some_and(|ext| ext == "svg") {
+                let key = path
+                    .strip_prefix("assets/artwork")
+                    .unwrap()
+                    .with_extension("");
+                entries.insert(key.to_str().unwrap().replace('\\', "/"));
+            }
+        }
+    }
+    println!("cargo:rerun-if-changed=assets/artwork");
+    let mut keys = BTreeSet::new();
+    visit(Path::new("assets/artwork"), &mut keys);
+    let mut index = String::from("&[\n");
+    for key in &keys {
+        index.push_str(&format!(r#"("{key}",include_str!(concat!(env!("CARGO_MANIFEST_DIR"),"/assets/artwork/{key}.svg"))),"#));
+    }
+    index.push(']');
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    fs::write(out.join("artwork.rs"), index).expect("write artwork index");
+    let mut bytes = Vec::new();
+    let mut records = String::from("[\n");
+    for key in keys
+        .iter()
+        .filter_map(|k| k.strip_prefix("light/"))
+        .filter(|key| *key != "brand/shadow")
+    {
+        let read = |theme| fs::read_to_string(format!("assets/artwork/{theme}/{key}.svg")).unwrap();
+        let light = read("light");
+        let dark = read("dark");
+        let from = bytes.len();
+        bytes.extend_from_slice(light.as_bytes());
+        let end = bytes.len();
+        let mut colors = BTreeSet::new();
+        assert_eq!(light.len(), dark.len(), "{key}");
+        for (i, _) in light.match_indices('#') {
+            if light
+                .get(i..i + 7)
+                .is_some_and(|s| s.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
+                && light.get(i..i + 7) != dark.get(i..i + 7)
+            {
+                colors.insert((&light[i..i + 7], &dark[i..i + 7]));
+            }
+        }
+        let mut check = light.clone();
+        for (a, b) in &colors {
+            check = check.replace(a, b);
+        }
+        assert_eq!(check, dark, "unmapped dark artwork {key}");
+        let colors = colors.into_iter().collect::<Vec<_>>();
+        records.push_str(&format!("Plate::new({key:?},{from}..{end},&{colors:?}),\n"));
+    }
+    records.push(']');
+    fs::write(out.join("plates.rs"), records).unwrap();
+    fs::write(
+        out.join("plates.deflate"),
+        miniz_oxide::deflate::compress_to_vec(&bytes, 9),
+    )
+    .unwrap();
 }
 
 fn rustc_version() -> String {

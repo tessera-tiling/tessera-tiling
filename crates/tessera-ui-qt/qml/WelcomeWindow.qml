@@ -42,13 +42,44 @@ ApplicationWindow {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         spacing: Translation.values.spacingTight
-        PaintedPicture {
+        Item {
+            id: picture
             readonly property var drawing: figureItem.figure?.picture ?? null
+            readonly property var artwork: drawing?.artwork ?? null
+            readonly property var track: artwork ? artwork[figureItem.dark ? "dark" : "light"] : null
+            property int frameIndex: 0
+            onDrawingChanged: frameIndex = 0
+            onTrackChanged: frameIndex = 0
             Layout.fillWidth: true
             Layout.preferredHeight: drawing ? width * drawing.height / drawing.width : 0
-            zoom: drawing ? width / drawing.width : 1
-            ops: drawing ? (figureItem.dark ? drawing.dark : drawing.light) : []
             Accessible.ignored: true
+            Image {
+                objectName: figureItem.objectName + "-artwork"
+                property alias frameIndex: picture.frameIndex
+                anchors.fill: parent
+                visible: picture.artwork !== null
+                retainWhileLoading: true
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
+                source: !picture.track ? "" : Translation.lessMotion || picture.frameIndex >= picture.track.frames.length
+                    ? picture.track.still : picture.track.frames[picture.frameIndex]
+                Accessible.ignored: true
+            }
+            PaintedPicture {
+                anchors.fill: parent
+                visible: picture.artwork === null
+                zoom: picture.drawing ? width / picture.drawing.width : 1
+                ops: picture.drawing ? (figureItem.dark ? picture.drawing.dark : picture.drawing.light) : []
+                Accessible.ignored: true
+            }
+            Timer {
+                interval: picture.artwork ? Math.max(1, picture.artwork.frameMs) : 1
+                repeat: true
+                running: picture.visible && !Translation.lessMotion && picture.track && picture.frameIndex < picture.track.frames.length
+                onTriggered: picture.frameIndex = picture.artwork.loopMs > 0
+                    ? (picture.frameIndex + 1) % Math.min(picture.track.frames.length, Math.ceil(picture.artwork.loopMs / Math.max(1, picture.artwork.frameMs))) : picture.frameIndex + 1
+            }
         }
         Label {
             objectName: figureItem.objectName + "-caption"

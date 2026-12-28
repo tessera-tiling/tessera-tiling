@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use tessera_ui::toolkit::paint::{RectF, Rgba, VectorPainter};
+#[test]
+fn artwork_qt_hud_uses_neutral_thumbnail() {
+    let localizer = Localizer::with_locale("en");
+    let notice = tessera_ui::hud::HudNotice::layout_card(LayoutId::Tall, None, None, &localizer);
+    let tree = tessera_ui::toolkit::hud::hud(&notice);
+    let value: serde_json::Value =
+        serde_json::from_str(&card_content(&tree, &localizer, &DrawnValues::DEFAULT).json())
+            .unwrap();
+    assert!(
+        value["artwork"]["dark"]["still"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
+    );
+}
 
 #[test]
 fn a_layout_gives_one_json_rectangle_per_window() {

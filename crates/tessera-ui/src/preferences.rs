@@ -125,9 +125,9 @@ pub(crate) fn mean_margin(margins: Margins) -> u32 {
 pub use crate::hud::HUD_TIMEOUT;
 pub use crate::view_model::pages::areas::text;
 pub use crate::view_model::pages::areas::{
-    AreaCard, AreaFilter, AreaGroup, AreaInitials, AreaMoveOutcome, AreaWindow, AreasState,
-    BoardTexts, CardTexts, MoveStep, destination_unavailable, empty_list_hint, empty_list_text,
-    group_title, heading_text, initial_card, layout_options, monitor_alternative,
+    AreaCard, AreaFilter, AreaGroup, AreaInitial, AreaInitials, AreaMoveOutcome, AreaWindow,
+    AreasState, BoardTexts, CardTexts, MoveStep, destination_unavailable, empty_list_hint,
+    empty_list_text, group_title, heading_text, initial_card, layout_options, monitor_alternative,
     monitor_resolution, monitor_resolution_text, session_description_id,
 };
 pub use crate::view_model::pages::rules::{

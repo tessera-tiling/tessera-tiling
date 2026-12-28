@@ -388,16 +388,14 @@ fn drawn_peers_keep_the_node_name_and_enabled_state() {
         )
     };
 
-    let piece = MiniaturePiece {
-        rect: PreviewRect {
-            x: 0.05,
-            y: 0.1,
-            width: 0.4,
-            height: 0.8,
-        },
-        letter: "T".into(),
-        main: true,
-    };
+    let piece = MiniaturePiece { window: None, rect: PreviewRect {
+        x: 0.05,
+        y: 0.1,
+        width: 0.4,
+        height: 0.8,
+    },
+    letter: "T".into(),
+    main: true, };
     let card_node = TreeNode::new(root_id.child("card"), NodeKind::Card)
         .with_accessible_name(TextRef::verbatim("Area 1"))
         .with_miniature(Miniature {
@@ -503,16 +501,14 @@ fn card_peer_realizes_miniature_and_updates_on_change() {
             Rc::clone(&drawn),
         )
     };
-    let piece = |x, main| MiniaturePiece {
-        rect: PreviewRect {
-            x,
-            y: 0.1,
-            width: 0.4,
-            height: 0.8,
-        },
-        letter: "A".into(),
-        main,
-    };
+    let piece = |x, main| MiniaturePiece { window: None, rect: PreviewRect {
+        x,
+        y: 0.1,
+        width: 0.4,
+        height: 0.8,
+    },
+    letter: "A".into(),
+    main, };
     let mut node = TreeNode::new(root_id.child("card"), NodeKind::Card)
         .with_accessible_name(TextRef::verbatim("Primary card"))
         .with_miniature(Miniature {

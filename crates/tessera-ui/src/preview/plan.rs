@@ -228,7 +228,7 @@ pub struct PictureClock {
 }
 
 /// The time between two pictures of an animated picture, in milliseconds: about 30 a second.
-const FRAME_MS: u32 = 33;
+pub(super) const FRAME_MS: u32 = 33;
 
 impl PictureClock {
     pub(crate) fn of(scene: &PreviewScene) -> Self {

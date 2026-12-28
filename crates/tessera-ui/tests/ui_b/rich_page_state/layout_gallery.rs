@@ -52,12 +52,17 @@ fn layout_gallery_lists_every_layout_in_order_and_draws_each_one() {
         let svg = gallery.render_preview(entry.id);
         assert!(svg.starts_with("<svg") && svg.contains("</svg>"), "{svg}");
         assert_eq!(
-            svg,
+            gallery.render_preview_for(entry.id, 4, tessera_ui::preview::PreviewColorScheme::Light),
             expected_svg(entry.id, &model, Insets::default()),
             "the preview of {:?} is that layout drawn with the model's panes and no margin",
             entry.id
         );
-        distinct.insert(svg);
+        // Centered and middle-wide share their final multi-window geometry.
+        let single =
+            gallery.render_preview_for(entry.id, 1, tessera_ui::preview::PreviewColorScheme::Light);
+        let five =
+            gallery.render_preview_for(entry.id, 5, tessera_ui::preview::PreviewColorScheme::Light);
+        distinct.insert((single, svg, five));
     }
     assert_eq!(
         distinct.len(),
@@ -122,7 +127,7 @@ fn layout_gallery_preview_draws_the_sample_windows_and_the_scheme_it_is_asked_fo
     let reader = gallery.render_preview(id);
     assert!(reader.contains("prefers-color-scheme"));
     assert_eq!(
-        windows(&reader),
+        windows(reader.split_once(r#"<g class="night">"#).unwrap().0),
         tessera_ui::preview::SAMPLE_WINDOWS as usize
     );
 }
@@ -170,8 +175,22 @@ fn layout_gallery_spaced_preview_follows_the_gap_and_the_screen_edges_the_user_s
 fn the_spacing_preview_draws_three_windows_and_the_panel_bar_unless_ignored() {
     let with_bar = spacing_svg(|m| m.general.ignore_menu_bar = false);
     let without = spacing_svg(|m| m.general.ignore_menu_bar = true);
-    assert_eq!(with_bar.matches("<g class=").count(), 3);
-    assert_eq!(without.matches("<g class=").count(), 3);
+    for image in [&with_bar, &without] {
+        let doc = roxmltree::Document::parse(image).unwrap();
+        for scheme in ["day", "night"] {
+            let group = doc
+                .descendants()
+                .find(|n| n.attribute("class") == Some(scheme))
+                .unwrap();
+            assert_eq!(
+                group
+                    .descendants()
+                    .filter(|n| matches!(n.attribute("class"), Some("window" | "accent")))
+                    .count(),
+                3
+            );
+        }
+    }
     assert!(with_bar.contains(r#"class="bar""#));
     assert!(!without.contains(r#"class="bar""#));
 }

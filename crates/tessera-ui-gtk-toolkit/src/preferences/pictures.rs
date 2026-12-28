@@ -8,7 +8,10 @@ use tessera_ui::preview::diagram_preview_ink;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::paint::paint_mouse_diagram;
 
+mod cache;
 mod layout_preview;
+pub(crate) use layout_preview::draw_artwork;
+#[cfg(test)]
 pub(crate) use layout_preview::draw_rounded_rect;
 #[doc(hidden)]
 pub mod picture;

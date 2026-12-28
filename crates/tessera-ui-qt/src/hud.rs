@@ -133,7 +133,12 @@ impl QtHud {
                 .record(tessera_i18n::ids::ERROR_UI_QT_HUD_OPEN, &error.to_string());
             return None;
         }
-        Some(card_content_of(realizer.factory(), tree, drawn))
+        Some(card_content_of(
+            realizer.factory(),
+            tree,
+            drawn,
+            &self.localizer,
+        ))
     }
 
     /// The window, loaded on first use.

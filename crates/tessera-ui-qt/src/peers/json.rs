@@ -77,6 +77,18 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                     "frames": frame
                         .layout
                         .map(|layout| crate::hud::layout_frames_json(&record.drawn, layout)),
+                    "artwork": ({
+                        let (width, height) = extent(&frame, &record.drawn);
+                        crate::preferences::pictures::artwork_json(|dark, playback| {
+                            frame.artwork(&record.drawn, dark, false, width, height, playback)
+                        })
+                    }),
+                    "artworkHighContrast": ({
+                        let (width, height) = extent(&frame, &record.drawn);
+                        crate::preferences::pictures::artwork_json(|dark, playback| {
+                            frame.artwork(&record.drawn, dark, true, width, height, playback)
+                        })
+                    }),
                     "spacing": frame.spacing.map(spacing_json),
                     "picturePlanSettled": settled_plan_json.clone(),
                 })
