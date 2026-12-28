@@ -11,18 +11,18 @@ impl App {
                 let count = self.state.tiled_window_ids(outcome.refusal.output).len();
                 let mut args = tessera_i18n::FluentArgs::new();
                 args.set("count", u32::try_from(count).unwrap_or(u32::MAX));
-                self.localizer.text_with("swap-offer-no-fit", &args)
+                self.localizer.text_with("ui-swap-offer-no-fit", &args)
             }
-            SwapSearchResult::Incomplete => self.localizer.text("swap-offer-incomplete"),
+            SwapSearchResult::Incomplete => self.localizer.text("ui-swap-offer-incomplete"),
             _ => return,
         };
         let conflict = self
             .swap_error(&outcome.refusal)
             .render_cause(&self.localizer)
-            .unwrap_or_else(|| self.localizer.text("swap-conflict-unknown"));
+            .unwrap_or_else(|| self.localizer.text("ui-swap-conflict-unknown"));
         let text = format!(
             "{}\n{}\n{}",
-            self.localizer.text("swap-offer-title"),
+            self.localizer.text("ui-swap-offer-title"),
             conflict,
             detail
         );
@@ -77,17 +77,17 @@ impl App {
         };
         let mut text = format!(
             "{}\n{}\n{}\n{}",
-            self.localizer.text("swap-offer-title"),
+            self.localizer.text("ui-swap-offer-title"),
             offer.conflict,
             self.localizer.text_with_pairs(
-                "swap-offer-description-suggested",
+                "ui-swap-offer-description-suggested",
                 &[("layout", offer.layout)]
             ),
-            self.localizer.text("swap-offer-fits")
+            self.localizer.text("ui-swap-offer-fits")
         );
         if offer.outside_cycle {
             text.push('\n');
-            text.push_str(&self.localizer.text("swap-offer-outside"));
+            text.push_str(&self.localizer.text("ui-swap-offer-outside"));
         }
         let button = |key, answer| tessera_ui::hud::NoticeAction {
             label: tessera_ui::toolkit::component::TextRef::new(
@@ -99,8 +99,8 @@ impl App {
             },
         };
         let mut notice = HudNotice::told(Level::Info, text).with_actions(
-            button("swap-offer-apply", SwapAnswer::Apply),
-            Some(button("swap-offer-dismiss", SwapAnswer::Dismiss)),
+            button("ui-swap-offer-apply", SwapAnswer::Apply),
+            Some(button("ui-swap-offer-dismiss", SwapAnswer::Dismiss)),
             &self.localizer,
         );
         notice.unasked = true;
@@ -116,7 +116,7 @@ impl App {
         };
         let action = tessera_ui::hud::NoticeAction {
             label: tessera_ui::toolkit::component::TextRef::new(
-                tessera_i18n::Message::from_bundle("swap-offer-undo"),
+                tessera_i18n::Message::from_bundle("ui-swap-offer-undo"),
             ),
             action: tessera_ui::tray::TrayAction::AnswerSwap {
                 id: undo.id,

@@ -172,8 +172,8 @@ fn swap_comparison(
         .with_child(picture(
             "now",
             current,
-            "swap-offer-now",
-            "swap-offer-description-now",
+            "ui-swap-offer-now",
+            "ui-swap-offer-description-now",
         ))
         .with_child(
             TreeNode::new(id.child("arrow"), NodeKind::Info)
@@ -183,8 +183,8 @@ fn swap_comparison(
         .with_child(picture(
             "suggested",
             suggested,
-            "swap-offer-suggested",
-            "swap-offer-description-suggested",
+            "ui-swap-offer-suggested",
+            "ui-swap-offer-description-suggested",
         ))
 }
 pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>) -> Tree {

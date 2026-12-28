@@ -306,21 +306,21 @@ fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> T
     let text = |key| TextRef::new(tessera_i18n::Message::from_bundle(key));
     let id = parent.keyed("banner", "swap-offer").keyed("offer", &row.id);
     let suggested =
-        text("swap-offer-description-suggested").arg("layout", TextArg::Data(row.layout.clone()));
+        text("ui-swap-offer-description-suggested").arg("layout", TextArg::Data(row.layout.clone()));
     let mut band = banner_row(
         id.clone(),
         Level::Info,
-        std::iter::once(text("swap-offer-title"))
+        std::iter::once(text("ui-swap-offer-title"))
             .chain([
                 TextRef::verbatim(&row.conflict),
                 suggested,
-                text("swap-offer-fits"),
+                text("ui-swap-offer-fits"),
             ])
-            .chain(row.outside_cycle.then(|| text("swap-offer-outside"))),
-        Some(text("swap-offer-apply")),
+            .chain(row.outside_cycle.then(|| text("ui-swap-offer-outside"))),
+        Some(text("ui-swap-offer-apply")),
     );
     band.children.push(
-        TreeNode::new(id.child("dismiss"), NodeKind::Button).with_text(text("swap-offer-dismiss")),
+        TreeNode::new(id.child("dismiss"), NodeKind::Button).with_text(text("ui-swap-offer-dismiss")),
     );
     band.role = crate::toolkit::component::Role::Status;
     band.live = Some(Live::Polite);
@@ -335,7 +335,7 @@ fn swap_undo_band(parent: &NodeId, row: &crate::preferences::SwapUndoRow) -> Tre
         Level::Info,
         [TextRef::verbatim(&row.receipt)],
         Some(TextRef::new(tessera_i18n::Message::from_bundle(
-            "swap-offer-undo",
+            "ui-swap-offer-undo",
         ))),
     );
     band.role = crate::toolkit::component::Role::Status;

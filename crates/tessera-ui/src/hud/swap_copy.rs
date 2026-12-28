@@ -13,7 +13,7 @@ pub fn swap_conflict_text(
     mut application: impl FnMut(WindowId) -> Option<String>,
 ) -> String {
     let Some((axis, members)) = refusal.conflicting_members() else {
-        return localizer.text("swap-conflict-unknown");
+        return localizer.text("ui-swap-conflict-unknown");
     };
     let mut names = Vec::new();
     for &member in &members {
@@ -22,29 +22,23 @@ pub fn swap_conflict_text(
             .filter(|name| !name.is_empty());
         let name = match name {
             Some(name) => name,
-            None if members.len() == 1 => localizer.text("swap-conflict-anonymous"),
-            None => return localizer.text("swap-conflict-unknown"),
+            None if members.len() == 1 => localizer.text("ui-swap-conflict-anonymous"),
+            None => return localizer.text("ui-swap-conflict-unknown"),
         };
         if !names.contains(&name) {
             names.push(name);
         }
     }
     if members.len() == 1 {
-        return localizer.text_with_pairs("swap-conflict-single", &[("app", names.remove(0))]);
+        return localizer.text_with_pairs("ui-swap-conflict-single", &[("app", names.remove(0))]);
     }
-    let suffix = match axis {
-        SizeAxis::Width => "row",
-        SizeAxis::Height => "column",
+    let (one, many) = match axis {
+        SizeAxis::Width => ("ui-swap-conflict-one-row", "ui-swap-conflict-row"),
+        SizeAxis::Height => ("ui-swap-conflict-one-column", "ui-swap-conflict-column"),
     };
     if names.len() == 1 {
-        return localizer.text_with_pairs(
-            format!("swap-conflict-one-{suffix}"),
-            &[("app", names.remove(0))],
-        );
+        return localizer.text_with_pairs(one, &[("app", names.remove(0))]);
     }
     let last = names.pop().expect("more than one application");
-    localizer.text_with_pairs(
-        format!("swap-conflict-{suffix}"),
-        &[("first", names.join(", ")), ("second", last)],
-    )
+    localizer.text_with_pairs(many, &[("first", names.join(", ")), ("second", last)])
 }
