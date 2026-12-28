@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Compare a realized picture with the neutral picture source.
+
+use std::rc::Rc;
+use tessera_core::layout::LayoutId;
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::diagram::RowDiagram;
+use tessera_ui::preview::PreviewColor;
+use tessera_ui::preview::artwork::{PictureContext, PictureSource, Playback};
+use tessera_ui::thumbnail::Thumbnail;
+use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::Rect;
+
+/// Maximum per-channel difference after compositing over black and white.
+pub const ARTWORK_CHANNEL_TOLERANCE: u8 = 12;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ArtworkMotion {
+    Normal,
+    Reduced,
+    Instant,
+}
+
+/// A neutral picture and the environment in which the provider realizes it.
+#[derive(Clone, Debug)]
+pub struct ArtworkCase {
+    pub node: ResolvedNode,
+    pub dark: bool,
+    pub size: (u32, u32),
+    pub scale: u32,
+    pub motion: ArtworkMotion,
+    /// Force the provider's unsupported-operation path.
+    pub fallback: bool,
+}
+
+impl ArtworkCase {
+    fn context(&self, playback: Playback) -> PictureContext {
+        PictureContext {
+            dark: self.dark,
+            high_contrast: false,
+            size: (f64::from(self.size.0), f64::from(self.size.1)),
+            playback,
+        }
+    }
+
+    fn frame(&self, playback: Playback) -> tessera_ui::preview::artwork::Frame {
+        PictureSource::of(&self.node)
+            .artwork(self.context(playback))
+            .expect("the neutral picture exists")
+    }
+
+    fn pixels(&self, playback: Playback) -> Thumbnail {
+        self.frame(playback)
+            .raster(self.size.0 * self.scale, self.size.1 * self.scale)
+            .expect("the neutral picture rasterizes")
+    }
+}
+
+fn picture_case(dark: bool, accent: PreviewColor, scale: u32, fallback: bool) -> ArtworkCase {
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.light.preview = drawn.light.preview.with_accent(accent);
+    drawn.dark.preview = drawn.dark.preview.with_accent(accent);
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("artwork-conformance"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    let size = (160, 100);
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: size.0,
+            height: size.1,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(drawn),
+    );
+    ArtworkCase {
+        node,
+        dark,
+        size,
+        scale,
+        motion: ArtworkMotion::Normal,
+        fallback,
+    }
+}
+
+/// A real native picture control. Capture the displayed pixels, not its input image.
+pub trait RealizedArtwork {
+    /// Open or update the product control with the supplied node and appearance.
+    fn show(&mut self, case: &ArtworkCase);
+    /// Advance its presentation clock without a user gesture.
+    fn advance(&mut self, elapsed_ms: u32);
+    /// Capture the displayed picture as straight-alpha RGBA at physical pixel size.
+    fn capture(&mut self) -> Thumbnail;
+    /// Whether the decoration is a separate accessibility element or focus stop.
+    fn decoration_exposed(&self) -> bool;
+    fn close(&mut self);
+}
+
+/// Compare each displayed pixel over contrasting backgrounds, including alpha and edges.
+pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
+    assert_eq!(
+        (actual.width, actual.height),
+        (expected.width, expected.height),
+        "artwork dimensions"
+    );
+    let bytes = expected.width * expected.height * 4;
+    assert_eq!(expected.rgba.len(), bytes, "reference pixel buffer");
+    assert_eq!(actual.rgba.len(), bytes, "native pixel buffer");
+    for (index, (a, e)) in actual
+        .rgba
+        .chunks_exact(4)
+        .zip(expected.rgba.chunks_exact(4))
+        .enumerate()
+    {
+        for background in [0u16, 255] {
+            for channel in 0..3 {
+                let composite = |p: &[u8]| {
+                    (u16::from(p[channel]) * u16::from(p[3])
+                        + background * (255 - u16::from(p[3]))
+                        + 127)
+                        / 255
+                };
+                assert!(
+                    composite(a).abs_diff(composite(e)) <= u16::from(ARTWORK_CHANNEL_TOLERANCE),
+                    "artwork pixel ({}, {}) channel {channel} on {background}: {a:?} != {e:?}",
+                    index % expected.width,
+                    index / expected.width
+                );
+            }
+        }
+    }
+}
+
+/// Exercise one open native control through animation, fallback, appearance and scale changes.
+pub fn assert_artwork_conforms(surface: &mut impl RealizedArtwork) {
+    for (dark, accent, scale, fallback) in [
+        (false, PreviewColor(30, 170, 70), 1, false),
+        (false, PreviewColor(122, 53, 190), 1, false),
+        (true, PreviewColor(30, 170, 70), 2, false),
+        (true, PreviewColor(122, 53, 190), 1, true),
+    ] {
+        let mut case = picture_case(dark, accent, scale, fallback);
+        surface.show(&case);
+        assert!(
+            !surface.decoration_exposed(),
+            "decorative artwork must not be exposed or focusable"
+        );
+        let first = case.frame(Playback::At(0));
+        let duration = first.duration_ms;
+        let frame_ms = first.frame_ms.max(1);
+        assert!(duration > 0, "the animation case must animate");
+        for elapsed in [
+            0,
+            duration / 4 / frame_ms * frame_ms,
+            duration / 2 / frame_ms * frame_ms,
+            duration,
+        ] {
+            surface.advance(elapsed);
+            let playback = if elapsed >= duration {
+                Playback::Still
+            } else {
+                Playback::At(elapsed)
+            };
+            assert_artwork_pixels(&surface.capture(), &case.pixels(playback));
+        }
+        for motion in [ArtworkMotion::Reduced, ArtworkMotion::Instant] {
+            case.motion = motion;
+            surface.show(&case);
+            for elapsed in [0, duration / 2, duration] {
+                surface.advance(elapsed);
+                assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+            }
+        }
+    }
+    let mut case = picture_case(false, PreviewColor(30, 170, 70), 1, false);
+    let miniature = tessera_ui::preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
+    let node = TreeNode::new(
+        NodeId::root(Surface::Tray).child("preview"),
+        NodeKind::Preview,
+    )
+    .with_miniature(miniature);
+    case.size = (30, 19);
+    case.motion = ArtworkMotion::Reduced;
+    case.node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 30,
+            height: 19,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    surface.show(&case);
+    surface.advance(0);
+    assert!(
+        !surface.decoration_exposed(),
+        "decorative artwork must not be exposed or focusable"
+    );
+    assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+    surface.close();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    struct Picture {
+        case: Option<ArtworkCase>,
+        elapsed: u32,
+        stale: bool,
+        exposed: bool,
+    }
+    impl RealizedArtwork for Picture {
+        fn show(&mut self, case: &ArtworkCase) {
+            self.case = Some(case.clone());
+            self.elapsed = 0;
+        }
+        fn advance(&mut self, elapsed_ms: u32) {
+            self.elapsed = elapsed_ms;
+        }
+        fn capture(&mut self) -> Thumbnail {
+            let case = self.case.as_ref().unwrap();
+            let playback = if case.motion != ArtworkMotion::Normal || self.stale {
+                Playback::Still
+            } else {
+                Playback::At(self.elapsed)
+            };
+            case.pixels(playback)
+        }
+        fn decoration_exposed(&self) -> bool {
+            self.exposed
+        }
+        fn close(&mut self) {
+            self.case = None;
+        }
+    }
+
+    #[test]
+    fn suite_rejects_a_still_in_place_of_animation_and_exposed_decoration() {
+        for (stale, exposed, should_fail) in [
+            (false, false, false),
+            (true, false, true),
+            (false, true, true),
+        ] {
+            let mut picture = Picture {
+                case: None,
+                elapsed: 0,
+                stale,
+                exposed,
+            };
+            let result = catch_unwind(AssertUnwindSafe(|| assert_artwork_conforms(&mut picture)));
+            assert_eq!(result.is_err(), should_fail);
+        }
+    }
+
+    #[test]
+    fn comparison_rejects_changed_opaque_color_and_missing_alpha() {
+        let expected = Thumbnail {
+            width: 1,
+            height: 1,
+            rgba: vec![40, 100, 180, 255],
+        };
+        assert_artwork_pixels(&expected, &expected);
+        for rgba in [vec![180, 20, 180, 255], vec![40, 100, 180, 0]] {
+            let actual = Thumbnail {
+                width: 1,
+                height: 1,
+                rgba,
+            };
+            assert!(catch_unwind(|| assert_artwork_pixels(&actual, &expected)).is_err());
+        }
+    }
+}
