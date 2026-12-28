@@ -108,7 +108,16 @@ pub fn expect_refusal(expected: &str, control: impl FnOnce()) -> String {
     drop(guard);
     if reports.reports.len() == 1
         && reports.reports[0].message.contains(expected)
-        && result.is_err()
+        && result
+            .as_ref()
+            .err()
+            .and_then(|payload| {
+                payload
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| payload.downcast_ref::<&str>().copied())
+            })
+            .is_some_and(|message| message == reports.reports[0].message)
     {
         return reports.reports.pop().expect("one report").message;
     }

@@ -49,6 +49,16 @@ fn child_probe() {
                 panic!("first unwind panic");
             });
         }
+        "replacement-text" | "replacement-opaque" | "replacement-same" => {
+            expect_refusal("expected refusal", || {
+                let _ = std::panic::catch_unwind(|| panic!("expected refusal"));
+                match mode.as_str() {
+                    "replacement-text" => std::panic::resume_unwind(Box::new("different failure")),
+                    "replacement-opaque" => std::panic::resume_unwind(Box::new(7_u32)),
+                    _ => std::panic::resume_unwind(Box::new(String::from("expected refusal"))),
+                }
+            });
+        }
         _ => panic!("unknown probe"),
     }
 }
@@ -105,4 +115,17 @@ fn panic_during_unwind_prints_both_panics() {
     assert!(!output.status.success());
     assert!(stderr.contains("first unwind panic"), "{stderr}");
     assert!(stderr.contains("panic in destructor"), "{stderr}");
+}
+
+#[test]
+fn substituted_panic_payload_must_match_the_recorded_message() {
+    for mode in ["replacement-text", "replacement-opaque"] {
+        let output = child(mode);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{mode} was accepted");
+        assert!(stderr.contains("expected refusal"), "{mode}: {stderr}");
+    }
+    let same = child("replacement-same");
+    assert!(same.status.success());
+    assert!(same.stderr.is_empty());
 }
