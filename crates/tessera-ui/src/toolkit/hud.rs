@@ -78,6 +78,15 @@ fn swap_comparison(root: &NodeId, current: LayoutId, suggested: LayoutId) -> Tre
         |key: &str, layout: LayoutId, caption: &'static str, description: &'static str| {
             let group = id.keyed("sample", key);
             let mut sample = thumbnail_miniature(layout, HUD_SAMPLE_WINDOWS);
+            // The illustration tracks four identities even when a layout stacks them.
+            let pieces = if sample.tiled.is_empty() {
+                &mut sample.floating
+            } else {
+                &mut sample.tiled
+            };
+            if let Some(last) = pieces.last().cloned() {
+                pieces.resize(HUD_SAMPLE_WINDOWS as usize, last);
+            }
             for (index, piece) in sample
                 .tiled
                 .iter_mut()

@@ -13,6 +13,23 @@ use tessera_ui::toolkit::paint::VectorPainter;
 use tessera_ui::*;
 
 #[test]
+fn comparison_has_four_sample_windows_even_for_stacked_layouts() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{Hud, HudNotice};
+    use tessera_ui::preview::artwork::{Playback, comparison_miniatures};
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::hud::HudParts;
+    let mut notice = HudNotice::told(Level::Info, "offer");
+    notice.comparison = Some((LayoutId::Maximized, LayoutId::Tall));
+    let tree = Hud::tree(&notice);
+    let samples = HudParts::of(&tree).unwrap().comparison.unwrap();
+    let before = samples.now.miniature.as_ref().unwrap();
+    let after = samples.suggested.miniature.as_ref().unwrap();
+    assert_eq!(before.tiled.len() + before.floating.len(), 4);
+    assert_eq!(after.tiled.len() + after.floating.len(), 4);
+    assert!(comparison_miniatures(before, after, Playback::At(600)).is_some());
+}
+#[test]
 fn swap_content_runs_twice_then_holds_and_replays_with_reduced_motion() {
     use tessera_ui::hud::SwapContentTimeline;
     let mut timeline = SwapContentTimeline::new(false);
