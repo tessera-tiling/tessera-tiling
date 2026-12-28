@@ -236,7 +236,8 @@ QQC2.ApplicationWindow {
         id: nativeButton
         x: 20; y: 20; width: 360; height: 50
         text: "Apply"
-        icon.name: "go-next"
+        icon.name: "emblem-warning"
+        icon.source: "qrc:/icons/hicolor/scalable/apps/emblem-warning.svg"
         icon.color: "#ff00ff"
         Accessible.defaultButton: true
         Item { objectName: "native-icon-middle"; x: 120; width: 120; height: parent.height }
