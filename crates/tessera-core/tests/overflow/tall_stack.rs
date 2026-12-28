@@ -102,6 +102,12 @@ fn a_refused_exchange_reports_its_proposed_stack() {
             (WindowId::new(4), OUTPUT, Some(1))
         ]
     );
+    let text = facts.to_string();
+    assert!(
+        text.contains("window 1 from output 0 rank 1 to output 0 rank 4"),
+        "{text}"
+    );
+    assert!(text.contains("declared 800x600"), "{text}");
 }
 
 #[test]
@@ -113,6 +119,25 @@ fn overflow_preserves_the_larger_window_outside_a_failing_bsp_branch() {
         state.set_declared_minimum(WindowId::new(id), LearnedMinimum { width: 0, height });
     }
     assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(2)));
+}
+
+#[test]
+fn overflow_tries_a_containing_bsp_split_when_its_failing_branch_is_protected() {
+    let mut state = tall(&[1, 2, 3]);
+    state.set_work_area(OUTPUT, rect(0, 0, 1800, 1000));
+    state.set_output_layout(OUTPUT, LayoutId::Bsp);
+    for id in [2, 3].map(WindowId::new) {
+        state.set_declared_minimum(
+            id,
+            LearnedMinimum {
+                width: 0,
+                height: 600,
+            },
+        );
+        state.window_mut(id).unwrap().model.set_user_float(false);
+    }
+    assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(1)));
+    assert_eq!(state.tiled_window_ids(OUTPUT), [1, 2, 3].map(WindowId::new));
 }
 
 #[test]

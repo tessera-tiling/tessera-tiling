@@ -85,6 +85,22 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
             .unwrap();
         assert!(floats(&fx), "pass {pass}");
     }
+    for _ in 0..3 {
+        fx.handle(Input::Command(Command::ReevaluateWindows))
+            .unwrap();
+        answers.lock().unwrap().push((
+            b,
+            LayoutResult::Done(EvaluationOutcome {
+                placements: vec![Placement {
+                    window: REFUSING,
+                    frame: rect(1000, 0, 500, 800),
+                }],
+                state: None,
+            }),
+        ));
+        settle(&mut fx);
+        assert!(floats(&fx), "a candidate must also place the existing tile");
+    }
     let fit = rect(1000, 0, 500, 800);
     for _ in 0..3 {
         if !floats(&fx) {
@@ -95,10 +111,16 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         answers.lock().unwrap().push((
             b,
             LayoutResult::Done(EvaluationOutcome {
-                placements: vec![Placement {
-                    window: REFUSING,
-                    frame: fit,
-                }],
+                placements: vec![
+                    Placement {
+                        window: REFUSING,
+                        frame: fit,
+                    },
+                    Placement {
+                        window: WindowId::new(4),
+                        frame: rect(1500, 0, 500, 800),
+                    },
+                ],
                 state: None,
             }),
         ));
@@ -205,6 +227,15 @@ fn an_exchange_waits_for_the_script_on_the_destination(
 
 #[test]
 fn overflow_waits_for_the_real_slot_on_a_scripted_output() {
+    scripted_overflow(false);
+}
+
+#[test]
+fn a_failed_overflow_script_does_not_float_or_move_the_source_window() {
+    scripted_overflow(true);
+}
+
+fn scripted_overflow(fail: bool) {
     let (mut fx, answers) = custom_desk(3, "move-to-output");
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
@@ -231,6 +262,21 @@ fn overflow_waits_for_the_real_slot_on_a_scripted_output() {
     let window = fx.session.state().window(waiting).unwrap();
     assert_eq!(window.output(), a);
     assert!(!window.is_floating());
+    if fail {
+        for _ in 0..3 {
+            answers.lock().unwrap().push((
+                b,
+                LayoutResult::Failed {
+                    feedback: "no result".into(),
+                },
+            ));
+            settle(&mut fx);
+        }
+        let window = fx.session.state().window(waiting).unwrap();
+        assert_eq!(window.output(), a);
+        assert!(!window.is_floating());
+        return;
+    }
     for _ in 0..3 {
         if fx.session.state().window(waiting).unwrap().output() == b {
             break;

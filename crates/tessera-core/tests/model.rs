@@ -357,7 +357,13 @@ mod session_model {
                 state.size_measurement_request(id, first.effective),
                 Some((first.requested, confirming.requested))
             );
-            assert!(state.measure_size_reply(confirming));
+            assert!(!state.measure_size_reply(confirming));
+            assert_eq!(state.minimum_floor(id).width, 0);
+            inventory(&mut state, id, Some(confirming.effective));
+            assert_eq!(
+                state.size_measurement_request(id, confirming.effective),
+                None
+            );
             assert_eq!(
                 state.minimum_floor(id),
                 LearnedMinimum {
