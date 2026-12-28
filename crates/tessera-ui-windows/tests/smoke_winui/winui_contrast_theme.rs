@@ -152,6 +152,82 @@ fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
 }
 
 #[test]
+#[ignore = "live desktop: run through contrast-supervisor.ps1"]
+fn preferences_failure_caption_survives_contrast_switches() {
+    assert_eq!(
+        std::env::var("TESSERA_CONTRAST_SUPERVISED").as_deref(),
+        Ok("1")
+    );
+    assert!(
+        contrast_theme().is_none(),
+        "the session starts without contrast"
+    );
+    use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
+    let _live = crate::common::uia::live_window();
+    let mut facts = UiSessionFacts::new(Platform::Windows);
+    if std::env::var_os("TESSERA_CONTRAST_FORCED_SCHEME").is_some() {
+        facts = facts.with_scheme(tessera_ui::color_scheme::SchemeChoice::Light);
+    }
+    let _provider = tessera_ui_windows::WinUiProviderFactory::SYSTEM
+        .open(&facts)
+        .expect("the WinUI provider starts");
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    let adapter = Win32RuntimeAdapter::new();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| {
+            Err(tessera_ui::ChangeFailure::NotSaved {
+                message: "The disk is full.".to_owned(),
+                detail: String::new(),
+            })
+        }),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Application));
+    let window = wait_until(APPEAR, process_window).expect("Preferences appears");
+    bring_to_foreground(window);
+    let switch = localizer.text("ui-header-tiling-switch");
+    wait_until(APPEAR, || {
+        common::uia::toggle_named_switch(window, &switch).then_some(())
+    })
+    .expect("the switch displays the save failure");
+    wait_until(APPEAR, || title_colors(window, "The disk is full."))
+        .expect("the save failure caption is visible");
+    for transition in 0..10 {
+        let on = transition % 2 == 0;
+        eprintln!("contrast transition {} on={on}", transition + 1);
+        set_contrast(on);
+        if on && std::env::var_os("TESSERA_CONTRAST_CRASH_PROBE").is_some() {
+            std::process::abort();
+        }
+        wait_until(APPEAR, || (contrast_theme().is_some() == on).then_some(()))
+            .expect("Windows applies the contrast setting");
+        wait_until(APPEAR, || title_colors(window, "The disk is full."))
+            .expect("Preferences remains usable");
+    }
+    // SAFETY: the handle belongs to the live Preferences window.
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+            Some(window),
+            windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
+            Default::default(),
+            Default::default(),
+        )
+    }
+    .expect("Preferences receives close");
+    wait_until(APPEAR, || process_window().is_none().then_some(())).expect("Preferences closes");
+    adapter.activate_action(&preferences_page_action(SectionId::Application));
+    let reopened = wait_until(APPEAR, process_window).expect("Preferences reopens");
+    let title = SectionId::Application.title(&localizer);
+    wait_until(APPEAR, || title_colors(reopened, &title)).expect("the reopened page is usable");
+}
+
+#[test]
 #[ignore = "live: changes the colours of the whole Windows desktop"]
 fn an_open_window_follows_a_contrast_theme_on_and_off() {
     let _ = tracing_subscriber::fmt()
