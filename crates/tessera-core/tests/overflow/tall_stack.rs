@@ -224,6 +224,10 @@ fn swap_offer_rank_waits_for_all_trials_and_breaks_ties_by_cycle_order() {
 
     let mut failed = SwapRanking::new([(custom.clone(), 0)]);
     failed.answer(&custom, Err(()));
+    let mut complete = SwapRanking::new([(custom.clone(), 0)]);
+    complete.answer(&custom, Ok(None));
+    complete.answer(&custom, Err(()));
+    assert_eq!(complete.result(), SwapSearchResult::NoFit);
     assert_eq!(failed.result(), SwapSearchResult::Incomplete);
 }
 
