@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+mod worker;
+
+fn next_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+#[cfg(feature = "probe")]
+static PREPARATION_THREADS: std::sync::Mutex<Vec<std::thread::ThreadId>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "probe")]
+pub fn take_comparison_preparation_threads() -> Vec<std::thread::ThreadId> {
+    std::mem::take(&mut *PREPARATION_THREADS.lock().expect("preparation threads"))
+}
+
 #[derive(Clone)]
 struct LiveComparison {
     root: Root,
@@ -15,6 +30,7 @@ struct LiveComparison {
     count: u32,
     reduced: bool,
     timer_running: bool,
+    receiver: Option<Rc<std::sync::mpsc::Receiver<Option<worker::Result>>>>,
 }
 thread_local! { static LIVE_COMPARISON: RefCell<Option<LiveComparison>> = const { RefCell::new(None) }; }
 
@@ -103,46 +119,78 @@ pub(crate) fn refresh_comparison(key: Option<&str>) {
     let more = live.root.text_of(OBJECT_NAME, "moreContrast").as_deref() == Some("true");
     let appearance = crate::platform::QtEnvironmentAppearance::new(None, None, reduced, more);
     let drawn = live.drawn.for_notice(&appearance);
-    shim::clear_swap_frames(&live.key);
-    let Some((next, value)) = prepare_comparison(
+    let Some(receiver) = worker::submit(
         &live.source,
-        &drawn,
+        drawn,
         live.room,
         scale,
         reduced,
         live.direction,
     ) else {
-        forget_comparison(live.root);
-        live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
-        live.root.invoke("clearSwapPicture");
         return;
     };
-    live.frame_ms = value["frameMs"].as_u64().expect("prepared frame duration") as u32;
-    live.count = value["count"].as_u64().expect("prepared frame count") as u32;
+    live.generation = next_generation();
+    live.receiver = Some(Rc::new(receiver));
     live.reduced = reduced;
-    let mut clock = tessera_ui::hud::SwapContentTimeline::new(reduced);
-    if !reduced {
-        clock.advance(live.started.elapsed());
-    }
-    let index = clock.frame_index(live.frame_ms).min(live.count) as i32;
-    if live
-        .root
-        .invoke_text("refreshSwapPicture", &value.to_string(), index)
-    {
-        live.root.set_text(OBJECT_NAME, "swapCacheKey", &next);
-        live.key = next;
-        let generation = live.generation;
-        let root = live.root;
-        LIVE_COMPARISON.with(|slot| slot.replace(Some(live)));
-        if clock.needs_frame() {
-            start_comparison_timer(root, generation);
-        }
-    } else {
-        forget_comparison(live.root);
-        live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
-        live.root.invoke("clearSwapPicture");
-        shim::clear_swap_frames(&next);
-    }
+    live.timer_running = false;
+    let generation = live.generation;
+    LIVE_COMPARISON.with(|slot| slot.replace(Some(live)));
+    poll_preparation(generation);
+}
+
+fn poll_preparation(generation: u64) {
+    shim::every(
+        Duration::from_millis(8),
+        Box::new(move || {
+            let event = LIVE_COMPARISON.with(|slot| {
+                let live = slot.borrow();
+                let live = live.as_ref().filter(|live| live.generation == generation)?;
+                let receiver = live.receiver.as_ref()?;
+                Some((live.root, receiver.try_recv()))
+            });
+            let Some((root, event)) = event else {
+                return false;
+            };
+            let result = match event {
+                Ok(Some(result)) => result,
+                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return true,
+            };
+            if root.text_of(OBJECT_NAME, "visible").as_deref() != Some("true") {
+                shim::clear_swap_frames(&result.key);
+                forget_comparison(root);
+                return false;
+            }
+            let complete = result.complete;
+            if !root.invoke_text("refreshSwapPicture", &result.value.to_string(), 0) {
+                shim::clear_swap_frames(&result.key);
+                forget_comparison(root);
+                return false;
+            }
+            let old = LIVE_COMPARISON.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                let live = slot.as_mut().filter(|live| live.generation == generation)?;
+                let old = std::mem::replace(&mut live.key, result.key.clone());
+                live.frame_ms = result.value["frameMs"].as_u64()? as u32;
+                live.count = result.value["count"].as_u64()? as u32;
+                if complete {
+                    live.receiver = None;
+                    live.started = std::time::Instant::now();
+                }
+                Some(old)
+            });
+            let Some(old) = old else {
+                shim::clear_swap_frames(&result.key);
+                return false;
+            };
+            root.set_text(OBJECT_NAME, "swapCacheKey", &result.key);
+            shim::clear_swap_frames(&old);
+            if complete {
+                start_comparison_timer(root, generation);
+            }
+            !complete
+        }),
+    );
 }
 
 fn prepare_comparison(
@@ -153,6 +201,11 @@ fn prepare_comparison(
     reduced: bool,
     direction: TextDirection,
 ) -> Option<(String, serde_json::Value)> {
+    #[cfg(feature = "probe")]
+    PREPARATION_THREADS
+        .lock()
+        .expect("preparation threads")
+        .push(std::thread::current().id());
     use std::sync::atomic::{AtomicU64, Ordering};
     use tessera_ui::preview::artwork::{PASS_MS, PreparedSwap};
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -186,17 +239,25 @@ fn prepare_comparison(
         shim::clear_swap_frames(&id);
         return None;
     };
-    Some((
-        id.clone(),
-        serde_json::json!({
-            "id": id, "count": count, "frameMs": frames.frame_ms,
-            "gap": tessera_ui::hud::SWAP_PICTURE_GAP, "arrowWidth": tessera_ui::hud::SWAP_ARROW_WIDTH, "aspect": tessera_ui::hud::SWAP_PICTURE_ASPECT,
-            "nowCaption": comparison.now_caption, "suggestedCaption": comparison.suggested_caption,
-            "nowName": comparison.now_name, "suggestedName": comparison.suggested_name,
-            "nowDescription": comparison.now_description, "suggestedDescription": comparison.suggested_description,
-            "arrow": tessera_ui::hud::swap_arrow(direction), "rtl": direction == TextDirection::Rtl,
-        }),
-    ))
+    let value = comparison_json(comparison, &id, count, frames.frame_ms, direction);
+    Some((id, value))
+}
+
+fn comparison_json(
+    comparison: &CardComparison,
+    id: &str,
+    count: u32,
+    frame_ms: u32,
+    direction: TextDirection,
+) -> serde_json::Value {
+    serde_json::json!({
+        "id": id, "count": count, "frameMs": frame_ms,
+        "gap": tessera_ui::hud::SWAP_PICTURE_GAP, "arrowWidth": tessera_ui::hud::SWAP_ARROW_WIDTH, "aspect": tessera_ui::hud::SWAP_PICTURE_ASPECT,
+        "nowCaption": comparison.now_caption, "suggestedCaption": comparison.suggested_caption,
+        "nowName": comparison.now_name, "suggestedName": comparison.suggested_name,
+        "nowDescription": comparison.now_description, "suggestedDescription": comparison.suggested_description,
+        "arrow": tessera_ui::hud::swap_arrow(direction), "rtl": direction == TextDirection::Rtl,
+    })
 }
 
 /// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
@@ -265,16 +326,20 @@ pub fn show_card(
     if !old_key.is_empty() {
         shim::clear_swap_frames(&old_key);
     }
-    let mut json: serde_json::Value =
-        serde_json::from_str(&content.json()).expect("card content is valid JSON");
+    let mut json = content.value();
+    forget_comparison(root);
+    let mut generation = None;
     if let Some(comparison) = comparison {
         let scale = read_number(root, OBJECT_NAME, "deviceScale")
             .round()
             .max(1.0) as u32;
         let reduced = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
-        if let Some((key, value)) =
-            prepare_comparison(comparison, drawn, text_room, scale, reduced, direction)
+        if tessera_ui::hud::swap_picture_width(text_room).is_some()
+            && let Some(receiver) =
+                worker::submit(comparison, *drawn, text_room, scale, reduced, direction)
         {
+            let id = next_generation();
+            let key = format!("pending-{id}");
             root.set_text(OBJECT_NAME, "swapCacheKey", &key);
             LIVE_COMPARISON.with(|slot| {
                 slot.replace(Some(LiveComparison {
@@ -283,32 +348,27 @@ pub fn show_card(
                     drawn: *drawn,
                     room: text_room,
                     direction,
-                    key: key.clone(),
-                    generation: key.parse().expect("numeric comparison generation"),
+                    key,
+                    generation: id,
                     started: std::time::Instant::now(),
-                    frame_ms: value["frameMs"].as_u64().expect("prepared frame duration") as u32,
-                    count: value["count"].as_u64().expect("prepared frame count") as u32,
+                    frame_ms: 1,
+                    count: 0,
                     reduced,
                     timer_running: false,
+                    receiver: Some(Rc::new(receiver)),
                 }))
             });
-            json["comparison"] = value;
+            json["comparison"] = comparison_json(comparison, "", 0, 1, direction);
+            generation = Some(id);
         } else {
-            forget_comparison(root);
             root.set_text(OBJECT_NAME, "swapCacheKey", "");
         }
     } else {
-        forget_comparison(root);
         root.set_text(OBJECT_NAME, "swapCacheKey", "");
     }
     root.invoke_text("present", &json.to_string(), milliseconds);
-    if let Some(generation) = LIVE_COMPARISON.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .filter(|live| live.root == root)
-            .map(|live| live.generation)
-    }) {
-        start_comparison_timer(root, generation);
+    if let Some(generation) = generation {
+        poll_preparation(generation);
     }
     let text = measured_text(root, !content.detail.is_empty());
     let line = read_number(root, "message", "firstLineHeight");

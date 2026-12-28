@@ -275,9 +275,10 @@ Kirigami.ShadowedRectangle {
                         objectName: card.namePrefix + "comparison-now"
                         readonly property bool imageReady: status === Image.Ready
                         cache: false
+                        retainWhileLoading: true
                         width: parent.width
                         height: width * (card.comparison?.aspect ?? 0)
-                        source: card.comparison ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/0" : ""
+                        source: card.comparison?.id ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/0" : ""
                         fillMode: Image.PreserveAspectFit
                         Accessible.role: Accessible.Graphic
                         Accessible.name: card.comparison?.nowDescription ?? ""
@@ -293,9 +294,10 @@ Kirigami.ShadowedRectangle {
                         objectName: card.namePrefix + "comparison-suggested"
                         readonly property bool imageReady: status === Image.Ready
                         cache: false
+                        retainWhileLoading: true
                         width: parent.width
                         height: width * (card.comparison?.aspect ?? 0)
-                        source: card.comparison ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/1" : ""
+                        source: card.comparison?.id ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/1" : ""
                         fillMode: Image.PreserveAspectFit
                         Accessible.role: Accessible.Graphic
                         Accessible.name: card.comparison?.suggestedDescription ?? ""
