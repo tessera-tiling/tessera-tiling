@@ -167,6 +167,149 @@ fn a_long_announcement_wraps_at_the_cores_text_room() {
         "the text wrapped onto more lines"
     );
 }
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn swap_offer_uses_the_neutral_comparison_width() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{HudPictureSource, SWAP_CARD_CLEARANCE, SWAP_CARD_WIDTH};
+
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    let at = shown(&notice);
+    let expected = at
+        .logical(at.work.width())
+        .saturating_sub(SWAP_CARD_CLEARANCE)
+        .min(SWAP_CARD_WIDTH);
+    assert!(at.logical(at.card.width()).abs_diff(expected) <= 1);
+}
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn swap_pictures_have_descriptions_and_distinct_endpoints() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::HudPictureSource;
+    use tessera_ui::toolkit::hud::HudParts;
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(
+        Duration::from_secs(15),
+        Arc::clone(&en),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(crate::common::work_area::primary_work_area());
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    let tree = Hud::tree(&notice);
+    let parts = HudParts::of(&tree).unwrap().comparison.unwrap();
+    let names = [parts.now, parts.suggested]
+        .map(|part| part.accessible_name.as_ref().unwrap().resolve(&en));
+    hud.show(&tree);
+    let window = crate::hud_area::find_hud();
+    let bounds = crate::common::uia::wait_until(Duration::from_secs(10), || {
+        // SAFETY: the automation objects and the window remain live during the queries.
+        crate::common::uia::with_uia(window, |automation, root| unsafe {
+            Ok([
+                crate::common::uia::largest_live_named(automation, root, &names[0])?
+                    .CurrentBoundingRectangle()?,
+                crate::common::uia::largest_live_named(automation, root, &names[1])?
+                    .CurrentBoundingRectangle()?,
+            ])
+        })
+    })
+    .expect("both localized comparison images are accessible");
+    // SAFETY: each screen DC is released after reading the image bounds.
+    let sample = |area: RECT| unsafe {
+        let dc = GetDC(None);
+        let mut pixels = Vec::new();
+        for y in [15, 35, 55, 75, 90] {
+            for x in [15, 35, 55, 75, 90] {
+                pixels.push(
+                    GetPixel(
+                        dc,
+                        area.left + (area.right - area.left) * x / 100,
+                        area.top + (area.bottom - area.top) * y / 100,
+                    )
+                    .0,
+                );
+            }
+        }
+        ReleaseDC(None, dc);
+        pixels
+    };
+    let initial = bounds.map(&sample);
+    let mut changed = [false; 2];
+    for _ in 0..25 {
+        std::thread::sleep(Duration::from_millis(100));
+        for index in 0..2 {
+            changed[index] |= sample(bounds[index]) != initial[index];
+        }
+    }
+    std::thread::sleep(Duration::from_millis(3000));
+    let pixels = bounds.map(sample);
+    assert_eq!(changed, [true, true], "both pictures animate");
+    hud.destroy();
+    crate::hud_area::wait_for_hud(false);
+    assert_ne!(
+        pixels[0], pixels[1],
+        "the settled current and suggested layouts differ"
+    );
+}
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn narrow_swap_offer_keeps_the_action_without_pictures() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{HudPictureSource, NoticeAction};
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    use windows::core::PCWSTR;
+
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let en = Arc::new(Localizer::with_locale("en"));
+    let hud = Win32RuntimeAdapter::new().create_hud(
+        Duration::from_secs(15),
+        Arc::clone(&en),
+        DrawnValues::DEFAULT,
+    );
+    hud.input().expect("input").bind(Arc::new(|_| {}));
+    let work = crate::common::work_area::primary_work_area();
+    hud.place_within(Rect::new(work.x(), work.y(), 140, work.height()).unwrap());
+    let mut notice = HudNotice::told(Level::Info, "Swap offer").with_actions(
+        NoticeAction {
+            label: tessera_ui::toolkit::component::TextRef::verbatim("Apply"),
+            action: tessera_ui::tray::TrayAction::OpenPreferences,
+        },
+        None,
+        &en,
+    );
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    let tree = Hud::tree(&notice);
+    let title: Vec<u16> = spoken_text(&tree, &en).encode_utf16().chain([0]).collect();
+    hud.show(&tree);
+    let found = crate::common::uia::wait_until(Duration::from_secs(10), || {
+        // SAFETY: the title is NUL-terminated and lives through the lookup.
+        let window = unsafe { FindWindowW(None, PCWSTR(title.as_ptr())).ok()? };
+        crate::common::uia::has_named_element(window, "Apply").then_some(())
+    });
+    hud.destroy();
+    assert!(
+        found.is_some(),
+        "the action remains available when the pictures do not fit"
+    );
+}
 
 /// The card shows the icon of Tessera, and a warning and a failure each show a sign in the colour
 /// the core gives it. Good news has no sign.
