@@ -276,6 +276,7 @@ Item {
             label: view.label
             enabled: view.node.enabled
             value: view.node.value ?? ""
+            swatchValue: view.node.swatch ?? ""
             Accessible.name: label
             onPicked: hex => view.controller.edit(view.node.id, hex)
             onEscaped: view.controller.escape()

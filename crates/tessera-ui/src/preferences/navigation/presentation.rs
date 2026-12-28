@@ -31,6 +31,18 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn search_section_keeps_readable_native_ink() {
+        for (ground, ink) in [([255; 3], [50; 3]), ([0; 3], [200; 3])] {
+            for high in [false, true] {
+                assert_eq!(
+                    readable(SearchHitRow::SECTION_INK, ink, &[ground], high),
+                    ink
+                );
+            }
+        }
+    }
 }
 
 impl SearchHitRow {

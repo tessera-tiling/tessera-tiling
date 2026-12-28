@@ -141,6 +141,10 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             NodeState::Text(text) => Some(text.clone()),
             _ => None,
         },
+        "swatch": match &record.state {
+            NodeState::Text(text) if node.kind == Kind::Color => tessera_ui::toolkit::component::color_swatch(text),
+            _ => None,
+        },
         "number": match &record.state {
             NodeState::Number(number) => Some(json!({
                 "value": number.value,
