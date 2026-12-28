@@ -107,7 +107,7 @@ mod tests {
         // locked only to copy its NUL-terminated UTF-16 out, and the clipboard is
         // closed before the block is unlocked result is returned.
         unsafe {
-            OpenClipboard(Some(owner)).map_err(|error| format!("OpenClipboard: {error}"))?;
+            open_clipboard(owner).map_err(|error| format!("OpenClipboard: {error}"))?;
             let handle = match GetClipboardData(CF_UNICODETEXT) {
                 Ok(handle) => handle,
                 Err(error) => {
