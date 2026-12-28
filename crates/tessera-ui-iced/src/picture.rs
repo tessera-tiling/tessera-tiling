@@ -10,6 +10,30 @@ use tessera_ui::preview::artwork::{
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 
+struct ReservedPixels {
+    pixels: Vec<u8>,
+    _reservation: PictureReservation,
+}
+
+impl AsRef<[u8]> for ReservedPixels {
+    fn as_ref(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
+fn image_with_reservation(
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    reservation: PictureReservation,
+) -> iced::widget::image::Handle {
+    let bytes = iced::advanced::graphics::core::Bytes::from_owner(ReservedPixels {
+        pixels,
+        _reservation: reservation,
+    });
+    iced::widget::image::Handle::from_rgba(width, height, bytes)
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Picture {
     source: tessera_ui::preview::artwork::PictureSource,
@@ -23,7 +47,6 @@ pub(crate) struct Picture {
 struct PictureCache {
     timing: Option<(u32, u32, u32)>,
     pending: bool,
-    reservation: Option<PictureReservation>,
     image: Option<(
         bool,
         u32,
@@ -141,22 +164,22 @@ impl Picture {
                 let image = frame
                     .and_then(|frame| frame.raster(pixel_width, pixel_height))
                     .map(|pixels| {
-                        iced::widget::image::Handle::from_rgba(
+                        image_with_reservation(
                             pixels.width as u32,
                             pixels.height as u32,
                             pixels.rgba,
+                            reservation,
                         )
                     });
-                (timing, image, reservation)
+                (timing, image)
             },
-            move |(timing, image, reservation)| {
+            move |(timing, image)| {
                 if !delivery_cancellation.is_cancelled()
                     && let Some(cache) = weak.upgrade()
                 {
                     let mut cache = cache.lock().unwrap();
                     cache.pending = false;
                     cache.timing = timing.or(cache.timing);
-                    cache.reservation = image.as_ref().map(|_| reservation);
                     cache.image = image.map(|image| (dark, width, height, playback, image));
                 }
             },
@@ -360,5 +383,22 @@ impl<Message> canvas::Program<Message> for CardPicture {
         let mut frame = Frame::new(renderer, bounds.size());
         self.0.paint(&mut FramePainter { frame: &mut frame });
         vec![frame.into_geometry()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cloned_image_keeps_its_raster_reservation() {
+        let budget = PictureBudget::new(4);
+        let reservation = budget.reserve_raster(1, 1, 1).unwrap();
+        let image = image_with_reservation(1, 1, vec![0; 4], reservation);
+        let retained = image.clone();
+        drop(image);
+        assert!(budget.reserve(1).is_none());
+        drop(retained);
+        assert!(budget.reserve(4).is_some());
     }
 }
