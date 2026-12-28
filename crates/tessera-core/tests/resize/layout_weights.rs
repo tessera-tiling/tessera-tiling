@@ -451,7 +451,7 @@ fn weight_slot_count_is_pinned_for_every_layout() {
     }
 }
 #[test]
-fn a_dragged_four_column_layout_uses_a_derived_main_count_when_floors_need_room() {
+fn learned_floors_do_not_change_the_chosen_four_column_main_count() {
     let mut state = state(LayoutId::FourColumnLeft, 4);
     assert!(state.resize_line_weights(WindowId::new(0), rect(500, 0, 800, 1000)));
     let weights = state.areas.values().next().unwrap().weights[&LayoutId::FourColumnLeft].clone();
@@ -465,20 +465,9 @@ fn a_dragged_four_column_layout_uses_a_derived_main_count_when_floors_need_room(
         );
     }
 
-    let placements = state.placements_for_output(OUTPUT).unwrap();
-    assert_eq!(placements.len(), 4);
-    for placement in &placements {
-        assert!(placement.frame.width() >= 600, "{placement:?}");
-        assert_eq!(
-            rect(0, 0, 2000, 1000).intersection(placement.frame),
-            Some(placement.frame)
-        );
-    }
-    for (index, first) in placements.iter().enumerate() {
-        for second in &placements[index + 1..] {
-            assert!(first.frame.intersection(second.frame).is_none());
-        }
-    }
+    assert!(
+        matches!(state.placements_for_output(OUTPUT), Err(tessera_core::CoreError::Layout(error)) if error.is_refusal())
+    );
     assert_eq!(state.effective(Some(OUTPUT)).options.main_pane_count, 1);
     assert_eq!(
         state.areas.values().next().unwrap().weights[&LayoutId::FourColumnLeft],
@@ -486,16 +475,16 @@ fn a_dragged_four_column_layout_uses_a_derived_main_count_when_floors_need_room(
     );
 }
 #[test]
-fn a_dragged_four_column_layout_allocates_configured_minimums_before_expansion() {
+fn configured_minimums_fit_without_changing_the_chosen_four_column_main_count() {
     let mut state = state(LayoutId::FourColumnLeft, 4);
     assert!(state.resize_line_weights(WindowId::new(0), rect(500, 0, 800, 1000)));
     let weights = state.areas.values().next().unwrap().weights[&LayoutId::FourColumnLeft].clone();
-    state.update_policy(|policy| policy.window_minimum_size.width = 600);
+    state.update_policy(|policy| policy.window_minimum_size.width = 400);
 
     let placements = state.placements_for_output(OUTPUT).unwrap();
     assert_eq!(placements.len(), 4);
     for placement in &placements {
-        assert!(placement.frame.width() >= 600, "{placement:?}");
+        assert!(placement.frame.width() >= 400, "{placement:?}");
         assert_eq!(
             rect(0, 0, 2000, 1000).intersection(placement.frame),
             Some(placement.frame)

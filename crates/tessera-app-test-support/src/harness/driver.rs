@@ -329,7 +329,13 @@ impl GeometryRequest for Driver {
         let (status, effective) = if width != target.width() || height != target.height() {
             (
                 GeometryStatus::Clamped,
-                Rect::new(target.x(), target.y(), width, height).unwrap(),
+                self.0
+                    .clamped_frames
+                    .lock()
+                    .unwrap()
+                    .get(&window)
+                    .copied()
+                    .unwrap_or_else(|| Rect::new(target.x(), target.y(), width, height).unwrap()),
             )
         } else if min_width.is_some() || min_height.is_some() {
             (GeometryStatus::Applied, target)

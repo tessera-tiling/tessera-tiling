@@ -174,7 +174,10 @@ impl LayoutError {
     /// when the area is too small for the requested frames.
     #[must_use]
     pub const fn is_refusal(self) -> bool {
-        matches!(self, Self::FloorsExceedArea | Self::DegenerateGeometry)
+        matches!(
+            self,
+            Self::FloorsExceedArea | Self::StripFloorsExceedArea { .. } | Self::DegenerateGeometry
+        )
     }
 }
 

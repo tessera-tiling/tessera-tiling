@@ -317,6 +317,76 @@ mod session_model {
             clamp(&mut state, id, 430, 450);
             assert_eq!(state.minimum_floor(id).width, 0);
         }
+
+        fn measured(
+            id: WindowId,
+            requested: u32,
+            reached: u32,
+        ) -> tessera_core::conciliation::SettleOutcome {
+            tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: Rect::new(10, 50, requested, 800).unwrap(),
+                effective: Rect::new(10, 50, reached, 800).unwrap(),
+                status: tessera_core::conciliation::SettleStatus::Clamped,
+            }
+        }
+
+        fn inventory(state: &mut Session, id: WindowId, frame: Option<Rect>) {
+            let workspace = WorkspaceId::new(0);
+            let mut windows = Vec::new();
+            if let Some(frame) = frame {
+                let mut window = Window::new(id, OUT_A, workspace);
+                window.observed.frame = Some(frame);
+                windows.push(window);
+            }
+            state.observe(ObservedChange::Rebuild(snapshot_with(
+                workspace, windows, None,
+            )));
+        }
+
+        #[test]
+        fn a_persistent_limit_binds_only_after_a_fresh_read_and_a_distinct_request() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 600);
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first.requested, first.requested))
+            );
+            assert!(!state.measure_size_reply(first));
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.minimum_floor(id).width, 0);
+            inventory(&mut state, id, Some(first.effective));
+            let confirming = measured(id, 500, 600);
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first.requested, confirming.requested))
+            );
+            assert!(state.measure_size_reply(confirming));
+            assert_eq!(
+                state.minimum_floor(id),
+                LearnedMinimum {
+                    width: 600,
+                    height: 0
+                }
+            );
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+        }
+
+        #[test]
+        fn a_reused_window_id_cannot_inherit_an_opening_sample() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 600);
+            assert!(!state.measure_size_reply(first));
+            inventory(&mut state, id, None);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+            assert!(!state.measure_size_reply(measured(id, 500, 600)));
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
     }
 
     #[test]

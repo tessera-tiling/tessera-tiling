@@ -166,6 +166,7 @@ pub struct App {
     discovered_layouts: Vec<(String, Option<Result<(), custom_layouts::ScriptFailure>>)>,
     /// The outputs whose latest custom-layout evaluation failed, with its report.
     failed_layouts: BTreeMap<OutputId, String>,
+    script_readmissions: BTreeMap<OutputId, custom_layouts::ScriptReadmission>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does

@@ -156,93 +156,36 @@ impl Session {
             })
             .map_or(&[][..], Vec::as_slice);
         let weights = weights.unwrap_or(stored);
-        let compute =
-            |candidate_layout: LayoutId, candidate_options: &LayoutOptions, floors: &[u32]| {
-                let mut request = self.layout_request(
-                    output,
-                    candidate_layout,
-                    work_area,
-                    &tiles,
-                    candidate_options,
-                    global_visible_window_count,
-                );
-                request.ceiling_widths = &tile_ceilings;
-                request.ceiling_heights = &tile_height_ceilings;
-                if candidate_layout == layout && weight_slot_count(layout, tiles.len()).is_some() {
-                    compute_layout_with_weights(request, floors, &tile_height_floors, weights)
-                } else {
-                    compute_layout_with_floors(request, floors, &tile_height_floors)
-                }
-            };
-        let placements = compute(layout, &options, &tile_floors).map_err(CoreError::Layout);
-        let three_column = match layout {
-            LayoutId::Tall => Some(LayoutId::ThreeColumnLeft),
-            LayoutId::TallRight => Some(LayoutId::ThreeColumnRight),
-            _ => None,
-        };
-        if (three_column.is_none() && !layout.is_paned())
-            || matches!(layout, LayoutId::TwoPane | LayoutId::TwoPaneRight)
-        {
-            return placements.map(|placements| (layout, options, placements));
+        let mut request = self.layout_request(
+            output,
+            layout,
+            work_area,
+            &tiles,
+            &options,
+            global_visible_window_count,
+        );
+        request.ceiling_widths = &tile_ceilings;
+        request.ceiling_heights = &tile_height_ceilings;
+        let placements = if weight_slot_count(layout, tiles.len()).is_some() {
+            compute_layout_with_weights(request, &tile_floors, &tile_height_floors, weights)
+        } else {
+            compute_layout_with_floors(request, &tile_floors, &tile_height_floors)
+        }?;
+        if !matches!(
+            layout,
+            LayoutId::Floating | LayoutId::Maximized | LayoutId::TwoPane | LayoutId::TwoPaneRight
+        ) && !placements_fit(
+            work_area,
+            &tiles,
+            &placements,
+            &tile_floors,
+            &tile_height_floors,
+            &tile_ceilings,
+            &tile_height_ceilings,
+        ) {
+            return Err(CoreError::Layout(LayoutError::FloorsExceedArea));
         }
-        let fits = |candidate: &[Placement], floors: &[u32]| {
-            placements_fit(
-                work_area,
-                &tiles,
-                candidate,
-                floors,
-                &tile_height_floors,
-                &tile_ceilings,
-                &tile_height_ceilings,
-            )
-        };
-        if placements
-            .as_ref()
-            .is_ok_and(|candidate| fits(candidate, &tile_floors))
-        {
-            return placements.map(|placements| (layout, options, placements));
-        }
-        let min_width =
-            (f64::from(work_area.width()) * crate::commands::MIN_MAIN_RATIO).ceil() as u32;
-        let derived_floors: Vec<u32> = tile_floors
-            .iter()
-            .map(|floor| (*floor).max(min_width))
-            .collect();
-        if tiles.len() > 2
-            && let Some(three_column) = three_column
-            && let Ok(candidate) = compute(three_column, &options, &derived_floors)
-            && fits(&candidate, &derived_floors)
-        {
-            return Ok((three_column, options, candidate));
-        }
-        if layout.is_paned() {
-            for expanded_count in options.main_pane_count.saturating_add(1)..tiles.len() {
-                let expanded_options = LayoutOptions {
-                    main_pane_count: expanded_count,
-                    ..options
-                };
-                if let Ok(candidate) = compute(layout, &expanded_options, &derived_floors)
-                    && fits(&candidate, &derived_floors)
-                {
-                    return Ok((layout, expanded_options, candidate));
-                }
-            }
-        }
-        match placements {
-            Err(error) => Err(error),
-            Ok(placements)
-                if placements.iter().enumerate().any(|(index, placement)| {
-                    placement.frame.width() < tile_floors[index]
-                        || placement.frame.height() < tile_height_floors[index]
-                        || placements[index + 1..]
-                            .iter()
-                            .any(|other| placement.frame.intersection(other.frame).is_some())
-                }) =>
-            {
-                Err(CoreError::Layout(LayoutError::FloorsExceedArea))
-            }
-            Ok(placements) => Ok((layout, options, placements)),
-        }
+        Ok((layout, options, placements))
     }
 
     /// Computes the tiled placements for `output` and transforms their frames

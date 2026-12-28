@@ -257,6 +257,7 @@ impl App {
             layouts: env.extensions.custom_layouts(),
             discovered_layouts: Vec::new(),
             failed_layouts: BTreeMap::new(),
+            script_readmissions: BTreeMap::new(),
             process_requests: BTreeSet::new(),
             first_question: env.first_question,
             welcome_login: true,

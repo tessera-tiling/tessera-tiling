@@ -127,7 +127,7 @@ impl Tick<'_> {
             SettleStatus::Rejected | SettleStatus::Suppressed
         ) && self.within_hold(ledger)
         {
-            if let Some(target) = ledger.frame_target() {
+            if let Some(target) = ledger.requested_frame() {
                 self.targets.insert(window, target);
             }
             self.moving.insert(window);
@@ -151,8 +151,7 @@ impl Tick<'_> {
     fn decide_waiting(&mut self, window: WindowId, ledger: &Ledger) -> bool {
         // Not applied long after the request: already a late client, before
         // it ever lands.
-        self.note_unapplied(window, ledger);
-        if let Some(target) = ledger.frame_target() {
+        if let Some(target) = ledger.requested_frame() {
             self.targets.insert(window, target);
             self.moving.insert(window);
         }
@@ -210,7 +209,7 @@ impl Tick<'_> {
         kind: DivergenceKind,
     ) -> bool {
         let window = key.0;
-        let frame_target = ledger.frame_target();
+        let frame_target = ledger.requested_frame();
         ledger.restart_measure_after_answer(
             self.now,
             self.policy.late_threshold(),

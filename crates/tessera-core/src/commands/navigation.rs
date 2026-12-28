@@ -266,6 +266,9 @@ pub(super) fn swap_windows(
     }
     let mut outputs = state.tiled_outputs();
     outputs.retain(|output| [from, to].contains(output));
+    for output in &outputs {
+        require_room(state, *output)?;
+    }
     effects.extend(frame_effects(state, &outputs)?);
     Ok(effects)
 }

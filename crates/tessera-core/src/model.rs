@@ -38,6 +38,7 @@ mod focus;
 pub mod identity;
 mod ids;
 mod layouts;
+pub(crate) mod limit_measurement;
 mod limits;
 mod membership;
 mod placement;

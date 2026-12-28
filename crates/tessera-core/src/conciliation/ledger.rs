@@ -232,6 +232,13 @@ impl Ledger {
         }
     }
 
+    pub(super) fn requested_frame(&self) -> Option<Rect> {
+        match self {
+            Self::Frame(ledger) => Some(ledger.measurement.unwrap_or(ledger.target)),
+            Self::State(_) => None,
+        }
+    }
+
     pub(super) fn one_off(&self) -> bool {
         matches!(self, Self::Frame(ledger) if ledger.one_off)
     }

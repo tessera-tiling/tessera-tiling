@@ -110,4 +110,22 @@ pub enum LayoutError {
     /// The learned minimum sizes of the windows do not fit the area.
     #[error("learned minimum sizes do not fit the area")]
     FloorsExceedArea,
+    /// The contiguous group of windows whose minimums exceed its split.
+    #[error(
+        "minimum sizes of slots {first}..{end} require {required} of {available} points on {axis:?}"
+    )]
+    StripFloorsExceedArea {
+        axis: SizeAxis,
+        first: usize,
+        end: usize,
+        required: u64,
+        available: u32,
+    },
+}
+
+/// Axis of a size constraint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SizeAxis {
+    Width,
+    Height,
 }

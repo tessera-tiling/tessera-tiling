@@ -36,6 +36,7 @@ pub(super) fn wide(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     // width with the floors and ceilings of its own windows.
     let main_columns = divide_with_floors(
         Strip {
+            axis: Some(super::SizeAxis::Width),
             start: area.x(),
             length: area.width(),
             floors,
@@ -47,6 +48,7 @@ pub(super) fn wide(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     let secondary_columns = if secondary > 0 {
         divide_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Width),
                 start: area.x(),
                 length: area.width(),
                 floors,

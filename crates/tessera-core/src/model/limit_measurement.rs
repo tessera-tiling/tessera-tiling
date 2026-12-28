@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::conciliation::{SettleOutcome, SettleStatus};
+use crate::geometry::Rect;
+use crate::layout::WindowId;
+use crate::model::Session;
+use crate::observed::ObsSeq;
+use crate::overflow::{LearnedMaximum, LearnedMinimum};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum LimitMeasurement {
+    #[default]
+    Idle,
+    Opening(SettleOutcome, ObsSeq),
+    Rechecking(Rect),
+    Rechecked(SettleOutcome, ObsSeq),
+    Confirming(SettleOutcome, Rect),
+    Measured(Rect),
+}
+
+impl Session {
+    /// Stores attributed replies until an independent request confirms the same bound.
+    pub fn measure_size_reply(&mut self, outcome: SettleOutcome) -> bool {
+        use LimitMeasurement::*;
+        let sequence = self.observed_seq;
+        let Some(window) = self.window_mut(outcome.window) else {
+            return false;
+        };
+        let measurement = &mut window.model.limit_measurement;
+        if outcome.status == SettleStatus::Suppressed
+            || (outcome.status == SettleStatus::Rejected
+                && (outcome.requested.x(), outcome.requested.y())
+                    != (outcome.effective.x(), outcome.effective.y()))
+        {
+            return false;
+        }
+        let constrained = |sample: SettleOutcome| {
+            sample.requested.width() != sample.effective.width()
+                || sample.requested.height() != sample.effective.height()
+        };
+        let first = match *measurement {
+            Confirming(first, target) if target == outcome.requested => {
+                *measurement = Measured(first.requested);
+                first
+            }
+            Rechecking(original) if original == outcome.requested => {
+                *measurement = if constrained(outcome) {
+                    Rechecked(outcome, sequence)
+                } else {
+                    Measured(original)
+                };
+                return false;
+            }
+            Opening(first, _) | Rechecked(first, _) if first.requested == outcome.requested => {
+                return false;
+            }
+            Confirming(first, _) if first.requested == outcome.requested => return false,
+            Measured(original) if original == outcome.requested => return false,
+            _ => {
+                *measurement = if constrained(outcome) {
+                    Opening(outcome, sequence)
+                } else {
+                    Idle
+                };
+                return false;
+            }
+        };
+        let confirm = |a: u32, b: u32, observed: u32, new: u32| {
+            (a != b && observed == new && a != observed && b != new && (a < observed) == (b < new))
+                .then_some(new)
+                .unwrap_or(0)
+        };
+        let width = confirm(
+            first.requested.width(),
+            outcome.requested.width(),
+            first.effective.width(),
+            outcome.effective.width(),
+        );
+        let height = confirm(
+            first.requested.height(),
+            outcome.requested.height(),
+            first.effective.height(),
+            outcome.effective.height(),
+        );
+        let floor = LearnedMinimum {
+            width: if outcome.requested.width() < width {
+                width
+            } else {
+                0
+            },
+            height: if outcome.requested.height() < height {
+                height
+            } else {
+                0
+            },
+        };
+        let ceiling = LearnedMaximum {
+            width: if outcome.requested.width() > width {
+                width
+            } else {
+                0
+            },
+            height: if outcome.requested.height() > height {
+                height
+            } else {
+                0
+            },
+        };
+        let before = (
+            self.minimum_floor(outcome.window),
+            self.maximum_ceiling(outcome.window),
+        );
+        if !floor.is_unknown() {
+            self.record_learned_minimum(outcome.window, floor);
+        }
+        if !ceiling.is_unknown() {
+            self.record_learned_maximum(outcome.window, ceiling);
+        }
+        before
+            != (
+                self.minimum_floor(outcome.window),
+                self.maximum_ceiling(outcome.window),
+            )
+    }
+
+    /// Chooses a retry only from a fresh inventory that corroborates the latest reply.
+    pub fn size_measurement_request(
+        &mut self,
+        id: WindowId,
+        observed: Rect,
+    ) -> Option<(Rect, Rect)> {
+        use LimitMeasurement::*;
+        let sequence = self.observed_seq;
+        let window = self.window_mut(id)?;
+        let measurement = &mut window.model.limit_measurement;
+        let (sample, since, first) = match *measurement {
+            Opening(sample, since) => (sample, since, true),
+            Rechecked(sample, since) => (sample, since, false),
+            _ => return None,
+        };
+        if sequence <= since || observed != sample.effective {
+            return None;
+        }
+        let original = sample.requested;
+        if first {
+            *measurement = Rechecking(original);
+            return Some((original, original));
+        }
+        let midpoint = |asked: u32, reached: u32| {
+            if asked.abs_diff(reached) < 2 {
+                asked
+            } else {
+                asked.midpoint(reached)
+            }
+        };
+        let width = midpoint(original.width(), observed.width());
+        let height = midpoint(original.height(), observed.height());
+        let target = Rect::new(original.x(), original.y(), width, height)?;
+        if target == original {
+            *measurement = Measured(original);
+            return None;
+        }
+        *measurement = Confirming(sample, target);
+        Some((original, target))
+    }
+}

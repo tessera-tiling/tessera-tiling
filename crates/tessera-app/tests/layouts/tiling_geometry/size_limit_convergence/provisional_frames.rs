@@ -76,6 +76,7 @@ fn on_a(fx: &Fixture) -> Vec<u64> {
 #[test]
 fn a_built_in_layout_moves_the_window_that_refuses_its_frame() {
     let mut fx = too_wide_for_a();
+    declare(&fx, &[(2, 500), (4, 500)]);
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
@@ -106,6 +107,7 @@ fn a_suspended_custom_layout_follows_the_normal_rule() {
             .is_some(),
         "the setup"
     );
+    declare(&fx, &[(2, 500), (4, 500)]);
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
 }

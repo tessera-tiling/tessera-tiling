@@ -323,14 +323,20 @@ fn fixed_width_window_outgrows_its_transient_opening_height_without_a_drag() {
     let settings = WindowId::new(SETTINGS);
     fx.shared.max_widths.lock().unwrap().insert(settings, 740);
     fx.shared.max_heights.lock().unwrap().insert(settings, 534);
+    fx.shared
+        .clamped_frames
+        .lock()
+        .unwrap()
+        .insert(settings, rect(1260, 292, 740, 534));
     *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     fx.handle(Input::Start).unwrap();
-    settle(&mut fx);
-    let learned = fx.session.state().learned_maximum(settings).unwrap();
-    assert_eq!((learned.width, learned.height), (740, 534));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(frames(&fx)[1], rect(1260, 292, 740, 534));
+    assert_eq!(fx.session.state().maximum_ceiling(settings).height, 0);
 
     fx.shared.max_heights.lock().unwrap().remove(&settings);
+    fx.shared.clamped_frames.lock().unwrap().remove(&settings);
     for _ in 0..5 {
         clock.advance(std::time::Duration::from_secs(1));
         settle(&mut fx);

@@ -109,9 +109,7 @@ pub fn holds_another(state: &Session, output: OutputId, minimum: LearnedMinimum)
 pub fn floors_fit(state: &Session, output: OutputId) -> bool {
     !matches!(
         state.placements_for_output(output),
-        Err(CoreError::Layout(
-            LayoutError::FloorsExceedArea | LayoutError::DegenerateGeometry
-        ))
+        Err(CoreError::Layout(error)) if error.is_refusal()
     )
 }
 
@@ -123,30 +121,48 @@ pub fn floors_fit(state: &Session, output: OutputId) -> bool {
 /// Each one is tried alone, so a window that still does not fit stops no other. A window
 /// the user or a rule floats never returns.
 pub fn readmit(state: &mut Session, output: OutputId, policy: OverflowPolicy) -> Vec<WindowId> {
+    let mut candidates = readmission_candidates(state, output, policy);
+    candidates.retain(|&window| {
+        let Some(candidate) = readmission_candidate(state, output, window) else {
+            return false;
+        };
+        let fits = slot_size(&candidate, output, window)
+            .is_some_and(|slot| accepts_readmission_slot(state, window, slot))
+            && (policy != OverflowPolicy::Float
+                || natural_slot_fits_floor(&candidate, output, window));
+        if fits {
+            *state = candidate;
+        }
+        fits
+    });
+    candidates
+}
+
+/// Waiting windows in readmission order, before trial placement.
+#[must_use]
+pub fn readmission_candidates(
+    state: &Session,
+    output: OutputId,
+    policy: OverflowPolicy,
+) -> Vec<WindowId> {
     let mut candidates = state.area_members(state.workspace, output);
     if policy == OverflowPolicy::MoveToOutput {
         let others = state.tiled_outputs().into_iter().filter(|o| *o != output);
         candidates.extend(others.flat_map(|other| state.area_members(state.workspace, other)));
     }
-    candidates.retain(|window| {
-        let Some(readmitted) = readmitted(state, output, policy, *window) else {
-            return false;
-        };
-        *state = readmitted;
-        true
-    });
+    candidates.retain(|&id| state.window(id).is_some_and(Window::waits_for_space));
     candidates
 }
 
-/// The state with `window` tiled on `output`, when it waits for space and finds it there.
-fn readmitted(
+/// Proposes tiling one waiting window without exceeding the destination count limit.
+#[must_use]
+pub fn readmission_candidate(
     state: &Session,
     output: OutputId,
-    policy: OverflowPolicy,
     window: WindowId,
 ) -> Option<Session> {
     let snapshot = state.window(window)?;
-    let Some(FloatCause::Overflow(OverflowFloat { refused })) = snapshot.float_cause() else {
+    let Some(FloatCause::Overflow(_)) = snapshot.float_cause() else {
         return None;
     };
     let mut probe = state.clone();
@@ -155,13 +171,23 @@ fn readmitted(
     }
     probe.window_mut(window)?.model.set_overflow_float(None);
 
-    let slot = slot_size(&probe, output, window)?;
-    // The window manager already refused this much space, so asking again would loop.
-    let larger = slot.width > refused.width || slot.height > refused.height;
-    let fits = larger
-        && windows_to_minimize_for_output(&probe, output).is_empty()
-        && (policy != OverflowPolicy::Float || natural_slot_fits_floor(&probe, output, window));
-    fits.then_some(probe)
+    windows_to_minimize_for_output(&probe, output)
+        .is_empty()
+        .then_some(probe)
+}
+
+/// A candidate's real slot must honor the floor and improve on the refused size.
+#[must_use]
+pub fn accepts_readmission_slot(state: &Session, window: WindowId, slot: LearnedMinimum) -> bool {
+    let Some(FloatCause::Overflow(OverflowFloat { refused })) =
+        state.window(window).and_then(Window::float_cause)
+    else {
+        return false;
+    };
+    let floor = state.minimum_floor(window);
+    slot.width >= floor.width
+        && slot.height >= floor.height
+        && (slot.width > refused.width || slot.height > refused.height)
 }
 
 /// The size of the slot the layout of `output` gives `window`, if it gives one.
@@ -315,13 +341,37 @@ impl OverflowDrain {
 /// with the largest minimum in the dimension that fails, the lowest id winning a tie. A window
 /// the user set to tiled keeps its tile. `None` when no other window has such a minimum.
 ///
-/// Only the heights fail when the layout runs without them. An area too small for the layout
-/// itself fails in no dimension, so there the width decides and then the height.
+/// When the allocator identifies a failing strip, only its members are eligible.
+/// An area too small for the layout itself fails in no dimension.
 #[must_use]
 pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId> {
     let Err(CoreError::Layout(error)) = state.placements_for_output(output) else {
         return None;
     };
+    let eligible = |id| {
+        state
+            .window(id)
+            .is_some_and(|window| window.model.user_float().is_none())
+    };
+    if let LayoutError::StripFloorsExceedArea {
+        axis, first, end, ..
+    } = error
+    {
+        let demand = |id| {
+            let floor = state.minimum_floor(id);
+            match axis {
+                crate::layout::SizeAxis::Width => floor.width,
+                crate::layout::SizeAxis::Height => floor.height,
+            }
+        };
+        return state
+            .tiled_window_ids(output)
+            .into_iter()
+            .take(end)
+            .skip(first)
+            .filter(|&id| eligible(id) && demand(id) != 0)
+            .max_by_key(|&id| (demand(id), std::cmp::Reverse(id.raw())));
+    }
     let mut without_heights = state.clone();
     for window in without_heights.windows.values_mut() {
         let minimums = [
@@ -344,11 +394,7 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
     state
         .tiled_window_ids(output)
         .into_iter()
-        .filter(|id| {
-            state
-                .window(*id)
-                .is_some_and(|window| window.model.user_float().is_none())
-        })
+        .filter(|&id| eligible(id))
         .filter(|id| demand(*id) != (0, 0))
         .max_by_key(|id| (demand(*id), std::cmp::Reverse(id.raw())))
 }
@@ -412,7 +458,15 @@ pub fn resolve_for_window(
             state
                 .ordered_outputs()
                 .into_iter()
-                .find(|output| *output != source && holds_another(state, *output, minimum))
+                .find(|output| {
+                    if *output == source || !state.scope_contains(*output) {
+                        return false;
+                    }
+                    let mut candidate = state.clone();
+                    candidate.move_window_to_output(window, *output).is_ok()
+                        && windows_to_minimize_for_output(&candidate, *output).is_empty()
+                        && slot_size(&candidate, *output, window).is_some()
+                })
                 .map_or(OverflowAction::Float, OverflowAction::MoveToOutput)
         }
     }

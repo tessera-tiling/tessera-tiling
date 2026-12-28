@@ -5,7 +5,6 @@
 use rstest::rstest;
 use tessera_app::{EvaluationOutcome, LayoutResult};
 use tessera_app_test_support::{FakeCustomLayouts, LayoutAnswers};
-use tessera_backend::{BackendEvent, GeometryOutcome, GeometryStatus};
 use tessera_core::ArrangementMode;
 use tessera_core::layout::Placement;
 use tessera_ui::tray::TrayAction;
@@ -58,6 +57,8 @@ fn floats(fx: &Fixture) -> bool {
 #[case::focus_on_the_other_monitor(1)]
 fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u64) {
     let (mut fx, answers) = custom_on_the_monitor_of(3);
+    declare(&fx, &[(REFUSING.raw(), 450)]);
+    fx.shared.min_widths.lock().unwrap().insert(REFUSING, 450);
     let given = rect(1000, 0, 300, 800);
     let b = output_id(&fx.session, "B");
     let placement = Placement {
@@ -73,12 +74,6 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         .unwrap()
         .push((b, LayoutResult::Done(outcome)));
     focus(&mut fx, focused);
-    fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
-        REFUSING,
-        given,
-        given,
-        GeometryStatus::Rejected,
-    )));
     for pass in 0..3 {
         fx.handle(Input::Tick).unwrap();
         fx.handle(Input::Command(Command::ReevaluateWindows))

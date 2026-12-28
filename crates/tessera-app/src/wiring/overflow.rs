@@ -15,15 +15,12 @@ use tessera_core::geometry::Rect;
 use tessera_core::observed::OverflowFloat;
 use tessera_core::overflow::{
     LearnedMinimum, OverflowAction, OverflowPolicy, configured_minimum_exceeds, floors_fit,
-    resolve_for_window, slot_size, window_to_take_out,
+    resolve_for_window, window_to_take_out,
 };
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use crate::wiring::*;
-
-const LOG_OVERFLOW_LEARNED_WINDOW_MINIMUM_SIZE: &str =
-    "log-debug-overflow-learned-window-minimum-size";
 
 const LOG_OVERFLOW_IGNORED_MOVE: &str = "log-warning-overflow-ignored-move";
 
@@ -86,8 +83,13 @@ impl App {
         {
             return Ok(());
         }
+        if self.is_provisional(outcome.window, outcome.requested)
+            || self.held_windows().contains(&outcome.window)
+        {
+            self.record_geometry_settle(outcome);
+            return Ok(());
+        }
         let verdict = self.record_geometry_settle(outcome);
-        self.learn_ceiling(outcome);
         self.apply_verdict(outcome, verdict)
     }
 
@@ -104,40 +106,15 @@ impl App {
         {
             return Ok(());
         }
-        self.learn_ceiling(outcome);
+        if self.is_provisional(outcome.window, outcome.requested)
+            || self.held_windows().contains(&outcome.window)
+        {
+            return Ok(());
+        }
         self.apply_verdict(
             outcome,
             Verdict::of(crate::wiring::effects::geometry::settle_outcome(outcome)),
         )
-    }
-
-    /// Judges an answer for a ceiling the window keeps (see
-    /// `tessera_core::conciliation::CeilingWitness`) and retiles the output when
-    /// the ceiling the layout sees changed: learned, or a confirming request
-    /// that must reach the window.
-    fn learn_ceiling(&mut self, outcome: tessera_backend::GeometryOutcome) {
-        // A backend that declares size limits is the authority: ceilings are learned from
-        // clamps only where it cannot declare them (macOS, until KWin and GNOME are probed).
-        if self.backend.window_size_limits().is_ok() {
-            return;
-        }
-        let settled = crate::wiring::effects::geometry::settle_outcome(outcome);
-        if !matches!(
-            settled.status,
-            tessera_core::conciliation::SettleStatus::Applied
-                | tessera_core::conciliation::SettleStatus::Clamped
-        ) {
-            return;
-        }
-        let before = self.state.maximum_ceiling(outcome.window);
-        trace_learned_ceiling(&mut self.state, &self.localizer, outcome.window, |state| {
-            state.observe_clamp(outcome.window, settled);
-        });
-        if self.state.maximum_ceiling(outcome.window) != before
-            && let Some(output) = self.state.window(outcome.window).map(Window::output)
-        {
-            self.push_retile(output, RelayoutCause::WindowTopology);
-        }
     }
 
     /// Applies what the conciliator concluded from `outcome`: the floor it
@@ -148,7 +125,13 @@ impl App {
         outcome: tessera_backend::GeometryOutcome,
         verdict: Verdict,
     ) -> Result<(), EffectFailure> {
-        let floor = match verdict {
+        let window = outcome.window;
+        let mut changed = false;
+        trace_learned_ceiling(&mut self.state, &self.localizer, window, |state| {
+            changed =
+                state.measure_size_reply(crate::wiring::effects::geometry::settle_outcome(outcome));
+        });
+        match verdict {
             Verdict::Fits(size) => {
                 // The frame the manager accepted retires the pending retile.
                 self.overflow.frame_applied(outcome.window);
@@ -170,38 +153,20 @@ impl App {
                 }
                 return Ok(());
             }
-            // Nothing is learned, so the layout must not retile and lose the
-            // answer that explains the frame.
-            Verdict::Nothing => return Ok(()),
-            Verdict::Refused { floor, ceiling } => {
-                if let Some(maximum) = ceiling {
-                    trace_learned_ceiling(
-                        &mut self.state,
-                        &self.localizer,
-                        outcome.window,
-                        |state| {
-                            state.record_learned_maximum(outcome.window, maximum);
-                        },
-                    );
-                }
-                floor
-            }
-        };
-        if let Some(minimum) = floor
-            && self
-                .state
-                .learn_floor(outcome.window, outcome.requested, minimum)
-        {
-            tracing::debug!(
-                window = ?outcome.window,
-                width = minimum.width,
-                height = minimum.height,
-                "{}",
-                self.localizer.text(LOG_OVERFLOW_LEARNED_WINDOW_MINIMUM_SIZE)
-            );
+            Verdict::Nothing | Verdict::Refused { .. } => {}
         }
-
-        if self.is_provisional(outcome.window, outcome.requested) {
+        let Some(output) = self.state.window(window).map(Window::output) else {
+            return Ok(());
+        };
+        let floor = self.state.minimum_floor(window);
+        let script = self.custom_layout_of(Some(output)).is_some();
+        if !script && changed && !floors_fit(&self.state, output) {
+            return self.apply_overflow_policy_for_output(output);
+        }
+        if outcome.requested.width() >= floor.width && outcome.requested.height() >= floor.height {
+            if changed && !script {
+                self.push_retile(output, RelayoutCause::WindowTopology);
+            }
             return Ok(());
         }
 
@@ -233,6 +198,11 @@ impl App {
         let Some(output) = self.state.window(window).map(Window::output) else {
             return false;
         };
+        let frame = self
+            .frames
+            .conciliator
+            .planned_frame(window)
+            .unwrap_or(frame);
         self.custom_layout_of(Some(output)).is_some_and(|layout| {
             !self
                 .frames
@@ -242,13 +212,14 @@ impl App {
 
     /// The space `window` must not be offered again after it refused the frame `requested`.
     fn refused_slot(&self, window: WindowId, requested: Rect) -> LearnedMinimum {
-        let output = self.state.window(window).map(Window::output);
-        if self.custom_layout_of(output).is_some() {
-            // The readmission judges by the native layout and a custom one gives other frames:
-            // what counts as larger later is the native slot of today.
-            return output
-                .and_then(|output| slot_size(&self.state, output, window))
-                .unwrap_or_default();
+        if self
+            .custom_layout_of(self.state.window(window).map(Window::output))
+            .is_some()
+        {
+            return LearnedMinimum {
+                width: requested.width(),
+                height: requested.height(),
+            };
         }
         let floor = self.state.minimum_floor(window);
         if requested.width() < floor.width || requested.height() < floor.height {

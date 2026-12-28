@@ -18,6 +18,14 @@ use tessera_core::commands::{
 };
 use tessera_i18n::ids;
 
+pub(super) struct ScriptReadmission {
+    before: Session,
+    candidate: Session,
+    window: WindowId,
+    remaining: std::vec::IntoIter<WindowId>,
+    deliver: bool,
+}
+
 /// Why a discovered script is marked as failing.
 pub(super) enum ScriptFailure {
     /// It cannot be read or does not load.
@@ -292,6 +300,9 @@ impl App {
     ) -> Result<Option<Vec<tessera_core::layout::Placement>>, EffectFailure> {
         self.failed_layouts.remove(&output);
         let job_in_flight = self.layouts.job_in_flight(output);
+        if !job_in_flight {
+            self.script_readmissions.remove(&output);
+        }
         // A job in flight needs no window set: the retile waits for it.
         let layout = self.custom_layout_of(Some(output)).cloned();
         let window_ids = if layout.is_some() && self.state.policy.tiling_enabled && !job_in_flight {
@@ -358,6 +369,19 @@ impl App {
             }
             OutputAction::Start { deliver } => {
                 let layout = layout.expect("started for an active layout");
+                let candidates = tessera_core::overflow::readmission_candidates(
+                    &self.state,
+                    output,
+                    self.overflow_policy(),
+                );
+                if self.start_script_readmission(
+                    &layout,
+                    output,
+                    candidates.into_iter(),
+                    deliver,
+                )? {
+                    return Ok(None);
+                }
                 self.layouts
                     .start_geometry(layout, output, &self.state, deliver)?;
                 Ok(None)
@@ -399,9 +423,112 @@ impl App {
         self.flush_effects_classified()
     }
 
+    fn start_script_readmission(
+        &mut self,
+        layout: &ActiveCustomLayout,
+        output: OutputId,
+        mut remaining: std::vec::IntoIter<WindowId>,
+        deliver: bool,
+    ) -> Result<bool, EffectFailure> {
+        let Some((window, candidate)) = remaining.find_map(|window| {
+            let proposed =
+                tessera_core::overflow::readmission_candidate(&self.state, output, window)?;
+            Some((window, proposed))
+        }) else {
+            return Ok(false);
+        };
+        self.layouts
+            .start_geometry(layout.clone(), output, &candidate, false)?;
+        self.script_readmissions.insert(
+            output,
+            ScriptReadmission {
+                before: self.state.clone(),
+                candidate,
+                window,
+                remaining,
+                deliver,
+            },
+        );
+        Ok(true)
+    }
+
+    fn complete_script_readmission(
+        &mut self,
+        job: FinishedLayoutJob,
+        trial: ScriptReadmission,
+    ) -> Result<(), EffectFailure> {
+        let output = job.output;
+        self.effects.extend(job.deferred_commands);
+        let Some(layout) = self.custom_layout_of(Some(output)).cloned() else {
+            return Ok(());
+        };
+        if trial.before != self.state
+            || layout.key != job.layout.key
+            || layout.source != job.layout.source
+            || layout.state != job.layout.state
+        {
+            self.push_retile(output, RelayoutCause::CustomLayout);
+            return Ok(());
+        }
+        if let LayoutResult::Done(done) = job.result
+            && self.layouts.window_ids(&trial.candidate, output)? == job.window_ids
+            && trial
+                .candidate
+                .output_work_area(output)
+                .is_some_and(|area| {
+                    done.placements.iter().all(|placement| {
+                        let floor = trial.candidate.minimum_floor(placement.window);
+                        trial
+                            .candidate
+                            .window(placement.window)
+                            .is_some_and(|window| {
+                                window.output() == output && trial.candidate.is_window_tiled(window)
+                            })
+                            && area.intersection(placement.frame) == Some(placement.frame)
+                            && placement.frame.width() >= floor.width
+                            && placement.frame.height() >= floor.height
+                    })
+                })
+            && done.placements.iter().any(|placement| {
+                placement.window == trial.window
+                    && tessera_core::overflow::accepts_readmission_slot(
+                        &self.state,
+                        trial.window,
+                        tessera_core::overflow::LearnedMinimum {
+                            width: placement.frame.width(),
+                            height: placement.frame.height(),
+                        },
+                    )
+            })
+        {
+            let from = self.state.window(trial.window).map(Window::output);
+            self.state = trial.candidate;
+            if let Some(from) = from.filter(|&from| from != output) {
+                self.effects.push(Effect::MoveWindowToOutput {
+                    window: trial.window,
+                    output,
+                });
+                self.push_retile(from, RelayoutCause::Overflow);
+            }
+            self.overflow.sync_readmitted(&self.state);
+            self.frames.record_membership(&self.state);
+            self.plan_output_frames(output, done.placements, Some(&layout.key))?;
+            if trial.deliver || job.retile_again || trial.remaining.len() != 0 {
+                self.push_retile(output, RelayoutCause::CustomLayout);
+            }
+        } else if !self.start_script_readmission(&layout, output, trial.remaining, trial.deliver)? {
+            self.layouts
+                .start_geometry(layout, output, &self.state, trial.deliver)?;
+        }
+        Ok(())
+    }
+
     /// Applies one finished evaluation, reports its failure, and schedules the
     /// work that arrived while it ran.
     fn complete_custom_job(&mut self, job: FinishedLayoutJob) -> Result<(), EffectFailure> {
+        if let Some(trial) = self.script_readmissions.remove(&job.output) {
+            return self.complete_script_readmission(job, trial);
+        }
         let FinishedLayoutJob {
             output,
             layout,
