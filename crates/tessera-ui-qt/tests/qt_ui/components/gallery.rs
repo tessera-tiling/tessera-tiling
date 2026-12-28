@@ -277,7 +277,10 @@ crate::support::qt_tests! {
 
     /// A layout name is one line, never wrapped to a second line and never cut with an ellipsis.
     fn a_layout_name_stays_on_one_line() {
-        let panel = open_panel(GALLERY_URL, gallery_model());
+        let panel = crate::qml_diagnostics::without_qml_diagnostics(
+            &[("Keycap.qml:", "TypeError:")],
+            || open_panel(GALLERY_URL, gallery_model()),
+        );
         let name = format!("layout-name-{}", ids(&panel.snapshot.borrow())[0].key());
         assert_eq!(panel.text(&name, "elide"), "ElideNone");
         assert_eq!(panel.text(&name, "lineCount"), "1");

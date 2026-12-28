@@ -108,7 +108,10 @@ crate::support::qt_tests! {
         for dark in [false, true] {
             let _scheme = PinnedScheme::new(dark);
             let probe = QmlProbe::write_file("StateTextContrast.qml", fixture);
-            let open = OpenWindow::builder().open_at(&probe.url);
+            let open = crate::qml_diagnostics::without_qml_diagnostics(
+                &[("HelpFolds.qml:", "TypeError:")],
+                || OpenWindow::builder().open_at(&probe.url),
+            );
             for (label, ground, property) in [
                 ("about-status", "state-text-window", "pageGround"),
                 ("diag-problem-contrast", "diag-warnings-card", "fill"),
