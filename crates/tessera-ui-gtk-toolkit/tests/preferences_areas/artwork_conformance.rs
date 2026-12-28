@@ -189,7 +189,12 @@ fn gtk_artwork_stops_a_running_animation_when_motion_is_reduced() {
             &node,
             None,
             0,
-            Position::Frame(Rect { x: 0, y: 0, width: 72, height: 48 }),
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 72,
+                height: 48,
+            }),
             &Localizer::with_locale("en"),
             Rc::new(DrawnValues::DEFAULT),
         );
@@ -215,11 +220,15 @@ fn gtk_artwork_stops_a_running_animation_when_motion_is_reduced() {
         surface.window.set_default_size(72, 48);
         surface.window.present();
         crate::support::settle_until("first animation frame", || {
-            surface.pixels(scale).is_some_and(|pixels| pixels.rgba.chunks_exact(4).any(|p| p[3] != 0))
+            surface
+                .pixels(scale)
+                .is_some_and(|pixels| pixels.rgba.chunks_exact(4).any(|p| p[3] != 0))
         });
         let first = surface.pixels(scale).unwrap().rgba;
         crate::support::settle_until("animation advances", || {
-            surface.pixels(scale).is_some_and(|pixels| pixels.rgba != first)
+            surface
+                .pixels(scale)
+                .is_some_and(|pixels| pixels.rgba != first)
         });
         settings.set_gtk_enable_animations(false);
         let expected = PictureSource::of(&case.node)
@@ -235,12 +244,132 @@ fn gtk_artwork_stops_a_running_animation_when_motion_is_reduced() {
         let offset = ((10 * scale * 72 * scale + 50 * scale) * 4) as usize;
         crate::support::settle_until("settled picture after reduced motion", || {
             surface.pixels(scale).is_some_and(|pixels| {
-                pixels.rgba[offset..offset + 4].iter().zip(&expected.rgba[offset..offset + 4])
+                pixels.rgba[offset..offset + 4]
+                    .iter()
+                    .zip(&expected.rgba[offset..offset + 4])
                     .all(|(a, b)| a.abs_diff(*b) <= 12)
             })
         });
         tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &expected);
         surface.window.destroy();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
+fn diagram_case(diagram: tessera_ui::preferences::diagram::RowDiagram, scale: u32) -> ArtworkCase {
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui_test_support::conformance::ArtworkMotion;
+
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("artwork-replacement"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(diagram.geometry())
+    .with_decorative(true);
+    ArtworkCase {
+        node: ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 72,
+                height: 48,
+            }),
+            &Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        ),
+        dark: false,
+        size: (72, 48),
+        scale,
+        motion: ArtworkMotion::Reduced,
+        fallback: false,
+    }
+}
+
+fn picture_surface() -> GtkPicture {
+    let app = gtk4::Application::builder()
+        .application_id("app.tesseratiling.Tessera.ArtworkReplacement")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    GtkPicture {
+        factory: GtkFactory::new(&app, Rc::new(Localizer::with_locale("en")), Rc::new(|_| {})),
+        peer: None,
+        area: None,
+        window: gtk4::Window::builder().decorated(false).build(),
+        case: None,
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_keeps_the_last_frame_while_its_replacement_is_prepared() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(false);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let first = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.show(&first);
+        let original = surface.capture();
+
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        assert!(PictureQueue::shared().submit(
+            PictureCancellation::default(),
+            move || {
+                started_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+            },
+            |_| {},
+        ));
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("worker starts");
+        let replacement = diagram_case(RowDiagram::ResizeOnDrag, scale);
+        surface.peer.as_mut().unwrap().update(&replacement.node);
+        surface.case = Some(replacement.clone());
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &original);
+        release_tx.send(()).unwrap();
+        surface.show(&replacement);
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_clears_a_picture_when_its_source_disappears() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(false);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.show(&case);
+        let mut empty = case.node.clone();
+        empty.diagram = None;
+        surface.peer.as_mut().unwrap().update(&empty);
+        crate::support::settle_until("picture clears", || {
+            surface
+                .pixels(scale)
+                .is_none_or(|pixels| pixels.rgba.chunks_exact(4).all(|p| p[3] == 0))
+        });
+        surface.close();
         settings.set_gtk_enable_animations(old_motion);
     });
 }
