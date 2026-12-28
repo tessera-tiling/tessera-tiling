@@ -102,3 +102,54 @@ fn a_window_returns_to_a_built_in_layout_when_its_minimum_fits(#[case] focused: 
         assert_eq!(floats(&fx), waits, "{ratio}: {:?}", fx.take_feedback());
     }
 }
+
+#[rstest]
+#[case::feasible(500, true)]
+#[case::undersized(300, false)]
+fn an_exchange_waits_for_the_script_on_the_destination(#[case] width: u32, #[case] accepted: bool) {
+    let (mut fx, answers) = custom_on_the_monitor_of(3);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    let left = WindowId::new(1);
+    let neighbour = WindowId::new(4);
+    let answer = |first, width| {
+        LayoutResult::Done(EvaluationOutcome {
+            placements: vec![
+                Placement {
+                    window: first,
+                    frame: rect(1000, 0, width, 800),
+                },
+                Placement {
+                    window: neighbour,
+                    frame: rect(1500, 0, 500, 800),
+                },
+            ],
+            state: None,
+        })
+    };
+    answers.lock().unwrap().push((b, answer(REFUSING, 500)));
+    declare(&fx, &[(1, 450)]);
+    settle(&mut fx);
+    let before = frames(&fx);
+    fx.handle(Input::Command(Command::SwapWindows {
+        left,
+        right: REFUSING,
+    }))
+    .unwrap();
+    assert_eq!(fx.session.state().window(left).unwrap().output(), a);
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), b);
+    assert_eq!(frames(&fx), before);
+    answers.lock().unwrap().push((b, answer(left, width)));
+    settle(&mut fx);
+    assert_eq!(
+        fx.session.state().window(left).unwrap().output(),
+        if accepted { b } else { a }
+    );
+    assert_eq!(
+        fx.session.state().window(REFUSING).unwrap().output(),
+        if accepted { a } else { b }
+    );
+    if !accepted {
+        assert_eq!(frames(&fx), before);
+    }
+}
