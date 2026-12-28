@@ -236,6 +236,10 @@ mod native {
             None,
             &Localizer::with_locale("en"),
         );
+        let (actions, received) = std::sync::mpsc::channel();
+        hud.input()
+            .expect("the card accepts actions")
+            .bind(Arc::new(move |action| actions.send(action).unwrap()));
         tessera_ui_macos::set_reduce_motion_for_test(Some(true));
         show(&hud, &told);
         tessera_ui_macos::set_reduce_motion_for_test(None);
@@ -269,18 +273,45 @@ mod native {
         let at = |x, y| {
             NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(x, y), 0, mtm)
         };
+        let routing = || {
+            [&*card, &*badge, &*receiver].map(|window| {
+                (
+                    window.windowNumber(),
+                    window.frame(),
+                    window.level(),
+                    window.alphaValue(),
+                    window.ignoresMouseEvents(),
+                )
+            })
+        };
         for x in [seen.mid().x, frame.mid().x] {
             assert_eq!(
                 at(x, edge + outside),
                 receiver.windowNumber(),
-                "the room did not route to the window below at x={x}"
+                "the room did not route below at x={x}: {:?}",
+                routing()
             );
             assert_eq!(
                 at(x, edge - outside),
                 card.windowNumber(),
-                "the card did not take the point inside its top edge at x={x}"
+                "the card did not take the point inside its top edge at x={x}: {:?}",
+                routing()
             );
         }
+        let button = crate::common::titled(&card.contentView().expect("card"), "View issues")
+            .expect("notice action button");
+        let point = card
+            .convertRectToScreen(button.convertRect_toView(button.bounds(), None))
+            .mid();
+        assert_eq!(
+            at(point.x, point.y),
+            card.windowNumber(),
+            "the button's window was not hit: {:?}",
+            routing()
+        );
+        // SAFETY: this is the test-owned AppKit button on the main thread.
+        unsafe { button.performClick(None) };
+        assert_eq!(received.try_recv(), Ok(TrayAction::OpenPreferences));
         hud.destroy();
         receiver.orderOut(None);
     }
