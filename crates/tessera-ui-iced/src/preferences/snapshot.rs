@@ -416,6 +416,16 @@ fn a_label_fits_the_width_it_is_measured_with() {
 
 #[test]
 fn unsupported_control_text_reads_on_the_rendered_preferences_ground() {
+    if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !crate::platform::prefers_high_contrast() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            crate::platform::prefers_high_contrast(),
+            "portal did not report high contrast"
+        );
+    }
     let size = (270, 42);
     let item = Item {
         id: window_id().child("unsupported-control"),

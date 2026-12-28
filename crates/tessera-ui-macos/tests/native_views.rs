@@ -623,6 +623,16 @@ fn main() -> std::process::ExitCode {
                 )
             }),
             ("appkit_new_version_capture", new_version_capture::run),
+            ("appkit_native_accent_sidebar", || {
+                let mtm = objc2::MainThreadMarker::new().expect("AppKit main thread");
+                assert!(common::run_case(
+                    mtm,
+                    "appkit_native_accent_sidebar",
+                    || {
+                        provider_core_values::a_custom_accent_fills_the_slider_but_leaves_the_sidebar_native(mtm);
+                    }
+                ));
+            }),
             ("appkit_live_accent_refresh", || {
                 provider_core_values::a_system_accent_change_repaints_the_open_previews(
                     objc2::MainThreadMarker::new().expect("AppKit main thread"),

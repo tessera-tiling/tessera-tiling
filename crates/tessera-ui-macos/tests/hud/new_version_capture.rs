@@ -51,18 +51,45 @@ pub fn run() {
         Rc::new(|_| Ok(())),
     );
     let page = common::present_invisibly(&adapter, mtm, SectionId::About);
-    let (kind, message) = match std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() {
-        Ok("ignored-settings") => ("ignored-settings", HudMessage::IgnoredSettings(3)),
+    let (kind, notice) = match std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() {
+        Ok("ignored-settings") => {
+            use tessera_ui::preferences::{
+                FileWarning,
+                problems::{self, Problem},
+            };
+            let mut model = common::mac_model(&localizer);
+            model.debug.file_warnings = ["1  not-a-setting", "3  padding", "layouts"]
+                .map(|row| FileWarning {
+                    row: row.to_owned(),
+                    ..Default::default()
+                })
+                .into();
+            (
+                "ignored-settings",
+                problems::notice(
+                    &model,
+                    &[Problem::Settings],
+                    true,
+                    false,
+                    false,
+                    true,
+                    &localizer,
+                ),
+            )
+        }
         Ok("new-version") | Err(std::env::VarError::NotPresent) => (
             "new-version",
-            HudMessage::NewVersion {
-                version: "2.0.0",
-                running: "1.0.0",
-            },
+            HudNotice::new(
+                HudMessage::NewVersion {
+                    version: "2.0.0",
+                    running: "1.0.0",
+                },
+                &localizer,
+            ),
         ),
         other => panic!("unknown notice capture kind: {other:?}"),
     };
-    let notice = Hud::tree(&HudNotice::new(message, &localizer));
+    let notice = Hud::tree(&notice);
     // SAFETY: the AppKit appearance names are immutable system constants.
     for (name, appearance) in unsafe {
         [

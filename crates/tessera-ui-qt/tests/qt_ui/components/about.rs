@@ -110,6 +110,9 @@ crate::support::qt_tests! {
             let probe = QmlProbe::write_file("StateTextContrast.qml", fixture);
             crate::qml_diagnostics::without_window_diagnostics(&[("HelpFolds.qml:", "TypeError:")], || {
                 let open = OpenWindow::builder().open_at(&probe.url);
+                if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
+                    assert_eq!(open.text("state-text-window", "moreContrast"), "true", "Qt did not observe high contrast");
+                }
                 for (label, ground, property) in [
                     ("about-status", "state-text-window", "pageGround"),
                     ("diag-problem-contrast", "diag-warnings-card", "fill"),
@@ -120,6 +123,7 @@ crate::support::qt_tests! {
                     let ink = open.text(label, "color");
                     let fill = open.text(ground, property);
                     let ratio = read_contrast(&ink, &fill, [if dark { 30.0 } else { 252.0 }; 3]);
+                    eprintln!("Qt state caption {label} dark={dark}: {ratio:.2}:1");
                     assert!(ratio >= 4.5, "{label}: {ink} on {fill} is {ratio:.2}:1; dark={dark}");
                 }
             });

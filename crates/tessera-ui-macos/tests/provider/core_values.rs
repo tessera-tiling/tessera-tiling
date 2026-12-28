@@ -388,11 +388,6 @@ pub fn run() {
     ));
     assert!(common::run_case(
         mtm,
-        "a_custom_accent_fills_the_slider_track_and_the_sidebar_selection",
-        || a_custom_accent_fills_the_slider_track_and_the_sidebar_selection(mtm)
-    ));
-    assert!(common::run_case(
-        mtm,
         "the_cycle_rows_draw_the_core_picture_box_and_no_number",
         || the_cycle_rows_draw_the_core_picture_box_and_no_number(mtm)
     ));
@@ -925,10 +920,9 @@ fn srgb_of(color: &objc2_app_kit::NSColor) -> [u8; 3] {
     .map(|c| (c * 255.0).round() as u8)
 }
 
-/// A custom accent the core holds reaches the AppKit controls that take a colour: the fill of a
-/// slider's track and the selected row of the sidebar show the accent the core resolved, both on
-/// a control built under it and on one already open when it changes.
-fn a_custom_accent_fills_the_slider_track_and_the_sidebar_selection(mtm: MainThreadMarker) {
+pub(super) fn a_custom_accent_fills_the_slider_but_leaves_the_sidebar_native(
+    mtm: MainThreadMarker,
+) {
     use tessera_ui::PreferencesHost;
     use tessera_ui_test_support::assert_eq;
     const GREEN: [u8; 3] = [0x28, 0xa7, 0x45];
@@ -970,13 +964,16 @@ fn a_custom_accent_fills_the_slider_track_and_the_sidebar_selection(mtm: MainThr
     };
     realize(&mut realizer);
     tessera_ui::plugin::notify_accent(Some(GREEN));
-    let accent = srgb_of(&tessera_ui_macos::peers::accent_color());
     realize(&mut realizer);
     let fill = slider(&realizer)
         .trackFillColor()
         .map(|color| srgb_of(&color));
-    assert_eq!(fill, Some(accent), "the open slider fills with the accent");
-
+    assert_eq!(
+        fill,
+        Some(GREEN),
+        "the open slider fills with the raw accent"
+    );
+    tessera_ui::plugin::notify_accent(None);
     let adapter = tessera_ui_macos::AppKitRuntimeAdapter::new();
     common::grant(&adapter);
     let model = || common::mac_model(&Localizer::with_locale("en"));
@@ -999,27 +996,31 @@ fn a_custom_accent_fills_the_slider_track_and_the_sidebar_selection(mtm: MainThr
     let row = sidebar
         .rowViewAtRow_makeIfNecessary(sidebar.selectedRow(), true)
         .expect("the selected row has a row view");
-    // The selection of the sidebar in the key window, the one the user sees in the accent.
+    let paint = || {
+        let bounds = row.bounds();
+        let bitmap = row
+            .bitmapImageRepForCachingDisplayInRect(bounds)
+            .expect("a bitmap for the selected row");
+        row.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+        bitmap.TIFFRepresentation().expect("selected row pixels")
+    };
     row.setEmphasized(true);
-    let [r, g, b] = srgb_of(&tessera_ui_macos::peers::accent_color());
+    let native_key = paint();
+    row.setEmphasized(false);
+    let native_inactive = paint();
+    tessera_ui::plugin::notify_accent(Some(GREEN));
+    common::settle(&window);
+    row.setEmphasized(true);
     assert!(
-        common::shows(&row, tessera_ui::preview::PreviewColor(r, g, b)),
-        "the selected sidebar row is filled with the accent {:?}",
-        [r, g, b]
+        native_key.isEqualToData(&paint()),
+        "key sidebar selection changed"
     );
-    // A window that is not key keeps the system's grey selection.
     row.setEmphasized(false);
     assert!(
-        !common::shows(&row, tessera_ui::preview::PreviewColor(r, g, b)),
-        "the selected sidebar row of a window that is not key keeps the system grey"
+        native_inactive.isEqualToData(&paint()),
+        "inactive sidebar selection changed"
     );
-    // Following the system again hands both back to AppKit's own accent.
     tessera_ui::plugin::notify_accent(None);
-    row.setEmphasized(true);
-    assert!(
-        !common::shows(&row, tessera_ui::preview::PreviewColor(r, g, b)),
-        "the selected sidebar row is AppKit's own once the system accent is followed"
-    );
     realize(&mut realizer);
     assert_eq!(
         slider(&realizer)

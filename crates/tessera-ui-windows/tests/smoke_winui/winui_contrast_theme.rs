@@ -160,6 +160,7 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         .try_init();
     let _live = crate::common::uia::live_window();
     assert!(contrast_theme().is_none(), "the session starts without one");
+    tessera_ui::plugin::notify_accent(Some([0x28, 0xa7, 0x45]));
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
@@ -238,6 +239,25 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         "the card has the window colour and a line in the text colour of {theme:x?}: {seen:x?}"
     );
 
+    let failure = Hud::tree(&HudNotice::told(
+        tessera_ui::toolkit::component::Level::Failure,
+        "Failure caption contrast",
+    ));
+    hud.show(&failure);
+    let name = spoken_text(&failure, &localizer);
+    let colors = wait_until(APPEAR, || {
+        let (colors, _) = card_colors(&name)?;
+        (ground(&colors) == Some(theme.window) && colors.contains_key(&theme.window_text))
+            .then_some(colors)
+    })
+    .expect("failure caption and its ground use the contrast theme");
+    let rgb = |color: u32| [color & 255, color >> 8 & 255, color >> 16 & 255].map(f64::from);
+    let ratio =
+        tessera_ui::wcag::contrast_ratio(rgb(theme.window_text), rgb(ground(&colors).unwrap()));
+    eprintln!("WinUI high contrast failure notice: {ratio:.2}:1");
+    hud.destroy();
+    assert!(ratio >= 4.5, "failure caption contrast {ratio:.2}:1");
+
     // So does the shortcuts panel.
     let panel = Panel::build(&panel_model, &localizer, 2, 3, "tall", [10, 132, 255]);
     let mut guide = WinUiRuntimeAdapter::new()
@@ -290,4 +310,5 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         back.is_some(),
         "the title follows Windows, before {scheme_before:?} {before:x?}, now {seen:x?}"
     );
+    tessera_ui::plugin::notify_accent(None);
 }
