@@ -15,11 +15,10 @@ use std::time::Instant;
 
 use gtk4::glib;
 use gtk4::prelude::*;
+use tessera_ui::EnvironmentAppearance;
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::pages::previews::picture_plan;
-use tessera_ui::preview::{
-    PictureClock, effective_preview_cap, extent, miniature_cells, screen_frame_height,
-};
+use tessera_ui::preview::{PictureClock, effective_preview_cap, extent, screen_frame_height};
 use tessera_ui::toolkit::component::{Miniature, PreviewFrame};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -27,7 +26,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 pub use crate::preferences::chrome::column::ColumnLayout;
 
 use super::draw_diagram;
-use super::layout_preview::{draw_preview, draw_thumbnail};
+use super::layout_preview::draw_artwork;
 
 /// What the node of the area declares now, and the animation clock from its plan.
 pub struct Held {
@@ -45,6 +44,7 @@ pub struct Held {
     pub tick: Option<glib::SourceId>,
     /// Whether the window is in its compact form: a capped picture then fills the page.
     pub compact: bool,
+    cache: RefCell<Option<super::cache::PreviewCache>>,
 }
 
 /// The drawing area of a diagram or a preview node and what it paints.
@@ -153,32 +153,66 @@ pub fn paint(
         return;
     };
     let dark = crate::preferences::style::is_dark(area);
-    if let Some(geometry) = &held.diagram {
-        draw_diagram(cr, width, height, drawn, dark, geometry);
-    } else if let Some(miniature) = &held.miniature {
-        draw_thumbnail(
-            cr,
-            super::layout_preview::ThumbnailPaint {
-                width,
-                height,
-                drawn,
-                dark,
-                cells: &miniature_cells(miniature),
-                hidden: miniature.hidden,
-                picture_aspect: miniature.picture_aspect,
-            },
+    if held.diagram.is_some() || held.miniature.is_some() || held.frame.is_some() {
+        if let Some(geometry) = &held.diagram
+            && tessera_ui::preview::artwork::Diagram::for_geometry(geometry, held.compact).is_none()
+        {
+            draw_diagram(cr, width, height, drawn, dark, geometry);
+            return;
+        }
+        let scale = area.scale_factor().max(1) as u32;
+        let logical_size = (width.round() as u32, height.round() as u32);
+        let size = (
+            logical_size.0.saturating_mul(scale),
+            logical_size.1.saturating_mul(scale),
         );
-    } else if let Some(frame) = &held.frame {
-        draw_preview(
-            cr,
-            super::layout_preview::PreviewPaint {
-                size: (width, height),
-                drawn,
+        let high_contrast = crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast();
+        let animated = tick_allowed(held.animations, held.clock);
+        let mut cache = held.cache.borrow_mut();
+        let same = cache.as_ref().is_some_and(|old| {
+            let content_matches = match &old.key.content {
+                super::cache::Content::Diagram(geometry, compact) => {
+                    held.diagram.as_ref() == Some(geometry) && *compact == held.compact
+                }
+                super::cache::Content::Miniature(mini) => {
+                    held.diagram.is_none() && held.miniature.as_ref() == Some(mini)
+                }
+                super::cache::Content::Preview(frame) => {
+                    held.diagram.is_none()
+                        && held.miniature.is_none()
+                        && held.frame.as_ref() == Some(frame)
+                }
+            };
+            content_matches
+                && old.key.drawn == *drawn
+                && old.key.dark == dark
+                && old.key.high_contrast == high_contrast
+                && old.key.animated == animated
+                && old.key.size == size
+                && old.key.logical_size == logical_size
+        });
+        if !same {
+            let content = if let Some(geometry) = &held.diagram {
+                super::cache::Content::Diagram(geometry.clone(), held.compact)
+            } else {
+                match &held.miniature {
+                    Some(mini) => super::cache::Content::Miniature(mini.clone()),
+                    None => super::cache::Content::Preview(held.frame.unwrap()),
+                }
+            };
+            *cache = super::cache::PreviewCache::prepare(super::cache::Key {
+                content,
+                drawn: *drawn,
                 dark,
-                frame,
-                time_ms: held.paint_time_ms(),
-            },
-        );
+                high_contrast,
+                animated,
+                size,
+                logical_size,
+            });
+        }
+        if let Some(prepared) = cache.as_ref() {
+            draw_artwork(cr, prepared.at(held.paint_time_ms()), width, height);
+        }
     }
 }
 
@@ -241,6 +275,7 @@ impl Picture {
             animations: are_animations_enabled(),
             tick: None,
             compact: false,
+            cache: RefCell::new(None),
         }));
         {
             let held = Rc::clone(&held);

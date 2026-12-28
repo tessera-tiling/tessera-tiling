@@ -47,6 +47,27 @@ pub enum Diagram {
     Monitors,
 }
 
+impl Diagram {
+    /// Resolve a declared diagram to approved artwork without toolkit-side matching.
+    pub fn for_geometry(
+        geometry: &crate::preferences::diagram::DiagramGeometry,
+        compact: bool,
+    ) -> Option<Self> {
+        if geometry.shapes == crate::preferences::diagram::pro_tiles().shapes {
+            return Some(if compact { Self::ProApp } else { Self::Pro });
+        }
+        [
+            RowDiagram::PointerFollowsFocus,
+            RowDiagram::FocusFollowsPointer,
+            RowDiagram::SwapOnDrag,
+            RowDiagram::ResizeOnDrag,
+        ]
+        .into_iter()
+        .find(|row| row.shapes() == geometry.shapes)
+        .map(Self::from)
+    }
+}
+
 impl From<RowDiagram> for Diagram {
     fn from(row: RowDiagram) -> Self {
         match row {

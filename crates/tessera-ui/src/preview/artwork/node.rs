@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::super::preview_palette;
-use super::{Artwork, Diagram, Frame, Playback, PreviewColor, RowDiagram};
+use super::{Artwork, Diagram, Frame, Playback, PreviewColor};
 use crate::Design;
 use crate::toolkit::{
     component::{Level, Symbol},
@@ -65,24 +65,7 @@ impl ResolvedNode {
         } else if let Some(frame) = self.preview {
             return frame.artwork(&self.drawn, dark, high_contrast, width, height, playback);
         } else if let Some(geometry) = &self.diagram {
-            let diagram = if geometry.shapes == crate::preferences::diagram::pro_tiles().shapes {
-                if self.compact {
-                    Diagram::ProApp
-                } else {
-                    Diagram::Pro
-                }
-            } else {
-                [
-                    RowDiagram::PointerFollowsFocus,
-                    RowDiagram::FocusFollowsPointer,
-                    RowDiagram::SwapOnDrag,
-                    RowDiagram::ResizeOnDrag,
-                ]
-                .into_iter()
-                .find(|row| row.shapes() == geometry.shapes)?
-                .into()
-            };
-            Artwork::Diagram(diagram)
+            Artwork::Diagram(Diagram::for_geometry(geometry, self.compact)?)
         } else {
             let symbol = self.symbol?;
             match (surface, design, symbol) {
