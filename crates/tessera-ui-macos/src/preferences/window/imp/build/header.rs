@@ -236,10 +236,10 @@ pub(in crate::preferences::window::imp) fn organization_state(
 ) {
     let line = super::super::organization_line(waiting, tiling, missing, unreadable, pane);
     set_text(state, &texts.text(&line.text));
-    let color = if line.warning {
-        NSColor::systemOrangeColor()
-    } else {
-        NSColor::secondaryLabelColor()
+    use tessera_ui::toolkit::{design_values::DesignValues, names::Color};
+    let color = match DesignValues::organization_status_ink(line.warning) {
+        Color::Warning => NSColor::systemOrangeColor(),
+        _ => NSColor::secondaryLabelColor(),
     };
     state.setTextColor(Some(&color));
     let hint = line.hint.map(|id| NSString::from_str(&texts.text(&id)));

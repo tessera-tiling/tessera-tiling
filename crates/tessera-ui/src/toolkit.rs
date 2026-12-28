@@ -4,6 +4,7 @@
 
 pub mod app_glyph;
 pub mod appearance;
+mod chrome_tokens;
 pub mod component;
 pub mod design_values;
 pub mod diff;

@@ -233,13 +233,16 @@ impl Painter<'_, '_> {
         };
         frame
             .content(
-                text.font_size(14.0 * f64::from(values.text_percent) / 100.0)
-                    .font_weight(weight(values.text_weight))
-                    // A tag whose node asks for the text ink (`.pro-status`) reads as text.
-                    .foreground(match self.child_hint(node).ink {
-                        Some(Role::Text) if matches!(node.look, Look::Tag(_)) => role(Role::Text),
-                        _ => paint.ink,
-                    }),
+                text.font_size(DesignValues::tag_font_size(
+                    Win32Translation::FONT_PIXELS,
+                    values.text_percent,
+                ))
+                .font_weight(weight(values.text_weight))
+                // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+                .foreground(match self.child_hint(node).ink {
+                    Some(Role::Text) if matches!(node.look, Look::Tag(_)) => role(Role::Text),
+                    _ => paint.ink,
+                }),
             )
             .into()
     }

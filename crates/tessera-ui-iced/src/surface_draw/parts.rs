@@ -4,6 +4,7 @@
 
 use iced::widget::{column, slider};
 use tessera_ui::toolkit::component::NumberState;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui_tables::iced::IcedTable;
@@ -17,12 +18,12 @@ pub(super) fn title_bar<'a>(title: text::Text<'a>, inset: u32, dark: bool) -> El
         container(title)
             .padding(iced::Padding::ZERO.left(inset as f32))
             .center_y(Length::Fill),
-        iced::widget::rule::horizontal(1),
+        iced::widget::rule::horizontal(f32::from(DesignValues::ICED_TITLE_BAR_SEPARATOR)),
     ])
     .width(Length::Fill)
     .height(Length::Fill)
     .style(move |_: &Theme| container::Style {
-        background: Some(role(Color::Sidebar, dark).into()),
+        background: Some(role(DesignValues::ICED_TITLE_BAR_BACKGROUND, dark).into()),
         ..container::Style::default()
     })
     .into()
