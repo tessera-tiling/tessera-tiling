@@ -150,14 +150,14 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
     assert_eq!(
         sites(".run_command(&mut scratch"),
         set(&[
-            "control.rs::commit",
+            "control/operations.rs::commit",
             "wiring/config_store/fault.rs::check_paused"
         ])
     );
     assert_eq!(
         sites("session.run_command("),
         set(&[
-            "control.rs::commit",
+            "control/operations.rs::commit",
             // Looks for room on a copy; the change itself goes through `dispatch`.
             "wiring/preferences/layout.rs::dispatch_layout",
         ])
