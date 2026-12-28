@@ -32,6 +32,37 @@ pub struct PictureRaster {
     pub suggested_crop: [f64; 4],
     pub description: String,
 }
+impl PictureRaster {
+    pub fn png(&self) -> Option<Vec<u8>> {
+        let width = u32::try_from(self.pixels.width)
+            .ok()
+            .filter(|width| *width > 0)?;
+        let height = u32::try_from(self.pixels.height)
+            .ok()
+            .filter(|height| *height > 0)?;
+        if self.pixels.rgba.len()
+            != self
+                .pixels
+                .width
+                .checked_mul(self.pixels.height)?
+                .checked_mul(4)?
+        {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, width, height);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .ok()?
+                .write_image_data(&self.pixels.rgba)
+                .ok()?;
+        }
+        Some(bytes)
+    }
+}
 
 impl NoticePicture {
     pub fn raster(
@@ -365,5 +396,20 @@ mod tests {
             )
             .unwrap();
         assert_eq!(raster.description, text);
+    }
+
+    #[test]
+    fn swap_picture_native_encodes_a_valid_png() {
+        let raster = PictureRaster {
+            pixels: crate::thumbnail::Thumbnail {
+                width: 1,
+                height: 1,
+                rgba: vec![11, 22, 33, 255],
+            },
+            suggested_crop: [0., 0., 1., 1.],
+            description: "layout".into(),
+        };
+        let bytes = raster.png().expect("encoded PNG");
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
     }
 }

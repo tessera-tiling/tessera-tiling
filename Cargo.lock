@@ -6452,6 +6452,7 @@ dependencies = [
  "insta",
  "miniz_oxide 0.9.1",
  "percent-encoding",
+ "png",
  "resvg",
  "roxmltree",
  "rstest",
