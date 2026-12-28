@@ -97,6 +97,42 @@ pub const fn panel_shows_restart(rich_panel_open: bool, pending: bool) -> bool {
     !rich_panel_open && pending
 }
 
+pub fn failure_actions<T>(actions: &[T]) -> &[T] {
+    &actions[..actions.len().min(2)]
+}
+
+pub fn failure_action_visible(index: usize, label: &str) -> bool {
+    index != 0 || !label.is_empty()
+}
+
+pub const fn failure_band_visible(panel_open: bool, present: bool) -> bool {
+    panel_shows_restart(panel_open, present)
+}
+
+#[cfg(test)]
+mod feedback_tests {
+    #[test]
+    fn failure_band_is_hidden_under_a_rich_panel() {
+        assert!(!super::failure_band_visible(true, true));
+        assert!(super::failure_band_visible(false, true));
+        assert!(!super::failure_band_visible(false, false));
+    }
+
+    #[test]
+    fn empty_primary_action_is_hidden_but_a_second_action_is_visible() {
+        assert!(!super::failure_action_visible(0, ""));
+        assert!(super::failure_action_visible(0, "Retry"));
+        assert!(super::failure_action_visible(1, ""));
+    }
+
+    #[test]
+    fn failure_band_offers_at_most_two_actions_in_order() {
+        assert_eq!(super::failure_actions(&[1, 2, 3]), &[1, 2]);
+        assert_eq!(super::failure_actions(&[1]), &[1]);
+        assert!(super::failure_actions::<u8>(&[]).is_empty());
+    }
+}
+
 pub fn place_panel_overlays(root: &mut TreeNode, whole: impl Fn(&NodeId) -> bool) {
     // The shell draws the page head, except the suggestion that belongs in the panel.
     for head in &mut root.children {

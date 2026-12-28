@@ -126,6 +126,21 @@ pub struct RowMeasure {
     pub min_text: u32,
 }
 
+pub fn window_tag_wrap_start(
+    says: &TreeNode,
+    compact: bool,
+    measured: RowMeasure,
+    fixed: impl FnOnce() -> u32,
+) -> Option<usize> {
+    if compact && row_needs_stack(measured.room, fixed(), measured.gap, measured.min_text) {
+        says.children
+            .iter()
+            .position(|part| matches!(part.look, Look::Tag(_)))
+    } else {
+        None
+    }
+}
+
 pub fn responsive_row_stacks(
     compact: bool,
     look: Look,

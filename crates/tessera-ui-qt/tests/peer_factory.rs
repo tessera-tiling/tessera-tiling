@@ -591,6 +591,8 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let compact_factory = realizer.factory();
     let n2_json = node_json(compact_factory, tree.get(&root.child("node-2")).unwrap()).unwrap();
     assert_eq!(n2_json["only"], true);
+    assert_eq!(n2_json["visibleWide"], false);
+    assert_eq!(n2_json["visibleCompact"], true);
     assert_eq!(n2_json["hide"], false);
     assert_eq!(n2_json["indent"], false);
 }

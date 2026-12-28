@@ -158,6 +158,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "selected": record.selected,
         "enabled": record.enabled,
         "readOnlyCommand": tessera_ui::toolkit::component::qt_read_only_command(node.kind, node.look, record.enabled),
+        "visibleWide": tessera_ui::toolkit::layout::shown(node, false),
+        "visibleCompact": tessera_ui::toolkit::layout::shown(node, true),
         "failure": record.level == Level::Failure,
         // The level the node reports (info, success, warning, failure): a card draws its mark and status in it.
         "level": word(&record.level),

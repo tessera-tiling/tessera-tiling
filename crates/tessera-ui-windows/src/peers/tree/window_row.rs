@@ -60,12 +60,16 @@ impl Painter<'_, '_> {
         let mut parts = says.children.as_slice();
         let gap = self.gap(says);
         // Many translated status tags can exhaust even a line without the move controls.
-        let tags = if self.compact
-            && paint::needs_stack(self.room.get(), self.fixed_width(says), gap as u32)
-            && let Some(first) = parts
-                .iter()
-                .position(|part| matches!(part.look, Look::Tag(_)))
-        {
+        let tags = if let Some(first) = tessera_ui::toolkit::layout::window_tag_wrap_start(
+            says,
+            self.compact,
+            tessera_ui::toolkit::layout::RowMeasure {
+                room: self.room.get(),
+                gap: gap as u32,
+                min_text: Win32Translation.metric(Measure::MinTextWidth),
+            },
+            || self.fixed_width(says),
+        ) {
             let mut tags = says.clone();
             tags.children = tags.children.split_off(first);
             tags.layout = LayoutSpec {

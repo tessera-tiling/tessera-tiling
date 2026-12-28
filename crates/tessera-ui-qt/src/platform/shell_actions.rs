@@ -264,10 +264,29 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "whereLineColumns"]
         fn where_line_columns(self: &ShellActions, stacked: bool, choices: i32) -> i32;
+        #[qinvokable]
+        #[cxx_name = "windowRowGap"]
+        fn window_row_gap(self: &ShellActions, row_padding: f64, related: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "assignmentTableWidth"]
+        fn assignment_table_width(self: &ShellActions, cell: f64, padding: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "failureBandVisible"]
+        fn failure_band_visible(self: &ShellActions, panel_open: bool, present: bool) -> bool;
     }
 }
 
 impl qobject::ShellActions {
+    pub fn window_row_gap(&self, row_padding: f64, related: f64) -> f64 {
+        tessera_ui::toolkit::layout::window_row_gap(row_padding, related)
+    }
+    pub fn assignment_table_width(&self, cell: f64, padding: f64) -> f64 {
+        tessera_ui::toolkit::layout::assignment_table_width(cell, padding)
+    }
+    pub fn failure_band_visible(&self, panel_open: bool, present: bool) -> bool {
+        page_composition::failure_band_visible(panel_open, present)
+    }
+
     pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {
         tessera_ui::toolkit::layout::layout_pass_allowed(entries, distinct_seen)
     }
