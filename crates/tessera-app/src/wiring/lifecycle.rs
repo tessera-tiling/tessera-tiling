@@ -259,6 +259,7 @@ impl App {
             failed_layouts: BTreeMap::new(),
             script_readmissions: BTreeMap::new(),
             script_exchange: None,
+            pending_overflow_moves: Default::default(),
             process_requests: BTreeSet::new(),
             first_question: env.first_question,
             welcome_login: true,

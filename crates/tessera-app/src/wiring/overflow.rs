@@ -24,6 +24,13 @@ use crate::wiring::*;
 
 const LOG_OVERFLOW_IGNORED_MOVE: &str = "log-warning-overflow-ignored-move";
 
+pub(super) struct PendingOverflowMove {
+    pub(super) window: WindowId,
+    pub(super) source: OutputId,
+    refused: LearnedMinimum,
+    destinations: std::vec::IntoIter<OutputId>,
+}
+
 pub(in crate::wiring) fn trace_learned_ceiling(
     state: &mut tessera_core::model::Session,
     localizer: &tessera_i18n::Localizer,
@@ -262,6 +269,17 @@ impl App {
         } else {
             return self.apply_overflow_policy_for_output(source);
         };
+        if policy == OverflowPolicy::MoveToOutput
+            && (self.custom_layout_of(Some(source)).is_some() || !floors_fit(&self.state, source))
+            && !self.state.minimum_floor(window).is_unknown()
+        {
+            return self.try_overflow_move(PendingOverflowMove {
+                window,
+                source,
+                refused,
+                destinations: self.state.ordered_outputs().into_iter(),
+            });
+        }
         let action = resolve_for_window(&self.state, window, policy);
 
         let applied = match action {
@@ -303,6 +321,77 @@ impl App {
         };
 
         self.announce_overflow(window, applied);
+        Ok(())
+    }
+
+    pub(super) fn try_overflow_move(
+        &mut self,
+        mut move_: PendingOverflowMove,
+    ) -> Result<(), EffectFailure> {
+        let window = move_.window;
+        let source = move_.source;
+        if !self
+            .state
+            .window(window)
+            .is_some_and(|target| target.output() == source && self.state.is_window_tiled(target))
+        {
+            return Ok(());
+        }
+        if let Some(layout) = self.custom_layout_of(Some(source)) {
+            let floor = self.state.minimum_floor(window);
+            if !self
+                .frames
+                .script_frame(source, &layout.key, window)
+                .is_some_and(|frame| frame.width() < floor.width || frame.height() < floor.height)
+            {
+                return Ok(());
+            }
+        } else if floors_fit(&self.state, source) {
+            self.queue_retile(source);
+            return Ok(());
+        }
+        while let Some(output) = move_.destinations.next() {
+            let Some(candidate) =
+                tessera_core::overflow::overflow_move_candidate(&self.state, window, output)
+            else {
+                continue;
+            };
+            if let Some(script) = self.custom_layout_of(Some(output)).cloned() {
+                if self.script_exchange.is_some() {
+                    let mut remaining = vec![output];
+                    remaining.extend(move_.destinations);
+                    move_.destinations = remaining.into_iter();
+                    if !self
+                        .pending_overflow_moves
+                        .iter()
+                        .any(|pending| pending.window == window)
+                    {
+                        self.pending_overflow_moves.push_back(move_);
+                    }
+                    return Ok(());
+                }
+                return self.stage_script_trial(
+                    candidate,
+                    vec![
+                        Effect::MoveWindowToOutput { window, output },
+                        Effect::Retile { output: source },
+                    ],
+                    [(output, script)].into(),
+                    Some(move_),
+                );
+            }
+            if tessera_core::overflow::slot_size(&candidate, output, window).is_some() {
+                self.state = candidate;
+                self.effects
+                    .push(Effect::MoveWindowToOutput { window, output });
+                self.queue_retile(source);
+                self.queue_retile(output);
+                self.announce_overflow(window, OverflowPolicy::MoveToOutput);
+                return Ok(());
+            }
+        }
+        self.float_window(window, move_.refused);
+        self.announce_overflow(window, OverflowPolicy::Float);
         Ok(())
     }
 
@@ -436,7 +525,7 @@ impl App {
     ///
     /// The warning is off by default: the policy is visible in the layout
     /// itself, so the HUD only speaks up when the user asked for it.
-    fn announce_overflow(&mut self, window: WindowId, policy: OverflowPolicy) {
+    pub(super) fn announce_overflow(&mut self, window: WindowId, policy: OverflowPolicy) {
         if self.state.presentation_mode {
             return;
         }

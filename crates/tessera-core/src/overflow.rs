@@ -422,6 +422,23 @@ pub enum OverflowAction {
     Minimize,
 }
 
+/// Candidate to move the real window, before the destination layout evaluates it.
+#[must_use]
+pub fn overflow_move_candidate(
+    state: &Session,
+    window: WindowId,
+    output: OutputId,
+) -> Option<Session> {
+    if state.window(window)?.output() == output || !state.scope_contains(output) {
+        return None;
+    }
+    let mut candidate = state.clone();
+    candidate.move_window_to_output(window, output).ok()?;
+    windows_to_minimize_for_output(&candidate, output)
+        .is_empty()
+        .then_some(candidate)
+}
+
 /// Decides what happens to a window that does not fit its slot.
 ///
 /// The policy is the user's choice; the default moves the window to the first other output
@@ -459,13 +476,8 @@ pub fn resolve_for_window(
                 .ordered_outputs()
                 .into_iter()
                 .find(|output| {
-                    if *output == source || !state.scope_contains(*output) {
-                        return false;
-                    }
-                    let mut candidate = state.clone();
-                    candidate.move_window_to_output(window, *output).is_ok()
-                        && windows_to_minimize_for_output(&candidate, *output).is_empty()
-                        && slot_size(&candidate, *output, window).is_some()
+                    overflow_move_candidate(state, window, *output)
+                        .is_some_and(|candidate| slot_size(&candidate, *output, window).is_some())
                 })
                 .map_or(OverflowAction::Float, OverflowAction::MoveToOutput)
         }

@@ -17,6 +17,7 @@ pub(super) struct ScriptExchange {
     effects: Vec<Effect>,
     waiting: ScriptOutputs,
     replies: Vec<(OutputId, ActiveCustomLayout, Vec<Placement>)>,
+    overflow: Option<overflow::PendingOverflowMove>,
     started: bool,
 }
 
@@ -97,6 +98,16 @@ impl App {
         effects: Vec<Effect>,
         waiting: ScriptOutputs,
     ) -> Result<(), EffectFailure> {
+        self.stage_script_trial(candidate, effects, waiting, None)
+    }
+
+    pub(super) fn stage_script_trial(
+        &mut self,
+        candidate: Session,
+        effects: Vec<Effect>,
+        waiting: ScriptOutputs,
+        overflow: Option<overflow::PendingOverflowMove>,
+    ) -> Result<(), EffectFailure> {
         if self.script_exchange.is_some() {
             return Err(EffectFailure::Transient(
                 self.script_room_refusal(waiting[0].0),
@@ -108,6 +119,7 @@ impl App {
             effects,
             waiting,
             replies: Vec::new(),
+            overflow,
             started: false,
         });
         self.advance_script_exchange()
@@ -124,6 +136,9 @@ impl App {
 
     pub(super) fn advance_script_exchange(&mut self) -> Result<(), EffectFailure> {
         let Some(mut trial) = self.script_exchange.take() else {
+            if let Some(move_) = self.pending_overflow_moves.pop_front() {
+                return self.try_overflow_move(move_);
+            }
             return Ok(());
         };
         let Some((output, script)) = trial.waiting.front() else {
@@ -132,12 +147,23 @@ impl App {
         if trial.started {
             if self.layouts.job_in_flight(*output) {
                 self.script_exchange = Some(trial);
+            } else if let Some(move_) = trial.overflow {
+                self.push_retile(
+                    move_.source,
+                    frame_conciliation::trace::RelayoutCause::Overflow,
+                );
             }
             return Ok(());
         }
         if !trial_is_current(&mut trial.before, &self.state)
             || !self.script_is_current(*output, script)
         {
+            if let Some(move_) = trial.overflow {
+                self.push_retile(
+                    move_.source,
+                    frame_conciliation::trace::RelayoutCause::Overflow,
+                );
+            }
             return Ok(());
         }
         if !self.layouts.job_in_flight(*output) && !self.layouts.has_stateful_job(&script.key) {
@@ -174,9 +200,18 @@ impl App {
                 .iter()
                 .all(|(output, script, _)| self.script_is_current(*output, script))
         {
+            if let Some(move_) = trial.overflow {
+                self.push_retile(
+                    move_.source,
+                    frame_conciliation::trace::RelayoutCause::Overflow,
+                );
+            }
             return Ok(());
         }
         let LayoutResult::Done(done) = job.result else {
+            if let Some(move_) = trial.overflow {
+                return self.try_overflow_move(move_);
+            }
             let error = self.script_room_refusal(output);
             self.notify_room_error(&error);
             return Ok(());
@@ -186,6 +221,9 @@ impl App {
             || done.placements.len() != windows.len()
             || !script_placements_fit(&trial.candidate, output, &done.placements)
         {
+            if let Some(move_) = trial.overflow {
+                return self.try_overflow_move(move_);
+            }
             let error = self.script_room_refusal(output);
             self.notify_room_error(&error);
             return Ok(());
@@ -207,7 +245,21 @@ impl App {
         self.queue_command_effects(trial.effects, None);
         self.frames.record_membership(&self.state);
         for (output, script, placements) in trial.replies {
+            if job.retile_again {
+                self.push_retile(
+                    output,
+                    frame_conciliation::trace::RelayoutCause::CustomLayout,
+                );
+            }
             self.plan_output_frames(output, placements, Some(&script.key))?;
+        }
+        if let Some(move_) = trial.overflow {
+            self.overflow.record_retile();
+            self.overflow.record_retile();
+            self.announce_overflow(
+                move_.window,
+                tessera_core::overflow::OverflowPolicy::MoveToOutput,
+            );
         }
         Ok(())
     }

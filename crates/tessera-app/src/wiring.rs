@@ -168,6 +168,7 @@ pub struct App {
     failed_layouts: BTreeMap<OutputId, String>,
     script_readmissions: BTreeMap<OutputId, custom_layouts::ScriptReadmission>,
     script_exchange: Option<custom_trials::ScriptExchange>,
+    pending_overflow_moves: std::collections::VecDeque<overflow::PendingOverflowMove>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
