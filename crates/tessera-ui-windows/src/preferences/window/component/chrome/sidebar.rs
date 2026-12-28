@@ -13,6 +13,28 @@ pub(super) fn compact_padding() -> Thickness {
     Thickness::new(inline, block, inline, block)
 }
 
+pub(super) fn caption(group: NavGroup, localizer: &Localizer, dark: bool) -> KeyedView {
+    let title = group.title(localizer);
+    let ink = crate::peers::tree::ink(
+        ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
+        dark,
+    );
+    KeyedView::new(
+        format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
+        TextBlock::new()
+            .text(title.as_str())
+            .automation_name(title.as_str())
+            .text_trimming(TextTrimming::CharacterEllipsis)
+            .font_size(f64::from(DesignValues::SIDEBAR_CAPTION_SIZE))
+            .font_weight(crate::peers::tree::weight(
+                DesignValues::WINDOWS_SIDEBAR_CAPTION_WEIGHT,
+            ))
+            .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
+            .foreground(ink)
+            .tooltip(title),
+    )
+}
+
 pub(super) fn badge<'a>(tree: &'a Tree, entry: &pages::NavEntry) -> Option<&'a TreeNode> {
     let id = nav_item_id(SectionId::from_id(entry.slug)?).child("badge");
     tree.nodes().find(|node| node.id == id)

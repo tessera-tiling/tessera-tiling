@@ -87,9 +87,6 @@ pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
 }
 
 /// The class a pill look is drawn in (`None` for a look that is no pill).
-/// The least width of a pop-up that shows its words, not a choice.
-pub(super) const MOVE_TO_CHOOSER_MIN_WIDTH: i32 = 130;
-
 pub(in crate::peers) fn pill_class(look: Look) -> Option<&'static str> {
     Some(match look {
         Look::Tag(TagTone::Muted) => "tessera-pill-muted",

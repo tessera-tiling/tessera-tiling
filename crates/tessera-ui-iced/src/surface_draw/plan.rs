@@ -136,16 +136,8 @@ fn widget_of(node: &ResolvedNode) -> Widget {
     {
         return Widget::IconTile(icon, node.drawn.icon_tile());
     }
-    if node.kind == NodeKind::Diagram
-        && node.diagram.is_none()
-        && matches!(node.symbol, Some(Symbol::Application(_)))
-    {
-        return Widget::Label(
-            text.chars()
-                .next()
-                .map(char::to_uppercase)
-                .map_or_else(String::new, String::from_iter),
-        );
+    if let Some(mark) = tessera_ui::toolkit::realize::application_monogram(node, &text) {
+        return Widget::Label(mark);
     }
     match node.kind {
         NodeKind::Diagram => node.diagram.clone().map_or(Widget::Container, |geometry| {

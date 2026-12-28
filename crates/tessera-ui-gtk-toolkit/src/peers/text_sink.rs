@@ -322,7 +322,7 @@ impl TextSink {
             Self::Entry(entry) => {
                 entry.set_placeholder_text(Some(text));
                 // The field is as wide as its placeholder, which is its only title.
-                entry.set_width_chars(i32::try_from(text.chars().count()).unwrap_or(-1));
+                entry.set_width_chars(tessera_ui::toolkit::realize::placeholder_width(text));
                 name_control(entry, text);
             }
             Self::Search(search) => {

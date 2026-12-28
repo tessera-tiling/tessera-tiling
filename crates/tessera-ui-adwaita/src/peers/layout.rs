@@ -39,19 +39,16 @@ pub(super) fn show(row: &gtk4::Widget, node: &ResolvedNode) -> usize {
         (NodeKind::Choice, _) => {
             // A combo row always has one entry selected: a choice with none chosen leads with
             // an entry that names the control, and picking that entry reports nothing.
-            let none = node.selected.is_none();
-            offset = usize::from(none);
+            let shown = tessera_ui::toolkit::realize::ChoiceDisplay::new(title, node.selected);
+            offset = shown.offset();
             let mut texts: Vec<&str> = Vec::with_capacity(node.options.len() + offset);
-            if none {
-                texts.push(title);
-            }
+            texts.extend(shown.placeholder);
             texts.extend(node.options.iter().map(|o| o.text.as_str()));
             // A new model closes the pop-up the reader has open: only new texts make one.
             if !lists(row, &texts) {
                 row.set_property("model", gtk4::StringList::new(&texts));
             }
-            let at = node.selected.map_or(0, |at| at + offset);
-            row.set_property("selected", u32::try_from(at).unwrap_or(0));
+            row.set_property("selected", u32::try_from(shown.selected).unwrap_or(0));
         }
         (NodeKind::Switch, NodeState::Checked(on)) => {
             row.set_property("active", *on);

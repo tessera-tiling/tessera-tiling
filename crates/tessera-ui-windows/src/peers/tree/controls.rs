@@ -52,7 +52,7 @@ impl Painter<'_, '_> {
             // The narrow section picker is a drop-down button: WinUI's ComboBox paints the
             // chosen item white on the accent fill (2.31:1 dark) and the binding offers no
             // brush or resource setter for it, while a menu item keeps the neutral theme text.
-            NodeKind::Choice if node.id == tessera_ui::preferences::pages::nav::selector_id() => {
+            NodeKind::Choice if tessera_ui::toolkit::realize::winui_menu_choice(&node.id) => {
                 let shown = node
                     .selected
                     .and_then(|index| node.options.get(index))

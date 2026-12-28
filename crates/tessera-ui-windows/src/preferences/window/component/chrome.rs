@@ -206,27 +206,7 @@ impl PreferencesWindow {
             KeyedView::new(entry.slug, row)
         };
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let caption = |group: NavGroup| {
-            let title = group.title(&localizer);
-            let ink = crate::peers::tree::ink(
-                ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
-                dark,
-            );
-            KeyedView::new(
-                format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                TextBlock::new()
-                    .text(title.as_str())
-                    .automation_name(title.as_str())
-                    .text_trimming(TextTrimming::CharacterEllipsis)
-                    .font_size(f64::from(DesignValues::SIDEBAR_CAPTION_SIZE))
-                    .font_weight(crate::peers::tree::weight(
-                        DesignValues::WINDOWS_SIDEBAR_CAPTION_WEIGHT,
-                    ))
-                    .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
-                    .foreground(ink)
-                    .tooltip(title),
-            )
-        };
+        let caption = |group: NavGroup| sidebar::caption(group, &localizer, dark);
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
         let menu: Vec<KeyedView> = menu_slots
             .into_iter()

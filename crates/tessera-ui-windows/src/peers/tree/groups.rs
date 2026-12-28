@@ -18,15 +18,7 @@ impl Painter<'_, '_> {
             return self.framed_group(node);
         }
         let axis = hints.axis;
-        let show_title = node.text.is_some()
-            && (matches!(node.kind, NodeKind::Page)
-                || matches!(node.look, Look::Headed | Look::FormHeading)
-                || node.kind == NodeKind::Group
-                    && (node.heading.is_some()
-                        || node
-                            .children
-                            .iter()
-                            .any(|child| child.kind == NodeKind::Radio)));
+        let show_title = tessera_ui::toolkit::realize::winui_group_shows_title(node);
         let orientation = match axis {
             Axis::Horizontal
                 if !(show_title && hints.grid.is_some())
