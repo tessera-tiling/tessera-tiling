@@ -11,8 +11,8 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::PreferencesChange;
-use tessera_ui_gtk_toolkit::preferences::PlainLook;
 use tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME;
+use tessera_ui_gtk_toolkit::preferences::PlainLook;
 
 use support::{settle, wait_until};
 
@@ -247,6 +247,10 @@ fn the_gallery_fits_in_both_owner_sizes_and_schemes() {
             assert!(!grids.is_empty(), "gallery has grids");
             assert!(!catalog_cards(&dialog).is_empty(), "gallery has cards");
             for grid in grids {
+                assert!(
+                    wait_until(|| grid.width() > 0),
+                    "{width}px dark={dark}: grid is allocated"
+                );
                 for card in descendants(grid.upcast_ref())
                     .into_iter()
                     .filter(|w| w.has_css_class("tessera-catalog-card"))
