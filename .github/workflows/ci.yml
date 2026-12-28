@@ -481,7 +481,7 @@ jobs:
         if: ${{ !cancelled() && matrix.first }}
         id: macos-native-evidence
         working-directory: crates/tessera-ui-macos
-        # Evidence, not a gate: the first hosted run took 20 minutes and has reds that no other Mac shows.
+        # Allow artifact upload before reporting the native evidence failure.
         continue-on-error: true
         timeout-minutes: 30
         env:
@@ -501,6 +501,11 @@ jobs:
           path: ${{ runner.temp }}/macos-native-evidence
           retention-days: 1
           if-no-files-found: error
+      - name: Report macOS native evidence failure
+        if: ${{ !cancelled() && matrix.first && steps.macos-native-evidence.outcome == 'failure' }}
+        run: |
+          echo 'FAIL: macOS native evidence. See the uploaded artifact for details.' >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   windows:
     name: Windows x64, ${{ matrix.part }} ${{ matrix.slice }}
