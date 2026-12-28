@@ -7,6 +7,12 @@ use tessera_ui::toolkit::layout::{LayoutSpec, Weight, sidebar_width};
 use tessera_ui_platform_windows::render::text::text_width;
 use windows::UI::ViewManagement::UISettings;
 
+pub(super) fn compact_padding() -> Thickness {
+    let (inline, block) = DesignValues::COMPACT_NAV_PADDING;
+    let (inline, block) = (f64::from(inline), f64::from(block));
+    Thickness::new(inline, block, inline, block)
+}
+
 pub(super) fn badge<'a>(tree: &'a Tree, entry: &pages::NavEntry) -> Option<&'a TreeNode> {
     let id = nav_item_id(SectionId::from_id(entry.slug)?).child("badge");
     tree.nodes().find(|node| node.id == id)

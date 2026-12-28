@@ -310,13 +310,11 @@ impl PreferencesWindow {
                     render(band, &localizer, context, compact),
                 ));
             }
-            let (inline, block) = DesignValues::COMPACT_NAV_PADDING;
-            let (inline, block) = (f64::from(inline), f64::from(block));
             children.push(KeyedView::new(
                 "search",
                 Border::new()
                     .grid_row(1)
-                    .padding(Thickness::new(inline, block, inline, block))
+                    .padding(sidebar::compact_padding())
                     .content(StackPanel::new().keyed_children(top)),
             ));
             children.push(KeyedView::new(
