@@ -217,6 +217,16 @@ impl DesignValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn qt_toast_type_scales_with_body_and_keeps_the_line_height() {
+        for (body_points, expected_points, expected_height) in
+            [(10.0, 9.3, 18.0), (20.0, 18.6, 36.0)]
+        {
+            let (points, height) = DesignValues::qt_toast_type(body_points);
+            assert!((points - expected_points).abs() < f64::EPSILON * 16.0);
+            assert_eq!(height, expected_height);
+        }
+    }
 
     #[test]
     fn glyph_geometry_uses_the_declared_grid_at_two_scales() {
