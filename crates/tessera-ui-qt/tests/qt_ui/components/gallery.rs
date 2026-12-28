@@ -524,11 +524,9 @@ crate::support::qt_tests! {
         let mut current = panel.snapshot.borrow().clone();
         current.drawn = tessera_ui_qt::platform::bridge::app().expect("the gallery app").drawn();
         let expected = tessera_ui_qt::preferences::pictures::LayoutsGallery::new(&current, &localizer);
-        assert!(
-            [PreviewColorScheme::Dark, PreviewColorScheme::Light].into_iter().any(|scheme|
-                shown_svg == expected.render_spaced_preview_for(shown, tessera_ui::preview::SAMPLE_WINDOWS, scheme)),
-            "the picture is the shown layout's preview with the gap and the edges the user set"
-        );
+        let scheme = if panel.text("", "dark") == "true" { PreviewColorScheme::Dark } else { PreviewColorScheme::Light };
+        assert_eq!(shown_svg, expected.render_spaced_preview_for(shown, tessera_ui::preview::SAMPLE_WINDOWS, scheme),
+            "the picture is the selected layout in the active scheme, with the configured gap and edges");
         assert_eq!(
             panel.text("layout-sample-value", "value"),
             "4",

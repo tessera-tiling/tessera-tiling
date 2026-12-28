@@ -20,7 +20,7 @@ crate::support::qt_tests! {
             let open = OpenWindow::open();
             open.show(tessera_ui::SectionId::Spacing);
             assert_eq!(open.root.text_of("appearance-spacing-artwork", "schemeDark").as_deref(), Some(if dark { "true" } else { "false" }));
-            super::common::assert_spacing_pixels(&open, &[(0.25, 0.45), (0.75, 0.45)]);
+            super::common::assert_spacing_pixels(&open);
         }
     }
     fn the_preview_in_the_dark_scheme_uses_the_dark_palette_and_the_light_scheme_stays_light() {

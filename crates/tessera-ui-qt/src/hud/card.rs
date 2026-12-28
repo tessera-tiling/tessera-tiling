@@ -240,6 +240,10 @@ pub struct CardContent {
 impl CardContent {
     /// The JSON object `HudWindow.present` takes: `message` is the title.
     pub fn json(&self) -> String {
+        self.value().to_string()
+    }
+
+    fn value(&self) -> serde_json::Value {
         serde_json::json!({
             "message": self.title,
             "detail": self.detail,
@@ -248,7 +252,6 @@ impl CardContent {
             "artwork": self.artwork,
             "sign": self.sign,
         })
-        .to_string()
     }
 }
 
@@ -397,5 +400,7 @@ fn size_buttons(root: Root, room: u32) {
 
 mod comparison;
 pub use comparison::show_card;
+#[cfg(feature = "probe")]
+pub use comparison::take_comparison_preparation_threads;
 pub(super) use comparison::{forget_comparison, set_card_number, set_comparison_base};
 pub(crate) use comparison::{forget_comparison_key, refresh_comparison};

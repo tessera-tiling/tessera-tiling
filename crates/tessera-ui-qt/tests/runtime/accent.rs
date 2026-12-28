@@ -31,33 +31,21 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
     assert_ne!(theme, synthetic, "the theme accent must differ");
     let window = open_on_mouse();
     let diagram = "settings-row-mouse.swaps-windows-diagram";
-    let strokes = || {
-        let drawn = DrawnValues::DEFAULT.with_accent_in_force();
-        let expected: serde_json::Value = serde_json::from_str(
-            &tessera_ui_qt::preferences::pictures::diagram::shapes_json(
-                &drawn,
-                &tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry(),
-            ),
-        ).expect("the core picture is JSON");
-        support::until(|| {
-            let Some(text) = window.text_of(diagram, "shapes") else { return false };
-            let model: serde_json::Value = serde_json::from_str(&text).expect("the picture is JSON");
-            model["artwork"] == expected["artwork"]
-                && window.text_of(&format!("{diagram}-artwork"), "status").as_deref() == Some("Ready")
-        })
-    };
-    assert!(strokes(), "the diagram strokes the accent in force");
+    let geometry = tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry();
+    let old_drawn = DrawnValues::DEFAULT.with_accent_in_force();
+    assert!(support::until(|| support::diagram::matches_shapes(window, diagram, &geometry, &old_drawn)), "the initial diagram is visible");
     let before = in_force(window);
     shim::set_highlight(synthetic);
     support::settle();
     let after = in_force(window);
-    let followed = strokes();
+    let new_drawn = DrawnValues::DEFAULT.with_accent_in_force();
+    let followed = support::until(|| support::diagram::matches_accent(window, diagram, &geometry, &old_drawn, &new_drawn));
     shim::set_highlight(theme);
     support::settle();
     assert_ne!(before, after, "the core did not follow the published accent");
-    assert!(followed, "the open window did not follow the published accent");
+    assert!(followed, "the open window did not paint the new accent or kept the old one");
     assert_eq!(in_force(window), before, "the core did not return to the theme's accent");
-    assert!(strokes(), "the diagram did not return to the accent");
+    assert!(support::until(|| support::diagram::matches_accent(window, diagram, &geometry, &new_drawn, &old_drawn)), "the diagram did not return to the accent");
 }
 
     /// The visible spacing artwork follows the theme's accent and restores it.

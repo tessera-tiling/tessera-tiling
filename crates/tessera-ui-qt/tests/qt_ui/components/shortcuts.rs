@@ -281,7 +281,7 @@ crate::support::qt_tests! {
     fn the_spacing_picture_is_drawn_by_the_window() {
         let open = OpenWindow::builder().model(super::common::floating_model(&[])).open();
         open.show(tessera_ui::SectionId::Spacing);
-        super::common::assert_spacing_pixels(&open, &[(0.08, 0.08), (0.25, 0.5), (0.5, 0.5), (0.75, 0.5)]);
+        super::common::assert_spacing_pixels(&open);
     }
 
 
