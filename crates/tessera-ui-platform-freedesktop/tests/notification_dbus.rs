@@ -114,7 +114,51 @@ impl FakeDaemon {
     ) -> u32 {
         self.wait_for_the_false_answer("Notify", &header);
         self.times.lock().expect("times lock").push(expire_timeout);
-        if summary == "swap-no-buttons" {
+        if summary == "swap-picture" {
+            let image: (i32, i32, i32, bool, i32, i32, Vec<u8>) = zbus::Variant::from(
+                _hints
+                    .get("image-data")
+                    .expect("image hint")
+                    .try_clone()
+                    .unwrap(),
+            )
+            .downcast()
+            .unwrap();
+            assert_eq!(
+                (image.0, image.1, image.2, image.3, image.4, image.5),
+                (160, 112, 640, true, 8, 4)
+            );
+            assert_eq!(image.6.len(), 160 * 112 * 4);
+            assert!(image.6.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            let mut notice = swap_notice("offer");
+            notice.comparison = Some((
+                tessera_ui::hud::HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Tall),
+                tessera_ui::hud::HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Wide),
+            ));
+            let tree = tessera_ui::toolkit::tray::notification_of("Tessera", notice);
+            let expected = tree
+                .root()
+                .notice_picture
+                .as_ref()
+                .unwrap()
+                .raster(
+                    tessera_ui::notification::PicturePlatform::Freedesktop,
+                    &DrawnValues::DEFAULT,
+                    false,
+                    false,
+                )
+                .unwrap();
+            assert_eq!(image.6, expected.pixels.rgba);
+            assert!(!_app_icon.is_empty());
+            assert_eq!(expire_timeout, 8000);
+            if self.actions {
+                assert_eq!(_actions, ["0", "Apply"]);
+                assert_eq!(_body, "Content");
+            } else {
+                assert!(_actions.is_empty());
+                assert_eq!(_body, "Content\nOpen Layouts to respond.");
+            }
+        } else if summary == "swap-no-buttons" {
             assert_eq!(_body, "Content\nOpen Layouts to respond.");
             assert!(_actions.is_empty());
             assert_eq!(expire_timeout, 8000);
@@ -448,6 +492,51 @@ fn buttonless_server_delivers_one_swap_explanation_with_recovery_guidance() {
                 hud.0.borrow().is_empty(),
                 "a supported system channel never duplicates the notice on the HUD"
             );
+        },
+    );
+}
+
+#[test]
+fn swap_picture_native_reaches_server_with_or_without_actions() {
+    on_a_private_bus(
+        "swap_picture_native_reaches_server_with_or_without_actions",
+        |address| {
+            use tessera_core::layout::LayoutId;
+            use tessera_ui::hud::HudPictureSource;
+            for actions in [false, true] {
+                let mut daemon = fake_daemon("tessera-test");
+                daemon.actions = actions;
+                let (arrival_tx, arrivals) = channel();
+                daemon.arrivals = arrival_tx;
+                let server = server(address, daemon);
+                let (tx, rx) = channel();
+                let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(
+                    Arc::new(move |action| {
+                        let _ = tx.send(action);
+                    }),
+                );
+                let mut notice = swap_notice("offer");
+                notice.comparison = Some((
+                    HudPictureSource::BuiltIn(LayoutId::Tall),
+                    HudPictureSource::BuiltIn(LayoutId::Wide),
+                ));
+                provider.try_deliver("swap-picture", &notice).unwrap();
+                assert_eq!(arrivals.recv_timeout(ANSWER).unwrap(), "swap-picture");
+                if actions {
+                    press(&server, 1, "default");
+                    assert!(rx.recv_timeout(NOTHING).is_err());
+                    press(&server, 1, "0");
+                    assert!(matches!(
+                        rx.recv_timeout(ANSWER),
+                        Ok(TrayAction::AnswerSwap {
+                            answer: tessera_ui::preferences::SwapAnswer::Apply,
+                            ..
+                        })
+                    ));
+                }
+                drop(provider);
+                drop(server);
+            }
         },
     );
 }
