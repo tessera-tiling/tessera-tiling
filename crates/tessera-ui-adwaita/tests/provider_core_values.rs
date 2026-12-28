@@ -16,7 +16,7 @@ use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui_adwaita::peers::AdwFactory;
 use tessera_ui_linux_test_support::gtk::behavior::{
-    AccentWindow, FIRST_ACCENT, KeyboardWindow, LiveHud, LiveRecorder, SECOND_ACCENT,
+    AccentWindow, FIRST_ACCENT, KeyboardWindow, LiveHud, LiveRecorder,
     assert_hud_window_plays_timeline, cycle_rows, live,
 };
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
@@ -182,14 +182,7 @@ fn the_previews_repaint_when_the_system_accent_changes() {
         }
         let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
         let mut window = AccentWindow::new(tessera_ui_linux_test_support::adwaita::adwaita_look());
-        let platform = Rc::clone(&source);
-        assert_accent_refresh_conforms::<tessera_ui_adwaita::AdwProfile>(
-            &mut window,
-            source,
-            move || {
-                platform.change(Some(SECOND_ACCENT));
-            },
-        );
+        assert_accent_refresh_conforms::<tessera_ui_adwaita::AdwProfile>(&mut window, source);
     });
 }
 

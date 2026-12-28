@@ -4,12 +4,13 @@
 //! accent in force, and the colour read back from the realized previews must be that accent.
 //! A model holding the new colour while a widget still paints the old one fails here.
 
+use crate::adapters::FakeSystemAppearance;
 use std::rc::Rc;
 
 use tessera_ui::toolkit::names::Color;
 
 use crate::accent::{AccentPart, AccentUptake, accent_in_force, system_accent_answers};
-use crate::system_appearance::{SystemAppearanceSource, follow_system_appearance};
+use crate::system_appearance::{follow_system_appearance, stop_following_system_appearance};
 use crate::toolkit::native_exceptions::ACCENT_SYSTEM_CEILING;
 use crate::toolkit::profile::Profile;
 
@@ -29,6 +30,14 @@ pub trait RealizedAccent {
     /// (the tint, CSS colour or palette role it was handed), never from the model; `None` when
     /// the provider leaves `part` to the system accent or shows no such node.
     fn part_accent(&self, part: AccentPart) -> Option<[u8; 3]>;
+    /// Expected paint for a tintable part, using the native ground when necessary.
+    fn expected_part_accent(&self, part: AccentPart, mark: [u8; 3]) -> [u8; 3] {
+        if part == AccentPart::PrimaryButton {
+            crate::accent::accent_fill(SYNTHETIC_ACCENT).0
+        } else {
+            mark
+        }
+    }
     /// Closes the window.
     fn close(&mut self);
 }
@@ -36,43 +45,50 @@ pub trait RealizedAccent {
 /// A custom accent no platform ships, so a part that keeps the system accent cannot match it.
 const SYNTHETIC_ACCENT: [u8; 3] = [0xb0, 0x3a, 0x8c];
 
-/// Opens `surface` following `source` (a platform appearance the test controls), then changes
-/// the platform accent: the realized previews paint the accent in force before and after, and
-/// no longer the first one. Then a custom accent is chosen: one node of every part `P` answers
-/// tinted paints it.
+struct RestoreAccent(Option<[u8; 3]>);
+
+impl Drop for RestoreAccent {
+    fn drop(&mut self) {
+        stop_following_system_appearance();
+        crate::plugin::notify_accent(self.0);
+    }
+}
+
+/// Checks two system reports, a free colour, a report during the override, and restoration.
 pub fn assert_accent_refresh_conforms<P: Profile>(
     surface: &mut impl RealizedAccent,
-    source: Rc<dyn SystemAppearanceSource>,
-    change: impl FnOnce(),
+    source: Rc<FakeSystemAppearance>,
 ) {
+    let _restore = RestoreAccent(crate::accent::user_accent());
     crate::plugin::notify_accent(None);
-    follow_system_appearance(source);
+    follow_system_appearance(source.clone());
     surface.open();
     surface.settle();
     let tile = |dark| {
-        let accent = accent_in_force(dark).expect("the platform names an accent");
+        let accent =
+            crate::accent::raw_accent_in_force(dark).expect("the platform names an accent");
         crate::accent::accent_fill(accent).0
     };
-    let before = tile(surface.dark());
-    assert!(
-        surface.preview_paints(before),
-        "accent conformance: the open previews do not paint the accent in force {before:?}"
-    );
-    change();
-    surface.settle();
-    let after = tile(surface.dark());
-    assert_ne!(
-        before, after,
-        "accent conformance: the change must move the accent"
-    );
+    let mut after = tile(surface.dark());
     assert!(
         surface.preview_paints(after),
-        "accent conformance: the open previews did not repaint in the new accent {after:?}"
+        "missing initial tile {after:?}"
     );
-    assert!(
-        !surface.preview_paints(before),
-        "accent conformance: a preview still paints the old accent {before:?}"
-    );
+    for system in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
+        source.change(Some(system));
+        surface.settle();
+        let before = after;
+        after = tile(surface.dark());
+        assert_ne!(after, before, "each system report must move the accent");
+        assert!(
+            surface.preview_paints(after),
+            "missing system tile {after:?}"
+        );
+        assert!(
+            !surface.preview_paints(before),
+            "stale system tile {before:?}"
+        );
+    }
     crate::plugin::notify_accent(Some(SYNTHETIC_ACCENT));
     surface.settle();
     let custom = accent_in_force(surface.dark()).expect("the user accent is in force");
@@ -86,11 +102,28 @@ pub fn assert_accent_refresh_conforms<P: Profile>(
         "stale system tile {after:?}"
     );
     assert_tinted_parts_paint::<P>(surface, custom);
+    source.change(Some([0x65, 0x42, 0xb5]));
+    surface.settle();
+    assert_eq!(
+        tile(surface.dark()),
+        chosen,
+        "a system report displaced the override"
+    );
+    assert!(
+        surface.preview_paints(chosen),
+        "the override disappeared from the open preview"
+    );
+    assert_tinted_parts_paint::<P>(surface, custom);
     crate::plugin::notify_accent(None);
     surface.settle();
+    let restored = tile(surface.dark());
+    assert_ne!(
+        restored, after,
+        "resuming must pick up the system report made during override"
+    );
     assert!(
-        surface.preview_paints(after),
-        "missing restored tile {after:?}"
+        surface.preview_paints(restored),
+        "missing restored tile {restored:?}"
     );
     assert!(
         !surface.preview_paints(chosen),
@@ -102,11 +135,7 @@ pub fn assert_accent_refresh_conforms<P: Profile>(
 fn assert_tinted_parts_paint<P: Profile>(surface: &impl RealizedAccent, accent: [u8; 3]) {
     use strum::IntoEnumIterator;
     for part in AccentPart::iter().filter(|part| P::accent_uptake(*part) == AccentUptake::Tinted) {
-        let expected = if part == AccentPart::PrimaryButton {
-            crate::accent::accent_fill(SYNTHETIC_ACCENT).0
-        } else {
-            accent
-        };
+        let expected = surface.expected_part_accent(part, accent);
         assert_eq!(
             surface.part_accent(part),
             Some(expected),

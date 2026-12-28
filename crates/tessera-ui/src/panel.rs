@@ -112,20 +112,19 @@ pub trait PanelSurface {
     fn after_map(&self, place: Box<dyn FnOnce()>) {
         place();
     }
-    /// The accent in force where the toolkit paints. A toolkit from a plugin library follows the
-    /// system accent in its own copy of this crate, which the program does not see. `None` keeps
-    /// the accent of the program.
+    /// The raw accent in force where the toolkit paints. A plugin follows the system accent
+    /// in its own copy of this crate. `None` keeps the accent of the program.
     fn accent(&self) -> Option<[u8; 3]> {
-        crate::accent::accent_in_force(true)
+        crate::accent::raw_accent_in_force(true)
     }
 }
 
 impl Panel {
-    /// Takes `accent` in a tone that is visible on the panel, and the pair of the keys from it.
+    /// Resolves the panel mark and the key pair independently from the raw accent.
     pub fn paint_with(&mut self, accent: [u8; 3]) {
         self.accent =
             accent::legible_accent(accent, &[scene::GROUND, scene::CARD], ColorScheme::Dark);
-        (self.fill, self.ink) = accent::accent_fill(self.accent);
+        (self.fill, self.ink) = accent::accent_fill(accent);
     }
 
     pub fn build(

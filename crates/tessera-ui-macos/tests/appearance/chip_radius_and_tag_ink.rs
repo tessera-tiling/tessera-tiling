@@ -16,14 +16,15 @@ mod native {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_app_kit::{
-        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBox, NSColor, NSColorSpace,
-        NSTextField, NSView,
+        NSAppearance, NSAppearanceNameAccessibilityHighContrastAqua,
+        NSAppearanceNameAccessibilityHighContrastDarkAqua, NSAppearanceNameAqua,
+        NSAppearanceNameDarkAqua, NSBox, NSColor, NSColorSpace, NSTextField, NSView,
     };
     use tessera_i18n::Localizer;
     use tessera_ui::UnsupportedOpener;
     use tessera_ui::preferences::navigation::SectionId;
     use tessera_ui::preferences::{OpenWindows, PreferencesModel};
-    use tessera_ui::toolkit::component::{Look, NodeKind, TagTone, TextRef, Tree, TreeNode};
+    use tessera_ui::toolkit::component::{Level, Look, NodeKind, TagTone, TextRef, Tree, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
     use tessera_ui::toolkit::layout::LayoutSpec;
@@ -128,6 +129,45 @@ mod native {
         crate::common::assert_drawn_secondary_ink(&ink_of(&view, "note"), "note");
     }
 
+    fn failure_note_reads_on_the_window_in_each_appearance() {
+        // SAFETY: the appearance names are immutable AppKit constants.
+        for name in unsafe {
+            [
+                NSAppearanceNameAqua,
+                NSAppearanceNameDarkAqua,
+                NSAppearanceNameAccessibilityHighContrastAqua,
+                NSAppearanceNameAccessibilityHighContrastDarkAqua,
+            ]
+        } {
+            let appearance = NSAppearance::appearanceNamed(name).expect("native appearance");
+            appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                let (_realizer, view) = realize(vec![
+                    part("Save failed", NodeKind::Note, Look::Plain).with_level(Level::Failure),
+                ]);
+                let rgb = |color: &NSColor| {
+                    let color = color
+                        .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                        .expect("resolved sRGB");
+                    assert_eq!(color.alphaComponent(), 1.0);
+                    [
+                        color.redComponent(),
+                        color.greenComponent(),
+                        color.blueComponent(),
+                    ]
+                    .map(|channel| channel * 255.0)
+                };
+                let ink = rgb(&ink_of(&view, "Save failed"));
+                let ground = rgb(&NSColor::windowBackgroundColor());
+                let ratio = tessera_ui::wcag::contrast_ratio(ink, ground);
+                println!("{name}: failure note {ratio:.2}:1");
+                assert!(
+                    ratio >= 4.5,
+                    "{name}: {ink:?} on {ground:?} is {ratio:.2}:1"
+                );
+            }));
+        }
+    }
+
     fn the_accent_tag_reads_on_a_native_card_in_both_appearances() {
         tessera_ui::plugin::notify_accent(Some([0x35, 0x84, 0xe4]));
         let (_realizer, view) = realize(vec![part(
@@ -194,7 +234,7 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 4] = [
+        let cases: [(&str, fn()); 5] = [
             (
                 "a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system",
                 a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system,
@@ -202,6 +242,10 @@ mod native {
             (
                 "the_accent_tag_reads_on_a_native_card_in_both_appearances",
                 the_accent_tag_reads_on_a_native_card_in_both_appearances,
+            ),
+            (
+                "failure_note_reads_on_the_window_in_each_appearance",
+                failure_note_reads_on_the_window_in_each_appearance,
             ),
             (
                 "a_key_cap_is_a_veil_over_a_dark_card",

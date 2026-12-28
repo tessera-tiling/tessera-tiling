@@ -15,6 +15,8 @@ use crate::toolkit::names::{Color, ColorScheme, ThemePalette};
 use crate::toolkit::profile::Profile;
 use crate::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
+pub use ink::layout_card_fill;
+
 /// Minimum contrast of the accent against the surfaces it is drawn on (WCAG 2 non-text, 3:1).
 const ACCENT_MIN_CONTRAST: f64 = 3.0;
 
@@ -185,7 +187,7 @@ pub fn accent_from_code(code: u32) -> Option<Option<[u8; 3]>> {
 const SELECTED_WASH_PERCENT: u32 = 15;
 
 /// Accent share of a tinted Preferences ground.
-const PREFERENCES_ACCENT_TINT_PERCENT: u32 = 16;
+pub const PREFERENCES_ACCENT_TINT_PERCENT: u32 = 16;
 
 /// The accent in force: the user colour while one is set and follow is off, else `system`.
 #[must_use]
@@ -530,7 +532,6 @@ impl<'a> AccentPalette<'a> {
     pub fn labelled(&self) -> ([u8; 3], [u8; 3]) {
         accent_fill(self.accent)
     }
-
     /// The surfaces of `scheme` that the accent is drawn on.
     fn grounds(&self, scheme: ColorScheme) -> [[u8; 3]; 4] {
         let [window, card, field] = [Color::WindowBackground, Color::Card, Color::Field]

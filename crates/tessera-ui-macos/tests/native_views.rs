@@ -125,6 +125,10 @@ mod hud_notice_lifecycle;
 mod hud_notice_title;
 
 #[cfg(target_os = "macos")]
+#[path = "hud/new_version_capture.rs"]
+mod new_version_capture;
+
+#[cfg(target_os = "macos")]
 #[path = "window/invisible_windows.rs"]
 mod invisible_windows;
 
@@ -617,6 +621,12 @@ fn main() -> std::process::ExitCode {
                 provider_core_values::the_hud_shows_and_speaks_what_the_core_built(
                     objc2::MainThreadMarker::new().unwrap(),
                 )
+            }),
+            ("appkit_new_version_capture", new_version_capture::run),
+            ("appkit_live_accent_refresh", || {
+                provider_core_values::a_system_accent_change_repaints_the_open_previews(
+                    objc2::MainThreadMarker::new().expect("AppKit main thread"),
+                );
             }),
             ("appkit_provider_core_values", || {
                 let name = "appkit_provider_core_values";

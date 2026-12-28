@@ -12,6 +12,7 @@ use tessera_ui_gtk_toolkit::preferences::GtkLook;
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
+mod accent_overlays;
 mod drop_edge;
 pub use drop_edge::assert_cycle_drop_edge;
 
@@ -96,6 +97,26 @@ pub fn assert_system_primary_pair(look: Rc<dyn GtkLook>) {
             "the live primary button did not paint {ink:?} on {fill:?} for reported {chosen:?}"
         );
     }
+    let _cleanup = std::mem::DropGuard::new((), |()| {
+        tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(false);
+        tessera_ui::plugin::notify_accent(None);
+    });
+    tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(true);
+    pump_frames(&open.window, 3);
+    let native = label.color();
+    let forbidden = accent_fill([205, 77, 32]).0;
+    assert!(!paints(&button, forbidden), "native high-contrast baseline");
+    tessera_ui::plugin::notify_accent(Some([205, 77, 32]));
+    pump_frames(&open.window, 3);
+    assert_eq!(
+        label.color(),
+        native,
+        "a free colour changed the high-contrast label"
+    );
+    assert!(
+        !paints(&button, forbidden),
+        "a free colour changed the high-contrast primary face"
+    );
     stop_following_system_appearance();
     open.window.close();
 }
@@ -105,12 +126,20 @@ pub fn assert_system_primary_pair(look: Rc<dyn GtkLook>) {
 pub struct AccentWindow {
     look: Rc<dyn GtkLook>,
     open: Option<OpenPreferences>,
+    runtime: tessera_ui_gtk_toolkit::GtkRuntimeAdapter,
 }
 
 impl AccentWindow {
     #[must_use]
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
-        Self { look, open: None }
+        use tessera_ui::AppLifecycle;
+        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new(Rc::clone(&look));
+        runtime.register().expect("isolated GTK application");
+        Self {
+            look,
+            open: None,
+            runtime,
+        }
     }
 
     /// The previews on screen: the drawing areas the factory makes for a preview node.
@@ -148,6 +177,7 @@ impl RealizedAccent for AccentWindow {
         settle_layout();
         if let Some(open) = &self.open {
             pump_frames(&open.window, 3);
+            accent_overlays::check(&self.runtime, open);
         }
     }
 
@@ -211,10 +241,8 @@ pub fn live(test: &'static str, scenario: impl FnOnce() + Send + std::panic::Unw
     });
 }
 
-/// Two platform accents the accent suite switches between: legible in both schemes and far
-/// from the brand teal and from each other.
+/// The platform accent before the shared suite publishes its first change.
 pub const FIRST_ACCENT: [u8; 3] = [0x1c, 0x71, 0xd8];
-pub const SECOND_ACCENT: [u8; 3] = [0xc6, 0x46, 0x00];
 
 /// The shortcut recorder of a look, realized once from the core's reference tree in its own
 /// window, recording: each press is a real key event of the session, which reaches the recorder

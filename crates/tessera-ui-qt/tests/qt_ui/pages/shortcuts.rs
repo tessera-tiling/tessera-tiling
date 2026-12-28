@@ -75,6 +75,27 @@ fn press_a_combination(row: &Shortcut) {
 }
 
 crate::support::qt_tests! {
+    fn change_button_focus_is_a_mark_on_its_card() {
+        use crate::support::fixtures::{PinnedAccent, PinnedScheme};
+        use tessera_ui::accent::parse_hex_rgb;
+        use tessera_ui_qt::platform::bridge::{Announcement, announce};
+        let _scheme = PinnedScheme::new(false);
+        let _accent = PinnedAccent::new((0x35, 0x84, 0xe4));
+        let row = focus_main(None);
+        let root = row.open.root;
+        let button = format!("shortcuts-alter-{}", row.key);
+        let recorder = format!("shortcuts-recorder-{}", row.key);
+        assert!(root.emit(&recorder, "forceActiveFocus"));
+        assert!(support::until(|| row.open.text(&button, "visualFocus") == "true"));
+        let raw = [255; 3];
+        announce(Announcement::FreeAccent(Some(raw)));
+        support::settle();
+        let ground = parse_hex_rgb(&row.open.text(&format!("shortcuts-recfield-{}", row.key), "ground")).expect("card ground");
+        let mark = tessera_ui::accent::AccentPaint::new(raw, false, ground).mark();
+        assert_eq!(root.items_painting(&button, mark), Some(1), "the focused Change button does not paint the contrast mark {mark:?}");
+        announce(Announcement::FreeAccent(None));
+    }
+
     fn recording_keeps_legible_text_and_a_distinct_focus_edge() {
         use crate::support::fixtures::{PinnedAccent, PinnedScheme};
         use tessera_ui::accent::parse_hex_rgb;

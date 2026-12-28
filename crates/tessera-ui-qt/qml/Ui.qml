@@ -120,9 +120,7 @@ QtObject {
         return freeAccent ? StyleCatalog.accentMark(freeAccent, dark, String(ground)) : accentColor;
     }
     readonly property color tagInk: freeAccent ? StyleCatalog.tagInk(freeAccent, dark,
-        String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar),
-        [Translation.colorWindowBackground, Translation.colorCard, Translation.colorSidebar]
-            .map(ground => String(Qt.tint(ground, selectionColor)))) : Translation.colorLink
+        String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar)) : Translation.colorLink
     // A hairline outline: the theme's own tint, on either scheme.
     function outline(onDark, alpha) {
         return Translation.colorOutline;
@@ -134,7 +132,7 @@ QtObject {
     // draw a translucent icon colour darker and opaque.
     readonly property color mutedText: Translation.colorSecondaryText
     // The selected and hovered fills: the live highlight at the prototype alphas, never a hex.
-    readonly property color selectionColor: Qt.alpha(rawAccent, Translation.opacitySelection)
+    readonly property color selectionColor: Qt.alpha(rawAccent, freeAccent ? StyleCatalog.preferenceTintOpacity() : Translation.opacitySelection)
     readonly property color hoverColor: Qt.alpha(rawAccent, Translation.opacityNavHover)
     // A hairline border: the theme's outline role.
     readonly property color borderColor: outline(dark, Translation.opacityOutline)

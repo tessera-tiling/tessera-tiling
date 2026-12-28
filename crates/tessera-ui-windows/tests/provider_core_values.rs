@@ -545,6 +545,64 @@ struct LiveAccent {
     open: std::cell::RefCell<Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>>,
 }
 
+impl LiveAccent {
+    fn assert_next_panel_and_card(&self, preferences: HWND) {
+        use tessera_ui::hud::{Hud, HudNotice, spoken_text};
+        use tessera_ui::{HudHost, HudSurface};
+        use tessera_ui_test_support::conformance::guide::fixture;
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowRect};
+        use windows::core::PCWSTR;
+
+        let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported colour");
+        let face = tessera_ui::accent::accent_fill(raw).0;
+        let paints = |title: &str, expected: [u8; 3]| {
+            let wide: Vec<u16> = title.encode_utf16().chain([0]).collect();
+            wait_until(Duration::from_secs(10), || {
+                let mut area = RECT::default();
+                // SAFETY: the title buffer and the out parameter live through these synchronous queries.
+                let window = unsafe {
+                    let window = FindWindowW(None, PCWSTR(wide.as_ptr())).ok()?;
+                    GetWindowRect(window, &mut area).ok()?;
+                    window
+                };
+                pixels_in(window, &[area])
+                    .iter()
+                    .any(|pixel| pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2))
+                    .then_some(())
+            })
+            .is_some()
+        };
+        let runtime = tessera_ui_windows::WinUiRuntimeAdapter::new();
+        let mut guide = runtime.create_panel().expect("shortcuts panel");
+        let mut panel = fixture("dark");
+        assert_eq!(guide.accent(), Some(raw));
+        panel.paint_with(raw);
+        let area = common::work_area::primary_work_area();
+        guide.place_within(area);
+        guide.show(&panel);
+        let panel_paints = paints(&panel.title, face);
+        guide.close();
+        assert!(panel_paints, "the next shortcuts panel must paint {face:?}");
+
+        let en = std::sync::Arc::new(Localizer::with_locale("en"));
+        let notice = Hud::tree(&HudNotice::layout_card(
+            tessera_core::layout::LayoutId::Tall,
+            None,
+            None,
+            &en,
+        ));
+        let hud = live_hud(&en);
+        hud.place_within(area);
+        hud.show(&notice);
+        let face = tessera_ui::accent::layout_card_fill(raw);
+        let card_paints = paints(&spoken_text(&notice, &en), face);
+        hud.destroy();
+        assert!(card_paints, "the next layout card must paint {face:?}");
+        common::uia::bring_to_foreground(preferences);
+    }
+}
+
 impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
     fn open(&mut self) {
         let (adapter, window) = open_live(tessera_ui::SectionId::Layouts);
@@ -572,6 +630,7 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             last = now;
             (agreeing >= 2).then_some(())
         });
+        self.assert_next_panel_and_card(window);
     }
 
     fn dark(&self) -> bool {
@@ -627,9 +686,7 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
 fn a_system_accent_change_repaints_the_open_previews() {
     let _window = common::uia::live_window();
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
-    let platform = FakeSystemAppearance::watching(Some([0xc4, 0x2b, 0x1c]));
-    let source: std::rc::Rc<dyn tessera_ui::system_appearance::SystemAppearanceSource> =
-        platform.clone();
+    let source = FakeSystemAppearance::watching(Some([0xc4, 0x2b, 0x1c]));
     tessera_ui_test_support::conformance::assert_accent_refresh_conforms::<
         tessera_ui_windows::WinUiProfile,
     >(
@@ -637,7 +694,6 @@ fn a_system_accent_change_repaints_the_open_previews() {
             open: std::cell::RefCell::new(None),
         },
         source,
-        || platform.change(Some([0x10, 0x7c, 0x10])),
     );
 }
 

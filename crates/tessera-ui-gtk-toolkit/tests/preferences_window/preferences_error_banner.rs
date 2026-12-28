@@ -95,6 +95,14 @@ fn failure_icon_contrast_in_both_schemes() {
                 settings.set_gtk_theme_name(Some(name));
                 tessera_ui_linux_test_support::gtk::error_banner::assert_icon_contrast(&window);
             }
+            let _contrast = std::mem::DropGuard::new((), |()| {
+                tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(false);
+            });
+            tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(true);
+            for dark in [false, true] {
+                settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
+                tessera_ui_linux_test_support::gtk::error_banner::assert_icon_contrast(&window);
+            }
         }));
         settings.set_gtk_theme_name(theme.as_deref());
         settings.set_gtk_application_prefer_dark_theme(original);

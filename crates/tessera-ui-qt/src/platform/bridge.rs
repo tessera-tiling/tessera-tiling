@@ -316,6 +316,9 @@ pub mod qobject {
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         #[qinvokable]
+        #[cxx_name = "preferenceTintOpacity"]
+        fn preference_tint_opacity(self: &StyleCatalog) -> f64;
+        #[qinvokable]
         #[cxx_name = "tagInk"]
         fn tag_ink(
             self: &StyleCatalog,
@@ -324,7 +327,6 @@ pub mod qobject {
             window: &QString,
             card: &QString,
             sidebar: &QString,
-            tints: &QStringList,
         ) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop

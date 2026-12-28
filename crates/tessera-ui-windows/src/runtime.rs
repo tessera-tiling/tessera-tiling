@@ -213,7 +213,7 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     let mut preferences = snapshot();
                     preferences.drawn = preferences
                         .drawn
-                        .with_accent(tessera_ui_platform_windows::system_accent());
+                        .with_accent(tessera_ui_platform_windows::preview_accent());
                     preferences
                 })
             };

@@ -781,6 +781,10 @@ fn a_system_accent_change_repaints_the_open_page() {
         }
         fn settle(&mut self) {
             self.host.borrow_mut().settle();
+            let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported accent");
+            let face = tessera_ui::accent::accent_fill(raw).0;
+            crate::shell::guide::assert_next_panel_accent(raw, face);
+            crate::shell::assert_next_card_accent(tessera_ui::accent::layout_card_fill(raw));
         }
         fn dark(&self) -> bool {
             false
@@ -816,12 +820,7 @@ fn a_system_accent_change_repaints_the_open_page() {
     let host = Rc::new(RefCell::new(host));
     listen_for_accent_changes(&host);
     let source = FakeSystemAppearance::watching(Some([0x35, 0x84, 0xe4]));
-    let platform = Rc::clone(&source);
-    assert_accent_refresh_conforms::<crate::IcedProfile>(
-        &mut OpenPage { host, sink },
-        source,
-        move || platform.change(Some([0xff, 0x80, 0x00])),
-    );
+    assert_accent_refresh_conforms::<crate::IcedProfile>(&mut OpenPage { host, sink }, source);
 }
 
 /// The mark of the card the user is on and a name longer than its line move nothing: the names,

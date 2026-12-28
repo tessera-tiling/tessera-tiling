@@ -126,7 +126,7 @@ fn letters_stand_in_the_middle(w: &NSWindow, scene: &Scene, scale: f64) {
 }
 
 /// Each picture of a layout shows its main window in the colour the scene gives it.
-fn pictures_show_their_main_window(w: &NSWindow, scene: &Scene) {
+pub(super) fn pictures_show_their_main_window(w: &NSWindow, scene: &Scene) {
     let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
     let tiles = scroll.documentView().unwrap().subviews();
     let mut found = 0;

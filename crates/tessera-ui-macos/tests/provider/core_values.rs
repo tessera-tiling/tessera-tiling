@@ -714,6 +714,59 @@ struct LayoutsWindow<'a> {
     window: Option<Retained<NSWindow>>,
 }
 
+impl LayoutsWindow<'_> {
+    fn assert_next_panel_and_card(&self) {
+        use tessera_ui::HudSurface;
+        use tessera_ui::hud::{Hud, HudNotice};
+        use tessera_ui::panel::PanelSurface;
+        use tessera_ui::preview::PreviewColor;
+        use tessera_ui_test_support::conformance::guide::fixture;
+
+        let area = tessera_core::geometry::Rect::new(0, 0, 1120, 677).expect("work area");
+        let dark = self.dark();
+        let raw = tessera_ui::accent::raw_accent_in_force(true).expect("an accent is reported");
+        let (mut guide, panel, _) = tessera_ui_macos::panel_for_test(None);
+        let mut model = fixture(if dark { "dark" } else { "light" });
+        assert_eq!(guide.accent(), Some(raw));
+        model.paint_with(raw);
+        guide.place_within(area);
+        guide.show(&model);
+        crate::guide::pictures_show_their_main_window(&panel, &model.scene(&[]));
+        guide.close();
+
+        let en = Arc::new(Localizer::with_locale("en"));
+        let notice = Hud::tree(&HudNotice::layout_card(
+            tessera_core::layout::LayoutId::Tall,
+            None,
+            None,
+            &en,
+        ));
+        let hud = tessera_ui_macos::AppKitHudSurface::new(
+            std::time::Duration::from_secs(8),
+            en,
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(area);
+        hud.show(&notice);
+        let card = common::shown_cards(self.mtm)
+            .into_iter()
+            .find(|window| window.downcast_ref::<objc2_app_kit::NSPanel>().is_some())
+            .expect("the next layout card");
+        common::make_invisible(&card);
+        common::settle(&card);
+        let mut pictures = Vec::new();
+        common::pictures(&card.contentView().expect("card content"), &mut pictures);
+        let [r, g, b] = tessera_ui::accent::layout_card_fill(raw);
+        assert!(
+            pictures
+                .iter()
+                .any(|view| common::shows(view, PreviewColor(r, g, b))),
+            "the next layout card does not paint {r}, {g}, {b}"
+        );
+        hud.destroy();
+    }
+}
+
 impl RealizedAccent for LayoutsWindow<'_> {
     fn open(&mut self) {
         self.window = Some(common::present_invisibly(
@@ -727,12 +780,34 @@ impl RealizedAccent for LayoutsWindow<'_> {
         if let Some(window) = &self.window {
             common::settle(window);
         }
+        self.assert_next_panel_and_card();
     }
     fn dark(&self) -> bool {
         let window = self.window.as_ref().expect("open");
         let name = window.effectiveAppearance().name().to_string();
         name.contains("Dark")
     }
+    fn expected_part_accent(&self, part: tessera_ui::accent::AccentPart, mark: [u8; 3]) -> [u8; 3] {
+        use tessera_ui::accent::{AccentPaint, AccentPart, accent_fill, raw_accent_in_force};
+        let dark = self.dark();
+        let raw = raw_accent_in_force(dark).expect("reported accent");
+        match part {
+            AccentPart::PrimaryButton => accent_fill(raw).0,
+            AccentPart::Number => {
+                let state = std::cell::Cell::new([0; 3]);
+                self.window
+                    .as_ref()
+                    .expect("open")
+                    .effectiveAppearance()
+                    .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                        state.set(srgb_of(&objc2_app_kit::NSColor::controlBackgroundColor()))
+                    }));
+                AccentPaint::new(raw, dark, state.get()).mark()
+            }
+            _ => mark,
+        }
+    }
+
     /// Realizes the reference trees, then the swept pages, that show `part` and reads the colour
     /// the first control of it that takes one was handed: the track fill of a slider, the face
     /// of a prominent button.
@@ -814,7 +889,7 @@ impl RealizedAccent for LayoutsWindow<'_> {
     }
 }
 
-fn a_system_accent_change_repaints_the_open_previews(mtm: MainThreadMarker) {
+pub fn a_system_accent_change_repaints_the_open_previews(mtm: MainThreadMarker) {
     use tessera_ui::PreferencesHost;
     let adapter = tessera_ui_macos::AppKitRuntimeAdapter::new();
     common::grant(&adapter);
@@ -827,7 +902,6 @@ fn a_system_accent_change_repaints_the_open_previews(mtm: MainThreadMarker) {
         std::rc::Rc::new(|_| Ok(())),
     );
     let source = FakeSystemAppearance::watching(Some([0x35, 0x84, 0xe4]));
-    let platform = std::rc::Rc::clone(&source);
     assert_accent_refresh_conforms::<tessera_ui_macos::AppKitProfile>(
         &mut LayoutsWindow {
             adapter: &adapter,
@@ -835,7 +909,6 @@ fn a_system_accent_change_repaints_the_open_previews(mtm: MainThreadMarker) {
             window: None,
         },
         source,
-        move || platform.change(Some([0xff, 0x80, 0x00])),
     );
 }
 

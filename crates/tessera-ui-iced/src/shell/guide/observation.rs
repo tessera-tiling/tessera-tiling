@@ -151,6 +151,32 @@ fn observe(g: &GuideWindow, whole: &GuideScene, theme: &Theme) -> Value {
         "width":stack.bounds().width as i32,"height":stack.bounds().height as i32 - room,"cells":recorder.cells})
 }
 
+pub(crate) fn assert_next_panel_accent(raw: [u8; 3], face: [u8; 3]) {
+    use tessera_ui::panel::PanelSurface;
+    let shared = Shared::new();
+    let mut guide = crate::panel::Guide::new(Arc::clone(&shared));
+    let mut panel = fixture("dark");
+    assert_eq!(guide.accent(), Some(raw));
+    panel.paint_with(raw);
+    guide.show(&panel);
+    let mut state = State::default();
+    let _ = update(
+        &mut state,
+        Message::Tick(std::time::Instant::now()),
+        &shared,
+    );
+    let native = state.guide.as_ref().expect("the shortcuts panel is shown");
+    let painted = observe(native, &panel.scene(&[]), &Theme::Dark);
+    assert!(
+        painted["cells"]
+            .as_array()
+            .expect("drawn cells")
+            .iter()
+            .any(|cell| cell["fill"] == json!(face)),
+        "the next shortcuts panel must paint {face:?}"
+    );
+}
+
 #[test]
 fn shortcuts_panel_reads_draw_calls() {
     use iced::keyboard::Modifiers as M;

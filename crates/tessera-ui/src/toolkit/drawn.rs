@@ -223,13 +223,13 @@ impl DrawnValues {
         self
     }
 
-    /// The values with the accent in force ([`crate::accent::accent_in_force`]) in every preview
-    /// and diagram, painted legible in each scheme; unchanged while no accent is known.
+    /// The raw accent in force in every preview and diagram, resolved on each canvas.
+    /// Leaves the supplied values unchanged while no accent is known.
     #[must_use]
     pub fn with_accent_in_force(mut self) -> Self {
-        let painted =
-            |dark| crate::accent::accent_in_force(dark).map(|[r, g, b]| PreviewColor(r, g, b));
-        if let (Some(light), Some(dark)) = (painted(false), painted(true)) {
+        let raw =
+            |dark| crate::accent::raw_accent_in_force(dark).map(|[r, g, b]| PreviewColor(r, g, b));
+        if let (Some(light), Some(dark)) = (raw(false), raw(true)) {
             self.light.preview = self.light.preview.on_canvas(light, self.picture.canvas_ink);
             self.dark.preview = self.dark.preview.on_canvas(dark, self.picture.canvas_ink);
         }
