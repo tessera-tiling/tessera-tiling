@@ -118,6 +118,7 @@ crate::support::qt_tests! {
         }
         assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
         assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));
+        assert_eq!(page.text_of("welcome-title", "font.pixelSize").as_deref(), Some("24"));
         assert_eq!(page.text_of("welcome-notice", "text").as_deref(), Some("Missing"));
         for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
             for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {

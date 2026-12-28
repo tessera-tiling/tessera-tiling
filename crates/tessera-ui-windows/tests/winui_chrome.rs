@@ -252,6 +252,32 @@ fn welcome_draws_the_five_shortcuts_heading() {
     })
     .expect("Five shortcuts to start has visible bounds");
 }
+#[test]
+fn welcome_title_and_shortcut_rows_keep_core_metrics() {
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    let title = rect_of(window, &localizer.text("ui-welcome-title")).expect("welcome title");
+    let title_height = common::uia::dip(window, title.bottom - title.top);
+    assert!(
+        title_height >= f64::from(Win32Translation::TITLE_PIXELS - 2),
+        "title height {title_height} DIP follows the core title size"
+    );
+    let first =
+        rect_of(window, "Cycle layout forward   Alt+Shift+Space").expect("first shortcut row");
+    let second = rect_of(window, "Focus next window   Alt+Shift+K").expect("second shortcut row");
+    let row_padding = Win32Translation.spacing(Spacing::RowPadV);
+    let height = common::uia::dip(window, first.bottom - first.top);
+    assert!(
+        height >= f64::from(2 * row_padding),
+        "row height {height} DIP includes vertical padding"
+    );
+    assert!(second.top >= first.bottom, "shortcut rows do not overlap");
+}
 
 #[test]
 fn title_bar_leaves_the_related_gap_before_the_switch() {

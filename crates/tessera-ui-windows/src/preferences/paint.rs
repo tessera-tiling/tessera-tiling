@@ -6,7 +6,7 @@
 
 use tessera_ui::toolkit::component::{HeadingLevel, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Align, Axis, TranslationTable, shown};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::windows::Win32Translation;
@@ -114,10 +114,11 @@ pub fn is_consumed_description(node: &TreeNode, siblings: &[TreeNode]) -> bool {
         .any(|chip| description_note(chip, siblings).is_some_and(|note| note.id == node.id))
 }
 
-/// Whether `node` is the title of its page: the level-one heading of the page head. The
-/// window draws no title of its own, so this is the page title the reader sees.
+/// Whether `node` is a title of the Preferences page. The window has no title of its own, so this
+/// heading takes the native page-title size instead of its semantic text role.
 pub fn is_page_title(node: &TreeNode) -> bool {
-    matches!(node.kind, NodeKind::Info | NodeKind::Note)
+    node.id.surface() == Surface::Preferences
+        && matches!(node.kind, NodeKind::Info | NodeKind::Note)
         && node.heading == Some(HeadingLevel::One)
         && node.text.is_some()
 }
@@ -215,4 +216,25 @@ pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
                 && shown(body, compact)
                 && shares_height(heading, compact)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tessera_ui::toolkit::id::Surface;
+
+    fn page_title(surface: Surface) -> TreeNode {
+        TreeNode::new(
+            NodeId::root(surface).child("head").child("title"),
+            NodeKind::Info,
+        )
+        .with_text(TextRef::verbatim("title"))
+        .with_heading(HeadingLevel::One)
+    }
+
+    #[test]
+    fn only_preferences_page_titles_use_the_window_title_size() {
+        assert!(is_page_title(&page_title(Surface::Preferences)));
+        assert!(!is_page_title(&page_title(Surface::Secondary)));
+    }
 }
