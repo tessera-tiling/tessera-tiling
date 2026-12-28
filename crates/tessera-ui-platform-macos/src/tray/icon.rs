@@ -2,7 +2,7 @@
 //! Which menu-bar image the status item shows for each tiling state.
 //!
 //! Pure data, no AppKit: `status_item` builds the `NSImage` from the Tessera mark
-//! ([`StatusIcon::png`], rasterized by `scripts/render/tray-icons.sh`) and marks it
+//! ([`StatusIcon::png`], rasterized from the approved compact marks) and marks it
 //! as a coloured image: one mark per state reads on light and dark menu bars.
 
 use tessera_ui::tray::TrayIcon;
