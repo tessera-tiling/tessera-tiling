@@ -124,7 +124,9 @@ fn swap_picture_plan_receipt_has_only_the_applied_sample() {
         raster
             .pixels
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[3] != 0)
     );
 }
@@ -153,7 +155,9 @@ fn swap_picture_plan_selects_compact_and_mirrors_the_crop() {
         compact
             .pixels
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[3] != 0)
     );
     assert!(left_to_right.suggested_crop[0] > right_to_left.suggested_crop[0]);
