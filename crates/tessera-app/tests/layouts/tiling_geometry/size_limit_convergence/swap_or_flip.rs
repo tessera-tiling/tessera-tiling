@@ -568,6 +568,36 @@ fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
     assert!(notice.unasked);
     assert!(!notice.body_action);
     let tree = tessera_ui::hud::Hud::tree(notice);
+    let lines = tree
+        .root()
+        .children
+        .iter()
+        .find(|node| {
+            node.children
+                .iter()
+                .any(|child| child.kind == tessera_ui::toolkit::component::NodeKind::Button)
+        })
+        .unwrap();
+    let kinds = lines
+        .children
+        .iter()
+        .map(|node| node.kind)
+        .collect::<Vec<_>>();
+    let comparison_index = lines
+        .children
+        .iter()
+        .position(|node| {
+            node.children.iter().any(|child| {
+                child.children.iter().any(|grandchild| {
+                    grandchild.kind == tessera_ui::toolkit::component::NodeKind::Preview
+                })
+            })
+        })
+        .expect("comparison is in the content column");
+    assert!(
+        comparison_index > 0
+            && kinds[comparison_index + 1] == tessera_ui::toolkit::component::NodeKind::Button
+    );
     let previews: Vec<_> = tree
         .nodes()
         .filter(|node| node.kind == tessera_ui::toolkit::component::NodeKind::Preview)

@@ -587,7 +587,7 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         let settings = gtk4::Settings::default().unwrap();
         let old = settings.is_gtk_enable_animations();
         settings.set_gtk_enable_animations(true);
-        hud.place_within(Rect::new(0, 0, 1280, 720).unwrap());
+        hud.place_within(Rect::new(0, 0, 430, 720).unwrap());
         let mut notice = HudNotice::told(Level::Info, "offer");
         notice.comparison = Some((
             tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Tall),
@@ -598,13 +598,40 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         assert!(hud.swap_tick.borrow().is_some());
         pump_until("comparison prepared", || hud.swap_cache.borrow().is_some());
         let old_dark = hud.swap_cache.borrow().as_ref().unwrap().1;
-        let (now, _) = hud
+        let (now, suggested) = hud
             .realizer
             .borrow()
             .factory()
             .comparison_targets(&tree)
             .unwrap();
         let now = now.0.upgrade().unwrap();
+        let suggested = suggested.0.upgrade().unwrap();
+        let card = &hud.window.card;
+        let left = now.compute_bounds(card).unwrap();
+        let title_id = tessera_ui::toolkit::hud::HudParts::of(&tree)
+            .unwrap()
+            .title
+            .id
+            .clone();
+        let title = hud
+            .realizer
+            .borrow()
+            .factory()
+            .control_of(&title_id)
+            .unwrap();
+        let title = title.compute_bounds(card).unwrap();
+        assert!(
+            title.y() + title.height() <= left.y(),
+            "title must precede previews"
+        );
+        let right = suggested.compute_bounds(card).unwrap();
+        assert!(card.width() <= 430, "card width {}", card.width());
+        assert!(
+            left.x() >= 0.0 && right.x() + right.width() <= card.width() as f32,
+            "previews must fit: {left:?} {right:?}, card {}",
+            card.width()
+        );
+        assert_eq!(now.width(), suggested.width());
         let scale = now.scale_factor() as u32;
         if let Ok(expected) = std::env::var("GDK_SCALE") {
             assert_eq!(scale, expected.parse::<u32>().unwrap());

@@ -45,7 +45,10 @@ pub use notice::{
     HudNotice, HudPictureSource, HudPlacement, NativeWindow, NoticeAction, Reorganized,
     RestoreOutcome,
 };
-pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
+pub use place::{
+    HudFit, HudScreen, SWAP_CARD_CLEARANCE, SWAP_CARD_PADDING_BOTTOM, SWAP_CARD_PADDING_TOP,
+    SWAP_CARD_PADDING_X, SWAP_CARD_WIDTH, centered_origin, fit_card, fit_swap_card, hud_screen,
+};
 pub use shadow::card_shadow;
 pub use swap_copy::swap_conflict_text;
 pub use timeline::{

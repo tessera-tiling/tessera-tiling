@@ -250,6 +250,12 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
         })
         .with_child(title)
         .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)))
+        .with_children(
+            notice
+                .comparison
+                .as_ref()
+                .map(|(current, suggested)| swap_comparison(&lines_id, current, suggested)),
+        )
         .with_children(buttons);
 
     let card = TreeNode::new(root, NodeKind::Hud)
@@ -266,15 +272,11 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
             ..LayoutSpec::of(NodeKind::Hud)
         })
         .with_child(mark)
-        .with_children(
-            notice
-                .comparison
-                .as_ref()
-                .map(|(current, suggested)| {
-                    swap_comparison(&NodeId::root(Surface::Hud).child("hud"), current, suggested)
-                })
-                .or(thumbnail),
-        )
+        .with_children(if notice.comparison.is_none() {
+            thumbnail
+        } else {
+            None
+        })
         .with_child(lines);
     let mut card = card;
     card.live = speak.then_some(super::component::Live::Polite);
@@ -319,7 +321,7 @@ impl<'a> HudParts<'a> {
     /// The parts of `tree`, or `None` when it is no HUD tree ([`hud`] builds the ones that are).
     pub fn of(tree: &'a Tree) -> Option<Self> {
         let lines = NodeId::root(Surface::Hud).child("hud").child(LINES);
-        let comparison_id = NodeId::root(Surface::Hud).child("hud").child("comparison");
+        let comparison_id = lines.child("comparison");
         let sample = |name| comparison_id.keyed("sample", name);
         let comparison = (|| {
             Some(HudComparisonParts {

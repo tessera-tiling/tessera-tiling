@@ -338,6 +338,13 @@ impl HudSurface for GtkHud {
             self.driver.hide();
             return;
         };
+        let comparison = HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some());
+        self.window.comparison.set(comparison);
+        if comparison {
+            self.window.card.add_css_class("tessera-hud-comparison");
+        } else {
+            self.window.card.remove_css_class("tessera-hud-comparison");
+        }
         self.window
             .thumbnail
             .set(HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()));
