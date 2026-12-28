@@ -7,6 +7,13 @@ use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
 #[test]
+fn artwork_diagram_does_not_replace_custom_geometry_with_fixed_sample() {
+    let mut geometry = RowDiagram::SwapOnDrag.geometry();
+    geometry.frame_radius += 4.0;
+    assert!(Diagram::for_geometry(&geometry, false).is_none());
+}
+
+#[test]
 fn artwork_spacing_respects_custom_screen_dimensions() {
     use crate::preferences::pages::previews::picture_plan_settled;
     use crate::toolkit::component::{PreviewFrame, PreviewSpacing};

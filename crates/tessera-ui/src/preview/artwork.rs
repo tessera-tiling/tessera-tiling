@@ -53,7 +53,7 @@ impl Diagram {
         geometry: &crate::preferences::diagram::DiagramGeometry,
         compact: bool,
     ) -> Option<Self> {
-        if geometry.shapes == crate::preferences::diagram::pro_tiles().shapes {
+        if *geometry == crate::preferences::diagram::pro_tiles() {
             return Some(if compact { Self::ProApp } else { Self::Pro });
         }
         [
@@ -63,7 +63,7 @@ impl Diagram {
             RowDiagram::ResizeOnDrag,
         ]
         .into_iter()
-        .find(|row| row.shapes() == geometry.shapes)
+        .find(|row| row.geometry() == *geometry)
         .map(Self::from)
     }
 }
