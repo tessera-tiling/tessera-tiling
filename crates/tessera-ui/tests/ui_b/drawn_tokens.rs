@@ -59,6 +59,13 @@ fn monitor_fill_uses_selection_and_replaces_the_blend_in_high_contrast() {
     }
 }
 
+#[test]
+fn a_bare_page_end_keeps_the_tail_without_a_second_group_gap() {
+    assert_eq!(DrawnValues::page_bottom_margin(22, false), 112);
+    assert_eq!(DrawnValues::page_bottom_margin(22, true), 90);
+    assert_eq!(DrawnValues::page_bottom_margin(16, false), 106);
+}
+
 fn channels(color: PreviewColor) -> [f64; 3] {
     [color.0, color.1, color.2].map(f64::from)
 }
