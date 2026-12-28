@@ -103,20 +103,7 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
     let Some(level) = level else { return };
     let (card, side) = (*card, f64::from(card.sign));
     let sign = picture(mtm);
-    sign.setImage(Some(&thumbnail::drawn((side, side), false, move |rect| {
-        paint_level_sign(
-            &mut crate::hud::AppKitVectorPainter::new(),
-            &card,
-            level,
-            RectF {
-                x: rect.origin.x,
-                y: rect.origin.y,
-                width: rect.size.width,
-                height: rect.size.height,
-            },
-            &|spec| spec.resolve(true),
-        );
-    })));
+    sign.setImage(Some(&sign_image(level, card)));
     sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
     let line = title.font().map_or(side, |font| {
         font.ascender() - font.descender() + font.leading()
@@ -135,6 +122,38 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
         shown.addAttribute_value_range(NSParagraphStyleAttributeName, &aside, whole);
     }
     title.setAttributedStringValue(&shown);
+}
+
+fn sign_image(level: Level, card: HudCard) -> Retained<NSImage> {
+    use objc2_foundation::NSData;
+    use tessera_ui::preview::artwork::Playback;
+    let side = f64::from(card.sign);
+    thumbnail::drawn((side, side), false, move |rect| {
+        if let Some(frame) = level
+            .hud_sign_artwork()
+            .and_then(|artwork| artwork.frame(true, None, None, Playback::Still))
+        {
+            let image = NSImage::initWithData(
+                NSImage::alloc(),
+                &NSData::with_bytes(frame.svg().as_bytes()),
+            )
+            .expect("AppKit must decode the HUD sign");
+            image.drawInRect(rect);
+        } else {
+            paint_level_sign(
+                &mut crate::hud::AppKitVectorPainter::new(),
+                &card,
+                level,
+                RectF {
+                    x: rect.origin.x,
+                    y: rect.origin.y,
+                    width: rect.size.width,
+                    height: rect.size.height,
+                },
+                &|spec| spec.resolve(true),
+            );
+        }
+    })
 }
 
 /// The decorative picture the thumbnail of the card is drawn on; it keeps its size under
@@ -339,5 +358,45 @@ pub(super) fn enter(layer: &CALayer, size: (f64, f64), card: &HudCard) {
         animation.setDuration(duration);
         animation.setTimingFunction(Some(&ease));
         layer.addAnimation_forKey(animation, Some(&NSString::from_str(key)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_signs_match_the_approved_artwork() {
+        use tessera_ui::preview::artwork::Playback;
+        let card = DrawnValues::DEFAULT.hud;
+        let side = card.sign;
+        for level in [Level::Warning, Level::Failure] {
+            let frame = level
+                .hud_sign_artwork()
+                .unwrap()
+                .frame(true, None, None, Playback::Still)
+                .unwrap();
+            let expected = frame.raster(side, side).unwrap();
+            let image = sign_image(level, card);
+            let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+            let mut compared = 0;
+            let mut matched = 0;
+            for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+                if expected[3] == 255 {
+                    compared += 1;
+                    if pixel
+                        .iter()
+                        .zip(expected)
+                        .all(|(a, b)| a.abs_diff(*b) <= 12)
+                    {
+                        matched += 1;
+                    }
+                }
+            }
+            assert!(
+                compared > 0 && matched * 10 >= compared * 8,
+                "{level:?}: {matched}/{compared} matching pixels"
+            );
+        }
     }
 }
