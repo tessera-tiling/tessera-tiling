@@ -438,7 +438,10 @@ mod native {
                 button.title().to_string().is_empty()
                     && button.image().is_some()
                     && button.imagePosition() == NSCellImagePosition::ImageOnly,
-                "\"{sentence}\" draws its symbol alone"
+                "\"{sentence}\" draws its symbol alone: title={:?}, image={}, position={:?}",
+                button.title().to_string(),
+                button.image().is_some(),
+                button.imagePosition()
             );
         }
         for window in shown(mtm) {

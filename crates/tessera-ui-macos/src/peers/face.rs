@@ -46,7 +46,10 @@ define_class!(
 impl KeyboardButton {
     pub(super) fn new(mtm: MainThreadMarker) -> Retained<Self> {
         // SAFETY: the allocated object is a fresh NSButton subclass.
-        unsafe { msg_send![super(Self::alloc(mtm).set_ivars(())), init] }
+        let button: Retained<Self> =
+            unsafe { msg_send![super(Self::alloc(mtm).set_ivars(())), init] };
+        button.setTitle(&NSString::new());
+        button
     }
 }
 
