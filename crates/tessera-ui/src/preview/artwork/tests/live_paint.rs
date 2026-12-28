@@ -286,6 +286,32 @@ fn artwork_motion_swap_reuses_the_first_pass_and_stops() {
 }
 
 #[test]
+fn artwork_swap_moves_only_sample_main_and_last_in_now_panel() {
+    let before: Vec<_> = (0..4)
+        .map(|i| PreviewRect {
+            x: f64::from(i) * 40.,
+            y: 0.,
+            width: 40.,
+            height: 100.,
+        })
+        .collect();
+    let mut after = before.clone();
+    after.swap(0, 3);
+    let (now, suggested) = swap_frames(&before, &after, (160., 100.), Playback::At(600)).unwrap();
+    assert_ne!(now[0], before[0]);
+    assert_eq!(&now[1..3], &before[1..3]);
+    assert_ne!(now[3], before[3]);
+    assert_eq!(suggested, before);
+    assert_eq!(
+        swap_frames(&before, &after, (160., 100.), Playback::At(3050)).unwrap(),
+        (now, suggested)
+    );
+    assert_eq!(
+        swap_frames(&before, &after, (160., 100.), Playback::At(4900)).unwrap(),
+        (before, after)
+    );
+}
+#[test]
 fn artwork_symbol_mapping_selects_the_approved_files() {
     for (symbol, name) in [
         (Symbol::Section(SectionId::About), "about"),
