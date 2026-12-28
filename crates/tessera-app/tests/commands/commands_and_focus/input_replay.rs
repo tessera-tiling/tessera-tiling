@@ -470,10 +470,14 @@ fn the_feedback_an_input_produces_comes_back_with_its_answer() {
     let handled = fx.session.handle(Input::Action("expand-main".into()));
 
     assert_eq!(handled.result, Ok(Reply::Applied));
-    // The clamp is announced, then the overflow policy it applied, then the
-    // clamp of the frame re-tiled with the learned floor (the fake clamps
-    // every request): all of it comes back with the answer.
-    assert_eq!(handled.feedback.len(), 3, "{:?}", handled.feedback);
+    // The adjustment is announced, but the unconfirmed clamp has not re-tiled the output.
+    assert_eq!(handled.feedback.len(), 1, "{:?}", handled.feedback);
+    assert!(
+        fx.session
+            .state()
+            .minimum_floor(WindowId::new(2))
+            .is_unknown()
+    );
     assert!(
         handled.feedback[0].text.contains("x"),
         "the clamped frame is announced: {:?}",

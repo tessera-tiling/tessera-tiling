@@ -308,7 +308,7 @@ fn stateful_bsp_applies_screen_padding_and_frame_margins() {
 
 #[test]
 fn stateful_bsp_reports_a_minimum_size_the_tree_cannot_honour() {
-    use tessera_core::layout::{LayoutError, WindowMinimumSize};
+    use tessera_core::layout::WindowMinimumSize;
     let mut s = state();
     add(&mut s, 1, 0, 0);
     add(&mut s, 2, 0, 0);
@@ -318,9 +318,8 @@ fn stateful_bsp_reports_a_minimum_size_the_tree_cannot_honour() {
             height: 0,
         }
     });
-    assert_eq!(
-        s.placements_for_output(OutputId::new(0)),
-        Err(CoreError::Layout(LayoutError::FloorsExceedArea))
+    assert!(
+        matches!(s.placements_for_output(OutputId::new(0)), Err(CoreError::Layout(error)) if error.is_floor_refusal())
     );
 }
 

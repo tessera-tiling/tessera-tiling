@@ -70,6 +70,7 @@ fn swap_on_output(
         swap_window_order(state, left, right)?;
         Ok(Target::InScope(vec![output]))
     })
+    .map_err(|error| error.exchange(state, output, &[left, right]))
 }
 
 /// Cycles focus forward (clockwise) or backward (counter-clockwise) on the active output.
@@ -232,7 +233,8 @@ pub(super) fn swap_windows(
         return rearrange(state, Some(from), |state| {
             swap_window_order(state, left, right)?;
             Ok(Target::InScope(state.tiled_outputs()))
-        });
+        })
+        .map_err(|error| error.exchange(state, from, &[left, right]));
     }
     if let Some(effects) = leave_if_excluded(state, from).or_else(|| leave_if_excluded(state, to)) {
         return Ok(effects);
@@ -266,6 +268,10 @@ pub(super) fn swap_windows(
     }
     let mut outputs = state.tiled_outputs();
     outputs.retain(|output| [from, to].contains(output));
+    for output in &outputs {
+        require_room(state, *output)
+            .map_err(|error| error.exchange(state, *output, &[left, right]))?;
+    }
     effects.extend(frame_effects(state, &outputs)?);
     Ok(effects)
 }

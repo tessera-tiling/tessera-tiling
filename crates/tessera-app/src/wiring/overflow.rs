@@ -15,17 +15,22 @@ use tessera_core::geometry::Rect;
 use tessera_core::observed::OverflowFloat;
 use tessera_core::overflow::{
     LearnedMinimum, OverflowAction, OverflowPolicy, configured_minimum_exceeds, floors_fit,
-    resolve_for_window, slot_size, window_to_take_out,
+    resolve_for_window, window_to_take_out,
 };
-use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use crate::wiring::*;
 
-const LOG_OVERFLOW_LEARNED_WINDOW_MINIMUM_SIZE: &str =
-    "log-debug-overflow-learned-window-minimum-size";
+pub(in crate::wiring) mod notices;
 
 const LOG_OVERFLOW_IGNORED_MOVE: &str = "log-warning-overflow-ignored-move";
+
+pub(super) struct PendingOverflowMove {
+    pub(super) window: WindowId,
+    pub(super) source: OutputId,
+    refused: LearnedMinimum,
+    destinations: std::vec::IntoIter<OutputId>,
+}
 
 pub(in crate::wiring) fn trace_learned_ceiling(
     state: &mut tessera_core::model::Session,
@@ -86,8 +91,13 @@ impl App {
         {
             return Ok(());
         }
+        if self.is_provisional(outcome.window, outcome.requested)
+            || self.held_windows().contains(&outcome.window)
+        {
+            self.record_geometry_settle(outcome);
+            return Ok(());
+        }
         let verdict = self.record_geometry_settle(outcome);
-        self.learn_ceiling(outcome);
         self.apply_verdict(outcome, verdict)
     }
 
@@ -104,40 +114,15 @@ impl App {
         {
             return Ok(());
         }
-        self.learn_ceiling(outcome);
+        if self.is_provisional(outcome.window, outcome.requested)
+            || self.held_windows().contains(&outcome.window)
+        {
+            return Ok(());
+        }
         self.apply_verdict(
             outcome,
             Verdict::of(crate::wiring::effects::geometry::settle_outcome(outcome)),
         )
-    }
-
-    /// Judges an answer for a ceiling the window keeps (see
-    /// `tessera_core::conciliation::CeilingWitness`) and retiles the output when
-    /// the ceiling the layout sees changed: learned, or a confirming request
-    /// that must reach the window.
-    fn learn_ceiling(&mut self, outcome: tessera_backend::GeometryOutcome) {
-        // A backend that declares size limits is the authority: ceilings are learned from
-        // clamps only where it cannot declare them (macOS, until KWin and GNOME are probed).
-        if self.backend.window_size_limits().is_ok() {
-            return;
-        }
-        let settled = crate::wiring::effects::geometry::settle_outcome(outcome);
-        if !matches!(
-            settled.status,
-            tessera_core::conciliation::SettleStatus::Applied
-                | tessera_core::conciliation::SettleStatus::Clamped
-        ) {
-            return;
-        }
-        let before = self.state.maximum_ceiling(outcome.window);
-        trace_learned_ceiling(&mut self.state, &self.localizer, outcome.window, |state| {
-            state.observe_clamp(outcome.window, settled);
-        });
-        if self.state.maximum_ceiling(outcome.window) != before
-            && let Some(output) = self.state.window(outcome.window).map(Window::output)
-        {
-            self.push_retile(output, RelayoutCause::WindowTopology);
-        }
     }
 
     /// Applies what the conciliator concluded from `outcome`: the floor it
@@ -148,7 +133,10 @@ impl App {
         outcome: tessera_backend::GeometryOutcome,
         verdict: Verdict,
     ) -> Result<(), EffectFailure> {
-        let floor = match verdict {
+        let window = outcome.window;
+        self.state
+            .measure_size_reply(crate::wiring::effects::geometry::settle_outcome(outcome));
+        match verdict {
             Verdict::Fits(size) => {
                 // The frame the manager accepted retires the pending retile.
                 self.overflow.frame_applied(outcome.window);
@@ -170,61 +158,70 @@ impl App {
                 }
                 return Ok(());
             }
-            // Nothing is learned, so the layout must not retile and lose the
-            // answer that explains the frame.
-            Verdict::Nothing => return Ok(()),
-            Verdict::Refused { floor, ceiling } => {
-                if let Some(maximum) = ceiling {
-                    trace_learned_ceiling(
-                        &mut self.state,
-                        &self.localizer,
-                        outcome.window,
-                        |state| {
-                            state.record_learned_maximum(outcome.window, maximum);
-                        },
-                    );
-                }
-                floor
-            }
-        };
-        if let Some(minimum) = floor
-            && self
-                .state
-                .learn_floor(outcome.window, outcome.requested, minimum)
-        {
-            tracing::debug!(
-                window = ?outcome.window,
-                width = minimum.width,
-                height = minimum.height,
-                "{}",
-                self.localizer.text(LOG_OVERFLOW_LEARNED_WINDOW_MINIMUM_SIZE)
-            );
+            Verdict::Nothing | Verdict::Refused { .. } => {}
         }
+        self.apply_size_conflict(window, outcome.requested, false)
+    }
 
-        if self.is_provisional(outcome.window, outcome.requested) {
+    pub(super) fn corroborate_size_limit(
+        &mut self,
+        window: WindowId,
+        planned: Rect,
+        observed: Rect,
+    ) -> Result<(), EffectFailure> {
+        let before = self.state.minimum_floor(window);
+        let mut changed = false;
+        trace_learned_ceiling(&mut self.state, &self.localizer, window, |state| {
+            changed = state.corroborate_size_reply(window, planned, observed);
+        });
+        if changed {
+            if self.state.minimum_floor(window) != before {
+                tracing::debug!(?window, floor = ?self.state.minimum_floor(window), "{}",
+                    self.localizer.text("log-debug-overflow-learned-window-minimum-size"));
+            }
+            self.apply_size_conflict(window, planned, true)?;
+        }
+        Ok(())
+    }
+
+    fn apply_size_conflict(
+        &mut self,
+        window: WindowId,
+        requested: Rect,
+        changed: bool,
+    ) -> Result<(), EffectFailure> {
+        let Some(output) = self.state.window(window).map(Window::output) else {
+            return Ok(());
+        };
+        let floor = self.state.minimum_floor(window);
+        let script = self.custom_layout_of(Some(output)).is_some();
+        if !script && changed && !floors_fit(&self.state, output) {
+            return self.apply_overflow_policy_for_output(output);
+        }
+        if requested.width() >= floor.width && requested.height() >= floor.height {
+            if changed && !script {
+                self.push_retile(output, RelayoutCause::WindowTopology);
+            }
             return Ok(());
         }
 
         // A refilled conciliator budget expires the pending retile.
         self.overflow.observe_budget(
-            outcome.window,
-            outcome.requested,
+            window,
+            requested,
             self.frames
                 .conciliator
-                .generation(outcome.window, &Order::Frame(outcome.requested)),
+                .generation(window, &Order::Frame(requested)),
         );
 
         // At most one retile per refusal: a second refusal for the same
         // window arrives before the first retile was applied, and the manager
         // would refuse it again.
-        if !self.overflow.schedule(outcome.window) {
+        if !self.overflow.schedule(window) {
             return Ok(());
         }
 
-        self.apply_overflow_policy(
-            outcome.window,
-            self.refused_slot(outcome.window, outcome.requested),
-        )
+        self.apply_overflow_policy(window, self.refused_slot(window, requested))
     }
 
     /// Whether the script that arranges the output of `window` did not give it `frame`. The
@@ -233,6 +230,11 @@ impl App {
         let Some(output) = self.state.window(window).map(Window::output) else {
             return false;
         };
+        let frame = self
+            .frames
+            .conciliator
+            .planned_frame(window)
+            .unwrap_or(frame);
         self.custom_layout_of(Some(output)).is_some_and(|layout| {
             !self
                 .frames
@@ -242,13 +244,14 @@ impl App {
 
     /// The space `window` must not be offered again after it refused the frame `requested`.
     fn refused_slot(&self, window: WindowId, requested: Rect) -> LearnedMinimum {
-        let output = self.state.window(window).map(Window::output);
-        if self.custom_layout_of(output).is_some() {
-            // The readmission judges by the native layout and a custom one gives other frames:
-            // what counts as larger later is the native slot of today.
-            return output
-                .and_then(|output| slot_size(&self.state, output, window))
-                .unwrap_or_default();
+        if self
+            .custom_layout_of(self.state.window(window).map(Window::output))
+            .is_some()
+        {
+            return LearnedMinimum {
+                width: requested.width(),
+                height: requested.height(),
+            };
         }
         let floor = self.state.minimum_floor(window);
         if requested.width() < floor.width || requested.height() < floor.height {
@@ -291,6 +294,17 @@ impl App {
         } else {
             return self.apply_overflow_policy_for_output(source);
         };
+        if policy == OverflowPolicy::MoveToOutput
+            && (self.custom_layout_of(Some(source)).is_some() || !floors_fit(&self.state, source))
+            && !self.state.minimum_floor(window).is_unknown()
+        {
+            return self.try_overflow_move(PendingOverflowMove {
+                window,
+                source,
+                refused,
+                destinations: self.state.ordered_outputs().into_iter(),
+            });
+        }
         let action = resolve_for_window(&self.state, window, policy);
 
         let applied = match action {
@@ -332,6 +346,77 @@ impl App {
         };
 
         self.announce_overflow(window, applied);
+        Ok(())
+    }
+
+    pub(super) fn try_overflow_move(
+        &mut self,
+        mut move_: PendingOverflowMove,
+    ) -> Result<(), EffectFailure> {
+        let window = move_.window;
+        let source = move_.source;
+        if !self
+            .state
+            .window(window)
+            .is_some_and(|target| target.output() == source && self.state.is_window_tiled(target))
+        {
+            return Ok(());
+        }
+        if let Some(layout) = self.custom_layout_of(Some(source)) {
+            let floor = self.state.minimum_floor(window);
+            if !self
+                .frames
+                .script_frame(source, &layout.key, window)
+                .is_some_and(|frame| frame.width() < floor.width || frame.height() < floor.height)
+            {
+                return Ok(());
+            }
+        } else if floors_fit(&self.state, source) {
+            self.queue_retile(source);
+            return Ok(());
+        }
+        while let Some(output) = move_.destinations.next() {
+            let Some(candidate) =
+                tessera_core::overflow::overflow_move_candidate(&self.state, window, output)
+            else {
+                continue;
+            };
+            if let Some(script) = self.custom_layout_of(Some(output)).cloned() {
+                if self.script_exchange.is_some() {
+                    let mut remaining = vec![output];
+                    remaining.extend(move_.destinations);
+                    move_.destinations = remaining.into_iter();
+                    if !self
+                        .pending_overflow_moves
+                        .iter()
+                        .any(|pending| pending.window == window)
+                    {
+                        self.pending_overflow_moves.push_back(move_);
+                    }
+                    return Ok(());
+                }
+                return self.stage_script_trial(
+                    candidate,
+                    vec![
+                        Effect::MoveWindowToOutput { window, output },
+                        Effect::Retile { output: source },
+                    ],
+                    [(output, script)].into(),
+                    Some(move_),
+                );
+            }
+            if tessera_core::overflow::slot_size(&candidate, output, window).is_some() {
+                self.state = candidate;
+                self.effects
+                    .push(Effect::MoveWindowToOutput { window, output });
+                self.queue_retile(source);
+                self.queue_retile(output);
+                self.announce_overflow(window, OverflowPolicy::MoveToOutput);
+                return Ok(());
+            }
+        }
+        self.float_window(window, move_.refused);
+        self.announce_overflow(window, OverflowPolicy::Float);
         Ok(())
     }
 
@@ -442,101 +527,6 @@ impl App {
         }
     }
 
-    /// What a notice calls `window`: its title, or its id when it has none or cannot be read.
-    pub(in crate::wiring) fn window_label(&mut self, window: WindowId) -> String {
-        let title = match self.backend.window_metadata(window) {
-            Ok(Some(metadata)) => metadata.title,
-            Ok(None) => String::new(),
-            Err(error) => {
-                let mut args = tessera_i18n::FluentArgs::new();
-                args.set("id", window.raw().to_string());
-                args.set("error", error.to_string());
-                let detail = self
-                    .localizer
-                    .text_with(crate::message_ids::OBSERVATION_WINDOW_FAILED, &args);
-                self.record_observation_failure(ObservationStage::WindowMetadata, detail);
-                String::new()
-            }
-        };
-        hud_window_label(&title, window)
-    }
-
-    /// Announces the applied overflow policy in the HUD.
-    ///
-    /// The warning is off by default: the policy is visible in the layout
-    /// itself, so the HUD only speaks up when the user asked for it.
-    fn announce_overflow(&mut self, window: WindowId, policy: OverflowPolicy) {
-        if self.state.presentation_mode {
-            return;
-        }
-        // A float or a move caused by size limits is never silent; the
-        // preference only gates the quieter shrink of the neighbours.
-        let always = policy != OverflowPolicy::ShrinkNeighbors;
-        let enabled = always
-            || self
-                .store
-                .config
-                .preferences()
-                .is_ok_and(|preferences| preferences.overflow_hud_warning);
-        if !enabled {
-            return;
-        }
-
-        let window_label = self.window_label(window);
-
-        let message = if policy == OverflowPolicy::Float {
-            HudMessage::SizeLimitFloated {
-                window: &window_label,
-            }
-        } else {
-            HudMessage::OverflowApplied {
-                policy,
-                window: &window_label,
-            }
-        };
-        let message = HudNotice::new(message, &self.localizer);
-        self.push_feedback(message);
-    }
-
-    /// Capture the cause before Preferences rolls back the proposed size.
-    pub(in crate::wiring) fn room_error(&self, output: OutputId, error: &CoreError) -> AppError {
-        let failure = AppError::command(error);
-        if !matches!(error, CoreError::Layout(reason) if reason.is_refusal()) {
-            return failure;
-        }
-        let name = self
-            .translator
-            .output_names()
-            .get(&output)
-            .cloned()
-            .unwrap_or_default();
-        failure.with_room(name, configured_minimum_exceeds(&self.state, output))
-    }
-
-    /// A command outside the Preferences window reports a refusal through the notifier.
-    pub(crate) fn notify_room_error(&mut self, error: &AppError) {
-        if let Some(notice) = error.room_notice(&self.localizer) {
-            self.push_feedback(notice);
-        }
-    }
-
-    /// Tells the user that the windows of `output` do not fit and none of them can leave, or
-    /// that the minimum size of the preferences is what does not fit.
-    pub(in crate::wiring) fn announce_windows_do_not_fit(&mut self, output: OutputId) {
-        if self.state.presentation_mode {
-            return;
-        }
-        let names = self.translator.output_names();
-        let name = names.get(&output).map_or("", String::as_str);
-        let message = if configured_minimum_exceeds(&self.state, output) {
-            HudMessage::MinimumSizeDoesNotFit { output: name }
-        } else {
-            HudMessage::WindowsDoNotFit { output: name }
-        };
-        let notice = HudNotice::new(message, &self.localizer);
-        self.push_feedback(notice);
-    }
-
     /// Applies the overflow policy to the windows of `output` that do not fit.
     ///
     /// The layout failed because the learned minimums need more room than the
@@ -567,52 +557,5 @@ impl App {
 
         self.apply_overflow_policy(window, LearnedMinimum::default())?;
         Ok(())
-    }
-}
-
-/// What the overflow warning calls a window: its title, stripped of control
-/// and bidi characters and cut (any X client sets it, up to 64 KiB), or its id
-/// when the title is empty.
-pub(in crate::wiring) fn hud_window_label(title: &str, window: WindowId) -> String {
-    let label = sanitize_text(title, WINDOW_LABEL_MAX_CHARS);
-    if label.is_empty() {
-        window.raw().to_string()
-    } else {
-        label
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_hostile_title_reaches_the_overflow_hud_cleaned_and_cut() {
-        let title = format!("Bank\u{202e}\u{2028}\u{1b}[2J{}", "A".repeat(64 * 1024));
-        let label = hud_window_label(&title, WindowId::new(7));
-        assert_eq!(
-            label,
-            format!("Bank[2J{}…", "A".repeat(WINDOW_LABEL_MAX_CHARS - 7))
-        );
-        assert_eq!(label.chars().count(), WINDOW_LABEL_MAX_CHARS + 1);
-
-        let hud = tessera_ui::hud_text(
-            HudMessage::OverflowApplied {
-                policy: OverflowPolicy::default(),
-                window: &label,
-            },
-            &tessera_i18n::Localizer::with_locale("en"),
-        );
-        assert!(
-            !hud.chars()
-                .any(|c| c == '\u{202e}' || c == '\u{2028}' || c == '\u{1b}')
-        );
-        assert!(hud.chars().count() < 200, "{}", hud.chars().count());
-    }
-
-    #[test]
-    fn a_title_of_only_hostile_characters_falls_back_to_the_window_id() {
-        assert_eq!(hud_window_label("\u{202e}\n", WindowId::new(7)), "7");
-        assert_eq!(hud_window_label("", WindowId::new(7)), "7");
     }
 }

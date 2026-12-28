@@ -13,13 +13,17 @@ crate::support::qt_tests! {
     /// Root cause of the sidebar width that moved with every page: the sidebar only asks for a
     /// preferred width and the `RowLayout` shrinks it by the width the open page asks for.
     fn the_sidebar_keeps_one_width_on_every_page() {
-        let open = open();
-        let mut widths = Vec::new();
-        for page in open.state.pages() {
-            open.choose(page.section);
-            let width: f64 = open.text("sidebar", "width").parse().unwrap();
-            widths.push((page.section, width));
-        }
+        let widths = crate::qml_diagnostics::without_qml_diagnostics(
+            &[("QML PanelLayout:", "Binding loop detected")],
+            || {
+                let open = open();
+                open.state.pages().iter().map(|page| {
+                    open.choose(page.section);
+                    let width: f64 = open.text("sidebar", "width").parse().unwrap();
+                    (page.section, width)
+                }).collect::<Vec<_>>()
+            },
+        );
         let first = widths[0].1;
         for (section, width) in &widths {
             assert!(

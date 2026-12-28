@@ -385,6 +385,7 @@ pub struct WindowModel {
     pub declared_minimum: Option<LearnedMinimum>,
     pub learned_maximum: Option<LearnedMaximum>,
     pub declared_maximum: Option<LearnedMaximum>,
+    pub(crate) limit_measurement: crate::model::limit_measurement::LimitMeasurement,
     /// What smaller clamps seen so far say about a ceiling (see `CeilingWitness`).
     pub ceiling_witness: crate::conciliation::CeilingWitness,
     /// What the clamps seen so far say about a floor (see `FloorWitness`).

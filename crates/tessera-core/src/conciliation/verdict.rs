@@ -256,39 +256,39 @@ pub enum FloorJudgement {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct AxisFloor {
-    suspect: bool,
-    requested: u32,
-    effective: u32,
+    sample: Option<(u32, u32, crate::observed::ObsSeq)>,
 }
 
 impl AxisFloor {
-    fn observe(&mut self, learned: u32, requested: u32, effective: u32) -> FloorJudgement {
-        // A window asked for the floor it taught that answers bigger again has no stable
-        // minimum: the answer follows something else (a user drag, a size step).
-        if learned != 0 && effective > learned && requested <= learned {
-            *self = Self {
-                suspect: true,
-                requested,
-                effective,
-            };
-            return FloorJudgement::Drop;
+    fn observe(
+        &mut self,
+        requested: u32,
+        effective: u32,
+        sequence: crate::observed::ObsSeq,
+    ) -> FloorJudgement {
+        if effective <= requested {
+            self.sample = None;
+            return FloorJudgement::Ignore;
         }
-        if !self.suspect {
+        if let Some((earlier, boundary, observed_after)) = self.sample
+            && earlier != requested
+            && boundary == effective
+            && observed_after != sequence
+        {
+            self.sample = None;
             return FloorJudgement::Teach(effective);
         }
-        if self.effective == effective && self.requested != requested {
-            self.suspect = false;
-            return FloorJudgement::Teach(effective);
+        if !self
+            .sample
+            .is_some_and(|(earlier, boundary, _)| earlier == requested && boundary == effective)
+        {
+            self.sample = Some((requested, effective, sequence));
         }
-        self.requested = requested;
-        self.effective = effective;
         FloorJudgement::Ignore
     }
 }
 
-/// Judges the floors a clamp teaches. The first clamp teaches a floor, but a window that answers
-/// bigger again when asked for that floor (the ratchet of a live drag read as a clamp) loses it,
-/// and afterwards a floor is learned only when the same size repeats for two different requests.
+/// Compares distinct requests separated by a fresh observation before teaching a floor.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FloorWitness {
     width: AxisFloor,
@@ -296,23 +296,16 @@ pub struct FloorWitness {
 }
 
 impl FloorWitness {
-    /// Judges one answer on each axis; `learned` is the floor known so far.
+    /// Judges one settled answer on each axis without learning from duplicates.
     pub fn observe(
         &mut self,
-        learned: (u32, u32),
+        sequence: crate::observed::ObsSeq,
         requested: (u32, u32),
         effective: (u32, u32),
     ) -> (FloorJudgement, FloorJudgement) {
-        let axis = |witness: &mut AxisFloor, learned, requested, effective| {
-            if effective > requested {
-                witness.observe(learned, requested, effective)
-            } else {
-                FloorJudgement::Ignore
-            }
-        };
         (
-            axis(&mut self.width, learned.0, requested.0, effective.0),
-            axis(&mut self.height, learned.1, requested.1, effective.1),
+            self.width.observe(requested.0, effective.0, sequence),
+            self.height.observe(requested.1, effective.1, sequence),
         )
     }
 }

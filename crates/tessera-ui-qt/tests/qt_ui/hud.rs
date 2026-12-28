@@ -458,7 +458,7 @@ crate::support::qt_tests! {
     }
 
     fn the_window_is_a_tool_window() {
-        assert_eq!(load_hud().text("hud", "toolWindow"), "true");
+        assert_eq!(load_hud().is_tool_window(), Some(true));
     }
 
     fn the_card_is_as_wide_as_what_it_holds() {

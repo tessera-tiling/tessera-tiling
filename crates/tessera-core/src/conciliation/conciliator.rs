@@ -10,7 +10,7 @@ use super::gate::Gate;
 use super::ledger::{Ledger, Slot, Wait};
 use super::order::{ObservedWindow, Order, StateOrder};
 use super::report::{Correction, Divergence, DivergenceKind, OrderView, OrderWait, Reconciliation};
-use super::settle::{RetryPolicy, SettleOutcome, SettleStatus};
+use super::settle::{RetryPolicy, SettleOutcome};
 use super::verdict::Verdict;
 
 mod tick;
@@ -182,12 +182,15 @@ impl LayoutConciliator {
         pending
     }
 
-    /// Reject only a known older refusal; an applied frame remains evidence that a floor can fall.
+    /// A replaced request cannot change the current order or its size evidence.
     pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
-        self.last_sent.get(&outcome.window).is_none_or(|sent| {
-            matches!(sent, Some(frame) if *frame == outcome.requested)
-                || outcome.status == SettleStatus::Applied
-        })
+        self.orders
+            .get(&(outcome.window, Slot::Frame))
+            .is_some_and(|ledger| {
+                !matches!(ledger.wait(), Wait::Unsent)
+                    && ledger.requested_frame() == Some(outcome.requested)
+                    && self.last_sent.get(&outcome.window) == Some(&Some(outcome.requested))
+            })
     }
 
     /// Records a matching sent order; the verdict depends on the answer alone.
@@ -206,7 +209,7 @@ impl LayoutConciliator {
     /// confirmation cannot extend a replacement order's wait.
     pub fn hold_frame_until(&mut self, window: WindowId, requested: Rect, deadline: Instant) {
         if let Some(frame) = self.frame_ledger(window)
-            && frame.target == requested
+            && frame.measurement.unwrap_or(frame.target) == requested
         {
             frame.hold_until(deadline);
         }
@@ -223,6 +226,27 @@ impl LayoutConciliator {
         if let Some(frame) = self.frame_ledger(window) {
             frame.reopen(requested);
         }
+    }
+
+    /// Gives one settled measurement attempt without changing the layout plan.
+    pub fn measure_frame(&mut self, window: WindowId, original: Rect, target: Rect) -> bool {
+        let budget = self.policy.max_attempts;
+        let Some(frame) = self.frame_ledger(window) else {
+            return false;
+        };
+        if budget == 0 || frame.target != original || frame.one_off || frame.measurement.is_some() {
+            return false;
+        }
+        frame.measurement = (target != original).then_some(target);
+        frame.core.attempts = budget - 1;
+        frame.outcome = None;
+        frame.core.wait = Wait::Unsent;
+        true
+    }
+
+    /// The planned frame that owns a current geometry measurement.
+    pub fn planned_frame(&self, window: WindowId) -> Option<Rect> {
+        self.orders.get(&(window, Slot::Frame))?.frame_target()
     }
 
     /// Compares every order with the observation and decides this tick's

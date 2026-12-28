@@ -212,7 +212,7 @@ fn a_tight_area_places_at_the_floors_or_refuses_with_the_typed_error() {
                                 failures.push(format!("{case}: {problem}"));
                             }
                         }
-                        Err(LayoutError::FloorsExceedArea) => {}
+                        Err(error) if error.is_floor_refusal() => {}
                         Err(other) => failures.push(format!("{case}: untyped refusal {other:?}")),
                     }
                 }
@@ -249,7 +249,7 @@ fn a_floor_larger_than_the_area_is_refused_by_every_layout() {
                     let mut minimums = vec![(103u32, 134u32); count];
                     minimums[big] = (width, height);
                     let result = compute(layout, area, 1, 0.5, 0, &minimums);
-                    if result != Err(LayoutError::FloorsExceedArea) {
+                    if !matches!(result, Err(error) if error.is_floor_refusal()) {
                         failures.push(format!(
                             "{layout:?} count {count} window {big} minimum {width}x{height}: \
                              {result:?}"

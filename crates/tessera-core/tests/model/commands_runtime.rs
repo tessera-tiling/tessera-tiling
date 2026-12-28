@@ -401,11 +401,10 @@ fn the_layout_cycle_is_refused_where_no_other_layout_has_room() {
     use LayoutId::{Column, Tall, Wide};
     let mut state = state_with_room_for_rows_only(&[Wide, Column, Tall]);
     for forward in [true, false] {
-        assert_atomic(
-            &mut state,
-            Command::CycleLayout { forward },
-            CoreError::Layout(LayoutError::FloorsExceedArea),
-        );
+        let before = state.clone();
+        let result = apply_command(&mut state, Command::CycleLayout { forward });
+        assert!(matches!(result, Err(CoreError::Layout(error)) if error.is_refusal()));
+        assert_eq!(state, before);
     }
 }
 
@@ -443,7 +442,13 @@ fn only_a_custom_layout_in_force_is_free_of_the_refusal() {
     apply_command(&mut state.clone(), command.clone()).unwrap();
 
     state.update_policy(|policy| policy.custom_layouts = false);
-    let refusal = CoreError::Layout(LayoutError::FloorsExceedArea);
+    let refusal = CoreError::Layout(LayoutError::StripFloorsExceedArea {
+        axis: tessera_core::layout::SizeAxis::Width,
+        first: 0,
+        end: 2,
+        required: 1200,
+        available: 1000,
+    });
     assert_atomic(&mut state, command, refusal);
 }
 

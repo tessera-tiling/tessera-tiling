@@ -79,6 +79,9 @@ impl App {
     /// Tiles again the windows that floated for lack of space and fit on `output` now.
     /// Returns whether one did, which makes frames computed before it stale.
     pub(super) fn readmit_windows(&mut self, output: OutputId) -> bool {
+        if self.custom_layout_of(Some(output)).is_some() {
+            return false;
+        }
         let policy = self.overflow_policy();
         let readmitted = tessera_core::overflow::readmit(&mut self.state, output, policy);
         self.overflow.sync_readmitted(&self.state);
@@ -241,6 +244,23 @@ impl App {
         }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
+        for index in 0..self.frames.observed().len() {
+            let seen = &self.frames.observed()[index];
+            let window = seen.window;
+            if !seen.mapped || seen.fullscreen || held.contains(&window) {
+                continue;
+            }
+            let observed = seen.frame;
+            if let Some(planned) = self.frames.conciliator.planned_frame(window) {
+                self.corroborate_size_limit(window, planned, observed)?;
+            }
+            if let Some((original, target)) = self.state.size_measurement_request(window, observed)
+            {
+                self.frames
+                    .conciliator
+                    .measure_frame(window, original, target);
+            }
+        }
         if !self.state.policy.tiling_enabled {
             self.frames.withdraw_window_limit();
         }

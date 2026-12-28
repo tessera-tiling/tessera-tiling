@@ -54,13 +54,18 @@ fn the_next_window_leaves_when_the_largest_was_set_to_tiled() {
 #[test]
 fn a_refused_frame_of_a_window_set_to_tiled_takes_another_one_out() {
     let mut fx = retiled_by_the_user(&[WAITING]);
+    let clock = fx.manual_clock();
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(WAITING), 700);
     let others = MINIMUMS.into_iter().filter(|(id, _)| *id != WAITING);
     declare(&fx, &others.collect::<Vec<_>>());
-    settle(&mut fx);
-    let slot = frames(&fx)[2];
-    let refused = rect(slot.x(), slot.y(), 700, slot.height());
-    fx.push_event(clamped(WAITING, slot, refused));
-    settle(&mut fx);
+    for _ in 0..6 {
+        clock.advance(std::time::Duration::from_millis(500));
+        settle(&mut fx);
+    }
 
     assert_eq!(tiled_ids(&fx, "A"), [NEIGHBOUR, WAITING]);
     assert!(floats(&fx, 1));

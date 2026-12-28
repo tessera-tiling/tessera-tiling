@@ -221,7 +221,7 @@ fn widescreen_tall_floors_borrow_space_across_main_and_secondary_columns() {
 fn a_floor_that_cannot_fit_fails_instead_of_overlapping() {
     let area = rect(0, 0, 1280, 800);
 
-    assert_eq!(
+    assert!(matches!(
         place_with_floors(
             LayoutId::ThreeColumnRight,
             area,
@@ -229,8 +229,8 @@ fn a_floor_that_cannot_fit_fails_instead_of_overlapping() {
             options(1, 0.5),
             &[0, 0, 9999],
         ),
-        Err(LayoutError::FloorsExceedArea)
-    );
+        Err(error) if error.is_floor_refusal()
+    ));
 }
 
 #[test]

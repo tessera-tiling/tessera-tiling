@@ -22,3 +22,5 @@ mod output_arbitration;
 mod overflow_never_overlaps;
 #[path = "overflow/overflow_policy.rs"]
 mod overflow_policy;
+#[path = "overflow/tall_stack.rs"]
+mod tall_stack;
