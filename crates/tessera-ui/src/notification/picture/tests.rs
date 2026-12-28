@@ -53,11 +53,11 @@ fn swap_picture_plan_offer_contains_the_comparison() {
         panic!("offer must carry a comparison");
     };
     assert_eq!(
-        *current,
+        current.areas,
         areas(&HudPictureSource::BuiltIn(LayoutId::Tall)).unwrap()
     );
     assert_eq!(
-        *suggested,
+        suggested.areas,
         areas(&HudPictureSource::BuiltIn(LayoutId::Wide)).unwrap()
     );
     assert_eq!(description, "A layout fits");
@@ -73,8 +73,11 @@ fn swap_picture_plan_offer_contains_the_comparison() {
     assert_eq!((raster.pixels.width, raster.pixels.height), (364, 180));
     assert_eq!(raster.description, "A layout fits");
     for (sample, x) in [(current, 16), (suggested, 198)] {
-        assert_eq!(sample.len(), 4);
-        let expected = picture_frame(sample).raster(150, 105).unwrap();
+        assert_eq!(sample.areas.len(), 4);
+        let expected = picture_frame(sample, &crate::toolkit::drawn::DrawnValues::DEFAULT, false)
+            .unwrap()
+            .raster(150, 105)
+            .unwrap();
         for y in 0..105 {
             let start = ((y + 38) * 364 + x) * 4;
             assert_eq!(
@@ -105,7 +108,7 @@ fn swap_picture_plan_receipt_has_only_the_applied_sample() {
         panic!("receipt must carry the applied layout");
     };
     assert_eq!(
-        *layout,
+        layout.areas,
         areas(&HudPictureSource::BuiltIn(LayoutId::Wide)).unwrap()
     );
     assert_eq!(description, "Swap applied");
@@ -168,7 +171,7 @@ fn swap_picture_plan_selects_compact_and_mirrors_the_crop() {
 }
 
 #[test]
-fn swap_picture_plan_is_still_and_ignores_the_active_accent() {
+fn swap_picture_plan_is_still_and_uses_the_active_accent() {
     let mut notice = HudNotice::told(Level::Info, "A layout fits");
     notice.comparison = Some((
         HudPictureSource::BuiltIn(LayoutId::Tall),
@@ -186,11 +189,15 @@ fn swap_picture_plan_is_still_and_ignores_the_active_accent() {
             .unwrap()
     );
     let mut changed = drawn;
-    changed.light.preview.accent.fill = crate::preview::PreviewColor(20, 170, 70);
+    changed.light.preview.accent.fill = crate::preview::PreviewColor(145, 40, 200);
     let tinted = picture
         .raster(PicturePlatform::Windows, &changed, false, false)
         .unwrap();
-    assert_eq!(original.pixels, tinted.pixels);
+    assert_ne!(original.pixels, tinted.pixels);
+    let dark = picture
+        .raster(PicturePlatform::Windows, &changed, true, false)
+        .unwrap();
+    assert_ne!(tinted.pixels, dark.pixels);
 }
 
 #[test]
@@ -260,4 +267,42 @@ fn swap_picture_native_encodes_a_valid_png() {
     };
     let bytes = raster.png().expect("encoded PNG");
     assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+}
+
+#[test]
+fn swap_picture_violet_main_pane_is_not_blue() {
+    let notice = HudNotice::told(Level::Info, "layout")
+        .with_applied_picture(HudPictureSource::BuiltIn(LayoutId::Wide));
+    let mut drawn = crate::toolkit::drawn::DrawnValues::DEFAULT;
+    drawn.light.preview.accent.fill = crate::preview::PreviewColor(145, 40, 200);
+    let pixels = picture_for_notice(&notice)
+        .unwrap()
+        .raster(PicturePlatform::Freedesktop, &drawn, false, false)
+        .unwrap()
+        .pixels;
+    let pixel = &pixels.rgba[(25 * pixels.width + 40) * 4..][..4];
+    assert!(pixel[0] > pixel[1] && pixel[2] > pixel[1], "{pixel:?}");
+}
+
+#[test]
+fn swap_picture_keeps_floating_and_hidden_marks() {
+    let notice = HudNotice::told(Level::Info, "layout")
+        .with_applied_picture(HudPictureSource::BuiltIn(LayoutId::Wide));
+    let Some(NoticePicture::Applied { mut layout, .. }) = picture_for_notice(&notice) else {
+        panic!()
+    };
+    let drawn = crate::toolkit::drawn::DrawnValues::DEFAULT;
+    let render = |sample: &NoticeSample| {
+        picture_frame(sample, &drawn, false)
+            .unwrap()
+            .raster(160, 112)
+            .unwrap()
+    };
+    let original = render(&layout);
+    layout.miniature.hidden = 2;
+    let hidden = render(&layout);
+    assert_ne!(original, hidden);
+    let piece = layout.miniature.tiled.pop().unwrap();
+    layout.miniature.floating.push(piece);
+    assert_ne!(hidden, render(&layout));
 }
