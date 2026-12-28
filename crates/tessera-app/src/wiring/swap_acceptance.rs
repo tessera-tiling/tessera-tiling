@@ -137,9 +137,11 @@ impl App {
         let CoreError::ExchangeRefused(refusal) = reason else {
             return Ok(());
         };
-        let choice = inverse.previous_choice(offer.refusal.output);
-        // The inverse itself remains the authority for the saved options and split state.
-        drop(restored);
+        let choice = if !restored.policy.custom_layouts {
+            SwapChoice::Builtin(restored.effective(Some(offer.refusal.output)).layout())
+        } else {
+            inverse.previous_choice(offer.refusal.output)
+        };
         self.begin_swap_preflight(offer, choice, *refusal, Some(inverse))
     }
 
@@ -192,6 +194,18 @@ impl App {
         let Some(mut pending) = self.swap_acceptance.take() else {
             return Ok(());
         };
+        if pending.search.requires_custom_access()
+            && self
+                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                .is_err()
+        {
+            self.layouts.clear_swap_trials();
+            self.push_feedback(HudNotice::told(
+                Level::Warning,
+                self.localizer.text("ui-swap-offer-incomplete"),
+            ));
+            return Ok(());
+        }
         if pending.inverse.is_none()
             && !pending
                 .offer
@@ -234,6 +248,13 @@ impl App {
         let allow_custom = self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
             .is_ok();
+        if pending.search.requires_custom_access() && !allow_custom {
+            self.push_feedback(HudNotice::told(
+                Level::Warning,
+                self.localizer.text("ui-swap-offer-incomplete"),
+            ));
+            return Ok(());
+        }
         let keys = if allow_custom {
             self.layouts.keys()
         } else {

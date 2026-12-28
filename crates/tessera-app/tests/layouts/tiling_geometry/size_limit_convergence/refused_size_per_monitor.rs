@@ -252,6 +252,148 @@ fn swap_offer_undo_rejects_script_replacement_during_preflight() {
     assert_eq!(frames(&fx), accepted);
 }
 #[rstest]
+#[case::current(false)]
+#[case::stale(true)]
+fn suspended_script_stays_inactive_through_swap_button_and_undo(#[case] stale: bool) {
+    use tessera_ui::preferences::SwapAnswer;
+    let (mut fx, _) = custom_on_the_monitor_of(3);
+    let b = output_id(&fx.session, "B");
+    fx.session
+        .with_feature_access(tessera_app_test_support::harness::free());
+    declare(&fx, &[(1, 650), (4, 500)]);
+    fx.push_event(tessera_backend::BackendEvent::WindowMetadataChanged(
+        WindowId::new(1),
+    ));
+    fx.push_event(tessera_backend::BackendEvent::WindowMetadataChanged(
+        WindowId::new(4),
+    ));
+    settle(&mut fx);
+    assert_eq!(
+        fx.session.state().custom_layout_key(Some(b)),
+        Some("spiral")
+    );
+    assert_eq!(fx.session.pending_custom_layouts(), 0);
+    let mut before = frames(&fx);
+    let a = output_id(&fx.session, "A");
+    let handled = fx.session.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: REFUSING,
+    }));
+    settle(&mut fx);
+    let mut offer = fx
+        .session
+        .swap_search_outcome()
+        .unwrap_or_else(|| {
+            panic!(
+                "native fallback offer: result={:?}, feedback={:?}",
+                handled.result, handled.feedback
+            )
+        })
+        .id
+        .clone();
+    assert_eq!(fx.session.pending_custom_layouts(), 0);
+    if stale {
+        fx.handle(Input::Command(Command::OnOutput {
+            output: a,
+            command: Box::new(Command::SetMainPaneRatio(0.6)),
+        }))
+        .unwrap();
+        before = frames(&fx);
+        fx.handle(Input::Tray(TrayAction::AnswerSwap {
+            id: offer.clone(),
+            answer: SwapAnswer::Apply,
+        }))
+        .unwrap();
+        assert_eq!(fx.session.pending_custom_layouts(), 0);
+        let fresh = fx
+            .session
+            .swap_search_outcome()
+            .expect("refreshed offer")
+            .id
+            .clone();
+        assert_ne!(fresh, offer);
+        offer = fresh;
+    }
+    fx.handle(Input::Tray(TrayAction::AnswerSwap {
+        id: offer.clone(),
+        answer: SwapAnswer::Apply,
+    }))
+    .unwrap();
+    settle(&mut fx);
+    assert_eq!(fx.session.pending_custom_layouts(), 0);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), a);
+    let undo = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_undo
+        .expect("undo");
+    fx.handle(Input::Tray(TrayAction::AnswerSwap {
+        id: undo.id,
+        answer: SwapAnswer::Undo,
+    }))
+    .unwrap();
+    settle(&mut fx);
+    assert_eq!(fx.session.pending_custom_layouts(), 0);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        a
+    );
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), b);
+    assert_eq!(frames(&fx), before);
+    assert_eq!(
+        fx.session.state().custom_layout_key(Some(b)),
+        Some("spiral")
+    );
+}
+
+#[test]
+fn suspended_script_is_not_evaluated_by_cli_swap() {
+    use tessera_app::control::{ControlJob, PendingOps};
+    use tessera_control::{CONFIRM_DEADLINE, LocalRequest, Request, Response};
+    let (mut fx, _) = custom_on_the_monitor_of(3);
+    let b = output_id(&fx.session, "B");
+    fx.session
+        .with_feature_access(tessera_app_test_support::harness::free());
+    settle(&mut fx);
+    focus(&mut fx, 4);
+    let (reply, mut receiver) = tokio::sync::oneshot::channel();
+    let mut pending = PendingOps::default();
+    let now = std::time::Instant::now();
+    pending.submit(
+        &mut fx.session,
+        &|_| true,
+        ControlJob {
+            number: None,
+            request: Request::Local(LocalRequest::RunAction("swap-main".into())),
+            deadline: CONFIRM_DEADLINE,
+            reply,
+        },
+        now,
+    );
+    settle(&mut fx);
+    pending.evaluate(&fx.session, now + CONFIRM_DEADLINE);
+    let Ok(Response::Json(result)) = receiver.try_recv() else {
+        panic!("expected CLI response")
+    };
+    assert_eq!(result["ok"], true);
+    assert_eq!(fx.session.pending_custom_layouts(), 0);
+    assert_eq!(
+        fx.session.state().custom_layout_key(Some(b)),
+        Some("spiral")
+    );
+}
+
+#[rstest]
 #[case::feasible(500, false, true)]
 #[case::undersized(300, false, false)]
 #[case::stale(500, true, false)]

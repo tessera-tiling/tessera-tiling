@@ -91,11 +91,16 @@ pub struct SwapSearch {
     restored_candidate: Option<Session>,
     active: Option<Candidate>,
     generation: u64,
+    allow_custom: bool,
     incomplete: bool,
     invalidated: bool,
 }
 
 impl SwapSearch {
+    pub(crate) fn requires_custom_access(&self) -> bool {
+        self.allow_custom
+    }
+
     /// The refused exchange being searched.
     pub fn refusal(&self) -> &ExchangeRefusal {
         &self.refusal
@@ -197,6 +202,10 @@ impl SwapSearch {
         allow_custom: bool,
         candidate: Option<(&SwapChoice, Option<Session>)>,
     ) -> Result<Self, AppError> {
+        if !allow_custom && state.policy.custom_layouts {
+            return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
+        }
+        let allow_custom = allow_custom && state.policy.custom_layouts;
         let (choice, restored_candidate) =
             candidate.map_or((None, None), |(choice, restored)| (Some(choice), restored));
         let keys = if allow_custom {
@@ -206,12 +215,19 @@ impl SwapSearch {
         };
         let plan =
             SwapSearchPlan::new(state, refusal, keys).map_err(|error| AppError::command(&error))?;
-        let entries: Vec<_> = plan
+        let mut entries: Vec<_> = plan
             .choices
             .iter()
             .filter(|(candidate, _)| choice.is_none_or(|selected| selected == candidate))
             .cloned()
             .collect();
+        if entries.is_empty()
+            && restored_candidate.is_some()
+            && let Some(choice @ SwapChoice::Builtin(layout)) = choice
+            && *layout != tessera_core::layout::LayoutId::Floating
+        {
+            entries.push((choice.clone(), usize::MAX));
+        }
         if entries.is_empty() {
             return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
         }
@@ -242,7 +258,7 @@ impl SwapSearch {
         let mut baseline_scripts = Vec::new();
         let mut missing_script = false;
         for &output in &plan.outputs {
-            if let Some(key) = state.custom_layout_key(Some(output)) {
+            if allow_custom && let Some(key) = state.custom_layout_key(Some(output)) {
                 if baseline_scripts
                     .iter()
                     .any(|revision: &ScriptRevision| revision.layout.key == key)
@@ -270,6 +286,7 @@ impl SwapSearch {
             restored_candidate,
             active: None,
             generation,
+            allow_custom,
             incomplete,
             invalidated: missing_script,
         };
@@ -300,7 +317,10 @@ impl SwapSearch {
             let mut failed = false;
             let mut unfit = false;
             for &output in &self.plan.outputs {
-                if let Some(script_key) = candidate.session.custom_layout_key(Some(output)) {
+                if self.allow_custom
+                    && candidate.session.policy.custom_layouts
+                    && let Some(script_key) = candidate.session.custom_layout_key(Some(output))
+                {
                     let script = port
                         .layout(script_key)
                         .cloned()
