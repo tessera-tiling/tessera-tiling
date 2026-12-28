@@ -463,6 +463,30 @@ pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String>
     })
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_window_diagnostics(
+    windows: &mut tessera_backend_test_support::own_windows::OwnWindows,
+    client: &impl tessera_backend_macos::client::AxClient,
+    pid: u32,
+) -> String {
+    let child = windows.mac_status(pid);
+    let onscreen = client.screen_windows().map(|windows| {
+        windows
+            .into_iter()
+            .filter(|window| window.pid == pid)
+            .count()
+    });
+    let ax = client.windows().map(|windows| {
+        windows
+            .into_iter()
+            .filter(|window| window.pid == Some(pid))
+            .count()
+    });
+    format!(
+        "owned pid={pid}; helper={child}; on-screen CG windows={onscreen:?}; backend AX windows={ax:?}"
+    )
+}
+
 /// Two windows of an application that the test starts, and the reader of their places. Dropping the
 /// first value closes them. The process needs the Accessibility permission.
 #[cfg(target_os = "macos")]
@@ -494,7 +518,11 @@ pub fn mac_windows() -> Result<
             break windows;
         }
         if Instant::now() > end {
-            return Err(format!("{} of the two windows opened", windows.len()));
+            let diagnostics = mac_window_diagnostics(&mut own, &client, pid);
+            return Err(format!(
+                "{} of the two windows opened; {diagnostics}",
+                windows.len()
+            ));
         }
         std::thread::sleep(Duration::from_millis(200));
     };

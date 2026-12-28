@@ -11,7 +11,10 @@ use std::process::{Child, Command};
 const SCRIPT: &str = "function run(argv) {
     ObjC.import('Cocoa');
     var app = $.NSApplication.sharedApplication;
-    app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+    if (!app.setActivationPolicy($.NSApplicationActivationPolicyRegular)) {
+        throw new Error('AppKit refused the regular activation policy');
+    }
+    app.finishLaunching;
     var windows = argv.map(function (title, i) {
         var window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
             $.NSMakeRect(100 + 30 * i, 100 + 30 * i, 640, 560), 15, 2, false);
@@ -35,8 +38,37 @@ impl OwnWindows {
         let mut command = Command::new("osascript");
         command
             .args(["-l", "JavaScript", "-e", SCRIPT])
-            .args(titles);
+            .args(titles)
+            .stderr(std::process::Stdio::piped());
         self.start(&mut command)
+    }
+
+    /// Reports the state of the owned fixture. Reads stderr only after the child exits.
+    #[cfg(target_os = "macos")]
+    pub fn mac_status(&mut self, pid: u32) -> String {
+        use std::io::Read;
+
+        let child = self
+            .0
+            .iter_mut()
+            .find(|child| child.id() == pid)
+            .expect("owned pid");
+        match child.try_wait() {
+            Ok(None) => "running".to_owned(),
+            Ok(Some(status)) => {
+                let mut stderr = String::new();
+                match child
+                    .stderr
+                    .as_mut()
+                    .expect("piped fixture stderr")
+                    .read_to_string(&mut stderr)
+                {
+                    Ok(_) => format!("{status}; stderr={stderr:?}"),
+                    Err(error) => format!("{status}; could not read stderr: {error}"),
+                }
+            }
+            Err(error) => format!("could not read status: {error}"),
+        }
     }
 
     /// Opens a normal window whose owner can be identified in the session inventory.
