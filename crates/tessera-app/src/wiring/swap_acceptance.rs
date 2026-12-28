@@ -173,6 +173,29 @@ impl App {
         notice.unasked = true;
         notice.hold_longer = true;
         notice.body_action = false;
+        if let Some(outcome) = self.swap_undo_offer() {
+            let picture = match &outcome.result {
+                SwapSearchResult::Found(SwapChoice::Builtin(layout)) => {
+                    Some(tessera_ui::hud::HudPictureSource::BuiltIn(*layout))
+                }
+                SwapSearchResult::Found(SwapChoice::Custom(name)) => {
+                    let output = outcome.refusal.output;
+                    self.state.work_areas().get(&output).and_then(|area| {
+                        outcome.after_frames.get(&output).map(|placements| {
+                            tessera_ui::hud::HudPictureSource::Evaluated {
+                                name: name.clone(),
+                                area: *area,
+                                placements: placements.clone(),
+                            }
+                        })
+                    })
+                }
+                _ => None,
+            };
+            if let Some(picture) = picture {
+                notice = notice.with_applied_picture(picture);
+            }
+        }
         self.push_feedback(notice);
     }
     pub(super) fn swap_undo_offer(&self) -> Option<&SwapSearchOutcome> {

@@ -550,6 +550,8 @@ fn swap_offer_no_fit_explains_count_without_an_action() {
     assert!(notice.unasked);
     assert!(notice.actions.is_none());
     assert!(notice.text.contains("3 windows"), "{}", notice.text);
+    let tree = tessera_ui::toolkit::tray::notification_of("Tessera", notice);
+    assert!(tree.root().notice_picture.is_none());
 }
 #[test]
 fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
@@ -709,6 +711,52 @@ fn swap_offer_notice_requires_explicit_button_and_routes_its_callback() {
     fx.handle(Input::Tray(apply.action.clone())).unwrap();
     settle(&mut fx);
     assert_eq!(tiled(&fx), [2, 1, 3]);
+}
+
+#[test]
+fn swap_picture_real_offer_and_receipt_have_native_stills() {
+    use tessera_ui::notification::NoticePicture;
+    let mut fx = start("tall", &TALL);
+    let outcome = fx.session.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: WindowId::new(2),
+    }));
+    let offer = outcome
+        .feedback
+        .iter()
+        .find(|notice| notice.comparison.is_some())
+        .expect("offer");
+    let tree = tessera_ui::toolkit::tray::notification_of("Tessera", offer);
+    assert!(matches!(
+        tree.root().notice_picture,
+        Some(NoticePicture::Comparison { .. })
+    ));
+    let apply = offer.actions.as_ref().unwrap().0.action.clone();
+    let mut notices = fx.session.handle(Input::Tray(apply)).feedback;
+    for _ in 0..12 {
+        let result = fx.session.handle(Input::Tick);
+        result.result.unwrap();
+        notices.extend(result.feedback);
+    }
+    let receipt = notices
+        .iter()
+        .find(|notice| {
+            notice.actions.as_ref().is_some_and(|(action, _)| {
+                matches!(
+                    action.action,
+                    tessera_ui::tray::TrayAction::AnswerSwap {
+                        answer: tessera_ui::preferences::SwapAnswer::Undo,
+                        ..
+                    }
+                )
+            })
+        })
+        .expect("receipt");
+    let tree = tessera_ui::toolkit::tray::notification_of("Tessera", receipt);
+    assert!(matches!(
+        tree.root().notice_picture,
+        Some(NoticePicture::Applied { .. })
+    ));
 }
 #[test]
 fn swap_offer_accept_keeps_layout_cycle_after_reload() {
