@@ -171,6 +171,21 @@ mod rules_page {
             settle();
             assert!(editor(&window).is_none(), "Cancel takes the editor away");
             assert!(changes.borrow().is_empty(), "Cancel sends nothing");
+            let (_, reopened) = open_editor(&window);
+            assert!(
+                support::find_typed::<gtk4::Entry>(&reopened).is_some(),
+                "the reopened editor contains its application field"
+            );
+            support::press_key(
+                &dialog_of(&reopened),
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty(),
+            );
+            settle();
+            assert!(
+                editor(&window).is_none(),
+                "Escape closes the reopened editor"
+            );
             assert!(
                 wait_until(|| new.has_focus()),
                 "the focus goes back to the button that opened the editor"
@@ -274,6 +289,21 @@ mod rules_page {
             settle();
             assert!(editor(&window).is_none(), "Save takes the editor away");
             assert_eq!(changes.borrow().len(), 1, "Save sends one change");
+            let (_, reopened) = open_editor(&window);
+            assert!(
+                support::find_typed::<gtk4::Entry>(&reopened).is_some(),
+                "the reopened editor contains its application field"
+            );
+            support::press_key(
+                &dialog_of(&reopened),
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty(),
+            );
+            settle();
+            assert!(
+                editor(&window).is_none(),
+                "Escape closes the reopened editor"
+            );
             window.destroy();
         });
     }
