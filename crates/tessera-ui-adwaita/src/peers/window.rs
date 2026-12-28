@@ -109,7 +109,7 @@ impl AdwFactory {
             .as_ref()
             .and_then(|parent| self.gtk.placement_of(parent))
             .is_some_and(|(kind, _)| kind == NodeKind::Card);
-        if node.frame == GroupFrame::Framed && container(node).axis == Axis::Vertical && !in_card {
+        if DrawnValues::frames_vertical_group(node.frame, container(node).axis, in_card) {
             self.rows_of.insert(node.id.clone());
         } else {
             self.rows_of.remove(&node.id);

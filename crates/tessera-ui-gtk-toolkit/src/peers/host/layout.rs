@@ -134,18 +134,15 @@ impl Host {
                     below.set_margin_start(start);
                     below.set_margin_end(end);
                 }
-            } else if (forms[0].pad.is_some() || forms[1].pad.is_some())
-                // An indent stands at the start of the group only; the parent's `arrange` sets it
-                // with the gap, so the two never overwrite one another.
-                && !matches!(hint.pad, Some(Inset::Start(_)))
-                // A banner's own style pads the strip; its body adds none of the declared pad.
-                && !flow.has_css_class(BANNER_BODY_CLASS)
-                // The slot of a toast for its action takes room only while it holds one.
-                && !(self.entries.borrow().is_empty()
+            } else if tessera_ui::toolkit::drawn::DrawnValues::flow_keeps_pad(
+                hint.pad,
+                forms[0].pad.is_some() || forms[1].pad.is_some(),
+                flow.has_css_class(BANNER_BODY_CLASS),
+                self.entries.borrow().is_empty()
                     && flow
                         .parent()
-                        .is_some_and(|parent| parent.has_css_class(TOAST_CLASS)))
-            {
+                        .is_some_and(|parent| parent.has_css_class(TOAST_CLASS)),
+            ) {
                 // The top and the start of the node's own widget are the parent's `arrange`: a
                 // write here after it would leave the group padded as a patch left it only.
                 if !self.own_flow.get() {
@@ -307,11 +304,16 @@ impl Host {
         }
         // The core draws the rule a row declares only after a sibling (`.list > .row + .row`)
         // or under the header of a fold (`.fold > .row`), where it gives the rule its space.
-        if entry.kind == NodeKind::ListRow && entry.hint.ruled {
-            let fold = self.slots.flow().is_some_and(|flow| {
-                flow.has_css_class(crate::preferences::widgets::common::FOLD_BODY_CLASS)
-            });
-            if first && !fold {
+        let fold = self.slots.flow().is_some_and(|flow| {
+            flow.has_css_class(crate::preferences::widgets::common::FOLD_BODY_CLASS)
+        });
+        if let Some(divides) = tessera_ui::toolkit::drawn::DrawnValues::gtk_list_row_divider(
+            entry.kind,
+            entry.hint.ruled,
+            first,
+            fold,
+        ) {
+            if !divides {
                 entry.widget.remove_css_class(factory::DIVIDED_CLASS);
             } else {
                 entry.widget.add_css_class(factory::DIVIDED_CLASS);
@@ -320,23 +322,16 @@ impl Host {
         let axis = self.slots.axis(slot, hint);
         if self.slots.flow().is_some() || matches!(self.slots, Slots::Rows(_)) {
             let space = |name| px(self.table().spacing(name));
-            let rule = self.table().sidebar_separator();
-            let follows_rule = at > 0 && entries[at - 1].kind == NodeKind::Separator;
-            // The drawn gap of the look box first, as `solve` reads it: the spacing
-            // name is the fallback where the look box draws no gap of its own.
-            // A sidebar rule keeps the prototype's gaps, not the list gap: `gap_above`
-            // over the line and `gap_below` under it.
-            let before = if entry.kind == NodeKind::Separator && !first {
-                px(rule.0)
-            } else if follows_rule {
-                px(rule.2)
-            } else {
-                match (first, entry.hint.lead) {
-                    (false, Some(name)) => space(name),
-                    (false, None) => hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px),
-                    _ => 0,
-                }
-            };
+            let previous = at.checked_sub(1).map(|index| entries[index].kind);
+            let before = px(tessera_ui::toolkit::drawn::DrawnValues::gtk_sibling_gap(
+                entry.kind,
+                first,
+                previous,
+                entry.hint.lead,
+                hint,
+                self.table().sidebar_separator(),
+                &self.table(),
+            ));
             let (start, top) = match axis {
                 // InlineFlow puts the column gap between neighbors, never before a new line.
                 Axis::Horizontal
@@ -440,47 +435,13 @@ impl Host {
     pub(in crate::peers) fn apply_hint(&self, node: &ResolvedNode) {
         let form = |compact| {
             let hint = container_form(&node.layout, node.look, compact, &node.drawn);
-            // A card and a banner are padded by their drawn values (the CSS of the frame).
-            if matches!(node.kind, NodeKind::Card | NodeKind::Banner) {
-                return ContainerHint { pad: None, ..hint };
-            }
-            // A page pads its sides by the page space and its top and bottom by the page's own
-            // block padding, as the resolver does.
-            if node.kind == NodeKind::Page && matches!(hint.pad, Some(Inset::Space(Spacing::Page)))
-            {
-                let table = self.table();
-                return ContainerHint {
-                    pad: Some(Inset::Drawn {
-                        inline: table.spacing(Spacing::Page),
-                        block: table.shell_frame(ShellFrame::PageBlock),
-                        top: 0,
-                    }),
-                    ..hint
-                };
-            }
-            // A row of a list holds its parts in by the side pad and the row pad, unless a look
-            // gives it a box of its own. The core's hint carries the pads of a look's box, but
-            // the row pads come from the table, which the hint does not see, so the row takes
-            // them from the table by the core's names. A form row's look box carries the card's
-            // block pad; the prototype's row pad is taller. The inline pad stays the look box's:
-            // the table's 12px inline pad shifts an end-aligned control past the alignment tolerance.
-            if node.look == Look::FormRow || (node.kind == NodeKind::ListRow && hint.pad.is_none())
-            {
-                let table = self.table();
-                let inline = match hint.pad {
-                    Some(Inset::Drawn { inline, .. }) => inline,
-                    _ => table.spacing(Spacing::RowPadH),
-                };
-                return ContainerHint {
-                    pad: Some(Inset::Drawn {
-                        inline,
-                        block: table.spacing(Spacing::RowPadV),
-                        top: 0,
-                    }),
-                    ..hint
-                };
-            }
-            hint
+            let pad = tessera_ui::toolkit::drawn::DrawnValues::gtk_container_pad(
+                node.kind,
+                node.look,
+                hint.pad,
+                &self.table(),
+            );
+            ContainerHint { pad, ..hint }
         };
         let forms = [form(false), form(true)];
         self.forms.set(Some(forms));

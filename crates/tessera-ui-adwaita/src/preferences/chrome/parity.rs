@@ -33,10 +33,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
     let sidebar = Libadwaita.color(Color::Sidebar);
     let rule_row = Libadwaita.metric(Measure::RuleRowMinHeight);
     let fold_height = Libadwaita.metric(Measure::ControlHeight);
-    let fold_inline = drawn
-        .card
-        .padding_inline
-        .saturating_sub(Libadwaita.metric(Measure::Hairline));
+    let fold_inline = drawn.fold_button_inline(Libadwaita.metric(Measure::Hairline));
     let control_radius = format!("{}px", drawn.control_radius);
     let card_block = drawn.card.padding_block;
     let card_inline = drawn.card.padding_inline;

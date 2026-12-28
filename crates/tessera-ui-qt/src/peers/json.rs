@@ -250,6 +250,18 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             })
             .collect::<Vec<_>>(),
     });
+    if node.look == Look::RowList {
+        let children = json["children"].as_array().expect("serialized child array");
+        let kind =
+            |child: &serde_json::Value| (child["kind"] == "ListRow").then_some(Kind::ListRow);
+        let edges = (0..children.len())
+            .map(|at| {
+                let (position, count) = DrawnValues::list_row_neighbors(children, at, kind);
+                json!({ "position": position, "count": count })
+            })
+            .collect();
+        json["rowListEdges"] = serde_json::Value::Array(edges);
+    }
     json["monitorTopology"] = monitor_topology;
     json["maxWidth"] = json!(child.max_width_name.map(|measure| word(&measure)));
     json["lineGap"] = json!(container.line_gap.map(|gap| word(&gap)));

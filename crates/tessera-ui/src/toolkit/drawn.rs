@@ -17,6 +17,7 @@ use crate::preferences::diagram::{self, LineEnds};
 use crate::preview::{self, PreviewColor, PreviewPalette, WindowColors};
 use crate::provider::Design;
 
+mod container_edges;
 mod default;
 mod gnome;
 mod kde;

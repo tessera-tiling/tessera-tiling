@@ -145,9 +145,8 @@ impl GtkFactory {
             .as_ref()
             .and_then(|parent| self.placed.get(parent))
             .is_some_and(|(kind, _)| matches!(kind, NodeKind::List | NodeKind::Fold));
-        let is_framed = node.frame == DeclaredFrame::Framed
-            && container(node).axis == Axis::Vertical
-            && !in_card;
+        let is_framed =
+            DrawnValues::frames_vertical_group(node.frame, container(node).axis, in_card);
         let orientation = if container(node).axis == Axis::Horizontal {
             gtk4::Orientation::Horizontal
         } else {

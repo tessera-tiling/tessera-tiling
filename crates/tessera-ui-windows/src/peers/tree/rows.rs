@@ -377,7 +377,12 @@ impl Painter<'_, '_> {
         let block = f64::from(values.row_padding_block);
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
-            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .border_thickness(Thickness::new(
+                0.0,
+                f64::from(DrawnValues::TOP_DIVIDER_WIDTH),
+                0.0,
+                0.0,
+            ))
             .border_brush(ThemeBrush::CardStroke)
             .content(
                 StackPanel::new()
@@ -445,7 +450,12 @@ impl Painter<'_, '_> {
             _ => button.into(),
         };
         Border::new()
-            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .border_thickness(Thickness::new(
+                0.0,
+                f64::from(DrawnValues::TOP_DIVIDER_WIDTH),
+                0.0,
+                0.0,
+            ))
             .border_brush(ThemeBrush::CardStroke)
             .content(button)
             .into()

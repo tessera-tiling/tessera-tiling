@@ -266,10 +266,13 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         // that ends in a bare list keeps the tail alone.
         .replace(
             "{PAGE_BOTTOM}",
-            &(table.spacing(Spacing::Group) + DesignValues::PAGE_TAIL).to_string(),
+            &DrawnValues::page_bottom_margin(table.spacing(Spacing::Group), false).to_string(),
         )
         .replace("{PAGE_PAD}", &drawn.page_padding_compact.to_string())
-        .replace("{PAGE_TAIL}", &DesignValues::PAGE_TAIL.to_string())
+        .replace(
+            "{PAGE_TAIL}",
+            &DrawnValues::page_bottom_margin(table.spacing(Spacing::Group), true).to_string(),
+        )
         .replace(
             "{BARE_END}",
             tessera_ui_gtk_toolkit::preferences::BARE_END_CLASS,

@@ -32,10 +32,9 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::rows::is_popup_id;
-use tessera_ui::toolkit::component::{
-    GroupFrame, Level, Live, Look, NodeKind, NodeState, NumberState, Symbol,
-};
+use tessera_ui::toolkit::component::{Level, Live, Look, NodeKind, NodeState, NumberState, Symbol};
 use tessera_ui::toolkit::design_values::DesignValues;
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{ResolvedNode, ScreenReaderAnnouncer, ToolkitFactory};
 use tessera_ui::toolkit::id::NodeId;
@@ -109,7 +108,7 @@ pub struct AdwFactory {
     /// gave it its page, and the alert shows the page as the dialog of the look.
     alerts: HashMap<NodeId, Rc<AdwDialogHandle>>,
     /// The nodes whose children are the rows of a list: every list, and every group the core
-    /// declares [`GroupFrame::Framed`] (the libadwaita group draws its rows in a `GtkListBox`).
+    /// frames (the libadwaita group draws its rows in a `GtkListBox`).
     rows_of: HashSet<NodeId>,
     /// Segmented groups own one native toggle group, keyed by their node id.
     segments: HashSet<NodeId>,
