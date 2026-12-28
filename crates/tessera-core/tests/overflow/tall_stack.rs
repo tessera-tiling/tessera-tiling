@@ -59,6 +59,43 @@ fn a_swap_that_cannot_keep_the_stack_preserves_the_main_pane_and_order() {
     assert_eq!(after, before, "the impossible swap must not change Tall");
     assert!(matches!(result, Err(CoreError::ExchangeRefused(_))));
 }
+#[test]
+fn swap_offer_rank_finds_wide_without_changing_the_current_arrangement() {
+    let mut state = tall(&SEPARATE);
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    let unchanged = state.clone();
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts),
+        Some(LayoutId::Wide)
+    );
+    assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
+    assert_eq!(state.effective(Some(OUTPUT)).layout(), LayoutId::Tall);
+    assert_eq!(state, unchanged);
+}
+
+#[test]
+fn swap_offer_rank_rejects_a_stale_destination() {
+    let mut state = tall(&SEPARATE);
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let CoreError::ExchangeRefused(mut facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    facts.destinations[0].rank = Some(999);
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts),
+        None
+    );
+}
 
 #[test]
 fn a_refused_exchange_reports_its_proposed_stack() {

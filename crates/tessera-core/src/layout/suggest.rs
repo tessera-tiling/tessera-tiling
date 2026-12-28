@@ -91,3 +91,161 @@ pub fn suggest_layout(frame: Rect, physical: PhysicalSize, current: LayoutId) ->
         .suggested_layout()
         .filter(|&layout| layout != current)
 }
+
+/// Finds a built-in alternative for a refused exchange without changing the session.
+pub fn suggest_builtin_swap_layout(
+    state: &crate::Session,
+    refusal: &crate::error::ExchangeRefusal,
+) -> Option<LayoutId> {
+    use crate::commands::{Command, apply_command};
+    use crate::model::ArrangementMode;
+
+    let [left, right] = refusal.destinations.as_slice() else {
+        return None;
+    };
+    let outputs = match state.policy.arrangement {
+        ArrangementMode::Shared => state.tiled_outputs(),
+        ArrangementMode::IndependentPerOutput => vec![refusal.output],
+    };
+    let before: Vec<_> = outputs
+        .iter()
+        .map(|&output| Some((output, state.placements_for_output(output).ok()?)))
+        .collect::<Option<_>>()?;
+    let mut best: Option<(LayoutId, SwapScore)> = None;
+    let mut outside = LayoutId::ALL;
+    outside.sort_unstable_by_key(|layout| layout.key());
+    let cycle = state.configured_layouts();
+    for layout in cycle
+        .iter()
+        .copied()
+        .chain(outside.into_iter().filter(|layout| !cycle.contains(layout)))
+    {
+        if layout == refusal.layout || layout == LayoutId::Floating {
+            continue;
+        }
+        let mut candidate = state.clone();
+        candidate.set_output_layout(refusal.output, layout);
+        if apply_command(
+            &mut candidate,
+            Command::SwapWindows {
+                left: left.window,
+                right: right.window,
+            },
+        )
+        .is_err()
+        {
+            continue;
+        }
+        if refusal.destinations.iter().any(|destination| {
+            candidate.window(destination.window).is_none_or(|window| {
+                window.output() != destination.output
+                    || destination.rank.is_some_and(|rank| {
+                        rank.checked_sub(1).and_then(|index| {
+                            candidate
+                                .tiled_window_ids(destination.output)
+                                .get(index)
+                                .copied()
+                        }) != Some(destination.window)
+                    })
+            })
+        }) {
+            continue;
+        }
+        let Some(score) = swap_score(&candidate, &before, layout, left.window, right.window) else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|(_, old)| score.better_than(old)) {
+            best = Some((layout, score));
+        }
+    }
+    best.map(|(layout, _)| layout)
+}
+
+struct SwapScore {
+    main_fits: bool,
+    secondary: (u64, u64),
+    displacement: u64,
+}
+
+impl SwapScore {
+    fn better_than(&self, other: &Self) -> bool {
+        use std::cmp::Ordering;
+        self.main_fits
+            .cmp(&other.main_fits)
+            .then_with(|| {
+                (u128::from(self.secondary.0) * u128::from(other.secondary.1))
+                    .cmp(&(u128::from(other.secondary.0) * u128::from(self.secondary.1)))
+            })
+            .then_with(|| other.displacement.cmp(&self.displacement))
+            == Ordering::Greater
+    }
+}
+
+fn swap_score(
+    state: &crate::Session,
+    before: &[(crate::OutputId, Vec<super::Placement>)],
+    layout: LayoutId,
+    left: super::WindowId,
+    right: super::WindowId,
+) -> Option<SwapScore> {
+    let mut score = SwapScore {
+        main_fits: true,
+        secondary: (1, 1),
+        displacement: 0,
+    };
+    for (output, old) in before {
+        let area = state.output_work_area(*output)?;
+        let frames = state.placements_for_output(*output).ok()?;
+        let members = state.tiled_window_ids(*output);
+        if frames.len() != members.len() || state.script_frames_refusal(*output, &frames).is_some()
+        {
+            return None;
+        }
+        for (index, placement) in frames.iter().enumerate() {
+            if frames[..index]
+                .iter()
+                .any(|other| other.frame.intersection(placement.frame).is_some())
+            {
+                return None;
+            }
+        }
+        if frames.is_empty() {
+            continue;
+        }
+        let main = if layout.is_paned() {
+            frames.first()?
+        } else {
+            frames
+                .iter()
+                .find(|placement| placement.window == left)
+                .unwrap_or(&frames[0])
+        };
+        let area_size = u64::from(area.width()) * u64::from(area.height());
+        let size = |frame: Rect| u64::from(frame.width()) * u64::from(frame.height());
+        score.main_fits &=
+            u128::from(size(main.frame)) * frames.len() as u128 >= u128::from(area_size);
+        for placement in &frames {
+            if placement.window != main.window {
+                let part = size(placement.frame);
+                if u128::from(part) * u128::from(score.secondary.1)
+                    < u128::from(score.secondary.0) * u128::from(area_size)
+                {
+                    score.secondary = (part, area_size);
+                }
+            }
+            if placement.window != left && placement.window != right {
+                let old_frame = old.iter().find(|old| old.window == placement.window)?.frame;
+                let center = |frame: Rect| {
+                    (
+                        i64::from(frame.x()) * 2 + i64::from(frame.width()),
+                        i64::from(frame.y()) * 2 + i64::from(frame.height()),
+                    )
+                };
+                let (x, y) = center(placement.frame);
+                let (old_x, old_y) = center(old_frame);
+                score.displacement += x.abs_diff(old_x) + y.abs_diff(old_y);
+            }
+        }
+    }
+    Some(score)
+}
