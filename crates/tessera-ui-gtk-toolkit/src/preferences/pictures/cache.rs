@@ -3,13 +3,13 @@
 
 use std::cell::RefCell;
 use std::rc::Weak;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use gtk4::{cairo, glib, prelude::*};
 use tessera_ui::preview::artwork::{
-    PREPARED_BYTES_LIMIT, PaintedFrame, PictureContext, PictureSource, Playback, PreparedAnimation,
+    PaintedFrame, PictureBudget, PictureCancellation, PictureContext, PictureQueue,
+    PictureReservation, PictureSource, Playback, PreparedAnimation,
 };
 use tessera_ui::toolkit::factory::ResolvedNode;
 
@@ -57,7 +57,7 @@ impl Pixels {
 }
 
 enum Message {
-    Still(Option<Pixels>),
+    Still(Option<(Pixels, PictureReservation)>),
     Animation(Option<AnimationPixels>),
 }
 
@@ -66,89 +66,18 @@ struct AnimationPixels {
     duration_ms: u32,
     loop_ms: u32,
     frame_ms: u32,
+    reservation: PictureReservation,
 }
-
-struct Job {
-    source: PictureSource,
-    context: PictureContext,
-    size: (u32, u32),
-    animated: bool,
-    cancelled: Arc<AtomicBool>,
-    result: mpsc::Sender<Message>,
-}
-
-static WORKER: LazyLock<mpsc::SyncSender<Job>> = LazyLock::new(|| {
-    let (sender, receiver) = mpsc::sync_channel::<Job>(1);
-    std::thread::Builder::new()
-        .name("picture-raster".into())
-        .spawn(move || {
-            while let Ok(job) = receiver.recv() {
-                if job.cancelled.load(Ordering::Relaxed) {
-                    continue;
-                }
-                let frame = |playback| {
-                    job.source.artwork(PictureContext {
-                        playback,
-                        ..job.context
-                    })
-                };
-                let allowed = (job.size.0 as usize)
-                    .checked_mul(job.size.1 as usize)
-                    .and_then(|n| n.checked_mul(4))
-                    .is_some_and(|n| n <= PREPARED_BYTES_LIMIT);
-                let still = allowed
-                    .then(|| frame(Playback::Still)?.paint(job.size.0, job.size.1))
-                    .flatten()
-                    .map(|frame| Pixels::from_frame(&frame));
-                if job.cancelled.load(Ordering::Relaxed) {
-                    continue;
-                }
-                if job.result.send(Message::Still(still)).is_err() || !job.animated {
-                    continue;
-                }
-                let animation = PreparedAnimation::new(job.size.0, job.size.1, |playback| {
-                    if job.cancelled.load(Ordering::Relaxed) {
-                        None
-                    } else {
-                        frame(playback)
-                    }
-                })
-                .and_then(|prepared| {
-                    let end = prepared.duration_ms.max(prepared.loop_ms);
-                    let mut frames = Vec::new();
-                    for ms in (0..end.max(1)).step_by(prepared.frame_ms as usize) {
-                        if job.cancelled.load(Ordering::Relaxed) {
-                            return None;
-                        }
-                        frames.push(Pixels::from_frame(prepared.at(ms)));
-                    }
-                    if prepared.loop_ms == 0 && prepared.duration_ms > 0 {
-                        frames.push(Pixels::from_frame(prepared.at(prepared.duration_ms)));
-                    }
-                    Some(AnimationPixels {
-                        frames,
-                        duration_ms: prepared.duration_ms,
-                        loop_ms: prepared.loop_ms,
-                        frame_ms: prepared.frame_ms,
-                    })
-                });
-                if !job.cancelled.load(Ordering::Relaxed) {
-                    let _ = job.result.send(Message::Animation(animation));
-                }
-            }
-        })
-        .expect("picture raster worker");
-    sender
-});
 
 enum Frames {
     Pending,
-    Still(cairo::ImageSurface),
+    Still(cairo::ImageSurface, PictureReservation),
     Animated {
         frames: Vec<cairo::ImageSurface>,
         duration_ms: u32,
         loop_ms: u32,
         frame_ms: u32,
+        _reservation: PictureReservation,
     },
     Failed,
 }
@@ -156,13 +85,13 @@ enum Frames {
 pub(super) struct PreviewCache {
     key: Key,
     frames: Frames,
-    cancelled: Arc<AtomicBool>,
+    cancelled: PictureCancellation,
     fallback: bool,
 }
 
 impl Drop for PreviewCache {
     fn drop(&mut self) {
-        self.cancelled.store(true, Ordering::Relaxed);
+        self.cancelled.cancel();
     }
 }
 
@@ -227,45 +156,110 @@ impl PreviewCache {
         cache: Weak<RefCell<Option<Self>>>,
     ) -> Self {
         let key = Self::key(node, compact, context, size, animated);
-        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancelled = PictureCancellation::default();
         let (result, receiver) = mpsc::channel();
-        let mut job = Some(Job {
-            source: PictureSource::of(&key.node),
-            context,
-            size,
-            animated,
-            cancelled: Arc::clone(&cancelled),
-            result,
-        });
+        let source = PictureSource::of(&key.node);
+        let mut submitted = false;
         let weak_area = area.downgrade();
-        let token = Arc::clone(&cancelled);
+        let token = cancelled.clone();
         glib::timeout_add_local(Duration::from_millis(10), move || {
             let (Some(cache), Some(area)) = (cache.upgrade(), weak_area.upgrade()) else {
                 return glib::ControlFlow::Break;
             };
-            if token.load(Ordering::Relaxed) {
+            if token.is_cancelled() {
                 return glib::ControlFlow::Break;
             }
-            if let Some(pending) = job.take() {
-                match WORKER.try_send(pending) {
-                    Ok(()) => {}
-                    Err(mpsc::TrySendError::Full(pending)) => job = Some(pending),
-                    Err(mpsc::TrySendError::Disconnected(_)) => return glib::ControlFlow::Break,
-                }
+            if !submitted {
+                let source = source.clone();
+                let still_result = result.clone();
+                let animation_result = result.clone();
+                let worker_token = token.clone();
+                submitted = PictureQueue::shared().submit(
+                    token.clone(),
+                    move || {
+                        let frame = |playback| {
+                            source.artwork(PictureContext {
+                                playback,
+                                ..context
+                            })
+                        };
+                        let still = PictureBudget::shared()
+                            .reserve_raster(size.0, size.1, 2)
+                            .and_then(|reservation| {
+                                let pixels = Pixels::from_frame(
+                                    &frame(Playback::Still)?.paint(size.0, size.1)?,
+                                );
+                                Some((pixels, reservation))
+                            });
+                        if worker_token.is_cancelled()
+                            || still_result.send(Message::Still(still)).is_err()
+                            || !animated
+                        {
+                            return None;
+                        }
+                        let first = frame(Playback::At(0))?;
+                        let frame_ms = first.frame_ms.max(1);
+                        let count = 1usize
+                            .checked_add(
+                                (first.duration_ms.max(first.loop_ms).saturating_sub(1) / frame_ms)
+                                    as usize,
+                            )?
+                            .checked_add(usize::from(
+                                first.loop_ms == 0 && first.duration_ms > 0,
+                            ))?;
+                        let reservation = PictureBudget::shared().reserve_raster(
+                            size.0,
+                            size.1,
+                            count.checked_mul(2)?,
+                        )?;
+                        let prepared = PreparedAnimation::new(size.0, size.1, |playback| {
+                            if worker_token.is_cancelled() {
+                                None
+                            } else {
+                                frame(playback)
+                            }
+                        })?;
+                        let end = prepared.duration_ms.max(prepared.loop_ms);
+                        let mut frames = Vec::with_capacity(count);
+                        for ms in (0..end.max(1)).step_by(prepared.frame_ms as usize) {
+                            if worker_token.is_cancelled() {
+                                return None;
+                            }
+                            frames.push(Pixels::from_frame(prepared.at(ms)));
+                        }
+                        if prepared.loop_ms == 0 && prepared.duration_ms > 0 {
+                            frames.push(Pixels::from_frame(prepared.at(prepared.duration_ms)));
+                        }
+                        Some(AnimationPixels {
+                            frames,
+                            duration_ms: prepared.duration_ms,
+                            loop_ms: prepared.loop_ms,
+                            frame_ms: prepared.frame_ms,
+                            reservation,
+                        })
+                    },
+                    move |animation| {
+                        let _ = animation_result.send(Message::Animation(animation));
+                    },
+                );
             }
             while let Ok(message) = receiver.try_recv() {
                 let mut cache = cache.borrow_mut();
                 let Some(cache) = cache
                     .as_mut()
-                    .filter(|cache| Arc::ptr_eq(&cache.cancelled, &token))
+                    .filter(|cache| !token.is_cancelled() && cache.cancelled.shares_with(&token))
                 else {
                     return glib::ControlFlow::Break;
                 };
                 match message {
                     Message::Still(frame) => {
                         cache.frames = frame
-                            .and_then(Pixels::surface)
-                            .map_or(Frames::Failed, Frames::Still);
+                            .and_then(|(frame, reservation)| {
+                                frame.surface().map(|frame| (frame, reservation))
+                            })
+                            .map_or(Frames::Failed, |(frame, reservation)| {
+                                Frames::Still(frame, reservation)
+                            });
                         area.queue_draw();
                         if !animated {
                             return glib::ControlFlow::Break;
@@ -282,14 +276,18 @@ impl PreviewCache {
                                 animation.duration_ms,
                                 animation.loop_ms,
                                 animation.frame_ms,
+                                animation.reservation,
                             ))
                         });
-                        if let Some((frames, duration_ms, loop_ms, frame_ms)) = surfaces {
+                        if let Some((frames, duration_ms, loop_ms, frame_ms, reservation)) =
+                            surfaces
+                        {
                             cache.frames = Frames::Animated {
                                 frames,
                                 duration_ms,
                                 loop_ms,
                                 frame_ms,
+                                _reservation: reservation,
                             };
                         } else {
                             cache.fallback = true;
@@ -311,12 +309,13 @@ impl PreviewCache {
 
     pub fn at(&self, elapsed_ms: u32) -> Option<&cairo::ImageSurface> {
         match &self.frames {
-            Frames::Still(frame) => Some(frame),
+            Frames::Still(frame, _) => Some(frame),
             Frames::Animated {
                 frames,
                 duration_ms,
                 loop_ms,
                 frame_ms,
+                ..
             } => {
                 let index = if *loop_ms > 0 {
                     (elapsed_ms % loop_ms) / frame_ms
