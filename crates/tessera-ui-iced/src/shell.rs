@@ -590,3 +590,5 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::conformance::assert_next_card_accent;

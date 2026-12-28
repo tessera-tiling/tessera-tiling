@@ -20,5 +20,6 @@ QQC2.ApplicationWindow {
         anchors.right: parent.right
         label: "Accent"
         value: "#336699"
+        swatchValue: "#336699"
     }
 }

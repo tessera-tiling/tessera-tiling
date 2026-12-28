@@ -111,6 +111,7 @@ impl DesignValues {
     pub const XFCE_NAV_BORDER_TOP: f64 = 0.85;
     pub const XFCE_NAV_BORDER_BOTTOM: f64 = 1.12;
     pub const XFCE_KEY_HINT_DARK_INK: f64 = 0.6;
+    pub const RULE_TILE_TINT: super::names::Color = super::names::Color::Success;
     pub const QT_VERDICT_ACCENT_ALPHA: f64 = 0.2;
 
     pub fn drag_grip(width: f64, height: f64) -> ([(f64, f64); 6], f64) {

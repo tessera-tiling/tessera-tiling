@@ -38,6 +38,10 @@ pub use provider::{AdwLook, AdwProvider, look};
 #[test]
 #[ignore = "requires a private GTK display and session bus"]
 fn shortcuts_panel_reads_widgets() {
+    // The installed Tessera may hold the id of the application on the bus of the desktop.
+    tessera_ui_test_support::test_support::test_env::private_session_bus(
+        "shortcuts_panel_reads_widgets",
+    );
     gtk4::init().unwrap();
     let look = test_support::widget_suite_look().expect("libadwaita required");
     let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new(std::rc::Rc::new(look));

@@ -161,7 +161,7 @@ mod native {
     }
 
     /// The label of the button reads at 4.5:1 on the lightest card: the fill over a white desktop.
-    fn the_label_of_the_button_reads_on_the_card(app: &NSApplication) {
+    pub fn button_ink() {
         use objc2_app_kit::{NSButton, NSColorSpace, NSView};
         use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction};
         fn button_of(view: &NSView) -> Option<objc2::rc::Retained<NSButton>> {
@@ -169,6 +169,8 @@ mod native {
                 .iter()
                 .find_map(|child| button_of(&child).or_else(|| child.downcast::<NSButton>().ok()))
         }
+        let mtm = MainThreadMarker::new().expect("the test owns the main thread");
+        let app = NSApplication::sharedApplication(mtm);
         let hud = surface(Duration::from_secs(8));
         let told = notice("One setting was not used\nThe reason").with_actions(
             NoticeAction {
@@ -179,7 +181,8 @@ mod native {
             &Localizer::with_locale("en"),
         );
         show(&hud, &told);
-        let button = button_of(&panels(app)[0].contentView().expect("the card")).expect("a button");
+        let button =
+            button_of(&panels(&app)[0].contentView().expect("the card")).expect("a button");
         assert!(
             !button.isBordered(),
             "the bezel dims its label in the material"
@@ -195,28 +198,27 @@ mod native {
                 color.alphaComponent(),
             ]
         };
-        let ink = srgb(&button.contentTintColor().expect("an ink"));
-        let fill = button.layer().and_then(|layer| layer.backgroundColor());
-        let fill = srgb(&objc2_app_kit::NSColor::colorWithCGColor(&fill.expect("a fill")).unwrap());
         let card = tessera_ui::hud::HUD_CARD_MATERIAL_FILL.resolve(true);
         let alpha = f64::from(card.alpha_percent) / 100.0;
-        let light = |parts: [f64; 3]| {
-            let [r, g, b] = parts.map(|c| {
-                if c <= 0.04045 {
-                    c / 12.92
-                } else {
-                    ((c + 0.055) / 1.055).powf(2.4)
-                }
-            });
-            0.2126 * r + 0.7152 * g + 0.0722 * b
-        };
-        let mut under =
-            [card.red, card.green, card.blue].map(|c| f64::from(c) / 255.0 * alpha + 1.0 - alpha);
-        for (under, over) in under.iter_mut().zip(fill) {
-            *under = *under * (1.0 - fill[3]) + over * fill[3];
+        for pressed in [false, true] {
+            button.highlight(pressed);
+            assert_eq!(button.isHighlighted(), pressed);
+            let [r, g, b, _] = srgb(&button.contentTintColor().expect("an ink"));
+            let fill = button.layer().and_then(|layer| layer.backgroundColor());
+            let fill =
+                srgb(&objc2_app_kit::NSColor::colorWithCGColor(&fill.expect("a fill")).unwrap());
+            let mut ground = [card.red, card.green, card.blue]
+                .map(|c| f64::from(c) * alpha + 255.0 * (1.0 - alpha));
+            for (under, over) in ground.iter_mut().zip(fill) {
+                *under = *under * (1.0 - fill[3]) + 255.0 * over * fill[3];
+            }
+            let ratio = tessera_ui::wcag::contrast_ratio([255.0 * r, 255.0 * g, 255.0 * b], ground);
+            assert!(
+                ratio >= 4.5,
+                "notice caption contrast with pressed={pressed}: {ratio:.2}:1"
+            );
         }
-        let ratio = (light([ink[0], ink[1], ink[2]]) + 0.05) / (light(under) + 0.05);
-        assert!(ratio >= 4.5, "{ratio:.2}:1");
+        button.highlight(false);
         hud.destroy();
     }
 
@@ -236,6 +238,10 @@ mod native {
             None,
             &Localizer::with_locale("en"),
         );
+        let (actions, received) = std::sync::mpsc::channel();
+        hud.input()
+            .expect("the card accepts actions")
+            .bind(Arc::new(move |action| actions.send(action).unwrap()));
         tessera_ui_macos::set_reduce_motion_for_test(Some(true));
         show(&hud, &told);
         tessera_ui_macos::set_reduce_motion_for_test(None);
@@ -269,28 +275,53 @@ mod native {
         let at = |x, y| {
             NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(x, y), 0, mtm)
         };
+        let routing = || {
+            [&*card, &*badge, &*receiver].map(|window| {
+                (
+                    window.windowNumber(),
+                    window.frame(),
+                    window.level(),
+                    window.alphaValue(),
+                    window.ignoresMouseEvents(),
+                )
+            })
+        };
         for x in [seen.mid().x, frame.mid().x] {
             assert_eq!(
                 at(x, edge + outside),
                 receiver.windowNumber(),
-                "the room did not route to the window below at x={x}"
+                "the room did not route below at x={x}: {:?}",
+                routing()
             );
             assert_eq!(
                 at(x, edge - outside),
                 card.windowNumber(),
-                "the card did not take the point inside its top edge at x={x}"
+                "the card did not take the point inside its top edge at x={x}: {:?}",
+                routing()
             );
         }
+        let button = crate::common::titled(&card.contentView().expect("card"), "View issues")
+            .expect("notice action button");
+        let point = card
+            .convertRectToScreen(button.convertRect_toView(button.bounds(), None))
+            .mid();
+        assert_eq!(
+            at(point.x, point.y),
+            card.windowNumber(),
+            "the button's window was not hit: {:?}",
+            routing()
+        );
+        crate::layouts_detail_click::click(&card, &button, 0.5, 0.5);
+        assert_eq!(received.try_recv(), Ok(TrayAction::OpenPreferences));
         hud.destroy();
         receiver.orderOut(None);
     }
 
     pub fn press() {
+        tessera_backend_test_support::live_session::needs_disposable_desktop("hud_notice_press");
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        the_label_of_the_button_reads_on_the_card(&app);
-        println!("test the_label_of_the_button_reads_on_the_card ... ok");
         a_click_in_the_room_goes_below(&app);
         println!("test a_click_in_the_room_goes_below ... ok");
         a_pressed_card_stays_away(&app);
@@ -319,4 +350,9 @@ pub fn run() {
 #[cfg(target_os = "macos")]
 pub fn run_press() {
     native::press();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_button_ink() {
+    native::button_ink();
 }

@@ -156,8 +156,12 @@ fn fills(node: &ResolvedNode, light: PreviewColor, dark: PreviewColor) -> bool {
 }
 
 fn painted(accent: [u8; 3], dark: bool) -> PreviewColor {
-    let [r, g, b] = tessera_ui::accent::painted_accent(accent, dark);
-    PreviewColor(r, g, b)
+    let drawn = DrawnValues::DEFAULT.with_accent(PreviewColor(accent[0], accent[1], accent[2]));
+    if dark {
+        drawn.dark.preview.accent.fill
+    } else {
+        drawn.light.preview.accent.fill
+    }
 }
 
 const UNACCENTED: [PreviewColor; 2] = [

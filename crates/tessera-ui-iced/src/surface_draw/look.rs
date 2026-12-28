@@ -51,8 +51,11 @@ pub(crate) fn pill_text(values: TagValues) -> f32 {
 
 /// iced's own theme for the light or dark mode, its primary the accent in force when the core
 /// holds one.
-fn native(dark: bool) -> Theme {
+pub(super) fn native(dark: bool, high: bool) -> Theme {
     let stock = if dark { Theme::Dark } else { Theme::Light };
+    if high {
+        return stock;
+    }
     match tessera_ui::accent::accent_in_force(dark) {
         Some([red, green, blue]) => Theme::custom(
             String::from("Tessera"),
@@ -71,7 +74,7 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
     role_in_theme(
         color,
         dark,
-        &native(dark),
+        &theme(dark),
         crate::platform::prefers_high_contrast,
     )
 }
@@ -110,6 +113,9 @@ pub(super) fn role_in_theme(color: Color, dark: bool, theme: &Theme, high: fn() 
         }
         Color::Hover | Color::Inset => palette.background.weak.color,
         Color::Accent | Color::Focus => palette.primary.base.color,
+        Color::Selection if high() => palette.primary.weak.color,
+        Color::OnAccent if high() => palette.primary.base.text,
+        Color::OnSelection if high() => palette.primary.weak.text,
         Color::OnAccent | Color::OnSelection | Color::Selection => {
             let [r, g, b, _] = palette.primary.weak.color.into_rgba8();
             let [r, g, b] = accent_paint(theme, dark)
@@ -126,7 +132,7 @@ pub(super) fn role_in_theme(color: Color, dark: bool, theme: &Theme, high: fn() 
 
 /// The iced theme of the surface: iced's own light or dark theme.
 pub(crate) fn theme(dark: bool) -> Theme {
-    native(dark)
+    native(dark, crate::platform::prefers_high_contrast())
 }
 
 /// A navigation row: plain text, tinted while its section is open.

@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The layout picture of the Layouts page is drawn with the accent every Windows paint path takes
-//! (`tessera_ui_platform_windows::system_accent`): with an orange user accent in force its first
-//! window is filled orange, not the unaccented blue of the drawn values.
+//! The layout picture fills its selected window using the raw user accent, independently of the outline.
 
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::pages::previews::layout_preview;
-use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui_windows::preferences::svg::artwork_png;
 
-const ORANGE: [u8; 3] = [0xff, 0x80, 0x00];
+const PICK: [u8; 3] = [0x00, 0x00, 0xff];
 
 fn pixels(bytes: Vec<u8>) -> Vec<u8> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes))
@@ -23,15 +20,9 @@ fn pixels(bytes: Vec<u8>) -> Vec<u8> {
 
 #[test]
 fn the_layout_picture_fills_its_first_window_with_the_user_accent() {
-    tessera_ui::plugin::notify_accent(Some(ORANGE));
-    let accent = tessera_ui_platform_windows::system_accent();
+    tessera_ui::plugin::notify_accent(Some(PICK));
+    let accent = tessera_ui_platform_windows::preview_accent();
     tessera_ui::plugin::notify_accent(None);
-    let PreviewColor(r, g, b) = accent;
-    let painted = |dark| tessera_ui::accent::painted_accent(ORANGE, dark);
-    assert!(
-        [painted(false), painted(true)].contains(&[r, g, b]),
-        "{accent:?} is not the orange in force"
-    );
     let frame = layout_preview(
         &NodeId::root(Surface::Preferences),
         "tall",
@@ -54,17 +45,17 @@ fn the_layout_picture_fills_its_first_window_with_the_user_accent() {
             .unwrap();
         pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
     };
-    let orange = render(&drawn);
+    let blue = render(&drawn);
     let default = render(&DrawnValues::DEFAULT);
     assert_ne!(
-        orange, default,
+        blue, default,
         "the displayed image must follow the user accent"
     );
     assert!(
-        orange
+        blue
             .chunks_exact(4)
-            .any(|p| p[3] > 200 && p[0] > p[2].saturating_mul(2) && p[0] > 100),
-        "the displayed image must contain orange"
+            .any(|p| p[3] > 200 && p[2] > p[0].saturating_mul(2) && p[2] > 100),
+        "the displayed image must contain blue"
     );
 }
 

@@ -738,6 +738,25 @@ fn accent_button_states_follow_the_core() {
 }
 
 #[test]
+fn iced_high_contrast_keeps_the_stock_focus_and_selection() {
+    let previous = tessera_ui::accent::user_accent();
+    tessera_ui::plugin::notify_accent(Some([205, 77, 32]));
+    let actual = [false, true].map(|dark| {
+        let themed = look::native(dark, true);
+        [Color::Focus, Color::Selection, Color::OnSelection]
+            .map(|role| look::role_in_theme(role, dark, &themed, || true))
+    });
+    tessera_ui::plugin::notify_accent(previous);
+    for (roles, stock) in actual.into_iter().zip([Theme::Light, Theme::Dark]) {
+        let primary = stock.extended_palette().primary;
+        assert_eq!(
+            roles,
+            [primary.base.color, primary.weak.color, primary.weak.text]
+        );
+    }
+}
+
+#[test]
 fn accent_permission_levels_use_the_primary_pair() {
     tessera_ui::plugin::notify_accent(Some([53, 132, 228]));
     for dark in [false, true] {

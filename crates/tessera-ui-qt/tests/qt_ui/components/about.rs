@@ -101,6 +101,31 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
+    fn portal_contrast_changes_reach_the_open_window() {
+        if std::env::var_os("TESSERA_TEST_PORTAL_TRANSITIONS").is_none() {
+            support::unrun::Unrun::Profile("requires isolated KDE portal session".into())
+                .skip("portal_contrast_changes_reach_the_open_window");
+            return;
+        }
+        const SCHEMA: &str = "org.gnome.desktop.a11y.interface";
+        const KEY: &str = "high-contrast";
+        let get = std::process::Command::new("gsettings").args(["get", SCHEMA, KEY]).output().expect("read contrast");
+        assert!(get.status.success());
+        struct Restore(String);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = std::process::Command::new("gsettings").args(["set", SCHEMA, KEY, &self.0]).status();
+            }
+        }
+        let _restore = Restore(String::from_utf8(get.stdout).expect("contrast value").trim().to_owned());
+        let probe = QmlProbe::write_file("StateTextContrast.qml", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/StateTextContrast.qml")));
+        let open = crate::support::fixtures::OpenWindow::builder().open_at(&probe.url);
+        for value in ["false", "true", "false"] {
+            assert!(std::process::Command::new("gsettings").args(["set", SCHEMA, KEY, value]).status().expect("set contrast").success());
+            assert!(support::until(|| open.text("state-text-window", "moreContrast") == value), "portal contrast did not become {value}");
+        }
+    }
+
     fn failure_text_reads_on_its_drawn_ground_in_both_schemes() {
         use crate::support::fixtures::{OpenWindow, PinnedScheme};
         use crate::support::colour::read_contrast;
@@ -110,6 +135,9 @@ crate::support::qt_tests! {
             let probe = QmlProbe::write_file("StateTextContrast.qml", fixture);
             crate::qml_diagnostics::without_window_diagnostics(&[("HelpFolds.qml:", "TypeError:")], || {
                 let open = OpenWindow::builder().open_at(&probe.url);
+                if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
+                    assert!(support::until(|| open.text("state-text-window", "moreContrast") == "true"), "Qt did not observe high contrast");
+                }
                 for (label, ground, property) in [
                     ("about-status", "state-text-window", "pageGround"),
                     ("diag-problem-contrast", "diag-warnings-card", "fill"),
@@ -120,6 +148,7 @@ crate::support::qt_tests! {
                     let ink = open.text(label, "color");
                     let fill = open.text(ground, property);
                     let ratio = read_contrast(&ink, &fill, [if dark { 30.0 } else { 252.0 }; 3]);
+                    eprintln!("Qt state caption {label} dark={dark}: {ratio:.2}:1");
                     assert!(ratio >= 4.5, "{label}: {ink} on {fill} is {ratio:.2}:1; dark={dark}");
                 }
             });

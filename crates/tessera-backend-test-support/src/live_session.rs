@@ -169,12 +169,15 @@ pub fn rerun_with_env(
     child.status().expect("the child run starts")
 }
 
-/// Start the exact Nextest case on its own bus before it opens any connections.
+/// Start the exact Nextest case on its own bus before it opens any connections. It gets a runtime
+/// directory of its own as well: the bus starts services there, and in the directory of the desktop
+/// they would replace the accessibility bus of the person who is logged in.
 /// Re-entering avoids changing the environment of a multithreaded Rust process.
 /// The supervisor owns the daemon and stops it even when the case panics.
 #[cfg(target_os = "linux")]
 pub fn private_session_bus(test: &str) {
-    use std::{env, process};
+    use std::os::unix::fs::{DirBuilderExt, symlink};
+    use std::{env, fs, path::Path, process};
 
     const OUTER: &str = "TESSERA_OUTER_SESSION_BUS";
     let address = env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
@@ -187,14 +190,36 @@ pub fn private_session_bus(test: &str) {
     if env::var_os("NEXTEST").is_none() || !env::args_os().any(|arg| arg == "--exact") {
         unrun(test, "nextest", "private bus requires one exact test");
     }
-    let status = env::current_exe().and_then(|exe| {
-        process::Command::new("dbus-run-session")
-            .arg("--")
-            .arg(exe)
-            .args(env::args_os().skip(1))
-            .env(OUTER, address)
-            .status()
-    });
+    let own = env::temp_dir().join(format!("tessera-bus-{}", process::id()));
+    let status = fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&own)
+        .and_then(|()| {
+            // The compositor of the session is found by a name in the runtime directory.
+            if let (Some(runtime), Some(display)) = (
+                env::var_os("XDG_RUNTIME_DIR"),
+                env::var_os("WAYLAND_DISPLAY"),
+            ) && !Path::new(&display).is_absolute()
+            {
+                symlink(Path::new(&runtime).join(&display), own.join(&display))?;
+            }
+            process::Command::new("dbus-run-session")
+                .arg("--")
+                .arg(env::current_exe()?)
+                .args(env::args_os().skip(1))
+                .env(OUTER, address)
+                .env("XDG_RUNTIME_DIR", &own)
+                .env_remove("AT_SPI_BUS_ADDRESS")
+                .status()
+        });
+    // The services of the bus end a moment after it, and until then a file system of theirs is
+    // mounted in the directory.
+    for _ in 0..100 {
+        if fs::remove_dir_all(&own).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     match status {
         Ok(status) if status.code() == Some(127) => {
             unrun(test, "dbus-run-session", "session startup failed");

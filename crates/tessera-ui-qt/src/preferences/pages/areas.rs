@@ -57,6 +57,7 @@ pub(crate) fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<Value> {
         // The measure the node names for its extent (a card's least width): `Ui.measure` maps it.
         "size": measure_name(child.size),
         "brand": matches!(node.look, Look::Tag(TagTone::Brand)),
+        "marksStart": node.window_marks_start(),
         // The symbol beside the text, by name: the QML maps it to its own glyph (`Ui.symbol`).
         "symbol": node.symbol.map(|symbol| word(&symbol)),
         "miniature": node

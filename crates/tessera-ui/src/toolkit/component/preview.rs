@@ -249,6 +249,12 @@ impl MonitorTopologySelector for MonitorTopology {
 }
 
 impl MonitorTopology {
+    /// Canvas size for the monitor selector, in logical pixels.
+    pub fn canvas_size(&self) -> (f64, f64) {
+        let width = self.min_node_width() * self.monitors.len().max(1) as f64;
+        (width, width * self.aspect())
+    }
+
     /// Aspect ratio (`height / width`) of the bounding box of all monitors, clamped to a
     /// compact strip range.
     #[must_use]

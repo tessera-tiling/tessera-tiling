@@ -202,6 +202,72 @@ QQC2.ApplicationWindow {
         probe.invoke("close");
     }
 
+    fn a_wide_free_colour_button_keeps_its_icon_next_to_its_caption() {
+        use tessera_ui::plugin::notify_accent;
+
+        let _window = open_on_mouse();
+        let directory = tempfile::tempdir().expect("the button probe directory");
+        let file = directory.path().join("WideButton.qml");
+        std::fs::write(&file, r##"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    width: 400; height: 160; visible: true
+    Component.onCompleted: Bus.attach()
+
+    function descendant(item, matches) {
+        for (const child of item.children) {
+            if (!child.visible)
+                continue;
+            if (matches(child))
+                return child;
+            const found = descendant(child, matches);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    QQC2.Button {
+        id: nativeButton
+        x: 20; y: 20; width: 360; height: 50
+        text: "Apply"
+        icon.name: "go-next"
+        icon.color: "#ff00ff"
+        Accessible.defaultButton: true
+        Item { objectName: "native-icon-middle"; x: 120; width: 120; height: parent.height }
+        Item { objectName: "native-icon-edge"; x: 0; width: 120; height: parent.height }
+    }
+    ActionButton {
+        id: action
+        objectName: "wide-action"
+        x: nativeButton.x; y: 90; width: nativeButton.width; height: nativeButton.height
+        primary: true
+        text: nativeButton.text
+        icon.name: nativeButton.icon.name
+        readonly property var glyph: descendant(action, item => item.isMask && String(item.source) === icon.name)
+        readonly property var caption: descendant(action, item => item.text === text && item.contentWidth > 0 && item !== contentItem)
+        readonly property real iconRight: glyph ? glyph.mapToItem(action, glyph.width, 0).x : -1
+        readonly property real iconWidth: glyph ? glyph.width : 0
+        readonly property real captionLeft: caption ? caption.mapToItem(action, (caption.width - caption.contentWidth) / 2, 0).x : -1
+    }
+}"##).expect("the button probe is written");
+        let probe = shim::load(&format!("file://{}", file.display())).expect("the button probe loaded");
+        notify_accent(Some([0xaf, 0xff, 0x00]));
+        support::settle();
+        let read = |property| probe.text_of("wide-action", property).expect(property);
+        let number = |property| read(property).parse::<f64>().expect(property);
+        let (right, width, left) = (number("iconRight"), number("iconWidth"), number("captionLeft"));
+        let native_icon = [255, 0, 255];
+        let middle = probe.items_painting("native-icon-middle", native_icon);
+        let edge = probe.items_painting("native-icon-edge", native_icon);
+        notify_accent(None);
+        probe.invoke("close");
+        assert_eq!((middle, edge), (Some(1), Some(0)), "the native button paints its icon near the centre, not at the edge");
+        assert!((120.0..240.0).contains(&right), "the free-colour icon ends outside the native button's middle third at {right}");
+        assert!(width > 0.0 && (0.0..=width).contains(&(left - right)), "the icon ends at {right} and the caption starts at {left}, with an icon width of {width}");
+    }
     fn a_chosen_combo_value_keeps_its_readable_ink_on_palette_change() {
         use tessera_ui::accent::parse_hex_rgb;
         use tessera_ui::color_scheme::SchemeChoice;
@@ -214,13 +280,20 @@ QQC2.ApplicationWindow {
         std::fs::write(&file, r#"
 import QtQuick
 import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 QQC2.ApplicationWindow {
     id: frame
     width: 420; height: 120; visible: true
     readonly property bool dark: true
     Component.onCompleted: { Ui.host = frame; Bus.attach(); }
-    readonly property color text: Ui.textColor
+    readonly property color nativeField: view.Kirigami.Theme.backgroundColor
+    readonly property color nativeInk: view.Kirigami.Theme.textColor
+    Item {
+        id: view
+        Kirigami.Theme.inherit: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.View
+    }
     ChoiceBox {
         objectName: "chosen-value"
         x: 20; y: 36; width: 350
@@ -232,17 +305,25 @@ QQC2.ApplicationWindow {
         let name = "chosen-value";
         let read = |role| probe.text_of(name, role).expect(role);
         support::settle();
-        let ink = parse_hex_rgb(&read("palette.buttonText")).expect("ButtonText");
-        assert_eq!(read("palette.buttonText"), probe.text_of("", "text").expect("native field ink"));
-        let fill = parse_hex_rgb(&read("palette.button")).expect("Button");
-        assert!(tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from)) >= 4.5);
+        let expected_face = probe.text_of("", "nativeField").expect("theme field face");
+        let expected_ink = probe.text_of("", "nativeInk").expect("theme field ink");
+        let fill = parse_hex_rgb(&expected_face).expect("Button");
+        let ink = parse_hex_rgb(&expected_ink).expect("ButtonText");
+        let system_pair = (read("palette.button"), read("palette.buttonText"));
         notify_accent(Some([0xaf, 0xff, 0x00]));
         support::settle();
-        assert_eq!(read("displayText"), "Selected workspace");
-        assert_ne!(read("palette.highlightedText"), tessera_ui::accent::to_hex(ink));
-        assert_eq!(probe.items_painting(name, ink), Some(1), "the chosen caption did not paint in the readable field ink");
+        let free_face = read("palette.button");
+        let displayed = read("displayText");
+        let selection_ink = read("palette.highlightedText");
+        let caption_painted = probe.items_painting(name, ink);
         notify_accent(None);
         probe.invoke("close");
+        assert_eq!(system_pair, (expected_face.clone(), expected_ink), "the dark field uses the theme's View pair");
+        assert_eq!(free_face, expected_face, "a free accent leaves the unselected field face alone");
+        assert!(tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from)) >= 4.5);
+        assert_eq!(displayed, "Selected workspace");
+        assert_ne!(selection_ink, tessera_ui::accent::to_hex(ink));
+        assert_eq!(caption_painted, Some(1), "the chosen caption did not paint in the readable field ink");
     }
 
     fn system_and_free_accents_keep_the_appropriate_native_palette_roles() {

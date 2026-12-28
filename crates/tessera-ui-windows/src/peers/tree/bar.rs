@@ -89,12 +89,7 @@ impl Painter<'_, '_> {
         if node.kind == NodeKind::Banner {
             let boxed = node.look == Look::StatusBanner;
             let line_ink = ink(
-                match node.level {
-                    Level::Failure => scheme.danger,
-                    Level::Warning => ColorSpec::role(Role::Warning),
-                    Level::Success => ColorSpec::role(Role::Success),
-                    Level::Info => scheme.accent_soft_ink,
-                },
+                tessera_ui::toolkit::emphasis::banner_ink(&scheme, node.level),
                 dark,
             );
             let group = node

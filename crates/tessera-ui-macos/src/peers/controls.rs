@@ -52,12 +52,6 @@ pub fn accent_color() -> Retained<objc2_app_kit::NSColor> {
     accent_for(dark)
 }
 
-/// [`accent_color`] while a user accent is in force, for the controls whose fill AppKit lets a
-/// caller set; `None` leaves them in the system accent they draw by themselves.
-pub(crate) fn user_accent_color() -> Option<Retained<NSColor>> {
-    tessera_ui::accent::user_accent().map(|_| accent_color())
-}
-
 /// The platform accent, `NSColor.controlAccentColor`, as sRGB bytes.
 pub fn system_accent_rgb() -> Option<[u8; 3]> {
     let system = NSColor::controlAccentColor();
@@ -397,18 +391,6 @@ mod accent_tests {
             );
             assert!(ratio >= 3.0, "{dark}: {ratio}");
         }
-    }
-
-    /// A custom accent is the fill the settable controls take, the same accent every other
-    /// surface paints; following the system again hands the fill back to AppKit.
-    #[test]
-    fn a_custom_accent_is_the_fill_of_the_settable_controls_until_the_system_is_followed() {
-        use tessera_ui_test_support::assert_eq;
-        tessera_ui::plugin::notify_accent(Some([0x28, 0xa7, 0x45]));
-        let fill = super::user_accent_color().map(|color| rgb(&color));
-        assert_eq!(fill, Some(rgb(&super::accent_color())));
-        tessera_ui::plugin::notify_accent(None);
-        assert_eq!(super::user_accent_color().map(|color| rgb(&color)), None);
     }
 }
 

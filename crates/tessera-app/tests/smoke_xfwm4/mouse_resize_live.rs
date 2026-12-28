@@ -254,10 +254,20 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     }
     // The unit's TimeoutStartSec must leave room for startup.
     println!("TIME-TO-READY {} ms", spawned.elapsed().as_millis());
-    let before = settle_frames(placed, true);
+    let mut before = settle_frames(placed, true);
+    let target = if layout == "tall" {
+        before
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, frame)| frame.x())
+            .unwrap()
+            .0
+    } else {
+        0
+    };
 
-    // Grab the right border of window 0, drag it outwards in steps, release.
-    let frame = before[0];
+    // Grab the right border of the selected window, drag it outwards in steps, release.
+    let frame = before[target];
     let edge_x = frame.x() + i32::try_from(frame.width()).expect("fits") - 1;
     let mid_y = frame.y() + i32::try_from(frame.height() / 2).expect("fits");
     let (edge_x, mid_y) = (edge_x.to_string(), mid_y.to_string());
@@ -273,12 +283,12 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     }
     // State wait: xfwm4 applies the steps when it gets CPU; the released frame is the full drag,
     // so sampling earlier would compare the settled frame against a mid-drag one.
-    let full = before[0].width() + DRAG.unsigned_abs();
+    let full = before[target].width() + DRAG.unsigned_abs();
     let widened = Instant::now() + DEADLINE;
-    let mut dragged = x.frame(windows[0].id());
+    let mut dragged = x.frame(windows[target].id());
     while dragged.width() + TOLERANCE < full && Instant::now() < widened {
         sleep(Duration::from_millis(50));
-        dragged = x.frame(windows[0].id());
+        dragged = x.frame(windows[target].id());
     }
     // State wait: the release must come after the daemon has read the drag under the held button.
     // xfwm4 grabs the pointer for the drag, so the daemon learns of it only from a drain that
@@ -297,7 +307,9 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
         sleep(Duration::from_millis(50));
     }
     button.release();
-    let settled = settle_frames(read(), false);
+    let mut settled = settle_frames(read(), false);
+    before.swap(0, target);
+    settled.swap(0, target);
     drop(app);
     let log = fs::read_to_string(&log_path).unwrap_or_default();
     Some(Outcome {

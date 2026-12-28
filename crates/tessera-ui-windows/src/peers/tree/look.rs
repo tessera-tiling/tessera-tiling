@@ -389,8 +389,15 @@ pub(super) fn picture(
     localizer: &Localizer,
     compact: bool,
 ) -> Option<View> {
-    let drawn = DrawnValues::DEFAULT.with_accent(accent());
     let scheme = picture_scheme();
+    let raw = theme::contrast().map_or_else(
+        || {
+            let [r, g, b] = accent_bytes(scheme == ColorScheme::Dark);
+            tessera_ui::preview::PreviewColor(r, g, b)
+        },
+        |contrast| preview(contrast.highlight),
+    );
+    let drawn = DrawnValues::DEFAULT.with_accent(raw);
     let (width, height) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);
         (width, width * frame.aspect)

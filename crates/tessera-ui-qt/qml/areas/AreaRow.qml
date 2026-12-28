@@ -38,7 +38,7 @@ Rectangle {
     readonly property var appTitle: part(modelData, "title")
     readonly property var mode: part(modelData, "mode")
     // The tags after the mode (`.win-tags`): the main pane, pinned, scratchpad and zoomed marks the window has.
-    readonly property var marks: ["pane", "sticky", "scratchpad", "zoomed"].map(name => part(modelData, name)).filter(node => node !== null)
+    readonly property var marks: modelData.marksStart === null ? [] : (part(modelData, "says")?.children.slice(modelData.marksStart) ?? [])
     readonly property var move: part(modelData, "move")
     readonly property var rule: part(modelData, "rule")
     objectName: "areas-row-bg-" + modelData.key
@@ -78,7 +78,7 @@ Rectangle {
         columns: stacked ? 2 : 3
         // The pill, the choice and the rule button keep a gap wide enough that the text column
         // never runs under them.
-        columnSpacing: Math.max(Ui.space(line.modelData.gap), Translation.values.spacingRelated)
+        columnSpacing: ShellActions.windowRowGap(Ui.space(line.modelData.gap), Translation.values.spacingRelated)
         rowSpacing: columnSpacing
         RowLayout {
             Layout.fillWidth: true
@@ -143,7 +143,7 @@ Rectangle {
                 indicator: Rectangle {
                     implicitWidth: Translation.iconSmall
                     implicitHeight: Translation.iconSmall
-                    radius: Translation.measureControlRadius / 2
+                    radius: ShellActions.checkboxRadius(Translation.measureControlRadius)
                     color: pick.checked ? (Ui.freeAccent ? pick.palette.highlight : Translation.colorAccent) : "transparent"
                     border.width: Translation.values.measureCardBorder
                     border.color: pick.checked ? color : Ui.mutedText
@@ -160,7 +160,7 @@ Rectangle {
                     Kirigami.Icon {
                         objectName: pick.objectName + "-check"
                         anchors.centerIn: parent
-                        width: parent.width - 2
+                        width: ShellActions.checkboxMarkSize(parent.width)
                         height: width
                         source: "checkmark-symbolic"
                         isMask: true

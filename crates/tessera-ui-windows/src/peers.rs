@@ -48,7 +48,7 @@ impl WinUiPeer {
             drawn_svg: None,
             drawn_monitors: Vec::new(),
         };
-        peer.apply_node(node, tessera_ui_platform_windows::system_accent());
+        peer.apply_node(node, tessera_ui_platform_windows::preview_accent());
         peer
     }
 
@@ -153,7 +153,7 @@ impl WinUiPeer {
 
 impl Peer for WinUiPeer {
     fn update(&mut self, node: &ResolvedNode) {
-        self.apply_node(node, tessera_ui_platform_windows::system_accent());
+        self.apply_node(node, tessera_ui_platform_windows::preview_accent());
     }
 
     fn move_to(&mut self, _index: usize) {}

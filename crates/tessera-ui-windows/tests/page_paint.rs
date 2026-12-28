@@ -471,7 +471,8 @@ fn crowded_rows_keep_a_readable_text_column_across_the_sidebar_transition() {
             let room = paint::page_room(width, (!compact).then_some(sidebar), &drawn);
             // A button group, a recorder with actions, and a long computer name.
             for fixed in [260, 420, 540, 800] {
-                let stacked = compact || paint::needs_stack(room, fixed, 8);
+                let stacked = compact
+                    || tessera_ui::toolkit::layout::row_needs_stack(room, fixed, 8, minimum);
                 let text = if stacked {
                     room
                 } else {
@@ -484,6 +485,16 @@ fn crowded_rows_keep_a_readable_text_column_across_the_sidebar_transition() {
             }
         }
     }
-    assert!(paint::needs_stack(minimum + 107, 100, 8));
-    assert!(!paint::needs_stack(minimum + 108, 100, 8));
+    assert!(tessera_ui::toolkit::layout::row_needs_stack(
+        minimum + 107,
+        100,
+        8,
+        minimum
+    ));
+    assert!(!tessera_ui::toolkit::layout::row_needs_stack(
+        minimum + 108,
+        100,
+        8,
+        minimum
+    ));
 }

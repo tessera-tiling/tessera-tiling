@@ -56,3 +56,30 @@ fn best_mixed_ink(accent: [u8; 3], grounds: [[u8; 3]; 6]) -> [u8; 3] {
         .expect("the candidate set includes black and white")
         .1
 }
+
+impl super::AccentPalette<'_> {
+    pub(crate) fn layout_card_fill(&self) -> [u8; 3] {
+        layout_card_fill(self.accent)
+    }
+}
+
+/// The layout thumbnail's main tile against its wash over the lightest desktop.
+#[must_use]
+pub fn layout_card_fill(raw: [u8; 3]) -> [u8; 3] {
+    use crate::hud::{HUD_CARD, HUD_SCHEME};
+    use crate::toolkit::names::{ColorSpec, DefaultThemePalette};
+
+    let ground = |spec: ColorSpec, beneath| {
+        let color = spec.resolve_with(&DefaultThemePalette, HUD_SCHEME);
+        crate::wcag::composite(
+            [color.red, color.green, color.blue],
+            beneath,
+            f64::from(color.alpha_percent) / 100.0,
+        )
+    };
+    let backdrop = ground(
+        HUD_CARD.thumbnail_background,
+        ground(HUD_CARD.background, [255; 3]),
+    );
+    super::legible_accent(raw, &[backdrop], HUD_SCHEME)
+}

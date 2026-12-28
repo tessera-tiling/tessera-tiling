@@ -416,7 +416,7 @@ impl Painter<'_, '_> {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
                                 .border_brush(ThemeBrush::CardStroke)
                         };
-                        KeyedView::new(child.id.to_string(), self.chrome(item, false))
+                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None))
                     })
                     .collect();
                 self.card_frame(Border::new())

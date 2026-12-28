@@ -11,7 +11,7 @@
 //! the catalog.
 
 mod problems;
-pub use problems::problem_trees;
+pub use problems::{ignored_settings_notice, problem_trees};
 mod accent;
 mod announcements;
 mod badge;
