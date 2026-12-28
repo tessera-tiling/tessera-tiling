@@ -467,7 +467,7 @@ fn row(mtm: MainThreadMarker, item: &Item) -> Button {
         &item.page,
         tessera_ui_tables::macos::font_size(SearchHitRow::SECTION_TEXT),
     );
-    page.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    page.setTextColor(Some(&crate::peers::system_color(SearchHitRow::SECTION_INK)));
     for text in [&name, &page] {
         text.setTranslatesAutoresizingMaskIntoConstraints(false);
         flat.addSubview(text);

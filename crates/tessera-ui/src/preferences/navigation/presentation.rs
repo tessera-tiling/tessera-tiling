@@ -3,7 +3,7 @@
 
 use tessera_i18n::Localizer;
 
-use crate::toolkit::names::{Measure, Spacing, Text};
+use crate::toolkit::names::{Color, Measure, Spacing, Text};
 
 /// What a change to the search index does to the popup.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -16,9 +16,27 @@ pub enum SearchPopupUpdate {
 /// The name yields first to its section label in a search hit row.
 pub struct SearchHitRow;
 
+#[cfg(test)]
+mod tests {
+    use super::SearchHitRow;
+    use crate::wcag::{contrast_ratio, readable};
+
+    #[test]
+    fn search_section_ink_remains_readable_on_popup_ground() {
+        for (ground, ink) in [([255; 3], [180; 3]), ([0; 3], [90; 3])] {
+            for (high, minimum) in [(false, 4.5), (true, 7.0)] {
+                let resolved = readable(SearchHitRow::SECTION_INK, ink, &[ground], high);
+                let ratio = contrast_ratio(resolved.map(f64::from), ground.map(f64::from));
+                assert!(ratio >= minimum, "{ground:?}, high={high}: {ratio}");
+            }
+        }
+    }
+}
+
 impl SearchHitRow {
     pub const NAME_TEXT: Text = Text::Body;
     pub const SECTION_TEXT: Text = Text::Caption;
+    pub const SECTION_INK: Color = Color::SecondaryText;
     pub const HEIGHT: Measure = Measure::ControlHeight;
     pub const INSET: Spacing = Spacing::TextInset;
     pub const LABEL_GAP: Spacing = Spacing::RowPadH;
