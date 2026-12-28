@@ -264,12 +264,33 @@ impl Drop for MotionSetting {
 
 #[test]
 #[ignore = "requires an interactive Windows desktop"]
-fn oversized_replacement_clears_the_old_picture() {
+fn oversized_same_subject_keeps_the_old_still() {
     let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(false);
+    let picture = LivePicture::open(normal());
+    let before = picture.painted();
+    picture.set(PictureCase {
+        size: (8000.0, 8000.0),
+        ..normal()
+    });
+    common::uia::pump_for(Duration::from_secs(2));
+    assert_eq!(
+        picture.capture(),
+        before,
+        "oversized same subject lost its still"
+    );
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn oversized_different_subject_clears_the_old_picture() {
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(false);
     let picture = LivePicture::open(normal());
     picture.painted();
     picture.set(PictureCase {
-        size: (10000.0, 6250.0),
+        layout: LayoutId::Grid,
+        size: (8000.0, 8000.0),
         ..normal()
     });
     common::uia::wait_until(Duration::from_secs(30), || {
@@ -279,7 +300,7 @@ fn oversized_replacement_clears_the_old_picture() {
             .all(|pixel| pixel[..3] == [0, 0, 0])
             .then_some(())
     })
-    .expect("oversized replacement left the previous picture visible");
+    .expect("oversized different subject left the previous picture visible");
 }
 
 #[test]
@@ -335,18 +356,60 @@ fn replacement_discards_a_picture_waiting_in_the_worker() {
     });
     common::uia::pump_for(Duration::from_millis(100));
     release.send(()).expect("release worker");
-    let after = common::uia::wait_until(Duration::from_secs(30), || {
-        let current = picture.capture();
-        (current != before).then_some(current)
-    })
-    .expect("replacement did not paint");
     common::uia::pump_for(Duration::from_secs(6));
-    assert_ne!(
-        picture.capture(),
-        before,
-        "obsolete frame returned after replacement"
+    let rect = bounds(picture.window).expect("picture bounds");
+    let node = tessera_ui::preferences::pages::previews::sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "picture",
+        LayoutId::Grid,
+        &DrawnValues::DEFAULT,
+        None,
+        5,
+        Some(LayoutOptions::default()),
     );
-    assert_ne!(after, before);
+    let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+        &node,
+        None,
+        0,
+        tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DrawnValues::DEFAULT),
+    );
+    let expected = resolved
+        .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+            dark: true,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        })
+        .expect("replacement reference")
+        .raster(
+            (rect.right - rect.left) as u32,
+            (rect.bottom - rect.top) as u32,
+        )
+        .expect("replacement reference pixels");
+    let actual = picture.capture();
+    let mut compared = 0usize;
+    let mut different = 0usize;
+    for (actual, expected) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
+        if expected[3] < 240 {
+            continue;
+        }
+        compared += 1;
+        if (0..3).any(|channel| actual[channel].abs_diff(expected[2 - channel]) > 20) {
+            different += 1;
+        }
+    }
+    assert!(compared > 0, "replacement reference has no opaque pixels");
+    assert!(
+        different * 10 < compared,
+        "obsolete frame remained after replacement"
+    );
 }
 
 struct TickCounter(Arc<AtomicUsize>);
@@ -383,5 +446,52 @@ fn settled_picture_stops_its_playback_timer() {
         ticks.load(Ordering::SeqCst),
         settled,
         "playback timer kept firing after the picture settled"
+    );
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn closing_picture_cancels_queued_work_and_wakes() {
+    use tracing_subscriber::prelude::*;
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(true);
+    let ticks = Arc::new(AtomicUsize::new(0));
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry().with(TickCounter(ticks.clone())),
+    )
+    .expect("install tick subscriber");
+    let picture = LivePicture::open(normal());
+    picture.painted();
+    common::uia::wait_until(Duration::from_secs(10), || {
+        (ticks.load(Ordering::SeqCst) > 0).then_some(())
+    })
+    .expect("playback did not reach the neutral tick");
+    let (started, start) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    assert!(PictureQueue::shared().submit(
+        PictureCancellation::default(),
+        move || {
+            started.send(()).expect("worker gate");
+            released.recv().expect("release worker");
+        },
+        |_| {}
+    ));
+    start
+        .recv_timeout(Duration::from_secs(30))
+        .expect("worker gate did not start");
+    picture.set(PictureCase {
+        dark: true,
+        ..normal()
+    });
+    common::uia::pump_for(Duration::from_millis(100));
+    drop(picture);
+    common::uia::pump_for(Duration::from_millis(100));
+    let closed = ticks.load(Ordering::SeqCst);
+    release.send(()).expect("release worker");
+    common::uia::pump_for(Duration::from_secs(1));
+    assert_eq!(
+        ticks.load(Ordering::SeqCst),
+        closed,
+        "closed picture continued ticking"
     );
 }
