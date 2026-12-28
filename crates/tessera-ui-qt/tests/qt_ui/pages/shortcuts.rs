@@ -85,7 +85,7 @@ crate::support::qt_tests! {
         let _accent = PinnedAccent::new((0x35, 0x84, 0xe4));
         let row = focus_main(None);
         start(&row, &row.key);
-        let parse = |rgba: String| parse_hex_rgb(&rgba).expect("opaque RGB").map(f64::from);
+        let parse = |rgba: String| parse_hex_rgb(&rgba).expect("opaque RGB");
         let field = format!("shortcuts-recfield-{}", row.key);
         let prompt = format!("shortcuts-recprompt-{}", row.key);
         let native_edge = row.open.text(&field, "edge");
@@ -96,8 +96,15 @@ crate::support::qt_tests! {
         let fill = parse(row.open.text(&field, "ground"));
         let edge = parse(row.open.text(&field, "edge"));
         let ink = parse(row.open.text(&prompt, "color"));
-        assert!(contrast_ratio(ink, fill) >= 4.5, "recording prompt fades against its ground");
-        assert!(contrast_ratio(edge, fill) >= 3.0, "focus edge fades against its ground");
+        let root = row.open.root;
+        assert_eq!(root.items_painting(&prompt, ink), Some(1), "the prompt does not paint its ink");
+        assert_eq!(root.items_painting(&field, edge), Some(1), "the recorder does not paint its focus edge");
+        assert_eq!(root.items_painting(&field, fill), Some(1), "the recorder does not paint its ground");
+        let contrast = |foreground: [u8; 3]| contrast_ratio(foreground.map(f64::from), fill.map(f64::from));
+        let (text, focus) = (contrast(ink), contrast(edge));
+        println!("recorder paint: prompt {text:.3}:1, focus {focus:.3}:1");
+        assert!(text >= 4.5, "recording prompt fades against its ground");
+        assert!(focus >= 3.0, "focus edge fades against its ground");
         assert_ne!(ink, edge, "the focus edge has inherited the prompt ink");
         announce(Announcement::FreeAccent(None));
         support::settle();
