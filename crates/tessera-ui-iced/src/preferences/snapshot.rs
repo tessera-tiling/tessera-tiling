@@ -3,7 +3,7 @@
 //! window. The pixels are what the live window paints for the same items and scheme.
 use iced::advanced::renderer::{Headless as _, Style};
 use iced::advanced::widget::Tree;
-use iced::advanced::{Layout, layout, mouse};
+use iced::advanced::{layout, mouse, Layout};
 use iced::{Pixels, Rectangle, Size};
 
 use super::*;
@@ -105,20 +105,37 @@ fn render_scaled_on(
 #[derive(Default)]
 struct IcedArtwork {
     case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
-    items: Vec<Item>,
+    store: crate::mirror::MirrorStore,
+    peer: Option<crate::mirror::IcedPeer>,
+    panes: crate::shell::Panes,
     elapsed: std::time::Duration,
 }
 
 impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork {
     fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
-        use crate::mirror::{IcedPeer, MirrorStore};
         use tessera_ui::toolkit::peers::Peer;
-        let store = MirrorStore::new();
-        IcedPeer::new(&case.node, &store).update(&case.node);
-        self.items = crate::surface_draw::plan(&store, case.node.id.surface());
+        if self
+            .case
+            .as_ref()
+            .is_some_and(|old| old.node.id != case.node.id)
+        {
+            if let Some(mut peer) = self.peer.take() {
+                peer.remove();
+            }
+        }
+        match &mut self.peer {
+            Some(peer) => peer.update(&case.node),
+            None => self.peer = Some(crate::mirror::IcedPeer::new(&case.node, &self.store)),
+        }
+        let mut items = crate::surface_draw::plan(&self.store, case.node.id.surface());
         crate::surface_draw::picture_motion(
-            &mut self.items,
+            &mut items,
             case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+        );
+        self.panes.test_show(
+            iced::Size::new(case.size.0 as f32, case.size.1 as f32),
+            case.dark,
+            items,
         );
         self.elapsed = std::time::Duration::ZERO;
         self.case = Some(case.clone());
@@ -127,7 +144,7 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
     fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
         let case = self.case.as_ref().unwrap();
         let mut pixels = render_scaled_on(
-            &self.items,
+            self.panes.test_items(),
             case.size,
             case.dark,
             None,
@@ -152,14 +169,18 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
     }
 
     fn decoration_exposed(&self) -> bool {
-        let tree = crate::a11y::tree(&self.items, "", false, None);
+        let items = self.panes.test_items();
+        let tree = crate::a11y::tree(items, "", false, None);
         let id = crate::a11y::node_id(&self.case.as_ref().unwrap().node.id);
-        tree.nodes.iter().any(|(node, _)| *node == id)
-            || self.items.iter().any(crate::a11y::focusable)
+        tree.nodes.iter().any(|(node, _)| *node == id) || items.iter().any(crate::a11y::focusable)
     }
 
     fn close(&mut self) {
-        self.items.clear();
+        self.panes.test_close();
+        if let Some(mut peer) = self.peer.take() {
+            use tessera_ui::toolkit::peers::Peer;
+            peer.remove();
+        }
         self.case = None;
     }
 }
@@ -206,16 +227,14 @@ fn iced_artwork_without_smil_or_native_paths() {
 #[test]
 fn iced_still_artwork_rejects_shifted_output() {
     use tessera_ui_test_support::conformance::{
-        RealizedStillArtwork, assert_still_artwork_at_scale,
+        assert_still_artwork_at_scale, RealizedStillArtwork,
     };
 
     struct Shifted(IcedArtwork);
     impl RealizedStillArtwork for Shifted {
         fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
             self.0.show(case);
-            for item in &mut self.0.items {
-                item.frame.0 += 2;
-            }
+            self.0.panes.test_shift(2);
         }
         fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
             self.0.capture()
@@ -605,7 +624,7 @@ fn dialog_at(tree: TreeNode, width: Option<u32>) -> crate::dialogs::Painted {
 #[test]
 fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() {
     use tessera_ui::preferences::pages::dialogs::{
-        QuestionContent, add_to_cycle, question, reset_layouts, sheet,
+        add_to_cycle, question, reset_layouts, sheet, QuestionContent,
     };
     let long = "Einstellungen für schwebende Fenster auf allen angeschlossenen Bildschirmen \
                 unwiderruflich zurücksetzen?";
@@ -883,7 +902,7 @@ fn a_tab_paints_the_svg_in_both_schemes() {
 
 #[test]
 fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
-    use tessera_ui::preferences::{Welcome, welcome};
+    use tessera_ui::preferences::{welcome, Welcome};
     let sink = Rc::new(RefCell::new(Vec::new()));
     let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
     model.welcome = Some(Welcome {
@@ -915,7 +934,7 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
 #[test]
 fn the_buttons_of_a_question_share_one_line_at_its_end() {
     use tessera_ui::preferences::pages::dialogs::{
-        CANCEL_KEY, CONFIRM_KEY, QuestionContent, question,
+        question, QuestionContent, CANCEL_KEY, CONFIRM_KEY,
     };
     use tessera_ui::toolkit::names::Color;
     let text = |words: &str| TextRef::verbatim(words.to_owned());
@@ -997,7 +1016,7 @@ fn the_buttons_of_a_question_share_one_line_at_its_end() {
 #[test]
 fn narrow_dialog_wraps_answers_in_focus_order_and_keeps_cancel_as_default() {
     use tessera_ui::preferences::pages::dialogs::{
-        CANCEL_KEY, CONFIRM_KEY, QuestionContent, default_button, question,
+        default_button, question, QuestionContent, CANCEL_KEY, CONFIRM_KEY,
     };
     let text = |words: &str| TextRef::verbatim(words.to_owned());
     for (cancel, confirm) in [
@@ -1068,7 +1087,7 @@ fn contributed_page_sheet() {
 fn contributed_page_sheet_paints_save_and_returns_focus() {
     use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
     use tessera_ui_test_support::test_support::extension::{
-        CARDS, FakePage, fake_connect_id, fake_entry_id, fake_page_id,
+        fake_connect_id, fake_entry_id, fake_page_id, FakePage, CARDS,
     };
     let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
     let id = fake_page_id(&content);
