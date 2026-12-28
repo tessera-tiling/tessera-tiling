@@ -101,8 +101,10 @@ fn open_about_in_window() -> (QmlProbe, Panel) {
 }
 
 crate::support::qt_tests! {
-    fn portal_contrast_changes_repaint_the_open_window() {
+    fn portal_contrast_changes_reach_the_open_window() {
         if std::env::var_os("TESSERA_TEST_PORTAL_TRANSITIONS").is_none() {
+            support::unrun::Unrun::Profile("requires isolated KDE portal session".into())
+                .skip("portal_contrast_changes_reach_the_open_window");
             return;
         }
         const SCHEMA: &str = "org.gnome.desktop.a11y.interface";
