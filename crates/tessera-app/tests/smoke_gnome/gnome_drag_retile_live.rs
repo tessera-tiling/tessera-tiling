@@ -90,12 +90,12 @@ fn fixture_rejects_a_foreign_window() {
     let (mut observer, _) = connect_observer(&socket());
     let id = window_titled(&mut observer, title).window.raw();
     drop(observer);
-    let error = std::panic::catch_unwind(assert_fixture_ready)
-        .expect_err("GNOME fixture accepted a foreign client");
-    assert_eq!(
-        error.downcast_ref::<String>(),
-        Some(&format!("HARNESS: foreign GNOME window {id}"))
+    let expected = format!("HARNESS: foreign GNOME window {id}");
+    let message = tessera_backend_test_support::expected_panic::expect_refusal(
+        &expected,
+        assert_fixture_ready,
     );
+    assert_eq!(message, expected);
 }
 
 fn same(a: Rect, b: Rect) -> bool {

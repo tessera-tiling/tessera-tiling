@@ -7,7 +7,6 @@
 
 use tessera_ui_linux_test_support::gtk as support;
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -122,15 +121,16 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
             ("order", false, true, false),
             ("order-after-toast", false, false, true),
         ] {
-            let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let expected = if order {
+                "step `open` failed"
+            } else {
+                "step `saved toast` failed"
+            };
+            tessera_ui_test_support::expect_refusal(expected, || {
                 let mut harness = harness(id, lifetime, order, order_after_toast);
                 let mut controller = harness.inner.controller();
                 assert_window_conforms(&mut controller, &mut harness);
-            }));
-            assert!(
-                outcome.is_err(),
-                "the kit must fail a window that restates the {id}"
-            );
+            });
         }
     });
 }

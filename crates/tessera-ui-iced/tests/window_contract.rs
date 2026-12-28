@@ -3,7 +3,6 @@
 //! `WindowController` the way the reference host does, and a window that restates a core value
 //! fails the kit.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -99,20 +98,21 @@ fn the_iced_window_conforms_to_the_window_contract() {
 
 #[test]
 fn a_window_that_restates_a_core_value_fails_the_kit() {
-    for (name, mutate_toast_lifetime, mutate_section_order) in
+    for (_name, mutate_toast_lifetime, mutate_section_order) in
         [("lifetime", true, false), ("order", false, true)]
     {
-        let outcome = catch_unwind(AssertUnwindSafe(move || {
+        let expected = if mutate_section_order {
+            "step `open` failed"
+        } else {
+            "step `saved toast` failed"
+        };
+        tessera_ui_test_support::expect_refusal(expected, move || {
             let mut harness = IcedHarness {
                 mutate_toast_lifetime,
                 mutate_section_order,
                 ..IcedHarness::default()
             };
             assert_window_conforms(&mut controller(), &mut harness);
-        }));
-        assert!(
-            outcome.is_err(),
-            "the kit must fail a window that restates the {name}"
-        );
+        });
     }
 }
