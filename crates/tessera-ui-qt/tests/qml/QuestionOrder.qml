@@ -29,6 +29,7 @@ QQC2.ApplicationWindow {
         return {
             id: "window/question:" + key, name: "question", key: key, kind: "Question",
             text: "Delete it?", failure: failure,
+            destructiveButton: failure ? "confirm" : null,
             // The core names the default button of every question, whatever the order.
             defaultButton: refusal ?? "cancel",
             // The core declares how the question acts as a window: modal, fixed in size, and the
