@@ -235,11 +235,6 @@ fn sample(source: &HudPictureSource, mut miniature: Miniature) -> Option<Miniatu
                     .frame;
                 piece.rect = normalized(*area, frame);
             }
-            if !miniature.tiled.iter().any(|p| p.main) {
-                if let Some(first) = miniature.tiled.first_mut() {
-                    first.main = true;
-                }
-            }
         }
     }
     Some(miniature)
