@@ -178,6 +178,34 @@ fn swap_offer_lifecycle_ignores_an_unrelated_output_change() {
     assert!(!plan.witness.is_current(&state));
 }
 #[test]
+fn swap_offer_undo_restores_only_the_affected_arrangement() {
+    let (mut state, refusal) = refused_swap();
+    state.update_policy(|policy| {
+        policy.arrangement = tessera_core::ArrangementMode::IndependentPerOutput
+    });
+    let other = OutputId::new(1);
+    state.set_work_area(other, Rect::new(1800, 40, 1000, 1129).unwrap());
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let mut accepted = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let inverse = plan
+        .witness
+        .inverse(&accepted, [WindowId::new(1), WindowId::new(4)]);
+    accepted.set_output_layout(other, LayoutId::Column);
+    let restored = inverse.restore(&accepted).unwrap();
+    assert_eq!(
+        restored.tiled_window_ids(OutputId::new(0)),
+        [1, 2, 3, 4].map(WindowId::new)
+    );
+    assert_eq!(
+        restored.effective(Some(OutputId::new(0))).layout(),
+        LayoutId::Tall
+    );
+    assert_eq!(restored.effective(Some(other)).layout(), LayoutId::Column);
+    assert!(inverse.restore(&restored).is_err());
+}
+#[test]
 fn swap_offer_trial_stays_invalid_after_the_output_changes_back() {
     let (state, refusal) = refused_swap();
     let mut port = FakeCustomLayouts::with_scripts(&[("balanced", "source")]);
@@ -280,4 +308,19 @@ fn swap_offer_trial_checks_an_unchanged_custom_layout_on_the_other_output() {
     }
     assert!(matches!(result, SwapSearchResult::Found(_)), "{result:?}");
     assert_eq!(state, original);
+    let SwapSearchResult::Found(choice) = result else {
+        unreachable!()
+    };
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let accepted = plan.candidate(&choice).unwrap();
+    let inverse = plan
+        .witness
+        .inverse(&accepted, [WindowId::new(4), WindowId::new(5)]);
+    let restored = inverse.restore(&accepted).unwrap();
+    assert_eq!(
+        restored.window(WindowId::new(4)).unwrap().output(),
+        OutputId::new(0)
+    );
+    assert_eq!(restored.window(WindowId::new(5)).unwrap().output(), other);
+    assert_eq!(restored.custom_layout_key(Some(other)), Some("other"));
 }

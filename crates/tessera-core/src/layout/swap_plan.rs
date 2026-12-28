@@ -4,9 +4,9 @@
 use crate::CoreError;
 use crate::commands::stage_swap;
 use crate::error::ExchangeRefusal;
-use crate::model::{ArrangementMode, OutputId, Session};
+use crate::model::{ArrangementMode, LayoutChoice, OutputId, Session};
 
-use super::{LayoutId, SwapChoice};
+use super::{LayoutId, SwapChoice, WindowId};
 
 /// The affected arrangements and window facts captured when a swap was refused.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,12 +51,75 @@ impl SwapWitness {
     }
 }
 
+/// The affected pre-exchange state and the confirmed post-exchange state.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwapInverse {
+    before: SwapWitness,
+    after: SwapWitness,
+    pair: [WindowId; 2],
+}
+
+impl SwapInverse {
+    /// Restores only the affected layout slots and ordering, when the result is still current.
+    pub fn restore(&self, current: &Session) -> Result<Session, CoreError> {
+        if !self.after.is_current(current) {
+            return Err(CoreError::Unhandled);
+        }
+        let mut restored = stage_swap(current, self.pair[0], self.pair[1])?;
+        for &output in &self.before.outputs {
+            let key = self
+                .before
+                .before
+                .area_key(self.before.before.workspace, output);
+            match self.before.before.areas.get(&key) {
+                Some(old) => {
+                    let area = restored.areas.entry(key).or_default();
+                    area.rank.clone_from(&old.rank);
+                    area.weights.clone_from(&old.weights);
+                    area.bsp.clone_from(&old.bsp);
+                }
+                None => {
+                    if let Some(area) = restored.areas.get_mut(&key) {
+                        area.rank.clear();
+                        area.weights.clear();
+                        area.bsp = None;
+                    }
+                }
+            }
+            let slot = self.before.before.layout_slot(Some(output));
+            match self.before.before.layouts.get(&slot) {
+                Some(old) => {
+                    restored.layouts.insert(slot, old.clone());
+                }
+                None => {
+                    restored.layouts.remove(&slot);
+                }
+            }
+        }
+        Ok(restored)
+    }
+}
+
+impl SwapWitness {
+    /// Captures an inverse after the backend has confirmed the exchange.
+    pub fn inverse(&self, confirmed: &Session, pair: [WindowId; 2]) -> SwapInverse {
+        SwapInverse {
+            before: self.clone(),
+            after: SwapWitness {
+                before: confirmed.clone(),
+                outputs: self.outputs.clone(),
+            },
+            pair,
+        }
+    }
+}
 /// The isolated candidate inputs for one refused exchange.
 pub struct SwapSearchPlan {
     pub staged: Session,
     pub outputs: Vec<OutputId>,
     pub choices: Vec<(SwapChoice, usize)>,
     pub witness: SwapWitness,
+    target: OutputId,
 }
 
 impl SwapSearchPlan {
@@ -129,6 +192,28 @@ impl SwapSearchPlan {
             outputs,
             choices,
             witness,
+            target: refusal.output,
         })
+    }
+    /// Builds one eligible candidate without changing the live session.
+    pub fn candidate(&self, choice: &SwapChoice) -> Option<Session> {
+        if !self
+            .choices
+            .iter()
+            .any(|(available, _)| available == choice)
+        {
+            return None;
+        }
+        let mut candidate = self.staged.clone();
+        match choice {
+            SwapChoice::Builtin(layout) => {
+                candidate.set_layout_choice(Some(self.target), LayoutChoice::Native);
+                candidate.set_output_layout(self.target, *layout);
+            }
+            SwapChoice::Custom(key) => {
+                candidate.set_layout_choice(Some(self.target), LayoutChoice::Custom(key.clone()))
+            }
+        }
+        Some(candidate)
     }
 }

@@ -40,7 +40,7 @@ pub use suggest::{
     SwapCandidateOutput, SwapScore, ULTRAWIDE_MIN_ASPECT, classify_output, score_swap_candidate,
     suggest_builtin_swap_layout, suggest_layout,
 };
-pub use swap_plan::{SwapSearchPlan, SwapWitness};
+pub use swap_plan::{SwapInverse, SwapSearchPlan, SwapWitness};
 pub use swap_search::{SwapChoice, SwapRanking, SwapSearchResult};
 pub use types::{
     ADAPTIVE_MAX_COLUMNS, ESTIMATE_LOGICAL_PPI, LayoutOptions, OutputWidth, Placement,

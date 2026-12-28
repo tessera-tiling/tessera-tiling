@@ -8,7 +8,6 @@ use tessera_core::layout::{
     Placement, SwapCandidateOutput, SwapChoice, SwapRanking, SwapSearchPlan, SwapSearchResult,
     SwapWitness, WindowId, score_swap_candidate,
 };
-use tessera_core::model::LayoutChoice;
 use tessera_core::{OutputId, Session};
 use tessera_i18n::Localizer;
 
@@ -78,10 +77,8 @@ struct Candidate {
 
 /// One in-memory search. Candidate jobs never write a live layout or session.
 pub struct SwapSearch {
-    witness: SwapWitness,
-    staged: Session,
+    plan: SwapSearchPlan,
     refusal: ExchangeRefusal,
-    outputs: Vec<OutputId>,
     old_frames: BTreeMap<OutputId, Vec<Placement>>,
     ranking: SwapRanking,
     queued: VecDeque<SwapChoice>,
@@ -100,7 +97,7 @@ impl SwapSearch {
     }
     /// The facts that keep this search current.
     pub fn witness(&self) -> &SwapWitness {
-        &self.witness
+        &self.plan.witness
     }
     pub(crate) fn revisions(&self, result: &SwapSearchResult) -> Vec<ScriptRevision> {
         let mut revisions = self.baseline_scripts.clone();
@@ -126,13 +123,10 @@ impl SwapSearch {
         };
         let plan =
             SwapSearchPlan::new(state, refusal, keys).map_err(|error| AppError::command(&error))?;
-        let outputs = plan.outputs;
-        let staged = plan.staged;
-        let witness = plan.witness;
-        let entries = plan.choices;
+        let entries = plan.choices.clone();
         let mut old_frames = BTreeMap::new();
         let mut incomplete = false;
-        for &output in &outputs {
+        for &output in &plan.outputs {
             let frames =
                 if state.policy.custom_layouts && state.custom_layout_key(Some(output)).is_some() {
                     state
@@ -156,7 +150,7 @@ impl SwapSearch {
         }
         let mut baseline_scripts = Vec::new();
         let mut missing_script = false;
-        for &output in &outputs {
+        for &output in &plan.outputs {
             if let Some(key) = state.custom_layout_key(Some(output)) {
                 if baseline_scripts
                     .iter()
@@ -174,10 +168,8 @@ impl SwapSearch {
         let ranking = SwapRanking::new(entries);
         port.clear_swap_trials();
         let mut search = Self {
-            witness,
-            staged,
+            plan,
             refusal: refusal.clone(),
-            outputs,
             old_frames,
             ranking,
             queued,
@@ -199,17 +191,10 @@ impl SwapSearch {
             let Some(choice) = self.queued.pop_front() else {
                 break;
             };
-            let mut session = self.staged.clone();
-            match &choice {
-                SwapChoice::Builtin(layout) => {
-                    session.set_layout_choice(Some(self.refusal.output), LayoutChoice::Native);
-                    session.set_output_layout(self.refusal.output, *layout);
-                }
-                SwapChoice::Custom(key) => session.set_layout_choice(
-                    Some(self.refusal.output),
-                    LayoutChoice::Custom(key.clone()),
-                ),
-            }
+            let session = self
+                .plan
+                .candidate(&choice)
+                .expect("choice came from the plan");
             let mut candidate = Candidate {
                 choice: choice.clone(),
                 session,
@@ -220,7 +205,7 @@ impl SwapSearch {
             };
             let mut failed = false;
             let mut unfit = false;
-            for &output in &self.outputs {
+            for &output in &self.plan.outputs {
                 if let Some(script_key) = candidate.session.custom_layout_key(Some(output)) {
                     let script = port
                         .layout(script_key)
@@ -292,7 +277,7 @@ impl SwapSearch {
         if self.invalidated {
             return SwapSearchResult::Incomplete;
         }
-        if !self.witness.is_current(state)
+        if !self.plan.witness.is_current(state)
             || !self
                 .baseline_scripts
                 .iter()
@@ -369,6 +354,7 @@ impl SwapSearch {
             return;
         };
         let plans: Option<Vec<_>> = self
+            .plan
             .outputs
             .iter()
             .map(|output| {
