@@ -578,25 +578,41 @@ mod renewal {
         }
     }
 
-    #[test]
-    fn a_locked_store_at_startup_is_read_again() {
+    #[rstest]
+    #[case::locked(tessera_pro::seat::SeatStoreError::Locked, "error-seat-store-locked")]
+    #[case::waiting(tessera_pro::seat::SeatStoreError::Waiting, "error-seat-store-waiting")]
+    #[case::denied(tessera_pro::seat::SeatStoreError::Denied, "error-seat-store-denied")]
+    fn an_unreadable_store_at_startup_is_read_again(
+        #[case] failure: tessera_pro::seat::SeatStoreError,
+        #[case] reason: &str,
+    ) {
         tessera_pro::i18n::register();
         let dir = tempfile::tempdir().unwrap();
         let rig = rig().activated();
         let clock = FakeClock::new();
         let original = rig.store.bytes.lock().unwrap().clone();
-        *rig.store.failure.lock().unwrap() = Some(tessera_pro::seat::SeatStoreError::Locked);
+        *rig.store.failure.lock().unwrap() = Some(failure);
         let mut app = renewing(dir.path(), &rig, &clock);
-        assert_eq!(
-            app.license_report().unwrap()["reason"],
-            "error-seat-store-locked"
-        );
+        assert_eq!(app.license_report().unwrap()["reason"], reason);
         *rig.store.failure.lock().unwrap() = None;
         clock.advance(RETRY);
         app.handle(Input::Tick).result.unwrap();
         assert_eq!(granted(&app).valid_until(), Some(IAT + LIFETIME));
         assert_eq!(*rig.store.bytes.lock().unwrap(), original);
         assert_eq!(rig.issuer.routes(), ["activate"]);
+    }
+
+    #[test]
+    fn a_completed_prompt_restores_pro_without_the_retry_delay() {
+        tessera_pro::i18n::register();
+        let dir = tempfile::tempdir().unwrap();
+        let rig = rig().activated();
+        let clock = FakeClock::new();
+        *rig.store.failure.lock().unwrap() = Some(tessera_pro::seat::SeatStoreError::Waiting);
+        let mut app = renewing(dir.path(), &rig, &clock);
+        *rig.store.failure.lock().unwrap() = None;
+        app.handle(Input::Tick).result.unwrap();
+        assert_eq!(granted(&app).valid_until(), Some(IAT + LIFETIME));
     }
 
     #[test]
