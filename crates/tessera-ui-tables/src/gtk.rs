@@ -40,6 +40,34 @@ pub const SYSTEM_FONT_FAMILY: &str = "sans-serif";
 /// The class the window carries while the dark scheme is on; the dark rules of every stylesheet
 /// of this crate follow it. The one place that spells it.
 pub const DARK_CLASS: &str = "tessera-dark";
+/// Accent paint for plain GTK focus and the selected area edge. Native windows keep their focus.
+#[must_use]
+pub fn accent_focus_selection_rules(
+    window: &str,
+    system_class: &str,
+    focus: [u8; 3],
+    accent: [u8; 3],
+) -> String {
+    let window = format!("{window}:not(.{system_class})");
+    let focus = tessera_ui::accent::to_hex(focus);
+    let accent = tessera_ui::accent::to_hex(accent);
+    let outline = format!(
+        "outline: {}px solid {focus}",
+        tessera_ui::toolkit::focus_ring::WIDTH
+    );
+    format!(
+        "{window} *:focus-visible:focus {{ {outline}; }}\n{window} .tessera-area-card.tessera-area-current {{ border-color: {accent}; }}\n"
+    )
+}
+/// The inset focus ring of the Preferences sidebar.
+#[must_use]
+pub fn accent_sidebar_focus_rules(window: &str, focus: [u8; 3]) -> String {
+    let focus = tessera_ui::accent::to_hex(focus);
+    let width = chrome::OUTLINE_WIDTH;
+    format!(
+        "{window} .tessera-sidebar .navigation-sidebar row:focus-visible, {window} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {width} solid {focus}; outline-offset: -{width}; }}\n"
+    )
+}
 
 /// How much of the text colour a secondary text keeps (`.dim-label` of the Adwaita theme).
 const SECONDARY_OPACITY: &str = "0.66";

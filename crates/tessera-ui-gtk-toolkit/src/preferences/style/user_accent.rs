@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use tessera_ui::EnvironmentAppearance;
 use tessera_ui::accent::{to_hex, user_accent};
 use tessera_ui_tables::gtk::DARK_CLASS;
-use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
+use tessera_ui_tables::gtk::chrome::RING_OUTLINE;
 
 use super::WINDOW_CLASS;
 use super::legible_accent::{label_rules, preference_paint, user_preference_rules};
@@ -24,24 +24,31 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
     let a = to_hex(accent);
-    let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
+    let focus = to_hex(paint.text());
     let width = tessera_ui::toolkit::focus_ring::WIDTH;
     let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
     let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
+    let plain = tessera_ui_tables::gtk::accent_focus_selection_rules(
+        &w,
+        super::SYSTEM_ACCENT_CLASS,
+        paint.text(),
+        accent,
+    );
+    let sidebar = tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, paint.text());
     format!(
         "\
 {labels}
-{w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
-{w} .tessera-sidebar .navigation-results button:focus-visible \
-{{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
-{w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}
+{plain}
+{sidebar}
+{w}:not(.{system}) row.tessera-cycle-row:focus-visible, {w}:not(.{system}) button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
 {w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}
 {w} switch:checked > slider {{ background-color: {on}; background-image: none; }}
 {w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}
-"
+",
+        system = super::SYSTEM_ACCENT_CLASS,
     )
 }
 
@@ -111,7 +118,10 @@ mod tests {
             "the checked switch track is a solid light accent, covering a theme image"
         );
         assert!(
-            css.contains(&format!(".{DARK_CLASS} {{ --accent-color")),
+            css.contains(&format!(
+                ".{DARK_CLASS}:not(.{}) {{ --accent-color",
+                super::super::SYSTEM_ACCENT_CLASS
+            )),
             "dark scope"
         );
         assert!(css.find("--accent-bg-color").unwrap() < css.rfind(DARK_CLASS).unwrap());
