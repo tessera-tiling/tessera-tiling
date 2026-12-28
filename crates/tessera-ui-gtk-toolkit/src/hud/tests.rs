@@ -660,6 +660,24 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         settings.set_gtk_enable_animations(false);
         hud.show(&tree);
         assert!(hud.swap_tick.borrow().is_none());
+        pump_until("reduced comparison prepared", || {
+            hud.swap_cache.borrow().is_some()
+        });
+        let (now, _) = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let now = now.0.upgrade().unwrap();
+        hud.swap_cache.borrow_mut().as_mut().unwrap().0 = (1, 1);
+        now.notify("scale-factor");
+        pump_until("scale invalidation", || {
+            hud.swap_cache
+                .borrow()
+                .as_ref()
+                .is_some_and(|cache| cache.0 != (1, 1))
+        });
         hud.destroy();
         settings.set_gtk_enable_animations(old);
     });
