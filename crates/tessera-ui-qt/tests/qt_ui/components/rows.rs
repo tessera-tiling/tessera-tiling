@@ -215,10 +215,18 @@ Window {
             );
             let model: serde_json::Value = serde_json::from_str(&open.text(&picture, "shapes"))
                 .expect("the picture is JSON");
-            assert!(
-                model["light"].as_array().is_some_and(|ops| ops.len() >= diagram.shapes.len()),
-                "{anchor}: not every shape of the diagram was provided"
-            );
+            let expected: serde_json::Value = serde_json::from_str(
+                &tessera_ui_qt::preferences::pictures::diagram::shapes_json(
+                    &open.app().drawn(),
+                    diagram,
+                ),
+            ).expect("the core picture is JSON");
+            assert_eq!(model["artwork"], expected["artwork"], "{anchor}: wrong diagram");
+            let image = format!("{picture}-artwork");
+            assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")), "{anchor}: the diagram did not load");
+            let width = open.number(&image, "width");
+            let height = open.number(&image, "height");
+            assert!([0.2, 0.4, 0.6, 0.8].into_iter().any(|x| [0.2, 0.4, 0.6, 0.8].into_iter().any(|y| open.root.item_pixel(&image, width * x, height * y).is_some_and(|p| p[0] > 0))), "{anchor}: the diagram did not paint");
             assert_eq!(
                 open.root.accessible_name(&picture).as_deref(),
                 Some(said.as_str()),

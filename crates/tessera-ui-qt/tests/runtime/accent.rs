@@ -9,7 +9,7 @@ use super::reload::{open_on, open_on_mouse};
 use crate::support;
 use tessera_ui::SectionId;
 use tessera_ui::accent::accent_in_force;
-use tessera_ui::preferences::diagram::stroke_color;
+
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_qt::platform::shim;
 
@@ -33,17 +33,17 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
     let diagram = "settings-row-mouse.swaps-windows-diagram";
     let strokes = || {
         let drawn = DrawnValues::DEFAULT.with_accent_in_force();
-        let stroke = stroke_color(&drawn, dark(window));
-        let rgba = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
+        let expected: serde_json::Value = serde_json::from_str(
+            &tessera_ui_qt::preferences::pictures::diagram::shapes_json(
+                &drawn,
+                &tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry(),
+            ),
+        ).expect("the core picture is JSON");
         support::until(|| {
             let Some(text) = window.text_of(diagram, "shapes") else { return false };
             let model: serde_json::Value = serde_json::from_str(&text).expect("the picture is JSON");
-            let scheme = if dark(window) { "dark" } else { "light" };
-            model[scheme].as_array().is_some_and(|ops| {
-                ops.iter().any(|op| {
-                    op["o"] == "stroke" && op["c"].as_str().is_some_and(|c| c.starts_with(&rgba))
-                })
-            })
+            model["artwork"] == expected["artwork"]
+                && window.text_of(&format!("{diagram}-artwork"), "status").as_deref() == Some("Ready")
         })
     };
     assert!(strokes(), "the diagram strokes the accent in force");
