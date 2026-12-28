@@ -12,6 +12,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::{LayoutSpec, Size, dialog_content_size_within};
 
 use tessera_ui_tables::macos::AppKitTable;
@@ -205,21 +206,14 @@ impl DialogContent {
     }
 }
 
-/// The margin a sheet keeps from the foot of the window it hangs from, in points: the
-/// prototype's `.layer { padding: 16px }`, whose bottom edge is the layer's.
-const SHEET_EDGE_GAP: f64 = 16.0;
-
 /// The room of a dialog: the area of its owner, and for a sheet no taller than the window it
-/// hangs from less [`SHEET_EDGE_GAP`], so its foot never meets the window's edge; what is
+/// hangs from less the owner dialog inset, so its foot never meets the window's edge; what is
 /// taller scrolls inside the dialog.
 pub(super) fn sheet_room(parent: Option<&NSWindow>, area: Option<Size>) -> Option<Size> {
     let Some(parent) = parent else {
         return area;
     };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let height = (parent.contentLayoutRect().size.height - SHEET_EDGE_GAP)
-        .max(0.0)
-        .floor() as u32;
+    let height = sheet_content_height(parent.contentLayoutRect().size.height);
     Some(area.map_or(
         Size {
             width: u32::MAX,
@@ -230,4 +224,19 @@ pub(super) fn sheet_room(parent: Option<&NSWindow>, area: Option<Size>) -> Optio
             height: area.height.min(height),
         },
     ))
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn sheet_content_height(owner: f64) -> u32 {
+    (owner - f64::from(DesignValues::OWNER_DIALOG_EDGE_INSET))
+        .max(0.0)
+        .floor() as u32
+}
+
+#[cfg(test)]
+#[test]
+fn an_attached_sheet_keeps_the_owner_bottom_inset_at_each_height() {
+    assert_eq!(sheet_content_height(540.0), 524);
+    assert_eq!(sheet_content_height(780.5), 764);
+    assert_eq!(sheet_content_height(12.0), 0);
 }

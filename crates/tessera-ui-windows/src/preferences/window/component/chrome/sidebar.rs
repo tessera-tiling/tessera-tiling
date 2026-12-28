@@ -7,9 +7,6 @@ use tessera_ui::toolkit::layout::{LayoutSpec, Weight, sidebar_width};
 use tessera_ui_platform_windows::render::text::text_width;
 use windows::UI::ViewManagement::UISettings;
 
-pub(super) const CAPTION_SIZE: u32 = 11;
-pub(super) const BADGE_GAP: u32 = 8;
-
 pub(super) fn badge<'a>(tree: &'a Tree, entry: &pages::NavEntry) -> Option<&'a TreeNode> {
     let id = nav_item_id(SectionId::from_id(entry.slug)?).child("badge");
     tree.nodes().find(|node| node.id == id)
@@ -85,14 +82,22 @@ fn measure(
     for entry in entries {
         let badge = badge_text(entry).map_or(0, |text| {
             let size = body * f64::from(pill.text_percent) / 100.0;
-            line(&text, size, pill.text_weight) + 2 * pill.padding_inline + BADGE_GAP
+            line(&text, size, pill.text_weight)
+                + 2 * pill.padding_inline
+                + DesignValues::SIDEBAR_BADGE_GAP
         });
         // Leave room for the selected name without resizing on every selection.
         page = page.max(line(&entry.label, body, Weight::Semibold) + badge + margins);
         if previous_group != Some(entry.group) && entry.group.message_id().is_some() {
             previous_group = Some(entry.group);
             let title = entry.group.title(localizer);
-            header = header.max(line(&title, f64::from(CAPTION_SIZE), Weight::Semibold) + margins);
+            header = header.max(
+                line(
+                    &title,
+                    f64::from(DesignValues::SIDEBAR_CAPTION_SIZE),
+                    Weight::Semibold,
+                ) + margins,
+            );
         }
     }
     sidebar_width(

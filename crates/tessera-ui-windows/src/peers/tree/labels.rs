@@ -100,7 +100,7 @@ impl Painter<'_, '_> {
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
-                    .spacing(6.0)
+                    .spacing(f64::from(DesignValues::LINK_GLYPH_GAP))
                     .keyed_children(parts),
             );
         match &self.focus_button {

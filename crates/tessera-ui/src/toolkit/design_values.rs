@@ -10,6 +10,16 @@ impl DesignValues {
     /// Side of a leading icon tile in logical pixels.
     pub const ICON_TILE_SIDE: u32 = 32;
 
+    pub const OWNER_DIALOG_TITLE_GAP: Spacing = Spacing::SheetHead;
+    pub const OWNER_DIALOG_EDGE_INSET: u16 = 16;
+    pub const XFCE_OWNER_DIALOG_BACKDROP_PERCENT: u8 = 40;
+    pub const SEARCH_RESULTS_GAP: Spacing = Spacing::Help;
+    pub const SEARCH_POPUP_INSET: Spacing = Spacing::Tight;
+    pub const LINK_GLYPH_GAP: u32 = 6;
+    pub const COMPACT_NAV_PADDING: (u32, u32) = (12, 4);
+    pub const SIDEBAR_CAPTION_SIZE: u32 = 11;
+    pub const SIDEBAR_BADGE_GAP: u32 = 8;
+
     pub(crate) const RULE_ROW_MIN_HEIGHT: u32 = 58;
     /// Inset of a card from the page edge, in logical pixels.
     pub const CARD_EDGE_INSET: u32 = 12;
@@ -174,6 +184,22 @@ impl DesignValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn surface_spacing_preserves_native_dialog_and_navigation_dimensions() {
+        assert_eq!(DesignValues::OWNER_DIALOG_EDGE_INSET, 16);
+        assert_eq!(DesignValues::XFCE_OWNER_DIALOG_BACKDROP_PERCENT, 40);
+        assert_eq!(
+            DesignValues::spacing(DesignValues::OWNER_DIALOG_TITLE_GAP),
+            12
+        );
+        assert_eq!(DesignValues::SEARCH_RESULTS_GAP, Spacing::Help);
+        assert_eq!(DesignValues::SEARCH_POPUP_INSET, Spacing::Tight);
+        assert_eq!(DesignValues::LINK_GLYPH_GAP, 6);
+        assert_eq!(DesignValues::COMPACT_NAV_PADDING, (12, 4));
+        assert_eq!(DesignValues::SIDEBAR_CAPTION_SIZE, 11);
+        assert_eq!(DesignValues::SIDEBAR_BADGE_GAP, 8);
+    }
 
     #[test]
     fn product_design_values_cover_shared_dimensions_and_leave_native_metrics_unset() {

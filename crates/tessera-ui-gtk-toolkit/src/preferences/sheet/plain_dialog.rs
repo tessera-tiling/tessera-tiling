@@ -2,6 +2,7 @@
 //! PlainDialog: a sheet shown in a layer of its owner window, its footer, close button, default widget and focus.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 /// A window that is built once and shown again; hiding it is closing it.
 pub(super) struct PlainDialog {
@@ -70,7 +71,10 @@ impl PlainDialog {
         if let Some(title) = &owner_title {
             title.set_xalign(0.0);
             title.add_css_class("title-2");
-            title.set_margin_bottom(12);
+            title.set_margin_bottom(
+                i32::try_from(DesignValues::spacing(DesignValues::OWNER_DIALOG_TITLE_GAP))
+                    .unwrap_or(i32::MAX),
+            );
             column.append(title);
         }
         column.append(&scrolled);
@@ -89,10 +93,11 @@ impl PlainDialog {
             }
             column.set_halign(gtk4::Align::Center);
             column.set_valign(gtk4::Align::Center);
-            column.set_margin_top(16);
-            column.set_margin_bottom(16);
-            column.set_margin_start(16);
-            column.set_margin_end(16);
+            let inset = i32::from(DesignValues::OWNER_DIALOG_EDGE_INSET);
+            column.set_margin_top(inset);
+            column.set_margin_bottom(inset);
+            column.set_margin_start(inset);
+            column.set_margin_end(inset);
             layer.set_hexpand(true);
             layer.set_vexpand(true);
             (None, Some(layer))

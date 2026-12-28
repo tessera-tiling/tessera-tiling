@@ -5,6 +5,7 @@ use super::shell_chord::key_event;
 use super::*;
 use crate::platform::window::prepare_preferences_window;
 use tessera_ui::preferences::navigation::starts_search;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::recorder::KeyCaptureTranslator as _;
 use tessera_ui_platform_windows::Win32KeyCaptureTranslator;
 use windows_reactor::{TextTrimming, TooltipExt};
@@ -188,7 +189,7 @@ impl PreferencesWindow {
                 Some(badge) => row.content(
                     Grid::new()
                         .columns([GridLength::STAR, GridLength::Auto])
-                        .column_spacing(f64::from(sidebar::BADGE_GAP))
+                        .column_spacing(f64::from(DesignValues::SIDEBAR_BADGE_GAP))
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .keyed_children([
                             KeyedView::new("label", label),
@@ -217,7 +218,7 @@ impl PreferencesWindow {
                     .text(title.as_str())
                     .automation_name(title.as_str())
                     .text_trimming(TextTrimming::CharacterEllipsis)
-                    .font_size(f64::from(sidebar::CAPTION_SIZE))
+                    .font_size(f64::from(DesignValues::SIDEBAR_CAPTION_SIZE))
                     .font_weight(FontWeight::SEMI_BOLD)
                     .padding(Thickness::new(10.0, 4.0, 10.0, 4.0))
                     .foreground(ink)
@@ -309,11 +310,13 @@ impl PreferencesWindow {
                     render(band, &localizer, context, compact),
                 ));
             }
+            let (inline, block) = DesignValues::COMPACT_NAV_PADDING;
+            let (inline, block) = (f64::from(inline), f64::from(block));
             children.push(KeyedView::new(
                 "search",
                 Border::new()
                     .grid_row(1)
-                    .padding(Thickness::new(12.0, 4.0, 12.0, 4.0))
+                    .padding(Thickness::new(inline, block, inline, block))
                     .content(StackPanel::new().keyed_children(top)),
             ));
             children.push(KeyedView::new(
