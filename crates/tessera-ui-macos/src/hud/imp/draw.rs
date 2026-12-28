@@ -187,7 +187,12 @@ pub(super) fn prepared_image(
         .chunks_exact(frame.width * 4)
         .zip(rows.chunks_exact_mut(stride))
     {
-        for (pixel, out) in source.chunks_exact(4).zip(target.chunks_exact_mut(4)) {
+        for (pixel, out) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(target.as_chunks_mut::<4>().0.iter_mut())
+        {
             let alpha = u16::from(pixel[3]);
             out[0] = ((u16::from(pixel[0]) * alpha + 127) / 255) as u8;
             out[1] = ((u16::from(pixel[1]) * alpha + 127) / 255) as u8;
