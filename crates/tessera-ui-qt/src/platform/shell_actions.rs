@@ -181,6 +181,9 @@ mod qobject {
         #[cxx_name = "refreshSwapPicture"]
         fn refresh_swap_picture(self: &ShellActions, key: &QString);
         #[qinvokable]
+        #[cxx_name = "forgetSwapPicture"]
+        fn forget_swap_picture(self: &ShellActions, key: &QString);
+        #[qinvokable]
         #[cxx_name = "guideDeactivated"]
         fn guide_deactivated(self: &ShellActions, visible: bool, active: bool) -> bool;
         #[qinvokable]
@@ -424,6 +427,9 @@ impl qobject::ShellActions {
     }
     pub fn refresh_swap_picture(&self, key: &QString) {
         crate::hud::refresh_comparison(Some(&key.to_string()));
+    }
+    pub fn forget_swap_picture(&self, key: &QString) {
+        crate::hud::forget_comparison_key(&key.to_string());
     }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {

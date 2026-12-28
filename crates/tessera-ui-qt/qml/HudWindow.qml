@@ -24,6 +24,7 @@ Window {
     property bool moreContrast: Translation.moreContrast
     property real deviceScale: Screen.devicePixelRatio
     property string swapCacheKey: ""
+    Component.onDestruction: if (swapCacheKey !== "") ShellActions.forgetSwapPicture(swapCacheKey)
     onDeviceScaleChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     onMoreContrastChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     onLessMotionChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
@@ -60,11 +61,16 @@ Window {
         }
     }
 
-    function refreshSwapPicture(content, tick) {
+    function refreshSwapPicture(content, index) {
         const next = Object.assign({}, shown);
         next.comparison = JSON.parse(content);
         shown = next;
-        card.comparisonTick = tick;
+        card.comparisonIndex = index;
+    }
+    function clearSwapPicture() {
+        const next = Object.assign({}, shown);
+        next.comparison = null;
+        shown = next;
     }
 
     // Takes the card away at once.

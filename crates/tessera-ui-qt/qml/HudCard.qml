@@ -25,15 +25,8 @@ Kirigami.ShadowedRectangle {
     property string frames: ""
     property var artwork: null
     property var comparison: null
-    property int comparisonTick: 0
-    readonly property int comparisonIndex: !comparison || comparison.count === 0 || comparisonTick >= comparison.count * 2 ? (comparison?.count ?? 0) : comparisonTick % comparison.count
-    onComparisonChanged: comparisonTick = 0
-    Timer {
-        interval: card.comparison ? Math.max(1, card.comparison.frameMs) : 1
-        repeat: true
-        running: card.visible && card.comparison && card.comparison.count > 0 && card.comparisonTick < card.comparison.count * 2
-        onTriggered: card.comparisonTick++
-    }
+    property int comparisonIndex: 0
+    onComparisonChanged: comparisonIndex = 0
     // Where the card model places the image (`CardBadge.qml`).
     property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
@@ -286,10 +279,11 @@ Kirigami.ShadowedRectangle {
                         height: width * (card.comparison?.aspect ?? 0)
                         source: card.comparison ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/0" : ""
                         fillMode: Image.PreserveAspectFit
-                        Accessible.name: card.comparison?.nowName ?? ""
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: card.comparison?.nowDescription ?? ""
                     }
                     Text { text: card.comparison?.nowCaption ?? ""; color: card.detailColor }
-                    Text { text: card.comparison?.nowName ?? ""; color: card.titleColor; width: parent.width; elide: Text.ElideRight }
+                    Text { objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
                 }
                 Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
                 Column {
@@ -303,10 +297,11 @@ Kirigami.ShadowedRectangle {
                         height: width * (card.comparison?.aspect ?? 0)
                         source: card.comparison ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/1" : ""
                         fillMode: Image.PreserveAspectFit
-                        Accessible.name: card.comparison?.suggestedName ?? ""
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: card.comparison?.suggestedDescription ?? ""
                     }
                     Text { text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor }
-                    Text { text: card.comparison?.suggestedName ?? ""; color: card.titleColor; width: parent.width; elide: Text.ElideRight }
+                    Text { objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
                 }
             }
             Column {

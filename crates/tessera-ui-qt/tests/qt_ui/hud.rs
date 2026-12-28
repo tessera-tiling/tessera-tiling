@@ -229,7 +229,7 @@ crate::support::qt_tests! {
         let mut notice = HudNotice::told(Level::Info, "Swap offer\nThese windows do not fit");
         notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
         let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
-        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 5000);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 15000);
         support::settle();
         assert_eq!(root.text_of("comparison-now", "visible").as_deref(), Some("true"));
         assert_eq!(root.text_of("comparison-suggested", "visible").as_deref(), Some("true"));
@@ -248,14 +248,13 @@ crate::support::qt_tests! {
         assert!(proposed.iter().any(|pixel| pixel[0] > 0));
         assert!(support::until(|| pixels("comparison-now") != current));
         assert!(support::until(|| pixels("comparison-suggested") != proposed));
+        assert!(support::until(|| root.number("card", "comparisonIndex") == 75.0));
+        assert_ne!(pixels("comparison-now"), pixels("comparison-suggested"));
         let old_key = root.text("hud", "swapCacheKey");
-        let old_tick = root.number("card", "comparisonTick");
         let next_scale = if root.number("hud", "deviceScale") == 1.0 { "2" } else { "1" };
         root.set_text("hud", "deviceScale", next_scale);
         assert!(support::until(|| root.text("hud", "swapCacheKey") != old_key));
-        assert!(root.number("card", "comparisonTick") >= old_tick);
-        assert_eq!(root.text("comparison-now", "imageReady"), "true");
-        assert_eq!(root.text("comparison-suggested", "imageReady"), "true");
+        assert!(support::until(|| root.text_of("comparison-now", "imageReady").as_deref() == Some("true") && root.text_of("comparison-suggested", "imageReady").as_deref() == Some("true")));
         let key = root.text("hud", "swapCacheKey");
         let contrast = root.text("hud", "moreContrast") == "true";
         root.set_text("hud", "moreContrast", if contrast { "false" } else { "true" });
@@ -267,6 +266,38 @@ crate::support::qt_tests! {
         assert!(root.number("comparison-now-column", "x") > root.number("comparison-suggested-column", "x"));
         assert_eq!(root.text("comparison-arrow", "text"), "←");
         std::fs::remove_file(screenshot).unwrap();
+    }
+
+    fn swap_offer_keeps_its_action_when_picture_cannot_be_prepared() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        root.set_text("hud", "buttonLabels", r#"["Apply"]"#);
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 140, 900).unwrap()), 5000);
+        support::settle();
+        assert_eq!(root.text("hud", "visible"), "true");
+        assert_eq!(root.text("message", "text"), "Swap offer");
+        assert_eq!(root.text("hudButton0", "text"), "Apply");
+    }
+
+    fn swap_picture_names_wrap_and_describe_the_arrangement() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        let area = Rect::new(0, 0, 1000, 600).unwrap();
+        let picture = || HudPictureSource::Evaluated { name: "A very long custom layout name that must wrap in the comparison".into(), area, placements: vec![] };
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((picture(), picture()));
+        let tree = Hud::tree(&notice);
+        let localizer = Localizer::with_locale("en");
+        let parts = tessera_ui::toolkit::hud::HudParts::of(&tree).unwrap().comparison.unwrap();
+        let expected = parts.now.accessible_name.as_ref().unwrap().resolve(&localizer);
+        let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 430, 900).unwrap()), 5000);
+        support::settle();
+        assert!(support::until(|| root.text_of("comparison-now-name", "lineCount").and_then(|value| value.parse::<u32>().ok()).is_some_and(|count| count > 1)));
+        assert!(support::until(|| root.accessible_name("comparison-now").as_deref() == Some(expected.as_str())));
     }
 
     fn the_line_hides_itself_after_its_timeout() {

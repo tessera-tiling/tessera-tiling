@@ -215,6 +215,8 @@ pub struct CardComparison {
     pub suggested_caption: String,
     pub now_name: String,
     pub suggested_name: String,
+    pub now_description: String,
+    pub suggested_description: String,
 }
 
 /// What the card shows for the tree of a notice, as the strings its QML properties hold.
@@ -291,6 +293,18 @@ pub(super) fn card_content_of(
                 suggested_caption: text(parts.suggested_caption),
                 now_name: text(parts.now_name),
                 suggested_name: text(parts.suggested_name),
+                now_description: parts
+                    .now
+                    .accessible_name
+                    .as_ref()
+                    .map(|name| name.resolve(localizer))
+                    .unwrap_or_default(),
+                suggested_description: parts
+                    .suggested
+                    .accessible_name
+                    .as_ref()
+                    .map(|name| name.resolve(localizer))
+                    .unwrap_or_default(),
             })
         }),
         artwork: parts
@@ -389,6 +403,12 @@ struct LiveComparison {
     room: u32,
     direction: TextDirection,
     key: String,
+    generation: u64,
+    started: std::time::Instant,
+    frame_ms: u32,
+    count: u32,
+    reduced: bool,
+    timer_running: bool,
 }
 thread_local! { static LIVE_COMPARISON: RefCell<Option<LiveComparison>> = const { RefCell::new(None) }; }
 
@@ -399,6 +419,14 @@ pub(super) fn forget_comparison(root: Root) {
         }
     });
 }
+pub(crate) fn forget_comparison_key(key: &str) {
+    LIVE_COMPARISON.with(|slot| {
+        if slot.borrow().as_ref().is_some_and(|live| live.key == key) {
+            slot.borrow_mut().take();
+            shim::clear_swap_frames(key);
+        }
+    });
+}
 
 pub(super) fn set_comparison_base(root: Root, drawn: DrawnValues) {
     LIVE_COMPARISON.with(|slot| {
@@ -406,6 +434,52 @@ pub(super) fn set_comparison_base(root: Root, drawn: DrawnValues) {
             live.drawn = drawn;
         }
     });
+}
+
+fn start_comparison_timer(root: Root, generation: u64) {
+    let interval = LIVE_COMPARISON.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let live = slot.as_mut()?;
+        if live.root != root || live.generation != generation || live.timer_running || live.reduced
+        {
+            return None;
+        }
+        live.timer_running = true;
+        Some(live.frame_ms)
+    });
+    let Some(interval) = interval else {
+        return;
+    };
+    tessera_ui::Timers::every(
+        &super::QtTimers,
+        Duration::from_millis(u64::from(interval)),
+        Box::new(move || {
+            let sample = LIVE_COMPARISON.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                let live = slot
+                    .as_mut()
+                    .filter(|live| live.root == root && live.generation == generation)?;
+                if live.reduced || root.text_of(OBJECT_NAME, "visible").as_deref() != Some("true") {
+                    live.timer_running = false;
+                    return None;
+                }
+                let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
+                clock.advance(live.started.elapsed());
+                if !clock.needs_frame() {
+                    live.timer_running = false;
+                }
+                Some((
+                    clock.frame_index(live.frame_ms).min(live.count),
+                    clock.needs_frame(),
+                ))
+            });
+            let Some((index, continuing)) = sample else {
+                return false;
+            };
+            root.set_text(CARD_OBJECT_NAME, "comparisonIndex", &index.to_string());
+            continuing
+        }),
+    );
 }
 
 pub(crate) fn refresh_comparison(key: Option<&str>) {
@@ -423,6 +497,7 @@ pub(crate) fn refresh_comparison(key: Option<&str>) {
     let more = live.root.text_of(OBJECT_NAME, "moreContrast").as_deref() == Some("true");
     let appearance = crate::platform::QtEnvironmentAppearance::new(None, None, reduced, more);
     let drawn = live.drawn.for_notice(&appearance);
+    shim::clear_swap_frames(&live.key);
     let Some((next, value)) = prepare_comparison(
         &live.source,
         &drawn,
@@ -431,18 +506,35 @@ pub(crate) fn refresh_comparison(key: Option<&str>) {
         reduced,
         live.direction,
     ) else {
+        forget_comparison(live.root);
+        live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
+        live.root.invoke("clearSwapPicture");
         return;
     };
-    let tick = read_number(live.root, CARD_OBJECT_NAME, "comparisonTick") as i32;
+    live.frame_ms = value["frameMs"].as_u64().expect("prepared frame duration") as u32;
+    live.count = value["count"].as_u64().expect("prepared frame count") as u32;
+    live.reduced = reduced;
+    let mut clock = tessera_ui::hud::SwapContentTimeline::new(reduced);
+    if !reduced {
+        clock.advance(live.started.elapsed());
+    }
+    let index = clock.frame_index(live.frame_ms).min(live.count) as i32;
     if live
         .root
-        .invoke_text("refreshSwapPicture", &value.to_string(), tick)
+        .invoke_text("refreshSwapPicture", &value.to_string(), index)
     {
-        shim::clear_swap_frames(&live.key);
         live.root.set_text(OBJECT_NAME, "swapCacheKey", &next);
         live.key = next;
+        let generation = live.generation;
+        let root = live.root;
         LIVE_COMPARISON.with(|slot| slot.replace(Some(live)));
+        if clock.needs_frame() {
+            start_comparison_timer(root, generation);
+        }
     } else {
+        forget_comparison(live.root);
+        live.root.set_text(OBJECT_NAME, "swapCacheKey", "");
+        live.root.invoke("clearSwapPicture");
         shim::clear_swap_frames(&next);
     }
 }
@@ -459,9 +551,7 @@ fn prepare_comparison(
     use tessera_ui::preview::artwork::{PASS_MS, PreparedSwap};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
-    let width = room
-        .saturating_sub(tessera_ui::hud::SWAP_ARROW_WIDTH + 2 * tessera_ui::hud::SWAP_PICTURE_GAP)
-        / 2;
+    let width = tessera_ui::hud::swap_picture_width(room)?;
     let size = (
         width.checked_mul(scale)?,
         ((f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32)
@@ -480,19 +570,16 @@ fn prepare_comparison(
     } else {
         PASS_MS.div_ceil(frames.frame_ms)
     };
-    for i in 0..=count {
-        let pair = frames.at(if i == count {
-            frames.duration_ms
-        } else {
-            i * frames.frame_ms
-        });
-        for (side, frame) in pair.iter().enumerate() {
-            if !shim::put_swap_frame(&format!("{id}/{i}/{side}"), &frame.pixels) {
-                shim::clear_swap_frames(&id);
-                return None;
-            }
-        }
-    }
+    let mut index = 0usize;
+    let frames = frames.map(|frame| {
+        let key = format!("{id}/{}/{}", index / 2, index % 2);
+        index += 1;
+        shim::put_swap_frame(&key, &frame.pixels).then_some(())
+    });
+    let Some(frames) = frames else {
+        shim::clear_swap_frames(&id);
+        return None;
+    };
     Some((
         id.clone(),
         serde_json::json!({
@@ -500,6 +587,7 @@ fn prepare_comparison(
             "gap": tessera_ui::hud::SWAP_PICTURE_GAP, "arrowWidth": tessera_ui::hud::SWAP_ARROW_WIDTH, "aspect": tessera_ui::hud::SWAP_PICTURE_ASPECT,
             "nowCaption": comparison.now_caption, "suggestedCaption": comparison.suggested_caption,
             "nowName": comparison.now_name, "suggestedName": comparison.suggested_name,
+            "nowDescription": comparison.now_description, "suggestedDescription": comparison.suggested_description,
             "arrow": tessera_ui::hud::swap_arrow(direction), "rtl": direction == TextDirection::Rtl,
         }),
     ))
@@ -568,6 +656,9 @@ pub fn show_card(
     let old_key = root
         .text_of(OBJECT_NAME, "swapCacheKey")
         .unwrap_or_default();
+    if !old_key.is_empty() {
+        shim::clear_swap_frames(&old_key);
+    }
     let mut json: serde_json::Value =
         serde_json::from_str(&content.json()).expect("card content is valid JSON");
     if let Some(comparison) = comparison {
@@ -575,36 +666,43 @@ pub fn show_card(
             .round()
             .max(1.0) as u32;
         let reduced = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
-        let Some((key, value)) =
+        if let Some((key, value)) =
             prepare_comparison(comparison, drawn, text_room, scale, reduced, direction)
-        else {
+        {
+            root.set_text(OBJECT_NAME, "swapCacheKey", &key);
+            LIVE_COMPARISON.with(|slot| {
+                slot.replace(Some(LiveComparison {
+                    root,
+                    source: comparison.clone(),
+                    drawn: *drawn,
+                    room: text_room,
+                    direction,
+                    key: key.clone(),
+                    generation: key.parse().expect("numeric comparison generation"),
+                    started: std::time::Instant::now(),
+                    frame_ms: value["frameMs"].as_u64().expect("prepared frame duration") as u32,
+                    count: value["count"].as_u64().expect("prepared frame count") as u32,
+                    reduced,
+                    timer_running: false,
+                }))
+            });
+            json["comparison"] = value;
+        } else {
             forget_comparison(root);
-            if !old_key.is_empty() {
-                shim::clear_swap_frames(&old_key);
-                root.set_text(OBJECT_NAME, "swapCacheKey", "");
-            }
-            root.invoke("dismiss");
-            return;
-        };
-        root.set_text(OBJECT_NAME, "swapCacheKey", &key);
-        LIVE_COMPARISON.with(|slot| {
-            slot.replace(Some(LiveComparison {
-                root,
-                source: comparison.clone(),
-                drawn: *drawn,
-                room: text_room,
-                direction,
-                key: key.clone(),
-            }))
-        });
-        json["comparison"] = value;
+            root.set_text(OBJECT_NAME, "swapCacheKey", "");
+        }
     } else {
         forget_comparison(root);
         root.set_text(OBJECT_NAME, "swapCacheKey", "");
     }
     root.invoke_text("present", &json.to_string(), milliseconds);
-    if !old_key.is_empty() {
-        shim::clear_swap_frames(&old_key);
+    if let Some(generation) = LIVE_COMPARISON.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .filter(|live| live.root == root)
+            .map(|live| live.generation)
+    }) {
+        start_comparison_timer(root, generation);
     }
     let text = measured_text(root, !content.detail.is_empty());
     let line = read_number(root, "message", "firstLineHeight");
