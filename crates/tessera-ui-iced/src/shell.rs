@@ -88,7 +88,7 @@ impl SwapSource {
 }
 
 impl HudComparison {
-    fn request(&self, card: &HudCard, area: Rect, scale: f32) {
+    pub(crate) fn request(&self, card: &HudCard, area: Rect, scale: f32) {
         if let Some(source) = &self.source {
             let room = tessera_ui::hud::fit_swap_card(card, area, None).text_room;
             if let Some(width) = tessera_ui::hud::swap_picture_width(room) {
@@ -97,7 +97,7 @@ impl HudComparison {
         }
     }
 
-    fn poll(&mut self) {
+    pub(crate) fn poll(&mut self) {
         let Some(source) = &self.source else { return };
         let mut pending = source.pending.lock().expect("preview receiver");
         if let Some(result) = pending

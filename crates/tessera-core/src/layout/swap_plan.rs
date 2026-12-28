@@ -78,12 +78,10 @@ impl SwapWitness {
                 if now.output() == expected.output()
                     && now.observed.identity == expected.observed.identity
                     && now.output() != target
+                    && (current.output(target).is_none()
+                        || restored.move_window_to_output(id, target).is_err())
                 {
-                    if current.output(target).is_none()
-                        || restored.move_window_to_output(id, target).is_err()
-                    {
-                        complete = false;
-                    }
+                    complete = false;
                 }
             }
         }
