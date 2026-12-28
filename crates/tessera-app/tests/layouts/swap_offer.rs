@@ -193,6 +193,30 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
 }
 
 #[test]
+fn swap_offer_never_searches_or_accepts_a_custom_layout_without_access() {
+    let (state, refusal) = refused_swap();
+    let mut port = FakeCustomLayouts::with_scripts(&[("balanced", "source")]);
+    let localizer = Localizer::with_locale("en");
+    let mut search = SwapSearch::begin(&mut port, &state, &refusal, &localizer, 21, false).unwrap();
+    assert!(matches!(
+        search.poll(&mut port, &state, &localizer),
+        SwapSearchResult::Found(SwapChoice::Builtin(_)) | SwapSearchResult::NoFit
+    ));
+    assert!(
+        SwapSearch::begin_for_choice(
+            &mut port,
+            &state,
+            &refusal,
+            &localizer,
+            22,
+            false,
+            &SwapChoice::Custom("balanced".into()),
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn swap_offer_preflight_rechecks_only_the_chosen_layout_without_mutation() {
     let (state, refusal) = refused_swap();
     let original = state.clone();
