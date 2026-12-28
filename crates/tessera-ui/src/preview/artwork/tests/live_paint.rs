@@ -312,6 +312,21 @@ fn artwork_swap_moves_only_sample_main_and_last_in_now_panel() {
     );
 }
 #[test]
+fn hud_comparison_keeps_card_thumbnail_geometry_while_animating() {
+    use crate::preview::tiles::{HUD_SAMPLE_WINDOWS, thumbnail_miniature};
+    let before = thumbnail_miniature(LayoutId::Tall, HUD_SAMPLE_WINDOWS);
+    let after = thumbnail_miniature(LayoutId::Grid, HUD_SAMPLE_WINDOWS);
+    let (left, right) = comparison_miniatures(&before, &after, Playback::At(600)).unwrap();
+    assert_ne!(left.tiled[0].rect, before.tiled[0].rect);
+    assert_eq!(left.tiled[1].rect, before.tiled[1].rect);
+    assert_ne!(left.tiled[3].rect, before.tiled[3].rect);
+    assert_eq!(right.tiled[0].rect, before.tiled[0].rect);
+    let (left, right) = comparison_miniatures(&before, &after, Playback::At(4900)).unwrap();
+    assert_eq!(left, before);
+    assert_eq!(right, after);
+    assert!(crate::preview::tiles::hud_thumbnail_plan(&left, &DrawnValues::DEFAULT).is_some());
+}
+#[test]
 fn artwork_symbol_mapping_selects_the_approved_files() {
     for (symbol, name) in [
         (Symbol::Section(SectionId::About), "about"),

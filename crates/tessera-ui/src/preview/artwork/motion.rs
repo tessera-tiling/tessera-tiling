@@ -59,6 +59,50 @@ pub fn swap_frames(
     Some((left, right))
 }
 
+/// Produces the two fixed HUD samples at one point in the comparison.
+/// The existing HUD thumbnail painter supplies their styling and accent.
+pub fn comparison_miniatures(
+    before: &crate::toolkit::component::Miniature,
+    after: &crate::toolkit::component::Miniature,
+    playback: Playback,
+) -> Option<(
+    crate::toolkit::component::Miniature,
+    crate::toolkit::component::Miniature,
+)> {
+    let rects = |mini: &crate::toolkit::component::Miniature| {
+        mini.tiled
+            .iter()
+            .chain(&mini.floating)
+            .map(|piece| piece.rect)
+            .collect::<Vec<_>>()
+    };
+    let size = crate::toolkit::drawn::PREVIEW_AREA;
+    let (left_rects, right_rects) = swap_frames(
+        &rects(before),
+        &rects(after),
+        (f64::from(size.width()), f64::from(size.height())),
+        playback,
+    )?;
+    let mut left = before.clone();
+    let mut right = after.clone();
+    for (piece, rect) in left
+        .tiled
+        .iter_mut()
+        .chain(&mut left.floating)
+        .zip(left_rects)
+    {
+        piece.rect = rect;
+    }
+    for (piece, rect) in right
+        .tiled
+        .iter_mut()
+        .chain(&mut right.floating)
+        .zip(right_rects)
+    {
+        piece.rect = rect;
+    }
+    Some((left, right))
+}
 // Approved paths use the same command sequence at both ends of each segment.
 fn interpolate(a: &str, b: &str, t: f64) -> Option<String> {
     if a == b || t <= 0. {
