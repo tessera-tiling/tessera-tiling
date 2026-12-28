@@ -119,6 +119,54 @@ fn add_layout_offers_each_layout_outside_the_cycle() {
             let name = en(tessera_ui::preferences::layout_message(*layout).as_str());
             assert!(!listed.contains(&name), "{name} is in the cycle already");
         }
+        assert!(
+            support::press_key(
+                &sheet,
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty()
+            ) > 0,
+            "the sheet handles Escape"
+        );
+        assert!(wait_until(|| !sheet.is_mapped()), "Escape closes the sheet");
+        add.emit_clicked();
+        let reopened = || {
+            find_named(
+                page.window.upcast_ref(),
+                tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME,
+            )
+            .filter(|sheet| sheet.is_mapped())
+            .or_else(|| {
+                gtk4::Window::list_toplevels()
+                    .into_iter()
+                    .filter(|window| {
+                        window.widget_name()
+                            == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
+                            && window.is_mapped()
+                    })
+                    .next()
+            })
+        };
+        assert!(wait_until(|| reopened().is_some()), "the sheet reopens");
+        let sheet = reopened().expect("the reopened sheet");
+        let listed: Vec<String> = Page::labels(&sheet)
+            .into_iter()
+            .map(|label| label.text().to_string())
+            .collect();
+        for name in &outside {
+            assert!(listed.contains(name), "the reopened sheet offers {name}");
+        }
+        assert!(
+            support::press_key(
+                &sheet,
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty()
+            ) > 0,
+            "the reopened sheet handles Escape"
+        );
+        assert!(
+            wait_until(|| !sheet.is_mapped()),
+            "Escape closes the reopened sheet"
+        );
     });
 }
 
