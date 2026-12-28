@@ -105,6 +105,28 @@ fn a_refused_exchange_reports_its_proposed_stack() {
 }
 
 #[test]
+fn overflow_preserves_the_larger_window_outside_a_failing_bsp_branch() {
+    let mut state = tall(&[1, 2, 3]);
+    state.set_work_area(OUTPUT, rect(0, 0, 1800, 1000));
+    state.set_output_layout(OUTPUT, LayoutId::Bsp);
+    for (id, height) in [(1, 900), (2, 600), (3, 600)] {
+        state.set_declared_minimum(WindowId::new(id), LearnedMinimum { width: 0, height });
+    }
+    assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(2)));
+}
+
+#[test]
+fn overflow_uses_the_first_failing_axis_of_an_aggregate_grid() {
+    let mut state = tall(&SEPARATE);
+    state.set_work_area(OUTPUT, rect(0, 0, 1000, 1100));
+    state.set_output_layout(OUTPUT, LayoutId::Grid);
+    for (id, width, height) in [(1, 600, 0), (2, 600, 600), (4, 0, 600)] {
+        state.set_declared_minimum(WindowId::new(id), LearnedMinimum { width, height });
+    }
+    assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(2)));
+}
+
+#[test]
 fn late_stack_floors_reach_overflow_instead_of_creating_a_third_column() {
     let mut state = tall(&STACKED);
     for id in [3, 1] {
