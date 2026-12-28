@@ -35,7 +35,8 @@ pub use id::{LAYOUT_META, LayoutId, LayoutMeta};
 pub use split::{apply_ceilings, apply_floors};
 pub use suggest::{
     Aspect, LARGE_MIN_WIDTH_MM, OutputClass, PORTRAIT_MAX_ASPECT, SUPER_ULTRAWIDE_MIN_ASPECT,
-    ULTRAWIDE_MIN_ASPECT, classify_output, suggest_builtin_swap_layout, suggest_layout,
+    SwapCandidateOutput, SwapScore, ULTRAWIDE_MIN_ASPECT, classify_output, score_swap_candidate,
+    suggest_builtin_swap_layout, suggest_layout,
 };
 pub use types::{
     ADAPTIVE_MAX_COLUMNS, ESTIMATE_LOGICAL_PPI, LayoutOptions, OutputWidth, Placement,

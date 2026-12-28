@@ -96,7 +96,7 @@ pub fn suggest_layout(frame: Rect, physical: PhysicalSize, current: LayoutId) ->
 pub fn suggest_builtin_swap_layout(
     state: &crate::Session,
     refusal: &crate::error::ExchangeRefusal,
-) -> Option<LayoutId> {
+) -> Option<(LayoutId, SwapScore)> {
     use crate::commands::stage_swap;
     use crate::model::ArrangementMode;
 
@@ -156,47 +156,60 @@ pub fn suggest_builtin_swap_layout(
             best = Some((layout, score));
         }
     }
-    best.map(|(layout, _)| layout)
+    best
 }
 
-struct SwapScore {
-    main_fits: bool,
-    secondary: (u64, u64),
-    displacement: u64,
+/// One output's committed and proposed placements for ranking.
+pub struct SwapCandidateOutput<'a> {
+    pub output: crate::OutputId,
+    pub before: &'a [super::Placement],
+    pub after: &'a [super::Placement],
+    pub main: Option<super::WindowId>,
 }
 
-impl SwapScore {
-    fn better_than(&self, other: &Self) -> bool {
-        use std::cmp::Ordering;
-        self.main_fits
-            .cmp(&other.main_fits)
-            .then_with(|| {
-                (u128::from(self.secondary.0) * u128::from(other.secondary.1))
-                    .cmp(&(u128::from(other.secondary.0) * u128::from(self.secondary.1)))
-            })
-            .then_with(|| other.displacement.cmp(&self.displacement))
-            == Ordering::Greater
-    }
-}
-
-fn swap_score(
+/// Ranks a complete candidate without applying it.
+pub fn score_swap_candidate(
     state: &crate::Session,
-    before: &[(crate::OutputId, Vec<super::Placement>)],
+    outputs: &[SwapCandidateOutput<'_>],
     left: super::WindowId,
     right: super::WindowId,
 ) -> Option<SwapScore> {
+    if outputs.is_empty()
+        || outputs.iter().enumerate().any(|(index, plan)| {
+            outputs[..index]
+                .iter()
+                .any(|earlier| earlier.output == plan.output)
+        })
+    {
+        return None;
+    }
+    for window in [left, right] {
+        let output = state.window(window)?.output();
+        if !outputs.iter().any(|plan| plan.output == output) {
+            return None;
+        }
+    }
+    if state.policy.arrangement == crate::model::ArrangementMode::Shared
+        && state
+            .tiled_outputs()
+            .iter()
+            .any(|output| !outputs.iter().any(|plan| plan.output == *output))
+    {
+        return None;
+    }
     let mut score = SwapScore {
         main_fits: true,
         secondary: (1, 1),
         displacement: 0,
     };
-    for (output, old) in before {
-        let layout = state.effective(Some(*output)).layout();
-        let area = state.output_work_area(*output)?;
-        let frames = state.placements_for_output(*output).ok()?;
-        let members = state.tiled_window_ids(*output);
-        if frames.len() != members.len() || state.script_frames_refusal(*output, &frames).is_some()
-        {
+    for plan in outputs {
+        let output = plan.output;
+        let old = plan.before;
+        let frames = plan.after;
+        let layout = state.effective(Some(output)).layout();
+        let area = state.output_work_area(output)?;
+        let members = state.tiled_window_ids(output);
+        if frames.len() != members.len() || state.script_frames_refusal(output, frames).is_some() {
             return None;
         }
         for (index, placement) in frames.iter().enumerate() {
@@ -210,22 +223,21 @@ fn swap_score(
         if frames.is_empty() {
             continue;
         }
-        let main = if layout.is_paned() {
-            frames.first()?
-        } else {
-            frames
+        let main = match plan.main {
+            Some(main) => frames.iter().find(|placement| placement.window == main)?,
+            None => frames
                 .iter()
                 .find(|placement| placement.window == left)
                 .or_else(|| frames.iter().find(|placement| placement.window == right))
-                .unwrap_or(&frames[0])
+                .unwrap_or(&frames[0]),
         };
         let tiles: Vec<_> = members
             .iter()
             .map(|&window| super::WindowTile { window })
             .collect();
-        let options = state.effective(Some(*output)).options;
+        let options = state.effective(Some(output)).options;
         let request = state.layout_request(
-            *output,
+            output,
             layout,
             area,
             &tiles,
@@ -244,7 +256,7 @@ fn swap_score(
         let size = |frame: Rect| u64::from(frame.width()) * u64::from(frame.height());
         score.main_fits &=
             u128::from(size(main.frame)) * frames.len() as u128 >= u128::from(area_size);
-        for placement in &frames {
+        for placement in frames {
             if placement.window != main.window {
                 let part = size(placement.frame);
                 if u128::from(part) * u128::from(score.secondary.1)
@@ -268,4 +280,55 @@ fn swap_score(
         }
     }
     Some(score)
+}
+
+/// A candidate's geometric rank; comparison uses exact fractions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwapScore {
+    main_fits: bool,
+    secondary: (u64, u64),
+    displacement: u64,
+}
+
+impl SwapScore {
+    /// Whether this geometry ranks ahead, excluding the order tie-break.
+    pub fn better_than(&self, other: &Self) -> bool {
+        use std::cmp::Ordering;
+        self.main_fits
+            .cmp(&other.main_fits)
+            .then_with(|| {
+                (u128::from(self.secondary.0) * u128::from(other.secondary.1))
+                    .cmp(&(u128::from(other.secondary.0) * u128::from(self.secondary.1)))
+            })
+            .then_with(|| other.displacement.cmp(&self.displacement))
+            == Ordering::Greater
+    }
+}
+
+fn swap_score(
+    state: &crate::Session,
+    before: &[(crate::OutputId, Vec<super::Placement>)],
+    left: super::WindowId,
+    right: super::WindowId,
+) -> Option<SwapScore> {
+    let after = before
+        .iter()
+        .map(|(output, _)| state.placements_for_output(*output).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let plans: Vec<_> = before
+        .iter()
+        .zip(&after)
+        .map(|((output, old), frames)| SwapCandidateOutput {
+            output: *output,
+            before: old,
+            after: frames,
+            main: state
+                .effective(Some(*output))
+                .layout()
+                .is_paned()
+                .then(|| frames.first().map(|p| p.window))
+                .flatten(),
+        })
+        .collect();
+    score_swap_candidate(state, &plans, left, right)
 }

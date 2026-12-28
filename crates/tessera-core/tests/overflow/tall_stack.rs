@@ -72,7 +72,7 @@ fn swap_offer_rank_finds_wide_without_changing_the_current_arrangement() {
     };
     let unchanged = state.clone();
     assert_eq!(
-        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts),
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
         Some(LayoutId::Wide)
     );
     assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
@@ -92,7 +92,7 @@ fn swap_offer_rank_rejects_a_stale_destination() {
     };
     facts.destinations[0].rank = Some(999);
     assert_eq!(
-        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts),
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
         None
     );
 }
@@ -113,7 +113,7 @@ fn swap_offer_rank_does_not_propose_a_partial_cross_output_exchange() {
     };
     let unchanged = state.clone();
     assert_eq!(
-        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts),
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
         None
     );
     assert_eq!(state, unchanged);
@@ -151,6 +151,37 @@ fn swap_offer_trial_stages_both_outputs_without_moving_the_session() {
     );
     assert_eq!(trial.tiled_window_ids(other), [WindowId::new(1)]);
     assert_eq!(state, before);
+}
+
+#[test]
+fn swap_offer_rank_accepts_valid_script_geometry_and_rejects_shared_slots() {
+    use tessera_core::layout::{SwapCandidateOutput, score_swap_candidate};
+
+    let mut state = tall(&SEPARATE);
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    let mut trial =
+        tessera_core::commands::stage_swap(&state, WindowId::new(1), WindowId::new(4)).unwrap();
+    trial.set_output_layout(OUTPUT, LayoutId::Wide);
+    let mut frames = trial.placements_for_output(OUTPUT).unwrap();
+    let score = |frames: &[tessera_core::layout::Placement]| {
+        score_swap_candidate(
+            &trial,
+            &[SwapCandidateOutput {
+                output: OUTPUT,
+                before: &before,
+                after: frames,
+                main: Some(WindowId::new(4)),
+            }],
+            WindowId::new(1),
+            WindowId::new(4),
+        )
+    };
+    assert!(score(&frames).is_some());
+    frames[1].frame = frames[0].frame;
+    assert!(score(&frames).is_none());
 }
 
 #[test]
