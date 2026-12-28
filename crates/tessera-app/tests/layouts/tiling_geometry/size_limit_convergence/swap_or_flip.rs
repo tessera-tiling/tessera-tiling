@@ -88,6 +88,21 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn a_missing_swap_offer_button_says_no_suggestion_is_waiting() {
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::tray::TrayAction;
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    let answer = fx.session.handle(Input::Tray(TrayAction::AnswerSwap {
+        id: "missing".into(),
+        answer: SwapAnswer::Apply,
+    }));
+    answer.result.unwrap();
+    assert!(answer.feedback.iter().any(|notice| notice.text == "No layout suggestion is waiting for this monitor."));
+    assert_eq!(frames(&fx), before);
+}
+
+#[test]
 fn swap_offer_duplicate_actions_leave_unrelated_layout_unchanged() {
     use tessera_core::layout::LayoutId;
     let mut fx = start("tall", &TALL);
@@ -1529,14 +1544,16 @@ fn swap_offer_accept_unconfirmed_frames_restore_previous_arrangement() {
     assert_eq!(frames(&fx), before);
 }
 #[rstest]
-#[case::current(false, false, false)]
-#[case::changed_script(true, false, false)]
-#[case::licence_lost(false, true, false)]
-#[case::lease_expired(false, false, true)]
+#[case::current(false, false, false, false)]
+#[case::changed_script(true, false, false, false)]
+#[case::licence_lost(false, true, false, false)]
+#[case::lease_expired(false, false, true, false)]
+#[case::lease_expired_and_projected(false, false, true, true)]
 fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(
     #[case] stale: bool,
     #[case] licence_lost: bool,
     #[case] lease_expired: bool,
+    #[case] project_expiry: bool,
 ) {
     use std::sync::{Arc, Mutex};
     use tessera_app::{EvaluationOutcome, LayoutResult};
@@ -1704,6 +1721,10 @@ fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(
                 .is_none()
         );
         let action = notice.actions.as_ref().unwrap().0.action.clone();
+        if project_expiry {
+            fx.session.with_feature_access(tessera_app_test_support::harness::free());
+            settle(&mut fx);
+        }
         let result = fx.session.handle(Input::Tray(action));
         result.result.unwrap();
         assert!(result.feedback.iter().any(|notice| notice.text == "Tessera Pro is no longer active."));

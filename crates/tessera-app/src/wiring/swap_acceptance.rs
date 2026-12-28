@@ -64,6 +64,11 @@ impl App {
             .filter(|offer| offer.id == id)
             .cloned()
         else {
+            self.push_feedback(HudNotice::told(
+                Level::Warning,
+                self.localizer
+                    .text(tessera_i18n::ids::ERROR_LAYOUT_SUGGESTION_NONE),
+            ));
             return Ok(());
         };
         if offer.requires_custom_access()
