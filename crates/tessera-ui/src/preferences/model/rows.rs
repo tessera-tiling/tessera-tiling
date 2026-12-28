@@ -49,3 +49,22 @@ pub struct WorkspaceAssignmentRow {
     /// Whether the assignment applies to new windows (absent in the file means enabled).
     pub enabled: bool,
 }
+
+/// The license of the running program, independent of its enabled features.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProgramLicense {
+    /// Short name for the version line and license fold.
+    #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
+    pub name: crate::preferences::wire::Static,
+    /// Catalog message for the open fold.
+    pub summary: tessera_i18n::Message,
+}
+
+impl Default for ProgramLicense {
+    fn default() -> Self {
+        Self {
+            name: crate::preferences::license_name(),
+            summary: tessera_i18n::ids::UI_ABOUT_LICENSE_SUMMARY,
+        }
+    }
+}

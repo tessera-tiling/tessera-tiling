@@ -473,14 +473,17 @@ fn a_spacing_plan_has_no_canvas_and_spaces_the_windows_as_the_session_has_them()
 #[test]
 fn a_thumbnail_plan_gives_a_floating_cell_a_dashed_outline_and_a_shadow() {
     let (width, height) = area_size();
-    let cell = |kind| ThumbnailCell { window: None, rect: PreviewRect {
-        x: 10.0,
-        y: 10.0,
-        width: 40.0,
-        height: 30.0,
-    },
-    letter: "T".to_owned(),
-    kind, };
+    let cell = |kind| ThumbnailCell {
+        window: None,
+        rect: PreviewRect {
+            x: 10.0,
+            y: 10.0,
+            width: 40.0,
+            height: 30.0,
+        },
+        letter: "T".to_owned(),
+        kind,
+    };
     let cells = [
         cell(CellKind::Main),
         cell(CellKind::Tiled),
@@ -609,14 +612,17 @@ fn the_picture_plans_golden_covers_a_layout_the_small_look_the_spacing_and_a_thu
     };
     let spacing = spacing_plan(&spaced, &DRAWN, width * 2.0, height * 2.0).expect("a plan");
     plan_dump("spacing", &spacing, &mut out);
-    let cell = |kind, x| ThumbnailCell { window: None, rect: PreviewRect {
-        x,
-        y: 10.0,
-        width: 40.0,
-        height: 30.0,
-    },
-    letter: "T".to_owned(),
-    kind, };
+    let cell = |kind, x| ThumbnailCell {
+        window: None,
+        rect: PreviewRect {
+            x,
+            y: 10.0,
+            width: 40.0,
+            height: 30.0,
+        },
+        letter: "T".to_owned(),
+        kind,
+    };
     let cells = [
         cell(CellKind::Main, 10.0),
         cell(CellKind::Tiled, 55.0),

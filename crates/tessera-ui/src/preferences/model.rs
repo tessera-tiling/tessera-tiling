@@ -8,7 +8,8 @@ mod rows;
 pub use choices::{ArrangementChoice, ScopeChoice};
 pub use fault::ConfigurationFault;
 pub use rows::{
-    LayoutSuggestionRow, SwapOfferRow, SwapUndoRow, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    LayoutSuggestionRow, ProgramLicense, SwapOfferRow, SwapUndoRow, WorkspaceAssignmentRow,
+    WorkspaceLayoutRow,
 };
 
 use crate::preferences::{
@@ -57,25 +58,6 @@ pub struct RuleFields {
 /// The model's tab and the navigation's section are one enum, declared once
 /// with its table in [`navigation::SECTIONS`]; this name stays for the model.
 pub type PreferenceTab = navigation::SectionId;
-
-/// The license of the running program, independent of its enabled features.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ProgramLicense {
-    /// Short name for the version line and license fold.
-    #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
-    pub name: crate::preferences::wire::Static,
-    /// Catalog message for the open fold.
-    pub summary: tessera_i18n::Message,
-}
-
-impl Default for ProgramLicense {
-    fn default() -> Self {
-        Self {
-            name: crate::preferences::license_name(),
-            summary: tessera_i18n::ids::UI_ABOUT_LICENSE_SUMMARY,
-        }
-    }
-}
 
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

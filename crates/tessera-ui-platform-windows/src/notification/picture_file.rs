@@ -247,7 +247,14 @@ mod tests {
         let directory = root.path().join("pictures");
         prepare(&directory).unwrap();
         let link = root.path().join("link");
-        std::os::windows::fs::symlink_dir(&directory, &link).unwrap();
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .args([&link, &directory])
+                .status()
+                .unwrap()
+                .success()
+        );
         assert_eq!(
             prepare(&link).unwrap_err().kind(),
             io::ErrorKind::PermissionDenied
