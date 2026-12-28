@@ -180,6 +180,22 @@ fn swap_offer_rank_accepts_valid_script_geometry_and_rejects_shared_slots() {
         )
     };
     assert!(score(&frames).is_some());
+    let mut restricted = trial.clone();
+    restricted.update_policy(|policy| policy.window_minimum_size.width = 1000);
+    assert!(
+        score_swap_candidate(
+            &restricted,
+            &[SwapCandidateOutput {
+                output: OUTPUT,
+                before: &before,
+                after: &frames,
+                main: Some(WindowId::new(4))
+            }],
+            WindowId::new(1),
+            WindowId::new(4),
+        )
+        .is_none()
+    );
     frames[1].frame = frames[0].frame;
     assert!(score(&frames).is_none());
 }

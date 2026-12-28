@@ -208,6 +208,12 @@ pub fn score_swap_candidate(
         let frames = plan.after;
         let layout = state.effective(Some(output)).layout();
         let area = state.output_work_area(output)?;
+        let minimum = state.policy.window_minimum_size;
+        if frames.iter().any(|placement| {
+            placement.frame.width() < minimum.width || placement.frame.height() < minimum.height
+        }) {
+            return None;
+        }
         let members = state.tiled_window_ids(output);
         if frames.len() != members.len() || state.script_frames_refusal(output, frames).is_some() {
             return None;
