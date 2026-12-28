@@ -104,9 +104,9 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
         };
         let mut window = host.inner.controller();
         let expected = if toast_lifetime {
-            "step `saved toast` failed"
+            "step `saved toast` failed: toast lifetime"
         } else {
-            "step `open` failed"
+            "step `open` failed: sidebar order"
         };
         tessera_ui_test_support::expect_refusal(expected, || {
             assert_window_conforms(&mut window, &mut host);

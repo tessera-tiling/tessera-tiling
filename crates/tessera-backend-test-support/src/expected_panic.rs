@@ -11,8 +11,36 @@ struct Report {
     backtrace: std::backtrace::Backtrace,
 }
 
+impl Report {
+    fn print(&self) {
+        eprintln!(
+            "thread {:?} panicked at {}:\n{}\nstack backtrace:\n{}",
+            std::thread::current().name().unwrap_or("<unnamed>"),
+            self.location,
+            self.message,
+            self.backtrace
+        );
+    }
+}
+
+#[derive(Default)]
+struct Reports {
+    reports: Vec<Report>,
+    printed: usize,
+    already_unwinding: bool,
+}
+
+impl Reports {
+    fn print_unreported(&mut self) {
+        for report in &self.reports[self.printed..] {
+            report.print();
+        }
+        self.printed = self.reports.len();
+    }
+}
+
 thread_local! {
-    static CONTROL: RefCell<Option<Option<Report>>> = const { RefCell::new(None) };
+    static CONTROL: RefCell<Option<Reports>> = const { RefCell::new(None) };
 }
 
 static INSTALL: Once = Once::new();
@@ -27,7 +55,7 @@ pub fn expect_refusal(expected: &str, control: impl FnOnce()) -> String {
                     let Ok(mut slot) = slot.try_borrow_mut() else {
                         return false;
                     };
-                    let Some(report) = slot.as_mut() else {
+                    let Some(reports) = slot.as_mut() else {
                         return false;
                     };
                     let message = info
@@ -40,13 +68,16 @@ pub fn expect_refusal(expected: &str, control: impl FnOnce()) -> String {
                                 .map(|s| (*s).to_owned())
                         })
                         .unwrap_or_else(|| "non-string panic payload".to_owned());
-                    *report = Some(Report {
+                    reports.reports.push(Report {
                         message,
                         location: info
                             .location()
                             .map_or_else(|| "unknown location".to_owned(), ToString::to_string),
                         backtrace: std::backtrace::Backtrace::force_capture(),
                     });
+                    if reports.already_unwinding || reports.reports.len() > 1 {
+                        reports.print_unreported();
+                    }
                     true
                 })
                 .unwrap_or(false);
@@ -65,25 +96,25 @@ pub fn expect_refusal(expected: &str, control: impl FnOnce()) -> String {
         CONTROL.with(|slot| slot.borrow().is_none()),
         "negative controls cannot be nested"
     );
-    CONTROL.with(|slot| *slot.borrow_mut() = Some(None));
+    CONTROL.with(|slot| {
+        *slot.borrow_mut() = Some(Reports {
+            already_unwinding: std::thread::panicking(),
+            ..Reports::default()
+        })
+    });
     let guard = Guard;
     let result = catch_unwind(AssertUnwindSafe(control));
-    let report = CONTROL.with(|slot| slot.borrow_mut().take().flatten());
+    let mut reports = CONTROL.with(|slot| slot.borrow_mut().take().expect("active control"));
     drop(guard);
-    match (result, report) {
-        (Ok(()), _) => panic!("negative control was accepted; expected: {expected}"),
-        (Err(_payload), Some(report)) if report.message.contains(expected) => report.message,
-        (Err(payload), report) => {
-            if let Some(report) = report {
-                eprintln!(
-                    "thread {:?} panicked at {}:\n{}\nstack backtrace:\n{}",
-                    std::thread::current().name().unwrap_or("<unnamed>"),
-                    report.location,
-                    report.message,
-                    report.backtrace
-                );
-            }
-            resume_unwind(payload)
-        }
+    if reports.reports.len() == 1
+        && reports.reports[0].message.contains(expected)
+        && result.is_err()
+    {
+        return reports.reports.pop().expect("one report").message;
+    }
+    reports.print_unreported();
+    match result {
+        Ok(()) => panic!("negative control was accepted; expected: {expected}"),
+        Err(payload) => resume_unwind(payload),
     }
 }

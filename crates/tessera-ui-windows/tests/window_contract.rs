@@ -130,9 +130,9 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
     {
         let order = app.sections();
         let expected = if mutate_section_order {
-            "step `open` failed"
+            "step `open` failed: sidebar order"
         } else {
-            "step `saved toast` failed"
+            "step `saved toast` failed: toast lifetime"
         };
         tessera_ui_test_support::expect_refusal(expected, move || {
             let mut harness = WinUiHarness {

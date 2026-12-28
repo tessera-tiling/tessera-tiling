@@ -129,9 +129,11 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
             ("order-after-toast", false, false, true),
         ] {
             let expected = if order {
-                "step `open` failed"
+                "step `open` failed: sidebar order"
+            } else if lifetime {
+                "step `saved toast` failed: toast lifetime"
             } else {
-                "step `saved toast` failed"
+                "step `saved toast` failed: sidebar order"
             };
             tessera_ui_test_support::expect_refusal(expected, || {
                 let mut harness = harness(id, lifetime, order, order_after_toast);

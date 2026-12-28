@@ -31,6 +31,24 @@ fn child_probe() {
                 panic!("expected refusal");
             });
         }
+        "caught" => {
+            expect_refusal("expected refusal", || {
+                let _ = std::panic::catch_unwind(|| panic!("caught inner panic"));
+                panic!("expected refusal");
+            });
+        }
+        "double" => {
+            struct Bomb;
+            impl Drop for Bomb {
+                fn drop(&mut self) {
+                    panic!("panic in destructor");
+                }
+            }
+            expect_refusal("expected refusal", || {
+                let _bomb = Bomb;
+                panic!("first unwind panic");
+            });
+        }
         _ => panic!("unknown probe"),
     }
 }
@@ -69,4 +87,22 @@ fn another_threads_panic_still_prints() {
     assert!(output.status.success());
     assert!(stderr.contains("other thread failure"));
     assert!(!stderr.contains("expected refusal"));
+}
+
+#[test]
+fn caught_inner_panic_does_not_count_as_a_clean_refusal() {
+    let output = child("caught");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("caught inner panic"), "{stderr}");
+    assert!(stderr.contains("expected refusal"), "{stderr}");
+}
+
+#[test]
+fn panic_during_unwind_prints_both_panics() {
+    let output = child("double");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("first unwind panic"), "{stderr}");
+    assert!(stderr.contains("panic in destructor"), "{stderr}");
 }
