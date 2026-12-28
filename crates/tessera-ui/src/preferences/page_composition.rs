@@ -121,51 +121,6 @@ pub const fn banner_line_style(failure: bool, index: i32) -> (bool, bool) {
     (!failure && index == 0, !failure && index != 0)
 }
 
-#[cfg(test)]
-mod feedback_tests {
-    #[test]
-    fn banner_lines_emphasize_only_the_first_nonfailure_line() {
-        assert_eq!(super::banner_line_style(false, 0), (true, false));
-        assert_eq!(super::banner_line_style(false, 1), (false, true));
-        assert_eq!(super::banner_line_style(true, 0), (false, false));
-        assert_eq!(super::banner_line_style(true, 1), (false, false));
-    }
-
-    #[test]
-    fn header_separator_waits_until_the_list_has_scrolled_past_one_pixel() {
-        assert!(!super::page_header_separator(false, 11.0, 10.0));
-        assert!(super::page_header_separator(false, 11.1, 10.0));
-        assert!(!super::page_header_separator(true, 20.0, 10.0));
-    }
-
-    #[test]
-    fn missing_footer_buttons_are_retried_at_most_five_times() {
-        assert!(super::retry_missing_footer(true, 4));
-        assert!(!super::retry_missing_footer(true, 5));
-        assert!(!super::retry_missing_footer(false, 0));
-    }
-    #[test]
-    fn failure_band_is_hidden_under_a_rich_panel() {
-        assert!(!super::failure_band_visible(true, true));
-        assert!(super::failure_band_visible(false, true));
-        assert!(!super::failure_band_visible(false, false));
-    }
-
-    #[test]
-    fn empty_primary_action_is_hidden_but_a_second_action_is_visible() {
-        assert!(!super::failure_action_visible(0, ""));
-        assert!(super::failure_action_visible(0, "Retry"));
-        assert!(super::failure_action_visible(1, ""));
-    }
-
-    #[test]
-    fn failure_band_offers_at_most_two_actions_in_order() {
-        assert_eq!(super::failure_actions(&[1, 2, 3]), &[1, 2]);
-        assert_eq!(super::failure_actions(&[1]), &[1]);
-        assert!(super::failure_actions::<u8>(&[]).is_empty());
-    }
-}
-
 pub fn place_panel_overlays(root: &mut TreeNode, whole: impl Fn(&NodeId) -> bool) {
     // The shell draws the page head, except the suggestion that belongs in the panel.
     for head in &mut root.children {
@@ -212,4 +167,45 @@ pub fn panel_list_nodes(tree: &Tree) -> impl Iterator<Item = &TreeNode> {
             .any(|root| node.id == **root || node.id.is_under(root))
             && !(about && matches!(node.id.key("group"), Some("session" | "hidden")))
     })
+}
+
+#[cfg(test)]
+mod feedback_tests {
+    #[test]
+    fn banner_lines_emphasize_only_the_first_nonfailure_line() {
+        assert_eq!(super::banner_line_style(false, 0), (true, false));
+        assert_eq!(super::banner_line_style(false, 1), (false, true));
+        assert_eq!(super::banner_line_style(true, 0), (false, false));
+        assert_eq!(super::banner_line_style(true, 1), (false, false));
+    }
+    #[test]
+    fn header_separator_waits_until_the_list_has_scrolled_past_one_pixel() {
+        assert!(!super::page_header_separator(false, 11.0, 10.0));
+        assert!(super::page_header_separator(false, 11.1, 10.0));
+        assert!(!super::page_header_separator(true, 20.0, 10.0));
+    }
+    #[test]
+    fn missing_footer_buttons_are_retried_at_most_five_times() {
+        assert!(super::retry_missing_footer(true, 4));
+        assert!(!super::retry_missing_footer(true, 5));
+        assert!(!super::retry_missing_footer(false, 0));
+    }
+    #[test]
+    fn failure_band_is_hidden_under_a_rich_panel() {
+        assert!(!super::failure_band_visible(true, true));
+        assert!(super::failure_band_visible(false, true));
+        assert!(!super::failure_band_visible(false, false));
+    }
+    #[test]
+    fn empty_primary_action_is_hidden_but_a_second_action_is_visible() {
+        assert!(!super::failure_action_visible(0, ""));
+        assert!(super::failure_action_visible(0, "Retry"));
+        assert!(super::failure_action_visible(1, ""));
+    }
+    #[test]
+    fn failure_band_offers_at_most_two_actions_in_order() {
+        assert_eq!(super::failure_actions(&[1, 2, 3]), &[1, 2]);
+        assert_eq!(super::failure_actions(&[1]), &[1]);
+        assert!(super::failure_actions::<u8>(&[]).is_empty());
+    }
 }
