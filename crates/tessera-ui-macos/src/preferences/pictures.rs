@@ -232,32 +232,21 @@ pub fn thumbnail_image(
     drawn: DrawnValues,
 ) -> Retained<objc2_app_kit::NSImage> {
     crate::thumbnail::drawn(size, false, move |_| {
-        use tessera_ui::toolkit::names::ColorScheme;
-        use tessera_ui::toolkit::paint::{
-            paint_area_miniature, paint_layout_preview, paint_spacing_preview,
-        };
+        use objc2::AnyThread;
+        use objc2_app_kit::NSImage;
+        use objc2_foundation::NSData;
 
         let Some(plan) = &plan else { return };
         let dark = is_dark(&NSAppearance::currentDrawingAppearance());
-        let scheme = if dark {
-            ColorScheme::Dark
-        } else {
-            ColorScheme::Light
-        };
-        let palette = palette_of(dark, &drawn);
-        let mut painter = crate::hud::AppKitVectorPainter::new();
-        if plan.screen.is_some() {
-            paint_spacing_preview(
-                &mut painter,
-                plan,
-                &palette,
-                &crate::preferences::style::AppKitThemePalette,
-                scheme,
-            );
-        } else if !plan.cells.is_empty() {
-            paint_area_miniature(&mut painter, plan, &palette);
-        } else {
-            paint_layout_preview(&mut painter, plan, &palette);
+        let frame = plan.artwork(&palette_of(dark, &drawn));
+        if let Some(image) = NSImage::initWithData(
+            NSImage::alloc(),
+            &NSData::with_bytes(frame.svg().as_bytes()),
+        ) {
+            image.drawInRect(objc2_core_foundation::CGRect::new(
+                objc2_core_foundation::CGPoint::new(0.0, 0.0),
+                objc2_core_foundation::CGSize::new(size.0, size.1),
+            ));
         }
     })
 }

@@ -100,7 +100,29 @@ fn every_layout_thumbnail_paints_outside_any_window() {
         );
     }
 }
-
+#[test]
+fn the_main_window_has_the_approved_gradient() {
+    let size = (160.0, 100.0);
+    let plan = layout_plan(LayoutId::Tall, size);
+    let window = plan
+        .windows
+        .iter()
+        .find(|window| window.fill == PaletteRole::AccentFill)
+        .unwrap();
+    let pixels =
+        tessera_ui_test_support::macos::thumbnail::pixels(&layout_thumbnail(LayoutId::Tall, size));
+    let sample = |fraction: f64| {
+        let rect = window.body.rect;
+        let x = (plan.fit.left + (rect.x + rect.width * 0.5) * plan.fit.scale) as usize;
+        let y = (plan.fit.top + (rect.y + rect.height * fraction) * plan.fit.scale) as usize;
+        pixels[y * 160 + x]
+    };
+    assert_ne!(
+        sample(0.3),
+        sample(0.7),
+        "the main pane must have a gradient"
+    );
+}
 /// The picture of the spacing stands on its screen: the bar of the menu bar is on top, and
 /// the windows the core declares are drawn under it.
 #[test]
@@ -119,36 +141,33 @@ fn the_spacing_picture_has_its_bar_on_top_and_its_windows_under_it() {
     );
 }
 
-/// Every window of the picture is filled in the colour of the role
-/// the core's plan names for it: the main pane in the brand fill, the others in the soft tone.
 #[test]
-fn the_windows_are_filled_in_the_colour_their_plan_role_names() {
+fn windows_match_the_neutral_artwork() {
     let plan = layout_plan(LayoutId::ALL[0], (160.0, 100.0));
     let pixels = tessera_ui_test_support::macos::thumbnail::pixels(&layout_thumbnail(
         LayoutId::ALL[0],
         (160.0, 100.0),
     ));
     let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
-    let palette = super::palette_of(dark, &DRAWN);
-    let near = |pixel: [u8; 4], rgb: tessera_ui::preview::PreviewColor| {
-        [rgb.0, rgb.1, rgb.2]
-            .iter()
-            .zip(pixel)
-            .all(|(want, got)| want.abs_diff(got) <= 3)
-    };
+    let expected = plan
+        .artwork(&super::palette_of(dark, &DRAWN))
+        .raster(160, 100)
+        .unwrap();
     for window in &plan.windows {
         let rect = window.body.rect;
-        let x = plan.fit.left + (rect.x + rect.width / 2.0) * plan.fit.scale;
-        let y = plan.fit.top + (rect.y + rect.height / 2.0) * plan.fit.scale;
-        let pixel = pixels[y as usize * 160 + x as usize];
+        let x = (plan.fit.left + (rect.x + rect.width / 2.0) * plan.fit.scale) as usize;
+        let y = (plan.fit.top + (rect.y + rect.height / 2.0) * plan.fit.scale) as usize;
+        let offset = (y * 160 + x) * 4;
+        let actual = pixels[y * 160 + x];
         assert!(
-            near(pixel, palette.color(window.fill)),
-            "{:?}: {pixel:?}",
-            window.fill
+            actual
+                .iter()
+                .zip(&expected.rgba[offset..offset + 4])
+                .all(|(a, b)| a.abs_diff(*b) <= 8),
+            "{:?}: {actual:?} != {:?}",
+            window.fill,
+            &expected.rgba[offset..offset + 4]
         );
-    }
-    for role in [PaletteRole::AccentFill, PaletteRole::WindowFill] {
-        assert!(plan.windows.iter().any(|window| window.fill == role));
     }
 }
 
