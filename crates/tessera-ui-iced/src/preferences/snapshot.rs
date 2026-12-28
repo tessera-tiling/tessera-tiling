@@ -111,6 +111,70 @@ fn every_section_draws_off_screen() {
     }
 }
 
+#[test]
+fn iced_picture_matches_neutral_clips_and_gradients() {
+    use crate::mirror::{IcedPeer, MirrorStore};
+    use crate::surface_draw::plan;
+    use tessera_ui::preferences::pages::previews::layout_preview;
+    use tessera_ui::preview::artwork::{PictureContext, Playback};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::peers::Peer;
+    let node = layout_preview(
+        &NodeId::root(Surface::Preferences),
+        "art",
+        tessera_core::layout::LayoutId::Tall,
+        &DrawnValues::DEFAULT,
+    );
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let store = MirrorStore::new();
+    IcedPeer::new(&node, &store).update(&node);
+    let items = plan(&store, Surface::Preferences);
+    let expected = node
+        .picture_artwork(PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: Playback::Still,
+        })
+        .unwrap()
+        .raster(320, 200)
+        .unwrap();
+    let actual = render(&items, (160, 100), false);
+    let mut matched = 0;
+    for y in (5..95).step_by(4) {
+        for x in (5..155).step_by(4) {
+            let expected = &expected.rgba[((y * 2 * 320 + x * 2) * 4)..][..4];
+            let actual = &actual[((y * 160 + x) * 4)..][..4];
+            if expected[3] == 255
+                && expected[..3]
+                    .iter()
+                    .zip(actual)
+                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        matched > 100,
+        "iced must show the neutral pane pixels, got {matched} matches"
+    );
+}
+
 /// The picture of a portrait monitor stands in the centre of the picture area of its card.
 #[test]
 fn the_picture_of_a_portrait_monitor_is_drawn_in_the_centre_of_its_card() {

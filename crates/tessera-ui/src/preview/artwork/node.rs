@@ -29,6 +29,57 @@ pub struct PictureContext {
     pub playback: Playback,
 }
 
+/// A thread-safe snapshot of the picture data of a resolved node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureSource {
+    id: crate::toolkit::id::NodeId,
+    drawn: crate::toolkit::drawn::DrawnValues,
+    preview: Option<crate::toolkit::component::PreviewFrame>,
+    miniature: Option<crate::toolkit::component::Miniature>,
+    diagram: Option<crate::preferences::diagram::DiagramGeometry>,
+    monitor_topology: Option<crate::toolkit::component::MonitorTopology>,
+    compact: bool,
+}
+
+impl PictureSource {
+    /// Captures the picture data for use on another thread.
+    pub fn of(node: &ResolvedNode) -> Self {
+        Self {
+            id: node.id.clone(),
+            drawn: *node.drawn,
+            preview: node.preview,
+            miniature: node.miniature.clone(),
+            diagram: node.diagram.clone(),
+            monitor_topology: node.monitor_topology.clone(),
+            compact: node.compact,
+        }
+    }
+
+    /// Resolves the picture for the supplied appearance and size.
+    pub fn artwork(&self, context: PictureContext) -> Option<Frame> {
+        PictureParts {
+            id: &self.id,
+            drawn: &self.drawn,
+            preview: self.preview.as_ref(),
+            miniature: self.miniature.as_ref(),
+            diagram: self.diagram.as_ref(),
+            monitor_topology: self.monitor_topology.as_ref(),
+            compact: self.compact,
+        }
+        .artwork(context)
+    }
+}
+
+struct PictureParts<'a> {
+    id: &'a crate::toolkit::id::NodeId,
+    drawn: &'a crate::toolkit::drawn::DrawnValues,
+    preview: Option<&'a crate::toolkit::component::PreviewFrame>,
+    miniature: Option<&'a crate::toolkit::component::Miniature>,
+    diagram: Option<&'a crate::preferences::diagram::DiagramGeometry>,
+    monitor_topology: Option<&'a crate::toolkit::component::MonitorTopology>,
+    compact: bool,
+}
+
 impl ResolvedNode {
     /// Prepares paired node artwork. Miniature windows must have unique, matching identities.
     pub fn prepared_swap(
@@ -91,62 +142,16 @@ impl ResolvedNode {
 
     /// `None` leaves native controls, actual application icons and extension symbols alone.
     pub fn picture_artwork(&self, context: PictureContext) -> Option<Frame> {
-        let PictureContext {
-            dark,
-            high_contrast,
-            size: (width, height),
-            playback,
-        } = context;
-        if width <= 0. || height <= 0. {
-            return None;
+        PictureParts {
+            id: &self.id,
+            drawn: &self.drawn,
+            preview: self.preview.as_ref(),
+            miniature: self.miniature.as_ref(),
+            diagram: self.diagram.as_ref(),
+            monitor_topology: self.monitor_topology.as_ref(),
+            compact: self.compact,
         }
-        let surface = self.id.surface();
-        let playback = if matches!(surface, Surface::Tray | Surface::Notification) {
-            Playback::Still
-        } else {
-            playback
-        };
-        let palette = preview_palette(&self.drawn, dark);
-        if let Some(topology) = &self.monitor_topology {
-            return topology.artwork(palette, width, height);
-        }
-        let art = if self.id.is_under(
-            &crate::preferences::pages::welcome::id()
-                .child("picture")
-                .child("after"),
-        ) && self
-            .miniature
-            .as_ref()
-            .is_some_and(|m| m.layout == tessera_core::layout::LayoutId::Tall)
-        {
-            Artwork::Diagram(Diagram::Welcome)
-        } else if let Some(mini) = &self.miniature {
-            if matches!(
-                surface,
-                Surface::Tray | Surface::Notification | Surface::Hud
-            ) && *mini == crate::preview::tiles::thumbnail_miniature(mini.layout, 4)
-            {
-                Artwork::Layout(mini.layout, width.round() as u32)
-            } else {
-                return mini.artwork(&self.drawn, dark, width, height);
-            }
-        } else if let Some(frame) = self.preview {
-            return frame.artwork(&self.drawn, dark, high_contrast, width, height, playback);
-        } else if let Some(geometry) = &self.diagram {
-            let Some(diagram) = Diagram::for_geometry(geometry, self.compact) else {
-                return Some(Self::diagram_fallback(
-                    geometry,
-                    &self.drawn,
-                    dark,
-                    width,
-                    height,
-                ));
-            };
-            Artwork::Diagram(diagram)
-        } else {
-            return None;
-        };
-        art.frame(dark, Some(palette), None, playback)
+        .artwork(context)
     }
 
     /// `None` leaves native controls, actual application icons and extension symbols alone.
@@ -263,5 +268,61 @@ impl ResolvedNode {
         }
         svg.push_str("</svg>");
         Frame::still(svg.into())
+    }
+}
+
+impl PictureParts<'_> {
+    fn artwork(&self, context: PictureContext) -> Option<Frame> {
+        let PictureContext {
+            dark,
+            high_contrast,
+            size: (width, height),
+            playback,
+        } = context;
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let surface = self.id.surface();
+        let playback = if matches!(surface, Surface::Tray | Surface::Notification) {
+            Playback::Still
+        } else {
+            playback
+        };
+        let palette = preview_palette(self.drawn, dark);
+        if let Some(topology) = self.monitor_topology {
+            return topology.artwork(palette, width, height);
+        }
+        let art = if self.id.is_under(
+            &crate::preferences::pages::welcome::id()
+                .child("picture")
+                .child("after"),
+        ) && self
+            .miniature
+            .is_some_and(|m| m.layout == tessera_core::layout::LayoutId::Tall)
+        {
+            Artwork::Diagram(Diagram::Welcome)
+        } else if let Some(mini) = self.miniature {
+            if matches!(
+                surface,
+                Surface::Tray | Surface::Notification | Surface::Hud
+            ) && *mini == crate::preview::tiles::thumbnail_miniature(mini.layout, 4)
+            {
+                Artwork::Layout(mini.layout, width.round() as u32)
+            } else {
+                return mini.artwork(self.drawn, dark, width, height);
+            }
+        } else if let Some(frame) = self.preview {
+            return frame.artwork(self.drawn, dark, high_contrast, width, height, playback);
+        } else if let Some(geometry) = self.diagram {
+            let Some(diagram) = Diagram::for_geometry(geometry, self.compact) else {
+                return Some(ResolvedNode::diagram_fallback(
+                    geometry, self.drawn, dark, width, height,
+                ));
+            };
+            Artwork::Diagram(diagram)
+        } else {
+            return None;
+        };
+        art.frame(dark, Some(palette), None, playback)
     }
 }

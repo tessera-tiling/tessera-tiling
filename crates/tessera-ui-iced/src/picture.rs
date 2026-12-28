@@ -1,36 +1,61 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The drawn pictures of the preferences surface: the mouse diagram, the layout and spacing
-//! previews and the area miniatures. The core plans every shape (`diagram_plan`,
-//! `picture_plan_settled`, `thumbnail_plan`) and paints it through `VectorPainter`; this module
-//! is that painter over an iced canvas frame, so the picture is the core's, not this crate's.
+//! Neutral artwork rasterized for iced and the shortcuts panel painter.
 
 use iced::widget::canvas::{self, Frame, Path, Stroke, Text};
 use iced::{Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
-use tessera_ui::preferences::diagram::DiagramGeometry;
-use tessera_ui::preferences::pages::previews::{diagram_plan, picture_plan_settled};
-use tessera_ui::preview::{PicturePlan, PictureWeights, miniature_cells, thumbnail_plan};
-use tessera_ui::toolkit::component::{Miniature, PreviewFrame};
-use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::preview::PictureWeights;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
-use tessera_ui::toolkit::paint::{
-    PointF, RectF, Rgba, VectorPainter, paint_area_miniature, paint_layout_preview,
-    paint_mouse_diagram, paint_spacing_preview,
-};
+use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 
-/// What a picture node shows, with the values it draws from.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Picture {
-    Diagram(DiagramGeometry),
-    Preview(PreviewFrame),
-    Miniature(Miniature),
+#[derive(Clone, Debug)]
+pub(crate) struct Picture {
+    source: tessera_ui::preview::artwork::PictureSource,
+    cache: std::sync::Arc<std::sync::Mutex<Option<(bool, u32, u32, iced::widget::image::Handle)>>>,
 }
 
-/// A picture and what it needs to paint: the drawn values and the scheme.
-pub(crate) struct PictureProgram {
-    pub(crate) picture: Picture,
-    pub(crate) drawn: std::sync::Arc<DrawnValues>,
-    pub(crate) dark: bool,
+impl PartialEq for Picture {
+    fn eq(&self, other: &Self) -> bool {
+        self.source == other.source
+    }
+}
+
+impl Picture {
+    pub(crate) fn new(node: &tessera_ui::toolkit::factory::ResolvedNode) -> Self {
+        Self {
+            source: tessera_ui::preview::artwork::PictureSource::of(node),
+            cache: Default::default(),
+        }
+    }
+
+    pub(crate) fn image(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+    ) -> Option<iced::widget::image::Handle> {
+        if let Some((cached_dark, cached_width, cached_height, image)) =
+            &*self.cache.lock().unwrap()
+            && (*cached_dark, *cached_width, *cached_height) == (dark, width, height)
+        {
+            return Some(image.clone());
+        }
+        let frame = self
+            .source
+            .artwork(tessera_ui::preview::artwork::PictureContext {
+                dark,
+                high_contrast: false,
+                size: (f64::from(width), f64::from(height)),
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            })?;
+        let pixels = frame.raster(width.checked_mul(2)?, height.checked_mul(2)?)?;
+        let image = iced::widget::image::Handle::from_rgba(
+            pixels.width as u32,
+            pixels.height as u32,
+            pixels.rgba,
+        );
+        *self.cache.lock().unwrap() = Some((dark, width, height, image.clone()));
+        Some(image)
+    }
 }
 
 fn color(rgba: Rgba) -> iced::Color {
@@ -165,27 +190,6 @@ impl VectorPainter for FramePainter<'_> {
     }
 }
 
-/// Paints a plan of the core: the spacing screen, the area cells or the layout windows.
-fn paint_plan(painter: &mut FramePainter<'_>, plan: &PicturePlan, drawn: &DrawnValues, dark: bool) {
-    let palette = if dark {
-        drawn.dark.preview
-    } else {
-        drawn.light.preview
-    };
-    let scheme = if dark {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    };
-    if plan.screen.is_some() {
-        paint_spacing_preview(painter, plan, &palette, &DefaultThemePalette, scheme);
-    } else if !plan.cells.is_empty() {
-        paint_area_miniature(painter, plan, &palette);
-    } else {
-        paint_layout_preview(painter, plan, &palette);
-    }
-}
-
 /// The picture of a layout on its card in the shortcuts panel.
 pub(crate) struct CardPicture(pub(crate) tessera_ui::panel::Picture);
 
@@ -202,48 +206,6 @@ impl<Message> canvas::Program<Message> for CardPicture {
     ) -> Vec<canvas::Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
         self.0.paint(&mut FramePainter { frame: &mut frame });
-        vec![frame.into_geometry()]
-    }
-}
-
-impl<Message> canvas::Program<Message> for PictureProgram {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &(),
-        renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let (width, height) = (f64::from(bounds.width), f64::from(bounds.height));
-        let mut painter = FramePainter { frame: &mut frame };
-        match &self.picture {
-            Picture::Diagram(geometry) => {
-                let plan = diagram_plan(geometry, &self.drawn, width, height, self.dark);
-                paint_mouse_diagram(&mut painter, &plan.geometry, width, height, plan.stroke);
-            }
-            Picture::Preview(spec) => {
-                if let Some(plan) = picture_plan_settled(spec, &self.drawn, width, height) {
-                    paint_plan(&mut painter, &plan, &self.drawn, self.dark);
-                }
-            }
-            Picture::Miniature(miniature) => {
-                let plan = thumbnail_plan(
-                    &miniature_cells(miniature),
-                    miniature.hidden,
-                    &self.drawn,
-                    width,
-                    height,
-                    miniature.picture_aspect,
-                );
-                if let Some(plan) = plan {
-                    paint_plan(&mut painter, &plan, &self.drawn, self.dark);
-                }
-            }
-        }
         vec![frame.into_geometry()]
     }
 }

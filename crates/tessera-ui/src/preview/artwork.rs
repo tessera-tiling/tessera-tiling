@@ -22,7 +22,7 @@ mod prepared;
 pub use prepared::{PREPARED_BYTES_LIMIT, PaintedFrame, PreparedAnimation, PreparedSwap};
 mod plates;
 pub use motion::{PASS_MS, Playback, swap_frames};
-pub use node::{ArtworkContext, PictureContext};
+pub use node::{ArtworkContext, PictureContext, PictureSource};
 #[cfg(test)]
 mod tests;
 
