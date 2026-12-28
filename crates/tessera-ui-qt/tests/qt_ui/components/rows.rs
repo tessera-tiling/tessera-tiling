@@ -79,17 +79,13 @@ Window {
                 Some(expected.as_str()),
                 "{anchor}: the diagram is named by the catalog sentence"
             );
-            // The strokes are the accent of the theme, as the core strokes them.
-            let stroke = tessera_ui::preferences::diagram::stroke_color(&support::fixtures::themed_drawn(), false);
-            let accent = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
+            // The image is the neutral diagram, not the old QML stroke approximation.
             let model: serde_json::Value = serde_json::from_str(&open.text(&diagram, "shapes"))
                 .expect("the picture is JSON");
-            assert!(
-                model["light"].as_array().is_some_and(|ops| ops.iter().any(|op| {
-                    op["o"] == "stroke" && op["c"].as_str().is_some_and(|c| c.starts_with(&accent))
-                })),
-                "{anchor}: the diagram is drawn in the accent of the theme"
-            );
+            let image = format!("{diagram}-artwork");
+            assert_eq!(open.text(&image, "status"), "Ready", "{anchor}: Qt must render the neutral artwork");
+            assert!(open.number(&image, "paintedWidth") > 0.0, "{anchor}: image has visible extent");
+            assert!(model["artwork"]["light"]["still"].as_str().is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")), "{anchor}: the diagram uses shared artwork");
         }
         // A switch of another page carries no picture.
         open.show(SectionId::Spacing);
