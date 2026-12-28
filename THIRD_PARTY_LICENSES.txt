@@ -70,7 +70,7 @@ distribution installs the same texts with those libraries. The Qt and KDE source
 https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
-  459  Apache License 2.0
+  458  Apache License 2.0
   187  MIT License
   25  ISC License
   7  BSD 3-Clause "New" or "Revised" License
@@ -2320,7 +2320,6 @@ Used by:
   - windows-strings 0.5.1 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.101.0 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.52.0 (https://github.com/microsoft/windows-rs)
-  - windows-sys 0.59.0 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.61.2 (https://github.com/microsoft/windows-rs)
   - windows-targets 0.52.6 (https://github.com/microsoft/windows-rs)
   - windows-threading 0.100.0 (https://github.com/microsoft/windows-rs)
@@ -13576,9 +13575,9 @@ MIT License
 --------------------------------------------------------------------------------
 Used by:
   - zbus 5.19.0 (https://github.com/z-galaxy/zbus/)
-  - zbus 6.8.0 (https://github.com/z-galaxy/zbus/)
+  - zbus 6.9.0 (https://github.com/z-galaxy/zbus/)
   - zbus_macros 5.19.0 (https://github.com/z-galaxy/zbus/)
-  - zbus_macros 6.8.0 (https://github.com/z-galaxy/zbus/)
+  - zbus_macros 6.9.0 (https://github.com/z-galaxy/zbus/)
   - zbus_names 4.3.5 (https://github.com/z-galaxy/zbus/)
   - zbus_utils 6.2.0 (https://github.com/z-galaxy/zbus/)
   - zbus_xml 5.2.1 (https://github.com/z-galaxy/zbus/)
