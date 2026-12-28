@@ -407,6 +407,7 @@ mod native {
             &localizer.text("ui-rule-editor-save"),
         )
         .expect("editor offers Save");
+        // SAFETY: Save is a button of this sheet, invoked on the main thread.
         autoreleasepool(|_| unsafe { save.performClick(None) });
         spin_pooled();
         assert!(owner.attachedSheet().is_none(), "Save ends the sheet");
@@ -416,6 +417,7 @@ mod native {
         );
         let button =
             labelled(&owner.contentView().expect("content"), &edit).expect("rule offers Edit");
+        // SAFETY: Edit is a button of the owner window, invoked on the main thread.
         autoreleasepool(|_| unsafe { button.performClick(None) });
         spin_pooled();
         let sheet = owner.attachedSheet().expect("editor reopens");
