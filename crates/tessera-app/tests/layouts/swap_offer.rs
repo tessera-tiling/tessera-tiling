@@ -252,6 +252,25 @@ fn swap_offer_confirmation_allows_frames_but_not_changed_limits() {
     assert!(!witness.is_current_after_motion(&accepted));
 }
 #[test]
+fn swap_offer_undo_restores_previous_main_selection() {
+    let (mut state, refusal) = refused_swap();
+    let output = OutputId::new(0);
+    let key = state.area_key(state.workspace, output);
+    state.areas.entry(key).or_default().previous_main = Some(WindowId::new(2));
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let accepted = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let inverse = plan
+        .witness
+        .inverse(&accepted, [WindowId::new(1), WindowId::new(4)]);
+    let restored = inverse.restore(&accepted).unwrap();
+    assert_eq!(
+        restored.areas.get(&key).unwrap().previous_main,
+        Some(WindowId::new(2))
+    );
+}
+#[test]
 fn swap_offer_undo_restores_only_the_affected_arrangement() {
     let (mut state, refusal) = refused_swap();
     state.update_policy(|policy| {

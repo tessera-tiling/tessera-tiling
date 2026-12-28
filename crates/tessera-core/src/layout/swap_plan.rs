@@ -58,11 +58,11 @@ impl SwapWitness {
             let old_area = before
                 .areas
                 .get(&old_key)
-                .map(|area| (&area.rank, &area.weights, &area.bsp));
+                .map(|area| (&area.rank, &area.weights, &area.bsp, area.previous_main));
             let new_area = state
                 .areas
                 .get(&new_key)
-                .map(|area| (&area.rank, &area.weights, &area.bsp));
+                .map(|area| (&area.rank, &area.weights, &area.bsp, area.previous_main));
             let old_members = before.tiled_window_ids(output);
             old_key == new_key
                 && before.output(output) == state.output(output)
@@ -135,12 +135,14 @@ impl SwapInverse {
                     area.rank.clone_from(&old.rank);
                     area.weights.clone_from(&old.weights);
                     area.bsp.clone_from(&old.bsp);
+                    area.previous_main = old.previous_main;
                 }
                 None => {
                     if let Some(area) = restored.areas.get_mut(&key) {
                         area.rank.clear();
                         area.weights.clear();
                         area.bsp = None;
+                        area.previous_main = None;
                     }
                 }
             }

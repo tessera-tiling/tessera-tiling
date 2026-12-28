@@ -86,6 +86,7 @@ pub struct SwapSearch {
     baseline_scripts: Vec<ScriptRevision>,
     candidate_scripts: BTreeMap<SwapChoice, Vec<ScriptRevision>>,
     best_frames: Option<BTreeMap<OutputId, Vec<Placement>>>,
+    restored_candidate: Option<Session>,
     active: Option<Candidate>,
     generation: u64,
     incomplete: bool,
@@ -107,6 +108,11 @@ impl SwapSearch {
     /// The frames of the best fully evaluated candidate.
     pub fn selected_frames(&self) -> Option<&BTreeMap<OutputId, Vec<Placement>>> {
         self.best_frames.as_ref()
+    }
+    pub(crate) fn restored_candidate_matches(&self, state: &Session) -> bool {
+        self.restored_candidate
+            .as_ref()
+            .is_some_and(|candidate| self.plan.witness.rebase(candidate).is_current(state))
     }
     pub(crate) fn revisions(&self, result: &SwapSearchResult) -> Vec<ScriptRevision> {
         let mut revisions = self.baseline_scripts.clone();
@@ -133,6 +139,7 @@ impl SwapSearch {
             generation,
             allow_custom,
             None,
+            None,
         )
     }
 
@@ -154,9 +161,31 @@ impl SwapSearch {
             generation,
             allow_custom,
             Some(choice),
+            None,
         )
     }
 
+    pub(crate) fn begin_for_restored_choice(
+        port: &mut dyn CustomLayoutPort,
+        state: &Session,
+        refusal: &ExchangeRefusal,
+        localizer: &Localizer,
+        generation: u64,
+        allow_custom: bool,
+        choice: &SwapChoice,
+        restored: Session,
+    ) -> Result<Self, AppError> {
+        Self::begin_inner(
+            port,
+            state,
+            refusal,
+            localizer,
+            generation,
+            allow_custom,
+            Some(choice),
+            Some(restored),
+        )
+    }
     fn begin_inner(
         port: &mut dyn CustomLayoutPort,
         state: &Session,
@@ -165,6 +194,7 @@ impl SwapSearch {
         generation: u64,
         allow_custom: bool,
         choice: Option<&SwapChoice>,
+        restored_candidate: Option<Session>,
     ) -> Result<Self, AppError> {
         let keys = if allow_custom {
             port.keys()
@@ -234,6 +264,7 @@ impl SwapSearch {
             baseline_scripts,
             candidate_scripts: BTreeMap::new(),
             best_frames: None,
+            restored_candidate,
             active: None,
             generation,
             incomplete,
@@ -250,10 +281,11 @@ impl SwapSearch {
             let Some(choice) = self.queued.pop_front() else {
                 break;
             };
-            let session = self
-                .plan
-                .candidate(&choice)
-                .expect("choice came from the plan");
+            let session = self.restored_candidate.clone().unwrap_or_else(|| {
+                self.plan
+                    .candidate(&choice)
+                    .expect("choice came from the plan")
+            });
             let mut candidate = Candidate {
                 choice: choice.clone(),
                 session,

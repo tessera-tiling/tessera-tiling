@@ -256,15 +256,31 @@ impl App {
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
             .is_ok();
         self.swap_search_generation = self.swap_search_generation.wrapping_add(1);
-        let search = SwapSearch::begin_for_choice(
-            self.layouts.as_mut(),
-            &self.state,
-            &refusal,
-            &self.localizer,
-            self.swap_search_generation,
-            allow_custom,
-            &choice,
-        )?;
+        let search = if let Some(inverse) = &inverse {
+            let restored = inverse
+                .restore(&self.state)
+                .map_err(|error| AppError::command(&error))?;
+            SwapSearch::begin_for_restored_choice(
+                self.layouts.as_mut(),
+                &self.state,
+                &refusal,
+                &self.localizer,
+                self.swap_search_generation,
+                allow_custom,
+                &choice,
+                restored,
+            )?
+        } else {
+            SwapSearch::begin_for_choice(
+                self.layouts.as_mut(),
+                &self.state,
+                &refusal,
+                &self.localizer,
+                self.swap_search_generation,
+                allow_custom,
+                &choice,
+            )?
+        };
         self.swap_acceptance = Some(Pending {
             offer,
             choice,
@@ -328,18 +344,18 @@ impl App {
         };
         let plan = SwapSearchPlan::new(&self.state, pending.search.refusal(), keys)
             .map_err(|error| AppError::command(&error))?;
-        let Some(staged) = plan.candidate(&pending.choice) else {
-            return Ok(());
-        };
         let candidate = if let Some(inverse) = &pending.inverse {
             let restored = inverse
                 .restore(&self.state)
                 .map_err(|error| AppError::command(&error))?;
-            if !plan.witness.rebase(&staged).is_current(&restored) {
+            if !pending.search.restored_candidate_matches(&restored) {
                 return Ok(());
             }
             restored
         } else {
+            let Some(staged) = plan.candidate(&pending.choice) else {
+                return Ok(());
+            };
             staged
         };
         let [left, right] = pending.offer.refusal.destinations.as_slice() else {

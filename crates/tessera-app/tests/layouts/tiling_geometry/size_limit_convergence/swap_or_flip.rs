@@ -88,6 +88,43 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_undo_restores_saved_bsp_tree() {
+    let mut fx = start("bsp", &[(1, 600), (2, 300), (3, 300)]);
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_some()
+    );
+    fx.handle(Input::Action(format!("swap-offer-undo:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output_id(&fx.session, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Bsp
+    );
+    assert_eq!(frames(&fx), before);
+}
+#[test]
 fn swap_offer_presentation_mode_suppresses_notice_but_keeps_layouts_action() {
     let mut fx = start("tall", &TALL);
     fx.handle(Input::Command(Command::TogglePresentationMode))
