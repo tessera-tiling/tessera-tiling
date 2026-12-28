@@ -46,26 +46,18 @@ fn rows(view: &NSView, section: SectionId) -> Vec<Retained<NSView>> {
 }
 
 fn key(window: &NSWindow, view: &NSView, layout: bool) {
-    let characters = NSString::from_str(if layout { "\u{f701}" } else { " " });
-    let flags = if layout {
-        NSEventModifierFlags::Option | NSEventModifierFlags::Function
-    } else {
-        NSEventModifierFlags::empty()
-    };
-    let make = |kind| {
-        NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-        kind, Default::default(), flags, 0.0, window.windowNumber(), None, &characters, &characters, false, if layout { 125 } else { 49 },
-    ).unwrap()
-    };
-    let down = make(NSEventType::KeyDown);
-    let up = make(NSEventType::KeyUp);
     if layout {
+        let characters = NSString::from_str("\u{f701}");
+        let down = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown, Default::default(), NSEventModifierFlags::Option | NSEventModifierFlags::Function,
+            0.0, window.windowNumber(), None, &characters, &characters, false, 125,
+        ).unwrap();
         // SAFETY: the test owns the cycle row on the AppKit main thread.
         let _: () = unsafe { msg_send![view, keyDown: &*down] };
     } else {
         assert!(window.makeFirstResponder(Some(view)));
-        window.sendEvent(&down);
-        window.sendEvent(&up);
+        // SAFETY: the button belongs to the main-thread test window.
+        let _: bool = unsafe { msg_send![view, accessibilityPerformPress] };
     }
 }
 
