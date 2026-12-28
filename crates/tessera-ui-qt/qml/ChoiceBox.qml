@@ -19,7 +19,8 @@ QQC2.ComboBox {
     implicitHeight: Translation.values.measureControlHeight
     Kirigami.Theme.inherit: false
     Kirigami.Theme.colorSet: Kirigami.Theme.View
-    palette.button: Kirigami.Theme.backgroundColor
+    readonly property bool darkish: !!(QQC2.ApplicationWindow.window && QQC2.ApplicationWindow.window.dark)
+    palette.button: darkish ? Ui.surfaceDark : Kirigami.Theme.backgroundColor
     palette.buttonText: Kirigami.Theme.textColor
     PrototypeOutline {
         id: outline

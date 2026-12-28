@@ -151,13 +151,14 @@ fn observe(g: &GuideWindow, whole: &GuideScene, theme: &Theme) -> Value {
         "width":stack.bounds().width as i32,"height":stack.bounds().height as i32 - room,"cells":recorder.cells})
 }
 
-pub(crate) fn assert_next_panel_accent(raw: [u8; 3], face: [u8; 3]) {
+pub(crate) fn assert_next_panel_accent(raw: [u8; 3]) {
     use tessera_ui::panel::PanelSurface;
     let shared = Shared::new();
     let mut guide = crate::panel::Guide::new(Arc::clone(&shared));
     let mut panel = fixture("dark");
     assert_eq!(guide.accent(), Some(raw));
     panel.paint_with(raw);
+    let face = panel.fill;
     guide.show(&panel);
     let mut state = State::default();
     let _ = update(
