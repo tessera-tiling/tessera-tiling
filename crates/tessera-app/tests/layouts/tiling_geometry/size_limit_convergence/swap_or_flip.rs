@@ -88,6 +88,55 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_duplicate_actions_leave_unrelated_layout_unchanged() {
+    use tessera_core::layout::LayoutId;
+    let mut fx = start("tall", &TALL);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    let accepted = frames(&fx);
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(frames(&fx), accepted);
+    let b = output_id(&fx.session, "B");
+    fx.handle(Input::Command(Command::OnOutput {
+        output: b,
+        command: Box::new(Command::SelectLayout(LayoutId::Column)),
+    }))
+    .unwrap();
+    settle(&mut fx);
+    fx.handle(Input::Action(format!("swap-offer-undo:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(
+        fx.session.state().effective(Some(b)).layout(),
+        LayoutId::Column
+    );
+    let restored = frames(&fx);
+    fx.handle(Input::Action(format!("swap-offer-undo:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(frames(&fx), restored);
+    assert_eq!(
+        fx.session.state().effective(Some(b)).layout(),
+        LayoutId::Column
+    );
+}
+#[test]
 fn swap_offer_unrelated_refusal_preserves_undo_and_undo_preserves_offer() {
     let mut inventory = desk();
     inventory.windows.retain(|window| window.window.raw() <= 6);
