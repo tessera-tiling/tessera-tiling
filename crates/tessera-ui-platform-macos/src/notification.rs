@@ -172,17 +172,24 @@ mod imp {
         tessera_ui::tray::TrayActionCallback,
         tessera_ui::tray::TrayAction,
     )> {
+        take_response_at(active, id, index, std::time::Instant::now())
+    }
+
+    pub(super) fn take_response_at(
+        active: &mut Option<Pending>,
+        id: &str,
+        index: Option<usize>,
+        now: std::time::Instant,
+    ) -> Option<(
+        tessera_ui::tray::TrayActionCallback,
+        tessera_ui::tray::TrayAction,
+    )> {
         if active.as_ref()?.0 != id {
             return None;
         }
         let (_, actions, callback, body_action, deadline) = active.take()?;
         if deadline.is_some_and(|deadline| {
-            !tessera_ui::notification::notice_delivery_current(
-                0,
-                0,
-                deadline,
-                std::time::Instant::now(),
-            )
+            !tessera_ui::notification::notice_delivery_current(0, 0, deadline, now)
         }) {
             return None;
         }
@@ -647,4 +654,38 @@ fn notice_category_keeps_labels_and_routes_the_response() {
         }),
         None
     );
+}
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn swap_delivery_generation_and_eight_second_boundary() {
+    use std::time::{Duration, Instant};
+    use tessera_ui::tray::TrayAction;
+    let start = Instant::now();
+    let deadline = start + tessera_ui::notification::native_notice_lifetime(true);
+    let pending = || {
+        Some((
+            "new-generation".into(),
+            vec![("Apply".into(), TrayAction::OpenPreferences)],
+            std::sync::Arc::new(|_| {}) as tessera_ui::tray::TrayActionCallback,
+            false,
+            Some(deadline),
+        ))
+    };
+    let mut active: Option<imp::Pending> = pending();
+    assert!(imp::take_response_at(&mut active, "old-generation", Some(0), start).is_none());
+    assert!(active.is_some());
+    assert!(
+        imp::take_response_at(
+            &mut active,
+            "new-generation",
+            Some(0),
+            start + Duration::from_millis(7999)
+        )
+        .is_some()
+    );
+    let mut expired: Option<imp::Pending> = pending();
+    assert!(imp::take_response_at(&mut expired, "new-generation", Some(0), deadline).is_none());
+    let mut closed: Option<imp::Pending> = pending();
+    assert!(imp::take_response_at(&mut closed, "new-generation", None, start).is_none());
+    assert!(closed.is_none());
 }
