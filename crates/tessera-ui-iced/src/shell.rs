@@ -242,7 +242,7 @@ impl Panes {
         mut items: Vec<Item>,
     ) -> Option<window::Id> {
         let open = self.scenes.get(&key).filter(|scene| scene.window.is_some());
-        if let Some(previous) = open.filter(|scene| scene.dark == dark) {
+        if let Some(previous) = open {
             let pictures: HashMap<_, _> = previous
                 .items
                 .iter()
@@ -254,9 +254,8 @@ impl Panes {
             for item in &mut items {
                 if let surface_draw::Widget::Picture(picture) = &mut item.widget
                     && let Some(previous) = pictures.get(&item.id)
-                    && *previous == picture
                 {
-                    *picture = (*previous).clone();
+                    picture.reuse(previous);
                 }
             }
         }

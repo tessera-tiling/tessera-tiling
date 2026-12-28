@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use tessera_ui::preview::artwork::{
+    PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureContext,
+    PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSource, PictureSpec,
+    Playback,
+};
+
+use super::image_with_reservation;
+
+type Image = iced::widget::image::Handle;
+
+enum Delivery {
+    Ready {
+        ticket: u64,
+        image: Option<(Image, u32, u32, u32)>,
+    },
+    BudgetAvailable(u64),
+}
+
+struct State {
+    player: PicturePlayer,
+    sender: mpsc::Sender<Delivery>,
+    receiver: mpsc::Receiver<Delivery>,
+    wait: Option<(u64, PictureBudgetWait)>,
+    image: Option<Image>,
+    pending: Option<u64>,
+    wake: Option<u128>,
+    started: Instant,
+    closed: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let (sender, receiver) = mpsc::channel();
+        Self {
+            player: PicturePlayer::default(),
+            sender,
+            receiver,
+            wait: None,
+            image: None,
+            pending: None,
+            wake: None,
+            started: Instant::now(),
+            closed: false,
+        }
+    }
+}
+
+impl State {
+    fn event(&mut self, now: u128, event: PictureEvent) {
+        let action = self.player.event(now, event);
+        self.apply(now, action);
+    }
+
+    fn apply(&mut self, now: u128, mut action: PictureAction) {
+        loop {
+            if action.drop {
+                self.wait = None;
+                self.pending = None;
+                self.wake = None;
+            }
+            if action.clear {
+                self.image = None;
+            }
+            if let Some(delay) = action.wake_ms {
+                self.wake = Some(now.saturating_add(u128::from(delay)));
+            }
+            let Some((ticket, playback)) = action.prepare else {
+                break;
+            };
+            let Some(spec) = self.player.spec().cloned() else {
+                break;
+            };
+            let bytes = (spec.pixels.0 as usize)
+                .checked_mul(spec.pixels.1 as usize)
+                .and_then(|pixels| pixels.checked_mul(8));
+            let Some(bytes) = bytes else {
+                action = self.player.event(now, PictureEvent::Failed { ticket });
+                continue;
+            };
+            let sender = self.sender.clone();
+            let request = PictureBudget::shared().reserve_or_wait(bytes, move || {
+                let _ = sender.send(Delivery::BudgetAvailable(ticket));
+            });
+            match request {
+                PictureBudgetRequest::Oversized => {
+                    action = self.player.event(now, PictureEvent::Failed { ticket });
+                }
+                PictureBudgetRequest::Waiting(wait) => {
+                    self.wait = Some((ticket, wait));
+                    action = self
+                        .player
+                        .event(now, PictureEvent::BudgetBlocked { ticket });
+                }
+                PictureBudgetRequest::Reserved(reservation) => {
+                    self.wait = None;
+                    let sender = self.sender.clone();
+                    let cancellation = self.player.cancellation();
+                    let submitted = PictureQueue::shared().submit(
+                        cancellation,
+                        move || render(spec, playback, reservation),
+                        move |image| {
+                            let _ = sender.send(Delivery::Ready { ticket, image });
+                        },
+                    );
+                    if submitted {
+                        self.pending = Some(ticket);
+                        action = self.player.event(now, PictureEvent::Queued { ticket });
+                    } else {
+                        action = self.player.event(now, PictureEvent::Busy { ticket });
+                    }
+                }
+            }
+        }
+    }
+
+    fn receive(&mut self, now: u128) {
+        while let Ok(delivery) = self.receiver.try_recv() {
+            match delivery {
+                Delivery::BudgetAvailable(ticket)
+                    if self
+                        .wait
+                        .as_ref()
+                        .is_some_and(|(waiting, _)| *waiting == ticket) =>
+                {
+                    self.wait = None;
+                    self.event(now, PictureEvent::BudgetAvailable);
+                }
+                Delivery::BudgetAvailable(_) => {}
+                Delivery::Ready { ticket, image } => {
+                    if self.pending == Some(ticket) {
+                        self.pending = None;
+                    }
+                    let Some((image, duration_ms, loop_ms, frame_ms)) = image else {
+                        self.event(now, PictureEvent::Failed { ticket });
+                        continue;
+                    };
+                    let action = self.player.event(
+                        now,
+                        PictureEvent::Prepared {
+                            ticket,
+                            duration_ms,
+                            loop_ms,
+                            frame_ms,
+                        },
+                    );
+                    if action.show.is_some() {
+                        self.image = Some(image);
+                    }
+                    self.apply(now, action);
+                }
+            }
+        }
+    }
+}
+
+fn render(
+    mut spec: PictureSpec,
+    playback: Playback,
+    reservation: PictureReservation,
+) -> Option<(Image, u32, u32, u32)> {
+    spec.context.playback = playback;
+    let frame = spec.source.artwork(spec.context)?;
+    let timing = (frame.duration_ms, frame.loop_ms, frame.frame_ms);
+    let pixels = frame.raster(spec.pixels.0, spec.pixels.1)?;
+    Some((
+        image_with_reservation(
+            pixels.width as u32,
+            pixels.height as u32,
+            pixels.rgba,
+            reservation,
+        ),
+        timing.0,
+        timing.1,
+        timing.2,
+    ))
+}
+
+#[derive(Clone)]
+pub(crate) struct Picture {
+    source: PictureSource,
+    reduced_motion: bool,
+    state: Arc<Mutex<State>>,
+}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Picture")
+            .field("source", &self.source)
+            .field("reduced_motion", &self.reduced_motion)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for Picture {
+    fn eq(&self, other: &Self) -> bool {
+        self.source == other.source && self.reduced_motion == other.reduced_motion
+    }
+}
+
+impl Picture {
+    pub(crate) fn new(node: &tessera_ui::toolkit::factory::ResolvedNode) -> Self {
+        Self {
+            source: PictureSource::of(node),
+            reduced_motion: true,
+            state: Arc::new(Mutex::new(State::default())),
+        }
+    }
+
+    pub(crate) fn set_reduced_motion(&mut self, reduced: bool) {
+        self.reduced_motion = reduced;
+    }
+
+    pub(crate) fn reuse(&mut self, previous: &Self) {
+        self.state = Arc::clone(&previous.state);
+    }
+
+    pub(crate) fn shares_work_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.state, &other.state)
+    }
+
+    pub(crate) fn cancel(&self) {
+        let mut state = self.state.lock().unwrap();
+        let now = state.started.elapsed().as_millis();
+        state.closed = true;
+        state.event(
+            now,
+            PictureEvent::Visibility {
+                visible: false,
+                attached: false,
+            },
+        );
+    }
+
+    pub(crate) fn prepare(&self, dark: bool, width: u32, height: u32, scale: f32) {
+        let now = self.state.lock().unwrap().started.elapsed();
+        self.prepare_at(dark, width, height, scale, now);
+    }
+
+    fn prepare_at(&self, dark: bool, width: u32, height: u32, scale: f32, elapsed: Duration) {
+        let now = elapsed.as_millis();
+        let mut state = self.state.lock().unwrap();
+        if state.closed {
+            return;
+        }
+        state.event(
+            now,
+            PictureEvent::Input(Box::new(PictureSpec {
+                source: self.source.clone(),
+                context: PictureContext {
+                    dark,
+                    high_contrast: false,
+                    size: (f64::from(width), f64::from(height)),
+                    playback: Playback::Still,
+                },
+                pixels: (
+                    (width as f32 * scale).ceil() as u32,
+                    (height as f32 * scale).ceil() as u32,
+                ),
+                reduced_motion: self.reduced_motion,
+            })),
+        );
+        state.event(
+            now,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        );
+        state.receive(now);
+        if state.wake.is_some_and(|wake| now >= wake) {
+            state.wake = None;
+            state.event(now, PictureEvent::Wake);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn prepare_for_snapshot(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        scale: f32,
+        elapsed: Duration,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            self.prepare_at(dark, width, height, scale, elapsed);
+            if self.state.lock().unwrap().pending.is_none() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "picture preparation timed out");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    pub(crate) fn image(&self, _dark: bool, _width: u32, _height: u32) -> Option<Image> {
+        self.state.lock().unwrap().image.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn image_at(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        _elapsed: Duration,
+    ) -> Option<Image> {
+        self.image(dark, width, height)
+    }
+}
