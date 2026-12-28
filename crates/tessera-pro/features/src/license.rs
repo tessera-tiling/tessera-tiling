@@ -390,6 +390,14 @@ impl ProLicense {
 }
 
 impl LicensePort for ProLicense {
+    fn set_waker(&self, waker: tessera_app::platform::LoopWaker) {
+        if let Some(seats) = self.source().seats.as_ref() {
+            seats
+                .store
+                .set_waker(std::sync::Arc::new(move || waker.wake()));
+        }
+    }
+
     fn access(&self, platform: Option<Platform>) -> Result<LicenseState, AppError> {
         let source = self.located()?;
         let access = read_on(platform, source);
