@@ -15,7 +15,8 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 use tessera_ui::toolkit::layout::{
-    GiveWay, flow_break_points, give_way_priority, kept_group_width,
+    GiveWay, InlineMeasure, allocate_inline_line, can_inline_sentence, flow_break_points,
+    give_way_priority, kept_group_width,
 };
 
 /// Set on a row that wraps now (the compact form of a `Compact::Wrap` row).
@@ -236,66 +237,15 @@ mod imp {
             }
             for line in &mut lines {
                 let part = &children[line.from..line.to];
-                let gaps = column * i32::try_from(part.len().saturating_sub(1)).unwrap_or(0);
-                let mut widths: Vec<i32> = part
-                    .iter()
-                    .map(|child| {
-                        if row && wrapping && child.full && !child.widget.is::<gtk4::MenuButton>() {
-                            width
-                        } else if child.grow
-                            && (row && !wrapping || wrapping && child.give_way != GiveWay::Never)
-                            || wrapping
-                                && give_way_priority(child.give_way)
-                                    > give_way_priority(GiveWay::Late)
-                        {
-                            child.min
-                        } else {
-                            child.natural.min(width.max(child.min))
-                        }
-                    })
-                    .collect();
-                let mut left = (width - widths.iter().sum::<i32>() - gaps).max(0);
-                let growing: Vec<usize> = (0..part.len())
-                    .filter(|at| {
-                        part[*at].grow && (!wrapping || part[*at].give_way != GiveWay::Never)
-                    })
-                    .collect();
-                if wrapping {
-                    let mut order = [GiveWay::Late, GiveWay::Early];
-                    order.sort_by_key(|give_way| give_way_priority(*give_way));
-                    for give_way in order {
-                        for (at, child) in part
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, child)| child.give_way == give_way)
-                        {
-                            let give = (child.natural - widths[at]).max(0).min(left);
-                            widths[at] += give;
-                            left -= give;
-                        }
-                    }
-                }
-                if (!wrapping || left > 0)
-                    && let Some(count) =
-                        i32::try_from(growing.len()).ok().filter(|count| *count > 0)
-                {
-                    for at in &growing {
-                        widths[*at] += (left / count).max(0);
-                    }
-                }
-                if row {
-                    // A line over its width gives back what the non-growing children could
-                    // not keep, from the children that can wrap.
-                    let over = widths.iter().sum::<i32>() + gaps - width;
-                    if over > 0 {
-                        let mut over = over;
-                        for (at, child) in part.iter().enumerate() {
-                            let give = (widths[at] - child.min).min(over).max(0);
-                            widths[at] -= give;
-                            over -= give;
-                        }
-                    }
-                }
+                let parts = part.iter().map(|child| InlineMeasure {
+                    minimum: child.min,
+                    natural: child.natural,
+                    grows: child.grow,
+                    full_line: child.full,
+                    accepts_full_line: !child.full || !child.widget.is::<gtk4::MenuButton>(),
+                    give_way: child.give_way,
+                });
+                let widths = allocate_inline_line(parts, width, column, row, wrapping);
                 line.height = part
                     .iter()
                     .zip(&widths)
@@ -410,7 +360,7 @@ fn run_on(sentence: &Child, width: i32, column: i32, child: &Child, wide: i32) -
         .ok()
         .filter(gtk4::Label::wraps)?;
     let room = sentence.natural.min(width.max(sentence.min));
-    if room < width || label.direction() == gtk4::TextDirection::Rtl {
+    if !can_inline_sentence(room, width, label.direction() == gtk4::TextDirection::Rtl) {
         return None;
     }
     let layout = label.layout().copy();

@@ -39,7 +39,12 @@ pub use grid::*;
 pub use hints::*;
 pub use measure::*;
 use solver::*;
-pub use solver::{flow_frames_with_chord, kept_group_width};
+pub use solver::{
+    CompactWrap, FlowMeasure, InlineMeasure, TrackShare, WrapTrack, allocate_inline_line,
+    allocate_measured_flow, allocate_row, can_inline_sentence, desktop_text_scale,
+    flow_frames_with_chord, kept_group_width, layout_pass_allowed, peer_cross_alignment,
+    text_scale_percent, text_scaled_length,
+};
 pub use spec::*;
 pub use types::*;
 /// Minimum characters reserved for chosen values that must wrap without collapsing.

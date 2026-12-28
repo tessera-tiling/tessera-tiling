@@ -27,6 +27,80 @@ fn area_size() -> (f64, f64) {
     (f64::from(area.width()), f64::from(area.height()))
 }
 
+#[test]
+fn preview_native_thresholds_apply_to_the_picture_not_the_view() {
+    use tessera_ui::preview::{
+        effective_preview_cap, fluid_preview_size, preview_width_changed, scaled_title_line,
+    };
+    let mut preview = PreviewFrame {
+        layout: Some(LayoutId::Tall),
+        aspect: 0.625,
+        cap_width: None,
+        spacing: None,
+        layout_spacing: None,
+        windows: None,
+        options: None,
+    };
+    assert_eq!(fluid_preview_size(&preview, 0.99), None);
+    assert_eq!(fluid_preview_size(&preview, 1.0), Some((1.0, 1.0)));
+    preview.cap_width = Some(50.0);
+    assert_eq!(fluid_preview_size(&preview, 120.0), None);
+    assert_eq!(effective_preview_cap(&preview, true), Some(50.0));
+    assert!(!preview_width_changed(30.0, 30.49));
+    assert!(preview_width_changed(30.0, 30.5));
+    assert_eq!(scaled_title_line(1.5, 0.5), 1.0);
+    assert_eq!(
+        PictureClock {
+            loop_ms: 50,
+            settled_ms: 20,
+            frame_ms: 0
+        }
+        .frame_interval()
+        .as_millis(),
+        1
+    );
+}
+
+#[test]
+fn miniature_keeps_tiled_pieces_before_the_dashed_overlay() {
+    use tessera_ui::preview::{
+        TileDashing, hud_miniature_badge, hud_tile_letter_size, miniature_paint_order,
+    };
+    let piece = |letter: &str| MiniaturePiece {
+        rect: PreviewRect {
+            x: 0.0,
+            y: 0.0,
+            width: 20.0,
+            height: 30.0,
+        },
+        letter: letter.to_owned(),
+        main: false,
+    };
+    let mini = Miniature {
+        layout: LayoutId::Floating,
+        tiled: vec![piece("T")],
+        floating: vec![piece("F")],
+        hidden: 2,
+        picture_aspect: None,
+    };
+    let order = |dashing| {
+        miniature_paint_order(&mini, dashing)
+            .map(|(piece, dashed)| (piece.letter.as_str(), dashed))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(TileDashing::Explicit), [("T", false), ("F", true)]);
+    assert_eq!(order(TileDashing::Layout), [("T", true), ("F", true)]);
+    let badge = hud_miniature_badge(mini.hidden, 40.0, 30.0).unwrap();
+    assert_eq!(
+        (badge.text.as_str(), badge.x, badge.y, badge.text_size),
+        ("+2", 36.0, 26.0, 10.0)
+    );
+    assert!(hud_miniature_badge(0, 40.0, 30.0).is_none());
+    assert_eq!(hud_tile_letter_size(80.0, 30.0), 15.0);
+    assert_eq!(hud_tile_letter_size(90.0, 40.0), 18.0);
+    assert_eq!(hud_tile_letter_size(12.0, 40.0), 8.0);
+}
+
 fn close(left: f64, right: f64) {
     assert!((left - right).abs() < 1e-9, "{left} != {right}");
 }
