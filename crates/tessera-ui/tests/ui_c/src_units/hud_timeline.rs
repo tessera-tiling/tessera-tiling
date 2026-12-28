@@ -12,6 +12,27 @@ use tessera_ui::toolkit::paint::Rgba;
 use tessera_ui::toolkit::paint::VectorPainter;
 use tessera_ui::*;
 
+#[test]
+fn swap_content_runs_twice_then_holds_and_replays_with_reduced_motion() {
+    use tessera_ui::hud::SwapContentTimeline;
+    let mut timeline = SwapContentTimeline::new(false);
+    assert_eq!(timeline.elapsed_ms(), 0);
+    assert!(timeline.needs_frame());
+    timeline.advance(Duration::from_millis(2450));
+    assert_eq!(timeline.elapsed_ms(), 2450);
+    assert!(timeline.needs_frame());
+    timeline.advance(Duration::from_millis(2450));
+    assert_eq!(timeline.elapsed_ms(), 4900);
+    assert!(!timeline.needs_frame());
+    timeline.advance(Duration::from_secs(10));
+    assert_eq!(timeline.elapsed_ms(), 4900);
+    timeline.replay(true);
+    assert_eq!(timeline.elapsed_ms(), 4900);
+    assert!(!timeline.needs_frame());
+    timeline.replay(false);
+    assert_eq!(timeline.elapsed_ms(), 0);
+    assert!(timeline.needs_frame());
+}
 #[derive(Default)]
 struct FakeLayer {
     shown: Vec<Rect>,
