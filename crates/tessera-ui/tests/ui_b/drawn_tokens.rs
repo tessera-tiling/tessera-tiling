@@ -16,6 +16,28 @@ use tessera_ui::wcag::contrast_ratio;
 
 const TEXT_CONTRAST: f64 = 4.5;
 
+#[test]
+fn a_drag_grip_keeps_its_dot_grid_and_minimum_radius() {
+    use tessera_ui::toolkit::design_values::DesignValues;
+
+    let (dots, radius) = DesignValues::drag_grip(10.0, 20.0);
+    assert_eq!(
+        dots,
+        [
+            (3.0, 4.0),
+            (3.0, 10.0),
+            (3.0, 16.0),
+            (7.0, 4.0),
+            (7.0, 10.0),
+            (7.0, 16.0)
+        ]
+    );
+    assert_eq!(radius, 1.25);
+    let (dots, radius) = DesignValues::drag_grip(5.0, 10.0);
+    assert_eq!(dots[5], (3.5, 8.0));
+    assert_eq!(radius, 1.0);
+}
+
 fn channels(color: PreviewColor) -> [f64; 3] {
     [color.0, color.1, color.2].map(f64::from)
 }
