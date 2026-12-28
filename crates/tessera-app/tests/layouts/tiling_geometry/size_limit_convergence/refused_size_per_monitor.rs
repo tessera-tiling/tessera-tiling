@@ -156,6 +156,101 @@ fn a_window_returns_to_a_built_in_layout_when_its_minimum_fits(#[case] focused: 
     }
 }
 
+#[test]
+fn swap_offer_undo_rejects_script_replacement_during_preflight() {
+    let (mut fx, answers) = custom_on_the_monitor_of(3);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    let answer = |first, width| {
+        LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
+            placements: vec![
+                Placement {
+                    window: first,
+                    frame: rect(1000, 0, width, 800),
+                },
+                Placement {
+                    window: WindowId::new(4),
+                    frame: rect(1500, 0, 500, 800),
+                },
+            ],
+            state: None,
+        })
+    };
+    answers.lock().unwrap().push((b, answer(REFUSING, 500)));
+    declare(&fx, &[(1, 450)]);
+    settle(&mut fx);
+    for _ in 0..3 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers.lock().unwrap().push((b, answer(REFUSING, 500)));
+        settle(&mut fx);
+    }
+    fx.handle(Input::Command(Command::SwapWindows {
+        left: WindowId::new(1),
+        right: REFUSING,
+    }))
+    .unwrap();
+    answers
+        .lock()
+        .unwrap()
+        .push((b, answer(WindowId::new(1), 300)));
+    settle(&mut fx);
+    for _ in 0..tessera_core::layout::LayoutId::ALL.len() + 1 {
+        if fx.session.pending_custom_layouts() == 0 {
+            break;
+        }
+        answers
+            .lock()
+            .unwrap()
+            .push((b, answer(WindowId::new(1), 500)));
+        settle(&mut fx);
+    }
+    let offer = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap();
+    fx.handle(Input::Action(format!("swap-offer-accept:{}", offer.id)))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), a);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_some()
+    );
+    let accepted = frames(&fx);
+    fx.handle(Input::Action(format!("swap-offer-undo:{}", offer.id)))
+        .unwrap();
+    assert!(
+        fx.session.pending_custom_layouts() > 0,
+        "undo must re-evaluate the old script"
+    );
+    fx.session
+        .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
+            "spiral",
+            "changed source",
+        )])));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(fx.session.state().window(REFUSING).unwrap().output(), a);
+    assert_eq!(frames(&fx), accepted);
+}
 #[rstest]
 #[case::feasible(500, false, true)]
 #[case::undersized(300, false, false)]
