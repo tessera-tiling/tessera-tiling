@@ -406,6 +406,32 @@ pub(super) fn picture(
             width * f64::from(geometry.height) / f64::from(geometry.width),
         )
     };
+    picture_with(
+        node,
+        name,
+        expose_ids,
+        localizer,
+        compact,
+        drawn,
+        scheme == ColorScheme::Dark,
+        (width, height),
+        theme::contrast().is_some(),
+        super::picture::reduced_motion(),
+    )
+}
+
+pub(crate) fn picture_with(
+    node: &TreeNode,
+    name: &str,
+    expose_ids: bool,
+    localizer: &Localizer,
+    compact: bool,
+    drawn: DrawnValues,
+    dark: bool,
+    (width, height): (f64, f64),
+    high_contrast: bool,
+    reduced: bool,
+) -> Option<View> {
     let mut resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
         node,
         None,
@@ -420,10 +446,9 @@ pub(super) fn picture(
         Rc::new(drawn),
     );
     resolved.compact = compact;
-    let reduced = super::picture::reduced_motion();
     let context = tessera_ui::preview::artwork::PictureContext {
-        dark: scheme == ColorScheme::Dark,
-        high_contrast: theme::contrast().is_some(),
+        dark,
+        high_contrast,
         size: (width, height),
         playback: if reduced {
             tessera_ui::preview::artwork::Playback::Still
@@ -444,7 +469,7 @@ pub(super) fn picture(
                 String::new()
             },
             initial,
-            duration_ms: animated.duration_ms,
+            duration_ms: if reduced { 0 } else { animated.duration_ms },
             frame_ms: animated.frame_ms,
         },
     ))

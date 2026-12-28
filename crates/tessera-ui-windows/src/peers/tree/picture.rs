@@ -250,6 +250,7 @@ impl Component for Picture {
         let image = |slot: usize| {
             let image = Image::new()
                 .max_width(input.context.size.0)
+                .automation_raw(input.node.decorative)
                 .stretch(Stretch::Uniform)
                 .opacity(if self.shown == slot { 1.0 } else { 0.0 });
             let Some(source) = &self.sources[slot] else {
@@ -264,7 +265,9 @@ impl Component for Picture {
                 image
             }
         };
-        let picture = Grid::new().children((image(0), image(1)));
+        let picture = Grid::new()
+            .automation_raw(input.node.decorative)
+            .children((image(0), image(1)));
         if input.name.is_empty() {
             picture.into()
         } else {
