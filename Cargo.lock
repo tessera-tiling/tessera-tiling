@@ -3206,9 +3206,9 @@ dependencies = [
 
 [[package]]
 name = "keyring-core"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "281c851dbae0de36d405299dd463126df4826dc32665c1314e931696b8cdee77"
+checksum = "b62474079ee378452204a211fd13a2ba8fe769f6e57505bdf6265cc60aa951a2"
 dependencies = [
  "log",
 ]
@@ -4423,9 +4423,9 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pastey"
-version = "0.2.3"
+version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
+checksum = "7a28d003a040eac4d70a6c40185593e79451f27a6e870dcdfb90b53fa7b2083b"
 
 [[package]]
 name = "percent-encoding"
@@ -6046,6 +6046,7 @@ dependencies = [
 name = "tessera-app-test-support"
 version = "1.0.0-beta.6"
 dependencies = [
+ "objc2-foundation 0.3.2",
  "pretty_assertions",
  "rustix 1.1.7",
  "serde_json",

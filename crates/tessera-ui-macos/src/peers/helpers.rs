@@ -78,7 +78,11 @@ pub(crate) fn text_color(color: Color) -> Retained<NSColor> {
     }
 }
 
-fn native_ink(role: Color, native: fn() -> Retained<NSColor>) -> Retained<NSColor> {
+fn native_ink(
+    role: Color,
+    native: fn() -> Retained<NSColor>,
+    drawn: Option<tessera_ui::toolkit::drawn::DrawnValues>,
+) -> Retained<NSColor> {
     use objc2_app_kit::{NSColorSpace, NSWorkspace};
     use tessera_ui::wcag::{composite, minimum_contrast, readable};
 
@@ -87,7 +91,12 @@ fn native_ink(role: Color, native: fn() -> Retained<NSColor>) -> Retained<NSColo
         return native();
     }
     appearance_color(move |dark| {
-        let ground = super::controls::card_rgb(dark);
+        let ground = drawn
+            .and_then(|drawn| {
+                super::controls::hex_of_color(&crate::preferences::widgets::card_color(&drawn))
+            })
+            .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
+            .unwrap_or_else(|| super::controls::card_rgb(dark));
         if let Some(srgb) = native().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) {
             let ink = [
                 srgb.redComponent(),
@@ -109,15 +118,25 @@ fn native_ink(role: Color, native: fn() -> Retained<NSColor>) -> Retained<NSColo
     })
 }
 
+pub(crate) fn search_section_color(
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+) -> Retained<NSColor> {
+    native_ink(
+        tessera_ui::preferences::navigation::SearchHitRow::SECTION_INK,
+        NSColor::secondaryLabelColor,
+        Some(drawn),
+    )
+}
+
 /// The system colour a name stands for: the one table from the core's names to AppKit's.
 pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
     match color {
         Color::WindowBackground => NSColor::windowBackgroundColor(),
         Color::Text => NSColor::labelColor(),
-        Color::SecondaryText => native_ink(color, NSColor::secondaryLabelColor),
-        Color::Outline => native_ink(color, NSColor::quaternaryLabelColor),
-        Color::Separator => native_ink(color, NSColor::separatorColor),
-        Color::DisabledText => native_ink(color, NSColor::disabledControlTextColor),
+        Color::SecondaryText => native_ink(color, NSColor::secondaryLabelColor, None),
+        Color::Outline => native_ink(color, NSColor::quaternaryLabelColor, None),
+        Color::Separator => native_ink(color, NSColor::separatorColor, None),
+        Color::DisabledText => native_ink(color, NSColor::disabledControlTextColor, None),
         Color::Accent => declared_color(super::accent_rgb),
         Color::Danger => declared_color(|dark| Color::Danger.srgb(dark)),
         Color::OnAccent => NSColor::alternateSelectedControlTextColor(),
@@ -125,9 +144,12 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Card => NSColor::controlBackgroundColor(),
         Color::Sidebar => NSColor::underPageBackgroundColor(),
         Color::Inset => declared_color(|dark| Color::Inset.srgb(dark)),
-        Color::Selection => {
-            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
-        }
+        Color::Selection => declared_color(|dark| {
+            tessera_ui::accent::accent_fill(super::controls::raw_accent_rgb(dark)).0
+        }),
+        Color::OverlayAccent => declared_color(|dark| {
+            tessera_ui::accent::layout_card_fill(super::controls::raw_accent_rgb(dark))
+        }),
         Color::OnSelection => NSColor::alternateSelectedControlTextColor(),
         Color::Surface => NSColor::controlBackgroundColor(),
         Color::Hover => NSColor::tertiarySystemFillColor(),
@@ -136,10 +158,7 @@ pub(crate) fn system_color(color: Color) -> Retained<NSColor> {
         Color::Warning => declared_color(|dark| Color::Warning.srgb(dark)),
         Color::OnDanger => NSColor::alternateSelectedControlTextColor(),
         Color::Overlay => declared_color(|dark| Color::Overlay.srgb(dark)),
-        Color::OnOverlay => NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 1.0, 1.0, 1.0),
-        Color::OverlayAccent => {
-            declared_color(|dark| tessera_ui::accent::accent_fill(super::accent_rgb(dark)).0)
-        }
+        Color::OnOverlay => declared_color(|dark| Color::OnOverlay.srgb(dark)),
         Color::ToastFill => declared_color(|dark| Color::ToastFill.srgb(dark)),
         Color::ToastErrorFill => declared_color(|dark| Color::ToastErrorFill.srgb(dark)),
         Color::ToastOsdFill => declared_color(|dark| Color::ToastOsdFill.srgb(dark)),

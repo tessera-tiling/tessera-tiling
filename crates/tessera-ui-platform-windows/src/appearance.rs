@@ -141,17 +141,22 @@ impl WindowsEnvironmentAppearance {
     }
 }
 
-/// The accent every Windows paint path uses: the accent in force the core resolved
-/// ([`tessera_ui::accent::accent_in_force`], kept legible in the scheme in force). A thread that
-/// does not follow the system appearance itself (the WinUI shell thread) paints the accent the
-/// following thread last published ([`publish_accent_in_force`]); before anything is known, the
-/// live system accent as painted.
+/// The raw accent used by Windows previews. The neutral picture palette resolves
+/// the fill and outline separately. On the shell thread this uses the published accent.
 #[must_use]
-pub fn system_accent() -> tessera_ui::preview::PreviewColor {
+pub fn preview_accent() -> tessera_ui::preview::PreviewColor {
     let dark = WindowsEnvironmentAppearance::default().color_scheme()
         == tessera_ui::toolkit::names::ColorScheme::Dark;
-    let [red, green, blue] = tessera_ui::accent::painted_accent(system_raw_accent(dark), dark);
+    let [red, green, blue] = system_raw_accent(dark);
     tessera_ui::preview::PreviewColor(red, green, blue)
+}
+
+/// The accent resolved for unlabelled marks in the system scheme.
+#[must_use]
+pub fn system_accent() -> tessera_ui::preview::PreviewColor {
+    let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+    let [r, g, b] = tessera_ui::accent::painted_accent(system_raw_accent(dark), dark);
+    tessera_ui::preview::PreviewColor(r, g, b)
 }
 
 /// The reported Fluent shade, before Tessera adjusts it for marks.
@@ -440,13 +445,13 @@ mod platform_contract_tests {
 
     /// The paint paths and the core read one accent: the one the followed source reported.
     #[test]
-    fn the_painted_accent_is_the_one_in_force_in_the_core() {
+    fn the_preview_accent_is_raw_in_the_current_scheme() {
         tessera_ui::accent::report_system_accent([0xc4, 0x2b, 0x1c]);
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let accent = system_accent();
+        let accent = preview_accent();
         assert_eq!(
             Some([accent.0, accent.1, accent.2]),
-            tessera_ui::accent::accent_in_force(dark)
+            tessera_ui::accent::raw_accent_in_force(dark)
         );
     }
 

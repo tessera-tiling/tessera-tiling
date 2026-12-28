@@ -321,11 +321,14 @@ crate::support::qt_tests! {
         // The title and the text of every button come from the node.
         assert_eq!(open.text("ask-ordered", "title"), "Delete it?");
         assert_eq!(open.text("ask-ordered-confirm", "text"), "Delete");
-        // Only the destructive question draws its last button in the negative colour.
-        assert_ne!(
-            open.text("ask-ordered-confirm-button", "palette.buttonText"),
-            open.text("ask-ordered-cancel-button", "palette.buttonText")
-        );
+        // The destructive button takes the theme's negative role, even when the theme's roles match.
+        for group in ["active", "inactive"] {
+            assert_eq!(
+                open.text("ask-ordered-confirm-button", &format!("palette.{group}.buttonText")),
+                open.text("preferences", "danger"),
+                "{group}"
+            );
+        }
         // The node declares no symbol for its buttons, so no icon is drawn.
         assert_eq!(open.text("ask-ordered-confirm", "icon.name"), "");
         assert_eq!(open.text("ask-swapped-confirm", "icon.name"), "");

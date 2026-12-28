@@ -20,7 +20,7 @@ use tessera_ui_gtk_toolkit::peers::GtkFactory;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
 use tessera_ui_gtk_toolkit::profile::GtkProfile;
 use tessera_ui_linux_test_support::gtk::behavior::{
-    AccentWindow, FIRST_ACCENT, KeyboardWindow, LiveHud, LiveRecorder, SECOND_ACCENT,
+    AccentWindow, FIRST_ACCENT, KeyboardWindow, LiveHud, LiveRecorder,
     assert_hud_window_plays_timeline, cycle_rows, live,
 };
 use tessera_ui_tables::gtk::GnomeHig;
@@ -172,13 +172,9 @@ fn the_previews_repaint_when_the_system_accent_changes() {
     live(TEST, || {
         let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
         let mut window = AccentWindow::new(Rc::new(PlainLook::xfce()));
-        let platform = Rc::clone(&source);
         assert_accent_refresh_conforms::<tessera_ui_gtk_toolkit::profile::GtkProfile>(
             &mut window,
             source,
-            move || {
-                platform.change(Some(SECOND_ACCENT));
-            },
         );
     });
 }
@@ -470,5 +466,25 @@ fn permission_level_colors() {
     synced(|| {
         gtk4::init().expect("GTK display");
         contributed::anchors_mount(Rc::new(PlainLook::xfce()), "gtk.permission_level_colors");
+    });
+}
+
+#[test]
+#[ignore = "needs a live desktop session"]
+fn the_primary_label_follows_the_reported_mid_blue_accent() {
+    tessera_ui_linux_test_support::gtk::synced(|| {
+        tessera_ui_linux_test_support::gtk::behavior::assert_system_primary_pair(Rc::new(
+            PlainLook::xfce(),
+        ));
+    });
+}
+
+#[test]
+#[ignore = "needs a private GTK display"]
+fn the_selected_cycle_row_keeps_a_distinct_drop_edge() {
+    tessera_ui_linux_test_support::gtk::synced(|| {
+        tessera_ui_linux_test_support::gtk::behavior::assert_cycle_drop_edge(Rc::new(
+            PlainLook::xfce(),
+        ));
     });
 }

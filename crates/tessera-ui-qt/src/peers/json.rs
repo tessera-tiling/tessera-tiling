@@ -87,6 +87,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         // The button Enter presses on a dialog, question or sheet, as the core declares it.
         "defaultButton": dialogs::default_button(node)
             .map(|button| button.to_string()),
+        "destructiveButton": dialogs::destructive_button(node)
+            .map(|button| button.to_string()),
         // How the group is framed and how the surface acts as a window, as the core declares
         // them: QML realizes both and decides neither.
         "frame": match node.frame {
@@ -139,6 +141,10 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             NodeState::Text(text) => Some(text.clone()),
             _ => None,
         },
+        "swatch": match &record.state {
+            NodeState::Text(text) if node.kind == Kind::Color => tessera_ui::toolkit::component::color_swatch(text),
+            _ => None,
+        },
         "number": match &record.state {
             NodeState::Number(number) => Some(json!({
                 "value": number.value,
@@ -158,6 +164,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "selected": record.selected,
         "enabled": record.enabled,
         "readOnlyCommand": tessera_ui::toolkit::component::qt_read_only_command(node.kind, node.look, record.enabled),
+        "visibleWide": tessera_ui::toolkit::layout::shown(node, false),
+        "visibleCompact": tessera_ui::toolkit::layout::shown(node, true),
         "failure": record.level == Level::Failure,
         // The level the node reports (info, success, warning, failure): a card draws its mark and status in it.
         "level": word(&record.level),

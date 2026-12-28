@@ -186,7 +186,11 @@ impl Win32Translation {
             // The HUD pair, the same in both themes (0x00BBGGRR).
             (Color::Overlay, _) => 0x001f_1c1c,
             (Color::OnOverlay, _) => 0x00ff_ffff,
-            (Color::OverlayAccent, _) => 0x00c8_d65f,
+            (Color::OverlayAccent, _) => {
+                let raw = tessera_ui::accent::windows_raw_accent(dark);
+                let [r, g, b] = tessera_ui::accent::layout_card_fill(raw);
+                u32::from_le_bytes([r, g, b, 0])
+            }
             (Color::ToastFill, _) => 0x002b_2626,
             (Color::ToastErrorFill, _) => 0x001b_1f5c,
             (Color::ToastOsdFill, _) => 0x0022_2222,

@@ -249,12 +249,17 @@ fn measure(
             ((pixel >> 8) & 0xff) as i32,
             ((pixel >> 16) & 0xff) as i32,
         ];
-        // The core's accent in force (the system accent kept legible in the scheme in force), the
-        // value every Windows paint path fills with; not a raw `UISettings` shade.
-        let accent = tessera_ui_platform_windows::system_accent();
-        let distance = (channels[0] - i32::from(accent.0)).abs()
-            + (channels[1] - i32::from(accent.1)).abs()
-            + (channels[2] - i32::from(accent.2)).abs();
+        use tessera_ui::EnvironmentAppearance as _;
+        let dark = tessera_ui_platform_windows::WindowsEnvironmentAppearance::default()
+            .color_scheme()
+            == tessera_ui::ColorScheme::Dark;
+        let face =
+            tessera_ui::accent::accent_fill(tessera_ui_platform_windows::system_raw_accent(dark)).0;
+        let distance = channels
+            .into_iter()
+            .zip(face)
+            .map(|(a, b)| (a - i32::from(b)).abs())
+            .sum();
         Ok(Some(Seen {
             bar,
             button: button_rect,

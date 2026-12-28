@@ -129,7 +129,7 @@ fn run(name: &str, moves: bool) {
             "the test-owned window did not appear in the rule inventory; {}",
             crate::undo_live::mac_window_diagnostics(&mut windows, &SystemAxClient::new(), pid)
         );
-        std::thread::sleep(POLL);
+        crate::undo_live::mac_poll(POLL);
     };
     assert_eq!(
         initial.output,
@@ -171,7 +171,7 @@ fn run(name: &str, moves: bool) {
             started.elapsed() < WAIT,
             "{name}: placement or workspace refusal did not settle: {window:?}"
         );
-        std::thread::sleep(POLL);
+        crate::undo_live::mac_poll(POLL);
     }
     app.handle(Input::Shutdown)
         .result

@@ -11,9 +11,8 @@ pub fn monitor_topology_json(node: &TreeNode) -> serde_json::Value {
         .as_ref()
         .map_or(serde_json::Value::Null, |selector| {
             let topology = selector.topology();
-            let width = selector.min_node_width() * topology.monitors.len().max(1) as f64;
+            let (width, height) = topology.canvas_size();
             let aspect = topology.aspect();
-            let height = width * aspect;
             json!({
                 "aspect": aspect,
                 "minimumNodeWidth": selector.min_node_width(),

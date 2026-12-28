@@ -21,6 +21,7 @@ mod input_area;
 pub use input_area::composited;
 mod scheme;
 pub use scheme::apply_scheme;
+pub(crate) use scheme::refresh_scheme;
 
 type Tick = unsafe extern "C" fn(*mut c_void) -> c_int;
 type Release = unsafe extern "C" fn(*mut c_void);

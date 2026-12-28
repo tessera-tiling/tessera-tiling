@@ -31,10 +31,31 @@ pub use preview::*;
 pub use text::*;
 pub use tree::*;
 
+/// The accepted colour for a swatch, or none while its text is invalid.
+pub fn color_swatch(value: &str) -> Option<&str> {
+    tessera_settings::parse_hex_rgb(value).map(|_| value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::CardPosition;
     use crate::toolkit::id::{NodeId, Surface};
+
+    #[test]
+    fn swatch_shows_only_complete_srgb_values() {
+        use super::color_swatch;
+        for (value, expected) in [
+            ("#12aBcD", Some("#12aBcD")),
+            ("#000000", Some("#000000")),
+            ("", None),
+            ("#fff", None),
+            ("123456", None),
+            ("#12345g", None),
+            ("#12345678", None),
+        ] {
+            assert_eq!(color_swatch(value), expected, "{value}");
+        }
+    }
 
     #[test]
     fn qt_shows_a_command_or_a_disabled_text_field_as_read_only() {

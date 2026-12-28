@@ -430,7 +430,9 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         .width(Length::Fill)
         .height(Length::Fill)
         .into(),
-        Widget::Placeholder(label) => text(label.as_str()).color(role(Color::Danger, true)).into(),
+        Widget::Placeholder(label) => text(label.as_str())
+            .color(notice_ink(Color::Danger, Color::WindowBackground, dark))
+            .into(),
     }
 }
 
