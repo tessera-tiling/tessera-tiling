@@ -361,12 +361,17 @@ mod native {
                 .iter()
                 .all(|pixels| pixels.iter().any(|pixel| pixel[3] != 0))
         );
-        spin_for(1.4);
+        spin_for(0.45);
+        let moved_now =
+            tessera_ui_test_support::macos::thumbnail::pixels(&images[0].image().unwrap());
+        assert_ne!(before[0], moved_now, "current picture animates");
+        spin_for(1.1);
         let after: Vec<_> = images
             .iter()
             .map(|view| tessera_ui_test_support::macos::thumbnail::pixels(&view.image().unwrap()))
             .collect();
         assert_ne!(before[1], after[1], "suggested picture animates");
+        assert_ne!(after[0], after[1], "current and suggested layouts differ");
         hud.destroy();
         tessera_ui_macos::set_reduce_motion_for_test(None);
     }
