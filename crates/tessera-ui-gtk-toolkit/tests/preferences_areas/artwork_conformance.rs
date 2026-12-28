@@ -425,3 +425,75 @@ fn gtk_artwork_discards_an_old_theme_preparation() {
         settings.set_gtk_enable_animations(old_motion);
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_clears_the_old_frame_when_preparation_fails() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::toolkit::component::PreviewFrame;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(false);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.show(&case);
+        let mut invalid = case.node.clone();
+        invalid.diagram = None;
+        invalid.preview = Some(PreviewFrame::monitor_topology(1.0));
+        let source = PictureSource::of(&invalid);
+        assert!(
+            source
+                .artwork(PictureContext {
+                    dark: false,
+                    high_contrast: false,
+                    size: (72.0, 48.0),
+                    playback: Playback::Still,
+                })
+                .is_none()
+        );
+        surface.peer.as_mut().unwrap().update(&invalid);
+        crate::support::settle_until("failed picture clears", || {
+            surface
+                .pixels(scale)
+                .is_none_or(|pixels| pixels.rgba.chunks_exact(4).all(|p| p[3] == 0))
+        });
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(false);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let first = diagram_case(RowDiagram::SwapOnDrag, scale);
+        surface.show(&first);
+        let original = surface.capture();
+        let frame_bytes = (72 * 48 * 8 * scale * scale) as usize;
+        let reservation = PictureBudget::shared()
+            .reserve(PREPARED_BYTES_LIMIT - frame_bytes - 1)
+            .expect("reserve the remaining shared budget");
+        let replacement = diagram_case(RowDiagram::ResizeOnDrag, scale);
+        surface.peer.as_mut().unwrap().update(&replacement.node);
+        surface.case = Some(replacement.clone());
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &original);
+        drop(reservation);
+        surface.show(&replacement);
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
