@@ -19,6 +19,7 @@ impl crate::toolkit::component::MonitorTopology {
             .fit_rects(width, height)
             .into_iter()
             .map(|(monitor, r)| ThumbnailCell {
+                window: None,
                 rect: super::PreviewRect {
                     x: r.x,
                     y: r.y,
@@ -62,13 +63,19 @@ impl TrayIcon {
     }
 }
 
-impl HudNotice {
-    pub fn sign_artwork(&self) -> Option<Artwork> {
-        match self.level {
-            Level::Warning => Some(Artwork::Status("hud-warning")),
-            Level::Failure => Some(Artwork::Status("hud-error")),
+impl Level {
+    pub fn hud_sign_artwork(self) -> Option<Artwork> {
+        match self {
+            Self::Warning => Some(Artwork::Status("hud-warning")),
+            Self::Failure => Some(Artwork::Status("hud-error")),
             _ => None,
         }
+    }
+}
+
+impl HudNotice {
+    pub fn sign_artwork(&self) -> Option<Artwork> {
+        self.level.hud_sign_artwork()
     }
     pub fn still_artwork(&self, drawn: &DrawnValues, dark: bool) -> Option<Frame> {
         Artwork::Layout(self.layout?, drawn.hud.thumbnail_width).frame(
@@ -104,6 +111,10 @@ impl PreviewFrame {
                     menu_bar: spacing.menu_bar,
                     ..Default::default()
                 })
+            && drawn.screen == DrawnValues::DEFAULT.screen
+            && drawn.preview == DrawnValues::DEFAULT.preview
+            && drawn.picture == DrawnValues::DEFAULT.picture
+            && drawn.thumbnail == DrawnValues::DEFAULT.thumbnail
             && !high_contrast
             && matches!(width, 160.0 | 420.0)
         {

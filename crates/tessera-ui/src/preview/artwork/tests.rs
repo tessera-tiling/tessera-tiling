@@ -6,6 +6,71 @@ use super::*;
 use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
+#[test]
+fn artwork_live_gallery_reports_duration_and_distinct_frames() {
+    use crate::preferences::pages::previews::sample_preview;
+    use crate::toolkit::id::{NodeId, Surface};
+    let drawn = DrawnValues::DEFAULT;
+    let node = sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "test",
+        LayoutId::Tall,
+        &drawn,
+        None,
+        5,
+        Some(LayoutOptions::default()),
+    );
+    let picture = node.preview.unwrap();
+    let first = picture
+        .artwork(&drawn, false, false, 160.0, 100.0, Playback::At(0))
+        .unwrap();
+    assert!(first.duration_ms > 0);
+    assert!(first.frame_ms > 0);
+    let settled = picture
+        .artwork(&drawn, false, false, 160.0, 100.0, Playback::Still)
+        .unwrap();
+    assert_ne!(first.svg(), settled.svg());
+}
+
+#[test]
+fn artwork_diagram_does_not_replace_custom_geometry_with_fixed_sample() {
+    let mut geometry = RowDiagram::SwapOnDrag.geometry();
+    geometry.frame_radius += 4.0;
+    assert!(Diagram::for_geometry(&geometry, false).is_none());
+}
+
+#[test]
+fn artwork_spacing_respects_custom_screen_dimensions() {
+    use crate::preferences::pages::previews::picture_plan_settled;
+    use crate::toolkit::component::{PreviewFrame, PreviewSpacing};
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.screen.radius += 13.0;
+    let frame = PreviewFrame {
+        layout: None,
+        aspect: 0.6,
+        cap_width: Some(420.0),
+        spacing: Some(PreviewSpacing::default()),
+        layout_spacing: None,
+        windows: None,
+        options: None,
+    };
+    let expected = picture_plan_settled(&frame, &drawn, 420.0, 252.0)
+        .unwrap()
+        .artwork(crate::preview::preview_palette(&drawn, false));
+    let actual = frame
+        .artwork(&drawn, false, false, 420.0, 252.0, Playback::Still)
+        .unwrap();
+    assert!(actual.raster(420, 252) == expected.raster(420, 252));
+}
+
+#[test]
+fn artwork_raster_paints_text_in_document_order() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><text x="10" y="38" font-family="sans-serif" font-size="40" fill="#000000">MMMM</text><rect x="50" y="0" width="50" height="50" fill="#ff0000"/></svg>"##;
+    let frame = Frame::still(svg.into()).paint(100, 50).unwrap();
+    let pixels = frame.pixels.rgba.as_chunks::<4>().0;
+    assert!((0..50).any(|y| (0..50).any(|x| pixels[y * 100 + x][3] > 0)));
+    assert!((0..50).all(|y| (50..100).all(|x| pixels[y * 100 + x] == [255, 0, 0, 255])));
+}
 
 #[test]
 fn artwork_symbol_disabled_tray_retains_the_full_approved_mark() {
@@ -70,6 +135,7 @@ fn artwork_surface_custom_portrait_preserves_real_labels_and_empty_workspaces() 
     let frame = |m: &Miniature| m.artwork(&DrawnValues::DEFAULT, false, 100., 150.).unwrap();
     assert!(frame(&miniature).labels().is_empty());
     miniature.tiled.push(MiniaturePiece {
+        window: None,
         letter: "A&B".into(),
         rect: PreviewRect {
             x: 4.,
@@ -80,6 +146,7 @@ fn artwork_surface_custom_portrait_preserves_real_labels_and_empty_workspaces() 
         main: true,
     });
     miniature.floating.push(MiniaturePiece {
+        window: None,
         letter: "F".into(),
         rect: PreviewRect {
             x: 70.,
@@ -100,6 +167,50 @@ fn artwork_surface_custom_portrait_preserves_real_labels_and_empty_workspaces() 
     assert!(labels[0].center.1 < labels[1].center.1);
 }
 
+#[test]
+fn artwork_symbol_brand_mark_uses_requested_optical_size() {
+    use crate::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    let node = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Diagram)
+        .with_symbol(Symbol::BrandMark);
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 16,
+            height: 16,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        DrawnValues::DEFAULT.into(),
+    );
+    for size in [16, 24, 64] {
+        let actual = resolved
+            .artwork(ArtworkContext {
+                design: crate::Design::Gnome,
+                dark: false,
+                high_contrast: false,
+                rtl: false,
+                foreground: PreviewColor(0, 0, 0),
+                size: (size as f64, size as f64),
+                playback: Playback::Still,
+            })
+            .unwrap();
+        let expected = Artwork::Brand { size, active: true }
+            .frame(false, None, None, Playback::Still)
+            .unwrap();
+        assert_eq!(
+            actual.raster(size, size).unwrap(),
+            expected.raster(size, size).unwrap()
+        );
+    }
+}
 #[test]
 fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
     use crate::{

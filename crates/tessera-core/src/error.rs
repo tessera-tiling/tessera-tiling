@@ -90,6 +90,31 @@ pub struct ExchangeRefusal {
     pub limits: Vec<WindowLimitProvenance>,
     pub gaps: Option<u64>,
 }
+impl ExchangeRefusal {
+    /// Members with established minimums on a refused simple strip.
+    pub fn conflicting_members(&self) -> Option<(crate::layout::SizeAxis, Vec<WindowId>)> {
+        match &self.reason {
+            LayoutError::GroupFloorsExceedArea(group) => {
+                (!group.contributors.is_empty()).then(|| (group.axis, group.contributors.clone()))
+            }
+            LayoutError::StripFloorsExceedArea { axis, .. } => {
+                let members: Vec<_> = self
+                    .members
+                    .iter()
+                    .filter_map(|&(id, width, height)| {
+                        let size = match axis {
+                            crate::layout::SizeAxis::Width => width,
+                            crate::layout::SizeAxis::Height => height,
+                        };
+                        (size != 0).then_some(id)
+                    })
+                    .collect();
+                (!members.is_empty()).then_some((*axis, members))
+            }
+            _ => None,
+        }
+    }
+}
 
 impl std::fmt::Display for ExchangeRefusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -182,7 +207,7 @@ impl CoreError {
             return self;
         };
         if !reason.is_refusal() {
-            return self;
+            return Self::Layout(reason);
         }
         let ids = state.allocation_order(output);
         let members = reason
@@ -218,7 +243,7 @@ impl CoreError {
                 })
             })
             .collect();
-        let gaps = match reason {
+        let gaps = match &reason {
             LayoutError::StripFloorsExceedArea { axis, required, .. } => {
                 let minimum = members
                     .iter()

@@ -77,6 +77,26 @@ fn main_size_label(locale: &'static str, width: u32) {
 }
 
 crate::support::qt_tests! {
+    fn gallery_artwork_updates_when_contrast_changes() {
+        let panel = open_panel(GALLERY_URL, gallery_model());
+        let image = "layout-detail-preview";
+        assert!(support::until(|| panel.text(image, "status") == IMAGE_READY));
+        assert!(panel.root.set_text("", "moreContrast", "false"));
+        let normal = panel.text(image, "source");
+        assert!(panel.root.set_text("", "moreContrast", "true"));
+        assert_ne!(normal, panel.text(image, "source"));
+    }
+
+    fn the_gallery_detail_replays_at_the_loop_boundary() {
+        let panel = open_panel(GALLERY_URL, gallery_model());
+        let picture = "layout-detail-preview";
+        assert!(support::until(|| number(&panel, picture, "frameCount") > 1.0));
+        assert!(number(&panel, picture, "loopMs") > 0.0);
+        let last = number(&panel, picture, "frameCount") as i32 - 1;
+        assert!(panel.root.set_text(picture, "frameIndex", &last.to_string()));
+        assert!(support::until(|| number(&panel, picture, "frameIndex") < last as f64));
+    }
+
     /// One card for each layout of the cycle, with its number, its name and its picture; the
     /// layouts outside the cycle have none.
     fn the_gallery_draws_one_card_for_each_layout_of_the_cycle_in_its_order() {
@@ -110,19 +130,18 @@ crate::support::qt_tests! {
             let picture = format!("layout-preview-{key}");
             assert_eq!(panel.text(&picture, "status"), IMAGE_READY, "{key}");
             assert!(number(&panel, &picture, "paintedWidth") > 0.0, "{key}");
-            assert_eq!(
-                svg_of(&panel.text(&picture, "source")),
-                gallery.render_preview_for(
-                    *id,
-                    tessera_ui::preview::SAMPLE_WINDOWS,
-                    if dark {
-                        PreviewColorScheme::Dark
-                    } else {
-                        PreviewColorScheme::Light
-                    },
-                ),
-                "{key}: the picture is that layout's preview"
-            );
+            let drawn = tessera_ui_qt::platform::bridge::app().unwrap().drawn();
+            let frame = tessera_ui::preferences::pages::previews::thumbnail_preview(
+                &tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+                key, *id, &drawn, f64::from(drawn.layouts.row_thumbnail_width),
+            ).preview.unwrap();
+            let (width, height) = tessera_ui::preview::extent(&frame, &drawn);
+            let still = frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::Still).unwrap();
+            let first = frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::At(0)).unwrap();
+            let actual = svg_of(&panel.text(&picture, "source"));
+            assert!(actual == still.svg() || (0..first.duration_ms.max(first.loop_ms)).step_by(first.frame_ms.max(1) as usize).any(|time| {
+                frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::At(time)).is_some_and(|sample| sample.svg() == actual)
+            }), "{key}: the picture is that layout's artwork");
         }
         for outside in all.iter().filter(|id| ![all[0], all[1], all[2]].contains(id)) {
             assert!(

@@ -115,6 +115,7 @@ pub(super) fn miniature_of(
         margins: Insets::default(),
     };
     let piece = |cell: ThumbnailCell| MiniaturePiece {
+        window: cell.window,
         rect: cell.rect,
         letter: cell.letter,
         main: cell.kind == CellKind::Main,

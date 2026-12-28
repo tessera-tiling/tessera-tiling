@@ -79,17 +79,13 @@ Window {
                 Some(expected.as_str()),
                 "{anchor}: the diagram is named by the catalog sentence"
             );
-            // The strokes are the accent of the theme, as the core strokes them.
-            let stroke = tessera_ui::preferences::diagram::stroke_color(&support::fixtures::themed_drawn(), false);
-            let accent = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
+            // The image is the neutral diagram, not the old QML stroke approximation.
             let model: serde_json::Value = serde_json::from_str(&open.text(&diagram, "shapes"))
                 .expect("the picture is JSON");
-            assert!(
-                model["light"].as_array().is_some_and(|ops| ops.iter().any(|op| {
-                    op["o"] == "stroke" && op["c"].as_str().is_some_and(|c| c.starts_with(&accent))
-                })),
-                "{anchor}: the diagram is drawn in the accent of the theme"
-            );
+            let image = format!("{diagram}-artwork");
+            assert_eq!(open.text(&image, "status"), "Ready", "{anchor}: Qt must render the neutral artwork");
+            assert!(open.number(&image, "paintedWidth") > 0.0, "{anchor}: image has visible extent");
+            assert!(model["artwork"]["light"]["still"].as_str().is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")), "{anchor}: the diagram uses shared artwork");
         }
         // A switch of another page carries no picture.
         open.show(SectionId::Spacing);
@@ -366,23 +362,16 @@ Window {
         assert_eq!(open.sent().last(), Some(&PreferencesChange::Relaunch));
     }
 
-    /// The Spacing page draws the margins on the layout in use under its rows, and the other
-    /// pages do not. The picture comes from the node: the windows stand where the core puts
-    /// them and the panel bar is over them.
+    /// The spacing page paints the neutral picture for the current margins.
     fn the_appearance_page_draws_the_spacing_preview_of_the_layout_in_use() {
         use tessera_ui::preferences::Margins;
-        use tessera_ui::preferences::pages::previews::{picture_plan_settled, spacing_of, spacing_preview};
-        use tessera_ui::toolkit::drawn::DrawnValues;
+        use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+        use tessera_ui::preview::artwork::Playback;
         use tessera_ui::toolkit::id::{NodeId, Surface};
         use tessera_ui::view_model::UiModel;
 
         let mut model = UiModel::for_locale("en").preferences;
-        model.general.screen_padding = Margins {
-            top: 12,
-            right: 12,
-            bottom: 12,
-            left: 12,
-        };
+        model.general.screen_padding = Margins { top: 12, right: 12, bottom: 12, left: 12 };
         model.general.window_margins = true;
         model.general.window_margin_size = 8;
         let spacing = spacing_of(&model);
@@ -390,34 +379,26 @@ Window {
         open.show(SectionId::About);
         assert_eq!(open.root.type_of("appearance-spacing-preview"), None);
         open.show(SectionId::Spacing);
-
-        // Where the core puts the windows of the picture of the margins: its settled plan of the
-        // node, scaled to the item.
-        let drawn = &DrawnValues::DEFAULT;
+        let image = "appearance-spacing-artwork";
+        assert!(support::until(|| open.root.text_of(image, "status").as_deref() == Some("Ready")));
+        let width = open.number(image, "width").round() as u32;
+        let height = open.number(image, "height").round() as u32;
+        let dark = open.text(image, "schemeDark") == "true";
+        let drawn = &open.app().drawn();
         let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing, drawn);
-        let frame = node.preview.expect("the node declares its picture");
-        let cap = frame.cap_width.expect("the picture is capped");
-        let plan = picture_plan_settled(&frame, drawn, cap, cap * frame.aspect)
-            .expect("the core plans the picture");
-        let screen = plan.screen.expect("the spacing picture has a frame");
-        let planned = open.number("appearance-spacing-canvas", "width") / screen.frame.rect.width;
-        for (index, window) in plan.windows.iter().enumerate() {
-            let name = format!("appearance-spacing-window-{index}");
-            let near = |got: f64, want: f64| {
-                assert!(
-                    (got - want).abs() < 0.5,
-                    "{name}: {got} is not where the core puts it ({want})"
-                );
-            };
-            let body = window.body.rect;
-            let fit = plan.fit;
-            near(open.number(&name, "x"), (fit.left + body.x * fit.scale) * planned);
-            near(open.number(&name, "y"), (fit.top + body.y * fit.scale) * planned);
-            near(open.number(&name, "width"), body.width * fit.scale * planned);
-            near(open.number(&name, "height"), body.height * fit.scale * planned);
+        let frame = node.preview.unwrap();
+        let (cap, tall) = tessera_ui::preview::extent(&frame, drawn);
+        let expected = frame.artwork(drawn, dark, false, cap, tall, Playback::Still)
+            .unwrap().raster(width, height).unwrap();
+        for (x, y) in [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.75), (0.5, 0.75), (0.75, 0.75)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = open.root.item_pixel(image, px as f64, py as f64).expect("spacing artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
         }
-        // The panel bar is over the windows, as the node says.
-        assert_eq!(open.text("appearance-spacing-bar", "visible"), "true");
     }
 
     /// An adapter that cannot hide title bars leaves the section out (no note); with it, the

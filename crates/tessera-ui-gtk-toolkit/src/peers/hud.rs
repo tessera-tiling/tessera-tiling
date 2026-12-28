@@ -21,7 +21,7 @@ use tessera_ui::toolkit::peers::Peer;
 
 use super::{Host, px};
 use crate::hud::HudWindow;
-use crate::hud::paint::{paint_sign, paint_thumbnail};
+use crate::hud::paint::paint_sign;
 
 /// The peer of the HUD node: the window of the HUD. Its children are the peers of the thumbnail
 /// and of the lines, placed in its card by the container of the node.
@@ -229,6 +229,8 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
                 width: side,
                 height: side,
             },
+            crate::preferences::style::is_dark(area),
+            area.scale_factor(),
         );
     });
 }
@@ -236,18 +238,50 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
 /// Paints the thumbnail of a card from the miniature its node carries: the tiled windows, then
 /// the floating ones, which are all of them in a floating layout and are outlined dashed.
 pub(super) fn thumbnail_painter(
-    drawn: DrawnValues,
+    initial: ResolvedNode,
+    style: Rc<super::factory::Style>,
 ) -> impl Fn(&gtk4::DrawingArea, &gtk4::cairo::Context, f64, f64, &Miniature) + 'static {
-    move |_, cr, width, height, miniature| {
-        let tiled = miniature
-            .tiled
-            .iter()
-            .map(|piece| (piece.rect, piece.main, false));
-        let floating = miniature
-            .floating
-            .iter()
-            .map(|piece| (piece.rect, piece.main, true));
-        paint_thumbnail(cr, width, height, &drawn, tiled.chain(floating));
+    let cache = std::cell::RefCell::new(
+        None::<(
+            Miniature,
+            bool,
+            (u32, u32),
+            DrawnValues,
+            tessera_ui::preview::artwork::PaintedFrame,
+        )>,
+    );
+    move |area, cr, width, height, miniature| {
+        let dark = crate::preferences::style::is_dark(area);
+        let drawn = style.drawn(*initial.drawn);
+        let scale = area.scale_factor().max(1) as u32;
+        let size = (
+            (width.round() as u32).saturating_mul(scale),
+            (height.round() as u32).saturating_mul(scale),
+        );
+        let mut current = cache.borrow_mut();
+        if current
+            .as_ref()
+            .is_none_or(|(mini, scheme, previous, values, _)| {
+                mini != miniature || *scheme != dark || *previous != size || *values != drawn
+            })
+        {
+            let mut node = initial.clone();
+            node.miniature = Some(miniature.clone());
+            node.drawn = Rc::new(drawn);
+            let context = tessera_ui::preview::artwork::PictureContext {
+                dark,
+                high_contrast: false,
+                size: (width, height),
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            };
+            *current = node
+                .picture_artwork(context)
+                .and_then(|frame| frame.paint(size.0, size.1))
+                .map(|frame| (miniature.clone(), dark, size, drawn, frame));
+        }
+        if let Some((_, _, _, _, frame)) = current.as_ref() {
+            crate::preferences::pictures::draw_artwork(cr, frame, width, height);
+        }
     }
 }
 
@@ -260,6 +294,32 @@ mod tests {
     use tessera_i18n::Localizer;
     use tessera_ui::hud::{Hud, HudNotice};
 
+    fn resolved_miniature(mini: &Miniature, drawn: DrawnValues) -> ResolvedNode {
+        use tessera_ui::toolkit::{
+            component::{NodeKind, TreeNode},
+            id::{NodeId, Surface},
+            layout::Rect,
+        };
+        let node = TreeNode::new(
+            NodeId::root(Surface::Hud).child("preview"),
+            NodeKind::Preview,
+        )
+        .with_miniature(mini.clone());
+        ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: drawn.hud.thumbnail_width,
+                height: drawn.hud.thumbnail_height(),
+            }),
+            &Localizer::with_locale("en"),
+            Rc::new(drawn),
+        )
+    }
+
     /// The pixels the thumbnail of `miniature` paints, with `drawn`, on a canvas of the card's
     /// size.
     fn painted_with(miniature: &Miniature, drawn: DrawnValues) -> Vec<u8> {
@@ -268,7 +328,10 @@ mod tests {
         let cr = Context::new(&surface).expect("a context");
         gtk4::init().expect("GTK display required");
         let area = gtk4::DrawingArea::new();
-        thumbnail_painter(drawn)(&area, &cr, f64::from(width), f64::from(height), miniature);
+        thumbnail_painter(
+            resolved_miniature(miniature, drawn),
+            super::super::factory::Style::install(),
+        )(&area, &cr, f64::from(width), f64::from(height), miniature);
         drop(cr);
         surface.data().expect("the pixels").to_vec()
     }
@@ -283,6 +346,41 @@ mod tests {
             .nodes()
             .find_map(|node| node.miniature.clone())
             .expect("a layout card carries the miniature of its thumbnail")
+    }
+
+    #[test]
+    fn artwork_hud_thumbnail_matches_neutral_painted_result() {
+        gtk4::init().unwrap();
+        let mini = miniature_of(LayoutId::Tall);
+        let area = gtk4::DrawingArea::new();
+        let dark = crate::preferences::style::is_dark(&area);
+        let (w, h) = thumbnail_size(&DrawnValues::DEFAULT);
+        let context = tessera_ui::preview::artwork::PictureContext {
+            dark,
+            high_contrast: false,
+            size: (f64::from(w), f64::from(h)),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        };
+        let expected = resolved_miniature(&mini, DrawnValues::DEFAULT)
+            .picture_artwork(context)
+            .unwrap()
+            .paint(w as u32, h as u32)
+            .unwrap();
+        let actual = painted(&mini);
+        let mut errors = 0;
+        for (a, p) in actual
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(expected.pixels.rgba.as_chunks::<4>().0)
+        {
+            let c = |v: u8| ((u16::from(v) * u16::from(p[3]) + 127) / 255) as u8;
+            let want = [c(p[2]), c(p[1]), c(p[0]), p[3]];
+            if a.iter().zip(want).any(|(v, w)| v.abs_diff(w) > 1) {
+                errors += 1;
+            }
+        }
+        assert!(errors < (w * h / 200) as usize, "{errors} incorrect pixels");
     }
 
     #[test]

@@ -7,7 +7,9 @@ mod rows;
 
 pub use choices::{ArrangementChoice, ScopeChoice};
 pub use fault::ConfigurationFault;
-pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
+pub use rows::{
+    LayoutSuggestionRow, SwapOfferRow, SwapUndoRow, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+};
 
 use crate::preferences::{
     AboutPaneModel, ApplicationPaneModel, DebugPaneModel, DebugRuntimeFacts, DecorationsSupport,
@@ -171,6 +173,12 @@ pub struct PreferencesModel {
     /// One row per connected output: its shape, its width and the layout suggested for it.
     #[serde(default)]
     pub layout_suggestions: Vec<LayoutSuggestionRow>,
+    /// A refused exchange awaiting an explicit decision.
+    #[serde(default)]
+    pub swap_offer: Option<SwapOfferRow>,
+    /// The most recent confirmed exchange whose inverse is still valid.
+    #[serde(default)]
+    pub swap_undo: Option<SwapUndoRow>,
     /// The drawn values the window realizes its previews, diagram and card with. The
     /// composition root sets the active ones; a model built from a configuration alone starts
     /// with the approved values.
@@ -586,6 +594,8 @@ impl PreferencesModel {
             rule_monitor_choices: Vec::new(),
             rule_monitor_aliases: Default::default(),
             layout_suggestions: Vec::new(),
+            swap_offer: None,
+            swap_undo: None,
             drawn: DrawnValues::DEFAULT,
             welcome: None,
         }

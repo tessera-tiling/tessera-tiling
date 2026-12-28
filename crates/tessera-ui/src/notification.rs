@@ -22,6 +22,18 @@ mod tests;
 /// a notice are its own: it is visible from its post until it expires, and a newer
 /// notice replaces the current one, so the replaced notice leaves before its stay ends.
 pub const NOTICE_LIFETIME: Duration = Duration::from_secs(6);
+/// Native notice lifetime for an extended-reading notice or an ordinary notice.
+pub const fn native_notice_lifetime(hold_longer: bool) -> Duration {
+    if hold_longer {
+        Duration::from_millis(
+            crate::toolkit::drawn::DrawnValues::DEFAULT
+                .notice
+                .action_timeout_ms as u64,
+        )
+    } else {
+        NOTICE_LIFETIME
+    }
+}
 
 /// How long a failed system delivery keeps a backend's delivery bus closed.
 pub const DELIVERY_FAILURE_WINDOW: Duration = Duration::from_secs(30);
@@ -45,5 +57,6 @@ pub use error::NotificationError;
 pub use notifier::Notifier;
 pub use strategy::{
     BODY_ACTION_INDEX, HudNotificationStrategy, NotificationStrategy, body_action_index,
-    complete_queued_notice, freedesktop_body_action, notice_has_interactive_actions,
+    complete_queued_notice, freedesktop_body_action, notice_delivery_current,
+    notice_has_interactive_actions,
 };

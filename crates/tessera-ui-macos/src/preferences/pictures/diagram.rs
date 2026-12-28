@@ -68,12 +68,34 @@ fn plan_in(
 
 /// Paints every shape of `diagram` into the current graphics context, in a rectangle of `size`.
 fn stroke(diagram: &DiagramGeometry, size: (f64, f64), drawn: &DrawnValues) {
-    let plan = plan_in(
-        diagram,
-        size,
-        drawn,
-        &NSAppearance::currentDrawingAppearance(),
-    );
+    use objc2::AnyThread;
+    use objc2_app_kit::NSImage;
+    use objc2_core_foundation::{CGPoint, CGSize};
+    use objc2_foundation::NSData;
+    use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+
+    let appearance = NSAppearance::currentDrawingAppearance();
+    let dark = crate::thumbnail::is_dark(&appearance);
+    if let Some(frame) = Diagram::for_geometry(diagram, false).and_then(|diagram| {
+        Artwork::Diagram(diagram).frame(
+            dark,
+            Some(&super::palette_of(dark, drawn)),
+            None,
+            Playback::Still,
+        )
+    }) {
+        let image = NSImage::initWithData(
+            NSImage::alloc(),
+            &NSData::with_bytes(frame.svg().as_bytes()),
+        )
+        .expect("AppKit must decode the approved artwork");
+        image.drawInRect(NSRect::new(
+            CGPoint::new(0.0, 0.0),
+            CGSize::new(size.0, size.1),
+        ));
+        return;
+    }
+    let plan = plan_in(diagram, size, drawn, &appearance);
     let mut painter = crate::hud::AppKitVectorPainter::new();
     paint_mouse_diagram(&mut painter, &plan.geometry, size.0, size.1, plan.stroke);
 }
@@ -133,5 +155,39 @@ mod tests {
         // The stroke is the brand teal of the scheme, as the prototype's `.diagram` colors it.
         assert_eq!(light, DrawnValues::DEFAULT.light.preview.accent.stroke);
         assert_eq!(dark, DrawnValues::DEFAULT.dark.preview.accent.stroke);
+    }
+    #[test]
+    fn mouse_diagram_matches_the_approved_artwork() {
+        use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+        let geometry = RowDiagram::PointerFollowsFocus.geometry();
+        let dark = crate::thumbnail::is_dark(&NSAppearance::currentDrawingAppearance());
+        let palette = super::super::palette_of(dark, &DrawnValues::DEFAULT);
+        let expected = Artwork::Diagram(Diagram::for_geometry(&geometry, false).unwrap())
+            .frame(dark, Some(&palette), None, Playback::Still)
+            .unwrap()
+            .raster(72, 48)
+            .unwrap();
+        let image = crate::thumbnail::drawn((72.0, 48.0), false, move |_| {
+            super::stroke(&geometry, (72.0, 48.0), &DrawnValues::DEFAULT);
+        });
+        let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+        let mut compared = 0;
+        let mut matched = 0;
+        for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+            if expected[3] == 255 {
+                compared += 1;
+                if pixel
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+                {
+                    matched += 1;
+                }
+            }
+        }
+        assert!(
+            compared > 0 && matched * 10 >= compared * 8,
+            "{matched}/{compared} matching pixels"
+        );
     }
 }

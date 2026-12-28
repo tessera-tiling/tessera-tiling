@@ -94,6 +94,8 @@ impl ActiveCustomLayout {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EvaluationOutcome {
     pub placements: Vec<Placement>,
+    /// The first window the script identifies as main, if it names one.
+    pub main_window: Option<tessera_core::layout::WindowId>,
     /// Layout state after the evaluation. It only differs from the state the
     /// evaluation started with when a command ran (`updateState`).
     pub state: Option<Value>,
@@ -184,6 +186,18 @@ pub trait CustomLayoutPort {
         session: &Session,
         deliver: bool,
     ) -> Result<(), AppError>;
+    /// Starts an isolated, read-only candidate evaluation under `generation`.
+    fn start_swap_trial(
+        &mut self,
+        generation: u64,
+        layout: ActiveCustomLayout,
+        output: OutputId,
+        session: &Session,
+    ) -> Result<(), AppError>;
+    /// Takes a completed isolated candidate, without consuming live jobs.
+    fn next_swap_trial(&mut self, localizer: &Localizer) -> Option<(u64, FinishedLayoutJob)>;
+    /// Discards candidate evaluations when the request is replaced.
+    fn clear_swap_trials(&mut self);
     /// Starts the evaluation of `command` on `output` with `layout`.
     fn start_command(
         &mut self,
@@ -289,6 +303,22 @@ impl CustomLayoutPort for NoCustomLayouts {
     ) -> Result<(), AppError> {
         Err(AppError::new(message_ids::COMMAND_UNAVAILABLE))
     }
+
+    fn start_swap_trial(
+        &mut self,
+        _generation: u64,
+        _layout: ActiveCustomLayout,
+        _output: OutputId,
+        _session: &Session,
+    ) -> Result<(), AppError> {
+        Err(AppError::new(message_ids::COMMAND_UNAVAILABLE))
+    }
+
+    fn next_swap_trial(&mut self, _localizer: &Localizer) -> Option<(u64, FinishedLayoutJob)> {
+        None
+    }
+
+    fn clear_swap_trials(&mut self) {}
 
     fn start_command(
         &mut self,

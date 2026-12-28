@@ -822,6 +822,7 @@ fn a_window_refused_under_a_custom_layout_does_not_flap() {
         frame: given,
     };
     let outcome = tessera_app::EvaluationOutcome {
+        main_window: None,
         placements: vec![placement],
         state: None,
     };

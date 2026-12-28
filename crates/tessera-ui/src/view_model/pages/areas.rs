@@ -44,8 +44,9 @@ pub mod text {
 mod wording;
 
 pub use model::{
-    AreaCard, AreaFilter, AreaGroup, AreaInitials, AreaMoveOutcome, AreaWindow, BoardTexts,
-    CardTexts, MoveStep, initial_card, layout_options, monitor_resolution, monitor_resolution_text,
+    AreaCard, AreaFilter, AreaGroup, AreaInitial, AreaInitials, AreaMoveOutcome, AreaWindow,
+    BoardTexts, CardTexts, MoveStep, initial_card, layout_options, monitor_resolution,
+    monitor_resolution_text,
 };
 pub use state::AreasState;
 pub use wording::{

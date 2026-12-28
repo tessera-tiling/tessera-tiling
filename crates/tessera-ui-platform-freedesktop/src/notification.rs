@@ -3,6 +3,7 @@
 //! what it can do, sends a notice with buttons and waits for the press).
 
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -33,6 +34,7 @@ pub struct SystemNotificationBackend {
     actions: OnceLock<bool>,
     /// Closes the bus after a stalled delivery.
     breaker: Mutex<DeliveryBreaker>,
+    generation: Arc<AtomicU64>,
 }
 
 impl SystemNotificationBackend {
@@ -44,6 +46,7 @@ impl SystemNotificationBackend {
             body_markup: OnceLock::new(),
             actions: OnceLock::new(),
             breaker: Mutex::new(DeliveryBreaker::default()),
+            generation: Arc::new(AtomicU64::new(0)),
         }
     }
 }
@@ -156,19 +159,30 @@ impl NativeNotificationBackend for SystemNotificationBackend {
                 .notification(tree, localizer, self.body_markup())
                 .ok_or(NotificationError::UnsupportedPlatform)?;
             let buttons = tessera_ui::toolkit::tray::notification_actions(tree, localizer);
+            if tree.root().notice_hold_longer {
+                card.timeout(notify_rust::Timeout::Milliseconds(
+                    self.times.action_timeout_ms,
+                ));
+            }
             if !notice_has_interactive_actions(buttons.len(), self.actions.get().copied())? {
                 if let Some((_, body)) = notification_text_without_buttons(tree, localizer) {
                     card.body(&notification_body(&body, self.body_markup()));
                 }
-                return card.show().map(drop).map_err(delivery_failed);
+                card.show().map_err(delivery_failed)?;
+                self.generation.fetch_add(1, Ordering::SeqCst);
+                return Ok(());
             }
             card.timeout(notify_rust::Timeout::Milliseconds(
                 self.times.action_timeout_ms,
             ));
-            let body_action = freedesktop_body_action(
-                &answer::server_name().map_err(delivery_failed)?,
-                buttons.len(),
-            );
+            let body_action = if tree.root().action.is_some() {
+                freedesktop_body_action(
+                    &answer::server_name().map_err(delivery_failed)?,
+                    buttons.len(),
+                )
+            } else {
+                None
+            };
             if body_action.is_some() {
                 card.action("default", "");
             }
@@ -176,15 +190,31 @@ impl NativeNotificationBackend for SystemNotificationBackend {
                 card.action(&i.to_string(), label);
             }
             let shown = answer::Shown::send(&card).map_err(delivery_failed)?;
+            let issued = self
+                .generation
+                .fetch_add(1, Ordering::SeqCst)
+                .wrapping_add(1);
+            let generation = Arc::clone(&self.generation);
+            let guarded = tree.root().notice_hold_longer;
+            let deadline = Instant::now()
+                + std::time::Duration::from_millis(u64::from(self.times.action_timeout_ms));
             std::thread::Builder::new()
                 .spawn(move || {
-                    let index = match shown.answer().as_deref() {
+                    let index = match shown.answer(guarded.then_some(deadline)).as_deref() {
                         Some("default") => body_action,
                         Some("0") => Some(0),
                         Some("1") => Some(1),
                         _ => None,
                     };
-                    if let Some((_, action)) = index.and_then(|index| buttons.get(index)) {
+                    let current = tessera_ui::notification::notice_delivery_current(
+                        issued,
+                        generation.load(Ordering::SeqCst),
+                        deadline,
+                        Instant::now(),
+                    );
+                    if (!guarded || current)
+                        && let Some((_, action)) = index.and_then(|index| buttons.get(index))
+                    {
                         callback(action.clone());
                     }
                 })

@@ -114,7 +114,11 @@ impl FakeDaemon {
     ) -> u32 {
         self.wait_for_the_false_answer("Notify", &header);
         self.times.lock().expect("times lock").push(expire_timeout);
-        if summary != "via-fake" {
+        if summary == "swap-no-buttons" {
+            assert_eq!(_body, "Content\nOpen Layouts to respond.");
+            assert!(_actions.is_empty());
+            assert_eq!(expire_timeout, 8000);
+        } else if summary != "via-fake" {
             assert_eq!(
                 _body,
                 if summary == "page" {
@@ -240,6 +244,26 @@ fn notice_with_buttons() -> HudNotice {
     )
 }
 
+fn swap_notice(id: &str) -> HudNotice {
+    use tessera_ui::hud::NoticeAction;
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::toolkit::component::TextRef;
+    let mut notice = HudNotice::told(Level::Info, "Content").with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Apply"),
+            action: TrayAction::AnswerSwap {
+                id: id.into(),
+                answer: SwapAnswer::Apply,
+            },
+        },
+        None,
+        &Localizer::with_locale("en"),
+    );
+    notice.body_action = false;
+    notice.unasked = true;
+    notice.hold_longer = true;
+    notice
+}
 /// The child side of the fake-daemon case: a delivered system notification
 /// never reaches the HUD.
 fn fake_daemon_child_case() {
@@ -392,6 +416,100 @@ fn post() -> Receiver<TrayAction> {
 const NOTHING: Duration = Duration::from_millis(500);
 const ANSWER: Duration = Duration::from_secs(2);
 
+#[test]
+fn buttonless_server_delivers_one_swap_explanation_with_recovery_guidance() {
+    on_a_private_bus(
+        "buttonless_server_delivers_one_swap_explanation_with_recovery_guidance",
+        |address| {
+            let (tx, rx) = channel();
+            let mut daemon = fake_daemon("tessera-test");
+            daemon.actions = false;
+            daemon.arrivals = tx;
+            let _server = server(address, daemon);
+            let hud = Rc::new(Hud::default());
+            let system = Rc::new(system_notification_provider(&DrawnValues::DEFAULT));
+            let notifier = Notifier::with_strategies(
+                NotificationStyle::System,
+                system,
+                Rc::clone(&hud) as Rc<dyn NotificationStrategy>,
+            );
+            assert!(
+                notifier
+                    .try_notify_content(
+                        "swap-no-buttons",
+                        &swap_notice("offer"),
+                        &Localizer::with_locale("en")
+                    )
+                    .unwrap()
+                    .is_none()
+            );
+            assert_eq!(rx.recv_timeout(ANSWER).unwrap(), "swap-no-buttons");
+            assert!(
+                hud.0.borrow().is_empty(),
+                "a supported system channel never duplicates the notice on the HUD"
+            );
+        },
+    );
+}
+#[test]
+fn closing_swap_delivery_retires_its_callback() {
+    on_a_private_bus("closing_swap_delivery_retires_its_callback", |address| {
+        use tessera_ui::preferences::SwapAnswer;
+        let server = server_with_actions(address);
+        let (tx, rx) = channel();
+        let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(Arc::new(
+            move |action| {
+                let _ = tx.send(action);
+            },
+        ));
+        provider
+            .try_deliver("via-fake", &swap_notice("same-offer"))
+            .unwrap();
+        signal(&server, "NotificationClosed", &(1u32, 2u32));
+        press(&server, 1, "0");
+        assert_eq!(rx.recv_timeout(NOTHING), Err(RecvTimeoutError::Timeout));
+        provider
+            .try_deliver("via-fake", &swap_notice("same-offer"))
+            .unwrap();
+        press(&server, 2, "0");
+        assert_eq!(
+            rx.recv_timeout(ANSWER),
+            Ok(TrayAction::AnswerSwap {
+                id: "same-offer".into(),
+                answer: SwapAnswer::Apply
+            })
+        );
+    });
+}
+#[test]
+fn swap_delivery_replacement_invalidates_only_the_old_callback() {
+    on_a_private_bus(
+        "swap_delivery_replacement_invalidates_only_the_old_callback",
+        |address| {
+            use tessera_ui::preferences::SwapAnswer;
+            let server = server_with_actions(address);
+            let (tx, rx) = channel();
+            let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(
+                Arc::new(move |action| {
+                    let _ = tx.send(action);
+                }),
+            );
+            let notice = swap_notice;
+            provider.try_deliver("via-fake", &notice("old")).unwrap();
+            provider.try_deliver("via-fake", &notice("new")).unwrap();
+            press(&server, 1, "0");
+            assert_eq!(rx.recv_timeout(NOTHING), Err(RecvTimeoutError::Timeout));
+            press(&server, 2, "0");
+            assert_eq!(
+                rx.recv_timeout(ANSWER),
+                Ok(TrayAction::AnswerSwap {
+                    id: "new".into(),
+                    answer: SwapAnswer::Apply
+                })
+            );
+        },
+    );
+}
 /// The server goes away and a new one counts from 1 again. The user clicks notification 1 of
 /// another application.
 #[test]

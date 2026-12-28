@@ -65,6 +65,16 @@ pub type StackingSlot = Rc<RefCell<Option<Rc<dyn WindowStacking>>>>;
 /// swapped on every announcement, so a new name restarts the animation
 /// without a frame between removing and adding a class.
 const ENTRANCE: [&str; 2] = ["tessera-hud-in-0", "tessera-hud-in-1"];
+type SwapCache = Rc<
+    RefCell<
+        Option<(
+            (u32, u32),
+            bool,
+            DrawnValues,
+            tessera_ui::preview::artwork::PreparedSwap<gtk4::cairo::ImageSurface>,
+        )>,
+    >,
+>;
 
 // The window of the HUD: the live seam the card and its thumbnail read the theme from. Its
 // style context is asked when a role is resolved, so a theme change needs neither a listener of
@@ -89,6 +99,12 @@ pub struct GtkHud {
     driver: HudDriver<RcHudWindow>,
     drawn: DrawnValues,
     localizer: Rc<Localizer>,
+    swap_tick: Rc<RefCell<Option<glib::SourceId>>>,
+    swap_elapsed: Rc<Cell<u32>>,
+    swap_cache: SwapCache,
+    swap_attempt: Rc<RefCell<Option<((u32, u32), bool, DrawnValues)>>>,
+    swap_generation: Rc<Cell<u64>>,
+    swap_started: Rc<Cell<Option<std::time::Instant>>>,
 }
 
 impl GtkHud {
@@ -134,6 +150,12 @@ impl GtkHud {
             driver,
             drawn,
             localizer,
+            swap_tick: Rc::default(),
+            swap_elapsed: Rc::default(),
+            swap_cache: Rc::default(),
+            swap_attempt: Rc::default(),
+            swap_generation: Rc::default(),
+            swap_started: Rc::default(),
         }
     }
 
@@ -177,6 +199,152 @@ impl GtkHud {
     pub fn destroy(&self) {
         HudSurface::destroy(self);
     }
+
+    fn stop_comparison(&self) {
+        if let Some(source) = self.swap_tick.borrow_mut().take() {
+            source.remove();
+        }
+        self.swap_generation
+            .set(self.swap_generation.get().wrapping_add(1));
+        self.swap_attempt.borrow_mut().take();
+        self.swap_started.set(None);
+        self.swap_cache.borrow_mut().take();
+    }
+
+    fn start_comparison(&self, tree: &Tree) {
+        use tessera_ui::preview::artwork::PreparedSwap;
+        let Some((now, suggested)) = self.realizer.borrow().factory().comparison_targets(tree)
+        else {
+            return;
+        };
+        let (Some(before), Some(after), Some(left), Some(right)) = (
+            now.1.borrow().clone(),
+            suggested.1.borrow().clone(),
+            now.0.upgrade(),
+            suggested.0.upgrade(),
+        ) else {
+            return;
+        };
+        let reduced = !crate::preferences::pictures::picture::are_animations_enabled();
+        self.swap_elapsed.set(0);
+        let before = Rc::new(before);
+        let after = Rc::new(after);
+        let cache = Rc::clone(&self.swap_cache);
+        for (area, index) in [(&left, 0), (&right, 1)] {
+            let (before, after, cache, elapsed, attempt, generation) = (
+                Rc::clone(&before),
+                Rc::clone(&after),
+                Rc::clone(&cache),
+                Rc::clone(&self.swap_elapsed),
+                Rc::clone(&self.swap_attempt),
+                Rc::clone(&self.swap_generation),
+            );
+            let expected_generation = generation.get();
+            let (left, right) = (left.downgrade(), right.downgrade());
+            let started = Rc::clone(&self.swap_started);
+            let drawn = self.drawn;
+            area.set_draw_func(move |area, cr, width, height| {
+                if width <= 0 || height <= 0 {
+                    return;
+                }
+                let dark = crate::preferences::style::is_dark(area);
+                let values = drawn.for_notice(&GtkEnvironmentAppearance);
+                let scale = area.scale_factor().max(1) as u32;
+                let size = (
+                    (width as u32).saturating_mul(scale),
+                    (height as u32).saturating_mul(scale),
+                );
+                let key = (size, dark, values);
+                let valid =
+                    cache
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|(old_size, old_dark, old_values, _)| {
+                            (*old_size, *old_dark, *old_values) == key
+                        });
+                if !valid && attempt.borrow().as_ref() != Some(&key) {
+                    attempt.replace(Some(key));
+                    let (before, after, cache, attempt, generation) = (
+                        Rc::clone(&before),
+                        Rc::clone(&after),
+                        Rc::clone(&cache),
+                        Rc::clone(&attempt),
+                        Rc::clone(&generation),
+                    );
+                    let (left, right) = (left.clone(), right.clone());
+                    let started = Rc::clone(&started);
+                    glib::idle_add_local_once(move || {
+                        if generation.get() != expected_generation
+                            || attempt.borrow().as_ref() != Some(&key)
+                        {
+                            return;
+                        }
+                        let frames =
+                            PreparedSwap::for_hud(&before, &after, &values, size, dark, reduced)
+                                .and_then(|frames| {
+                                    frames.map(|frame| {
+                                        crate::preferences::pictures::artwork_surface(
+                                            frame.pixels.width,
+                                            frame.pixels.height,
+                                            frame.pixels.rgba,
+                                        )
+                                    })
+                                });
+                        if let Some(frames) = frames {
+                            if started.get().is_none() {
+                                started.set(Some(std::time::Instant::now()));
+                            }
+                            cache.replace(Some((size, dark, values, frames)));
+                            attempt.borrow_mut().take();
+                            if let Some(left) = left.upgrade() {
+                                left.queue_draw();
+                            }
+                            if let Some(right) = right.upgrade() {
+                                right.queue_draw();
+                            }
+                        }
+                    });
+                }
+                let cached = cache.borrow();
+                if !valid {
+                    return;
+                }
+                if let Some((_, _, _, frames)) = cached.as_ref() {
+                    crate::preferences::pictures::draw_artwork_surface(
+                        cr,
+                        &frames.at(elapsed.get())[index],
+                        f64::from(width),
+                        f64::from(height),
+                    );
+                }
+            });
+        }
+        left.queue_draw();
+        right.queue_draw();
+        if reduced {
+            return;
+        }
+        let (left, right) = (left.downgrade(), right.downgrade());
+        let started = Rc::clone(&self.swap_started);
+        let (tick, elapsed) = (Rc::clone(&self.swap_tick), Rc::clone(&self.swap_elapsed));
+        let id = glib::timeout_add_local(Duration::from_millis(33), move || {
+            let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
+            if let Some(started) = started.get() {
+                clock.advance(started.elapsed());
+            }
+            elapsed.set(clock.elapsed_ms());
+            if let (Some(left), Some(right)) = (left.upgrade(), right.upgrade()) {
+                left.queue_draw();
+                right.queue_draw();
+                if clock.needs_frame() {
+                    return glib::ControlFlow::Continue;
+                }
+            }
+            tick.borrow_mut().take();
+            glib::ControlFlow::Break
+        });
+        self.swap_tick.replace(Some(id));
+    }
 }
 
 fn realize(
@@ -209,6 +377,7 @@ impl HudSurface for GtkHud {
         Some(&self.input)
     }
     fn show(&self, tree: &Tree) {
+        self.stop_comparison();
         let press = self.input.arm(tree);
         self.controls.replace(self.driver.controls(press.clone()));
         self.window.press.replace(press);
@@ -222,6 +391,13 @@ impl HudSurface for GtkHud {
             self.driver.hide();
             return;
         };
+        let comparison = HudParts::of(tree).is_some_and(|parts| parts.comparison.is_some());
+        self.window.comparison.set(comparison);
+        if comparison {
+            self.window.card.add_css_class("tessera-hud-comparison");
+        } else {
+            self.window.card.remove_css_class("tessera-hud-comparison");
+        }
         self.window
             .thumbnail
             .set(HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()));
@@ -232,9 +408,11 @@ impl HudSurface for GtkHud {
         self.window.announced.set(true);
         self.driver
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
+        self.start_comparison(tree);
     }
     fn destroy(&self) {
         self.input.current().cancel();
+        self.stop_comparison();
         self.driver.destroy();
     }
     fn set_timeout(&self, timeout: Duration) {

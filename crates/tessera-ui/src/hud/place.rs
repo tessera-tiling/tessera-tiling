@@ -84,6 +84,33 @@ pub fn fit_card(
     }
 }
 
+/// The swap offer's maximum width and its total horizontal clearance.
+pub const SWAP_CARD_WIDTH: u32 = 520;
+pub const SWAP_CARD_CLEARANCE: u32 = 24;
+pub const SWAP_CARD_PADDING_X: u32 = 32;
+pub const SWAP_CARD_PADDING_TOP: u32 = 34;
+pub const SWAP_CARD_PADDING_BOTTOM: u32 = 28;
+
+/// Fits the vertically stacked comparison after its content has been measured.
+pub fn fit_swap_card(card: &HudCard, work: Rect, content_height: Option<u32>) -> HudFit {
+    let width = work
+        .width()
+        .saturating_sub(SWAP_CARD_CLEARANCE)
+        .min(SWAP_CARD_WIDTH);
+    let text_room = width.saturating_sub(2 * SWAP_CARD_PADDING_X);
+    let fitted = content_height
+        .filter(|_| text_room > 0)
+        .and_then(|content| {
+            let height = content.saturating_add(SWAP_CARD_PADDING_TOP + SWAP_CARD_PADDING_BOTTOM);
+            let origin = origin_in(work, width, height, card)?;
+            Rect::new(origin.x, origin.y, width, height)
+        });
+    HudFit {
+        text_room,
+        card: fitted,
+    }
+}
+
 /// An output a library reports to [`hud_screen`]: its rect and the two facts the
 /// core ranks by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

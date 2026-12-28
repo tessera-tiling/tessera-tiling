@@ -279,6 +279,7 @@ impl App {
                 BackendEvent::WindowDragged { window, frame } => {
                     tracing::debug!(event = "WindowDragged", ?window, ?frame);
                     self.note_drag_origin(*window);
+                    self.cancel_swap_for_user_drag(*window);
                 }
                 BackendEvent::WindowResizedByMouse { window, frame }
                     if latest_resizes.get(window) == Some(frame) =>

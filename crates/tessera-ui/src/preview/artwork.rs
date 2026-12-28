@@ -19,10 +19,10 @@ mod motion;
 mod node;
 mod paths;
 mod prepared;
-pub use prepared::{PaintedFrame, PreparedAnimation, PreparedSwap};
+pub use prepared::{PREPARED_BYTES_LIMIT, PaintedFrame, PreparedAnimation, PreparedSwap};
 mod plates;
-pub use motion::{PASS_MS, Playback, swap_frames};
-pub use node::ArtworkContext;
+pub use motion::{PASS_MS, Playback, comparison_miniatures, swap_frames};
+pub use node::{ArtworkContext, PictureContext};
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +45,27 @@ pub enum Diagram {
     SpacingPanelSmall,
     SwapNotice,
     Monitors,
+}
+
+impl Diagram {
+    /// Resolve a declared diagram to approved artwork without toolkit-side matching.
+    pub fn for_geometry(
+        geometry: &crate::preferences::diagram::DiagramGeometry,
+        compact: bool,
+    ) -> Option<Self> {
+        if *geometry == crate::preferences::diagram::pro_tiles() {
+            return Some(if compact { Self::ProApp } else { Self::Pro });
+        }
+        [
+            RowDiagram::PointerFollowsFocus,
+            RowDiagram::FocusFollowsPointer,
+            RowDiagram::SwapOnDrag,
+            RowDiagram::ResizeOnDrag,
+        ]
+        .into_iter()
+        .find(|row| row.geometry() == *geometry)
+        .map(Self::from)
+    }
 }
 
 impl From<RowDiagram> for Diagram {
@@ -248,14 +269,15 @@ impl Frame {
     pub fn svg(&self) -> &str {
         &self.svg
     }
-    /// Straight-alpha artwork layer. Raster consumers draw [`Self::labels`] with native text.
+    /// Straight-alpha artwork, including text, in SVG document order.
     pub fn raster(&self, width: u32, height: u32) -> Option<Thumbnail> {
-        let tree = usvg::Tree::from_str(
-            &self.svg,
-            &usvg::Options::default(),
-            &usvg::Resolvers::default(),
-        )
-        .ok()?;
+        static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
+            std::sync::LazyLock::new(usvg::FontdbResolver::system);
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..Default::default()
+        };
+        let tree = usvg::Tree::from_str(&self.svg, &usvg::Options::default(), &resolvers).ok()?;
         let mut pixels = tiny_skia::Pixmap::new(width, height)?;
         let factor = (width as f32 / tree.size().width()).min(height as f32 / tree.size().height());
         let left = (width as f32 - tree.size().width() * factor) / 2.;

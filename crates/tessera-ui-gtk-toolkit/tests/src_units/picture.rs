@@ -79,6 +79,40 @@ fn tick_is_scheduled_only_for_animated_clocks_with_animations_enabled() {
 }
 
 #[test]
+fn artwork_oversized_preview_stops_ticking_after_still_fallback() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let area = gtk4::DrawingArea::new();
+        let picture = Picture::new(area.clone());
+        let root = NodeId::root(Surface::Preferences);
+        let tree = sample_preview(
+            &root,
+            "tall",
+            LayoutId::Tall,
+            &DrawnValues::DEFAULT,
+            None,
+            4,
+            None,
+        );
+        picture.update(&resolve_preview(&tree));
+        picture.held.borrow_mut().animations = true;
+        start_tick(&picture.held, &area);
+        let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, 1, 1).unwrap();
+        let cr = gtk4::cairo::Context::new(&surface).unwrap();
+        paint(&picture.held.borrow(), &area, &cr, 1024., 1024.);
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(250);
+        while picture.held.borrow().tick.is_some() && std::time::Instant::now() < until {
+            glib::MainContext::default().iteration(true);
+        }
+        assert!(
+            picture.held.borrow().tick.is_none(),
+            "a still fallback must not keep scheduling animation frames"
+        );
+        stop_tick(&picture.held);
+    });
+}
+
+#[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn picture_reads_clock_from_picture_plan_and_resolves_settled_and_animated_times() {
     gtk4::test_synced(|| {

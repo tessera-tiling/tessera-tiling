@@ -136,6 +136,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetAdaptiveColumnMinWidth(_)
         | C::ApplyLayoutSuggestion { .. }
         | C::DismissLayoutSuggestion { .. }
+        | C::AnswerSwap { .. }
         | C::OpenCustomLayoutsFolder => Area::Layout,
         C::SetMargins(_)
         | C::SetWindowMargins(_)

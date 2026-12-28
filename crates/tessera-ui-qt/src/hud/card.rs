@@ -218,6 +218,8 @@ pub struct CardContent {
     pub summary: String,
     /// The frames the thumbnail draws ([`miniature_frames_json`]); empty draws none.
     pub frames: String,
+    /// The neutral thumbnail frames for each color scheme.
+    pub artwork: Option<serde_json::Value>,
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
 }
@@ -230,6 +232,7 @@ impl CardContent {
             "detail": self.detail,
             "summary": self.summary,
             "frames": self.frames,
+            "artwork": self.artwork,
             "sign": self.sign,
         })
         .to_string()
@@ -246,7 +249,7 @@ pub fn card_content(tree: &Tree, localizer: &Localizer, drawn: &DrawnValues) -> 
     {
         return CardContent::default();
     }
-    card_content_of(realizer.factory(), tree, drawn)
+    card_content_of(realizer.factory(), tree, drawn, localizer)
 }
 
 /// The content of the card, as the peers the factory made hold it: the text of the three parts
@@ -256,6 +259,7 @@ pub(super) fn card_content_of(
     factory: &QtFactory,
     tree: &Tree,
     drawn: &DrawnValues,
+    localizer: &Localizer,
 ) -> CardContent {
     let Some(parts) = HudParts::of(tree) else {
         return CardContent::default();
@@ -268,6 +272,34 @@ pub(super) fn card_content_of(
         title: text(parts.title),
         detail: parts.detail.map(text).unwrap_or_default(),
         summary: text(tree.root()),
+        artwork: parts.thumbnail.and_then(|node| {
+            use tessera_ui::preview::artwork::PictureContext;
+            use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+            let resolved = ResolvedNode::of(
+                node,
+                None,
+                0,
+                Position::Frame(tessera_ui::toolkit::layout::Rect {
+                    x: 0,
+                    y: 0,
+                    width: drawn.hud.thumbnail_width,
+                    height: drawn.hud.thumbnail_height(),
+                }),
+                localizer,
+                Rc::new(*drawn),
+            );
+            crate::preferences::pictures::artwork_json(|dark, playback| {
+                resolved.picture_artwork(PictureContext {
+                    dark,
+                    high_contrast: false,
+                    size: (
+                        f64::from(drawn.hud.thumbnail_width),
+                        f64::from(drawn.hud.thumbnail_height()),
+                    ),
+                    playback,
+                })
+            })
+        }),
         frames: parts
             .thumbnail
             .and_then(record)

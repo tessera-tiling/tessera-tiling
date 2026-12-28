@@ -283,6 +283,7 @@ impl Peer for GtkDiagram {
         if let Some(picture) = &self.picture {
             picture.update(node);
         }
+        self.area.queue_draw();
     }
 
     fn move_to(&mut self, index: usize) {

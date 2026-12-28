@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::super::preview_palette;
-use super::{Artwork, Diagram, Frame, Playback, PreviewColor, RowDiagram};
+use super::{Artwork, Diagram, Frame, Playback, PreviewColor};
 use crate::Design;
 use crate::toolkit::{
     component::{Level, Symbol},
@@ -20,15 +20,80 @@ pub struct ArtworkContext {
     pub playback: Playback,
 }
 
+/// Appearance and allocation supplied by a toolkit; the node selects the content.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PictureContext {
+    pub dark: bool,
+    pub high_contrast: bool,
+    pub size: (f64, f64),
+    pub playback: Playback,
+}
+
 impl ResolvedNode {
+    /// Prepares paired node artwork. Miniature windows must have unique, matching identities.
+    pub fn prepared_swap(
+        &self,
+        after: &Self,
+        context: PictureContext,
+        pixels: (u32, u32),
+        reduced_motion: bool,
+    ) -> Option<super::PreparedSwap> {
+        let (width, height) = context.size;
+        if width <= 0. || height <= 0. || self.drawn != after.drawn {
+            return None;
+        }
+        let (before_plan, after_plan) = match (&self.miniature, &after.miniature) {
+            (Some(before), Some(after)) => {
+                let ids = |mini: &crate::toolkit::component::Miniature| -> Option<Vec<_>> {
+                    let mut seen = std::collections::HashSet::new();
+                    mini.tiled
+                        .iter()
+                        .chain(&mini.floating)
+                        .map(|piece| piece.window.filter(|id| seen.insert(*id)))
+                        .collect()
+                };
+                if ids(before)? != ids(after)? {
+                    return None;
+                }
+                let plan = |mini: &crate::toolkit::component::Miniature| {
+                    crate::preview::thumbnail_plan(
+                        &crate::preview::miniature_cells(mini),
+                        mini.hidden,
+                        &self.drawn,
+                        width,
+                        height,
+                        mini.picture_aspect,
+                    )
+                };
+                (plan(before)?, plan(after)?)
+            }
+            (None, None) => {
+                let plan = |node: &Self| {
+                    crate::preferences::pages::previews::picture_plan_settled(
+                        node.preview.as_ref()?,
+                        &node.drawn,
+                        width,
+                        height,
+                    )
+                };
+                (plan(self)?, plan(after)?)
+            }
+            _ => return None,
+        };
+        super::PreparedSwap::new(
+            &before_plan,
+            &after_plan,
+            preview_palette(&self.drawn, context.dark),
+            pixels,
+            reduced_motion,
+        )
+    }
+
     /// `None` leaves native controls, actual application icons and extension symbols alone.
-    pub fn artwork(&self, context: ArtworkContext) -> Option<Frame> {
-        let ArtworkContext {
-            design,
+    pub fn picture_artwork(&self, context: PictureContext) -> Option<Frame> {
+        let PictureContext {
             dark,
             high_contrast,
-            rtl,
-            foreground,
             size: (width, height),
             playback,
         } = context;
@@ -36,8 +101,11 @@ impl ResolvedNode {
             return None;
         }
         let surface = self.id.surface();
-        let still = matches!(surface, Surface::Tray | Surface::Notification);
-        let playback = if still { Playback::Still } else { playback };
+        let playback = if matches!(surface, Surface::Tray | Surface::Notification) {
+            Playback::Still
+        } else {
+            playback
+        };
         let palette = preview_palette(&self.drawn, dark);
         if let Some(topology) = &self.monitor_topology {
             return topology.artwork(palette, width, height);
@@ -56,7 +124,7 @@ impl ResolvedNode {
             if matches!(
                 surface,
                 Surface::Tray | Surface::Notification | Surface::Hud
-            ) && self.id.name() != Some("progress")
+            ) && *mini == crate::preview::tiles::thumbnail_miniature(mini.layout, 4)
             {
                 Artwork::Layout(mini.layout, width.round() as u32)
             } else {
@@ -65,46 +133,60 @@ impl ResolvedNode {
         } else if let Some(frame) = self.preview {
             return frame.artwork(&self.drawn, dark, high_contrast, width, height, playback);
         } else if let Some(geometry) = &self.diagram {
-            let diagram = if geometry.shapes == crate::preferences::diagram::pro_tiles().shapes {
-                if self.compact {
-                    Diagram::ProApp
-                } else {
-                    Diagram::Pro
-                }
-            } else {
-                [
-                    RowDiagram::PointerFollowsFocus,
-                    RowDiagram::FocusFollowsPointer,
-                    RowDiagram::SwapOnDrag,
-                    RowDiagram::ResizeOnDrag,
-                ]
-                .into_iter()
-                .find(|row| row.shapes() == geometry.shapes)?
-                .into()
-            };
-            Artwork::Diagram(diagram)
+            Artwork::Diagram(Diagram::for_geometry(geometry, self.compact)?)
         } else {
-            let symbol = self.symbol?;
-            match (surface, design, symbol) {
-                (Surface::Hud, _, Symbol::Level(Level::Warning) | Symbol::Warning) => {
-                    Artwork::Status("hud-warning")
-                }
-                (Surface::Hud, _, Symbol::Level(Level::Failure)) => Artwork::Status("hud-error"),
-                (_, Design::Kde, Symbol::Level(Level::Failure)) => Artwork::Status("emblem-error"),
-                (_, Design::Kde, Symbol::Level(Level::Warning) | Symbol::Warning) => {
-                    Artwork::Status("emblem-warning")
-                }
-                (_, Design::Kde, Symbol::Level(Level::Info)) => {
-                    Artwork::Status("emblem-information")
-                }
-                (_, _, Symbol::OwnApplication) => Artwork::Brand {
-                    size: width.round() as u32,
-                    active: true,
-                },
-                _ => Artwork::symbol(symbol, matches!(design, Design::Gnome | Design::Xfce))?,
-            }
+            return None;
         };
-        let mut frame = art.frame(dark, Some(palette), Some(foreground), playback)?;
+        art.frame(dark, Some(palette), None, playback)
+    }
+
+    /// `None` leaves native controls, actual application icons and extension symbols alone.
+    pub fn artwork(&self, context: ArtworkContext) -> Option<Frame> {
+        let ArtworkContext {
+            design,
+            dark,
+            high_contrast,
+            rtl,
+            foreground,
+            size,
+            playback,
+        } = context;
+        if self.monitor_topology.is_some()
+            || self.miniature.is_some()
+            || self.preview.is_some()
+            || self.diagram.is_some()
+        {
+            return self.picture_artwork(PictureContext {
+                dark,
+                high_contrast,
+                size,
+                playback,
+            });
+        }
+        let surface = self.id.surface();
+        let symbol = self.symbol?;
+        let art = match (surface, design, symbol) {
+            (Surface::Hud, _, Symbol::Level(Level::Warning) | Symbol::Warning) => {
+                Artwork::Status("hud-warning")
+            }
+            (Surface::Hud, _, Symbol::Level(Level::Failure)) => Artwork::Status("hud-error"),
+            (_, Design::Kde, Symbol::Level(Level::Failure)) => Artwork::Status("emblem-error"),
+            (_, Design::Kde, Symbol::Level(Level::Warning) | Symbol::Warning) => {
+                Artwork::Status("emblem-warning")
+            }
+            (_, Design::Kde, Symbol::Level(Level::Info)) => Artwork::Status("emblem-information"),
+            (_, _, Symbol::OwnApplication | Symbol::BrandMark) => Artwork::Brand {
+                size: size.0.round() as u32,
+                active: true,
+            },
+            _ => Artwork::symbol(symbol, matches!(design, Design::Gnome | Design::Xfce))?,
+        };
+        let mut frame = art.frame(
+            dark,
+            Some(preview_palette(&self.drawn, dark)),
+            Some(foreground),
+            playback,
+        )?;
         if rtl && matches!(art, Artwork::Icon("right" | "arrow")) {
             let (head, rest) = frame.svg().split_once('>')?;
             let (body, _) = rest.rsplit_once("</svg>")?;

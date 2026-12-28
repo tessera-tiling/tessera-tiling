@@ -25,6 +25,21 @@ pub struct LayoutSuggestionRow {
     /// The layout waiting for the user's answer; `None` when nothing is pending.
     pub layout: Option<LayoutId>,
 }
+/// An exchange suggestion awaiting an explicit decision.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SwapOfferRow {
+    pub id: String,
+    pub layout: String,
+    pub conflict: String,
+    #[serde(default)]
+    pub outside_cycle: bool,
+}
+/// A confirmed exchange that can still be undone.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SwapUndoRow {
+    pub id: String,
+    pub receipt: String,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct WorkspaceAssignmentRow {
