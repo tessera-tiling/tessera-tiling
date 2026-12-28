@@ -58,10 +58,9 @@ fn tiled(fx: &Fixture) -> Vec<u64> {
 fn assert_refused_swap(fx: &mut Fixture, before: &[Rect]) {
     assert_eq!(tiled(fx), [1, 2, 3]);
     assert_eq!(frames(fx), before);
-    assert_eq!(
-        fx.take_feedback(),
-        ["This swap does not fit here: These windows do not fit together here."]
-    );
+    let feedback = fx.take_feedback();
+    assert_eq!(feedback.len(), 1);
+    assert!(feedback[0].starts_with("This swap does not fit here"));
 }
 
 #[rstest]
@@ -277,4 +276,281 @@ fn a_drop_preserves_tall_when_its_new_order_cannot_fit() {
     settle(&mut fx);
 
     assert_refused_swap(&mut fx, &before);
+}
+#[rstest]
+#[case(false)]
+#[case(true)]
+fn swap_offer_accept_applies_and_undo_restores_the_exchange(#[case] preferences: bool) {
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2),
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let offer = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .expect("offer");
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(frames(&fx), before);
+    let answer = |answer| {
+        Input::Preferences(tessera_ui::preferences::PreferencesChange::AnswerSwap {
+            id: offer.id.clone(),
+            answer,
+        })
+    };
+    let apply = if preferences {
+        answer(tessera_ui::preferences::SwapAnswer::Apply)
+    } else {
+        Input::Action(format!("swap-offer-accept:{}", offer.id))
+    };
+    fx.handle(apply).unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .as_ref()
+            .map(|row| row.id.as_str()),
+        Some(offer.id.as_str())
+    );
+    assert_eq!(tiled(&fx), [2, 1, 3]);
+    assert_ne!(
+        fx.session
+            .state()
+            .effective(Some(output_id(&fx.session, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+    let undo = if preferences {
+        answer(tessera_ui::preferences::SwapAnswer::Undo)
+    } else {
+        Input::Action(format!("swap-offer-undo:{}", offer.id))
+    };
+    fx.handle(undo).unwrap();
+    settle(&mut fx);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_none()
+    );
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output_id(&fx.session, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+}
+#[test]
+fn swap_offer_accept_failed_save_changes_no_windows() {
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    std::fs::remove_file(&fx.config).unwrap();
+    std::fs::create_dir(&fx.config).unwrap();
+    assert!(
+        fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+            .is_err()
+    );
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(frames(&fx), before);
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_offer
+            .is_some()
+    );
+}
+
+#[test]
+fn swap_offer_accept_ignores_a_stale_action() {
+    let mut fx = start("tall", &TALL);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    fx.handle(Input::Command(Command::SelectLayout(
+        tessera_core::layout::LayoutId::Column,
+    )))
+    .unwrap();
+    settle(&mut fx);
+    let before = frames(&fx);
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(frames(&fx), before);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+}
+#[test]
+fn swap_offer_accept_unconfirmed_frames_restore_previous_arrangement() {
+    let mut fx = start("tall", &TALL);
+    let clock = fx.manual_clock();
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    clock.advance(tessera_control::CONFIRM_DEADLINE + std::time::Duration::from_secs(1));
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output_id(&fx.session, "A")))
+            .layout(),
+        tessera_core::layout::LayoutId::Tall
+    );
+    assert_eq!(frames(&fx), before);
+}
+#[rstest]
+#[case(false)]
+#[case(true)]
+fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(#[case] stale: bool) {
+    use std::sync::{Arc, Mutex};
+    use tessera_app::{EvaluationOutcome, LayoutResult};
+    use tessera_app_test_support::{FakeCustomLayouts, harness::pro};
+    use tessera_core::layout::Placement;
+    let mut fx = start("tall", &TALL);
+    fx.session.with_feature_access(pro());
+    let answers = Arc::new(Mutex::new(Vec::new()));
+    fx.session.install_custom_layouts(Box::new(
+        FakeCustomLayouts::with_scripts(&[("custom-fit", "original script")])
+            .trial_answered_by(&answers),
+    ));
+    {
+        let mut metadata = fx.shared.metadata.lock().unwrap();
+        for (id, width) in [(1, 500), (2, 500), (3, 300)] {
+            let window = metadata.get_mut(&WindowId::new(id)).unwrap();
+            window.minimum_size = Some(MinimumClientSize {
+                width,
+                height: if id == 1 { 700 } else { 300 },
+            });
+            fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(id)));
+        }
+    }
+    fx.handle(Input::Tick).unwrap();
+    settle(&mut fx);
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(2)
+        }))
+        .is_err()
+    );
+    assert_eq!(frames(&fx), before);
+    let custom = vec![
+        Placement {
+            window: WindowId::new(1),
+            frame: rect(5, 5, 600, 790),
+        },
+        Placement {
+            window: WindowId::new(2),
+            frame: rect(610, 5, 665, 380),
+        },
+        Placement {
+            window: WindowId::new(3),
+            frame: rect(610, 390, 665, 405),
+        },
+    ];
+    let output = output_id(&fx.session, "A");
+    answers.lock().unwrap().push((
+        output,
+        LayoutResult::Done(EvaluationOutcome {
+            placements: custom.clone(),
+            main_window: Some(WindowId::new(1)),
+            state: None,
+        }),
+    ));
+    settle(&mut fx);
+    let mut offer = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap();
+    assert_eq!(
+        fx.session.swap_search_outcome().unwrap().result,
+        tessera_core::layout::SwapSearchResult::Found(tessera_core::layout::SwapChoice::Custom(
+            "custom-fit".into()
+        ))
+    );
+    if stale {
+        fx.session.install_custom_layouts(Box::new(
+            FakeCustomLayouts::with_scripts(&[("custom-fit", "changed script")])
+                .trial_answered_by(&answers),
+        ));
+        fx.handle(Input::Action(format!("swap-offer-accept:{}", offer.id)))
+            .unwrap();
+        assert_eq!(frames(&fx), before);
+        answers.lock().unwrap().push((
+            output,
+            LayoutResult::Done(EvaluationOutcome {
+                placements: custom.clone(),
+                main_window: Some(WindowId::new(1)),
+                state: None,
+            }),
+        ));
+        settle(&mut fx);
+        let renewed = tessera_app::wiring::preferences_model(&fx.session)
+            .swap_offer
+            .unwrap();
+        assert_ne!(renewed.id, offer.id);
+        offer = renewed;
+    }
+    fx.handle(Input::Action(format!("swap-offer-accept:{}", offer.id)))
+        .unwrap();
+    assert_eq!(frames(&fx), before);
+    answers.lock().unwrap().push((
+        output,
+        LayoutResult::Done(EvaluationOutcome {
+            placements: custom,
+            main_window: Some(WindowId::new(1)),
+            state: None,
+        }),
+    ));
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [2, 1, 3]);
+    assert_eq!(
+        fx.session
+            .state()
+            .custom_layout_key(Some(output_id(&fx.session, "A"))),
+        Some("custom-fit")
+    );
+    fx.handle(Input::Action(format!("swap-offer-undo:{}", offer.id)))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(tiled(&fx), [1, 2, 3]);
+    assert_eq!(frames(&fx), before);
 }

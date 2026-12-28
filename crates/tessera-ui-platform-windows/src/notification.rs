@@ -14,6 +14,7 @@ pub struct AppNotificationPayload {
     title: String,
     body: String,
     pub(crate) actions: Buttons,
+    body_action: bool,
 }
 
 impl AppNotificationPayload {
@@ -24,6 +25,7 @@ impl AppNotificationPayload {
             title,
             body,
             actions: tessera_ui::toolkit::tray::notification_actions(tree, localizer),
+            body_action: tree.root().action.is_some(),
         })
     }
 
@@ -43,7 +45,10 @@ impl AppNotificationPayload {
     }
 
     fn xml_for(&self, id: &str) -> String {
-        let launch = tessera_ui::notification::body_action_index(self.actions.len())
+        let launch = self
+            .body_action
+            .then(|| tessera_ui::notification::body_action_index(self.actions.len()))
+            .flatten()
             .map_or_else(String::new, |index| format!(" launch=\"{id}:{index}\""));
         let mut buttons = String::new();
         if !self.actions.is_empty() {
@@ -83,11 +88,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn button_only_notice_has_no_body_launch() {
+        let payload = AppNotificationPayload {
+            title: "App".into(),
+            body: "Offer".into(),
+            actions: vec![(
+                "Apply".into(),
+                tessera_ui::tray::TrayAction::OpenPreferences,
+            )],
+            body_action: false,
+        };
+        let xml = payload.toast_xml();
+        assert!(!xml.contains(" launch="));
+        assert!(xml.contains("arguments=\"preview:0\""));
+    }
+    #[test]
     fn toast_xml_escapes_markup_in_the_text() {
         let payload = AppNotificationPayload {
             title: "A & B".into(),
             body: "<move> done".into(),
             actions: vec![],
+            body_action: true,
         };
         assert_eq!(
             payload.toast_xml(),
@@ -107,6 +128,7 @@ fn notice_xml_and_invocation_agree_on_the_button_and_body() {
             ("A & B".into(), OpenPreferences),
             ("Copy".into(), CopyReport),
         ],
+        body_action: true,
     };
     let xml = payload.xml_for("notice");
     assert!(xml.contains("launch=\"notice:0\""));

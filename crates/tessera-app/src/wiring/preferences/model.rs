@@ -425,10 +425,49 @@ fn preferences_model_with(
         };
         Some(tessera_ui::preferences::SwapOfferRow {
             id: outcome.id.clone(),
+            outside_cycle: match choice {
+                tessera_core::layout::SwapChoice::Builtin(layout) => {
+                    !state.configured_layouts().contains(layout)
+                }
+                tessera_core::layout::SwapChoice::Custom(_) => true,
+            },
             layout,
             conflict: session
                 .swap_error(&outcome.refusal)
                 .render_cause(session.localizer())?,
+        })
+    });
+    model.swap_undo = session.swap_undo_offer().and_then(|offer| {
+        let [left, right] = offer.refusal.destinations.as_slice() else {
+            return None;
+        };
+        let name = |id| {
+            let identity = &session.state.window(id)?.observed.identity;
+            let name = identity
+                .app_names
+                .first()
+                .map(|name| name.as_ref())
+                .or_else(|| (!identity.class.is_empty()).then_some(identity.class.as_ref()))?;
+            let name =
+                tessera_core::text::sanitize_text(name, tessera_core::text::WINDOW_LABEL_MAX_CHARS);
+            (!name.is_empty()).then_some(name)
+        };
+        let anonymous = || session.localizer().text("swap-conflict-anonymous");
+        let first = name(left.window).unwrap_or_else(anonymous);
+        let second = name(right.window).unwrap_or_else(anonymous);
+        let receipt = if first == second {
+            session
+                .localizer()
+                .text_with_pairs("swap-offer-receipt-one", &[("app", first)])
+        } else {
+            session.localizer().text_with_pairs(
+                "swap-offer-receipt",
+                &[("first", first), ("second", second)],
+            )
+        };
+        Some(tessera_ui::preferences::SwapUndoRow {
+            id: offer.id.clone(),
+            receipt,
         })
     });
     model.rule_monitor_choices = session

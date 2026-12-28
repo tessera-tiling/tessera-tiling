@@ -228,6 +228,30 @@ fn swap_offer_lifecycle_ignores_an_unrelated_output_change() {
     assert!(!plan.witness.is_current(&state));
 }
 #[test]
+fn swap_offer_confirmation_allows_frames_but_not_changed_limits() {
+    let (state, refusal) = refused_swap();
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &refusal, Vec::new()).unwrap();
+    let mut accepted = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let witness = plan.witness.rebase(&accepted);
+    accepted
+        .window_mut(WindowId::new(4))
+        .unwrap()
+        .observed
+        .frame = Some(Rect::new(0, 40, 1000, 500).unwrap());
+    assert!(!witness.is_current(&accepted));
+    assert!(witness.is_current_after_motion(&accepted));
+    accepted.set_declared_minimum(
+        WindowId::new(4),
+        LearnedMinimum {
+            width: 1200,
+            height: 600,
+        },
+    );
+    assert!(!witness.is_current_after_motion(&accepted));
+}
+#[test]
 fn swap_offer_undo_restores_only_the_affected_arrangement() {
     let (mut state, refusal) = refused_swap();
     state.update_policy(|policy| {

@@ -288,6 +288,9 @@ impl App {
         }
         self.advance_script_exchange()?;
         self.poll_swap_search();
+        self.poll_swap_acceptance()
+            .map_err(EffectFailure::Transient)?;
+        self.poll_swap_confirmation();
         if completed {
             self.flush_effects_classified_or_drop_frames()?;
         }

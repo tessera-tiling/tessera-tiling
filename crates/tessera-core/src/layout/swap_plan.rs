@@ -18,6 +18,32 @@ pub struct SwapWitness {
 impl SwapWitness {
     /// Whether the affected arrangements and windows still match the refusal.
     pub fn is_current(&self, state: &Session) -> bool {
+        self.matches(state, false, false)
+    }
+
+    /// Tracks the same arrangement while its requested frames are being observed.
+    pub fn is_current_after_motion(&self, state: &Session) -> bool {
+        self.matches(state, true, false)
+    }
+    /// Whether only geometry or limits changed while the arrangement was applied.
+    pub fn has_same_arrangement(&self, state: &Session) -> bool {
+        self.matches(state, true, true)
+    }
+
+    /// Captures these same outputs in another state of the same operation.
+    pub fn rebase(&self, state: &Session) -> Self {
+        Self {
+            before: state.clone(),
+            outputs: self.outputs.clone(),
+        }
+    }
+
+    /// The outputs whose arrangements this operation affects.
+    pub fn outputs(&self) -> &[OutputId] {
+        &self.outputs
+    }
+
+    fn matches(&self, state: &Session, motion: bool, ignore_limits: bool) -> bool {
         let before = &self.before;
         if before.epoch != state.epoch
             || before.validity != state.validity
@@ -46,7 +72,27 @@ impl SwapWitness {
                 && old_members == state.tiled_window_ids(output)
                 && old_members
                     .iter()
-                    .all(|id| before.window(*id) == state.window(*id))
+                    .all(|id| match (before.window(*id), state.window(*id)) {
+                        (Some(old), Some(now)) if motion => {
+                            let mut old_observed = old.observed.clone();
+                            let mut new_observed = now.observed.clone();
+                            old_observed.frame = None;
+                            new_observed.frame = None;
+                            old_observed.client = None;
+                            new_observed.client = None;
+                            old_observed.output = new_observed.output;
+                            if ignore_limits {
+                                old_observed.minimum_size = None;
+                                new_observed.minimum_size = None;
+                                old_observed.maximum_size = None;
+                                new_observed.maximum_size = None;
+                            }
+                            old.output() == now.output()
+                                && (ignore_limits || old.model == now.model)
+                                && old_observed == new_observed
+                        }
+                        (old, now) => old == now,
+                    })
         })
     }
 }
@@ -60,6 +106,18 @@ pub struct SwapInverse {
 }
 
 impl SwapInverse {
+    /// Whether the confirmed arrangement still permits this inverse.
+    pub fn is_current(&self, current: &Session) -> bool {
+        self.after.is_current(current)
+    }
+    /// The layout previously selected on the affected output.
+    pub fn previous_choice(&self, output: OutputId) -> SwapChoice {
+        let slot = self.before.before.effective(Some(output));
+        match slot.custom_key() {
+            Some(key) => SwapChoice::Custom(key.to_owned()),
+            None => SwapChoice::Builtin(slot.layout()),
+        }
+    }
     /// Restores only the affected layout slots and ordering, when the result is still current.
     pub fn restore(&self, current: &Session) -> Result<Session, CoreError> {
         if !self.after.is_current(current) {
@@ -167,7 +225,11 @@ impl SwapSearchPlan {
             .iter()
             .copied()
             .chain(outside.into_iter().filter(|layout| !cycle.contains(layout)))
-            .filter(|layout| *layout != refusal.layout && *layout != LayoutId::Floating)
+            .filter(|layout| {
+                *layout != LayoutId::Floating
+                    && (state.custom_layout_key(Some(refusal.output)).is_some()
+                        || *layout != refusal.layout)
+            })
             .map(|layout| {
                 (
                     SwapChoice::Builtin(layout),
@@ -181,6 +243,7 @@ impl SwapSearchPlan {
         choices.extend(
             custom_keys
                 .into_iter()
+                .filter(|key| state.custom_layout_key(Some(refusal.output)) != Some(key.as_str()))
                 .map(|key| (SwapChoice::Custom(key), usize::MAX)),
         );
         let witness = SwapWitness {

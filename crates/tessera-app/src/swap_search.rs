@@ -19,6 +19,7 @@ pub struct SwapSearchOutcome {
     pub id: String,
     pub witness: Option<SwapWitness>,
     pub(crate) scripts: Vec<ScriptRevision>,
+    pub(crate) original_scripts: Vec<ScriptRevision>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ScriptRevision {
@@ -36,7 +37,7 @@ impl ScriptRevision {
         })
     }
 
-    fn is_current(&self, port: &dyn CustomLayoutPort, localizer: &Localizer) -> bool {
+    pub(crate) fn is_current(&self, port: &dyn CustomLayoutPort, localizer: &Localizer) -> bool {
         let disk = port.load(&self.layout.key, localizer).ok();
         let active = port.layout(&self.layout.key);
         disk.is_some_and(|layout| layout.source == self.layout.source)
@@ -99,6 +100,9 @@ impl SwapSearch {
     /// The facts that keep this search current.
     pub fn witness(&self) -> &SwapWitness {
         &self.plan.witness
+    }
+    pub(crate) fn original_revisions(&self) -> Vec<ScriptRevision> {
+        self.baseline_scripts.clone()
     }
     /// The frames of the best fully evaluated candidate.
     pub fn selected_frames(&self) -> Option<&BTreeMap<OutputId, Vec<Placement>>> {

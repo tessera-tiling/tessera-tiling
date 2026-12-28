@@ -90,6 +90,7 @@ impl WindowController {
             notices.follow_configuration(&now);
         }
         notices.offer_layout_suggestion(&now.layout_suggestions);
+        notices.offer_swap(&now.swap_offer, &now.swap_undo);
         self.seen = Some(now);
     }
 

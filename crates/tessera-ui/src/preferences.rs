@@ -144,7 +144,7 @@ pub use crate::view_model::{
     license_text, no_main_pane_note, split_sentence, third_party_licenses_file,
 };
 pub use change::{
-    ChangeFailure, PreferencesChange, action_names, action_request, is_command_action,
+    ChangeFailure, PreferencesChange, SwapAnswer, action_names, action_request, is_command_action,
     preference_control_id,
 };
 pub use commands::{
@@ -170,7 +170,7 @@ pub use layout_cycle::{
 };
 pub use model::{
     ArrangementChoice, ConfigurationFault, LayoutSuggestionRow, Margins, PreferenceTab,
-    PreferencesModel, ProgramLicense, RuleFields, ScopeChoice, SwapOfferRow,
+    PreferencesModel, ProgramLicense, RuleFields, ScopeChoice, SwapOfferRow, SwapUndoRow,
     WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 pub use pages::welcome;

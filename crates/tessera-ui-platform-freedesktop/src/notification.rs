@@ -165,10 +165,14 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             card.timeout(notify_rust::Timeout::Milliseconds(
                 self.times.action_timeout_ms,
             ));
-            let body_action = freedesktop_body_action(
-                &answer::server_name().map_err(delivery_failed)?,
-                buttons.len(),
-            );
+            let body_action = if tree.root().action.is_some() {
+                freedesktop_body_action(
+                    &answer::server_name().map_err(delivery_failed)?,
+                    buttons.len(),
+                )
+            } else {
+                None
+            };
             if body_action.is_some() {
                 card.action("default", "");
             }

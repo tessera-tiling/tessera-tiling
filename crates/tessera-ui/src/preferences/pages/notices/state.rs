@@ -10,7 +10,9 @@
 
 use std::collections::BTreeMap;
 
-use super::{Failure, failure_band, layout_suggestion_band, toast};
+use super::{
+    Failure, failure_band, layout_suggestion_band, swap_offer_band, swap_undo_band, toast,
+};
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::unsaved::TakenBack;
 use crate::preferences::window_controller::values::{
@@ -75,6 +77,8 @@ pub struct NoticesState {
     /// The pending layout suggestion shown in the band: the output's storage key, its display
     /// name and the layout it suits.
     layout_suggestion: Option<crate::preferences::LayoutSuggestionRow>,
+    swap_offer: Option<crate::preferences::SwapOfferRow>,
+    swap_undo: Option<crate::preferences::SwapUndoRow>,
 }
 
 struct WriteFailure {
@@ -137,6 +141,8 @@ impl NoticesState {
             fault: None,
             stopped: false,
             layout_suggestion: None,
+            swap_offer: None,
+            swap_undo: None,
         }
     }
 
@@ -498,6 +504,28 @@ impl NoticesState {
             .cloned();
     }
 
+    /// Follow offer and inverse independently so a new refusal does not erase Undo.
+    pub fn offer_swap(
+        &mut self,
+        offer: &Option<crate::preferences::SwapOfferRow>,
+        undo: &Option<crate::preferences::SwapUndoRow>,
+    ) {
+        self.swap_offer.clone_from(offer);
+        self.swap_undo.clone_from(undo);
+    }
+
+    pub fn swap_bands_under(&self, parent: &NodeId) -> Vec<TreeNode> {
+        self.swap_offer
+            .as_ref()
+            .map(|row| swap_offer_band(parent, row))
+            .into_iter()
+            .chain(
+                self.swap_undo
+                    .as_ref()
+                    .map(|row| swap_undo_band(parent, row)),
+            )
+            .collect()
+    }
     /// The layout suggestion band, a child of `parent`; `None` while no suggestion is pending.
     pub fn layout_suggestion_band_under(&self, parent: &NodeId) -> Option<TreeNode> {
         let row = self.layout_suggestion.as_ref()?;
@@ -530,6 +558,30 @@ impl NoticesState {
         }
         if input != Edit::Press {
             return None;
+        }
+        if matches!(node.key("banner"), Some("swap-offer" | "swap-undo")) {
+            use crate::preferences::SwapAnswer;
+            let (row_id, answer) = match (node.key("banner"), node.name()) {
+                (Some("swap-offer"), Some("action")) => {
+                    (&self.swap_offer.as_ref()?.id, SwapAnswer::Apply)
+                }
+                (Some("swap-offer"), Some("dismiss")) => {
+                    (&self.swap_offer.as_ref()?.id, SwapAnswer::Dismiss)
+                }
+                (Some("swap-undo"), Some("action")) => {
+                    (&self.swap_undo.as_ref()?.id, SwapAnswer::Undo)
+                }
+                _ => return None,
+            };
+            if node.key("offer") != Some(row_id.as_str()) {
+                return None;
+            }
+            return Some(NoticesRequest::Resend(vec![
+                PreferencesChange::AnswerSwap {
+                    id: row_id.clone(),
+                    answer,
+                },
+            ]));
         }
         if node.key("banner") == Some("layout-suggestion") {
             let output = match node.name() {

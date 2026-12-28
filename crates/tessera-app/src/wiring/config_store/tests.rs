@@ -22,6 +22,33 @@ fn failed_save_preserves_parent_file_bytes_and_leaves_no_temporary_file() {
     assert_eq!(std::fs::read(&parent).unwrap(), b"precious parent bytes");
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
+#[test]
+fn swap_offer_save_restores_layout_checkpoint_after_failure() {
+    let directory = tempfile::tempdir().unwrap();
+    let parent = directory.path().join("config");
+    std::fs::create_dir(&parent).unwrap();
+    let path = parent.join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall, wide]\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    let old = store.config.clone();
+    store.unsaved_base = Some(old.clone());
+    let due = std::time::Instant::now();
+    store.save_due = Some(due);
+    let checkpoint = store.layout_checkpoint();
+    store
+        .edit_prefs(|preferences| preferences.active_layout = "wide".into())
+        .unwrap();
+    store.unsaved_base = None;
+    store.save_due = None;
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_dir(&parent).unwrap();
+    std::fs::write(&parent, b"keep").unwrap();
+    assert!(store.save_layout_or_restore(checkpoint).is_err());
+    assert_eq!(store.config, old);
+    assert_eq!(store.unsaved_base, Some(old));
+    assert_eq!(store.save_due, Some(due));
+    assert_eq!(std::fs::read(&parent).unwrap(), b"keep");
+}
 
 /// An editor rewriting the file while the store loads must not leave the
 /// store comparing the disk against a text its configuration was not read

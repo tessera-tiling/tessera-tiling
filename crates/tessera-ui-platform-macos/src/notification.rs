@@ -107,7 +107,7 @@ mod imp {
         UNNotificationAction, UNNotificationCategory, UNNotificationResponse,
     };
     type Actions = Vec<(String, tessera_ui::tray::TrayAction)>;
-    pub(super) type Pending = (String, Actions, tessera_ui::tray::TrayActionCallback);
+    pub(super) type Pending = (String, Actions, tessera_ui::tray::TrayActionCallback, bool);
     static ACTIVE: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
 
     pub(super) fn category(actions: &Actions) -> Retained<UNNotificationCategory> {
@@ -135,7 +135,7 @@ mod imp {
         // SAFETY: system constant available for the lifetime of the process.
         if identifier == unsafe { objc2_user_notifications::UNNotificationDefaultActionIdentifier }
         {
-            return Some(BODY_ACTION_INDEX);
+            return Some(usize::MAX);
         }
         identifier.to_string().parse().ok()
     }
@@ -170,8 +170,13 @@ mod imp {
         if active.as_ref()?.0 != id {
             return None;
         }
-        let (_, actions, callback) = active.take()?;
-        Some((callback, actions.get(index?)?.1.clone()))
+        let (_, actions, callback, body_action) = active.take()?;
+        let index = match index? {
+            usize::MAX if body_action => BODY_ACTION_INDEX,
+            usize::MAX => return None,
+            index => index,
+        };
+        Some((callback, actions.get(index)?.1.clone()))
     }
 
     pub fn post(
@@ -179,7 +184,13 @@ mod imp {
         body: &str,
         actions: Actions,
         callback: tessera_ui::tray::TrayActionCallback,
+        body_action: bool,
     ) -> Result<(), NotificationError> {
+        let lifetime = if !body_action && !actions.is_empty() {
+            std::time::Duration::from_secs(8)
+        } else {
+            NOTICE_LIFETIME
+        };
         if !has_bundle() {
             return Err(NotificationError::NoAppBundle);
         }
@@ -204,7 +215,12 @@ mod imp {
         match access().unwrap_or(NotificationAccess::NotApplicable).gate() {
             NotificationGate::Refuse(error) => Err(error),
             NotificationGate::Prompt => {
-                prompt_then_add(&center, request, (token, actions, callback));
+                prompt_then_add(
+                    &center,
+                    request,
+                    (token, actions, callback, body_action),
+                    lifetime,
+                );
                 Err(NotificationError::PermissionPending)
             }
             NotificationGate::Post => {
@@ -212,10 +228,10 @@ mod imp {
                 let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
                 let previous = std::mem::replace(
                     &mut *active,
-                    (!actions.is_empty()).then_some((token, actions, callback)),
+                    (!actions.is_empty()).then_some((token, actions, callback, body_action)),
                 );
                 drop(active);
-                if let Err(error) = add(&center, &request) {
+                if let Err(error) = add(&center, &request, lifetime) {
                     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = previous;
                     return Err(error);
                 }
@@ -228,6 +244,7 @@ mod imp {
     fn add(
         center: &UNUserNotificationCenter,
         request: &UNNotificationRequest,
+        lifetime: std::time::Duration,
     ) -> Result<(), NotificationError> {
         let (tx, rx): (Sender<Option<String>>, _) = mpsc::channel();
         let on_added = RcBlock::new(move |error: *mut NSError| {
@@ -238,7 +255,7 @@ mod imp {
         });
         center.addNotificationRequest_withCompletionHandler(request, Some(&on_added));
         complete_queued_notice(rx.recv_timeout(DELIVERY_REPLY_TIMEOUT).ok().flatten())?;
-        schedule_removal();
+        schedule_removal(lifetime);
         Ok(())
     }
 
@@ -248,6 +265,7 @@ mod imp {
         center: &Retained<UNUserNotificationCenter>,
         request: Retained<UNNotificationRequest>,
         pending: Pending,
+        lifetime: std::time::Duration,
     ) {
         let add_center = center.clone();
         let on_authorization = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
@@ -256,7 +274,7 @@ mod imp {
                 *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) =
                     (!pending.1.is_empty()).then(|| pending.clone());
                 add_center.addNotificationRequest_withCompletionHandler(&request, None);
-                schedule_removal();
+                schedule_removal(lifetime);
             }
         });
         center.requestAuthorizationWithOptions_completionHandler(
@@ -266,10 +284,10 @@ mod imp {
     }
 
     /// Removes the delivered notice after [`NOTICE_LIFETIME`] unless a newer one replaced it.
-    fn schedule_removal() {
+    fn schedule_removal(lifetime: std::time::Duration) {
         let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         std::thread::spawn(move || {
-            std::thread::sleep(NOTICE_LIFETIME);
+            std::thread::sleep(lifetime);
             if GENERATION.load(Ordering::SeqCst) == generation {
                 ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).take();
                 let identifier = NSString::from_str(IDENTIFIER);
@@ -366,6 +384,7 @@ mod imp {
         _: &str,
         _: Vec<(String, tessera_ui::tray::TrayAction)>,
         _: tessera_ui::tray::TrayActionCallback,
+        _: bool,
     ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
@@ -441,6 +460,7 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
             &body,
             tessera_ui::toolkit::tray::notification_actions(tree, localizer),
             callback,
+            tree.root().action.is_some(),
         )
     }
 
@@ -545,8 +565,17 @@ fn notice_category_keeps_labels_and_routes_the_response() {
         "current".into(),
         actions.clone(),
         std::sync::Arc::new(move |action| tx.send(action).unwrap()),
+        true,
     ));
     assert!(imp::take_response(&mut active, "old", Some(0)).is_none());
+    let mut button_only: Option<imp::Pending> = Some((
+        "button-only".into(),
+        actions.clone(),
+        std::sync::Arc::new(|_| {}),
+        false,
+    ));
+    assert!(imp::take_response(&mut button_only, "button-only", Some(usize::MAX)).is_none());
+    assert!(button_only.is_none());
     let (callback, action) = imp::take_response(&mut active, "current", Some(1)).unwrap();
     callback(action);
     assert_eq!(rx.try_recv().unwrap(), CopyReport);
@@ -564,7 +593,7 @@ fn notice_category_keeps_labels_and_routes_the_response() {
         imp::response_index(unsafe {
             objc2_user_notifications::UNNotificationDefaultActionIdentifier
         }),
-        Some(0)
+        Some(usize::MAX)
     );
     assert_eq!(
         // SAFETY: the system exports this immutable identifier for the process lifetime.

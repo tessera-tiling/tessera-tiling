@@ -31,6 +31,14 @@ pub struct SwapOfferRow {
     pub id: String,
     pub layout: String,
     pub conflict: String,
+    #[serde(default)]
+    pub outside_cycle: bool,
+}
+/// A confirmed exchange that can still be undone.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SwapUndoRow {
+    pub id: String,
+    pub receipt: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]

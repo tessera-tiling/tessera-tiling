@@ -79,6 +79,8 @@ pub struct HudNotice {
     pub always: bool,
     /// Primary button (also the card target) and optional second system button.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
+    /// Whether activating the body is equivalent to the primary button.
+    pub body_action: bool,
     /// The whole announcement on one line.
     pub text: String,
     /// A layout card's title, when it differs from `text`: the bare layout name.
@@ -124,6 +126,7 @@ impl HudNotice {
             layout: None,
             level: Level::Info,
             actions: None,
+            body_action: true,
             unasked: false,
             always: false,
         }
@@ -170,6 +173,7 @@ impl HudNotice {
                 title: Some(title.resolve(localizer)),
                 detail: Some(detail.resolve(localizer)),
                 actions: None,
+                body_action: true,
                 unasked: false,
                 always: false,
                 layout: None,
@@ -239,6 +243,7 @@ impl HudNotice {
             layout: Some(layout),
             level: Level::Info,
             actions: None,
+            body_action: true,
             unasked: false,
             always: false,
             refs: NoticeRefs {
@@ -298,6 +303,7 @@ impl HudNotice {
             unasked: self.unasked,
             always: self.always,
             actions: self.actions.clone(),
+            body_action: self.body_action,
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
                 title: self

@@ -127,6 +127,7 @@ impl App {
                     result: tessera_core::layout::SwapSearchResult::Incomplete,
                     witness: None,
                     scripts: Vec::new(),
+                    original_scripts: Vec::new(),
                     id: String::new(),
                 });
             }
@@ -153,15 +154,20 @@ impl App {
                 return;
             }
             let id = format!("{:032x}", u128::from_be_bytes(random));
+            let found = matches!(&result, tessera_core::layout::SwapSearchResult::Found(_));
             self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
                 refusal: search.refusal().clone(),
                 id,
                 result,
                 witness: Some(search.witness().clone()),
                 scripts,
+                original_scripts: search.original_revisions(),
             });
             self.swap_search = None;
             self.record_preferences_change(tessera_ui::SessionChange::Values);
+            if found {
+                self.announce_swap_offer();
+            }
         }
     }
 }
