@@ -680,6 +680,124 @@ fn the_open_rules_button_repaints_its_fill_and_caption_together() {
     }
 }
 
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn the_rules_button_keeps_the_pair_while_hovered_and_pressed_in_light() {
+    assert_pointer_contrast(tessera_ui::color_scheme::SchemeChoice::Light);
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn the_rules_button_keeps_the_pair_while_hovered_and_pressed_in_dark() {
+    assert_pointer_contrast(tessera_ui::color_scheme::SchemeChoice::Dark);
+}
+
+fn assert_pointer_contrast(scheme: tessera_ui::color_scheme::SchemeChoice) {
+    use tessera_ui::plugin::{notify_accent, notify_scheme};
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEINPUT, SendInput,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
+
+    fn send_mouse(flags: MOUSE_EVENT_FLAGS) -> bool {
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        };
+        // SAFETY: a single correctly sized input record on the dedicated desktop.
+        unsafe { SendInput(&[input], size_of::<INPUT>() as i32) == 1 }
+    }
+    struct RestorePointer {
+        original: POINT,
+        outside: POINT,
+        pressed: bool,
+    }
+    impl Drop for RestorePointer {
+        fn drop(&mut self) {
+            if self.pressed {
+                // SAFETY: this test owns the dedicated pointer and the target window.
+                let _ = unsafe { SetCursorPos(self.outside.x, self.outside.y) };
+                let _ = send_mouse(MOUSEEVENTF_LEFTUP);
+            }
+            // SAFETY: restores the position read before the test moved it.
+            let _ = unsafe { SetCursorPos(self.original.x, self.original.y) };
+        }
+    }
+
+    let _exclusive = common::uia::live_window();
+    let _scheme = platform::notice_test_scheme(scheme);
+    let open = open_live(tessera_ui::SectionId::Rules);
+    let result = std::panic::catch_unwind(|| {
+        let window = open.1;
+        notify_scheme(scheme);
+        let accent = [0xaf, 0xff, 0x00];
+        notify_accent(Some(accent));
+        let (fill, ink) = tessera_ui::accent::accent_fill(accent);
+        let area = wait_until(APPEAR, || {
+            rules_new_button_bounds(window).into_iter().next()
+        })
+        .expect("Rules button bounds");
+        let pair = || {
+            let pixels = pixels_in(window, &[area]);
+            [fill, ink].map(|rgb| {
+                pixels
+                    .iter()
+                    .any(|pixel| pixel.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 2))
+            })
+        };
+        assert!(
+            wait_until(APPEAR, || (pair() == [true; 2]).then_some(())).is_some(),
+            "the resting button must paint the contrast pair"
+        );
+        let mut cursor = POINT::default();
+        // SAFETY: the point is writable and this test owns the desktop session.
+        unsafe { GetCursorPos(&raw mut cursor) }.expect("pointer position");
+        let y = (area.top + area.bottom) / 2;
+        let mut restore = RestorePointer {
+            original: cursor,
+            outside: POINT {
+                x: area.left - 8,
+                y,
+            },
+            pressed: false,
+        };
+        // SAFETY: coordinates point inside the test window's button.
+        unsafe { SetCursorPos((area.left + area.right) / 2, y) }.expect("hover Rules button");
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(
+            pair(),
+            [true; 2],
+            "the hovered button must paint the contrast pair"
+        );
+        assert!(send_mouse(MOUSEEVENTF_LEFTDOWN));
+        restore.pressed = true;
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(
+            pair(),
+            [true; 2],
+            "the pressed button must paint the contrast pair"
+        );
+        // SAFETY: leave the test button before releasing it to avoid triggering the action.
+        unsafe { SetCursorPos(area.left - 8, y) }.expect("leave Rules button");
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(send_mouse(MOUSEEVENTF_LEFTUP));
+        restore.pressed = false;
+    });
+    notify_accent(None);
+    notify_scheme(tessera_ui::color_scheme::SchemeChoice::System);
+    destroy_live(Some(open));
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
+    }
+}
+
 /// Where the keyboard focus is: the element UI Automation reports (class, name, automation id)
 /// and the foreground and focused windows.
 fn focus_report(window: HWND) -> String {
