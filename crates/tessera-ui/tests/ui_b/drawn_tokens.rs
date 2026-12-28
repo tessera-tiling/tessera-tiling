@@ -60,6 +60,40 @@ fn monitor_fill_uses_selection_and_replaces_the_blend_in_high_contrast() {
 }
 
 #[test]
+fn windows_accent_fallback_reads_base_before_shades_even_when_shades_succeed() {
+    use std::cell::RefCell;
+
+    let base = [3, 4, 5];
+    let light = [20, 30, 40];
+    let dark = [50, 60, 70];
+    for (is_dark, shades, expected) in [
+        (false, Some([light, dark]), light),
+        (true, Some([light, dark]), dark),
+        (true, None, base),
+    ] {
+        let reads = RefCell::new(Vec::new());
+        let accent = DrawnValues::fluent_control_accent(
+            is_dark,
+            None,
+            || {
+                reads.borrow_mut().push("published");
+                None
+            },
+            || {
+                reads.borrow_mut().push("shades");
+                shades
+            },
+            || {
+                reads.borrow_mut().push("base");
+                base
+            },
+        );
+        assert_eq!(accent, expected);
+        assert_eq!(reads.into_inner(), ["published", "base", "shades"]);
+    }
+}
+
+#[test]
 fn a_bare_page_end_keeps_the_tail_without_a_second_group_gap() {
     assert_eq!(DrawnValues::page_bottom_margin(22, false), 112);
     assert_eq!(DrawnValues::page_bottom_margin(22, true), 90);
