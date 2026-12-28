@@ -10,6 +10,39 @@ use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim;
 
 crate::support::qt_tests! {
+    fn welcome_artwork_paints_the_neutral_still() {
+        use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+        let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
+        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml").expect("welcome loads");
+        let frame = Artwork::Diagram(Diagram::Welcome).frame(false, None, None, Playback::Still).unwrap();
+        let url = tessera_ui_qt::preferences::pictures::svg_data_url(frame.svg());
+        let track = serde_json::json!({"still": url, "frames": []});
+        let figure = serde_json::json!({"caption": "", "picture": {"width": 160, "height": 100, "artwork": {"light": track, "dark": track, "frameMs": 1, "loopMs": 0}}});
+        let payload = serde_json::json!({"width": 640, "margin": "page", "gap": "related", "pictures": [figure, figure]});
+        assert!(page.set_text("welcome", "payload", &payload.to_string()));
+        assert!(page.invoke("present"));
+        let image = "welcome-after-artwork";
+        assert!(support::until(|| page.text_of(image, "status").as_deref() == Some("Ready")));
+        support::settle();
+        let rect = page.item_rect(image).unwrap();
+        let (width, height) = (rect[2].round() as u32, rect[3].round() as u32);
+        let expected = frame.raster(width, height).unwrap();
+        let mut colored_matches = 0;
+        for x in [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85] {
+            for y in [0.15, 0.25, 0.35, 0.45, 0.55] {
+                let (px, py) = ((x * f64::from(width)) as usize, (y * f64::from(height)) as usize);
+                let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+                let alpha = u16::from(rgba[3]);
+                let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+                let got = page.item_pixel(image, px as f64, py as f64).unwrap();
+                if want[0] > 240 && want[1..].iter().any(|&v| v < 200) && (0..4).all(|i| got[i].abs_diff(want[i]) <= 12) {
+                    colored_matches += 1;
+                }
+            }
+        }
+        assert!(colored_matches >= 4, "only {colored_matches} artwork pixels matched");
+    }
+
     fn a_trigger_runs_on_the_ui_thread_and_after_the_loop_does_nothing() {
         if let Some(reason) = support::unrun_reason() {
             reason.skip("wake_trigger");

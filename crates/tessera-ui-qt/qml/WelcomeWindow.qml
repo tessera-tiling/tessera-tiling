@@ -54,6 +54,7 @@ ApplicationWindow {
             Layout.preferredHeight: drawing ? width * drawing.height / drawing.width : 0
             Accessible.ignored: true
             Image {
+                objectName: figureItem.objectName + "-artwork"
                 anchors.fill: parent
                 visible: picture.artwork !== null
                 retainWhileLoading: true
@@ -75,7 +76,8 @@ ApplicationWindow {
                 interval: picture.artwork ? Math.max(1, picture.artwork.frameMs) : 1
                 repeat: true
                 running: picture.visible && !Translation.lessMotion && picture.track && picture.frameIndex < picture.track.frames.length
-                onTriggered: picture.frameIndex++
+                onTriggered: picture.frameIndex = picture.artwork.loopMs > 0
+                    ? (picture.frameIndex + 1) % picture.track.frames.length : picture.frameIndex + 1
             }
         }
         Label {
