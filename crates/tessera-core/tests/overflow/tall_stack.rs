@@ -76,6 +76,22 @@ fn late_stack_floors_reach_overflow_instead_of_creating_a_third_column() {
 }
 
 #[test]
+fn a_taller_main_pane_cannot_be_evicted_for_a_failing_secondary_stack() {
+    let mut state = tall(&STACKED);
+    for id in [3, 1] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    state.set_declared_minimum(
+        WindowId::new(4),
+        LearnedMinimum {
+            width: 800,
+            height: 1000,
+        },
+    );
+    assert_eq!(window_to_take_out(&state, OUTPUT), Some(WindowId::new(1)));
+}
+
+#[test]
 fn exchange_refuses_if_only_one_destination_fits() {
     let mut state = tall(&SEPARATE);
     let other = OutputId::new(1);
