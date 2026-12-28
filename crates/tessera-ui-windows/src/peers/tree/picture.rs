@@ -32,83 +32,148 @@ impl PartialEq for PictureInput {
     }
 }
 
+#[derive(Clone)]
+pub(super) enum PictureMessage {
+    StillOpened,
+    FrameOpened,
+    FrameFailed,
+    Tick,
+}
+
 pub(super) struct Picture {
-    started: Instant,
-    pixels: Vec<u8>,
+    started: Option<Instant>,
+    still: EncodedImage,
+    frame: Option<EncodedImage>,
+    frame_ready: bool,
+    finished: bool,
     timer: Option<ComponentTimer>,
     window: Option<windows::Win32::Foundation::HWND>,
 }
 
 impl Picture {
     fn restart(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
-        self.started = Instant::now();
-        self.pixels.clone_from(&input.initial);
-        self.window = None;
-        self.timer = (input.duration_ms > 0).then(|| {
-            context.set_timeout(Duration::from_millis(u64::from(input.frame_ms.max(1))), ())
+        let loaded = self.started.is_some() && self.still.as_bytes() == input.initial;
+        self.started = loaded.then(Instant::now);
+        if !loaded {
+            self.still = EncodedImage::new(input.initial.clone());
+        }
+        self.frame = None;
+        self.frame_ready = false;
+        self.finished = input.duration_ms == 0;
+        self.timer = (loaded && !self.finished).then(|| {
+            context.set_timeout(
+                Duration::from_millis(u64::from(input.frame_ms.max(1))),
+                PictureMessage::Tick,
+            )
         });
+        self.window = None;
     }
 }
 
 impl Component for Picture {
     type Input = PictureInput;
-    type Message = ();
+    type Message = PictureMessage;
 
-    fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
-        let mut picture = Self {
-            started: Instant::now(),
-            pixels: Vec::new(),
+    fn create(input: &Self::Input, _: &ComponentContext<Self>) -> Self {
+        Self {
+            started: None,
+            still: EncodedImage::new(input.initial.clone()),
+            frame: None,
+            frame_ready: false,
+            finished: input.duration_ms == 0,
             timer: None,
             window: None,
-        };
-        picture.restart(input, context);
-        picture
+        }
     }
 
     fn input_changed(&mut self, input: &Self::Input, context: &ComponentContext<Self>) {
         self.restart(input, context);
     }
 
-    fn update(&mut self, (): (), context: &ComponentContext<Self>) {
+    fn update(&mut self, message: PictureMessage, context: &ComponentContext<Self>) {
         let input = context.input();
-        let elapsed = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX);
-        if self.window.is_none() {
-            let secondary = input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
-            self.window = crate::platform::window::surface_window(secondary).filter(|&hwnd| {
-                // SAFETY: this only queries the process window returned by surface_window.
-                unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() }
-            });
+        match message {
+            PictureMessage::StillOpened if self.started.is_none() => {
+                self.started = Some(Instant::now());
+            }
+            PictureMessage::FrameOpened => self.frame_ready = true,
+            PictureMessage::FrameFailed => {
+                self.finished = true;
+                self.frame_ready = false;
+            }
+            PictureMessage::Tick => {
+                let Some(started) = self.started else { return };
+                let elapsed = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+                if self.window.is_none() {
+                    let secondary =
+                        input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
+                    self.window =
+                        crate::platform::window::surface_window(secondary).filter(|&hwnd| {
+                            // SAFETY: this only queries the process window returned by surface_window.
+                            unsafe {
+                                windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd)
+                                    .as_bool()
+                            }
+                        });
+                }
+                let hidden = self.window.is_some_and(|hwnd| {
+                    // SAFETY: this only queries the previously observed process window.
+                    !unsafe {
+                        windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool()
+                    }
+                });
+                self.finished = elapsed >= input.duration_ms || hidden || reduced_motion();
+                if self.finished {
+                    self.frame_ready = false;
+                    self.frame = None;
+                    return;
+                }
+                let mut sample = input.context;
+                sample.playback = Playback::At(elapsed);
+                if let Some(pixels) = input.resolved.picture_artwork(sample).and_then(|frame| {
+                    crate::preferences::svg::artwork_png(&frame, sample.size.0, sample.size.1)
+                }) {
+                    self.frame = Some(EncodedImage::new(pixels));
+                    self.frame_ready = false;
+                } else {
+                    self.finished = true;
+                }
+                return;
+            }
+            _ => return,
         }
-        let hidden = self.window.is_some_and(|hwnd| {
-            // SAFETY: this only queries the previously observed process window.
-            !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() }
-        });
-        let finished = elapsed >= input.duration_ms || hidden || reduced_motion();
-        let mut sample = input.context;
-        sample.playback = if finished {
-            Playback::Still
-        } else {
-            Playback::At(elapsed)
-        };
-        if let Some(pixels) = input.resolved.picture_artwork(sample).and_then(|frame| {
-            crate::preferences::svg::artwork_png(&frame, sample.size.0, sample.size.1)
-        }) {
-            self.pixels = pixels;
+        if !self.finished {
+            self.timer = Some(context.set_timeout(
+                Duration::from_millis(u64::from(input.frame_ms.max(1))),
+                PictureMessage::Tick,
+            ));
         }
-        self.timer = (!finished).then(|| {
-            context.set_timeout(Duration::from_millis(u64::from(input.frame_ms.max(1))), ())
-        });
     }
 
-    fn view(&self, input: &Self::Input, _: &mut ViewContext<Self>) -> View {
-        let image = Image::new()
-            .source_data(EncodedImage::new(self.pixels.clone()))
+    fn view(&self, input: &Self::Input, context: &mut ViewContext<Self>) -> View {
+        let still = Image::new()
+            .source_data(self.still.clone())
             .max_width(input.context.size.0)
-            .stretch(Stretch::Uniform);
-        if input.name.is_empty() {
-            image.into()
+            .stretch(Stretch::Uniform)
+            .opacity(if self.frame_ready { 0.0 } else { 1.0 })
+            .on_opened(context.message(PictureMessage::StillOpened));
+        let frame = Image::new()
+            .max_width(input.context.size.0)
+            .stretch(Stretch::Uniform)
+            .opacity(if self.frame_ready { 1.0 } else { 0.0 });
+        let frame = if let Some(source) = &self.frame {
+            frame
+                .source_data(source.clone())
+                .on_opened(context.message(PictureMessage::FrameOpened))
+                .on_failed(context.message(PictureMessage::FrameFailed))
         } else {
-            image.automation_name(&input.name).into()
+            frame
+        };
+        let picture = Grid::new().children((still, frame));
+        if input.name.is_empty() {
+            picture.into()
+        } else {
+            picture.automation_name(&input.name).into()
         }
     }
 }
