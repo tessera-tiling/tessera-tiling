@@ -89,6 +89,7 @@ pub struct GtkHud {
     driver: HudDriver<RcHudWindow>,
     drawn: DrawnValues,
     localizer: Rc<Localizer>,
+    swap_tick: Rc<RefCell<Option<glib::SourceId>>>,
 }
 
 impl GtkHud {
@@ -134,6 +135,7 @@ impl GtkHud {
             driver,
             drawn,
             localizer,
+            swap_tick: Rc::default(),
         }
     }
 
@@ -177,6 +179,60 @@ impl GtkHud {
     pub fn destroy(&self) {
         HudSurface::destroy(self);
     }
+
+    fn stop_comparison(&self) {
+        if let Some(source) = self.swap_tick.borrow_mut().take() {
+            source.remove();
+        }
+    }
+
+    fn start_comparison(&self, tree: &Tree) {
+        use tessera_ui::preview::artwork::{Playback, comparison_miniatures};
+        let Some((now, suggested)) = self.realizer.borrow().factory().comparison_targets(tree)
+        else {
+            return;
+        };
+        let (Some(before), Some(after)) = (now.1.borrow().clone(), suggested.1.borrow().clone())
+        else {
+            return;
+        };
+        let reduced = !crate::preferences::pictures::picture::are_animations_enabled();
+        let draw = move |playback| {
+            let Some((left, right)) = comparison_miniatures(&before, &after, playback) else {
+                return false;
+            };
+            now.1.replace(Some(left));
+            suggested.1.replace(Some(right));
+            let (Some(left_area), Some(right_area)) = (now.0.upgrade(), suggested.0.upgrade())
+            else {
+                return false;
+            };
+            left_area.queue_draw();
+            right_area.queue_draw();
+            true
+        };
+        if reduced {
+            draw(Playback::Still);
+            return;
+        }
+        if !draw(Playback::At(0)) {
+            return;
+        }
+        let started = std::time::Instant::now();
+        let tick = Rc::clone(&self.swap_tick);
+        let id = glib::timeout_add_local(Duration::from_millis(33), move || {
+            let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
+            clock.advance(started.elapsed());
+            let visible = draw(Playback::At(clock.elapsed_ms()));
+            if visible && clock.needs_frame() {
+                glib::ControlFlow::Continue
+            } else {
+                tick.borrow_mut().take();
+                glib::ControlFlow::Break
+            }
+        });
+        self.swap_tick.replace(Some(id));
+    }
 }
 
 fn realize(
@@ -209,6 +265,7 @@ impl HudSurface for GtkHud {
         Some(&self.input)
     }
     fn show(&self, tree: &Tree) {
+        self.stop_comparison();
         let press = self.input.arm(tree);
         self.controls.replace(self.driver.controls(press.clone()));
         self.window.press.replace(press);
@@ -232,9 +289,11 @@ impl HudSurface for GtkHud {
         self.window.announced.set(true);
         self.driver
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);
+        self.start_comparison(tree);
     }
     fn destroy(&self) {
         self.input.current().cancel();
+        self.stop_comparison();
         self.driver.destroy();
     }
     fn set_timeout(&self, timeout: Duration) {

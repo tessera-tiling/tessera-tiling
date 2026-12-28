@@ -574,6 +574,42 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
     });
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
+    if !display_available("gtk_swap_comparison_animates_and_replacement_cancels_it") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_core::layout::LayoutId;
+        use tessera_ui::toolkit::component::Level;
+        let hud = hud_on("swap_comparison");
+        let settings = gtk4::Settings::default().unwrap();
+        let old = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        hud.place_within(Rect::new(0, 0, 1280, 720).unwrap());
+        let mut notice = HudNotice::told(Level::Info, "offer");
+        notice.comparison = Some((LayoutId::Tall, LayoutId::Grid));
+        let tree = Hud::tree(&notice);
+        hud.show(&tree);
+        let slots = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let first = slots.0.1.borrow().clone().unwrap();
+        assert!(hud.swap_tick.borrow().is_some());
+        pump_until("comparison advances", || {
+            slots.0.1.borrow().as_ref() != Some(&first)
+        });
+        assert_ne!(slots.0.1.borrow().as_ref(), Some(&first));
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
+        assert!(hud.swap_tick.borrow().is_none());
+        hud.destroy();
+        settings.set_gtk_enable_animations(old);
+    });
+}
 /// A HUD on its own application, as the composition root builds one.
 fn hud_on(id: &str) -> GtkHud {
     gtk4::init().expect("GTK display required");
