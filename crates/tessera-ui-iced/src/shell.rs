@@ -327,11 +327,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .windows
             .get(&id)
             .and_then(|key| state.slots.get_mut(key))
+            && slot.scale != scale
         {
-            if slot.scale != scale {
-                slot.scale = scale;
-                slot.regenerate();
-            }
+            slot.scale = scale;
+            slot.regenerate();
         }
         return Task::none();
     }

@@ -7,10 +7,12 @@ use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
 use tessera_ui::toolkit::component::Miniature;
 
+type PreparedFrames = tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>;
+type FrameReceiver = std::sync::mpsc::Receiver<Option<PreparedFrames>>;
+
 #[derive(Clone, Debug)]
 pub(crate) struct HudComparison {
-    pub(crate) frames:
-        Option<Arc<tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>>>,
+    pub(crate) frames: Option<Arc<PreparedFrames>>,
     pub(crate) captions: [String; 2],
     pub(crate) names: [String; 2],
     pub(crate) descriptions: [String; 2],
@@ -22,15 +24,7 @@ pub(crate) struct SwapSource {
     pub(crate) pictures: [Miniature; 2],
     pub(crate) drawn: tessera_ui::toolkit::drawn::DrawnValues,
     pub(crate) reduced_motion: bool,
-    pub(crate) pending: Arc<
-        std::sync::Mutex<
-            Option<
-                std::sync::mpsc::Receiver<
-                    Option<tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>>,
-                >,
-            >,
-        >,
-    >,
+    pub(crate) pending: Arc<std::sync::Mutex<Option<FrameReceiver>>>,
 }
 
 impl SwapSource {
