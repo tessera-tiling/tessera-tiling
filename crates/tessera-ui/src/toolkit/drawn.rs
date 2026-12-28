@@ -9,7 +9,7 @@ const THUMBNAIL_ASPECT: f64 = 10.0 / 16.0;
 
 use tessera_core::geometry::Rect;
 
-use super::component::Look;
+use super::component::{Level, Look};
 use super::layout::Weight;
 use super::names::{Color, ColorSpec, DrawnText, Tint};
 use crate::hud::{HUD_CARD, HudCard};
