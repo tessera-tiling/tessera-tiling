@@ -24,8 +24,8 @@ use tessera_ui_windows::{WinUiProviderFactory, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::TreeScope_Descendants;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_ESCAPE,
-    VK_RETURN, VK_SPACE,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_RETURN,
+    VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
@@ -86,6 +86,84 @@ fn bounds_of(window: HWND, name: &str) -> Option<(RECT, RECT)> {
             ))
         }
     })
+}
+fn gallery_viewport_bounds(window: HWND, name: &str) -> Option<(RECT, RECT)> {
+    use windows::Win32::UI::Accessibility::UIA_ScrollPatternId;
+    with_uia(window, |automation, root| {
+        // SAFETY: these are reads of the live UI Automation tree.
+        unsafe {
+            let element = common::uia::named_element(automation, root, name)?;
+            let card = element.CurrentBoundingRectangle()?;
+            let walker = automation.ControlViewWalker()?;
+            let mut parent = walker.GetParentElement(&element)?;
+            loop {
+                if parent.GetCurrentPattern(UIA_ScrollPatternId).is_ok() {
+                    return Ok((parent.CurrentBoundingRectangle()?, card));
+                }
+                parent = walker.GetParentElement(&parent)?;
+            }
+        }
+    })
+}
+
+fn card_label_bounds(window: HWND, name: &str) -> Option<(RECT, RECT)> {
+    with_uia(window, |automation, root| {
+        // SAFETY: these are reads of the live UI Automation tree.
+        unsafe {
+            let card = common::uia::named_element(automation, root, name)?;
+            let label = common::uia::named_element(automation, &card, name)?;
+            Ok((
+                card.CurrentBoundingRectangle()?,
+                label.CurrentBoundingRectangle()?,
+            ))
+        }
+    })
+}
+
+fn visible_label_text(window: HWND, name: &str) -> Option<String> {
+    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, UIA_TextPatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: these are reads of the live UI Automation tree.
+        unsafe {
+            let card = common::uia::named_element(automation, root, name)?;
+            let label = common::uia::named_element(automation, &card, name)?;
+            let pattern = label
+                .GetCurrentPattern(UIA_TextPatternId)?
+                .cast::<IUIAutomationTextPattern>()?;
+            let ranges = pattern.GetVisibleRanges()?;
+            let mut text = String::new();
+            for index in 0..ranges.Length()? {
+                text.push_str(&String::from_utf16_lossy(
+                    &ranges.GetElement(index)?.GetText(-1)?,
+                ));
+            }
+            Ok(text)
+        }
+    })
+}
+
+fn close_gallery(window: HWND, card_name: &str, close_name: &str) -> bool {
+    use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live sheet's close button.
+        unsafe {
+            let card = common::uia::named_element(automation, root, card_name)?;
+            let walker = automation.ControlViewWalker()?;
+            let mut parent = walker.GetParentElement(&card)?;
+            loop {
+                if let Ok(close) = common::uia::named_element(automation, &parent, close_name)
+                    && let Ok(pattern) = close.GetCurrentPattern(UIA_InvokePatternId)
+                {
+                    pattern.cast::<IUIAutomationInvokePattern>()?.Invoke()?;
+                    return Ok(());
+                }
+                parent = walker.GetParentElement(&parent)?;
+            }
+        }
+    })
+    .is_some()
 }
 
 #[test]
@@ -249,12 +327,6 @@ fn seek(window: HWND, name: &str) -> Option<(RECT, RECT)> {
     })
 }
 
-fn escape(window: HWND) {
-    // SAFETY: the gallery window is live.
-    let _ = unsafe { SetForegroundWindow(window) };
-    press_key(VK_ESCAPE);
-}
-
 fn press_key(code: VIRTUAL_KEY) {
     let key = |flags| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -319,27 +391,142 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
             wait_until(TIMEOUT, || has_named_element(window, &title).then_some(()))
                 .unwrap_or_else(|| panic!("{what}: the sheet opens"));
             let mut shown = 0;
+            let (_, first) = gallery_viewport_bounds(window, &names[0]).expect("first card");
+            use tessera_ui::toolkit::layout::TranslationTable;
+            use tessera_ui::toolkit::names::{Measure, Spacing};
+            let table = tessera_ui_windows::WinUiTranslation::default();
+            // SAFETY: the Preferences window is live.
+            let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+            let (viewport, _) =
+                gallery_viewport_bounds(window, &names[0]).expect("gallery viewport");
+            let room = ((viewport.right - viewport.left) as u32 * 96) / dpi;
+            let minimum = table.metric(Measure::GalleryCardMinWidth);
+            let expected_columns = tessera_ui::toolkit::layout::grid_columns(
+                room,
+                table.spacing(Spacing::Related),
+                minimum,
+                tessera_ui::toolkit::design_values::DesignValues::GALLERY_COLUMNS,
+                names.len(),
+            ) as usize;
+            let actual_columns = names
+                .iter()
+                .skip(1)
+                .take_while(|name| {
+                    gallery_viewport_bounds(window, name)
+                        .is_some_and(|(_, card)| card.left > first.left)
+                })
+                .count()
+                + 1;
+            assert_eq!(actual_columns, expected_columns, "{what}: gallery columns");
+            for name in names.iter().take(3) {
+                let (_, card) = gallery_viewport_bounds(window, name)
+                    .unwrap_or_else(|| panic!("{what}: card {name} is missing"));
+                assert!(
+                    card.right - card.left + 1 >= first.right - first.left,
+                    "{what}: card {name} is clipped: {card:?}, first {first:?}"
+                );
+                let (card, label) = card_label_bounds(window, name)
+                    .unwrap_or_else(|| panic!("{what}: label for {name} is missing"));
+                assert!(
+                    label.left >= card.left
+                        && label.right <= card.right
+                        && label.top >= card.top
+                        && label.bottom <= card.bottom
+                        && label.right > label.left
+                        && label.bottom > label.top,
+                    "{what}: label for {name} is clipped: {label:?} in {card:?}"
+                );
+            }
             for name in &names {
-                if let Some((frame, card)) =
-                    wait_until(Duration::from_secs(5), || bounds_of(window, name))
+                if let Some((viewport, card)) = gallery_viewport_bounds(window, name)
+                    && card.bottom > viewport.top
+                    && card.top < viewport.bottom
                 {
+                    assert!(
+                        (card.right - card.left) as u32 * 96 >= minimum * dpi,
+                        "{what}: card {name} is narrower than the gallery minimum: {card:?}"
+                    );
                     shown += 1;
                     assert!(
-                        card.left >= frame.left && card.right <= frame.right,
-                        "{what}: the card {name} leaves the window: {card:?} in {frame:?}"
+                        card.left >= viewport.left && card.right <= viewport.right,
+                        "{what}: card {name} is clipped: {card:?} in {viewport:?}"
                     );
-                    assert!(card.right > card.left && card.bottom > card.top, "{what}");
                 }
             }
             assert!(
                 shown >= 3,
                 "{what}: {shown} cards of {names:?} are on screen"
             );
-            escape(window);
+            for name in &names {
+                let visible = [0.0, 25.0, 50.0, 75.0, 100.0].into_iter().any(|position| {
+                    scroll_to(window, position);
+                    card_label_bounds(window, name).is_some_and(|(card, label)| {
+                        gallery_viewport_bounds(window, name).is_some_and(|(viewport, _)| {
+                            label.left >= card.left.max(viewport.left)
+                                && label.right <= card.right.min(viewport.right)
+                                && label.top >= card.top.max(viewport.top)
+                                && label.bottom <= card.bottom.min(viewport.bottom)
+                                && label.right > label.left
+                                && label.bottom > label.top
+                                && visible_label_text(window, name).as_deref()
+                                    == Some(name.as_str())
+                        })
+                    })
+                });
+                assert!(visible, "{what}: label for {name} is not fully visible");
+            }
+            scroll_to(window, 0.0);
+            if !compact && scheme == "light" {
+                use windows::Win32::UI::WindowsAndMessaging::{
+                    GetWindowRect, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+                };
+                let mut original = RECT::default();
+                // SAFETY: the live window and output rectangle are valid.
+                unsafe { GetWindowRect(window, &mut original) }.expect("window bounds");
+                {
+                    let _narrow = common::work_area::narrow_work_area();
+                    // SAFETY: resizing the live test window leaves its position unchanged.
+                    unsafe {
+                        SetWindowPos(
+                            window,
+                            None,
+                            0,
+                            0,
+                            (430 * dpi / 96) as i32,
+                            original.bottom - original.top,
+                            SWP_NOMOVE | SWP_NOZORDER,
+                        )
+                    }
+                    .expect("resize the open gallery");
+                    wait_until(TIMEOUT, || {
+                        let (_, first) = gallery_viewport_bounds(window, &names[0])?;
+                        let (_, third) = gallery_viewport_bounds(window, &names[2])?;
+                        (third.left <= first.left).then_some(())
+                    })
+                    .expect("the open gallery reflows into two columns");
+                }
+                // SAFETY: restore the live test window after restoring the work area.
+                unsafe {
+                    SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        original.right - original.left,
+                        original.bottom - original.top,
+                        SWP_NOMOVE | SWP_NOZORDER,
+                    )
+                }
+                .expect("restore the window");
+            }
+            assert!(
+                close_gallery(window, &names[0], &localizer.text("ui-button-close")),
+                "{what}: close the sheet"
+            );
             wait_until(TIMEOUT, || {
                 (!has_named_element(window, &title)).then_some(())
             })
-            .unwrap_or_else(|| panic!("{what}: Escape closes the sheet"));
+            .unwrap_or_else(|| panic!("{what}: the sheet closes"));
         }
     }
 }

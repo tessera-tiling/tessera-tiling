@@ -110,12 +110,22 @@ impl Painter<'_, '_> {
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .keyed_children(header),
         );
+        let outer_room = self.room.get();
+        let width = tessera_ui::toolkit::layout::dialog_size(&node.layout, &self.table).width;
+        let padding = self.table.spacing(Spacing::Sheet);
+        let width = if width == 0 {
+            outer_room
+        } else {
+            outer_room.min(width)
+        };
+        self.room.set(width.saturating_sub(2 * padding));
         let body = KeyedView::new(
             "body",
             ScrollViewer::new()
                 .grid_row(1)
                 .content(self.in_card_group(&body)),
         );
+        self.room.set(outer_room);
         let grid = Grid::new()
             .rows([GridLength::Auto, GridLength::Star(1.0)])
             .row_spacing(spacing(&self.table, self.container_hint(node).title_gap))

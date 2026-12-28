@@ -424,7 +424,17 @@ pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<V
     } else {
         image
     };
-    Some(badged(image, badge))
+    if badge.is_some() {
+        Some(
+            windows_reactor::Viewbox::new()
+                .stretch(Stretch::Uniform)
+                .max_width(width)
+                .content(badged(image, badge))
+                .into(),
+        )
+    } else {
+        Some(badged(image, badge))
+    }
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.

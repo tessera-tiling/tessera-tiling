@@ -278,14 +278,17 @@ impl TranslationTable for Win32Translation {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
             Spacing::Page => 36,
-            Spacing::Section | Spacing::Head | Spacing::Banner | Spacing::Group => 24,
+            Spacing::Section
+            | Spacing::Head
+            | Spacing::Banner
+            | Spacing::Group
+            | Spacing::Sheet => 24,
             Spacing::Related
             | Spacing::Heading
             | Spacing::RowPadH
             | Spacing::RowPadV
             | Spacing::RuleRowPadH
             | Spacing::Stacked
-            | Spacing::Sheet
             | Spacing::SheetHead => 8,
             Spacing::Tight | Spacing::Help | Spacing::HeadingIndent | Spacing::ListRowGap => 4,
             Spacing::CompactIndent => 44,
@@ -340,6 +343,7 @@ impl TranslationTable for Win32Translation {
             Measure::EntryMinWidth => 160,
             Measure::SliderNarrowWidth => 150,
             Measure::PopupMaxWidth => 320,
+            Measure::WideDialogWidth => 548,
             Measure::CardRadius => 4,
             Measure::GroupTitleBand => self.text(Text::Heading),
             Measure::NavRowHeight => 38,
