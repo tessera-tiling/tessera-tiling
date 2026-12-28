@@ -75,7 +75,7 @@ pub(super) fn number_slider<'a>(
         Msg(id.clone(), IcedInput::Number(value.round() as u32))
     });
     row![bar.step(step as f32), words(value.to_string()).size(BODY)]
-        .spacing(8)
+        .spacing(DesignValues::ICED_SLIDER_VALUE_GAP)
         .align_y(iced::Alignment::Center)
         .into()
 }
@@ -147,9 +147,9 @@ pub(super) fn stepper<'a>(
             )));
     }
     row![
-        button("\u{2212}", -1, item.enabled && less),
+        button(DesignValues::STEPPER_MINUS, -1, item.enabled && less),
         field,
-        button("+", 1, item.enabled && more),
+        button(DesignValues::STEPPER_PLUS, 1, item.enabled && more),
     ]
     .align_y(iced::Alignment::Center)
     .into()

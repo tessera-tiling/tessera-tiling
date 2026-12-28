@@ -9,7 +9,8 @@ use std::rc::Rc;
 use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::names::Text;
+use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::names::{ControlSize, Text};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
@@ -62,6 +63,10 @@ impl qobject::StyleCatalog {
         DesignValues::qt_line_px(points)
     }
 
+    pub fn ratio_readout(&self, value: u32, unit: &QString) -> QString {
+        QString::from(DesignValues::ratio_readout(value, &unit.to_string()).as_str())
+    }
+
     pub fn reduced_motion_for_long_duration(&self, milliseconds: i32) -> bool {
         tessera_ui::toolkit::appearance::reduced_motion_for_long_duration(milliseconds)
     }
@@ -73,6 +78,12 @@ impl qobject::StyleCatalog {
         for (name, value) in table.chrome(&active_drawn()) {
             values[name] = value.into();
         }
+        values["spacingSidebarSepInset"] = DesignValues::SIDEBAR_SEPARATOR_INSET.into();
+        values["measureStepperWidth"] =
+            DesignValues::qt_stepper_width(table.control_size(ControlSize::Compact)).into();
+        values["measureTitleCaptionMinWidth"] = DesignValues::QT_TITLE_CAPTION_MIN_WIDTH.into();
+        values["measureRecordDash"] = serde_json::json!(DesignValues::QT_RECORDER_DASH);
+        values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
         let body = QtTable::BODY_POINTS;
         let points = |permille| body * (f64::from(permille) / 1000.0);
         let (toast_points, toast_line_height) = DesignValues::qt_toast_type(body);

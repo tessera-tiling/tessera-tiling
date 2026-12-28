@@ -3,6 +3,7 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{Size, TranslationTable as _, child_form};
 use tessera_ui::toolkit::names::Measure;
@@ -71,7 +72,7 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
             node.shortcut_action,
             !keys.is_empty(),
         ) {
-        keycap_titles(keys, localizer).join("+")
+        keycap_titles(keys, localizer).join(tessera_ui::preferences::KEY_JOIN)
     } else {
         node.text
             .as_ref()
@@ -79,7 +80,7 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
             // A button with no text draws the glyph of its symbol.
             .or_else(|| {
                 let symbol = node.symbol.filter(|_| node.kind == NodeKind::Button);
-                surface_draw::glyph(symbol).map(str::to_owned)
+                DesignValues::iced_action_glyph(symbol).map(str::to_owned)
             })
             .unwrap_or_default()
     };
@@ -113,7 +114,7 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         shaped_size
             .height
             .ceil()
-            .max(tessera_ui::toolkit::design_values::DesignValues::ICED_MIN_LINE_PX) as u32,
+            .max(DesignValues::ICED_MIN_LINE_PX) as u32,
     );
     // An application's icon is a square of the icon side, whatever its name says.
     if node.kind == NodeKind::Diagram && node.diagram.is_none() && node.symbol.is_some() {
@@ -215,9 +216,9 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
 }
 
 /// The least size of a pick list, a field or a button in iced's stock style.
-const CONTROL_WIDTH: u32 = 180;
+const CONTROL_WIDTH: u32 = DesignValues::ICED_FIELD_MIN_WIDTH;
 /// A switch is as wide as iced's toggler draws; it sits at the right edge of the control column.
-const SWITCH_WIDTH: u32 = 48;
+const SWITCH_WIDTH: u32 = DesignValues::ICED_SWITCH_WIDTH;
 /// A check box is as wide as iced's box draws.
-const CHECK_WIDTH: u32 = 20;
-const CONTROL_HEIGHT: u32 = 30;
+const CHECK_WIDTH: u32 = DesignValues::ICED_CHECK_WIDTH;
+const CONTROL_HEIGHT: u32 = DesignValues::ICED_CONTROL_MIN_HEIGHT;

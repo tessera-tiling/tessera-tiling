@@ -243,9 +243,16 @@ pub(crate) fn title_bar_mark_icon() -> FontIcon {
     let (glyph, ink) = title_bar_mark(accent_ink());
     FontIcon::new()
         .glyph(glyph)
-        .font_size(16.0)
+        .font_size(f64::from(
+            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
+        ))
         .foreground(ink)
-        .margin(Thickness::new(8.0, 0.0, 0.0, 0.0))
+        .margin(Thickness::new(
+            tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
+            0.0,
+            0.0,
+            0.0,
+        ))
         .vertical_alignment(VerticalAlignment::Center)
 }
 

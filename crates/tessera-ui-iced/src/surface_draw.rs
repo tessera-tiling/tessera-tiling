@@ -44,7 +44,7 @@ mod parts;
 pub(crate) use parts::words;
 use parts::{keycap, number_slider, reason, title_bar};
 mod plan;
-pub(crate) use plan::{glyph, plan};
+pub(crate) use plan::plan;
 mod row_drag;
 mod semantics;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
@@ -287,9 +287,11 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         ),
         // Drawn by `element`: its box reports more than a control's input.
         Widget::Stepper { .. } | Widget::Container => iced::widget::space().into(),
-        Widget::Rule => container(iced::widget::rule::horizontal(1))
-            .center_y(Length::Fill)
-            .into(),
+        Widget::Rule => container(iced::widget::rule::horizontal(
+            tessera_ui::toolkit::design_values::DesignValues::ICED_DIVIDER_WIDTH,
+        ))
+        .center_y(Length::Fill)
+        .into(),
         Widget::Surface(fill) => container(iced::widget::space())
             .width(Length::Fill)
             .height(Length::Fill)

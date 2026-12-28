@@ -113,25 +113,9 @@ impl Style {
     }
 }
 
-/// The text glyph of an icon button's symbol; a symbol with no glyph of its own has none.
-pub(crate) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
-    Some(match symbol? {
-        Symbol::Section(section) => return section.glyph(),
-        Symbol::Plus => "+",
-        Symbol::Copy => "⧉",
-        Symbol::MoveEarlier => "↑",
-        Symbol::MoveLater => "↓",
-        Symbol::Clear => "✕",
-        Symbol::Edit => "✎",
-        Symbol::Remove => "−",
-        Symbol::Disclosure => "›",
-        Symbol::Search => "⌕",
-        _ => return None,
-    })
-}
-
 fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
-    if let Some(text) = glyph(symbol) {
+    if let Some(text) = tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(symbol)
+    {
         return Some(TabIcon::Glyph(text));
     }
     let Symbol::Section(section) = symbol? else {
@@ -167,7 +151,8 @@ fn widget_of(node: &ResolvedNode) -> Widget {
     // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
     if node.text.is_none()
         && node.kind == NodeKind::Button
-        && let Some(glyph) = glyph(node.symbol)
+        && let Some(glyph) =
+            tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
     {
         return Widget::Button(glyph.to_owned());
     }
@@ -225,7 +210,8 @@ fn widget_of(node: &ResolvedNode) -> Widget {
                 _ if node.kind == NodeKind::Search => String::new(),
                 _ => text,
             },
-            icon: glyph(node.symbol).map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
+            icon: tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
+                .map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
         NodeKind::ShortcutRecorder
             if tessera_ui::toolkit::recorder::ShortcutCaptureMachine::shows_keys(
@@ -234,7 +220,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
                 !node.keycaps.is_empty(),
             ) =>
         {
-            Widget::Button(node.keycaps.join("+"))
+            Widget::Button(node.keycaps.join(tessera_ui::preferences::KEY_JOIN))
         }
         NodeKind::Button
         | NodeKind::FieldButton

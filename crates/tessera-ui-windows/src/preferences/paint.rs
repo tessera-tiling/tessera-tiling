@@ -11,9 +11,6 @@ use tessera_ui::toolkit::layout::{Align, Axis, TranslationTable, shown};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_tables::windows::Win32Translation;
 
-/// Stroke inset on each edge of a monitor tile, in DIPs.
-pub const MONITOR_BORDER_DIP: f64 = 1.5;
-
 /// One monitor node of the topology: the size the map draws it at.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedMonitor {

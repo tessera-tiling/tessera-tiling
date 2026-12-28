@@ -24,11 +24,11 @@ pub(crate) const HEADING_ONE: f32 = DesignValues::ICED_TITLE_PX;
 pub(crate) const HEADING_TWO: f32 =
     DesignValues::text(tessera_ui::toolkit::names::Text::Subhead) as f32;
 /// The side of a check box, and the gap between it and its caption.
-pub(crate) const CHECK_SIDE: u32 = 16;
-pub(crate) const CHECK_GAP: u32 = 9;
+pub(crate) const CHECK_SIDE: u32 = DesignValues::ICED_CHECK_SIDE;
+pub(crate) const CHECK_GAP: u32 = DesignValues::ICED_CHECK_CAPTION_GAP;
 /// The circle of a radio button and the gap before its label.
-pub(crate) const RADIO_SIDE: u32 = 16;
-pub(crate) const RADIO_GAP: u32 = 8;
+pub(crate) const RADIO_SIDE: u32 = DesignValues::ICED_RADIO_SIDE;
+pub(crate) const RADIO_GAP: u32 = DesignValues::ICED_RADIO_CAPTION_GAP;
 
 /// The values of a pill the core draws for `look`, if it is one.
 pub(crate) const fn pill(

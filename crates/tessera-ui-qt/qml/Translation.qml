@@ -46,7 +46,7 @@ QtObject {
     readonly property real measureSidebarSep: values.measureSidebarSep
     // The line over the untitled last group stops this far from each end of its row
     // (`.nav-sep`); the rule over a caption spans the row.
-    readonly property real spacingSidebarSepInset: 10
+    readonly property real spacingSidebarSepInset: values.spacingSidebarSepInset
     // Horizontal inset Kirigami.PromptDialog applies around its body on each side.
     readonly property real spacingPromptBodyInset: values.spacingPromptBodyInset
 
@@ -213,7 +213,7 @@ QtObject {
     readonly property real opacityFoldHover: values.opacityFoldHover
     // The dashed field that waits for a shortcut: its stroke and its dash and gap.
     readonly property real measureRecordStroke: values.measureRecordStroke
-    readonly property var measureRecordDash: [3, 2]
+    readonly property var measureRecordDash: values.measureRecordDash
     // The least height of a row that only says something, and of a text-entry row.
     // The least height of a fold's summary (`.fold > summary { min-height: 50px }`).
     readonly property real measureFoldMinHeight: values.measureFoldMinHeight

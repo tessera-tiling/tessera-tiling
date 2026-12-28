@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Product design values shared by UI providers.
 
-use super::component::Look;
+use super::component::{Look, Symbol};
 use super::layout::Weight;
 use super::names::{ControlSize, Measure, Spacing, Text};
 use crate::Platform;
@@ -61,6 +61,77 @@ impl DesignValues {
             Look::Command => Some("Consolas"),
             _ => None,
         }
+    }
+
+    pub const GRIP_SIZE: (i32, i32) = (12, 16);
+    pub const STEPPER_MINUS: &str = "−";
+    pub const STEPPER_PLUS: &str = "+";
+    pub const KNOB_UNIT_GAP: i32 = 3;
+    pub const SIDEBAR_SEPARATOR_INSET: u32 = 10;
+    pub const ICED_FIELD_MIN_WIDTH: u32 = 180;
+    pub const ICED_SWITCH_WIDTH: u32 = 48;
+    pub const ICED_CHECK_WIDTH: u32 = 20;
+    pub const ICED_CONTROL_MIN_HEIGHT: u32 = 30;
+    pub const ICED_MENU_GAP: u32 = 6;
+    pub const ICED_MENU_PAD: u16 = 12;
+    pub const ICED_DIVIDER_WIDTH: u32 = 1;
+    pub const ICED_SLIDER_VALUE_GAP: u32 = 8;
+    pub const ICED_CHECK_SIDE: u32 = 16;
+    pub const ICED_CHECK_CAPTION_GAP: u32 = 9;
+    pub const ICED_RADIO_SIDE: u32 = 16;
+    pub const ICED_RADIO_CAPTION_GAP: u32 = 8;
+    pub const QT_TITLE_CAPTION_MIN_WIDTH: u32 = 48;
+    pub const QT_RECORDER_DASH: [u8; 2] = [3, 2];
+    pub const QT_RULE_REORDER_MODIFIER: &str = "Alt";
+    pub const WINDOWS_LAYOUT_MARK_INSET: f64 = 8.0;
+    pub const WINDOWS_MONITOR_TITLE_PX: f64 = 14.0 * 0.88;
+    pub const WINDOWS_MONITOR_SUMMARY_PX: f64 = 14.0 * 0.78;
+    pub const WINDOWS_MONITOR_TITLE_WEIGHT: Weight = Weight::Semibold;
+    pub const WINDOWS_MONITOR_RADIUS: f64 = 8.0;
+    pub const WINDOWS_MONITOR_LINE_GAP: f64 = 2.0;
+    pub const WINDOWS_MONITOR_BORDER: f64 = 1.5;
+    pub const WINDOWS_APPLICATION_TILE_OUTLINE: f64 = 1.0;
+
+    pub fn drag_grip(width: f64, height: f64) -> ([(f64, f64); 6], f64) {
+        let columns = [width * 0.3, width * 0.7];
+        let rows = [height * 0.2, height * 0.5, height * 0.8];
+        let dots =
+            std::array::from_fn(|index| (columns[index / rows.len()], rows[index % rows.len()]));
+        (dots, (width / 8.0).max(1.0))
+    }
+
+    pub fn iced_menu_entries(
+        options: &[String],
+        marked: usize,
+    ) -> impl Iterator<Item = (usize, &str, bool)> {
+        options
+            .iter()
+            .enumerate()
+            .map(move |(index, label)| (index, label.as_str(), index == marked))
+    }
+
+    pub fn iced_action_glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+        Some(match symbol? {
+            Symbol::Section(section) => return section.glyph(),
+            Symbol::Plus => Self::STEPPER_PLUS,
+            Symbol::Copy => "⧉",
+            Symbol::MoveEarlier => "↑",
+            Symbol::MoveLater => "↓",
+            Symbol::Clear => "✕",
+            Symbol::Edit => "✎",
+            Symbol::Remove => Self::STEPPER_MINUS,
+            Symbol::Disclosure => "›",
+            Symbol::Search => "⌕",
+            _ => return None,
+        })
+    }
+
+    pub const fn qt_stepper_width(compact_control_width: u32) -> u32 {
+        3 * compact_control_width
+    }
+
+    pub fn ratio_readout(value: u32, unit: &str) -> String {
+        format!("{value} {unit}")
     }
 
     /// Side of a leading icon tile in logical pixels.
