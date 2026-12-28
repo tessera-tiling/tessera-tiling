@@ -512,33 +512,52 @@ mod native {
     }
 
     #[cfg(debug_assertions)]
-    fn visible_frame_does_not_block_a_full_budget_replacement() {
+    pub fn visible_frame_does_not_block_a_full_budget_replacement() {
         use tessera_ui_macos::preferences::pictures::set_picture_scale_for_native_test;
         set_reduce_motion_for_test(Some(true));
         let view = preview_view();
         view.setFrameSize(NSSize::new(4096.0, 2048.0));
         set_picture_scale_for_native_test(&view, 1.0);
-        let half = PreviewFrame { aspect: 0.5, ..FRAME };
+        let half = PreviewFrame {
+            aspect: 0.5,
+            ..FRAME
+        };
         show_raw(&view, half);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while view.image().is_none() {
-            assert!(std::time::Instant::now() < deadline, "first frame did not arrive");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "first frame did not arrive"
+            );
             common::spin_for(0.01);
         }
         let first = view.image().unwrap();
-        show_raw(&view, PreviewFrame { aspect: 1.0, ..FRAME });
+        show_raw(
+            &view,
+            PreviewFrame {
+                aspect: 1.0,
+                ..FRAME
+            },
+        );
         loop {
-            let image = view.image().expect("replacement must never blank the visible frame");
-            if !std::ptr::eq(&*image, &*first) { break; }
-            assert!(std::time::Instant::now() < deadline, "replacement did not arrive");
+            let image = view
+                .image()
+                .expect("replacement must never blank the visible frame");
+            if !std::ptr::eq(&*image, &*first) {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "replacement did not arrive"
+            );
             common::spin_for(0.01);
         }
         set_reduce_motion_for_test(None);
     }
 
     #[cfg(debug_assertions)]
-    fn closing_during_preparation_returns_the_reservation() {
-        use tessera_ui::preview::artwork::{PictureBudget, PREPARED_BYTES_LIMIT};
+    pub fn closing_during_preparation_returns_the_reservation() {
+        use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
         use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
         set_reduce_motion_for_test(Some(true));
         let (started_send, started) = std::sync::mpsc::channel();
@@ -548,10 +567,17 @@ mod native {
         show_raw(&view, FRAME);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while started.try_recv().is_err() {
-            assert!(std::time::Instant::now() < deadline, "preparation did not start");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "preparation did not start"
+            );
             common::spin_for(0.01);
         }
-        assert!(PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT).is_none());
+        assert!(
+            PictureBudget::shared()
+                .reserve(PREPARED_BYTES_LIMIT)
+                .is_none()
+        );
         drop(view);
         release.send(()).unwrap();
         loop {
@@ -559,16 +585,28 @@ mod native {
                 drop(reservation);
                 break;
             }
-            assert!(std::time::Instant::now() < deadline, "closed picture retained its reservation");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "closed picture retained its reservation"
+            );
             common::spin_for(0.01);
         }
         set_reduce_motion_for_test(None);
     }
 
-    fn playback_ticks_stop_for_still_and_reduced_motion() {
-        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
-        use tracing::{Event, Subscriber, field::{Field, Visit}};
-        use tracing_subscriber::{layer::{Context, SubscriberExt}, Layer};
+    pub fn playback_ticks_stop_for_still_and_reduced_motion() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tracing::{
+            Event, Subscriber,
+            field::{Field, Visit},
+        };
+        use tracing_subscriber::{
+            Layer,
+            layer::{Context, SubscriberExt},
+        };
 
         struct Counter(Arc<AtomicUsize>);
         struct Message(bool);
@@ -584,7 +622,9 @@ mod native {
                 if event.metadata().target() == "tessera_ui::artwork_playback" {
                     let mut message = Message(false);
                     event.record(&mut message);
-                    if message.0 { self.0.fetch_add(1, Ordering::Relaxed); }
+                    if message.0 {
+                        self.0.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             }
         }
@@ -596,21 +636,32 @@ mod native {
         show(&view, FRAME);
         let before = count.load(Ordering::Relaxed);
         common::spin_for(0.3);
-        assert!(count.load(Ordering::Relaxed) > before, "playing picture emitted no ticks");
+        assert!(
+            count.load(Ordering::Relaxed) > before,
+            "playing picture emitted no ticks"
+        );
         show(&view, THUMBNAIL);
         let settled = count.load(Ordering::Relaxed);
         common::spin_for(0.3);
-        assert_eq!(count.load(Ordering::Relaxed), settled, "settled picture kept ticking");
+        assert_eq!(
+            count.load(Ordering::Relaxed),
+            settled,
+            "settled picture kept ticking"
+        );
         set_reduce_motion_for_test(Some(true));
         show(&view, FRAME);
         let reduced = count.load(Ordering::Relaxed);
         common::spin_for(0.3);
-        assert_eq!(count.load(Ordering::Relaxed), reduced, "reduced-motion picture kept ticking");
+        assert_eq!(
+            count.load(Ordering::Relaxed),
+            reduced,
+            "reduced-motion picture kept ticking"
+        );
         set_reduce_motion_for_test(None);
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 17 + 4 * cfg!(debug_assertions) as usize] = [
+        let cases: [(&str, fn()); 16 + 2 * cfg!(debug_assertions) as usize] = [
             (
                 "removing_a_hidden_picture_clears_its_image",
                 removing_a_hidden_picture_clears_its_image,
@@ -623,14 +674,6 @@ mod native {
                 "a_never_attached_view_does_not_prepare",
                 a_never_attached_view_does_not_prepare,
             ),
-            #[cfg(debug_assertions)]
-            (
-                "visible_frame_does_not_block_a_full_budget_replacement",
-                visible_frame_does_not_block_a_full_budget_replacement,
-            ),
-            #[cfg(debug_assertions)]
-            ("closing_during_preparation_returns_the_reservation", closing_during_preparation_returns_the_reservation),
-            ("playback_ticks_stop_for_still_and_reduced_motion", playback_ticks_stop_for_still_and_reduced_motion),
             #[cfg(debug_assertions)]
             (
                 "occlusion_transition_stops_and_restarts_picture_timer",
@@ -704,6 +747,14 @@ mod native {
         assert!(failed.is_empty(), "failed tests: {failed:?}");
     }
 }
+
+#[cfg(target_os = "macos")]
+pub use native::playback_ticks_stop_for_still_and_reduced_motion;
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use native::{
+    closing_during_preparation_returns_the_reservation,
+    visible_frame_does_not_block_a_full_budget_replacement,
+};
 
 #[cfg(target_os = "macos")]
 pub fn run() {
