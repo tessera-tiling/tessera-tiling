@@ -55,6 +55,7 @@ ApplicationWindow {
             Accessible.ignored: true
             Image {
                 objectName: figureItem.objectName + "-artwork"
+                property alias frameIndex: picture.frameIndex
                 anchors.fill: parent
                 visible: picture.artwork !== null
                 retainWhileLoading: true

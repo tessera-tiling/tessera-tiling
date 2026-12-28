@@ -10,6 +10,27 @@ use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim;
 
 crate::support::qt_tests! {
+    fn welcome_artwork_restarts_at_its_loop_duration() {
+        use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+        let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
+        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml").expect("welcome loads");
+        let frame = Artwork::Diagram(Diagram::Welcome).frame(false, None, None, Playback::Still).unwrap();
+        let url = tessera_ui_qt::preferences::pictures::svg_data_url(frame.svg());
+        let initial = Artwork::Diagram(Diagram::Welcome).frame(false, None, None, Playback::At(0)).unwrap();
+        let initial_url = tessera_ui_qt::preferences::pictures::svg_data_url(initial.svg());
+        let track = serde_json::json!({"still": url, "frames": [initial_url, url, url]});
+        let figure = serde_json::json!({"caption": "", "picture": {"width": 160, "height": 100, "artwork": {"light": track, "dark": track, "frameMs": 100, "loopMs": 200}}});
+        let payload = serde_json::json!({"width": 640, "margin": "page", "gap": "related", "pictures": [figure, figure]});
+        assert!(page.set_text("welcome", "payload", &payload.to_string()));
+        assert!(page.invoke("present"));
+        let image = "welcome-after-artwork";
+        assert!(support::until(|| page.text_of(image, "status").as_deref() == Some("Ready")));
+        assert!(page.set_text(image, "frameIndex", "1"));
+        let before = page.text_of(image, "source").unwrap();
+        assert!(support::until(|| page.text_of(image, "frameIndex").as_deref() == Some("0")));
+        assert_ne!(before, page.text_of(image, "source").unwrap());
+    }
+
     fn welcome_artwork_paints_the_neutral_still() {
         use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
         let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
