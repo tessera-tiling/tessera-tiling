@@ -15,7 +15,7 @@ use tessera_ui::toolkit::layout::{SizeRule, TranslationTable};
 use tessera_ui::toolkit::names::Measure;
 
 use super::add_row::AddRowButton;
-use super::face::FaceButton;
+use super::face::{FaceButton, KeyboardButton};
 use super::factory::AppKitFactory;
 use super::helpers::priority;
 use super::native::Built;
@@ -265,7 +265,9 @@ impl AppKitFactory {
         }
         // The borderless button and the disclosure one keep the system's own look; every other
         // button draws the face the core declares, and the main action the accent in force.
-        let button = if !node.prominent && (node.look == Look::Borderless || node.opens.is_some()) {
+        let button = if !node.prominent && node.look == Look::Borderless {
+            Retained::into_super(KeyboardButton::new(self.mtm))
+        } else if !node.prominent && node.opens.is_some() {
             // SAFETY: a button with no target and no action is valid; `reporting` sets both.
             unsafe {
                 NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
