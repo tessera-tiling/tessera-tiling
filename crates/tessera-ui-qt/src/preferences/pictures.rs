@@ -30,6 +30,29 @@ pub fn svg_data_url(svg: &str) -> String {
         utf8_percent_encode(svg, URL_UNRESERVED)
     )
 }
+pub(crate) fn artwork_json(
+    sample: impl Fn(
+        bool,
+        tessera_ui::preview::artwork::Playback,
+    ) -> Option<tessera_ui::preview::artwork::Frame>,
+) -> Option<serde_json::Value> {
+    use tessera_ui::preview::artwork::Playback;
+    let track = |dark| {
+        let first = sample(dark, Playback::At(0))?;
+        let frames = (0..first.duration_ms)
+            .step_by(first.frame_ms.max(1) as usize)
+            .map(|time| sample(dark, Playback::At(time)).map(|frame| svg_data_url(frame.svg())))
+            .collect::<Option<Vec<_>>>()?;
+        let still = svg_data_url(sample(dark, Playback::Still)?.svg());
+        Some((
+            serde_json::json!({"still": still, "frames": frames}),
+            first.frame_ms,
+        ))
+    };
+    let (light, frame_ms) = track(false)?;
+    let (dark, _) = track(true)?;
+    Some(serde_json::json!({"light": light, "dark": dark, "frameMs": frame_ms}))
+}
 
 /// The `data:` URL of the preview of `layout` with `windows` sample windows, drawn in the dark
 /// or the light colors.

@@ -39,27 +39,15 @@ pub fn shapes_json(drawn: &DrawnValues, geometry: &DiagramGeometry) -> String {
     };
     let artwork =
         tessera_ui::preview::artwork::Diagram::for_geometry(&geometry, false).and_then(|diagram| {
-            use tessera_ui::preview::artwork::{Artwork, Playback};
-            let art = Artwork::Diagram(diagram);
-            let track = |dark| {
+            super::artwork_json(|dark, playback| {
                 let palette = tessera_ui::preview::preview_palette(drawn, dark);
-                let at = |mode| art.frame(dark, Some(palette), None, mode);
-                let first = at(Playback::At(0))?;
-                let frames = (0..first.duration_ms)
-                    .step_by(first.frame_ms.max(1) as usize)
-                    .map(|time| {
-                        at(Playback::At(time)).map(|frame| super::svg_data_url(frame.svg()))
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                let still = super::svg_data_url(at(Playback::Still)?.svg());
-                Some((
-                    serde_json::json!({"still": still, "frames": frames}),
-                    first.frame_ms,
-                ))
-            };
-            let (light, frame_ms) = track(false)?;
-            let (dark, _) = track(true)?;
-            Some(serde_json::json!({"light": light, "dark": dark, "frameMs": frame_ms}))
+                tessera_ui::preview::artwork::Artwork::Diagram(diagram).frame(
+                    dark,
+                    Some(palette),
+                    None,
+                    playback,
+                )
+            })
         });
     serde_json::to_string(&DiagramJson {
         width,
