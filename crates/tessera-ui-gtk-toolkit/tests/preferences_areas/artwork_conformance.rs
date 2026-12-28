@@ -157,3 +157,90 @@ fn gtk_artwork_still_conforms() {
         settings.set_gtk_enable_animations(old_motion);
     });
 }
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_stops_a_running_animation_when_motion_is_reduced() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui_test_support::conformance::ArtworkMotion;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.Tessera.ArtworkMotion")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        let window = gtk4::Window::builder().decorated(false).build();
+        let scale = window.scale_factor() as u32;
+        let node = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("artwork-motion"),
+            NodeKind::Diagram,
+        )
+        .with_diagram(RowDiagram::SwapOnDrag.geometry())
+        .with_decorative(true);
+        let node = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect { x: 0, y: 0, width: 72, height: 48 }),
+            &Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let case = ArtworkCase {
+            node,
+            dark: false,
+            size: (72, 48),
+            scale,
+            motion: ArtworkMotion::Normal,
+            fallback: false,
+        };
+        let mut surface = GtkPicture {
+            factory: GtkFactory::new(&app, Rc::new(Localizer::with_locale("en")), Rc::new(|_| {})),
+            peer: None,
+            area: None,
+            window,
+            case: Some(case.clone()),
+        };
+        tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(&surface.window, false);
+        surface.peer = Some(surface.factory.diagram(&case.node));
+        surface.area = surface.factory.native(&case.node.id);
+        surface.window.set_child(surface.area.as_ref());
+        surface.window.set_default_size(72, 48);
+        surface.window.present();
+        crate::support::settle_until("first animation frame", || {
+            surface.pixels(scale).is_some_and(|pixels| pixels.rgba.chunks_exact(4).any(|p| p[3] != 0))
+        });
+        let first = surface.pixels(scale).unwrap().rgba;
+        crate::support::settle_until("animation advances", || {
+            surface.pixels(scale).is_some_and(|pixels| pixels.rgba != first)
+        });
+        settings.set_gtk_enable_animations(false);
+        let expected = PictureSource::of(&case.node)
+            .artwork(PictureContext {
+                dark: false,
+                high_contrast: false,
+                size: (72.0, 48.0),
+                playback: Playback::Still,
+            })
+            .unwrap()
+            .raster(72 * scale, 48 * scale)
+            .unwrap();
+        let offset = ((10 * scale * 72 * scale + 50 * scale) * 4) as usize;
+        crate::support::settle_until("settled picture after reduced motion", || {
+            surface.pixels(scale).is_some_and(|pixels| {
+                pixels.rgba[offset..offset + 4].iter().zip(&expected.rgba[offset..offset + 4])
+                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+            })
+        });
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &expected);
+        surface.window.destroy();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
