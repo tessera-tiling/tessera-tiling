@@ -6,6 +6,7 @@ fonts are not compiled in, `ui-iced` stays off in every package recipe).
 
 | Path | What | Origin |
 |---|---|---|
+| `artwork/{light,dark}/` | Optical layouts, diagrams, control and status symbols, brand marks | Tessera's approved SVG originals, prototype revision `f636034286493a6b06d5d3afdde2c8bfb4a718c9` |
 | `icons/app.tesseratiling.Tessera.svg`, `icons/tessera-window.svg`, `icons/tessera.ico` | Application icon ("Vitral") | Drawn for Tessera |
 | `icons/tessera-tray*.svg`, `tray/`, `tray-rgba/`, `menubar/` | Tray and menu-bar images | Rendered from the Tessera icon |
 | `icons/tessera-badge-80.rgba` | Badge of the cards, for a library without an SVG renderer | `rsvg-convert -w 80 -h 80 -f png icons/app.tesseratiling.Tessera.svg`, then `magick png:- -depth 8 rgba:icons/tessera-badge-80.rgba` |
