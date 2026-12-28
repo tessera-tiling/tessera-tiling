@@ -589,7 +589,10 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         settings.set_gtk_enable_animations(true);
         hud.place_within(Rect::new(0, 0, 1280, 720).unwrap());
         let mut notice = HudNotice::told(Level::Info, "offer");
-        notice.comparison = Some((LayoutId::Tall, LayoutId::Grid));
+        notice.comparison = Some((
+            tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Tall),
+            tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Grid),
+        ));
         let tree = Hud::tree(&notice);
         hud.show(&tree);
         assert!(hud.swap_tick.borrow().is_some());

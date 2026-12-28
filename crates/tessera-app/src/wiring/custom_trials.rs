@@ -128,6 +128,8 @@ impl App {
                     witness: None,
                     scripts: Vec::new(),
                     original_scripts: Vec::new(),
+                    before_frames: Default::default(),
+                    after_frames: Default::default(),
                     id: String::new(),
                 });
             }
@@ -162,6 +164,8 @@ impl App {
                 witness: Some(search.witness().clone()),
                 scripts,
                 original_scripts: search.original_revisions(),
+                before_frames: search.original_frames().clone(),
+                after_frames: search.selected_frames().cloned().unwrap_or_default(),
             });
             self.swap_search = None;
             self.record_preferences_change(tessera_ui::SessionChange::Values);

@@ -69,6 +69,17 @@ pub fn comparison_miniatures(
     crate::toolkit::component::Miniature,
     crate::toolkit::component::Miniature,
 )> {
+    let identities = |mini: &crate::toolkit::component::Miniature| {
+        mini.tiled
+            .iter()
+            .chain(&mini.floating)
+            .map(|piece| piece.window)
+            .collect::<Vec<_>>()
+    };
+    let before_ids = identities(before);
+    if before_ids.len() < 2 || before_ids != identities(after) {
+        return Some((before.clone(), after.clone()));
+    }
     let rects = |mini: &crate::toolkit::component::Miniature| {
         mini.tiled
             .iter()

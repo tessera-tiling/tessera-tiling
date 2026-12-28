@@ -18,6 +18,8 @@ pub struct SwapSearchOutcome {
     pub result: SwapSearchResult,
     pub id: String,
     pub witness: Option<SwapWitness>,
+    pub(crate) before_frames: BTreeMap<OutputId, Vec<Placement>>,
+    pub(crate) after_frames: BTreeMap<OutputId, Vec<Placement>>,
     pub(crate) scripts: Vec<ScriptRevision>,
     pub(crate) original_scripts: Vec<ScriptRevision>,
 }
@@ -104,6 +106,10 @@ impl SwapSearch {
     }
     pub(crate) fn original_revisions(&self) -> Vec<ScriptRevision> {
         self.baseline_scripts.clone()
+    }
+    /// The original frames against which the candidates were scored.
+    pub fn original_frames(&self) -> &BTreeMap<OutputId, Vec<Placement>> {
+        &self.old_frames
     }
     /// The frames of the best fully evaluated candidate.
     pub fn selected_frames(&self) -> Option<&BTreeMap<OutputId, Vec<Placement>>> {

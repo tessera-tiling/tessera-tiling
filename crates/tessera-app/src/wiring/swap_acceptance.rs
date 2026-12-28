@@ -74,14 +74,44 @@ impl App {
         self.push_feedback(notice);
     }
     pub(super) fn announce_swap_offer(&mut self) {
+        use tessera_ui::hud::HudPictureSource;
         let comparison = self.swap_search_outcome().and_then(|outcome| {
-            let SwapSearchResult::Found(SwapChoice::Builtin(suggested)) = &outcome.result else {
+            let SwapSearchResult::Found(choice) = &outcome.result else {
                 return None;
             };
-            self.state
-                .custom_layout_key(Some(outcome.refusal.output))
-                .is_none()
-                .then_some((outcome.refusal.layout, *suggested))
+            let current_custom = self.state.custom_layout_key(Some(outcome.refusal.output));
+            if let (None, SwapChoice::Builtin(suggested)) = (current_custom, choice) {
+                return Some((
+                    HudPictureSource::BuiltIn(outcome.refusal.layout),
+                    HudPictureSource::BuiltIn(*suggested),
+                ));
+            }
+            let area = *self.state.work_areas().get(&outcome.refusal.output)?;
+            let before = outcome.before_frames.get(&outcome.refusal.output)?.clone();
+            let after = outcome.after_frames.get(&outcome.refusal.output)?.clone();
+            let before_name = current_custom.map(str::to_owned).unwrap_or_else(|| {
+                self.localizer.text(tessera_ui::preferences::layout_message(
+                    outcome.refusal.layout,
+                ))
+            });
+            let after_name = match choice {
+                SwapChoice::Builtin(layout) => self
+                    .localizer
+                    .text(tessera_ui::preferences::layout_message(*layout)),
+                SwapChoice::Custom(name) => name.clone(),
+            };
+            Some((
+                HudPictureSource::Evaluated {
+                    name: before_name,
+                    area,
+                    placements: before,
+                },
+                HudPictureSource::Evaluated {
+                    name: after_name,
+                    area,
+                    placements: after,
+                },
+            ))
         });
         use tessera_ui::preferences::SwapAnswer;
         let Some(offer) = super::preferences_model(self).swap_offer else {

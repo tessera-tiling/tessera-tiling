@@ -155,6 +155,10 @@ fn swap_offer_trial_can_select_a_better_custom_layout_without_mutation() {
         SwapSearchResult::Found(SwapChoice::Custom("balanced".into()))
     );
     assert_eq!(state, original);
+    assert_eq!(
+        search.original_frames()[&output],
+        state.placements_for_output(output).unwrap()
+    );
     let offered_frames = search.selected_frames().unwrap()[&output].clone();
     let choice = SwapChoice::Custom("balanced".into());
     let mut preflight =

@@ -42,7 +42,8 @@ pub use lifetime::{
 };
 pub use message::{HudMessage, hud_text};
 pub use notice::{
-    HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized, RestoreOutcome,
+    HudNotice, HudPictureSource, HudPlacement, NativeWindow, NoticeAction, Reorganized,
+    RestoreOutcome,
 };
 pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
 pub use shadow::card_shadow;

@@ -1510,7 +1510,33 @@ fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(#[ca
             state: None,
         }),
     ));
-    settle(&mut fx);
+    let mut notices = Vec::new();
+    for _ in 0..8 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        notices.extend(handled.feedback);
+    }
+    let notice = notices
+        .iter()
+        .find(|notice| notice.comparison.is_some())
+        .expect("custom offer has comparison pictures");
+    let tree = tessera_ui::hud::Hud::tree(notice);
+    let pictures = tessera_ui::toolkit::hud::HudParts::of(&tree)
+        .unwrap()
+        .comparison
+        .unwrap();
+    let actual = pictures.suggested.miniature.as_ref().unwrap();
+    assert_eq!(actual.tiled.len(), custom.len());
+    assert_eq!(
+        pictures
+            .suggested_name
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&tessera_i18n::Localizer::with_locale("en")),
+        "custom-fit"
+    );
+    assert_eq!(actual.tiled[0].window, Some(WindowId::new(1)));
     let mut offer = tessera_app::wiring::preferences_model(&fx.session)
         .swap_offer
         .unwrap();

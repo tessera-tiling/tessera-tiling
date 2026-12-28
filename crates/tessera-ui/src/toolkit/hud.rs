@@ -13,7 +13,7 @@
 //!
 //! [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
 
-use crate::hud::{HudMessage, HudNotice};
+use crate::hud::{HudMessage, HudNotice, HudPictureSource};
 use crate::preferences::{layout_entry, layout_message};
 use crate::preview::tiles::{HUD_SAMPLE_WINDOWS, thumbnail_miniature};
 use crate::toolkit::component::{
@@ -72,30 +72,82 @@ fn spoken(notice: &HudNotice) -> TextRef {
         .arg("text", TextArg::Text(notice.refs.summary.clone()))
 }
 
-fn swap_comparison(root: &NodeId, current: LayoutId, suggested: LayoutId) -> TreeNode {
+fn swap_comparison(
+    root: &NodeId,
+    current: &HudPictureSource,
+    suggested: &HudPictureSource,
+) -> TreeNode {
     let id = root.child("comparison");
     let picture =
-        |key: &str, layout: LayoutId, caption: &'static str, description: &'static str| {
+        |key: &str, source: &HudPictureSource, caption: &'static str, description: &'static str| {
             let group = id.keyed("sample", key);
-            let mut sample = thumbnail_miniature(layout, HUD_SAMPLE_WINDOWS);
-            // The illustration tracks four identities even when a layout stacks them.
-            let pieces = if sample.tiled.is_empty() {
-                &mut sample.floating
-            } else {
-                &mut sample.tiled
+            let (mut sample, name) = match source {
+                HudPictureSource::BuiltIn(layout) => (
+                    thumbnail_miniature(*layout, HUD_SAMPLE_WINDOWS),
+                    TextRef::new(layout_message(*layout)),
+                ),
+                HudPictureSource::Evaluated {
+                    name,
+                    area,
+                    placements,
+                } => {
+                    let mut placements = placements.clone();
+                    placements.sort_by_key(|placement| placement.window);
+                    let bounds = crate::toolkit::drawn::PREVIEW_AREA;
+                    let tiled = placements
+                        .into_iter()
+                        .map(|placement| {
+                            let frame = placement.frame;
+                            crate::toolkit::component::MiniaturePiece {
+                                window: Some(placement.window),
+                                rect: crate::preview::PreviewRect {
+                                    x: (f64::from(frame.x()) - f64::from(area.x()))
+                                        * f64::from(bounds.width())
+                                        / f64::from(area.width()),
+                                    y: (f64::from(frame.y()) - f64::from(area.y()))
+                                        * f64::from(bounds.height())
+                                        / f64::from(area.height()),
+                                    width: f64::from(frame.width()) * f64::from(bounds.width())
+                                        / f64::from(area.width()),
+                                    height: f64::from(frame.height()) * f64::from(bounds.height())
+                                        / f64::from(area.height()),
+                                },
+                                letter: String::new(),
+                                main: false,
+                            }
+                        })
+                        .collect();
+                    (
+                        Miniature {
+                            layout: LayoutId::DEFAULT,
+                            tiled,
+                            floating: Vec::new(),
+                            hidden: 0,
+                            picture_aspect: None,
+                        },
+                        TextRef::verbatim(name.clone()),
+                    )
+                }
             };
-            if let Some(last) = pieces.last().cloned() {
-                pieces.resize(HUD_SAMPLE_WINDOWS as usize, last);
+            if matches!(source, HudPictureSource::BuiltIn(_)) {
+                // The illustration tracks four identities even when a layout stacks them.
+                let pieces = if sample.tiled.is_empty() {
+                    &mut sample.floating
+                } else {
+                    &mut sample.tiled
+                };
+                if let Some(last) = pieces.last().cloned() {
+                    pieces.resize(HUD_SAMPLE_WINDOWS as usize, last);
+                }
+                for (index, piece) in sample
+                    .tiled
+                    .iter_mut()
+                    .chain(&mut sample.floating)
+                    .enumerate()
+                {
+                    piece.window = Some(tessera_core::layout::WindowId::new(index as u64 + 1));
+                }
             }
-            for (index, piece) in sample
-                .tiled
-                .iter_mut()
-                .chain(&mut sample.floating)
-                .enumerate()
-            {
-                piece.window = Some(tessera_core::layout::WindowId::new(index as u64 + 1));
-            }
-            let name = TextRef::new(layout_message(layout));
             let description = TextRef::new(tessera_i18n::Message::from_bundle(description))
                 .arg("layout", TextArg::Text(name.clone()));
             TreeNode::new(group.clone(), NodeKind::Group)
@@ -217,6 +269,7 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
         .with_children(
             notice
                 .comparison
+                .as_ref()
                 .map(|(current, suggested)| {
                     swap_comparison(&NodeId::root(Surface::Hud).child("hud"), current, suggested)
                 })

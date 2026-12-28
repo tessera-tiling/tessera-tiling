@@ -228,7 +228,7 @@ fn hud_thumbnail_frame(
     dark: bool,
 ) -> Option<Frame> {
     use std::fmt::Write;
-    let plan = crate::preview::tiles::hud_thumbnail_plan(miniature, drawn)?;
+    let plan = crate::preview::tiles::card_thumbnail_plan(miniature, drawn);
     let color = |value: crate::toolkit::names::ColorSpec| {
         let c = value.resolve(dark);
         (

@@ -66,6 +66,17 @@ pub struct Reorganized {
     pub blocked: Vec<(String, String)>,
 }
 
+/// A comparison picture is either a standard sample or geometry evaluated for the offer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HudPictureSource {
+    BuiltIn(LayoutId),
+    Evaluated {
+        name: String,
+        area: tessera_core::geometry::Rect,
+        placements: Vec<tessera_core::layout::Placement>,
+    },
+}
+
 /// One rendered announcement, owned until the HUD shows it. [`HudNotice::new`]
 /// takes the layout from the message itself, so no caller has to pass it. The
 /// strings are the texts of `refs` rendered once, in the language of the
@@ -90,8 +101,8 @@ pub struct HudNotice {
     /// A layout card's second line.
     pub detail: Option<String>,
     pub layout: Option<LayoutId>,
-    /// Built-in layouts shown using the fixed four-window comparison sample.
-    pub comparison: Option<(LayoutId, LayoutId)>,
+    /// The current and proposed pictures in a swap offer.
+    pub comparison: Option<(HudPictureSource, HudPictureSource)>,
     /// How bad the news is; the card shows a sign for a warning and for a failure.
     pub level: Level,
     pub(crate) refs: NoticeRefs,
@@ -329,7 +340,7 @@ impl HudNotice {
             text,
             detail: Some(detail),
             layout: self.layout,
-            comparison: self.comparison,
+            comparison: self.comparison.clone(),
             level: self.level,
         }
     }
