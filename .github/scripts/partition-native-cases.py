@@ -54,4 +54,13 @@ if not selected:
 if args.list:
     subprocess.run([args.binary, "--list", "--exact", *selected], check=True)
 else:
-    sys.exit(subprocess.run([args.binary, "--exact", *selected]).returncode)
+    process = subprocess.Popen(
+        [args.binary, "--exact", *selected], stdout=subprocess.PIPE, text=True, bufsize=1
+    )
+    passed = False
+    assert process.stdout is not None
+    for line in process.stdout:
+        print(line, end="", flush=True)
+        passed |= line.startswith("case ") and line.rstrip().endswith(" ... ok")
+    code = process.wait()
+    sys.exit(1 if code == 3 and not passed else code)
