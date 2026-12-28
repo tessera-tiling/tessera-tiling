@@ -31,7 +31,7 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# The build jobs write the dependency cache on beta pushes. Only macOS and Windows lint restore it read-only.
+# Build and lint jobs save dependency caches only on beta pushes.
 jobs:
   test-slices:
     name: Plan test slices
@@ -245,7 +245,9 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          cache: "false"
+          cache: "true"
+          cache-key: ci-lint-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Format check
         run: cargo fmt --all --check
       - name: Lint
@@ -268,8 +270,8 @@ jobs:
         with:
           targets: aarch64-apple-darwin
           cache: "true"
-          cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache-key: ci-lint-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Format check
         run: cargo fmt --all --check
       - name: Lint
@@ -297,8 +299,8 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
           cache: "true"
-          cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache-key: ci-lint-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Format check
         shell: powershell
         run: ./.github/scripts/check-rustfmt.ps1
