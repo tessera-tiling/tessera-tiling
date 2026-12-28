@@ -41,9 +41,39 @@ Atspi.event_main()
             command
         };
         #[cfg(windows)]
-        let mut command = {
-            let mut command = Command::new("powershell.exe");
-            command.args(["-NoProfile","-NonInteractive","-Command",r#"
+        let command = powershell(WINDOWS_LISTENER);
+        Self::start(command, Duration::from_secs(15))
+    }
+
+    fn start(mut command: Command, timeout: Duration) -> Self {
+        let mut child = command
+            .env("NOTICE_PID", std::process::id().to_string())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("native accessibility client");
+        let stdout = child.stdout.take().expect("event pipe");
+        let (tx, events) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let client = Self { child, events };
+        assert_eq!(
+            client
+                .events
+                .recv_timeout(timeout)
+                .expect("accessibility listener ready"),
+            "ready"
+        );
+        client
+    }
+}
+
+#[cfg(windows)]
+const WINDOWS_LISTENER: &str = r#"
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
@@ -68,33 +98,16 @@ public static class NoticeListener {
 [NoticeListener]::Listen()
 [Console]::WriteLine('ready')
 Start-Sleep -Seconds 120
-"#]);
-            command
-        };
-        let mut child = command
-            .env("NOTICE_PID", std::process::id().to_string())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("native accessibility client");
-        let stdout = child.stdout.take().expect("event pipe");
-        let (tx, events) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if tx.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let client = Self { child, events };
-        assert_eq!(
-            client
-                .events
-                .recv_timeout(Duration::from_secs(15))
-                .expect("accessibility listener ready"),
-            "ready"
-        );
-        client
-    }
+"#;
+
+#[cfg(windows)]
+fn powershell(script: &str) -> Command {
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+    command
+}
+
+impl NoticeEvents {
     /// For adapters that deliver events on a background thread, wait for the event
     /// and reject a second announcement or any announcement on an unchanged repaint.
     pub fn wait_for_announcement(&mut self, reason: Option<&str>) {
@@ -127,5 +140,25 @@ Start-Sleep -Seconds 120
         } else {
             assert!(heard.is_empty(), "{heard:?}");
         }
+    }
+}
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listener_registers_even_when_runtime_compilation_cannot_finish() {
+        let compiler_barrier = r#"
+function Add-Type {
+    param($AssemblyName, $ReferencedAssemblies, $TypeDefinition, $Path)
+    if ($TypeDefinition) {
+        [Console]::Error.WriteLine('runtime compiler entered the blocked stage')
+        [System.Threading.Thread]::Sleep([System.Threading.Timeout]::Infinite)
+    }
+    Microsoft.PowerShell.Utility\Add-Type @PSBoundParameters
+}
+"#;
+        let script = format!("{compiler_barrier}{WINDOWS_LISTENER}");
+        let _client = NoticeEvents::start(powershell(&script), Duration::from_secs(3));
     }
 }
