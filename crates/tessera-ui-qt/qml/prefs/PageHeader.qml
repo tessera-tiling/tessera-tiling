@@ -29,10 +29,10 @@ RowLayout {
         font.pointSize: Translation.fontPointSizeTitle
         font.weight: Font.Medium
         // `h1 { line-height: 1.2 }` of the em, not of the font's own line.
-        lineHeight: Translation.values.textTitle
+        lineHeight: Math.ceil(Translation.fontPointSizeTitle * 4 / 3 * 1.2)
         lineHeightMode: Text.FixedHeight
         // Qt keeps the font's own height for one line whatever `lineHeight` says: a one-line title takes the prototype's.
-        Layout.preferredHeight: lineCount > 1 ? implicitHeight : Translation.values.textTitle
+        Layout.preferredHeight: lineCount > 1 ? implicitHeight : lineHeight
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap
     }
