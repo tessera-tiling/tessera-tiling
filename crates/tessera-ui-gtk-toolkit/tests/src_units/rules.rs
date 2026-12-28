@@ -469,11 +469,17 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
         || {
             tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
             for dark in [false, true] {
-                let _guard = default_guard(Some(if dark {
-                    DARK_THEME_COLORS
-                } else {
-                    THEME_COLORS
-                }));
+                let _guard = crate::support::test_helpers::StyleProviderGuard::install_at(
+                    &tessera_ui_gtk_toolkit::preferences::style::stylesheet(
+                        &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                    ),
+                    Some(if dark {
+                        DARK_THEME_COLORS
+                    } else {
+                        THEME_COLORS
+                    }),
+                    gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+                );
                 let win = scheme_window(dark);
                 let parent = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
                 let button = gtk4::Button::with_label("Focus");
@@ -487,8 +493,10 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                 win.window.set_child(Some(&parent));
                 win.present_and_settle();
                 win.window.set_focus_visible(true);
-                for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
-                    tessera_ui::plugin::notify_accent(Some(accent));
+                tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
+                for (accent, user) in [([0xc6, 0x46, 0x00], true), ([0x10, 0x7c, 0x10], false)] {
+                    tessera_ui::accent::report_system_accent(accent);
+                    tessera_ui::plugin::notify_accent(user.then_some(accent));
                     settle();
                     use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
                     let scheme = if dark {
@@ -538,7 +546,7 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                                     ],
                                 ) >= 3.0
                         })),
-                        "focused control ring must paint {expected:?} with 3:1 contrast"
+                        "focused control ring must paint {expected:?} with 3:1 contrast dark={dark} user={user} accent={accent:?}"
                     );
                 }
             }
@@ -563,9 +571,11 @@ fn selected_area_border_tracks_user_accent_in_both_schemes() {
                 card.set_size_request(240, 96);
                 win.window.set_child(Some(&card));
                 win.present_and_settle();
-                for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
-                    tessera_ui::plugin::notify_accent(Some(accent));
-                    settle();
+                tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
+                for (accent, user) in [([0xc6, 0x46, 0x00], true), ([0x10, 0x7c, 0x10], false)] {
+                    tessera_ui::accent::report_system_accent(accent);
+                    tessera_ui::plugin::notify_accent(user.then_some(accent));
+                    crate::support::test_helpers::settle_frames();
                     let (bytes, width, _) = paint_widget(&win.window, &card);
                     use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
                     let scheme = if dark {

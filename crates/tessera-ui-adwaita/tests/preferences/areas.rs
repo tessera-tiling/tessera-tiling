@@ -127,28 +127,17 @@ fn selected_area_and_focus_follow_the_accent() {
 
         for dark in [false, true] {
             tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(&window, dark);
+            tessera_ui::plugin::notify_accent(None);
+            other.grab_focus();
+            crate::support::settle();
+            let native_unfocused = crate::support::painted_pixels(root);
+            button.grab_focus();
+            window.set_focus_visible(true);
+            crate::support::settle();
+            let native_focused = crate::support::painted_pixels(root);
             for accent in [[0xc6, 0x46, 0x00], [0x10, 0x7c, 0x10]] {
                 tessera_ui::plugin::notify_accent(Some(accent));
                 crate::support::settle();
-                use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
-                let scheme = if dark {
-                    ColorScheme::Dark
-                } else {
-                    ColorScheme::Light
-                };
-                let theme = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
-                let ground = |role| {
-                    let c = theme.color(role, scheme);
-                    [c.red, c.green, c.blue]
-                };
-                let focus = tessera_ui::accent::AccentPaint::in_preferences(
-                    accent,
-                    dark,
-                    ground(Color::WindowBackground),
-                    ground(Color::Card),
-                    ground(Color::Sidebar),
-                )
-                .text();
                 let expected = tessera_ui::accent::accent_in_force(dark).expect("accent");
                 let bounds = card.compute_bounds(root).expect("card bounds");
                 let pixels = crate::support::painted_pixels(root);
@@ -181,24 +170,37 @@ fn selected_area_and_focus_follow_the_accent() {
                 let right = ((bounds.x() + bounds.width()) as usize + 4).min(width - 1);
                 let bottom =
                     ((bounds.y() + bounds.height()) as usize + 4).min(root.height() as usize - 1);
+                let native_changes: Vec<_> = (top..=bottom)
+                    .flat_map(|row| (left..=right).map(move |col| (row * width + col) * 4))
+                    .filter(|&i| native_focused[i..i + 4] != native_unfocused[i..i + 4])
+                    .collect();
+                assert!(!native_changes.is_empty(), "native focus must paint");
+                let mismatches: Vec<_> = native_changes
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        (0..4).any(|c| {
+                            (i16::from(focused[i + c])
+                                - i16::from(unfocused[i + c])
+                                - i16::from(native_focused[i + c])
+                                + i16::from(native_unfocused[i + c]))
+                            .abs()
+                                > 4
+                        })
+                    })
+                    .collect();
                 assert!(
-                    (top..=bottom).any(|row| (left..=right).any(|col| {
-                        let offset = (row * width + col) * 4;
-                        let p = &focused[offset..][..4];
-                        p != &unfocused[offset..][..4]
-                            && p[2].abs_diff(focus[0]) <= 8
-                            && p[1].abs_diff(focus[1]) <= 8
-                            && p[0].abs_diff(focus[2]) <= 8
-                            && tessera_ui::wcag::contrast_ratio(
-                                [f64::from(p[2]), f64::from(p[1]), f64::from(p[0])],
-                                [
-                                    f64::from(unfocused[offset + 2]),
-                                    f64::from(unfocused[offset + 1]),
-                                    f64::from(unfocused[offset]),
-                                ],
-                            ) >= 3.0
-                    })),
-                    "focus indicator must paint {expected:?}"
+                    mismatches.is_empty(),
+                    "native focus changed dark={dark} accent={accent:?}: {} of {} pixels, first {:?}",
+                    mismatches.len(),
+                    native_changes.len(),
+                    mismatches.first().map(|&i| (
+                        i,
+                        &native_focused[i..i + 4],
+                        &native_unfocused[i..i + 4],
+                        &focused[i..i + 4],
+                        &unfocused[i..i + 4]
+                    ))
                 );
             }
         }

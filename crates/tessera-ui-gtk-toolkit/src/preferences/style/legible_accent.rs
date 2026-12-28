@@ -11,7 +11,7 @@ use tessera_ui::EnvironmentAppearance;
 use tessera_ui::accent::{AccentPaint, raw_accent_in_force, to_hex};
 use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
 use tessera_ui_tables::gtk::DARK_CLASS;
-use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
+use tessera_ui_tables::gtk::chrome::RING_OUTLINE;
 
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS};
 
@@ -66,7 +66,7 @@ pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> Strin
     let [a, fill, ink, tint, tag, text, edge] =
         [accent, fill, ink, tint, tag, paint.text(), paint.mark()].map(to_hex);
     format!(
-        "{w} {{ --accent-color: {a}; --accent-bg-color: {fill}; --accent-fg-color: {ink}; }}
+        "{w}:not(.{SYSTEM_ACCENT_CLASS}) {{ --accent-color: {a}; --accent-bg-color: {fill}; --accent-fg-color: {ink}; }}
 {w} button.suggested-action:not(:disabled) {{ background-image: none; background-color: {fill}; color: {ink}; }}
 {w} button.suggested-action:not(:disabled) label {{ color: {ink}; }}
 {w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: {tint}; color: {tag}; border-color: {edge}; }}
@@ -121,7 +121,12 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
     let a = to_hex(accent);
-    let focus = to_hex(paint.text());
+    let plain = tessera_ui_tables::gtk::accent_focus_selection_rules(
+        &format!("window.{WINDOW_CLASS}{scope}"),
+        SYSTEM_ACCENT_CLASS,
+        paint.text(),
+        accent,
+    );
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&scope_window, accent, paint)
         + &preference_rules(
@@ -133,14 +138,12 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
             &secondary_grounds(dark),
         );
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
+    let sidebar = tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, accent);
     format!(
         "\
 {labels}
-{scope_window}:not(.{SYSTEM_ACCENT_CLASS}) *:focus-visible {{ outline-color: {focus}; }}
-{scope_window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current {{ border-color: {a}; }}
-{w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
-{w} .tessera-sidebar .navigation-results button:focus-visible \
-{{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
+{plain}
+{sidebar}
 {w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
 {w} switch:checked {{ background-color: {a}; }}
 {w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}
@@ -263,9 +266,9 @@ mod tests {
                 |expected| {
                     let css = super::super::user_accent::rules();
                     let scope = if dark {
-                        format!(".{DARK_CLASS} {{ --accent-color")
+                        format!(".{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) {{ --accent-color")
                     } else {
-                        format!(".{WINDOW_CLASS} {{ --accent-color")
+                        format!(".{WINDOW_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) {{ --accent-color")
                     };
                     let (_, rules) = css.split_once(&scope).unwrap();
                     let pick = tessera_ui::accent::user_accent().unwrap();
