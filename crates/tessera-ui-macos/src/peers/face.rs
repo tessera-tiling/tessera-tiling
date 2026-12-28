@@ -7,8 +7,8 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSButton, NSButtonCell, NSColor, NSPopUpButton, NSTextAlignment,
-    NSView,
+    NSAppearanceCustomization, NSButton, NSButtonCell, NSColor, NSEvent, NSEventModifierFlags,
+    NSPopUpButton, NSTextAlignment, NSView,
 };
 use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSEdgeInsets, NSString};
@@ -16,6 +16,39 @@ use tessera_ui::toolkit::drawn::{ControlFace, DrawnValues, SchemeValues};
 
 use super::controls::{accent_paint, card_rgb};
 use super::helpers::spec_color;
+
+define_class!(
+    // SAFETY: the button is an AppKit object confined to the main thread.
+    #[unsafe(super(NSButton))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TesseraKeyboardButton"]
+    #[ivars = ()]
+    pub(super) struct KeyboardButton;
+
+    impl KeyboardButton {
+        #[unsafe(method(keyDown:))]
+        fn key_down(&self, event: &NSEvent) {
+            let modifiers = NSEventModifierFlags::Shift | NSEventModifierFlags::Control
+                | NSEventModifierFlags::Option | NSEventModifierFlags::Command;
+            if event.keyCode() == 49 {
+                if !event.isARepeat() && !event.modifierFlags().intersects(modifiers) && self.isEnabled() {
+                    // SAFETY: the button and its target belong to the main-thread AppKit tree.
+                    unsafe { self.performClick(None) };
+                }
+            } else {
+                // SAFETY: `keyDown:` is NSResponder's method and the event is live.
+                let _: () = unsafe { msg_send![super(self), keyDown: event] };
+            }
+        }
+    }
+);
+
+impl KeyboardButton {
+    pub(super) fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        // SAFETY: the allocated object is a fresh NSButton subclass.
+        unsafe { msg_send![super(Self::alloc(mtm).set_ivars(())), init] }
+    }
+}
 
 pub(super) struct FaceIvars {
     drawn: Rc<DrawnValues>,

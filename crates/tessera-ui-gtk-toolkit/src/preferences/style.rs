@@ -178,9 +178,6 @@ pub fn system_accent_rings() -> String {
     let soft = GnomeHig.color(Color::Selection);
     let ink = GnomeHig.color(Color::Focus);
     let ring = text_safe_ring(&accent);
-    // The dark selected row is dark: the light scheme's accent ring reads 1.82:1 on it, so the
-    // dark scheme lightens the accent with white (`FOCUS_DARK`) to keep 3:1 on both.
-    // The ring is the table's OUTLINE_WIDTH (rules.rs).
     format!(
         "\
 window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS} .tessera-sidebar .navigation-sidebar row:focus-visible, \
