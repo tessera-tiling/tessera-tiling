@@ -466,9 +466,10 @@ pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String>
 #[cfg(target_os = "macos")]
 pub(crate) fn mac_window_diagnostics(
     windows: &mut tessera_backend_test_support::own_windows::OwnWindows,
-    client: &impl tessera_backend_macos::client::AxClient,
+    client: &tessera_backend_macos::client::SystemAxClient,
     pid: u32,
 ) -> String {
+    use tessera_backend_macos::client::AxClient;
     let child = windows.mac_status(pid);
     let onscreen = client.screen_windows().map(|windows| {
         windows
@@ -482,8 +483,9 @@ pub(crate) fn mac_window_diagnostics(
             .filter(|window| window.pid == Some(pid))
             .count()
     });
+    let details = client.owned_window_diagnostics(pid);
     format!(
-        "owned pid={pid}; helper={child}; on-screen CG windows={onscreen:?}; backend AX windows={ax:?}"
+        "owned pid={pid}; helper={child}; on-screen CG windows={onscreen:?}; backend AX windows={ax:?}; {details}"
     )
 }
 
