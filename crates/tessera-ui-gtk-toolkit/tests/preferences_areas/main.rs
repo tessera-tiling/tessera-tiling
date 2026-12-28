@@ -10,6 +10,7 @@ mod support;
 #[path = "../support/test_env.rs"]
 mod test_env;
 
+mod artwork_conformance;
 mod cards;
 mod drag;
 mod fixture;
