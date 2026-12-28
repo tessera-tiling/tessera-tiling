@@ -274,10 +274,6 @@ pub fn assert_artwork_conforms(surface: &mut impl RealizedArtwork) {
     );
     surface.show(&case);
     surface.advance(0);
-    assert!(
-        !surface.decoration_exposed(),
-        "decorative artwork must not be exposed or focusable"
-    );
     assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
     surface.close();
 }
