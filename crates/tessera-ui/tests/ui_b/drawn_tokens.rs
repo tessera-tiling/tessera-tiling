@@ -38,6 +38,27 @@ fn a_drag_grip_keeps_its_dot_grid_and_minimum_radius() {
     assert_eq!(radius, 1.0);
 }
 
+#[test]
+fn monitor_fill_uses_selection_and_replaces_the_blend_in_high_contrast() {
+    for (selected, contrast, expected) in [
+        (true, None, [14, 28, 35]),
+        (false, None, [44, 22, 11]),
+        (true, Some([9, 8, 7]), [9, 8, 7]),
+        (false, Some([9, 8, 7]), [9, 8, 7]),
+    ] {
+        assert_eq!(
+            DrawnValues::windows_monitor_fill(
+                selected,
+                [0; 3],
+                [100, 200, 250],
+                [200, 100, 50],
+                contrast,
+            ),
+            expected,
+        );
+    }
+}
+
 fn channels(color: PreviewColor) -> [f64; 3] {
     [color.0, color.1, color.2].map(f64::from)
 }
