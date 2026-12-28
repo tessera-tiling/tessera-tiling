@@ -16,7 +16,7 @@ fn a_refuses() -> Fixture {
     let a = output_id(&fx.session, "A");
     fx.handle(Input::Command(Command::OnOutput {
         output: a,
-        command: Box::new(Command::SetMainPaneRatio(0.95)),
+        command: Box::new(Command::SetMainPaneRatio(0.70)),
     }))
     .unwrap();
     settle(&mut fx);

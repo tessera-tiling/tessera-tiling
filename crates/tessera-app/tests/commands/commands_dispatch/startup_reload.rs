@@ -1053,15 +1053,34 @@ fn a_manually_floated_window_stays_floating_when_area_grows_or_neighbor_closes()
 
 #[test]
 fn a_repeated_wm_refusal_after_readmission_re_floats_without_looping() {
-    let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
+    let mut fx = fixture_with(
+        "layouts:\n  - tall\n  - wide\noverflow-policy: float\n",
+        Some(snapshot()),
+    );
 
-    // Initial refusal floats the window.
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 628, 800),
-        rect(0, 0, 638, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let clock = fx.manual_clock();
+    let settle = |fx: &mut Fixture| {
+        for _ in 0..6 {
+            clock.advance(std::time::Duration::from_millis(500));
+            fx.session.handle(Input::Tick).result.unwrap();
+        }
+    };
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(OVERFLOW_WINDOW, 638);
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.4)))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        fx.session.state().minimum_floor(OVERFLOW_WINDOW).width,
+        638,
+        "client requests: {:?}",
+        fx.shared.take()
+    );
     assert!(
         fx.session
             .state()
@@ -1072,6 +1091,11 @@ fn a_repeated_wm_refusal_after_readmission_re_floats_without_looping() {
     assert_eq!(fx.session.overflow_retiles(), 1);
 
     // Neighbor disappears -> window is readmitted to tiling.
+    fx.shared
+        .min_widths
+        .lock()
+        .unwrap()
+        .insert(OVERFLOW_WINDOW, 1200);
     let mut inventory = snapshot();
     inventory.windows.retain(|w| w.window != WindowId::new(2));
     *fx.shared.inventory.lock().unwrap() = Some(inventory);
@@ -1085,13 +1109,8 @@ fn a_repeated_wm_refusal_after_readmission_re_floats_without_looping() {
             .is_floating()
     );
 
-    // WM refuses the readmitted window again (e.g. clamped wider than the 1000 px output).
-    fx.push_event(clamped_outcome(
-        OVERFLOW_WINDOW,
-        rect(0, 0, 1000, 800),
-        rect(0, 0, 1200, 800),
-    ));
-    fx.session.handle(Input::Tick).result.unwrap();
+    // The WM confirms the larger limit after readmission. An opening reply alone cannot float it.
+    settle(&mut fx);
     assert!(
         fx.session
             .state()
