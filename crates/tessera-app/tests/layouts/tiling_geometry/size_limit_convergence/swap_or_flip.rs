@@ -88,6 +88,82 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn swap_offer_cross_output_accept_and_undo_restore_both_monitors() {
+    let mut fx = start("tall", &TALL);
+    fx.shared.metadata.lock().unwrap().insert(
+        WindowId::new(4),
+        WindowMetadata {
+            minimum_size: Some(MinimumClientSize {
+                width: 100,
+                height: 700,
+            }),
+            ..WindowMetadata::default()
+        },
+    );
+    fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(4)));
+    settle(&mut fx);
+    let a = output_id(&fx.session, "A");
+    let b = output_id(&fx.session, "B");
+    let before = frames(&fx);
+    assert!(
+        fx.handle(Input::Command(Command::SwapWindows {
+            left: WindowId::new(2),
+            right: WindowId::new(4)
+        }))
+        .is_err()
+    );
+    settle(&mut fx);
+    let id = tessera_app::wiring::preferences_model(&fx.session)
+        .swap_offer
+        .unwrap()
+        .id;
+    assert_eq!(frames(&fx), before);
+    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(4))
+            .unwrap()
+            .output(),
+        a
+    );
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(2))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .swap_undo
+            .is_some()
+    );
+    fx.handle(Input::Action(format!("swap-offer-undo:{id}")))
+        .unwrap();
+    settle(&mut fx);
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(2))
+            .unwrap()
+            .output(),
+        a
+    );
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(4))
+            .unwrap()
+            .output(),
+        b
+    );
+    assert_eq!(frames(&fx), before);
+}
+#[test]
 fn swap_offer_lifecycle_projects_a_real_offer_without_moving_windows() {
     let mut fx = start("tall", &TALL);
     let before = frames(&fx);
