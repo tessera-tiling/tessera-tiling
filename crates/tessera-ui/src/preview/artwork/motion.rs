@@ -16,6 +16,28 @@ impl Playback {
             Self::At(ms)
         }
     }
+
+    /// Select the frame at an elapsed time, wrapping loops and settling finite animations.
+    pub fn scheduled(
+        duration_ms: u32,
+        loop_ms: u32,
+        frame_ms: u32,
+        elapsed_ms: u128,
+        reduced: bool,
+    ) -> Self {
+        if reduced {
+            return Self::Still;
+        }
+        let time = if loop_ms > 0 {
+            (elapsed_ms % u128::from(loop_ms)) as u32
+        } else if elapsed_ms >= u128::from(duration_ms) {
+            return Self::Still;
+        } else {
+            elapsed_ms as u32
+        };
+        let interval = frame_ms.max(1);
+        Self::At(time / interval * interval)
+    }
 }
 
 pub const PASS_MS: u32 = 2450;

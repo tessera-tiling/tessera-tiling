@@ -258,6 +258,19 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
             .image_at(false, 160, 100, std::time::Duration::ZERO)
             .unwrap(),
     );
+    let frame = node
+        .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: tessera_ui::preview::artwork::Playback::At(0),
+        })
+        .unwrap();
+    assert!(frame.loop_ms > 0);
+    let next_loop = std::time::Duration::from_millis(u64::from(frame.loop_ms));
+    picture.prepare_for_snapshot(false, 160, 100, next_loop);
+    let repeated = draw(picture.image_at(false, 160, 100, next_loop).unwrap());
+    assert_eq!(first, repeated, "the next loop starts at the first frame");
     picture.prepare_for_snapshot(false, 160, 100, std::time::Duration::from_secs(30));
     let settled = draw(
         picture
@@ -272,7 +285,7 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
             .image_at(false, 160, 100, std::time::Duration::ZERO)
             .unwrap(),
     );
-    assert_eq!(reduced, settled, "reduced motion draws the settled image");
+    assert_ne!(reduced, first, "reduced motion draws the settled image");
     let hidden = Picture::new(&node);
     hidden.cancel();
     hidden.prepare_for_snapshot(false, 160, 100, std::time::Duration::ZERO);

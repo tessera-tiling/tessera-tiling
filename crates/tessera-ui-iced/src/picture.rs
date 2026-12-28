@@ -107,18 +107,24 @@ impl Picture {
         if cache.pending {
             return;
         }
-        let elapsed = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
-        let playback = if self.reduced_motion {
-            Playback::Still
-        } else if let Some((duration, _, frame_ms)) = cache.timing {
-            if elapsed >= duration {
-                Playback::Still
-            } else {
-                Playback::At(elapsed / frame_ms * frame_ms)
-            }
-        } else {
-            Playback::At(0)
-        };
+        let playback = cache.timing.map_or_else(
+            || {
+                if self.reduced_motion {
+                    Playback::Still
+                } else {
+                    Playback::At(0)
+                }
+            },
+            |(duration, loop_ms, frame_ms)| {
+                Playback::scheduled(
+                    duration,
+                    loop_ms,
+                    frame_ms,
+                    elapsed.as_millis(),
+                    self.reduced_motion,
+                )
+            },
+        );
         if cache
             .image
             .as_ref()
