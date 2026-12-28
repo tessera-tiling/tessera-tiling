@@ -1136,6 +1136,7 @@ QQC2.ScrollView {
                                 anchors.fill: parent
                                 objectName: "layout-detail-preview"
                                 fillMode: Image.PreserveAspectFit
+                                readonly property bool paintReady: status === Image.Ready
                                 retainWhileLoading: true
                                 // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                 sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
