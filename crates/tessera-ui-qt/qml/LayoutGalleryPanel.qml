@@ -1374,7 +1374,7 @@ QQC2.ScrollView {
                                         target: box.id
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.minimumWidth: 0
-                                        Layout.maximumWidth: detail.width / 2
+                                        Layout.maximumWidth: ShellActions.mainCountWidth(detail.width)
                                         enabled: box.enabled
                                         editable: true
                                         from: box.number ? box.number.low : 0
@@ -1445,8 +1445,8 @@ QQC2.ScrollView {
                                         enabled: modelData.enabled
                                         from: modelData.number ? modelData.number.low : 0
                                         to: modelData.number ? modelData.number.high : 0
-                                        stepSize: modelData.number ? modelData.number.step : 1
-                                        snapMode: QQC2.Slider.SnapAlways
+                                        stepSize: modelData.number ? modelData.number.step : ShellActions.numberStep()
+                                        snapMode: ShellActions.numberSnaps() ? QQC2.Slider.SnapAlways : QQC2.Slider.NoSnap
                                         Accessible.name: modelData.text
                                         // Qt says the value of the handle, which rests at an end for a size past it.
                                         Accessible.description: [modelData.number?.spoken ?? "", Ui.spoken(modelData)].filter(text => text !== "").join(". ")

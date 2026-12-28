@@ -28,7 +28,7 @@ QQC2.ApplicationWindow {
     readonly property bool panelOpen: panel !== "" && !inlinePanel
 
     // Whether the window draws the live dark theme.
-    readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    readonly property bool dark: ShellActions.panelDark(false, Kirigami.Theme.backgroundColor.hslLightness)
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
     Kirigami.Theme.inherit: false
 
@@ -316,7 +316,7 @@ QQC2.ApplicationWindow {
                 id: tilingState
 
                 objectName: "header.tiling-state"
-                visible: !window.compact
+                visible: ShellActions.showOrganizationStatus(window.compact)
                 elide: Text.ElideRight
                 Layout.maximumWidth: Translation.measureHeaderStateMaxWidth
             }
@@ -557,8 +557,8 @@ QQC2.ApplicationWindow {
     Shortcut {
         id: undoShortcut
         objectName: "undo-shortcut"
-        sequence: "Ctrl+Z"
-        enabled: !window.editing(window.activeFocusItem)
+        sequence: ShellActions.undoSequence()
+        enabled: ShellActions.undoAllowed(window.editing(window.activeFocusItem))
         onActivated: Bus.history("undo", "", toast.undoFocused)
     }
     // The core says which keys take the reader to the search field, and when.

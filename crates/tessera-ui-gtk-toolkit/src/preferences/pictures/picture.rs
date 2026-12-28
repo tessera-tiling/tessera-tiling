@@ -11,13 +11,15 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gtk4::glib;
 use gtk4::prelude::*;
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::pages::previews::picture_plan;
-use tessera_ui::preview::{PictureClock, extent, screen_frame_height};
+use tessera_ui::preview::{
+    PictureClock, effective_preview_cap, extent, miniature_cells, screen_frame_height,
+};
 use tessera_ui::toolkit::component::{Miniature, PreviewFrame};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -25,7 +27,7 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 pub use crate::preferences::chrome::column::ColumnLayout;
 
 use super::draw_diagram;
-use super::layout_preview::{draw_preview, draw_thumbnail, miniature_cells};
+use super::layout_preview::{draw_preview, draw_thumbnail};
 
 /// What the node of the area declares now, and the animation clock from its plan.
 pub struct Held {
@@ -118,9 +120,7 @@ impl Held {
 pub fn cap_width(area: &gtk4::DrawingArea, held: &Held) {
     let frame = held.frame.as_ref();
     let spacing = frame.is_some_and(|frame| frame.spacing.is_some());
-    let cap = frame
-        .and_then(|frame| frame.cap_width)
-        .filter(|_| !(held.compact && spacing));
+    let cap = frame.and_then(|frame| effective_preview_cap(frame, held.compact));
     if let Some(layout) = area
         .parent()
         .and_then(|parent| parent.layout_manager())
@@ -195,7 +195,7 @@ pub fn start_tick(held: &Rc<RefCell<Held>>, area: &gtk4::DrawingArea) {
     now.time_ms = clock.time_ms(!now.animations, 0);
     let weak = Rc::downgrade(held);
     let weak_area = area.downgrade();
-    let interval = Duration::from_millis(u64::from(clock.frame_ms.max(1)));
+    let interval = clock.frame_interval();
     let id = glib::timeout_add_local(interval, move || {
         let Some(held) = weak.upgrade() else {
             return glib::ControlFlow::Break;

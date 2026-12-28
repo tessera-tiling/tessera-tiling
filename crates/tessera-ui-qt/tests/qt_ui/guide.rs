@@ -10,11 +10,14 @@ use tessera_ui::panel::Panel;
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim::{self, Root};
 
+const KEY_PAGE_DOWN: i32 = 0x0100_0017;
+
 /// Shows, as the session does for each scene, one text and the control, taller than the frame.
 fn show(root: Root, ink: &str) {
     let payload = serde_json::json!({
         "title": "Shortcuts", "w": 400, "h": 900, "line": 40,
         "frame": {"x": 16, "y": 16, "w": 300, "h": 200},
+        "aboveWindows": true, "outline": 2,
         "cells": [
             {"x":0,"y":0,"w":100,"h":28,"radius":0,"text":"Alt","name":"Alt","size":13,"edit":false,"ink":ink,"fill":null},
             {"x":0,"y":860,"w":200,"h":28,"radius":8,"text":"Change","name":"Change","size":13,"edit":true,"ink":"#ffffff","fill":"#404046"},
@@ -40,6 +43,9 @@ crate::support::qt_tests! {
         root.press_key("", KEY_DOWN, 0, "");
         support::settle();
         assert_eq!(read("guide-canvas", "contentY"), "40");
+        root.press_key("", KEY_PAGE_DOWN, 0, "");
+        support::settle();
+        assert_eq!(read("guide-canvas", "contentY"), "240");
 
         root.press_key("", KEY_TAB, 0, "");
         support::settle();
@@ -52,6 +58,7 @@ crate::support::qt_tests! {
             assert!(root.invoke("observeItems"));
             let scene: serde_json::Value = serde_json::from_str(&read("guide", "observation")).unwrap();
             assert_eq!(scene["cells"][0]["ink"], serde_json::json!(rgb));
+            assert_eq!(scene["cells"][1]["line"][0], 2, "the edit focus outline");
             assert_eq!(read("guide-change", "activeFocus"), "true", "a repaint took the focus");
             assert_eq!(read("guide-canvas", "contentY"), "700", "a repaint moved the scroll");
         }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import app.tesseratiling.tessera
 
 Window {
     id: guide
     objectName: "guide"
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    flags: Qt.Tool | Qt.FramelessWindowHint | (scene.aboveWindows ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
     property string payload: "{}"
     readonly property var scene: JSON.parse(payload)
@@ -30,8 +31,8 @@ Window {
     // The clear room around the panel for its badge, the same on every side: a compositor that
     // centres the window keeps the panel in the middle.
     readonly property real room: scene.room || 0
-    readonly property real panelWidth: home ? scene.frame.w : Math.min(scene.w || 1, screen.width - 32)
-    readonly property real panelHeight: home ? scene.frame.h : Math.min(scene.h || 1, screen.height - 64)
+    readonly property real panelWidth: home ? scene.frame.w : Math.min(scene.w || 1, screen.width - (scene.horizontalMargin || 0))
+    readonly property real panelHeight: home ? scene.frame.h : Math.min(scene.h || 1, screen.height - (scene.verticalMargin || 0))
     width: panelWidth + 2 * room
     height: panelHeight + 2 * room
     x: home ? scene.frame.x - room : screen.virtualX + (screen.width - width) / 2
@@ -43,7 +44,7 @@ Window {
     }
     function dismiss() { hide() }
     function finish(result) { answer = result; hide() }
-    onActiveChanged: if (!active && visible && answer === "") finish("close")
+    onActiveChanged: if (ShellActions.guideDeactivated(visible && answer === "", active)) finish("close")
     onClosing: if (answer === "") answer = "close"
     // Read only instantiated items. Run on demand so the probe never participates in layout.
     property string observation: ""
@@ -86,10 +87,15 @@ Window {
         }
         Keys.onPressed: event => {
             guide.modifiers(event.modifiers);
+            if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
+                const page = ShellActions.guidePageTravel(height);
+                move(0, event.key === Qt.Key_PageUp ? -page : page);
+                event.accepted = true;
+                return;
+            }
             const line = guide.scene.line, by = {
                 [Qt.Key_Up]: [0, -line], [Qt.Key_Down]: [0, line],
                 [Qt.Key_Left]: [-line, 0], [Qt.Key_Right]: [line, 0],
-                [Qt.Key_PageUp]: [0, -height], [Qt.Key_PageDown]: [0, height],
                 [Qt.Key_Home]: [0, -contentHeight], [Qt.Key_End]: [0, contentHeight]
             }[event.key];
             if (by) { move(...by); event.accepted = true; }
@@ -112,7 +118,7 @@ Window {
                 Keys.onReturnPressed: guide.finish("change")
                 Keys.onEnterPressed: guide.finish("change")
                 Keys.onSpacePressed: guide.finish("change")
-                border.width: activeFocus ? 2 : modelData.line?.w ?? 0
+                border.width: activeFocus ? guide.scene.outline : modelData.line?.w ?? 0
                 border.color: (activeFocus ? modelData.ink : modelData.line?.color) || "transparent"
                 x: modelData.x || 0
                 y: modelData.y || 0

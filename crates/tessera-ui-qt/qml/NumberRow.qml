@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
 
 FieldRow {
     id: root
@@ -67,8 +68,8 @@ FieldRow {
             opacity: slider.enabled ? 1 : Translation.opacityDisabled
             from: spinbox.from
             to: spinbox.to
-            stepSize: 1
-            snapMode: QQC2.Slider.SnapAlways
+            stepSize: ShellActions.numberStep()
+            snapMode: ShellActions.numberSnaps() ? QQC2.Slider.SnapAlways : QQC2.Slider.NoSnap
             // The prototype's range input: a 7 px groove with the accent up to a round 16 px knob.
             background: Rectangle {
                 x: slider.leftPadding
@@ -107,12 +108,12 @@ FieldRow {
 
             onMoved: {
                 spinbox.value = value;
-                if (!pressed) {
+                if (ShellActions.commitsSlider(pressed)) {
                     root.valueModified();
                 }
             }
             onPressedChanged: {
-                if (!pressed) {
+                if (ShellActions.commitsSlider(pressed)) {
                     spinbox.value = value;
                     root.valueModified();
                 }

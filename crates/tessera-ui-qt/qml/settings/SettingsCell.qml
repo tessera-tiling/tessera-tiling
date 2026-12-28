@@ -1114,7 +1114,7 @@ Item {
             drawn: cell.drawn
             label: Ui.text(cell.heading) || Ui.text(cell.node)
             buttonText: cell.model.actions[cell.anchor] || Ui.text(cell.control) || Ui.text(cell.node)
-            link: cell.control.link === true || cell.control.symbol === "disclosure" || cell.control.kind === "Link"
+            link: cell.control.actionLink === true
             text: buttonText
             description: Ui.text(cell.description)
             enabled: cell.control.enabled

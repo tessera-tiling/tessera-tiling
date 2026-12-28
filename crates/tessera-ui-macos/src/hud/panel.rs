@@ -19,7 +19,9 @@ use std::cell::Cell;
 use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
 use tessera_ui::hud::HUD_CARD;
-use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{
+    Contrast, GUIDE_ABOVE_WINDOWS, GuideViewport, Panel, PanelEvent, PanelSurface, Scene,
+};
 
 struct Input(Cell<Option<PanelEvent>>);
 define_class!(
@@ -175,7 +177,7 @@ impl Guide {
         };
         // SAFETY: Guide retains the panel until the poll loop releases its surface.
         unsafe { window.setReleasedWhenClosed(false) };
-        window.setLevel(3);
+        window.setLevel(if GUIDE_ABOVE_WINDOWS { 3 } else { 0 });
         window.setOpaque(false);
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setHasShadow(true);
@@ -228,8 +230,8 @@ impl PanelSurface for Guide {
             size = CGSize::new(frame.width().into(), frame.height().into());
         } else if let Some(screen) = NSScreen::mainScreen(mtm) {
             let area = screen.visibleFrame().size;
-            size.width = size.width.min(area.width - 32.);
-            size.height = size.height.min(area.height - 32.);
+            (size.width, size.height) = GuideViewport::AppKit
+                .fallback_size((size.width, size.height), (area.width, area.height));
         }
         self.window.setContentSize(size);
         self.window.setTitle(&NSString::from_str(&panel.title));
@@ -299,9 +301,11 @@ impl PanelSurface for Guide {
         self.shown = Some((scene, fields));
     }
     fn event(&mut self) -> Option<PanelEvent> {
-        self.window.ivars().0.take().or_else(|| {
-            (self.window.isVisible() && !self.window.isKeyWindow()).then_some(PanelEvent::Closed)
-        })
+        self.window
+            .ivars()
+            .0
+            .take()
+            .or_else(|| PanelEvent::deactivated(self.window.isVisible(), self.window.isKeyWindow()))
     }
     fn close(&mut self) {
         take_away(&self.window);

@@ -8,7 +8,7 @@ use iced::widget::canvas::{self, Frame, Path, Stroke, Text};
 use iced::{Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::pages::previews::{diagram_plan, picture_plan_settled};
-use tessera_ui::preview::{PicturePlan, miniature_cells, thumbnail_plan};
+use tessera_ui::preview::{PicturePlan, PictureWeights, miniature_cells, thumbnail_plan};
 use tessera_ui::toolkit::component::{Miniature, PreviewFrame};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -145,10 +145,10 @@ impl VectorPainter for FramePainter<'_> {
         ink: Rgba,
     ) {
         let font = iced::Font {
-            weight: if matches!(weight, Weight::Regular) {
-                iced::font::Weight::Normal
-            } else {
+            weight: if PictureWeights::AnyEmphasis.emphasized(weight) {
                 iced::font::Weight::Bold
+            } else {
+                iced::font::Weight::Normal
             },
             ..crate::surface_draw::FONT
         };

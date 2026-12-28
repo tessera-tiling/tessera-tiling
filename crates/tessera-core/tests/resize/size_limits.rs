@@ -157,3 +157,16 @@ fn tall_maximum_only_keeps_configured_placements_with_and_without_gaps() {
         }
     }
 }
+
+#[test]
+fn a_vertical_drag_does_not_name_a_neighbours_fixed_width() {
+    let state = state(LayoutId::Column, 2);
+    let before = frame_of(&state, 1);
+    let target = rect(
+        before.x(),
+        before.y(),
+        before.width(),
+        before.height() - 200,
+    );
+    assert_eq!(state.resize_clamp(WindowId::new(1), target), None);
+}

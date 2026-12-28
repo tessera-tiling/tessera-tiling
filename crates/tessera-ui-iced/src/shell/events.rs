@@ -115,9 +115,9 @@ pub(super) fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
 
 // Check every entry, including empty search fields that ignored the key.
 pub(super) fn undo_target(focus: &[bool]) -> Message {
-    if focus.contains(&true) {
-        Message::Sink
-    } else {
+    if tessera_ui::toolkit::event::routing::undo_from_entries(focus) {
         Message::Undo
+    } else {
+        Message::Sink
     }
 }

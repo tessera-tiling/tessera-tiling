@@ -38,7 +38,8 @@ use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, Inset, LayoutSpec, Region, ShellFrame,
-    SizeRule, Span, TranslationTable, child_form, child_hints, container_form, stretches_across,
+    SizeRule, Span, TranslationTable, allocate_row, child_form, child_hints, container_form,
+    peer_cross_alignment,
 };
 use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, ControlSize, Measure, Spacing, Text};
 use tessera_ui::toolkit::peers::{
@@ -378,7 +379,7 @@ fn show_number(knob: Option<&gtk4::Adjustment>, box_: &gtk4::SpinButton, number:
     box_.adjustment().configure(
         f64::from(number.value),
         f64::from(number.box_low()),
-        f64::from(u32::MAX),
+        f64::from(NumberState::BOX_HIGH),
         step,
         step,
         0.0,

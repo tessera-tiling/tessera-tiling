@@ -22,7 +22,10 @@ impl KWinIpcClient {
         operation_id: OperationId,
         hotkeys: Vec<WireHotkey>,
     ) -> Result<OperationResult<Vec<u32>>, KWinIpcError> {
-        self.shared.state().woken.registered(&hotkeys);
+        self.shared
+            .state()
+            .woken
+            .registered(hotkeys.iter().map(|h| (h.id, h.sequence.as_str())));
         let command = KWinCommand::RegisterHotkeys {
             epoch,
             operation_id: operation_id.0,

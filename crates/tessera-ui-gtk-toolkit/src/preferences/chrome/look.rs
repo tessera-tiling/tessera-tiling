@@ -39,7 +39,11 @@ pub(super) fn under_xfwm4(window: &impl gtk4::prelude::IsA<gtk4::Widget>) -> boo
     use gdk4_x11::prelude::*;
     gtk4::prelude::WidgetExt::display(window)
         .downcast::<gdk4_x11::X11Display>()
-        .is_ok_and(|display| display.screen().window_manager_name() == "Xfwm4")
+        .is_ok_and(|display| {
+            PreferencesWindowPolicy::window_manager_draws_title(
+                &display.screen().window_manager_name(),
+            )
+        })
 }
 
 impl GtkLook for XfceLook {

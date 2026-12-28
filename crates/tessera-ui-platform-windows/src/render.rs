@@ -10,7 +10,7 @@ pub mod text;
 use std::fmt::Write as _;
 
 use tessera_ui::hud::{BADGE, HudCard, HudColor};
-use tessera_ui::preview::{PreviewPalette, miniature_cells, thumbnail_plan};
+use tessera_ui::preview::{PictureWeights, PreviewPalette, miniature_cells, thumbnail_plan};
 use tessera_ui::toolkit::component::{Level, Miniature};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -135,11 +135,7 @@ impl VectorPainter for SvgPainter {
         );
     }
     fn draw_centered_text(&mut self, r: RectF, text: &str, size: f64, weight: Weight, color: Rgba) {
-        let bold = if matches!(weight, Weight::Regular) {
-            400
-        } else {
-            600
-        };
+        let bold = PictureWeights::AnyEmphasis.svg_weight(weight);
         let text = text
             .replace('&', "&amp;")
             .replace('<', "&lt;")

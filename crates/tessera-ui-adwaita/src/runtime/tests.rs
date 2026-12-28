@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use tessera_ui::ColorScheme;
 
 /// Light and Dark force their scheme; System takes the resolved system nick.
 #[test]

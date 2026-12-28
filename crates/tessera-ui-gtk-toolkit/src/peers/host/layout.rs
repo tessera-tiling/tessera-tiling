@@ -49,14 +49,6 @@ impl Host {
                     .map(|columns| (columns, gap)),
             );
             let boxed = box_orientation(line, orientation);
-            // A child that asks to fill (a custom row with no title of its own) takes the line
-            // from the title, which then gives its room up.
-            let fills = !stacked
-                && self
-                    .entries
-                    .borrow()
-                    .iter()
-                    .any(|entry| matches!(entry.hint.size, SizeRule::Fill));
             // Only a row with a title trails its parts after it; a row without one leads with
             // its parts, in the column of the parts of its titled siblings.
             let titled = self.titled.get();
@@ -66,20 +58,19 @@ impl Host {
             if boxed {
                 line.set_spacing(if titled { px(gap) } else { 0 });
             }
-            let stretch = hint.align == Align::Stretch || fills;
+            let row = allocate_row(stacked, titled, hint.align, || {
+                self.entries
+                    .borrow()
+                    .iter()
+                    .any(|entry| matches!(entry.hint.size, SizeRule::Fill))
+            });
             // The texts box is the title's and description's parent: a leading diagram is the
             // line's first child and keeps the size the core gave it.
             if let Some(texts) = under.parent() {
-                texts.set_hexpand(titled && !fills);
+                texts.set_hexpand(row.expand_title);
             }
-            flow.set_hexpand(stretch);
-            flow.set_halign(if stretch {
-                gtk4::Align::Fill
-            } else if stacked || !titled {
-                gtk4::Align::Start
-            } else {
-                gtk4::Align::End
-            });
+            flow.set_hexpand(row.controls == Align::Stretch);
+            flow.set_halign(native_alignment(row.controls));
         }
         if let Some(group) = self.fraction_flow.borrow().as_ref() {
             group.set_orientation(orientation);

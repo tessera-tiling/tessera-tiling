@@ -131,7 +131,7 @@ pub use rule_destination::{
 };
 #[cfg(any(unix, windows))]
 pub use session::WakeDescriptor;
-pub use session::{FACET_OPERATIONS, Facet};
+pub use session::{FACET_OPERATIONS, Facet, WokenShortcut};
 pub use snapshot_cache::SnapshotCache;
 pub use tracker::{Heartbeat, TopLevelTracker};
 #[cfg(unix)]

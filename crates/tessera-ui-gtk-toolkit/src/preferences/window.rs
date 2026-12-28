@@ -487,9 +487,13 @@ fn escape_key(
             };
             if keyval == gtk4::gdk::Key::z
                 && modifiers == gtk4::gdk::ModifierType::CONTROL_MASK
-                && !gtk4::prelude::GtkWindowExt::focus(&window)
-                    .is_some_and(|w| w.is::<gtk4::Editable>() || w.is::<gtk4::TextView>())
-                && open_layer(window.upcast_ref()).is_none()
+                && tessera_ui::toolkit::event::routing::routes_undo(
+                    true,
+                    gtk4::prelude::GtkWindowExt::focus(&window)
+                        .is_some_and(|w| w.is::<gtk4::Editable>() || w.is::<gtk4::TextView>()),
+                    false,
+                    open_layer(window.upcast_ref()).is_some(),
+                )
             {
                 post(WindowInput::UndoKey {
                     button_focused: toasts

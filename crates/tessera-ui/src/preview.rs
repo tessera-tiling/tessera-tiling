@@ -12,6 +12,7 @@ mod easing;
 mod palette;
 mod picture;
 mod plan;
+mod presentation;
 mod scene;
 mod screen;
 mod spacing;
@@ -36,6 +37,7 @@ pub use plan::{
     Badge, Canvas, CellPlan, PaletteRole, PictureClock, PictureFit, PicturePlan, RoundRect,
     ScreenGradient, ScreenPlan, Strip, TitleLine, WindowPlan,
 };
+pub use presentation::*;
 pub use scene::{PreviewScene, PreviewWindow, WindowPose};
 pub use screen::{screen_frame_height, screen_picture};
 

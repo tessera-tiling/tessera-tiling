@@ -32,7 +32,7 @@ QQC2.ScrollView {
     readonly property var page: model.tree
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
-    readonly property bool dark: (host && host.dark) || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
+    readonly property bool dark: ShellActions.panelDark(!!(host && host.dark), Kirigami.Theme.backgroundColor.hslLightness)
     readonly property var scheme: drawn ? (dark ? drawn.dark : drawn.light) : null
     readonly property var monitorCard: part(page, "monitors")
     readonly property var monitors: part(monitorCard, "monitor-scope")
@@ -52,7 +52,7 @@ QQC2.ScrollView {
     contentWidth: availableWidth
 
     // Escape goes to the page; one it does not take closes the window.
-    Keys.onEscapePressed: if (!areas.escape()) root.host.close()
+    Keys.onEscapePressed: if (areas.closeAfterEscape(areas.escape())) root.host.close()
 
     // The child of `node` the tree calls `name`, `null` when it has none.
     function part(node, name) {
@@ -105,17 +105,19 @@ QQC2.ScrollView {
             // A page notice floats once, when the core gives it another identity; one the core
             // expired leaves the window with it.
             const shown = root.model.notice;
-            const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
+            const notice = next.notice;
+            const noticeChange = ShellActions.pageToastChange(shown !== null, String(shown?.id ?? ""), shown?.text ?? "",
+                notice !== null, String(notice?.id ?? ""), notice?.text ?? "");
             Ui.redraw(column, () => { root.model = next; });
             if (next.dialog && !consentPrompt.opened)
                 consentPrompt.open();
             else if (!next.dialog && consentPrompt.opened)
                 consentPrompt.close();
             const window = root.host;
-            if (noticed && window && window.say) {
+            if (noticeChange === 1 && window && window.say) {
                 const undoId = next.notice.undoId;
                 window.say(next.notice, undoId === "" ? null : () => root.press(undoId), "areas-undo", next.notice.id);
-            } else if (next.notice === null && shown !== null && window && window.closePageToast) {
+            } else if (noticeChange === 2 && window && window.closePageToast) {
                 window.closePageToast();
             }
         }
@@ -414,7 +416,7 @@ QQC2.ScrollView {
                     restoreMode: Binding.RestoreNone
                 }
                 // Escape goes to the page; one it does not take closes the window.
-                Keys.onEscapePressed: if (!areas.escape()) root.host.close()
+                Keys.onEscapePressed: if (areas.closeAfterEscape(areas.escape())) root.host.close()
                 TextMetrics {
                     id: placeholderSize
                     font: search.font
@@ -546,7 +548,7 @@ QQC2.ScrollView {
                     Accessible.name: bar.move ? (bar.move.accessibleName || displayText) : ""
                     model: bar.move ? bar.move.options.map(option => option.text) : []
                     // The arrow keys of the closed box start at the first option.
-                    selected: 0
+                    selected: areas.closedMoveIndex()
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {
@@ -561,7 +563,7 @@ QQC2.ScrollView {
 
         // "When moving" and "Monitors": each title with its rule, then the switches the tree declares in a Plasma form list.
         Repeater {
-            model: ["on-move", "monitor-return"]
+            model: JSON.parse(SettingsPolicy.areasTail())
             ColumnLayout {
                 readonly property string nodeId: group?.id ?? ""
                 id: onMove
