@@ -313,15 +313,14 @@ impl PictureParts<'_> {
             }
         } else if let Some(frame) = self.preview {
             return frame.artwork(self.drawn, dark, high_contrast, width, height, playback);
-        } else if let Some(geometry) = self.diagram {
+        } else {
+            let geometry = self.diagram?;
             let Some(diagram) = Diagram::for_geometry(geometry, self.compact) else {
                 return Some(ResolvedNode::diagram_fallback(
                     geometry, self.drawn, dark, width, height,
                 ));
             };
             Artwork::Diagram(diagram)
-        } else {
-            return None;
         };
         art.frame(dark, Some(palette), None, playback)
     }
