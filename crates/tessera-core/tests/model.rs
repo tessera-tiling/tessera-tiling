@@ -291,6 +291,34 @@ mod session_model {
         );
     }
 
+    mod limit_evidence {
+        use super::*;
+
+        #[test]
+        fn an_opening_floor_sample_and_its_duplicate_do_not_bind_the_tile() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 525);
+            clamp(&mut state, id, 400, 525);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn agreeing_opening_samples_at_different_requests_do_not_bind_the_tile() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 525);
+            clamp(&mut state, id, 450, 525);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn changing_size_steps_never_establish_a_floor() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 425);
+            clamp(&mut state, id, 430, 450);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+    }
+
     #[test]
     fn a_ladder_of_growing_answers_during_a_drag_teaches_no_floor() {
         // The owner's macOS capture: 895 asked, then 898, 964, 1007, 1048, 1083, 1124 came back.
