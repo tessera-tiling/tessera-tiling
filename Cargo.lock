@@ -5912,7 +5912,7 @@ dependencies = [
 name = "tessera-app-test-support"
 version = "1.0.0-beta.6"
 dependencies = [
- "objc2-foundation",
+ "objc2-foundation 0.3.2",
  "pretty_assertions",
  "rustix 1.1.7",
  "serde_json",
