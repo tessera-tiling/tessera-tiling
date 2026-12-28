@@ -27,7 +27,15 @@ fn render_scaled(
     focus: Option<&NodeId>,
     scale: u32,
 ) -> Vec<u8> {
-    render_scaled_on(items, size, dark, focus, scale, None)
+    render_scaled_on(
+        items,
+        size,
+        dark,
+        focus,
+        scale,
+        None,
+        std::time::Duration::ZERO,
+    )
 }
 
 fn render_scaled_on(
@@ -37,16 +45,11 @@ fn render_scaled_on(
     focus: Option<&NodeId>,
     scale: u32,
     background: Option<iced::Color>,
+    elapsed: std::time::Duration,
 ) -> Vec<u8> {
     for item in items {
         if let crate::surface_draw::Widget::Picture(picture) = &item.widget {
-            picture.prepare_for_snapshot(
-                dark,
-                item.frame.2,
-                item.frame.3,
-                scale as f32,
-                std::time::Duration::ZERO,
-            );
+            picture.prepare_for_snapshot(dark, item.frame.2, item.frame.3, scale as f32, elapsed);
         }
     }
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
@@ -103,6 +106,7 @@ fn render_scaled_on(
 struct IcedArtwork {
     case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
     items: Vec<Item>,
+    elapsed: std::time::Duration,
 }
 
 impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork {
@@ -111,9 +115,12 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
         use tessera_ui::toolkit::peers::Peer;
         let store = MirrorStore::new();
         IcedPeer::new(&case.node, &store).update(&case.node);
-        self.items =
-            crate::surface_draw::plan(&store, tessera_ui::toolkit::id::Surface::Preferences);
-        crate::surface_draw::picture_motion(&mut self.items, true);
+        self.items = crate::surface_draw::plan(&store, case.node.id.surface());
+        crate::surface_draw::picture_motion(
+            &mut self.items,
+            case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+        );
+        self.elapsed = std::time::Duration::ZERO;
         self.case = Some(case.clone());
     }
 
@@ -126,6 +133,7 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
             None,
             case.scale,
             Some(iced::Color::TRANSPARENT),
+            self.elapsed,
         );
         // tiny-skia returns premultiplied pixels; the shared comparator expects straight alpha.
         for pixel in pixels.chunks_exact_mut(4) {
@@ -157,8 +165,42 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
 }
 
 #[test]
-fn iced_still_artwork_conforms() {
-    tessera_ui_test_support::conformance::assert_still_artwork_conforms(&mut IcedArtwork::default());
+fn iced_still_artwork_1x() {
+    tessera_ui_test_support::conformance::assert_still_artwork_at_scale(
+        &mut IcedArtwork::default(),
+        1,
+    );
+}
+
+#[test]
+fn iced_still_artwork_2x() {
+    tessera_ui_test_support::conformance::assert_still_artwork_at_scale(
+        &mut IcedArtwork::default(),
+        2,
+    );
+}
+
+impl tessera_ui_test_support::conformance::RealizedArtwork for IcedArtwork {
+    fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::show(self, case);
+    }
+    fn advance(&mut self, elapsed_ms: u32) {
+        self.elapsed = std::time::Duration::from_millis(u64::from(elapsed_ms));
+    }
+    fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::capture(self)
+    }
+    fn decoration_exposed(&self) -> bool {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::decoration_exposed(self)
+    }
+    fn close(&mut self) {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::close(self);
+    }
+}
+
+#[test]
+fn iced_artwork_without_smil_or_native_paths() {
+    tessera_ui_test_support::conformance::assert_artwork_conforms(&mut IcedArtwork::default());
 }
 
 #[test]
