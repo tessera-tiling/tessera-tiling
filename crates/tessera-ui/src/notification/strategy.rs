@@ -28,6 +28,15 @@ pub trait NotificationStrategy {
     }
 }
 
+/// A delivered button is live only until its own deadline and while its generation is current.
+pub fn notice_delivery_current(
+    issued: u64,
+    current: u64,
+    deadline: std::time::Instant,
+    now: std::time::Instant,
+) -> bool {
+    issued == current && now < deadline
+}
 /// The action a press on a native notification's body invokes.
 pub const BODY_ACTION_INDEX: usize = 0;
 
@@ -186,6 +195,14 @@ impl NotificationStrategy for HudNotificationStrategy {
 mod tests {
     use crate::hud::HudNotice;
 
+    #[test]
+    fn swap_delivery_callback_expires_and_replacement_invalidates_it() {
+        let start = std::time::Instant::now();
+        let deadline = start + std::time::Duration::from_secs(8);
+        assert!(super::notice_delivery_current(7, 7, deadline, start));
+        assert!(!super::notice_delivery_current(7, 8, deadline, start));
+        assert!(!super::notice_delivery_current(7, 7, deadline, deadline));
+    }
     #[test]
     fn offered_actions_require_a_server_answer_but_unsupported_actions_can_downgrade() {
         use super::notice_has_interactive_actions;

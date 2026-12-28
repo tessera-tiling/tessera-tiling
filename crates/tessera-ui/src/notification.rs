@@ -45,5 +45,6 @@ pub use error::NotificationError;
 pub use notifier::Notifier;
 pub use strategy::{
     BODY_ACTION_INDEX, HudNotificationStrategy, NotificationStrategy, body_action_index,
-    complete_queued_notice, freedesktop_body_action, notice_has_interactive_actions,
+    complete_queued_notice, freedesktop_body_action, notice_delivery_current,
+    notice_has_interactive_actions,
 };
