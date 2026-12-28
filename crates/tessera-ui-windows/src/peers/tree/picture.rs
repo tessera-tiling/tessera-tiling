@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc::{SyncSender, sync_channel},
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tessera_ui::preview::artwork::{Frame, PREPARED_BYTES_LIMIT, PictureContext, Playback};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use windows_reactor::{Component, ComponentContext, ComponentTimer};
@@ -70,7 +70,7 @@ pub(super) struct Picture {
     sources: [Option<EncodedImage>; 2],
     shown: usize,
     loading: Option<(usize, Render)>,
-    next: u32,
+    started: Option<Instant>,
     finished: bool,
     timer: Option<ComponentTimer>,
     window: Option<windows::Win32::Foundation::HWND>,
@@ -84,7 +84,7 @@ impl Picture {
         self.generation = self.generation.wrapping_add(1);
         self.loading = None;
         self.sources[1 - self.shown] = None;
-        self.next = 0;
+        self.started = None;
         self.finished = false;
         self.window = None;
         self.prepare(Render::Initial, input, context);
@@ -152,7 +152,7 @@ impl Component for Picture {
             sources: [None, None],
             shown: 0,
             loading: None,
-            next: 0,
+            started: None,
             finished: false,
             timer: None,
             window: None,
@@ -194,14 +194,16 @@ impl Component for Picture {
                 self.sources[1 - slot] = None;
                 match render {
                     Render::Initial if input.duration_ms > 0 && !reduced_motion() => {
+                        self.started = Some(Instant::now());
                         self.prepare(Render::Frame(0), input, context);
                     }
-                    Render::Frame(_) => {
-                        self.next = self.next.saturating_add(input.frame_ms.max(1));
-                        self.timer = Some(context.set_timeout(
-                            Duration::from_millis(u64::from(input.frame_ms.max(1))),
-                            PictureMessage::Tick(generation),
+                    Render::Frame(elapsed) => {
+                        let deadline = Duration::from_millis(u64::from(
+                            elapsed.saturating_add(input.frame_ms.max(1)),
                         ));
+                        let delay = deadline.saturating_sub(self.started.unwrap().elapsed());
+                        self.timer =
+                            Some(context.set_timeout(delay, PictureMessage::Tick(generation)));
                     }
                     _ => self.finished = true,
                 }
@@ -228,11 +230,13 @@ impl Component for Picture {
                         windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool()
                     }
                 });
-                let render = if hidden || reduced_motion() || self.next >= input.duration_ms {
-                    Render::Final
-                } else {
-                    Render::Frame(self.next)
-                };
+                let elapsed = self.started.unwrap().elapsed().as_millis();
+                let render =
+                    if hidden || reduced_motion() || elapsed >= u128::from(input.duration_ms) {
+                        Render::Final
+                    } else {
+                        Render::Frame(elapsed as u32)
+                    };
                 self.prepare(render, input, context);
             }
             _ => {}
@@ -281,6 +285,7 @@ mod tests {
     struct Services {
         work: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
         timers: AtomicUsize,
+        delays: Mutex<Vec<Duration>>,
         cancellations: Arc<AtomicUsize>,
     }
     struct Timer(Arc<AtomicUsize>);
@@ -295,10 +300,11 @@ mod tests {
         }
         fn set_timeout(
             &self,
-            _: Duration,
+            delay: Duration,
             _: Box<dyn FnOnce() + Send>,
         ) -> Arc<dyn ComponentTimerRegistration> {
             self.timers.fetch_add(1, Ordering::SeqCst);
+            self.delays.lock().unwrap().push(delay);
             Arc::new(Timer(self.cancellations.clone()))
         }
     }
@@ -418,6 +424,30 @@ mod tests {
         let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
         assert_eq!(services.timers.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn delayed_frame_does_not_add_another_frame_interval() {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", input(4900))],
+        );
+        finish_worker();
+        host.drain(64);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        finish_worker();
+        host.drain(64);
+        std::thread::sleep(Duration::from_millis(100));
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        assert_eq!(
+            services.delays.lock().unwrap().last(),
+            Some(&Duration::ZERO)
+        );
     }
 
     #[test]
