@@ -30,8 +30,8 @@ define_class!(
         fn key_down(&self, event: &NSEvent) {
             let modifiers = NSEventModifierFlags::Shift | NSEventModifierFlags::Control
                 | NSEventModifierFlags::Option | NSEventModifierFlags::Command;
-            if event.keyCode() == 49 && !event.modifierFlags().intersects(modifiers) {
-                if self.isEnabled() {
+            if event.keyCode() == 49 {
+                if !event.isARepeat() && !event.modifierFlags().intersects(modifiers) && self.isEnabled() {
                     // SAFETY: the button and its target belong to the main-thread AppKit tree.
                     unsafe { self.performClick(None) };
                 }
