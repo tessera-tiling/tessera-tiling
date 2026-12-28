@@ -245,6 +245,66 @@ impl Session {
         }
     }
 
+    /// Returns the first refusal in proposed frames from an external layout.
+    #[must_use]
+    pub fn script_frames_refusal(
+        &self,
+        output: OutputId,
+        placements: &[Placement],
+    ) -> Option<LayoutError> {
+        let Some(area) = self.output_work_area(output) else {
+            return Some(LayoutError::DegenerateGeometry);
+        };
+        for (index, placement) in placements.iter().enumerate() {
+            let frame = placement.frame;
+            if !self
+                .window(placement.window)
+                .is_some_and(|window| window.output() == output && self.is_window_tiled(window))
+                || area.intersection(frame) != Some(frame)
+                || placements[..index]
+                    .iter()
+                    .any(|other| other.window == placement.window)
+            {
+                return Some(LayoutError::DegenerateGeometry);
+            }
+            let floor = self.minimum_floor(placement.window);
+            let ceiling = self.maximum_ceiling(placement.window);
+            for (axis, required, available, maximum) in [
+                (
+                    crate::layout::SizeAxis::Width,
+                    floor.width,
+                    frame.width(),
+                    ceiling.width,
+                ),
+                (
+                    crate::layout::SizeAxis::Height,
+                    floor.height,
+                    frame.height(),
+                    ceiling.height,
+                ),
+            ] {
+                if available < required {
+                    let first = self
+                        .allocation_order(output)
+                        .iter()
+                        .position(|&window| window == placement.window)
+                        .unwrap_or(index);
+                    return Some(LayoutError::StripFloorsExceedArea {
+                        axis,
+                        first,
+                        end: first + 1,
+                        required: u64::from(required),
+                        available,
+                    });
+                }
+                if maximum != 0 && available > maximum {
+                    return Some(LayoutError::DegenerateGeometry);
+                }
+            }
+        }
+        None
+    }
+
     /// Placements of the BSP `tree` over `work_area`.
     ///
     /// The tree decides the order; the constraints (padding, frame margins,

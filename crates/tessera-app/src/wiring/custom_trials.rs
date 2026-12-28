@@ -39,24 +39,7 @@ pub(super) fn script_placements_fit(
     output: OutputId,
     placements: &[Placement],
 ) -> bool {
-    let Some(area) = state.output_work_area(output) else {
-        return false;
-    };
-    placements.iter().enumerate().all(|(index, placement)| {
-        let floor = state.minimum_floor(placement.window);
-        let ceiling = state.maximum_ceiling(placement.window);
-        state
-            .window(placement.window)
-            .is_some_and(|window| window.output() == output && state.is_window_tiled(window))
-            && area.intersection(placement.frame) == Some(placement.frame)
-            && placement.frame.width() >= floor.width
-            && placement.frame.height() >= floor.height
-            && (ceiling.width == 0 || placement.frame.width() <= ceiling.width)
-            && (ceiling.height == 0 || placement.frame.height() <= ceiling.height)
-            && !placements[..index]
-                .iter()
-                .any(|other| other.window == placement.window)
-    })
+    state.script_frames_refusal(output, placements).is_none()
 }
 
 pub(super) fn same_script(current: &ActiveCustomLayout, expected: &ActiveCustomLayout) -> bool {
@@ -185,6 +168,33 @@ impl App {
         })
     }
 
+    fn report_script_refusal(
+        &mut self,
+        output: OutputId,
+        trial: &ScriptExchange,
+        reason: LayoutError,
+    ) {
+        let mut changed = Vec::new();
+        for target in trial.candidate.tiled_outputs() {
+            let old = trial.before.tiled_window_ids(target);
+            let new = trial.candidate.tiled_window_ids(target);
+            changed.extend(
+                new.iter().enumerate().filter_map(|(rank, &window)| {
+                    (old.get(rank) != Some(&window)).then_some(window)
+                }),
+            );
+        }
+        if changed.is_empty() {
+            changed.extend(trial.candidate.active_window());
+        }
+        let error = CoreError::Layout(reason).exchange(&trial.candidate, output, &changed);
+        let error = self.room_error(output, &error);
+        if let Some(detail) = error.detail() {
+            self.failed_layouts.insert(output, detail.to_owned());
+        }
+        self.notify_room_error(&error);
+    }
+
     pub(super) fn complete_script_exchange(
         &mut self,
         job: FinishedLayoutJob,
@@ -212,20 +222,24 @@ impl App {
             if let Some(move_) = trial.overflow {
                 return self.try_overflow_move(move_);
             }
-            let error = self.script_room_refusal(output);
-            self.notify_room_error(&error);
+            self.report_script_refusal(output, &trial, LayoutError::DegenerateGeometry);
             return Ok(());
         };
         let windows = trial.candidate.tiled_window_ids(output);
-        if self.layouts.window_ids(&trial.candidate, output)? != job.window_ids
+        let refusal = if self.layouts.window_ids(&trial.candidate, output)? != job.window_ids
             || done.placements.len() != windows.len()
-            || !script_placements_fit(&trial.candidate, output, &done.placements)
         {
+            Some(LayoutError::DegenerateGeometry)
+        } else {
+            trial
+                .candidate
+                .script_frames_refusal(output, &done.placements)
+        };
+        if let Some(reason) = refusal {
             if let Some(move_) = trial.overflow {
                 return self.try_overflow_move(move_);
             }
-            let error = self.script_room_refusal(output);
-            self.notify_room_error(&error);
+            self.report_script_refusal(output, &trial, reason);
             return Ok(());
         }
         trial.replies.push((output, script, done.placements));

@@ -305,6 +305,14 @@ impl App {
             crate::runtime::hud_controller::report(&self.localizer, &error);
         }
         let delta = self.state.observe(change);
+        for &window in &delta.windows_changed {
+            if let Some(output) = self.state.disprove_observed_height(window)
+                && self.custom_layout_of(Some(output)).is_none()
+                && self.state.scope_contains(output)
+            {
+                self.push_retile(output, RelayoutCause::WindowTopology);
+            }
+        }
         self.remember_spanning_monitors();
         self.finish_restores();
         // An open Layouts page shows the layout its controls change, which follows the focus.

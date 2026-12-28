@@ -117,12 +117,9 @@ impl CoreError {
             || matches!(self, Self::ExchangeRefused(_))
     }
 
-    pub(crate) fn exchange(
-        self,
-        state: &crate::Session,
-        output: OutputId,
-        windows: &[WindowId],
-    ) -> Self {
+    /// Adds facts from a proposed arrangement that has not been committed.
+    #[must_use]
+    pub fn exchange(self, state: &crate::Session, output: OutputId, windows: &[WindowId]) -> Self {
         let Self::Layout(reason) = self else {
             return self;
         };

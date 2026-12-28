@@ -346,6 +346,50 @@ fn fixed_width_window_outgrows_its_transient_opening_height_without_a_drag() {
 }
 
 #[test]
+fn a_confirmed_learned_height_is_rechecked_on_a_user_retile_or_larger_read() {
+    use tessera_backend::BackendEvent;
+    for later_read in [false, true] {
+        let mut fx = fixed_width_fixture();
+        let settings = WindowId::new(SETTINGS);
+        let clock = fx.manual_clock();
+        fx.shared.max_heights.lock().unwrap().insert(settings, 534);
+        grow_fixed_width_fixture(&mut fx);
+        for _ in 0..4 {
+            clock.advance(std::time::Duration::from_secs(1));
+            settle(&mut fx);
+        }
+        assert_eq!(fx.session.state().maximum_ceiling(settings).height, 534);
+        fx.shared.max_heights.lock().unwrap().remove(&settings);
+        if later_read {
+            let taller = rect(1260, 0, 740, 831);
+            {
+                let mut inventory = fx.shared.inventory.lock().unwrap();
+                let window = &mut inventory.as_mut().unwrap().windows[1];
+                window.frame = taller;
+                window.client = taller;
+            }
+            fx.push_event(BackendEvent::WindowFrameChanged {
+                window: settings,
+                frame: taller,
+            });
+        } else {
+            fx.handle(Input::Command(Command::ReevaluateWindows))
+                .unwrap();
+        }
+        for _ in 0..4 {
+            clock.advance(std::time::Duration::from_secs(1));
+            settle(&mut fx);
+        }
+        assert_eq!(
+            frames(&fx)[1],
+            rect(1260, 0, 740, 1119),
+            "later read: {later_read}"
+        );
+        assert_eq!(fx.session.state().maximum_ceiling(settings).height, 0);
+    }
+}
+
+#[test]
 fn a_window_that_never_corroborates_the_reply_exhausts_its_retry_budget() {
     use std::time::Duration;
     let mut fx = fixed_width_fixture();

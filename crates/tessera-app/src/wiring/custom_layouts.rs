@@ -456,40 +456,26 @@ impl App {
     fn complete_script_readmission(
         &mut self,
         job: FinishedLayoutJob,
-        trial: ScriptReadmission,
+        mut trial: ScriptReadmission,
     ) -> Result<(), EffectFailure> {
         let output = job.output;
         self.effects.extend(job.deferred_commands);
         let Some(layout) = self.custom_layout_of(Some(output)).cloned() else {
             return Ok(());
         };
-        if trial.before != self.state
-            || layout.key != job.layout.key
-            || layout.source != job.layout.source
-            || layout.state != job.layout.state
+        if !super::custom_trials::trial_is_current(&mut trial.before, &self.state)
+            || !super::custom_trials::same_script(&layout, &job.layout)
         {
             self.push_retile(output, RelayoutCause::CustomLayout);
             return Ok(());
         }
         if let LayoutResult::Done(done) = job.result
             && self.layouts.window_ids(&trial.candidate, output)? == job.window_ids
-            && trial
-                .candidate
-                .output_work_area(output)
-                .is_some_and(|area| {
-                    done.placements.iter().all(|placement| {
-                        let floor = trial.candidate.minimum_floor(placement.window);
-                        trial
-                            .candidate
-                            .window(placement.window)
-                            .is_some_and(|window| {
-                                window.output() == output && trial.candidate.is_window_tiled(window)
-                            })
-                            && area.intersection(placement.frame) == Some(placement.frame)
-                            && placement.frame.width() >= floor.width
-                            && placement.frame.height() >= floor.height
-                    })
-                })
+            && super::custom_trials::script_placements_fit(
+                &trial.candidate,
+                output,
+                &done.placements,
+            )
             && done.placements.iter().any(|placement| {
                 placement.window == trial.window
                     && tessera_core::overflow::accepts_readmission_slot(
@@ -503,6 +489,7 @@ impl App {
             })
         {
             let from = self.state.window(trial.window).map(Window::output);
+            trial.candidate.observed_seq = self.state.observed_seq;
             self.state = trial.candidate;
             if let Some(from) = from.filter(|&from| from != output) {
                 self.effects.push(Effect::MoveWindowToOutput {

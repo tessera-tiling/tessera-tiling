@@ -73,6 +73,23 @@ impl Session {
         (frame.height() > learned.height).then_some(frame)
     }
 
+    /// A newer inventory can disprove a height cap without a move request.
+    pub fn disprove_observed_height(&mut self, window: WindowId) -> Option<crate::OutputId> {
+        let window = self.window_mut(window)?;
+        let frame = window.observed.frame?;
+        let mut limit = window.model.learned_maximum?;
+        if limit.height == 0
+            || frame.height() <= limit.height
+            || window.observed.fullscreen.is_known_true()
+            || window.observed.maximized.is_known_true()
+        {
+            return None;
+        }
+        limit.height = 0;
+        window.model.learned_maximum = (!limit.is_unknown()).then_some(limit);
+        Some(window.output())
+    }
+
     /// Records the minimum size learned for `window`.
     ///
     /// The dimensions are merged: a window that first refused to shrink

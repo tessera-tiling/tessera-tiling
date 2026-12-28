@@ -90,6 +90,8 @@ fn a_window_that_refused_a_frame_of_the_script_does_not_flap(#[case] focused: u6
         if !floats(&fx) {
             break;
         }
+        fx.handle(Input::Command(Command::ReevaluateWindows))
+            .unwrap();
         answers.lock().unwrap().push((
             b,
             LayoutResult::Done(EvaluationOutcome {
