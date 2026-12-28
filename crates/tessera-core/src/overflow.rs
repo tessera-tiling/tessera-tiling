@@ -341,7 +341,7 @@ impl OverflowDrain {
 /// with the largest minimum in the dimension that fails, the lowest id winning a tie. A window
 /// the user set to tiled keeps its tile. `None` when no other window has such a minimum.
 ///
-/// When the allocator identifies a failing strip, only its members are eligible.
+/// Try a failing strip's members before any sibling in a containing split.
 /// An area too small for the layout itself fails in no dimension.
 #[must_use]
 pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId> {
@@ -364,6 +364,16 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
         let order = state.allocation_order(output);
         let failing = order.get(members.clone())?;
         let rank = |&id: &WindowId| (demand(id), std::cmp::Reverse(id.raw()));
+        let fits_without = |id| {
+            let mut candidate = state.clone();
+            let Some(window) = candidate.window_mut(id) else {
+                return false;
+            };
+            window.model.set_overflow_float(Some(OverflowFloat {
+                refused: LearnedMinimum::default(),
+            }));
+            candidate.placements_for_output(output).is_ok()
+        };
         if let Some(id) = failing
             .iter()
             .copied()
@@ -373,7 +383,12 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
             return Some(id);
         }
         if failing.iter().copied().any(eligible) {
-            return None;
+            // A window with no floor may still consume an internal frame gap.
+            return failing
+                .iter()
+                .copied()
+                .filter(|&id| eligible(id) && fits_without(id))
+                .min_by_key(|id| id.raw());
         }
         let mut siblings: Vec<_> = order
             .iter()
@@ -387,16 +402,10 @@ pub fn window_to_take_out(state: &Session, output: OutputId) -> Option<WindowId>
         } else {
             siblings.sort_unstable_by_key(|(_, id)| std::cmp::Reverse(rank(id)));
         }
-        return siblings.into_iter().map(|(_, id)| id).find(|&id| {
-            let mut candidate = state.clone();
-            let Some(window) = candidate.window_mut(id) else {
-                return false;
-            };
-            window.model.set_overflow_float(Some(OverflowFloat {
-                refused: LearnedMinimum::default(),
-            }));
-            candidate.placements_for_output(output).is_ok()
-        });
+        return siblings
+            .into_iter()
+            .map(|(_, id)| id)
+            .find(|&id| fits_without(id));
     }
     let mut without_heights = state.clone();
     for window in without_heights.windows.values_mut() {

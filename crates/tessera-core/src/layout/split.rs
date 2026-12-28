@@ -172,7 +172,7 @@ pub(super) fn restack(
         return Ok(());
     }
     let mut sizes: Vec<u32> = panes.iter().map(|(_, size)| *size).collect();
-    apply_floors(&mut sizes, floors).map_err(|error| match axis {
+    let floor_error = |error| match axis {
         Some(axis) => LayoutError::StripFloorsExceedArea {
             axis,
             first: range.start,
@@ -181,7 +181,13 @@ pub(super) fn restack(
             available: length,
         },
         None => error,
-    })?;
+    };
+    apply_floors(&mut sizes, floors).map_err(floor_error)?;
+    // A floor can consume the last point of an unbounded slot. Preserve the
+    // split responsible for that collapse so overflow can try its members.
+    if sizes.contains(&0) {
+        return Err(floor_error(LayoutError::FloorsExceedArea));
+    }
     apply_ceilings(&mut sizes, floors, ceilings)?;
     // `apply_floors` keeps the sum; `apply_ceilings` may leave a surplus
     // unplaced when every pane is at its ceiling, so the sizes can add up to
