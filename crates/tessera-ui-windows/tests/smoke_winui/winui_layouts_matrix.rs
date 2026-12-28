@@ -143,7 +143,48 @@ fn visible_label_text(window: HWND, name: &str) -> Option<String> {
     })
 }
 
-fn painted_label_pixels(label: RECT, dark: bool) -> usize {
+fn label_text_rectangles(window: HWND, name: &str) -> Option<Vec<RECT>> {
+    use windows::Win32::System::Ole::{
+        SafeArrayAccessData, SafeArrayDestroy, SafeArrayGetLBound, SafeArrayGetUBound,
+        SafeArrayUnaccessData,
+    };
+    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, UIA_TextPatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: the UIA range and its returned SAFEARRAY are owned and released in this scope.
+        unsafe {
+            let card = common::uia::named_element(automation, root, name)?;
+            let label = common::uia::named_element(automation, &card, name)?;
+            let pattern = label
+                .GetCurrentPattern(UIA_TextPatternId)?
+                .cast::<IUIAutomationTextPattern>()?;
+            let range = pattern.DocumentRange()?;
+            let array = range.GetBoundingRectangles()?;
+            let lower = SafeArrayGetLBound(array, 1)?;
+            let upper = SafeArrayGetUBound(array, 1)?;
+            let mut data = std::ptr::null_mut();
+            SafeArrayAccessData(array, &mut data)?;
+            let values =
+                std::slice::from_raw_parts(data.cast::<f64>(), (upper - lower + 1) as usize);
+            let rects = values
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|r| RECT {
+                    left: r[0].floor() as i32,
+                    top: r[1].floor() as i32,
+                    right: (r[0] + r[2]).ceil() as i32,
+                    bottom: (r[1] + r[3]).ceil() as i32,
+                })
+                .collect();
+            SafeArrayUnaccessData(array)?;
+            SafeArrayDestroy(array)?;
+            Ok(rects)
+        }
+    })
+}
+
+fn painted_label_pixels(label: RECT, dark: bool, spans: &[RECT], band: i32) -> (usize, bool) {
     use tessera_ui::toolkit::names::Color;
     use tessera_ui_tables::windows::Win32Translation;
     use windows::Win32::Graphics::Gdi::{
@@ -192,21 +233,42 @@ fn painted_label_pixels(label: RECT, dark: bool) -> usize {
                 .max()
                 .unwrap()
         };
+        let is_ink = |p: &[u8]| {
+            let value = color(p);
+            distance(value, ink) <= 80 && distance(value, background) >= 60
+        };
         let count = pixels
             .as_chunks::<4>()
             .0
             .iter()
-            .filter(|p| {
-                let value = color(*p);
-                distance(value, ink) <= 80 && distance(value, background) >= 60
-            })
+            .filter(|p| is_ink(*p))
             .count();
+        let covered = !spans.is_empty()
+            && spans.iter().all(|span| {
+                let left = (span.left - label.left).max(0);
+                let right = (span.right - label.left).min(width);
+                let top = (span.top - label.top).max(0);
+                let bottom = (span.bottom - label.top).min(height);
+                let mut bands = Vec::new();
+                for start in (left..right).step_by(band as usize) {
+                    let end = (start + band).min(right);
+                    bands.push((top..bottom).any(|y| {
+                        (start..end).any(|x| {
+                            let offset = ((y * width + x) * 4) as usize;
+                            is_ink(&pixels[offset..offset + 4])
+                        })
+                    }));
+                }
+                bands.iter().take(2).any(|&ink| ink)
+                    && bands.iter().rev().take(2).any(|&ink| ink)
+                    && !bands.windows(2).any(|pair| !pair[0] && !pair[1])
+            });
         SelectObject(copy, old);
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(copy);
         ReleaseDC(None, screen);
         copied.expect("capture label pixels");
-        count
+        (count, covered)
     }
 }
 
@@ -582,10 +644,14 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
                         scroll_to(window, position);
                         let (card, label) = card_label_bounds(window, name)?;
                         let (viewport, _) = gallery_viewport_bounds(window, name)?;
-                        (label.left >= card.left.max(viewport.left)
-                            && label.right <= card.right.min(viewport.right)
-                            && label.top >= card.top.max(viewport.top)
-                            && label.bottom <= card.bottom.min(viewport.bottom)
+                        (card.left >= viewport.left
+                            && card.right <= viewport.right
+                            && card.top >= viewport.top
+                            && card.bottom <= viewport.bottom
+                            && label.left >= card.left
+                            && label.right <= card.right
+                            && label.top >= card.top
+                            && label.bottom <= card.bottom
                             && label.right > label.left
                             && label.bottom > label.top
                             && visible_label_text(window, name).as_deref() == Some(name.as_str()))
@@ -593,10 +659,20 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
                     });
                 let label = label
                     .unwrap_or_else(|| panic!("{what}: label for {name} is not fully visible"));
-                let pixels = painted_label_pixels(label, scheme == "dark");
+                let spans = label_text_rectangles(window, name).expect("read label text bounds");
+                let (pixels, covered) = painted_label_pixels(
+                    label,
+                    scheme == "dark",
+                    &spans,
+                    (8 * dpi / 96).max(1) as i32,
+                );
                 assert!(
                     pixels >= 12,
                     "{what}: label for {name} has only {pixels} painted text pixels in {label:?}"
+                );
+                assert!(
+                    covered,
+                    "{what}: label for {name} has a gap in its painted text: {spans:?}"
                 );
             }
             scroll_to(window, 0.0);
