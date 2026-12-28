@@ -49,6 +49,9 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "layoutPassAllowed"]
         fn layout_pass_allowed(self: &ShellActions, entries: u32, distinct_seen: u32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "scaledTitleLine"]
+        fn scaled_title_line(self: &ShellActions, height: f64, scale: f64) -> f64;
 
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
@@ -189,6 +192,10 @@ mod qobject {
 impl qobject::ShellActions {
     pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {
         tessera_ui::toolkit::layout::layout_pass_allowed(entries, distinct_seen)
+    }
+
+    pub fn scaled_title_line(&self, height: f64, scale: f64) -> f64 {
+        tessera_ui::preview::scaled_title_line(height, scale)
     }
 
     pub fn undo_sequence(&self) -> QString {

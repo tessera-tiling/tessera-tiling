@@ -4,7 +4,10 @@
 use crate::peers::factory::QtFactory;
 use crate::peers::json::{badge_json, measure_name, monitor_topology_json, palette_json};
 use serde_json::{Value, json};
-use tessera_ui::preview::{PreviewColor, thumbnail_plan};
+use tessera_ui::preview::{
+    AREA_PICTURE_CANVAS_OPACITY, AREA_PICTURE_GLYPH_WEIGHT, AREA_PICTURE_PASSES, PreviewColor,
+    area_picture_ink, area_picture_tone, thumbnail_plan,
+};
 use tessera_ui::toolkit::component::{
     Level, Look, Miniature, MiniaturePiece, NodeState, TagTone, TreeNode,
 };
@@ -80,6 +83,7 @@ pub(crate) fn miniature_json(miniature: &Miniature, drawn: &DrawnValues) -> Valu
                     "rect": [piece.rect.x, piece.rect.y, piece.rect.width, piece.rect.height],
                     "letter": piece.letter,
                     "main": piece.main,
+                    "tone": area_picture_tone(piece.main),
                 })
             })
             .collect::<Vec<_>>()
@@ -141,6 +145,9 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> Value {
         "shadowGrowth": drawn.thumbnail.shadow_growth,
         "shadowAlpha": drawn.thumbnail.shadow_alpha,
         "shadowColor": drawn.thumbnail.shadow_color.hex(),
+        "paintPasses": AREA_PICTURE_PASSES,
+        "canvasOpacity": AREA_PICTURE_CANVAS_OPACITY,
+        "glyphWeight": AREA_PICTURE_GLYPH_WEIGHT.css(),
         "light": scheme_json(&drawn.light),
         "dark": scheme_json(&drawn.dark),
     })
@@ -149,9 +156,15 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> Value {
 pub(crate) fn scheme_json(scheme: &SchemeValues) -> Value {
     let colors = |fill: PreviewColor, stroke: PreviewColor, dots: PreviewColor| json!({ "fill": fill.hex(), "stroke": stroke.hex(), "dots": dots.hex() });
     let (window, accent) = (scheme.preview.window, scheme.preview.accent);
+    let ink = area_picture_ink(&scheme.preview);
     json!({
         "window": colors(window.fill, window.stroke, window.dots),
         "accent": colors(accent.fill, accent.stroke, accent.dots),
+        "miniature": {
+            "tiled": { "fill": ink.tile.hex(), "letter": ink.tiled_letter.hex() },
+            "main": { "fill": ink.main.hex(), "letter": ink.main_letter.hex() },
+            "outline": ink.outline_and_floating_letter.hex(),
+        },
         "palette": palette_json(&scheme.preview),
     })
 }

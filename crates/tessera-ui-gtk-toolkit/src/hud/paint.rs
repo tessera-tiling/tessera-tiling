@@ -181,14 +181,16 @@ impl VectorPainter for CairoVectorPainter<'_> {
         if text.is_empty() {
             return;
         }
-        let cairo_weight = if weight.css() >= 600 {
+        let cairo_weight = tessera_ui::preview::PictureWeights::SemiboldAndAbove.emphasized(weight);
+        let cairo_weight = if cairo_weight {
             cairo::FontWeight::Bold
         } else {
             cairo::FontWeight::Normal
         };
         self.cr
             .select_font_face("Sans", cairo::FontSlant::Normal, cairo_weight);
-        self.cr.set_font_size(size.max(1.0));
+        self.cr
+            .set_font_size(tessera_ui::preview::picture_text_size(size));
         if let Ok(extents) = self.cr.text_extents(text) {
             let x = rect.x + (rect.width - extents.width()) / 2.0 - extents.x_bearing();
             let y = rect.y + (rect.height - extents.height()) / 2.0 - extents.y_bearing();
@@ -232,7 +234,10 @@ pub(crate) fn paint_thumbnail(
     for (tile, main, floating) in tiles {
         let (x, y, w, h) = (tile.x * sx, tile.y * sy, tile.width * sx, tile.height * sy);
         draw_rounded_rect(cr, x, y, w, h, radius);
-        set_source(cr, if main { card.main_tile } else { card.tile_fill });
+        set_source(
+            cr,
+            tessera_ui::preview::hud_card_tile_fill(main, card.main_tile, card.tile_fill),
+        );
         let _ = cr.fill();
         if border > 0.0 {
             // A CSS border lies inside the box: stroke half a width in.

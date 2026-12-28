@@ -246,6 +246,10 @@ impl PictureClock {
         !reduced_motion && self.loop_ms > 0
     }
 
+    pub fn frame_interval(self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.frame_ms.max(1)))
+    }
+
     /// The moment to draw: `elapsed_ms` since the picture started, wrapped into the loop, while
     /// the picture animates; the settled one otherwise.
     #[must_use]

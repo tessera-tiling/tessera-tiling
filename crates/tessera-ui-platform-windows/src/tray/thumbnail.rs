@@ -4,9 +4,10 @@
 //! shows as its icon. The plan is in logical pixels; the scale (the DPI over 96) is the only
 //! conversion made here.
 
+use tessera_ui::preview::paint_menu_tile_layer;
 use tessera_ui::preview::tiles::MenuThumbnailPlan;
 use tessera_ui::thumbnail::RgbaCanvasPainter;
-use tessera_ui::toolkit::paint::{RectF, Rgba, VectorPainter};
+use tessera_ui::toolkit::paint::VectorPainter;
 
 use super::png_from_rgba;
 
@@ -22,20 +23,7 @@ pub(crate) fn menu_png(plan: &MenuThumbnailPlan, scale: f32) -> Option<Vec<u8>> 
     let mut painter = RgbaCanvasPainter::new(width, height);
     let scale = f64::from(scale);
     painter.scale(scale, scale);
-    painter.fill_rounded_rect(
-        RectF::from(plan.backdrop.rect),
-        plan.backdrop.radius,
-        Rgba::from_preview(plan.backdrop_color, plan.backdrop_opacity),
-    );
-    let accent = Rgba::from_preview(plan.accent, 1.0);
-    for tile in &plan.tiles {
-        let rect = RectF::from(tile.shape.rect);
-        if tile.main {
-            painter.fill_rounded_rect(rect, tile.shape.radius, accent);
-        } else {
-            painter.stroke_rounded_rect(rect, tile.shape.radius, accent, plan.stroke_width, None);
-        }
-    }
+    paint_menu_tile_layer(&mut painter, plan);
     let icon = painter.into_icon();
     png_from_rgba(icon.width, icon.height, &icon.pixels)
 }

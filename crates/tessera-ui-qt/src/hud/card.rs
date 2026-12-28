@@ -2,6 +2,7 @@
 //! The HUD card: the frames, colours and style the QML reads, the card content and the rectangle Qt measures for it.
 
 use super::*;
+use tessera_ui::preview::{TileDashing, layout_tile_dashed, miniature_paint_order};
 
 /// The frames as the card's thumbnail draws them: the JSON array
 /// `[{"x","y","w","h","main","float"}, ...]` in the card's own pixels; empty when there are none.
@@ -49,7 +50,7 @@ pub(super) struct FrameJson {
 /// The frames of the tiles of `layout`, for the page previews that draw a layout without a
 /// miniature of the core's.
 pub fn layout_frames_json(drawn: &DrawnValues, layout: LayoutId) -> String {
-    let floating = layout == LayoutId::Floating;
+    let floating = layout_tile_dashed(layout);
     frames_json(
         drawn,
         hud_tiles(layout)
@@ -61,19 +62,10 @@ pub fn layout_frames_json(drawn: &DrawnValues, layout: LayoutId) -> String {
 /// The frames of a card's miniature: the tiled windows, then the floating ones, which are
 /// always dashed.
 pub fn miniature_frames_json(drawn: &DrawnValues, miniature: &Miniature) -> String {
-    let floating = miniature.layout == LayoutId::Floating;
     frames_json(
         drawn,
-        miniature
-            .tiled
-            .iter()
-            .map(|piece| (piece.rect, piece.main, floating))
-            .chain(
-                miniature
-                    .floating
-                    .iter()
-                    .map(|piece| (piece.rect, piece.main, true)),
-            ),
+        miniature_paint_order(miniature, TileDashing::Layout)
+            .map(|(piece, dashed)| (piece.rect, piece.main, dashed)),
     )
 }
 

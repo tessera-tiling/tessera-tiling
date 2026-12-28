@@ -9,8 +9,10 @@ use crate::preferences::style::GtkThemePalette;
 use gtk4::cairo;
 use tessera_ui::preferences::pages::previews::picture_plan;
 #[cfg(test)]
-use tessera_ui::preview::PicturePlan;
-use tessera_ui::preview::{CellKind, PreviewPalette, ThumbnailCell, thumbnail_plan};
+use tessera_ui::preview::{CellKind, PicturePlan, PreviewPalette};
+use tessera_ui::preview::{
+    ThumbnailCell, preview_palette, spacing_preview_palette, thumbnail_plan,
+};
 use tessera_ui::toolkit::component::PreviewFrame;
 use tessera_ui::toolkit::drawn::DrawnValues;
 #[cfg(test)]
@@ -48,14 +50,8 @@ pub(super) fn draw_plan(
     paint_layout_preview(&mut painter, plan, palette);
 }
 
-/// Picks palette for the scheme resolved by the GTK look.
-pub(super) fn palette_for_scheme(drawn: &DrawnValues, dark: bool) -> &PreviewPalette {
-    if dark {
-        &drawn.dark.preview
-    } else {
-        &drawn.light.preview
-    }
-}
+#[cfg(test)]
+use tessera_ui::preview::preview_palette as palette_for_scheme;
 
 pub(super) struct ThumbnailPaint<'a> {
     pub(super) width: f64,
@@ -75,31 +71,6 @@ pub(super) struct PreviewPaint<'a> {
     pub(super) time_ms: u32,
 }
 
-pub(super) fn miniature_cells(
-    miniature: &tessera_ui::toolkit::component::Miniature,
-) -> Vec<ThumbnailCell> {
-    let cell = |piece: &tessera_ui::toolkit::component::MiniaturePiece, kind| ThumbnailCell {
-        rect: piece.rect,
-        letter: piece.letter.clone(),
-        kind,
-    };
-    let tiled = miniature.tiled.iter().map(|piece| {
-        cell(
-            piece,
-            if piece.main {
-                CellKind::Main
-            } else {
-                CellKind::Tiled
-            },
-        )
-    });
-    let floating = miniature
-        .floating
-        .iter()
-        .map(|piece| cell(piece, CellKind::Floating));
-    tiled.chain(floating).collect()
-}
-
 /// Paints the thumbnail cells on a surface, with the badge for hidden windows.
 pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
     if let Some(plan) = thumbnail_plan(
@@ -114,7 +85,7 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
         paint_area_miniature(
             &mut painter,
             &plan,
-            palette_for_scheme(paint.drawn, paint.dark),
+            preview_palette(paint.drawn, paint.dark),
         );
     }
 }
@@ -122,12 +93,12 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
 /// Paints the declared frame on a surface at `time_ms` of its scene.
 pub(super) fn draw_preview(cr: &cairo::Context, paint: PreviewPaint<'_>) {
     let (width, height) = paint.size;
-    let mut palette = *palette_for_scheme(paint.drawn, paint.dark);
-    if paint.frame.spacing.is_some()
-        && crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast()
-    {
-        palette.window.stroke = palette.ink;
-    }
+    let palette = spacing_preview_palette(
+        paint.drawn,
+        paint.dark,
+        paint.frame.spacing.is_some(),
+        || crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+    );
     let scheme = if paint.dark {
         ColorScheme::Dark
     } else {

@@ -15,6 +15,10 @@ use tessera_i18n::TextDirection;
 use tessera_ui::hud::{
     BADGE, BADGE_RGBA, BADGE_RGBA_SIDE, HUD_BUTTON, HudCard, HudColor, HudTimeline, fit_card,
 };
+use tessera_ui::preview::{
+    TileDashing, hud_card_tile_fill, hud_miniature_badge, hud_tile_letter_size,
+    miniature_paint_order,
+};
 use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -445,19 +449,16 @@ impl<Message> canvas::Program<Message> for Tiles {
             bounds.size(),
             color(card.thumbnail_background, self.alpha),
         );
-        for piece in &self.miniature.tiled {
-            self.tile(&mut frame, bounds, piece, false);
+        for (piece, dashed) in miniature_paint_order(&self.miniature, TileDashing::Explicit) {
+            self.tile(&mut frame, bounds, piece, dashed);
         }
-        for piece in &self.miniature.floating {
-            self.tile(&mut frame, bounds, piece, true);
-        }
-        if self.miniature.hidden > 0 {
-            let badge = format!("+{}", self.miniature.hidden);
+        if let Some(badge) = hud_miniature_badge(self.miniature.hidden, bounds.width, bounds.height)
+        {
             frame.fill_text(canvas::Text {
-                content: badge,
-                position: Point::new(bounds.width - 4.0, bounds.height - 4.0),
+                content: badge.text,
+                position: Point::new(badge.x, badge.y),
                 color: color(card.text, self.alpha),
-                size: 10.0.into(),
+                size: badge.text_size.into(),
                 align_x: alignment::Horizontal::Right.into(),
                 align_y: alignment::Vertical::Bottom,
                 ..canvas::Text::default()
@@ -490,11 +491,7 @@ impl Tiles {
             size,
             iced::border::Radius::new(card.tile_radius as f32),
         );
-        let fill = if piece.main {
-            card.main_tile
-        } else {
-            card.tile_fill
-        };
+        let fill = hud_card_tile_fill(piece.main, card.main_tile, card.tile_fill);
         frame.fill(&path, color(fill, self.alpha));
         let dash = [card.floating_tile_dash.0, card.floating_tile_dash.1];
         let stroke = Stroke {
@@ -516,7 +513,7 @@ impl Tiles {
                 content: piece.letter.clone(),
                 position: Point::new(origin.x + size.width / 2.0, origin.y + size.height / 2.0),
                 color: color(card.text, self.alpha),
-                size: (size.width.min(size.height) * 0.5).clamp(8.0, 18.0).into(),
+                size: hud_tile_letter_size(size.width, size.height).into(),
                 align_x: alignment::Horizontal::Center.into(),
                 align_y: alignment::Vertical::Center,
                 ..canvas::Text::default()

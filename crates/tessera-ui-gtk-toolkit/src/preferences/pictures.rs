@@ -4,7 +4,7 @@
 use crate::hud::CairoVectorPainter;
 use gtk4::cairo;
 use tessera_ui::preferences::diagram::DiagramGeometry;
-use tessera_ui::preferences::pages::previews::diagram_plan;
+use tessera_ui::preview::diagram_preview_ink;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::paint::paint_mouse_diagram;
 
@@ -22,12 +22,7 @@ pub(crate) fn draw_diagram(
     dark: bool,
     geometry: &DiagramGeometry,
 ) {
-    // A dark theme's selection fill can disappear against the row behind the drawing.
-    let stroke = if dark {
-        drawn.dark.preview.ink
-    } else {
-        diagram_plan(geometry, drawn, width, height, dark).stroke
-    };
+    let stroke = diagram_preview_ink(geometry, drawn, width, height, dark);
     let mut painter = CairoVectorPainter::new(cr);
     paint_mouse_diagram(&mut painter, geometry, width, height, stroke);
 }
