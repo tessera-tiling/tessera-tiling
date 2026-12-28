@@ -213,42 +213,44 @@ pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
 
 /// Exercise one open native control through animation, fallback, appearance and scale changes.
 pub fn assert_artwork_conforms(surface: &mut impl RealizedArtwork) {
-    for (dark, accent, scale, fallback) in [
-        (false, PreviewColor(30, 170, 70), 1, false),
-        (false, PreviewColor(122, 53, 190), 1, false),
-        (true, PreviewColor(30, 170, 70), 2, false),
-        (true, PreviewColor(122, 53, 190), 1, true),
+    for (dark, accent, fallback) in [
+        (false, PreviewColor(30, 170, 70), false),
+        (false, PreviewColor(122, 53, 190), false),
+        (true, PreviewColor(30, 170, 70), false),
+        (true, PreviewColor(122, 53, 190), true),
     ] {
-        let mut case = picture_case(dark, accent, scale, fallback);
-        surface.show(&case);
-        assert!(
-            !surface.decoration_exposed(),
-            "decorative artwork must not be exposed or focusable"
-        );
-        let first = case.frame(Playback::At(0));
-        let duration = first.duration_ms;
-        let frame_ms = first.frame_ms.max(1);
-        assert!(duration > 0, "the animation case must animate");
-        for elapsed in [
-            0,
-            duration / 4 / frame_ms * frame_ms,
-            duration / 2 / frame_ms * frame_ms,
-            duration,
-        ] {
-            surface.advance(elapsed);
-            let playback = if elapsed >= duration {
-                Playback::Still
-            } else {
-                Playback::At(elapsed)
-            };
-            assert_artwork_pixels(&surface.capture(), &case.pixels(playback));
-        }
-        for motion in [ArtworkMotion::Reduced, ArtworkMotion::Instant] {
-            case.motion = motion;
+        for scale in [1, 2] {
+            let mut case = picture_case(dark, accent, scale, fallback);
             surface.show(&case);
-            for elapsed in [0, duration / 2, duration] {
+            assert!(
+                !surface.decoration_exposed(),
+                "decorative artwork must not be exposed or focusable"
+            );
+            let first = case.frame(Playback::At(0));
+            let duration = first.duration_ms;
+            let frame_ms = first.frame_ms.max(1);
+            assert!(duration > 0, "the animation case must animate");
+            for elapsed in [
+                0,
+                duration / 4 / frame_ms * frame_ms,
+                duration / 2 / frame_ms * frame_ms,
+                duration,
+            ] {
                 surface.advance(elapsed);
-                assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+                let playback = if elapsed >= duration {
+                    Playback::Still
+                } else {
+                    Playback::At(elapsed)
+                };
+                assert_artwork_pixels(&surface.capture(), &case.pixels(playback));
+            }
+            for motion in [ArtworkMotion::Reduced, ArtworkMotion::Instant] {
+                case.motion = motion;
+                surface.show(&case);
+                for elapsed in [0, duration / 2, duration] {
+                    surface.advance(elapsed);
+                    assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+                }
             }
         }
     }
