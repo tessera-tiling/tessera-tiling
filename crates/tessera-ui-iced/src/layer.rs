@@ -59,10 +59,10 @@ struct Slot {
 
 impl Slot {
     fn regenerate(&self) {
-        if let (Some(size), Some(comparison)) = (self.size, &self.view.comparison) {
-            if let Some(area) = Rect::new(0, 0, size.width as u32, size.height as u32) {
-                comparison.request(&self.view.card, area, self.scale);
-            }
+        if let (Some(size), Some(comparison)) = (self.size, &self.view.comparison)
+            && let Some(area) = Rect::new(0, 0, size.width as u32, size.height as u32)
+        {
+            comparison.request(&self.view.card, area, self.scale);
         }
     }
 }
@@ -176,11 +176,10 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .windows
             .get(&window)
             .and_then(|id| state.slots.get_mut(id))
+            && slot.scale != scale
         {
-            if slot.scale != scale {
-                slot.scale = scale;
-                slot.regenerate();
-            }
+            slot.scale = scale;
+            slot.regenerate();
         }
         return Task::none();
     }
