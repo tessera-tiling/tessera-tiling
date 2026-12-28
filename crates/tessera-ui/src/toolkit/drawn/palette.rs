@@ -166,10 +166,10 @@ impl DrawnValues {
         native_shades: impl FnOnce() -> Option<[[u8; 3]; 2]>,
         native_base: impl FnOnce() -> [u8; 3],
     ) -> [u8; 3] {
-        thread
-            .or_else(published)
-            .or_else(|| native_shades().map(|shades| shades[usize::from(dark)]))
-            .unwrap_or_else(native_base)
+        thread.or_else(published).unwrap_or_else(|| {
+            let base = native_base();
+            native_shades().map_or(base, |shades| shades[usize::from(dark)])
+        })
     }
 
     pub const fn iced_accent_uptake(
