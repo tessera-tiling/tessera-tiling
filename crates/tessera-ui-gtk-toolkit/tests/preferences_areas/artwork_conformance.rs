@@ -470,7 +470,7 @@ fn gtk_artwork_clears_the_old_frame_when_preparation_fails() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
     use tessera_ui::preferences::diagram::RowDiagram;
-    use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
+    use tessera_ui::preview::artwork::PictureBudget;
 
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display");
@@ -483,15 +483,16 @@ fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
         surface.show(&first);
         let original = surface.capture();
         let frame_bytes = (72 * 48 * 8 * scale * scale) as usize;
-        let reservation = PictureBudget::shared()
-            .reserve(PREPARED_BYTES_LIMIT - frame_bytes - 1)
-            .expect("reserve the remaining shared budget");
+        let mut reservations = Vec::new();
+        while let Some(reservation) = PictureBudget::shared().reserve(frame_bytes) {
+            reservations.push(reservation);
+        }
         let replacement = diagram_case(RowDiagram::ResizeOnDrag, scale);
         surface.peer.as_mut().unwrap().update(&replacement.node);
         surface.case = Some(replacement.clone());
         while gtk4::glib::MainContext::default().iteration(false) {}
         tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &original);
-        drop(reservation);
+        drop(reservations);
         surface.show(&replacement);
         surface.close();
         settings.set_gtk_enable_animations(old_motion);
