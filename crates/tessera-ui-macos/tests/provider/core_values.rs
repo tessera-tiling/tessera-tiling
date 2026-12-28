@@ -726,7 +726,7 @@ impl LayoutsWindow<'_> {
         model.paint_with(raw);
         guide.place_within(area);
         guide.show(&model);
-        crate::guide::pictures_show_their_main_window(&panel, &model.scene(&[]));
+        crate::guide_picture::pictures_show_their_main_window(&panel, &model.scene(&[]));
         guide.close();
 
         let en = Arc::new(Localizer::with_locale("en"));

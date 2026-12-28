@@ -3,9 +3,9 @@
 use objc2::{AnyThread, MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSAttributedStringNSStringDrawing, NSBitmapImageRep, NSButton, NSColor, NSColorRenderingIntent,
-    NSColorSpace, NSDeviceRGBColorSpace, NSEvent, NSEventModifierFlags as Flags, NSEventType,
-    NSImageView, NSScrollView, NSTextField, NSView, NSWindow,
+    NSAttributedStringNSStringDrawing, NSBitmapImageRep, NSButton, NSColor, NSDeviceRGBColorSpace,
+    NSEvent, NSEventModifierFlags as Flags, NSEventType, NSImageView, NSScrollView, NSTextField,
+    NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSRange, NSString};
 use tessera_core::geometry::Rect;
@@ -125,41 +125,6 @@ fn letters_stand_in_the_middle(w: &NSWindow, scene: &Scene, scale: f64) {
     assert!(keys >= 20 && lines >= 10, "{keys} keys, {lines} lines");
 }
 
-/// Each picture of a layout shows its main window in the colour the scene gives it.
-pub(super) fn pictures_show_their_main_window(w: &NSWindow, scene: &Scene) {
-    let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
-    let tiles = scroll.documentView().unwrap().subviews();
-    let mut found = 0;
-    for (i, cell) in scene.cells.iter().enumerate() {
-        let Some(picture) = &cell.picture else {
-            continue;
-        };
-        found += 1;
-        let view = tiles.objectAtIndex(i);
-        let bounds = view.bounds();
-        let bitmap = view.bitmapImageRepForCachingDisplayInRect(bounds).unwrap();
-        view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
-        // The bitmap has the colours of the display.
-        let bitmap = bitmap
-            .bitmapImageRepByConvertingToColorSpace_renderingIntent(
-                &NSColorSpace::sRGBColorSpace(),
-                NSColorRenderingIntent::Default,
-            )
-            .unwrap();
-        let main = picture.palette.accent.fill;
-        let near = |c: [u8; 3]| {
-            let wanted = [main.0, main.1, main.2];
-            c.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 12)
-        };
-        let painted = (0..bitmap.pixelsWide())
-            .flat_map(|x| (0..bitmap.pixelsHigh()).map(move |y| (x, y)))
-            .filter_map(|(x, y)| bitmap.colorAtX_y(x, y))
-            .any(|c| c.alphaComponent() > 0.99 && near(rgb(&c)));
-        assert!(painted, "cell {i} does not show {main:?}");
-    }
-    assert!(found > 0, "the panel has no picture");
-}
-
 fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
     assert!(!w.isVisible() && !w.isKeyWindow());
     let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
@@ -259,7 +224,10 @@ pub fn run() {
         for held in [Default::default(), panel.bands[1].chord, Default::default()] {
             panel.held = held;
             guide.show(&panel);
-            pictures_show_their_main_window(&w, &panel.scene_in(&[], contrast));
+            crate::guide_picture::pictures_show_their_main_window(
+                &w,
+                &panel.scene_in(&[], contrast),
+            );
         }
         let k = panel.bands[0].chord;
         let mut flags = Flags::empty();
