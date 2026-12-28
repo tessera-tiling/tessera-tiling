@@ -3,7 +3,7 @@
 //! window. The pixels are what the live window paints for the same items and scheme.
 use iced::advanced::renderer::{Headless as _, Style};
 use iced::advanced::widget::Tree;
-use iced::advanced::{layout, mouse, Layout};
+use iced::advanced::{Layout, layout, mouse};
 use iced::{Pixels, Rectangle, Size};
 
 use super::*;
@@ -118,10 +118,9 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
             .case
             .as_ref()
             .is_some_and(|old| old.node.id != case.node.id)
+            && let Some(mut peer) = self.peer.take()
         {
-            if let Some(mut peer) = self.peer.take() {
-                peer.remove();
-            }
+            peer.remove();
         }
         match &mut self.peer {
             Some(peer) => peer.update(&case.node),
@@ -153,11 +152,11 @@ impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork 
             self.elapsed,
         );
         // tiny-skia returns premultiplied pixels; the shared comparator expects straight alpha.
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             let alpha = u32::from(pixel[3]);
-            if alpha != 0 {
-                for channel in &mut pixel[..3] {
-                    *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            for channel in &mut pixel[..3] {
+                if let Some(value) = (u32::from(*channel) * 255 + alpha / 2).checked_div(alpha) {
+                    *channel = value.min(255) as u8;
                 }
             }
         }
@@ -227,7 +226,7 @@ fn iced_artwork_without_smil_or_native_paths() {
 #[test]
 fn iced_still_artwork_rejects_shifted_output() {
     use tessera_ui_test_support::conformance::{
-        assert_still_artwork_at_scale, RealizedStillArtwork,
+        RealizedStillArtwork, assert_still_artwork_at_scale,
     };
 
     struct Shifted(IcedArtwork);
@@ -624,7 +623,7 @@ fn dialog_at(tree: TreeNode, width: Option<u32>) -> crate::dialogs::Painted {
 #[test]
 fn every_dialog_leads_with_its_title_and_ends_that_line_with_its_close_button() {
     use tessera_ui::preferences::pages::dialogs::{
-        add_to_cycle, question, reset_layouts, sheet, QuestionContent,
+        QuestionContent, add_to_cycle, question, reset_layouts, sheet,
     };
     let long = "Einstellungen für schwebende Fenster auf allen angeschlossenen Bildschirmen \
                 unwiderruflich zurücksetzen?";
@@ -902,7 +901,7 @@ fn a_tab_paints_the_svg_in_both_schemes() {
 
 #[test]
 fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
-    use tessera_ui::preferences::{welcome, Welcome};
+    use tessera_ui::preferences::{Welcome, welcome};
     let sink = Rc::new(RefCell::new(Vec::new()));
     let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
     model.welcome = Some(Welcome {
@@ -934,7 +933,7 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
 #[test]
 fn the_buttons_of_a_question_share_one_line_at_its_end() {
     use tessera_ui::preferences::pages::dialogs::{
-        question, QuestionContent, CANCEL_KEY, CONFIRM_KEY,
+        CANCEL_KEY, CONFIRM_KEY, QuestionContent, question,
     };
     use tessera_ui::toolkit::names::Color;
     let text = |words: &str| TextRef::verbatim(words.to_owned());
@@ -1016,7 +1015,7 @@ fn the_buttons_of_a_question_share_one_line_at_its_end() {
 #[test]
 fn narrow_dialog_wraps_answers_in_focus_order_and_keeps_cancel_as_default() {
     use tessera_ui::preferences::pages::dialogs::{
-        default_button, question, QuestionContent, CANCEL_KEY, CONFIRM_KEY,
+        CANCEL_KEY, CONFIRM_KEY, QuestionContent, default_button, question,
     };
     let text = |words: &str| TextRef::verbatim(words.to_owned());
     for (cancel, confirm) in [
@@ -1087,7 +1086,7 @@ fn contributed_page_sheet() {
 fn contributed_page_sheet_paints_save_and_returns_focus() {
     use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
     use tessera_ui_test_support::test_support::extension::{
-        fake_connect_id, fake_entry_id, fake_page_id, FakePage, CARDS,
+        CARDS, FakePage, fake_connect_id, fake_entry_id, fake_page_id,
     };
     let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
     let id = fake_page_id(&content);
