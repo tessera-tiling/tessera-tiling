@@ -232,21 +232,18 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
     Color::rgb(color.0, color.1, color.2)
 }
 
-/// The layout mark in the title bar (`.brand-mark`): a layout glyph in the system accent, never
-/// the brand teal, so a change of the user's accent recolors it.
-pub(super) fn title_bar_mark(ink: Color) -> (&'static str, Color) {
-    ("\u{E80A}", ink)
-}
-
-/// The title bar's layout mark, drawn in the live system accent.
-pub(crate) fn title_bar_mark_icon() -> FontIcon {
-    let (glyph, ink) = title_bar_mark(accent_ink());
-    FontIcon::new()
-        .glyph(glyph)
-        .font_size(f64::from(
+/// The approved compact Tessera mark in the title bar.
+pub(crate) fn title_bar_mark_icon() -> Image {
+    Image::new()
+        .source_data(EncodedImage::new(
+            include_bytes!("../../../../tessera-ui/assets/menubar/tessera-menubar-18.png").to_vec(),
+        ))
+        .width(f64::from(
             tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
         ))
-        .foreground(ink)
+        .height(f64::from(
+            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
+        ))
         .margin(Thickness::new(
             tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
             0.0,
