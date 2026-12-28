@@ -54,6 +54,28 @@ impl PictureSource {
             compact: node.compact,
         }
     }
+    pub(super) fn has_picture(&self) -> bool {
+        self.monitor_topology.is_some()
+            || self.miniature.is_some()
+            || self
+                .preview
+                .as_ref()
+                .map_or(self.diagram.is_some(), |frame| {
+                    frame.layout.is_some() || frame.spacing.is_some()
+                })
+    }
+
+    pub(super) fn same_subject(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.preview == other.preview
+            && self.miniature == other.miniature
+            && self.diagram == other.diagram
+            && self.monitor_topology == other.monitor_topology
+    }
+
+    pub(super) fn id(&self) -> &crate::toolkit::id::NodeId {
+        &self.id
+    }
 
     /// Resolves the picture for the supplied appearance and size.
     pub fn artwork(&self, context: PictureContext) -> Option<Frame> {
