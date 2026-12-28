@@ -23,6 +23,20 @@ use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
 
+#[test]
+fn no_selection_displays_the_title_without_editing_the_choice() {
+    let vacant = ChoiceDisplay::new("Move to…", None);
+    assert_eq!(vacant.placeholder, Some("Move to…"));
+    assert_eq!(vacant.selected, 0);
+    assert_eq!(vacant.edit(0), None);
+    assert_eq!(vacant.edit(1), Some(0));
+
+    let chosen = ChoiceDisplay::new("Move to…", Some(1));
+    assert_eq!(chosen.placeholder, None);
+    assert_eq!(chosen.selected, 1);
+    assert_eq!(chosen.edit(0), Some(0));
+}
+
 /// How the nodes of a realization get their [`Position`].
 #[derive(Clone, Copy, Debug)]
 pub enum Placement<'a> {
