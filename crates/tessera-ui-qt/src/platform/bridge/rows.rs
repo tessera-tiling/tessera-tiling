@@ -381,8 +381,8 @@ impl qobject::RowsModel {
             .bands
             .iter()
             .map(|band| {
-                let buttons = band.buttons.iter().map(|button| {
-                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent })
+                let buttons = tessera_ui::preferences::page_composition::failure_actions(&band.buttons).iter().enumerate().map(|(index, button)| {
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent, "visible": tessera_ui::preferences::page_composition::failure_action_visible(index, &button.label) })
                 });
                 serde_json::json!({
                     "text": band.text,
