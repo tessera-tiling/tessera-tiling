@@ -813,6 +813,29 @@ fn a_system_accent_change_repaints_the_open_page() {
                 .map(|accent| tessera_ui::accent::accent_fill(accent).0);
             let items = self.sink.borrow();
             if current == Some(rgb) {
+                let [r, g, b] = tessera_ui::accent::raw_accent_in_force(false).unwrap();
+                let palette = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                    .with_accent(tessera_ui::preview::PreviewColor(r, g, b))
+                    .light
+                    .preview;
+                let tessera_ui::preview::PreviewColor(r, g, b) = palette.accent.fill;
+                let tessera_ui::preview::PreviewColor(pr, pg, pb) = palette.canvas;
+                let paper = [pr, pg, pb];
+                let scheme = tessera_ui::toolkit::appearance::classify_color_scheme(
+                    None,
+                    Some(paper.map(|c| f32::from(c) / 255.0)),
+                );
+                let primary = tessera_ui::accent::legible_text([r, g, b], &[paper], scheme);
+                let stop = primary.map(|c| (255.0 * 0.15 + f64::from(c) * 0.85).round() as u8);
+                assert!(
+                    self.paints_in(
+                        |widget| matches!(widget, crate::surface_draw::Widget::Picture(..)),
+                        stop,
+                    ),
+                    "the main pane must paint the requested accent {stop:?}"
+                );
+            }
+            if current == Some(rgb) {
                 let pictures = items
                     .iter()
                     .filter_map(|item| {
