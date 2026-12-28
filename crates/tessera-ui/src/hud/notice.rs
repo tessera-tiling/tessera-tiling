@@ -77,7 +77,7 @@ pub struct HudNotice {
     /// The answer to a command that the user must see: the card shows it whatever the channel is,
     /// also in the presentation mode.
     pub always: bool,
-    /// Primary button (also the card target) and optional second system button.
+    /// Primary button and optional second button; body activation is declared separately.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// Whether activating the body is equivalent to the primary button.
     pub body_action: bool,

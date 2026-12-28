@@ -150,7 +150,7 @@ pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) ->
     )
 }
 
-/// Button labels and commands in display order. The body invokes button zero.
+/// Button labels and commands in display order, independently of the body target.
 pub fn notification_actions(
     tree: &Tree,
     localizer: &Localizer,
