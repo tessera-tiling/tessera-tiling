@@ -61,6 +61,22 @@ fn a_swap_that_cannot_keep_the_stack_preserves_the_main_pane_and_order() {
 }
 
 #[test]
+fn a_refused_exchange_reports_its_proposed_stack() {
+    let mut state = tall(&SEPARATE);
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let error = apply_command(&mut state, swap(1, 4))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("1210") && error.contains("1119"), "{error}");
+    assert!(
+        error.contains("rank 4") && error.contains("rank 1"),
+        "{error}"
+    );
+}
+
+#[test]
 fn late_stack_floors_reach_overflow_instead_of_creating_a_third_column() {
     let mut state = tall(&STACKED);
     for id in [3, 1] {
