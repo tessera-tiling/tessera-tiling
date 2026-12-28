@@ -8,14 +8,25 @@ use tessera_ui::preview::artwork::{
     Playback,
 };
 
-use super::image_with_reservation;
-
 type Image = iced::widget::image::Handle;
+
+struct PreparedImage {
+    image: Image,
+    reservation: PictureReservation,
+}
+
+impl PreparedImage {
+    fn show(self) -> Image {
+        let Self { image, reservation } = self;
+        drop(reservation);
+        image
+    }
+}
 
 enum Delivery {
     Ready {
         ticket: u64,
-        image: Option<(Image, u32, u32, u32)>,
+        image: Option<(PreparedImage, u32, u32, u32)>,
     },
     BudgetAvailable(u64),
 }
@@ -61,6 +72,9 @@ impl State {
                 self.wait = None;
                 self.pending = None;
                 self.wake = None;
+            }
+            if action.discard_non_visible {
+                while self.receiver.try_recv().is_ok() {}
             }
             if action.clear {
                 self.image = None;
@@ -148,7 +162,9 @@ impl State {
                         },
                     );
                     if action.show.is_some() {
-                        self.image = Some(image);
+                        self.image = Some(image.show());
+                    } else {
+                        drop(image);
                     }
                     self.apply(now, action);
                 }
@@ -161,18 +177,20 @@ fn render(
     mut spec: PictureSpec,
     playback: Playback,
     reservation: PictureReservation,
-) -> Option<(Image, u32, u32, u32)> {
+) -> Option<(PreparedImage, u32, u32, u32)> {
     spec.context.playback = playback;
     let frame = spec.source.artwork(spec.context)?;
     let timing = (frame.duration_ms, frame.loop_ms, frame.frame_ms);
     let pixels = frame.raster(spec.pixels.0, spec.pixels.1)?;
     Some((
-        image_with_reservation(
-            pixels.width as u32,
-            pixels.height as u32,
-            pixels.rgba,
+        PreparedImage {
+            image: iced::widget::image::Handle::from_rgba(
+                pixels.width as u32,
+                pixels.height as u32,
+                pixels.rgba,
+            ),
             reservation,
-        ),
+        },
         timing.0,
         timing.1,
         timing.2,
@@ -311,5 +329,64 @@ impl Picture {
         _elapsed: Duration,
     ) -> Option<Image> {
         self.image(dark, width, height)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn showing_a_frame_releases_its_preparation_budget() {
+        let budget = PictureBudget::new(8);
+        let frame = PreparedImage {
+            image: Image::from_rgba(1, 1, vec![1, 2, 3, 255]),
+            reservation: budget.reserve(8).unwrap(),
+        };
+        assert!(budget.reserve(1).is_none());
+        let image = frame.show();
+        assert!(budget.reserve(8).is_some());
+        assert!(matches!(
+            image,
+            Image::Rgba {
+                width: 1,
+                height: 1,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn discarding_future_frames_keeps_the_visible_image() {
+        let budget = PictureBudget::new(8);
+        let mut state = State::default();
+        let visible = Image::from_rgba(1, 1, vec![1, 2, 3, 255]);
+        state.image = Some(visible.clone());
+        assert!(
+            state
+                .sender
+                .send(Delivery::Ready {
+                    ticket: 1,
+                    image: Some((
+                        PreparedImage {
+                            image: Image::from_rgba(1, 1, vec![4, 5, 6, 255]),
+                            reservation: budget.reserve(8).unwrap(),
+                        },
+                        0,
+                        0,
+                        0,
+                    )),
+                })
+                .is_ok()
+        );
+        state.apply(
+            0,
+            PictureAction {
+                discard_non_visible: true,
+                ..PictureAction::default()
+            },
+        );
+        assert!(budget.reserve(8).is_some());
+        assert_eq!(state.image, Some(visible));
     }
 }

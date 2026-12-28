@@ -4,33 +4,8 @@
 use iced::widget::canvas::{self, Frame, Path, Stroke, Text};
 use iced::{Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
 use tessera_ui::preview::PictureWeights;
-use tessera_ui::preview::artwork::PictureReservation;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
-
-struct ReservedPixels {
-    pixels: Vec<u8>,
-    _reservation: PictureReservation,
-}
-
-impl AsRef<[u8]> for ReservedPixels {
-    fn as_ref(&self) -> &[u8] {
-        &self.pixels
-    }
-}
-
-fn image_with_reservation(
-    width: u32,
-    height: u32,
-    pixels: Vec<u8>,
-    reservation: PictureReservation,
-) -> iced::widget::image::Handle {
-    let bytes = iced::advanced::graphics::core::Bytes::from_owner(ReservedPixels {
-        pixels,
-        _reservation: reservation,
-    });
-    iced::widget::image::Handle::from_rgba(width, height, bytes)
-}
 
 mod playback;
 pub(crate) use playback::Picture;
@@ -233,17 +208,5 @@ mod tests {
             };
             assert_eq!((width, height), expected);
         }
-    }
-    #[test]
-    fn cloned_image_keeps_its_raster_reservation() {
-        use tessera_ui::preview::artwork::PictureBudget;
-        let budget = PictureBudget::new(4);
-        let reservation = budget.reserve_raster(1, 1, 1).unwrap();
-        let image = image_with_reservation(1, 1, vec![0; 4], reservation);
-        let retained = image.clone();
-        drop(image);
-        assert!(budget.reserve(1).is_none());
-        drop(retained);
-        assert!(budget.reserve(4).is_some());
     }
 }
