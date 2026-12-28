@@ -224,7 +224,7 @@ impl MotionSetting {
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
         };
         let mut old = windows::core::BOOL(0);
-        // SAFETY: the first call writes a BOOL and the second passes a valid BOOL for this session.
+        // SAFETY: the first call writes a BOOL; the second passes a BOOL value as a pointer.
         unsafe {
             SystemParametersInfoW(
                 SPI_GETCLIENTAREAANIMATION,
@@ -233,11 +233,11 @@ impl MotionSetting {
                 SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
             )
             .expect("read animation setting");
-            let mut value = windows::core::BOOL(i32::from(enabled));
+
             SystemParametersInfoW(
                 SPI_SETCLIENTAREAANIMATION,
                 0,
-                Some((&raw mut value).cast()),
+                Some(std::ptr::without_provenance_mut(usize::from(enabled))),
                 SPIF_SENDCHANGE,
             )
             .expect("change animation setting");
@@ -250,13 +250,12 @@ impl Drop for MotionSetting {
         use windows::Win32::UI::WindowsAndMessaging::{
             SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE, SystemParametersInfoW,
         };
-        let mut value = windows::core::BOOL(i32::from(self.0));
-        // SAFETY: the BOOL remains valid for the duration of the call.
+        // SAFETY: this parameter is a BOOL value encoded as a pointer, not dereferenced.
         unsafe {
             SystemParametersInfoW(
                 SPI_SETCLIENTAREAANIMATION,
                 0,
-                Some((&raw mut value).cast()),
+                Some(std::ptr::without_provenance_mut(usize::from(self.0))),
                 SPIF_SENDCHANGE,
             )
         }
