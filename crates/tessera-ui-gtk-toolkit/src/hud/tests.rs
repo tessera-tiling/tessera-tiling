@@ -597,6 +597,9 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         assert!(hud.swap_elapsed.get() >= 600);
         hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
         assert!(hud.swap_tick.borrow().is_none());
+        settings.set_gtk_enable_animations(false);
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_none());
         hud.destroy();
         settings.set_gtk_enable_animations(old);
     });
