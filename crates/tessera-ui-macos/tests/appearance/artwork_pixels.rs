@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Compare the product's AppKit diagram peer with the neutral picture.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use objc2::{AnyThread, MainThreadMarker};
+use objc2_app_kit::{
+    NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
+    NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep,
+    NSColorSpace, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSView,
+};
+use objc2_foundation::{NSData, NSPoint, NSRect, NSSize};
+use tessera_i18n::Localizer;
+use tessera_ui::UnsupportedOpener;
+use tessera_ui::preferences::diagram::RowDiagram;
+use tessera_ui::preview::PreviewColor;
+use tessera_ui::preview::artwork::{PictureContext, Playback};
+use tessera_ui::thumbnail::Thumbnail;
+use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::Rect;
+use tessera_ui::toolkit::peers::Peer;
+use tessera_ui_macos::peers::{AppKitFactory, AppKitPeer};
+use tessera_ui_test_support::conformance::{
+    ArtworkCase, RealizedStillArtwork, assert_artwork_pixels, assert_still_artwork_conforms,
+};
+
+fn capture(view: &NSView) -> Thumbnail {
+    let bitmap = view
+        .bitmapImageRepForCachingDisplayInRect(view.bounds())
+        .expect("bitmap");
+    view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
+    let (width, height) = (bitmap.pixelsWide() as usize, bitmap.pixelsHigh() as usize);
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    for y in 0..height {
+        for x in 0..width {
+            let color = bitmap
+                .colorAtX_y(x as isize, y as isize)
+                .expect("pixel")
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .expect("sRGB pixel");
+            for channel in [
+                color.redComponent(),
+                color.greenComponent(),
+                color.blueComponent(),
+                color.alphaComponent(),
+            ] {
+                rgba.push((channel * 255.0).round() as u8);
+            }
+        }
+    }
+    Thumbnail {
+        width,
+        height,
+        rgba,
+    }
+}
+
+struct MacPicture {
+    factory: AppKitFactory,
+    peer: Option<AppKitPeer>,
+    view: Option<objc2::rc::Retained<NSView>>,
+    scale: u32,
+}
+
+impl RealizedStillArtwork for MacPicture {
+    fn show(&mut self, case: &ArtworkCase) {
+        let name = unsafe {
+            if case.dark {
+                NSAppearanceNameDarkAqua
+            } else {
+                NSAppearanceNameAqua
+            }
+        };
+        if self.peer.is_none() {
+            self.peer = Some(self.factory.diagram(&case.node));
+            self.view = self.factory.view_of(&case.node.id);
+        }
+        let view = self.view.as_ref().expect("native diagram view");
+        view.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+        view.setFrame(NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(f64::from(case.size.0), f64::from(case.size.1)),
+        ));
+        self.peer.as_mut().unwrap().update(&case.node);
+        view.layoutSubtreeIfNeeded();
+        self.scale = case.scale;
+    }
+
+    fn capture(&mut self) -> Thumbnail {
+        let view = self.view.as_ref().unwrap();
+        let size = view.bounds().size;
+        let width = (size.width * f64::from(self.scale)) as isize;
+        let height = (size.height * f64::from(self.scale)) as isize;
+        let bitmap = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true, false,
+                NSDeviceRGBColorSpace, width * 4, 32,
+            )
+        }.expect("capture bitmap");
+        bitmap.setSize(size);
+        let context =
+            NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap).expect("bitmap context");
+        view.effectiveAppearance()
+            .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                view.displayRectIgnoringOpacity_inContext(view.bounds(), &context);
+            }));
+        let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+        for y in 0..height {
+            for x in 0..width {
+                let color = bitmap
+                    .colorAtX_y(x, y)
+                    .unwrap()
+                    .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                    .unwrap();
+                for channel in [
+                    color.redComponent(),
+                    color.greenComponent(),
+                    color.blueComponent(),
+                    color.alphaComponent(),
+                ] {
+                    rgba.push((channel * 255.0).round() as u8);
+                }
+            }
+        }
+        Thumbnail {
+            width: width as usize,
+            height: height as usize,
+            rgba,
+        }
+    }
+
+    fn decoration_exposed(&self) -> bool {
+        let view = self.view.as_ref().unwrap();
+        view.isAccessibilityElement() || view.acceptsFirstResponder()
+    }
+
+    fn close(&mut self) {
+        self.peer.take();
+        self.view.take();
+    }
+}
+
+pub fn run() {
+    let mtm = MainThreadMarker::new().expect("AppKit main thread");
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+    let id = NodeId::root(Surface::Preferences).child("artwork-pixel-test");
+    let tree = TreeNode::new(id.clone(), NodeKind::Diagram)
+        .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    let node = ResolvedNode::of(
+        &tree,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let mut factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}));
+    let mut peer = factory.diagram(&node);
+    let view = factory.view_of(&id).expect("diagram view");
+    view.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }).as_deref());
+    view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(72.0, 48.0)));
+    view.layoutSubtreeIfNeeded();
+    let correct = capture(&view);
+    let frame = node
+        .picture_artwork(PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (72.0, 48.0),
+            playback: Playback::Still,
+        })
+        .expect("neutral diagram");
+    let expected = frame
+        .raster(correct.width as u32, correct.height as u32)
+        .expect("neutral pixels");
+    let mut changed = node.clone();
+    let mut drawn = *node.drawn;
+    drawn.light.preview = drawn.light.preview.with_accent(PreviewColor(122, 53, 190));
+    changed.drawn = Rc::new(drawn);
+    peer.update(&changed);
+    let changed_expected = changed
+        .picture_artwork(PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (72.0, 48.0),
+            playback: Playback::Still,
+        })
+        .unwrap()
+        .raster(correct.width as u32, correct.height as u32)
+        .unwrap();
+    assert_artwork_pixels(&capture(&view), &changed_expected);
+    let svg = frame.svg();
+    let start = svg.find("<path fill=\"#5d6e84\"").expect("outer stroke");
+    let end = start + svg[start..].find("</path>").expect("stroke end") + "</path>".len();
+    let missing_stroke = format!("{}{}", &svg[..start], &svg[end..]);
+    let gap = svg.replacen("translate(38 3)", "translate(39 3)", 1);
+    assert_ne!(gap, svg);
+    let shifted = svg
+        .replacen("</defs>", "</defs><g transform=\"translate(0.5 0)\">", 1)
+        .replacen("</svg>", "</g></svg>", 1);
+    let image_view = view.downcast_ref::<NSImageView>().expect("image view");
+    let mutated = |source: &str| {
+        let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(source.as_bytes()))
+            .expect("mutated SVG");
+        image_view.setImage(Some(&image));
+        capture(&view)
+    };
+    let shifted = mutated(&shifted);
+    let missing_stroke = mutated(&missing_stroke);
+    let gap = mutated(&gap);
+    assert_artwork_pixels(&correct, &expected);
+    for image in [&shifted, &missing_stroke, &gap] {
+        assert!(
+            std::panic::catch_unwind(|| assert_artwork_pixels(image, &expected)).is_err(),
+            "the deliberately wrong drawing must fail"
+        );
+    }
+    assert_still_artwork_conforms(&mut MacPicture {
+        factory: AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {})),
+        peer: None,
+        view: None,
+        scale: 1,
+    });
+    tessera_ui_macos::set_reduce_motion_for_test(None);
+}

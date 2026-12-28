@@ -184,6 +184,16 @@ fn animate_diagram(view: &NSImageView, node: &ResolvedNode, mtm: MainThreadMarke
     );
 }
 
+pub(super) fn update_diagram(view: &NSImageView, node: &ResolvedNode, mtm: MainThreadMarker) {
+    let playback = tessera_ui::preview::artwork::Playback::at(
+        0,
+        crate::preferences::widgets::motion::reduce_motion(),
+        false,
+    );
+    view.setImage(diagram_image(mtm, node, playback).as_deref());
+    animate_diagram(view, node, mtm);
+}
+
 /// The icon of the installed application with the bundle id `id`; `None` when no bundle has it
 /// (an application the system knows by its executable name).
 fn application_icon(id: &str) -> Option<Retained<NSImage>> {
@@ -338,13 +348,7 @@ impl AppKitFactory {
             let built = Built::view(stack.clone()).with_slot(Slot::Titled(stack));
             return self.peer(node, NodeKind::Diagram, built);
         }
-        let playback = tessera_ui::preview::artwork::Playback::at(
-            0,
-            crate::preferences::widgets::motion::reduce_motion(),
-            false,
-        );
-        image.setImage(diagram_image(self.mtm, node, playback).as_deref());
-        animate_diagram(&image, node, self.mtm);
+        update_diagram(&image, node, self.mtm);
         // A picture is the grid the core declares: the row never shrinks it to its image's
         // intrinsic fit.
         if let Some(grid) = &node.diagram {
