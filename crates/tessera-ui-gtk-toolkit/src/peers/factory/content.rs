@@ -98,7 +98,8 @@ impl GtkFactory {
 
     pub(super) fn realize_preview(&mut self, node: &ResolvedNode) -> GtkDiagram {
         if node.id.surface() == TreeSurface::Hud {
-            let paint: Painter = Box::new(hud::thumbnail_painter(*node.drawn));
+            let paint: Painter =
+                Box::new(hud::thumbnail_painter(node.clone(), Rc::clone(&self.style)));
             return self.diagram_of(
                 node,
                 hud::thumbnail(),

@@ -23,6 +23,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::paint::paint_layout_preview;
 
 /// Helper function to draw a rounded rectangle in Cairo.
+#[cfg(test)]
 pub(crate) fn draw_rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     if w <= 0.0 || h <= 0.0 {
         return;
@@ -96,7 +97,7 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
 }
 
 /// Paints an already prepared neutral frame into the supplied Cairo surface.
-pub(super) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64, height: f64) {
+pub(crate) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64, height: f64) {
     let w = frame.pixels.width;
     let h = frame.pixels.height;
     let bytes = frame

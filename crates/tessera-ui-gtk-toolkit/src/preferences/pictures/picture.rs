@@ -45,6 +45,7 @@ pub struct Held {
     /// Whether the window is in its compact form: a capped picture then fills the page.
     pub compact: bool,
     cache: RefCell<Option<super::cache::PreviewCache>>,
+    node: Option<ResolvedNode>,
 }
 
 /// The drawing area of a diagram or a preview node and what it paints.
@@ -153,65 +154,31 @@ pub fn paint(
         return;
     };
     let dark = crate::preferences::style::is_dark(area);
-    if held.diagram.is_some() || held.miniature.is_some() || held.frame.is_some() {
-        if let Some(geometry) = &held.diagram
-            && tessera_ui::preview::artwork::Diagram::for_geometry(geometry, held.compact).is_none()
-        {
-            draw_diagram(cr, width, height, drawn, dark, geometry);
-            return;
-        }
+    if let Some(node) = &held.node {
         let scale = area.scale_factor().max(1) as u32;
-        let logical_size = (width.round() as u32, height.round() as u32);
         let size = (
-            logical_size.0.saturating_mul(scale),
-            logical_size.1.saturating_mul(scale),
+            (width.round() as u32).saturating_mul(scale),
+            (height.round() as u32).saturating_mul(scale),
         );
-        let high_contrast = crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast();
+        let context = tessera_ui::preview::artwork::PictureContext {
+            dark,
+            high_contrast: crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+            size: (width, height),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        };
         let animated = tick_allowed(held.animations, held.clock);
         let mut cache = held.cache.borrow_mut();
-        let same = cache.as_ref().is_some_and(|old| {
-            let content_matches = match &old.key.content {
-                super::cache::Content::Diagram(geometry, compact) => {
-                    held.diagram.as_ref() == Some(geometry) && *compact == held.compact
-                }
-                super::cache::Content::Miniature(mini) => {
-                    held.diagram.is_none() && held.miniature.as_ref() == Some(mini)
-                }
-                super::cache::Content::Preview(frame) => {
-                    held.diagram.is_none()
-                        && held.miniature.is_none()
-                        && held.frame.as_ref() == Some(frame)
-                }
-            };
-            content_matches
-                && old.key.drawn == *drawn
-                && old.key.dark == dark
-                && old.key.high_contrast == high_contrast
-                && old.key.animated == animated
-                && old.key.size == size
-                && old.key.logical_size == logical_size
-        });
-        if !same {
-            let content = if let Some(geometry) = &held.diagram {
-                super::cache::Content::Diagram(geometry.clone(), held.compact)
-            } else {
-                match &held.miniature {
-                    Some(mini) => super::cache::Content::Miniature(mini.clone()),
-                    None => super::cache::Content::Preview(held.frame.unwrap()),
-                }
-            };
-            *cache = super::cache::PreviewCache::prepare(super::cache::Key {
-                content,
-                drawn: *drawn,
-                dark,
-                high_contrast,
-                animated,
-                size,
-                logical_size,
-            });
+        if cache
+            .as_ref()
+            .is_none_or(|old| !old.matches(node, held.compact, context, size, animated))
+        {
+            *cache =
+                super::cache::PreviewCache::prepare(node, held.compact, context, size, animated);
         }
         if let Some(prepared) = cache.as_ref() {
             draw_artwork(cr, prepared.at(held.paint_time_ms()), width, height);
+        } else if let Some(geometry) = &held.diagram {
+            draw_diagram(cr, width, height, drawn, dark, geometry);
         }
     }
 }
@@ -276,6 +243,7 @@ impl Picture {
             tick: None,
             compact: false,
             cache: RefCell::new(None),
+            node: None,
         }));
         {
             let held = Rc::clone(&held);
@@ -402,6 +370,7 @@ impl Picture {
             held.diagram.clone_from(&node.diagram);
             held.frame.clone_from(&node.preview);
             held.miniature.clone_from(&node.miniature);
+            held.node = Some(node.clone());
             if frame_changed || clock_changed {
                 held.clock = next_clock;
                 held.started = Instant::now();

@@ -66,37 +66,138 @@ fn themes() -> [(bool, &'static PreviewPalette); 2] {
 }
 
 #[test]
-fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
+fn artwork_gtk_real_welcome_uses_neutral_approved_picture() {
     use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
-    let geometry = tessera_ui::preferences::diagram::RowDiagram::PointerFollowsFocus.geometry();
-    for dark in [false, true] {
-        let frame = Artwork::Diagram(Diagram::Warp)
-            .frame(
-                dark,
-                Some(palette_for_scheme(&DRAWN, dark)),
-                None,
-                Playback::Still,
-            )
-            .unwrap()
-            .raster(320, 200)
-            .unwrap();
-        let actual =
-            render(|cr| super::super::draw_diagram(cr, 320., 200., &DRAWN, dark, &geometry));
-        let mut wrong = 0;
-        for y in 0..200usize {
-            for x in 0..320usize {
-                let p = frame.rgba.as_chunks::<4>().0[y * 320 + x];
-                let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
-                if !near(
-                    actual.at(x as f64, y as f64),
-                    [premul(p[0]), premul(p[1]), premul(p[2]), p[3]],
-                ) {
-                    wrong += 1;
-                }
+    use tessera_ui::toolkit::{
+        component::TreeNode,
+        factory::{Position, ResolvedNode},
+        id::NodeId,
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::preferences::PreferencesModel::new(&locale);
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        can_arrange: true,
+        start_at_login: Some(true),
+        needs_permission: false,
+    });
+    let tree = tessera_ui::preferences::pages::welcome::tree(&model).unwrap();
+    let id = tessera_ui::preferences::pages::welcome::id()
+        .child("picture")
+        .child("after")
+        .child("preview");
+    fn find<'a>(node: &'a TreeNode, id: &NodeId) -> Option<&'a TreeNode> {
+        if &node.id == id {
+            Some(node)
+        } else {
+            node.children.iter().find_map(|c| find(c, id))
+        }
+    }
+    let node = find(&tree, &id).unwrap();
+    let resolved = ResolvedNode::of(
+        node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+        }),
+        &locale,
+        std::rc::Rc::new(DRAWN),
+    );
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    let dark = crate::preferences::style::is_dark(&picture.area);
+    picture.update(&resolved);
+    picture.held.borrow_mut().animations = false;
+    let expected = Artwork::Diagram(Diagram::Welcome)
+        .frame(
+            dark,
+            Some(palette_for_scheme(&DRAWN, dark)),
+            None,
+            Playback::Still,
+        )
+        .unwrap()
+        .raster(320, 200)
+        .unwrap();
+    let actual = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let mut wrong = 0;
+    for y in 0..200usize {
+        for x in 0..320usize {
+            let p = expected.rgba.as_chunks::<4>().0[y * 320 + x];
+            let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+            if !near(
+                actual.at(x as f64, y as f64),
+                [premul(p[0]), premul(p[1]), premul(p[2]), p[3]],
+            ) {
+                wrong += 1;
             }
         }
-        assert!(wrong < 320, "{dark}: {wrong} mismatched pixels");
     }
+    assert!(wrong < 1600, "{wrong} differing pixels");
+}
+
+#[test]
+fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
+    use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+    use tessera_ui::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let geometry = tessera_ui::preferences::diagram::RowDiagram::PointerFollowsFocus.geometry();
+    let node =
+        TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Diagram).with_diagram(geometry);
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+        }),
+        &locale,
+        std::rc::Rc::new(DRAWN),
+    );
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    let dark = crate::preferences::style::is_dark(&picture.area);
+    picture.update(&resolved);
+    let frame = Artwork::Diagram(Diagram::Warp)
+        .frame(
+            dark,
+            Some(palette_for_scheme(&DRAWN, dark)),
+            None,
+            Playback::Still,
+        )
+        .unwrap()
+        .raster(320, 200)
+        .unwrap();
+    let actual = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let mut wrong = 0;
+    for y in 0..200usize {
+        for x in 0..320usize {
+            let p = frame.rgba.as_chunks::<4>().0[y * 320 + x];
+            let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+            if !near(
+                actual.at(x as f64, y as f64),
+                [premul(p[0]), premul(p[1]), premul(p[2]), p[3]],
+            ) {
+                wrong += 1;
+            }
+        }
+    }
+    assert!(wrong < 320, "{dark}: {wrong} mismatched pixels");
 }
 
 #[test]

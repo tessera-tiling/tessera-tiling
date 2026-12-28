@@ -3,11 +3,15 @@
 
 use gtk4::cairo;
 use tessera_ui::hud::HudCard;
+#[cfg(test)]
 use tessera_ui::preview::PreviewRect;
+#[cfg(test)]
 use tessera_ui::toolkit::drawn::DrawnValues;
+#[cfg(test)]
 use tessera_ui::toolkit::names::ColorSpec;
 
 use super::style::hud_color;
+#[cfg(test)]
 use crate::preferences::pictures::draw_rounded_rect;
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::Weight;
@@ -206,6 +210,7 @@ impl VectorPainter for CairoVectorPainter<'_> {
 /// floating window is outlined with the card's dash. Every value is `drawn`'s; the tiles are
 /// in the coordinates of its preview area. A tile is its rectangle, whether it is a main
 /// window and whether it floats.
+#[cfg(test)]
 pub(crate) fn paint_thumbnail(
     cr: &gtk4::cairo::Context,
     width: f64,
@@ -271,6 +276,7 @@ pub(crate) fn paint_sign(cr: &gtk4::cairo::Context, card: &HudCard, level: Level
     );
 }
 
+#[cfg(test)]
 fn set_source(cr: &gtk4::cairo::Context, spec: ColorSpec) {
     let color = hud_color(spec);
     cr.set_source_rgba(

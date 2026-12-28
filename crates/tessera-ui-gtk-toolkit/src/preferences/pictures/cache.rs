@@ -1,69 +1,100 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use tessera_ui::preview::artwork::{Artwork, Diagram, PaintedFrame, Playback, PreparedAnimation};
+use tessera_ui::preferences::diagram::DiagramGeometry;
+use tessera_ui::preview::artwork::{PaintedFrame, PictureContext, Playback, PreparedAnimation};
 use tessera_ui::toolkit::{
-    component::{Miniature, PreviewFrame},
+    component::{Miniature, MonitorTopology, PreviewFrame},
     drawn::DrawnValues,
+    factory::ResolvedNode,
+    id::NodeId,
 };
 
-#[derive(PartialEq)]
-pub(super) enum Content {
-    Preview(PreviewFrame),
-    Diagram(tessera_ui::preferences::diagram::DiagramGeometry, bool),
-    Miniature(Miniature),
+struct Key {
+    id: NodeId,
+    preview: Option<PreviewFrame>,
+    miniature: Option<Miniature>,
+    diagram: Option<DiagramGeometry>,
+    topology: Option<MonitorTopology>,
+    compact: bool,
+    drawn: DrawnValues,
+    context: PictureContext,
+    size: (u32, u32),
+    animated: bool,
+}
+impl Key {
+    fn matches(
+        &self,
+        node: &ResolvedNode,
+        compact: bool,
+        context: PictureContext,
+        size: (u32, u32),
+        animated: bool,
+    ) -> bool {
+        self.id == node.id
+            && self.preview == node.preview
+            && self.miniature == node.miniature
+            && self.diagram == node.diagram
+            && self.topology == node.monitor_topology
+            && self.compact == compact
+            && self.drawn == *node.drawn
+            && self.context == context
+            && self.size == size
+            && self.animated == animated
+    }
 }
 
-#[derive(PartialEq)]
-pub(super) struct Key {
-    pub content: Content,
-    pub drawn: DrawnValues,
-    pub dark: bool,
-    pub high_contrast: bool,
-    pub animated: bool,
-    pub size: (u32, u32),
-    pub logical_size: (u32, u32),
-}
-
-pub(super) enum Frames {
+enum Frames {
     Animated(PreparedAnimation),
     Still(PaintedFrame),
 }
 pub(super) struct PreviewCache {
-    pub key: Key,
-    pub frames: Frames,
+    key: Key,
+    frames: Frames,
 }
 impl PreviewCache {
-    pub fn prepare(key: Key) -> Option<Self> {
-        let frame = |playback| match &key.content {
-            Content::Preview(frame) => frame.artwork(
-                &key.drawn,
-                key.dark,
-                key.high_contrast,
-                f64::from(key.logical_size.0),
-                f64::from(key.logical_size.1),
+    pub fn matches(
+        &self,
+        node: &ResolvedNode,
+        compact: bool,
+        context: PictureContext,
+        size: (u32, u32),
+        animated: bool,
+    ) -> bool {
+        self.key.matches(node, compact, context, size, animated)
+    }
+    pub fn prepare(
+        node: &ResolvedNode,
+        compact: bool,
+        context: PictureContext,
+        size: (u32, u32),
+        animated: bool,
+    ) -> Option<Self> {
+        let mut node = node.clone();
+        node.compact = compact;
+        let frame = |playback| {
+            node.picture_artwork(PictureContext {
                 playback,
-            ),
-            Content::Miniature(mini) => mini.artwork(
-                &key.drawn,
-                key.dark,
-                f64::from(key.logical_size.0),
-                f64::from(key.logical_size.1),
-            ),
-            Content::Diagram(geometry, compact) => {
-                Artwork::Diagram(Diagram::for_geometry(geometry, *compact)?).frame(
-                    key.dark,
-                    Some(tessera_ui::preview::preview_palette(&key.drawn, key.dark)),
-                    None,
-                    playback,
-                )
-            }
+                ..context
+            })
         };
-        let frames = if key.animated {
-            match PreparedAnimation::new(key.size.0, key.size.1, frame) {
+        let frames = if animated {
+            match PreparedAnimation::new(size.0, size.1, frame) {
                 Some(prepared) => Frames::Animated(prepared),
-                None => Frames::Still(frame(Playback::Still)?.paint(key.size.0, key.size.1)?),
+                None => Frames::Still(frame(Playback::Still)?.paint(size.0, size.1)?),
             }
         } else {
-            Frames::Still(frame(Playback::Still)?.paint(key.size.0, key.size.1)?)
+            Frames::Still(frame(Playback::Still)?.paint(size.0, size.1)?)
+        };
+        let key = Key {
+            id: node.id.clone(),
+            preview: node.preview,
+            miniature: node.miniature.clone(),
+            diagram: node.diagram.clone(),
+            topology: node.monitor_topology.clone(),
+            compact,
+            drawn: *node.drawn,
+            context,
+            size,
+            animated,
         };
         Some(Self { key, frames })
     }
