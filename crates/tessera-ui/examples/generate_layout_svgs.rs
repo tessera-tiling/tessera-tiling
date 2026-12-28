@@ -20,11 +20,14 @@ fn main() {
 
     println!("Generating layout preview SVGs in {:?}...", output_dir);
 
-    for layout in LayoutId::ALL {
-        let slug = layout_preview_slug(layout);
-        let svg_content = Artwork::Layout(layout, 160)
+    let layouts = LayoutId::ALL
+        .into_iter()
+        .map(|layout| (layout_preview_slug(layout), Artwork::Layout(layout, 160)))
+        .chain(std::iter::once(("fullscreen", Artwork::Fullscreen)));
+    for (slug, artwork) in layouts {
+        let svg_content = artwork
             .source(false)
-            .unwrap_or_else(|| panic!("missing approved artwork for layout {layout:?}"));
+            .unwrap_or_else(|| panic!("missing approved artwork for {slug}"));
         let file_path = output_dir.join(format!("{slug}.svg"));
 
         if let Err(err) = fs::write(&file_path, &svg_content) {
@@ -35,5 +38,8 @@ fn main() {
         println!("  ✓ wrote {slug}.svg");
     }
 
-    println!("Done! Generated {} SVG preview files.", LayoutId::ALL.len());
+    println!(
+        "Done! Generated {} SVG preview files.",
+        LayoutId::ALL.len() + 1
+    );
 }

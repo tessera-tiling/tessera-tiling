@@ -261,4 +261,10 @@ fn the_files_are_the_approved_layout_pictures() {
             file.display()
         );
     }
+    assert_eq!(
+        std::fs::read_to_string(folder.join("fullscreen.svg")).unwrap(),
+        Artwork::Fullscreen
+            .source(false)
+            .expect("approved fullscreen artwork")
+    );
 }
