@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Live WinUI picture playback. UNRUN outside an interactive Windows desktop.
+#![cfg(windows)]
+
+mod common;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
+use tessera_core::layout::{LayoutId, LayoutOptions};
+use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows_reactor::{
+    Border, Color, Component, ComponentCompletion, ComponentContext, View, ViewContext,
+    WindowBackdrop, WindowVisuals,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+struct PictureCase {
+    layout: LayoutId,
+    dark: bool,
+    size: (f64, f64),
+}
+
+#[derive(Clone)]
+struct Input {
+    picture: PictureCase,
+    sender: mpsc::Sender<ComponentCompletion<PictureCase>>,
+}
+
+impl PartialEq for Input {
+    fn eq(&self, other: &Self) -> bool {
+        self.picture == other.picture
+    }
+}
+
+struct PlaybackProbe(PictureCase);
+
+impl Component for PlaybackProbe {
+    type Input = Input;
+    type Message = PictureCase;
+
+    fn create(input: &Input, context: &ComponentContext<Self>) -> Self {
+        input
+            .sender
+            .send(context.completion())
+            .expect("picture control sender");
+        Self(input.picture)
+    }
+
+    fn update(&mut self, picture: PictureCase, _: &ComponentContext<Self>) {
+        self.0 = picture;
+    }
+
+    fn view(&self, _: &Input, context: &mut ViewContext<Self>) -> View {
+        let drawn = DrawnValues::DEFAULT;
+        let node = tessera_ui::preferences::pages::previews::sample_preview(
+            &NodeId::root(Surface::Preferences),
+            "picture",
+            self.0.layout,
+            &drawn,
+            None,
+            5,
+            Some(LayoutOptions::default()),
+        );
+        context.window_title("Tessera playback test");
+        context.window_visuals(
+            WindowVisuals::new()
+                .backdrop(WindowBackdrop::Clear)
+                .client_size(160.0, 100.0),
+        );
+        Border::new()
+            .automation_name("playback picture")
+            .width(160.0)
+            .height(100.0)
+            .background(Color::rgb(0, 0, 0))
+            .content(tessera_ui_windows::platform::recorded_picture_with_motion(
+                &node,
+                drawn,
+                self.0.dark,
+                self.0.size,
+                false,
+            ))
+            .into()
+    }
+}
+
+fn bounds(window: HWND) -> Option<RECT> {
+    common::uia::with_uia(window, |automation, root| unsafe {
+        common::uia::named_element(automation, root, "playback picture")?.CurrentBoundingRectangle()
+    })
+}
+
+fn pixels(rect: RECT) -> Vec<u8> {
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+    };
+    let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+    assert!(width > 0 && height > 0);
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: both DCs and the bitmap remain alive until the pixels are copied.
+    unsafe {
+        let dc = GetDC(None);
+        let copy = CreateCompatibleDC(Some(dc));
+        let mut data = std::ptr::null_mut();
+        let bitmap =
+            CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut data, None, 0).expect("bitmap");
+        let previous = SelectObject(copy, bitmap.into());
+        let result = BitBlt(
+            copy,
+            0,
+            0,
+            width,
+            height,
+            Some(dc),
+            rect.left,
+            rect.top,
+            SRCCOPY,
+        );
+        let pixels =
+            std::slice::from_raw_parts(data.cast::<u8>(), (width * height * 4) as usize).to_vec();
+        SelectObject(copy, previous);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(copy);
+        ReleaseDC(None, dc);
+        result.expect("capture picture");
+        pixels
+    }
+}
+
+struct LivePicture {
+    window: HWND,
+    sender: ComponentCompletion<PictureCase>,
+}
+
+impl LivePicture {
+    fn open(picture: PictureCase) -> Self {
+        let (send, receive) = mpsc::channel();
+        let input = Input {
+            picture,
+            sender: send,
+        };
+        tessera_ui_platform_windows::shell::open_window(
+            "playback-test",
+            Box::new(move || {
+                Box::new(move |view| view.window::<PlaybackProbe>("playback-test", input.clone()))
+            }),
+        )
+        .expect("open playback window");
+        let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
+            .expect("playback window");
+        let sender = receive
+            .recv_timeout(Duration::from_secs(30))
+            .expect("playback control");
+        Self { window, sender }
+    }
+
+    fn set(&self, picture: PictureCase) {
+        assert!(
+            self.sender.clone().complete(picture),
+            "replace picture input"
+        );
+    }
+
+    fn capture(&self) -> Vec<u8> {
+        pixels(bounds(self.window).expect("picture bounds"))
+    }
+
+    fn painted(&self) -> Vec<u8> {
+        common::uia::wait_until(Duration::from_secs(30), || {
+            let image = self.capture();
+            image
+                .chunks_exact(4)
+                .any(|pixel| pixel[..3] != [0, 0, 0])
+                .then_some(image)
+        })
+        .expect("picture did not paint")
+    }
+}
+
+impl Drop for LivePicture {
+    fn drop(&mut self) {
+        use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+        // SAFETY: the window belongs to this test process.
+        let _ = unsafe {
+            PostMessageW(
+                Some(self.window),
+                WM_CLOSE,
+                Default::default(),
+                Default::default(),
+            )
+        };
+    }
+}
+
+fn normal() -> PictureCase {
+    PictureCase {
+        layout: LayoutId::Tall,
+        dark: false,
+        size: (160.0, 100.0),
+    }
+}
+
+struct MotionSetting(bool);
+impl MotionSetting {
+    fn set(enabled: bool) -> Self {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SPI_GETCLIENTAREAANIMATION, SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE,
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+        };
+        let mut old = windows::core::BOOL(0);
+        // SAFETY: the first call writes a BOOL and the second passes a valid BOOL for this session.
+        unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                Some((&raw mut old).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .expect("read animation setting");
+            let mut value = windows::core::BOOL(i32::from(enabled));
+            SystemParametersInfoW(
+                SPI_SETCLIENTAREAANIMATION,
+                0,
+                Some((&raw mut value).cast()),
+                SPIF_SENDCHANGE,
+            )
+            .expect("change animation setting");
+        }
+        Self(old.as_bool())
+    }
+}
+impl Drop for MotionSetting {
+    fn drop(&mut self) {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE, SystemParametersInfoW,
+        };
+        let mut value = windows::core::BOOL(i32::from(self.0));
+        // SAFETY: the BOOL remains valid for the duration of the call.
+        unsafe {
+            SystemParametersInfoW(
+                SPI_SETCLIENTAREAANIMATION,
+                0,
+                Some((&raw mut value).cast()),
+                SPIF_SENDCHANGE,
+            )
+        }
+        .expect("restore animation setting");
+    }
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn oversized_replacement_clears_the_old_picture() {
+    let _live = common::uia::live_window();
+    let picture = LivePicture::open(normal());
+    picture.painted();
+    picture.set(PictureCase {
+        size: (10000.0, 6250.0),
+        ..normal()
+    });
+    common::uia::wait_until(Duration::from_secs(30), || {
+        picture
+            .capture()
+            .chunks_exact(4)
+            .all(|pixel| pixel[..3] == [0, 0, 0])
+            .then_some(())
+    })
+    .expect("oversized replacement left the previous picture visible");
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn switching_reduced_motion_stops_the_live_picture() {
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(true);
+    let picture = LivePicture::open(normal());
+    let first = picture.painted();
+    common::uia::wait_until(Duration::from_secs(10), || {
+        (picture.capture() != first).then_some(())
+    })
+    .expect("picture never started moving");
+    let _reduced = MotionSetting::set(false);
+    common::uia::pump_for(Duration::from_secs(2));
+    let settled = picture.capture();
+    common::uia::pump_for(Duration::from_secs(1));
+    assert_eq!(
+        picture.capture(),
+        settled,
+        "picture moved after reduced motion was enabled"
+    );
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn replacement_discards_a_picture_waiting_in_the_worker() {
+    let _live = common::uia::live_window();
+    let picture = LivePicture::open(normal());
+    let before = picture.painted();
+    let (started, start) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    assert!(PictureQueue::shared().submit(
+        PictureCancellation::default(),
+        move || {
+            started.send(()).expect("worker gate");
+            released.recv().expect("release worker");
+        },
+        |_| {}
+    ));
+    start
+        .recv_timeout(Duration::from_secs(30))
+        .expect("worker gate did not start");
+    picture.set(PictureCase {
+        dark: true,
+        ..normal()
+    });
+    common::uia::pump_for(Duration::from_millis(100));
+    picture.set(PictureCase {
+        layout: LayoutId::Grid,
+        dark: true,
+        ..normal()
+    });
+    common::uia::pump_for(Duration::from_millis(100));
+    release.send(()).expect("release worker");
+    let after = common::uia::wait_until(Duration::from_secs(30), || {
+        let current = picture.capture();
+        (current != before).then_some(current)
+    })
+    .expect("replacement did not paint");
+    common::uia::pump_for(Duration::from_secs(6));
+    assert_ne!(
+        picture.capture(),
+        before,
+        "obsolete frame returned after replacement"
+    );
+    assert_ne!(after, before);
+}
+
+struct TickCounter(Arc<AtomicUsize>);
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for TickCounter {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        if event.metadata().target() == "tessera_ui::artwork_playback" {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn settled_picture_stops_its_playback_timer() {
+    use tracing_subscriber::prelude::*;
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(true);
+    let ticks = Arc::new(AtomicUsize::new(0));
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry().with(TickCounter(ticks.clone())),
+    )
+    .expect("install tick subscriber");
+    let picture = LivePicture::open(normal());
+    picture.painted();
+    common::uia::wait_until(Duration::from_secs(10), || {
+        (ticks.load(Ordering::SeqCst) > 0).then_some(())
+    })
+    .expect("playback did not reach the neutral tick");
+    let _reduced = MotionSetting::set(false);
+    common::uia::pump_for(Duration::from_secs(2));
+    let settled = ticks.load(Ordering::SeqCst);
+    common::uia::pump_for(Duration::from_secs(1));
+    assert_eq!(
+        ticks.load(Ordering::SeqCst),
+        settled,
+        "playback timer kept firing after the picture settled"
+    );
+}

@@ -91,6 +91,17 @@ pub fn recorded_picture(
     dark: bool,
     size: (f64, f64),
 ) -> windows_reactor::View {
+    recorded_picture_with_motion(node, drawn, dark, size, true)
+}
+
+#[doc(hidden)]
+pub fn recorded_picture_with_motion(
+    node: &tessera_ui::toolkit::component::TreeNode,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    size: (f64, f64),
+    reduced: bool,
+) -> windows_reactor::View {
     crate::peers::tree::picture_with(
         node,
         "",
@@ -101,7 +112,7 @@ pub fn recorded_picture(
         dark,
         size,
         false,
-        true,
+        reduced,
     )
     .expect("the neutral picture exists")
 }
