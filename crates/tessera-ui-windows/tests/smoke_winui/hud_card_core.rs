@@ -505,3 +505,77 @@ fn swap_card_refits_when_work_area_changes() {
         "the swap card did not refit to the narrower work area"
     );
 }
+
+fn refreshing_swap() -> (Box<dyn tessera_ui::HudSurface>, Rect) {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::HudPictureSource;
+    let hud = Win32RuntimeAdapter::new().create_hud(
+        Duration::from_secs(2),
+        Arc::new(Localizer::with_locale("en")),
+        DrawnValues::DEFAULT,
+    );
+    let work = crate::common::work_area::primary_work_area();
+    hud.place_within(work);
+    let mut notice = HudNotice::told(Level::Info, "First swap");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    hud.show(&Hud::tree(&notice));
+    crate::hud_area::find_hud();
+    hud.place_within(Rect::new(work.x(), work.y(), 300, work.height()).unwrap());
+    (hud, work)
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_replacement_survives_the_previous_swap_expiry() {
+    use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (hud, _) = refreshing_swap();
+    hud.set_timeout(Duration::from_secs(8));
+    hud.show(&Hud::tree(&HudNotice::told(
+        Level::Info,
+        "Replacement swap",
+    )));
+    let replacement = crate::common::uia::wait_until(Duration::from_secs(5), || {
+        crate::hud_area::hud_windows().into_iter().find(|window| {
+            let mut title = [0u16; 128];
+            // SAFETY: the window is from this process and the buffer is writable.
+            let len = unsafe { InternalGetWindowText(*window, &mut title) }.max(0) as usize;
+            String::from_utf16_lossy(&title[..len]).contains("Replacement swap")
+        })
+    });
+    std::thread::sleep(Duration::from_secs(3));
+    let still_visible =
+        replacement.is_some_and(|window| crate::hud_area::hud_windows().contains(&window));
+    hud.destroy();
+    crate::hud_area::wait_for_hud(false);
+    assert!(
+        still_visible,
+        "the previous swap must not replace or expire the new card"
+    );
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_refresh_does_not_reopen_an_expired_swap() {
+    let _alone = DESKTOP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (hud, _) = refreshing_swap();
+    assert!(
+        crate::hud_area::wait_for_hud(false).is_none(),
+        "the swap expires"
+    );
+    std::thread::sleep(Duration::from_secs(2));
+    let reopened = !crate::hud_area::hud_windows().is_empty();
+    hud.destroy();
+    crate::hud_area::wait_for_hud(false);
+    assert!(
+        !reopened,
+        "a completed refresh must not reopen the expired card"
+    );
+}
