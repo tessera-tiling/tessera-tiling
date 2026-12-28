@@ -358,3 +358,55 @@ fn swap_picture_preserves_window_geometry_by_identity() {
     assert!((shadow.x - plan.cells[2].body.rect.x).abs() < 1.);
     assert!(shadow.y >= plan.cells[2].body.rect.y);
 }
+
+#[test]
+fn swap_picture_evaluated_grid_matches_hud_pane_roles() {
+    use tessera_core::{
+        geometry::Rect,
+        layout::{Placement, WindowId},
+    };
+    let source = HudPictureSource::Evaluated {
+        name: "Grid".into(),
+        area: Rect::new(0, 0, 100, 100).unwrap(),
+        placements: (0..4)
+            .map(|i| Placement {
+                window: WindowId::new(i + 1),
+                frame: Rect::new(((i % 2) * 50) as i32, ((i / 2) * 50) as i32, 50, 50).unwrap(),
+            })
+            .collect(),
+    };
+    let mut notice = HudNotice::told(Level::Info, "layout");
+    notice.comparison = Some((source.clone(), source));
+    let hud = crate::toolkit::hud::hud(&notice);
+    let hud_sample = crate::toolkit::hud::HudParts::of(&hud)
+        .unwrap()
+        .comparison
+        .unwrap()
+        .suggested
+        .miniature
+        .as_ref()
+        .unwrap();
+    let Some(NoticePicture::Comparison { suggested, .. }) = picture_for_notice(&notice) else {
+        panic!()
+    };
+    assert!(hud_sample.tiled.iter().all(|piece| !piece.main));
+    assert_eq!(
+        hud_sample
+            .tiled
+            .iter()
+            .map(|piece| piece.main)
+            .collect::<Vec<_>>(),
+        suggested
+            .tiled
+            .iter()
+            .map(|piece| piece.main)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        picture_plan(&suggested, &crate::toolkit::drawn::DrawnValues::DEFAULT)
+            .unwrap()
+            .cells
+            .iter()
+            .all(|cell| cell.fill == crate::preview::PaletteRole::WindowFill)
+    );
+}
