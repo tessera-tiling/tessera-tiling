@@ -323,7 +323,7 @@ crate::support::qt_tests! {
         assert_eq!(open.text("ask-ordered-confirm", "text"), "Delete");
         // The destructive button takes the theme's negative role, even when the theme's roles match.
         assert_eq!(
-            open.text("ask-ordered-confirm-button", "palette.buttonText"),
+            open.text("ask-ordered-confirm-button", "palette.active.buttonText"),
             open.text("preferences", "danger")
         );
         // The node declares no symbol for its buttons, so no icon is drawn.

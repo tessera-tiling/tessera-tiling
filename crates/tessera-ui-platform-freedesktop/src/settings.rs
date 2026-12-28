@@ -21,7 +21,8 @@ pub(crate) const APPEARANCE: &str = "org.freedesktop.appearance";
 const CONTRAST: &str = "contrast";
 
 static HIGH: AtomicBool = AtomicBool::new(false);
-static CONTRAST_OBSERVER: Mutex<Option<Box<dyn Fn(bool) + Send>>> = Mutex::new(None);
+type ContrastObserver = Box<dyn Fn(bool) + Send>;
+static CONTRAST_OBSERVER: Mutex<Option<ContrastObserver>> = Mutex::new(None);
 
 pub(crate) type Setting = Variant<Box<dyn RefArg>>;
 
