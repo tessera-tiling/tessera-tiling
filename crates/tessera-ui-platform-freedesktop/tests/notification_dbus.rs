@@ -129,7 +129,7 @@ impl FakeDaemon {
                 (160, 112, 640, true, 8, 4)
             );
             assert_eq!(image.6.len(), 160 * 112 * 4);
-            assert!(image.6.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            assert!(image.6.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
             let mut notice = swap_notice("offer");
             notice.comparison = Some((
                 tessera_ui::hud::HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Tall),
