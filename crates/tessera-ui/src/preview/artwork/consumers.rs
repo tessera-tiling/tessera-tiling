@@ -111,6 +111,10 @@ impl PreviewFrame {
                     menu_bar: spacing.menu_bar,
                     ..Default::default()
                 })
+            && drawn.screen == DrawnValues::DEFAULT.screen
+            && drawn.preview == DrawnValues::DEFAULT.preview
+            && drawn.picture == DrawnValues::DEFAULT.picture
+            && drawn.thumbnail == DrawnValues::DEFAULT.thumbnail
             && !high_contrast
             && matches!(width, 160.0 | 420.0)
         {

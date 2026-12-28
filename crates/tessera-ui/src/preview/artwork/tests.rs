@@ -6,6 +6,29 @@ use super::*;
 use crate::toolkit::drawn::DrawnValues;
 use tessera_core::layout::LayoutOptions;
 use tessera_ui_test_support::{assert_eq, assert_ne};
+#[test]
+fn artwork_spacing_respects_custom_screen_dimensions() {
+    use crate::preferences::pages::previews::picture_plan_settled;
+    use crate::toolkit::component::{PreviewFrame, PreviewSpacing};
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.screen.radius += 13.0;
+    let frame = PreviewFrame {
+        layout: None,
+        aspect: 0.6,
+        cap_width: Some(420.0),
+        spacing: Some(PreviewSpacing::default()),
+        layout_spacing: None,
+        windows: None,
+        options: None,
+    };
+    let expected = picture_plan_settled(&frame, &drawn, 420.0, 252.0)
+        .unwrap()
+        .artwork(crate::preview::preview_palette(&drawn, false));
+    let actual = frame
+        .artwork(&drawn, false, false, 420.0, 252.0, Playback::Still)
+        .unwrap();
+    assert!(actual.raster(420, 252) == expected.raster(420, 252));
+}
 
 #[test]
 fn artwork_raster_paints_text_in_document_order() {
