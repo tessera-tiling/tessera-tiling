@@ -21,18 +21,25 @@ impl Component for Page {
 #[test]
 fn symbol_nodes_draw_the_neutral_color_and_size() {
     let localizer = Localizer::with_locale("en");
-    for kind in [
-        NodeKind::Button,
-        NodeKind::Link,
-        NodeKind::Note,
-        NodeKind::Info,
-        NodeKind::Diagram,
-        NodeKind::Card,
-        NodeKind::Banner,
+    for (kind, open) in [
+        (NodeKind::Button, false),
+        (NodeKind::Link, false),
+        (NodeKind::Note, false),
+        (NodeKind::Info, false),
+        (NodeKind::Diagram, false),
+        (NodeKind::Card, false),
+        (NodeKind::Banner, false),
+        (NodeKind::Fold, false),
+        (NodeKind::Fold, true),
     ] {
         let root = NodeId::root(Surface::Preferences);
-        let mut node = TreeNode::new(root.child("symbol"), kind).with_symbol(Symbol::Copy);
-        node.layout.ink = Some(Role::Danger);
+        let mut node = TreeNode::new(root.child("symbol"), kind);
+        if kind == NodeKind::Fold {
+            node.state = NodeState::Checked(open);
+        } else {
+            node.symbol = Some(Symbol::Copy);
+            node.layout.ink = Some(Role::Danger);
+        }
         node.layout.size = SizeRule::Metric(Measure::BrandMarkSize);
         let tree =
             Tree::new(TreeNode::new(root, NodeKind::Window).with_child(node.clone())).unwrap();
@@ -45,9 +52,12 @@ fn symbol_nodes_draw_the_neutral_color_and_size() {
         };
         // SAFETY: this is a read-only query of system DPI.
         let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() }.max(96);
-        let node = &resolved[&node.id];
+        let mut node = resolved[&node.id].clone();
+        if kind == NodeKind::Fold && open {
+            node.surface_color = ColorSpec::role(Role::Accent);
+        }
         let context = tessera_ui::preview::artwork::SymbolPictureContext::of(
-            node,
+            &node,
             &super::super::symbol::Palette(contrast),
             scheme,
             contrast.is_some(),
