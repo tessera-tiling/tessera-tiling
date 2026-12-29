@@ -17,11 +17,16 @@ pub use labels::ArtworkLabel;
 mod live;
 mod motion;
 mod node;
+mod player;
+pub use player::{PictureAction, PictureEvent, PicturePlayer, PictureSpec};
 mod paths;
 mod prepared;
 pub use prepared::{PREPARED_BYTES_LIMIT, PaintedFrame, PreparedAnimation, PreparedSwap};
 mod work;
-pub use work::{PictureBudget, PictureCancellation, PictureQueue, PictureReservation};
+pub use work::{
+    PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureCancellation, PictureQueue,
+    PictureReservation, picture_preparation_bytes, png_rgba_bound,
+};
 mod plates;
 pub use motion::{PASS_MS, Playback, swap_frames};
 pub use node::{ArtworkContext, PictureContext, PictureSource};

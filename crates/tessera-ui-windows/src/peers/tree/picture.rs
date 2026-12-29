@@ -89,46 +89,56 @@ impl Picture {
         let completion = context.completion();
         #[cfg(test)]
         let gate = TEST_GATE.with_borrow_mut(Option::take);
-        let submitted = PictureQueue::shared().submit(
-            cancel,
-            move || {
-                // The limit covers one raster being prepared, not the native decoded images.
-                let bytes = ((sample.size.0 * 2.0).round() as usize)
-                    .checked_mul((sample.size.1 * 2.0).round() as usize)
-                    .and_then(|size| size.checked_mul(4));
-                let image = bytes
-                    .filter(|&size| size <= PREPARED_BYTES_LIMIT)
-                    .and_then(|_| {
-                        let frame = match render {
-                            Render::Initial => initial,
-                            Render::Frame(elapsed) => source.artwork(PictureContext {
-                                playback: Playback::At(elapsed),
-                                ..sample
-                            }),
-                            Render::Final => source.artwork(PictureContext {
-                                playback: Playback::Still,
-                                ..sample
-                            }),
-                        }?;
-                        crate::preferences::svg::artwork_png(&frame, sample.size.0, sample.size.1)
+        let submitted = PictureQueue::shared()
+            .submit(
+                cancel,
+                move || {
+                    // The limit covers one raster being prepared, not the native decoded images.
+                    let bytes = ((sample.size.0 * 2.0).round() as usize)
+                        .checked_mul((sample.size.1 * 2.0).round() as usize)
+                        .and_then(|size| size.checked_mul(4));
+                    let image = bytes
+                        .filter(|&size| size <= PREPARED_BYTES_LIMIT)
+                        .and_then(|_| {
+                            let frame = match render {
+                                Render::Initial => initial,
+                                Render::Frame(elapsed) => source.artwork(PictureContext {
+                                    playback: Playback::At(elapsed),
+                                    ..sample
+                                }),
+                                Render::Final => source.artwork(PictureContext {
+                                    playback: Playback::Still,
+                                    ..sample
+                                }),
+                            }?;
+                            crate::preferences::svg::artwork_png(
+                                &frame,
+                                sample.size.0,
+                                sample.size.1,
+                            )
                             .map(EncodedImage::new)
+                        });
+                    image
+                },
+                move |image| {
+                    #[cfg(test)]
+                    let completed = gate.map(|(started, release)| {
+                        let _ = started.send(());
+                        let _ = release.recv();
+                        started
                     });
-                image
-            },
-            move |image| {
-                #[cfg(test)]
-                let completed = gate.map(|(started, release)| {
-                    let _ = started.send(());
-                    let _ = release.recv();
-                    started
-                });
-                let _ = completion.complete(PictureMessage::Ready(generation, render, image));
-                #[cfg(test)]
-                if let Some(completed) = completed {
-                    let _ = completed.send(());
-                }
-            },
-        );
+                    let _ = completion.complete(PictureMessage::Ready(
+                        generation,
+                        render,
+                        image.flatten(),
+                    ));
+                    #[cfg(test)]
+                    if let Some(completed) = completed {
+                        let _ = completed.send(());
+                    }
+                },
+            )
+            .is_ok();
         if !submitted {
             self.timer = Some(context.set_timeout(
                 Duration::from_millis(20),
@@ -364,13 +374,17 @@ mod tests {
 
     fn finish_worker() {
         let (send, receive) = std::sync::mpsc::channel();
-        assert!(PictureQueue::shared().submit(
-            PictureCancellation::default(),
-            || (),
-            move |()| {
-                let _ = send.send(());
-            }
-        ));
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = send.send(());
+                    }
+                )
+                .is_ok()
+        );
         receive.recv_timeout(Duration::from_secs(20)).unwrap();
     }
 

@@ -300,42 +300,45 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                 let work_cancel = cancel.clone();
                 #[cfg(debug_assertions)]
                 let gate = gate.take();
-                pending = PictureQueue::shared().submit(
-                    cancel.clone(),
-                    move || {
-                        let mut pixels = source
-                            .artwork(PictureContext {
-                                dark,
-                                high_contrast,
-                                size,
-                                playback,
-                            })
-                            .and_then(|frame| {
-                                if work_cancel.is_cancelled() {
-                                    None
-                                } else {
-                                    frame.raster(width, height)
-                                }
-                            });
-                        if let Some(pixels) = &mut pixels {
-                            for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
-                                for channel in [r, g, b] {
-                                    *channel =
-                                        ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
+                pending = PictureQueue::shared()
+                    .submit(
+                        cancel.clone(),
+                        move || {
+                            let mut pixels = source
+                                .artwork(PictureContext {
+                                    dark,
+                                    high_contrast,
+                                    size,
+                                    playback,
+                                })
+                                .and_then(|frame| {
+                                    if work_cancel.is_cancelled() {
+                                        None
+                                    } else {
+                                        frame.raster(width, height)
+                                    }
+                                });
+                            if let Some(pixels) = &mut pixels {
+                                for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
+                                    for channel in [r, g, b] {
+                                        *channel = ((u16::from(*channel) * u16::from(*a) + 127)
+                                            / 255)
+                                            as u8;
+                                    }
                                 }
                             }
-                        }
-                        #[cfg(debug_assertions)]
-                        if let Some((started, release)) = gate {
-                            let _ = started.send(());
-                            let _ = release.recv();
-                        }
-                        pixels
-                    },
-                    move |pixels| {
-                        let _ = send.try_send((desired, pixels));
-                    },
-                );
+                            #[cfg(debug_assertions)]
+                            if let Some((started, release)) = gate {
+                                let _ = started.send(());
+                                let _ = release.recv();
+                            }
+                            pixels
+                        },
+                        move |pixels| {
+                            let _ = send.try_send((desired, pixels.flatten()));
+                        },
+                    )
+                    .is_ok();
             }
             true
         }),
