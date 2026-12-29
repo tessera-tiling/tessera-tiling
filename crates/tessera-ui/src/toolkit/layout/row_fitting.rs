@@ -168,14 +168,16 @@ pub fn compact_auto_grid(
     rule: Option<(Measure, u32)>,
     compact: bool,
     children: usize,
-    side_pad: u32,
+    room: u32,
 ) -> Option<(usize, u32)> {
     (matches!(rule, Some((_, u32::MAX))) && compact && children > 1).then(|| {
+        let viewport = Viewport {
+            size: Size { width: room, height: 0 },
+            compact,
+        };
         (
-            2,
-            WindowSpec::PREFERENCES
-                .tight_width()
-                .saturating_sub(2 * side_pad),
+            crate::preferences::pages::areas::board_layout(viewport, children).columns,
+            room,
         )
     })
 }

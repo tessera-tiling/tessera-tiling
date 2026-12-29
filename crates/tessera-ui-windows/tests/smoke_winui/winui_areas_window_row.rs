@@ -102,12 +102,13 @@ fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
     );
 }
 
-/// The area cards of the compact board stand in the window, not in a strip that runs past it:
-/// the picture of every card that is laid out is whole inside the window frame.
+/// The controls of the compact board stay inside the window and the cards wrap.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn compact_area_cards_wrap_inside_the_window() {
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
     let _restore = common::work_area::narrow_work_area();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
@@ -136,66 +137,71 @@ fn compact_area_cards_wrap_inside_the_window() {
     let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
         .expect("areas window appears");
     std::thread::sleep(Duration::from_secs(3));
-    let pictures = common::uia::with_uia(window, |automation, root| {
+    let (controls, labels, combo, label) = common::uia::with_uia(window, |automation, root| {
         // SAFETY: plain reads over the live UI Automation tree.
         unsafe {
             let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-            let mut rects = Vec::new();
-            let mut combo = None::<RECT>;
-            let mut label = None::<RECT>;
+            let mut controls = Vec::new();
+            let mut labels = Vec::new();
+            let mut combo = None;
+            let mut label = None;
             for i in 0..all.Length()? {
                 let e = all.GetElement(i)?;
                 let rect = e.CurrentBoundingRectangle()?;
-                if e.CurrentControlType()?.0 == 50020
-                    && e.CurrentName()? == "Active layout in Area 1"
-                    && rect.right > rect.left
-                {
+                let name = String::from_utf16_lossy(&e.CurrentName()?);
+                let kind = e.CurrentControlType()?.0;
+                if kind == 50020 && name == "Active layout in Area 1" {
                     label = Some(rect);
                 }
-                if e.CurrentControlType()?.0 == COMBO_BOX
-                    && e.CurrentName()? == "Active layout in Area 1"
-                {
-                    combo = Some(rect);
-                }
-                // The picture of a card is an image named after its area.
-                if e.CurrentControlType()?.0 == 50006
-                    && e.CurrentName()?.display().to_string().starts_with("Area ")
-                    && rect.right > rect.left
-                {
-                    rects.push(rect);
+                if kind == COMBO_BOX && name.starts_with("Active layout in Area ") {
+                    if name == "Active layout in Area 1" {
+                        combo = Some(rect);
+                    }
+                    controls.push((name, rect));
+                } else if kind == 50020 && (name == "Area 1" || name == "Area 2") {
+                    labels.push((name, rect));
                 }
             }
-            Ok((rects, combo, label))
+            Ok((controls, labels, combo, label))
         }
-    })
-    .expect("the page is read");
-    let (pictures, combo, label) = pictures;
-    assert!(
-        label.is_none(),
-        "the card's pop-up has no label beside it (a squeezed one wraps a letter a line): {label:?}"
-    );
+    }).expect("the page is read");
+    assert!(label.is_none(), "the card pop-up has no separate label: {label:?}");
     assert!(combo.is_some(), "the first card has its layout pop-up");
     let mut frame = RECT::default();
-    // SAFETY: `window` is live and `frame` a valid out-pointer.
-    unsafe { GetWindowRect(window, &raw mut frame) }.expect("window rectangle");
-    assert!(
-        pictures.len() >= 2,
-        "the board lays out its cards: {pictures:?}"
-    );
-    for rect in &pictures {
-        assert!(
-            rect.left >= frame.left && rect.right <= frame.right,
-            "a card picture {rect:?} is cut by the compact window {frame:?}"
-        );
-        // UI Automation reports the visible part of a clipped picture: a whole one is as wide
-        // as the card's least width (170 dip, less its padding).
-        // SAFETY: the window is live.
-        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    let mut origin = POINT::default();
+    // SAFETY: `window` is live and both pointers are writable.
+    unsafe {
+        GetClientRect(window, &raw mut frame).expect("client rectangle");
+        assert!(ClientToScreen(window, &raw mut origin).as_bool(), "client origin");
+    }
+    frame.left += origin.x;
+    frame.right += origin.x;
+    frame.top += origin.y;
+    frame.bottom += origin.y;
+    assert!(controls.len() >= 2, "the board has card selectors: {controls:?}");
+    assert_eq!(labels.len(), 2, "both card names are visible: {labels:?}");
+    let first = controls.iter().find(|(name, _)| name == "Active layout in Area 1").expect("first selector").1;
+    assert!(controls.iter().any(|(name, _)| name == "Active layout in Area 2"), "second selector");
+    for (name, rect) in controls.iter().chain(labels.iter()) {
+        assert!(rect.right > rect.left && rect.left >= frame.left && rect.right <= frame.right,
+            "card control {name:?} {rect:?} is cut by the window {frame:?}");
+    }
+    // SAFETY: the window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert_ne!(dpi, 0, "window DPI");
+    let width = ((frame.right - frame.left) as f64 * 96.0 / f64::from(dpi)) as u32;
+    let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Windows);
+    let room = tessera_ui_windows::preferences::paint::page_room(width, None, &drawn);
+    let viewport = tessera_ui::toolkit::layout::Viewport {
+        size: tessera_ui::toolkit::layout::Size { width: room, height: 0 },
+        compact: true,
+    };
+    let expected = tessera_ui::preferences::pages::areas::board_layout(viewport, controls.len()).columns;
+    let actual = controls.iter().filter(|(_, rect)| rect.top == first.top).count();
+    assert_eq!(actual, expected, "card columns for {room} dip: {controls:?}");
+    for (name, rect) in &controls {
         let dip = f64::from(rect.right - rect.left) * 96.0 / f64::from(dpi);
-        assert!(
-            dip >= 140.0,
-            "a card picture {rect:?} is {dip} dip wide: clipped"
-        );
+        assert!(dip >= 140.0, "card selector {name:?} is {dip} dip wide: clipped");
     }
 }
 

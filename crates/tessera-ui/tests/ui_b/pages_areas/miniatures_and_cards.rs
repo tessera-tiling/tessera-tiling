@@ -114,6 +114,10 @@ fn the_board_keeps_as_many_cards_a_line_as_the_page_holds() {
     let compact = board_layout(page(402, true), 2);
     assert_eq!(compact.card_min_width, card_min_width);
     assert_eq!(compact.columns, 2);
+    let rule = Some((Measure::AreaCardMinWidth, u32::MAX));
+    let compact_grid = tessera_ui::toolkit::layout::compact_auto_grid;
+    assert_eq!(compact_grid(rule, true, 6, 300), Some((1, 300)));
+    assert_eq!(compact_grid(rule, true, 6, 402), Some((2, 402)));
 }
 
 #[test]

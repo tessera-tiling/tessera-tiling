@@ -21,7 +21,7 @@ impl Painter<'_, '_> {
         let show_title = tessera_ui::toolkit::realize::winui_group_shows_title(node);
         let orientation = match axis {
             Axis::Horizontal
-                if !(show_title && hints.grid.is_some())
+                if hints.grid.is_none()
                     && !paint::is_lone_part(node, axis, self.compact) =>
             {
                 Orientation::Horizontal
@@ -72,7 +72,7 @@ impl Painter<'_, '_> {
             grid,
             self.compact,
             node.children.len(),
-            drawn.page_padding_compact,
+            self.room.get(),
         );
         match (grid, auto) {
             (_, Some((columns, room))) => {
