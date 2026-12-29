@@ -39,14 +39,14 @@ impl FrameReader for Read {
 fn frame(width: u32) -> Rect {
     Rect::new(0, 0, width, 800).unwrap()
 }
-fn inventory(state: &mut Session, current: Rect) {
+fn inventory(state: &mut Session, current: Rect, area: u32) {
     let output = OutputId::new(0);
     let workspace = WorkspaceId::new(0);
     let mut window = Window::new(ID, output, workspace);
     window.observed.frame = Some(current);
     state.observe(ObservedChange::Rebuild(ObservedSnapshot {
         epoch: SessionEpoch::initial(),
-        screen: Some(frame(1800)),
+        screen: Some(frame(area)),
         screen_space: None,
         work_area_source: WorkAreaSource::PlatformEnforcedReservation,
         class_field: IdentityField::WmClass,
@@ -62,7 +62,7 @@ fn inventory(state: &mut Session, current: Rect) {
 
 #[rstest::rstest]
 #[case::maximum(900, 520, true)]
-#[case::minimum(400, 520, false)]
+#[case::minimum(400, 506, false)]
 fn limit_recheck_reaches_the_client_after_a_clamped_reply(
     #[case] requested: u32,
     #[case] reached: u32,
@@ -78,10 +78,11 @@ fn limit_recheck_reaches_the_client_after_a_clamped_reply(
     };
     let mut session = Session::default();
     let output = OutputId::new(0);
-    session.set_work_area(output, frame(1800));
+    let area = if maximum { 1800 } else { 800 };
+    session.set_work_area(output, frame(area));
     session.set_output_layout(output, LayoutId::Column);
     session.update_policy(|policy| policy.window_frame_margins.enabled = false);
-    inventory(&mut session, frame(700));
+    inventory(&mut session, frame(700), area);
     assert!(matches!(
         request_frame(
             &mut ledger,
@@ -127,7 +128,7 @@ fn limit_recheck_reaches_the_client_after_a_clamped_reply(
         effective: answer[0].effective,
         status: SettleStatus::Clamped,
     });
-    inventory(&mut session, frame(reached));
+    inventory(&mut session, frame(reached), area);
     let (_, recheck) = session
         .size_measurement_request(ID, frame(reached))
         .expect("fresh inventory schedules a recheck");
@@ -164,7 +165,7 @@ fn limit_recheck_reaches_the_client_after_a_clamped_reply(
         effective: frame(reached),
         status: SettleStatus::Rejected,
     });
-    inventory(&mut session, frame(reached));
+    inventory(&mut session, frame(reached), area);
     assert!(session.corroborate_size_reply(ID, frame(requested), frame(reached)));
     if maximum {
         assert_eq!(session.maximum_ceiling(ID).width, reached);
@@ -189,8 +190,21 @@ fn limit_recheck_reaches_the_client_after_a_clamped_reply(
         );
     } else {
         assert_eq!(session.minimum_floor(ID).width, reached);
+        let placements = session.placements_for_output(output).unwrap();
+        let bounded = placements.iter().find(|p| p.window == ID).unwrap().frame;
+        let neighbor = placements
+            .iter()
+            .find(|p| p.window == WindowId::new(8))
+            .unwrap()
+            .frame;
+        assert_eq!(bounded.width(), 506);
+        assert_eq!(neighbor.width(), 294);
+        assert!(
+            bounded.x() + bounded.width() as i32 <= neighbor.x()
+                || neighbor.x() + neighbor.width() as i32 <= bounded.x()
+        );
     }
-    inventory(&mut session, frame(reached));
+    inventory(&mut session, frame(reached), area);
     assert_eq!(session.size_measurement_request(ID, frame(reached)), None);
     assert_eq!(client.0.borrow().len(), 2);
 }
@@ -202,7 +216,7 @@ fn limit_recheck_never_sends_or_learns_while_the_window_is_dragged() {
     let mut ledger = FrameRequestLedger::new(timings, timings.settle);
     let client = Client::default();
     let mut session = Session::default();
-    inventory(&mut session, frame(520));
+    inventory(&mut session, frame(520), 1800);
     let first = SettleOutcome {
         window: ID,
         requested: frame(900),
@@ -210,7 +224,7 @@ fn limit_recheck_never_sends_or_learns_while_the_window_is_dragged() {
         status: SettleStatus::Clamped,
     };
     session.measure_size_reply(first);
-    inventory(&mut session, frame(520));
+    inventory(&mut session, frame(520), 1800);
     let (_, target) = session.size_measurement_request(ID, frame(520)).unwrap();
     ledger.set_dragged(Some(ID));
     let answer = request_frame(
@@ -236,7 +250,7 @@ fn limit_recheck_never_sends_or_learns_while_the_window_is_dragged() {
         effective: answer.effective,
         status: SettleStatus::Suppressed,
     });
-    inventory(&mut session, frame(520));
+    inventory(&mut session, frame(520), 1800);
     assert!(!session.corroborate_size_reply(ID, frame(900), frame(520)));
     assert_eq!(session.maximum_ceiling(ID).width, 0);
     assert!(client.0.borrow().is_empty());
