@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use tessera_ui::preview::artwork::{
     PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureCancellation,
     PictureContext, PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSource,
-    PictureSpec, Playback, png_rgba_bound,
+    PictureSpec, Playback, picture_preparation_bytes,
 };
 use tessera_ui::toolkit::factory::ResolvedNode;
 use windows_reactor::{Component, ComponentContext, ComponentTimer};
@@ -53,7 +53,7 @@ pub(super) enum PictureMessage {
     Ready(u64, PictureCancellation, Option<Prepared>),
     Failed(u64),
     Opened(u64),
-    BudgetAvailable(PictureCancellation),
+    BudgetAvailable(u64),
     Motion(bool),
     Visibility(bool),
     Occlusion(bool),
@@ -68,7 +68,7 @@ pub(super) struct Picture {
     shown: usize,
     loading: Option<(usize, u64, u32, u32, u32)>,
     timer: Option<ComponentTimer>,
-    budget_wait: Option<PictureBudgetWait>,
+    budget_wait: Option<(u64, PictureBudgetWait)>,
     motion: Option<(windows::UI::ViewManagement::UISettings, i64)>,
     window: Option<WindowEvents>,
 }
@@ -201,29 +201,26 @@ impl Picture {
             .spec()
             .expect("preparation requires a picture")
             .clone();
-        let pixels = (spec.pixels.0 as usize)
-            .checked_mul(spec.pixels.1 as usize)
-            .and_then(|pixels| pixels.checked_mul(8));
-        let bytes = pixels.and_then(|pixels| {
-            png_rgba_bound(spec.pixels.0, spec.pixels.1).and_then(|png| pixels.checked_add(png))
-        });
+        let bytes = match playback {
+            Playback::Still => spec.still_bytes,
+            Playback::At(_) => spec.frame_bytes,
+        };
         let Some(bytes) = bytes else {
             self.event(PictureEvent::Failed { ticket }, context);
             return;
         };
         let cancel = self.player.cancellation();
-        let wake_cancel = cancel.clone();
         let wake = context.completion();
         let reservation = match PictureBudget::shared().reserve_or_wait(bytes, move || {
-            let _ = wake.complete(PictureMessage::BudgetAvailable(wake_cancel));
+            let _ = wake.complete(PictureMessage::BudgetAvailable(ticket));
         }) {
-            PictureBudgetRequest::Reserved(reservation) => reservation,
-            PictureBudgetRequest::Waiting(wait) => {
-                self.budget_wait = Some(wait);
+            Some(PictureBudgetRequest::Reserved(reservation)) => reservation,
+            Some(PictureBudgetRequest::Waiting(wait)) => {
+                self.budget_wait = Some((ticket, wait));
                 self.event(PictureEvent::BudgetBlocked { ticket }, context);
                 return;
             }
-            PictureBudgetRequest::Oversized => {
+            None => {
                 self.event(PictureEvent::Failed { ticket }, context);
                 return;
             }
@@ -260,15 +257,18 @@ impl Picture {
                 })
             },
             move |prepared| {
-                let _ =
-                    completion.complete(PictureMessage::Ready(ticket, completed_cancel, prepared));
+                let _ = completion.complete(PictureMessage::Ready(
+                    ticket,
+                    completed_cancel,
+                    prepared.flatten(),
+                ));
             },
         );
         self.event(
             if submitted {
                 PictureEvent::Queued { ticket }
             } else {
-                PictureEvent::Busy { ticket }
+                PictureEvent::Failed { ticket }
             },
             context,
         );
@@ -323,12 +323,15 @@ impl Picture {
             (input.context.size.0 * f64::from(dpi) / 96.0).round() as u32,
             (input.context.size.1 * f64::from(dpi) / 96.0).round() as u32,
         );
+        let bytes = picture_preparation_bytes(pixels.0, pixels.1, true);
         self.event(
             PictureEvent::Input(Box::new(PictureSpec {
                 source: PictureSource::of(&input.resolved),
                 context: input.context,
                 pixels,
                 reduced_motion: input.reduced,
+                still_bytes: bytes,
+                frame_bytes: bytes,
             })),
             context,
         );
@@ -440,11 +443,15 @@ impl Component for Picture {
             PictureMessage::Failed(ticket) => {
                 self.event(PictureEvent::Failed { ticket }, context);
             }
-            PictureMessage::BudgetAvailable(cancel) => {
-                if cancel.shares_with(&self.player.cancellation()) {
+            PictureMessage::BudgetAvailable(ticket) => {
+                if self
+                    .budget_wait
+                    .as_ref()
+                    .is_some_and(|(current, _)| *current == ticket)
+                {
                     self.budget_wait = None;
-                    self.event(PictureEvent::BudgetAvailable, context);
                 }
+                self.event(PictureEvent::BudgetAvailable { ticket }, context);
             }
             PictureMessage::Motion(reduced) => {
                 self.event(PictureEvent::MotionChanged(reduced), context)
