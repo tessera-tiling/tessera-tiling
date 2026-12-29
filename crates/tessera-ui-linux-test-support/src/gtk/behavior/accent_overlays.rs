@@ -60,7 +60,7 @@ fn check_card(open: &OpenPreferences, raw: [u8; 3]) {
         })
         .expect("the layout thumbnail");
     let (width, height) = (area.width() as u32, area.height() as u32);
-    let dark = tessera_ui_gtk_toolkit::preferences::style::is_dark(&area);
+    let dark = tessera_ui_gtk_toolkit::preferences::style::scheme::is_dark(&area);
     let thumbnail = HudParts::of(&tree)
         .and_then(|parts| parts.thumbnail)
         .expect("the neutral thumbnail");
