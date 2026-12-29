@@ -29,6 +29,7 @@ pub struct SymbolPictureContext {
 }
 impl SymbolPictureContext {
     /// Resolves a node's declared appearance using the toolkit's palette and measures.
+    #[allow(clippy::too_many_arguments)] // each input is a distinct part of the appearance
     pub fn of(
         node: &ResolvedNode,
         palette: &dyn crate::toolkit::names::ThemePalette,
@@ -173,6 +174,7 @@ impl SymbolPictureSource {
         }
     }
 
+    #[allow(clippy::too_many_arguments)] // each input is a distinct part of the appearance
     pub fn picture(
         &self,
         palette: &dyn crate::toolkit::names::ThemePalette,

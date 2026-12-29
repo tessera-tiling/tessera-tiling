@@ -27,11 +27,10 @@ impl AppKitPeer {
                     .arrangedSubviews()
                     .iter()
                     .find_map(|child| child.downcast::<NSImageView>().ok())
+                && let Some(picture) = super::super::symbol::image(node, &image)
             {
-                if let Some(picture) = super::super::symbol::image(node, &image) {
-                    image.setContentTintColor(None);
-                    image.setImage(Some(&picture));
-                }
+                image.setContentTintColor(None);
+                image.setImage(Some(&picture));
             }
             // The picture of a preview follows its frame: the spacing the session sets moves it.
             if node.kind == NodeKind::Preview

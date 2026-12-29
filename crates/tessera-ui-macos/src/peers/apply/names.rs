@@ -61,6 +61,7 @@ impl AppKitPeer {
             table,
         } = &self.native
         {
+            // SAFETY: the cell is alive on the main thread and answers an optional image view.
             if let Some(icon) = unsafe { cell.imageView() }
                 && let Some(image) = super::super::symbol::image(node, &icon)
             {
