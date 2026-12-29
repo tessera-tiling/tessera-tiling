@@ -154,6 +154,7 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
             Look::Tag(tone) => {
                 let mut tag = tag_json(&record.drawn);
                 tag["brand"] = json!(tessera_ui::toolkit::component::draws_tag_pill(tone));
+                tag["failure"] = json!(tone == tessera_ui::toolkit::component::TagTone::Failure);
                 tag["textInk"] = json!(child.ink == Some(Color::Text));
                 Some(tag)
             }

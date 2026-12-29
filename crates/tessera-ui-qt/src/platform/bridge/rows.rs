@@ -145,6 +145,7 @@ impl qobject::RowsModel {
                     .map(|tag| {
                         let mut pill = tag_json(&drawn);
                         pill["muted"] = (tag.look == Look::Tag(TagTone::Muted)).into();
+                        pill["failure"] = (tag.look == Look::Tag(TagTone::Failure)).into();
                         pill["text"] = text_of(Some(tag), &localizer).into();
                         pill.to_string()
                     })

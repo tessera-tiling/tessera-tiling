@@ -188,6 +188,8 @@ pub(crate) struct Style {
         tessera_ui::toolkit::drawn::NavBadgeValues,
         tessera_ui::toolkit::component::Level,
     )>,
+    /// A failure tag pill: solid danger fill with adaptive contrasting ink.
+    pub(crate) failure_tag: Option<tessera_ui::toolkit::drawn::TagValues>,
     pub(crate) levels: Option<((Color, Color, Color), bool)>,
     /// Surface against which a notice glyph must retain graphical contrast.
     contrast_ground: Option<Color>,
@@ -260,6 +262,26 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
                                 .background(Rgb::from_rgb8(r, g, b))
                                 .border(border)
                         }
+                    })
+                    .into();
+            }
+            if let Some(tag) = item.style.failure_tag {
+                let fill = role(
+                    tessera_ui::toolkit::component::TagTone::FAILURE_FILL.role,
+                    dark,
+                );
+                let rgb = [
+                    (fill.r * 255.0).round() as u8,
+                    (fill.g * 255.0).round() as u8,
+                    (fill.b * 255.0).round() as u8,
+                ];
+                let [ir, ig, ib] = tessera_ui::accent::on_accent(rgb);
+                return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
+                    .center(Length::Fill)
+                    .style(move |_| {
+                        container::Style::default()
+                            .background(fill)
+                            .border(iced::Border::default().rounded(f32::from(tag.radius as u16)))
                     })
                     .into();
             }

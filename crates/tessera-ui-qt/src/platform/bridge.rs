@@ -377,6 +377,10 @@ pub mod qobject {
             ink: &QString,
             ground: &QString,
         ) -> f64;
+        /// Black or white `#rrggbb` ink, whichever contrasts more with `fill` (`#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "onFill"]
+        fn on_fill(self: &StyleCatalog, fill: &QString) -> QString;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
         #[qinvokable]

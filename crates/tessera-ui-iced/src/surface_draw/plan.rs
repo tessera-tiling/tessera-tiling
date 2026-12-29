@@ -45,6 +45,8 @@ fn style_of(
         } else {
             None
         },
+        failure_tag: (node.look == Look::Tag(tessera_ui::toolkit::component::TagTone::Failure))
+            .then_some(node.drawn.areas.tag),
         ink,
         size,
         bold,

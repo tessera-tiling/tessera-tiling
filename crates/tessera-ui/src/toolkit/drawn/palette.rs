@@ -80,7 +80,7 @@ impl DrawnValues {
             Look::Tag(TagTone::Failure) => (
                 self.areas.tag,
                 Transparent,
-                Spec(TagTone::FAILURE_FILL),
+                Native(TagTone::FAILURE_FILL.role),
                 FailureInk,
             ),
             Look::Here => (self.areas.here, accent, Transparent, accent),
@@ -114,7 +114,7 @@ impl DrawnValues {
         };
         let (skin, border_width) = if high_contrast {
             (ContrastWindow, values.border_width.max(1))
-        } else if matches!(skin, AccentTint | Badge(_)) {
+        } else if matches!(skin, AccentTint | Badge(_) | Failure) {
             (skin, 0)
         } else {
             (skin, values.border_width)
