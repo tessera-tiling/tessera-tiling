@@ -172,6 +172,7 @@ impl Picture {
             let held = Rc::clone(&held);
             area.set_draw_func(move |area, cr, width, height| {
                 if width > 0 && height > 0 {
+                    tracing::trace!(target: "tessera_ui_gtk_toolkit::picture_draw", "picture draw");
                     paint(
                         &held.borrow(),
                         area,

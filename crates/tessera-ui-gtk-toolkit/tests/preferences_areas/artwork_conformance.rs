@@ -90,6 +90,22 @@ impl GtkPicture {
             bounds.height().round() as u32,
         )
     }
+    fn assert_still(&self, case: &ArtworkCase) {
+        let expected = PictureSource::of(&case.node)
+            .artwork(PictureContext {
+                dark: case.dark,
+                high_contrast: false,
+                size: (f64::from(case.size.0), f64::from(case.size.1)),
+                playback: Playback::Still,
+            })
+            .unwrap()
+            .raster(case.size.0 * case.scale, case.size.1 * case.scale)
+            .unwrap();
+        tessera_ui_test_support::conformance::assert_artwork_pixels(
+            &self.pixels(case.scale).expect("held picture pixels"),
+            &expected,
+        );
+    }
 }
 
 impl RealizedStillArtwork for GtkPicture {
@@ -366,6 +382,7 @@ fn gtk_artwork_keeps_the_last_frame_while_its_replacement_is_prepared() {
             surface.screen_pixels() == original,
             "the displayed picture disappeared during preparation"
         );
+        surface.assert_still(&first);
         release_tx.send(()).unwrap();
         surface.show(&replacement);
         surface.close();
@@ -526,6 +543,7 @@ fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
             surface.screen_pixels() == original,
             "the displayed picture disappeared while waiting for budget"
         );
+        surface.assert_still(&first);
         drop(reservations);
         surface.show(&replacement);
         surface.close();

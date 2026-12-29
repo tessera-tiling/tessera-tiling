@@ -168,37 +168,40 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
         let (send, receive) = mpsc::channel();
         driver.borrow_mut().receiver = Some((ticket, receive));
         let worker_cancel = cancellation.clone();
-        let submitted = PictureQueue::shared().submit(
-            cancellation,
-            move || {
-                let frame = (|| {
-                    let frame =
-                        spec.source
-                            .artwork(tessera_ui::preview::artwork::PictureContext {
-                                playback,
-                                ..spec.context
-                            })?;
-                    if worker_cancel.is_cancelled() {
-                        return None;
-                    }
-                    let pixels = Pixels::from_frame(&frame.paint(spec.pixels.0, spec.pixels.1)?);
-                    Some((
-                        pixels,
-                        reservation,
-                        frame.duration_ms,
-                        frame.loop_ms,
-                        frame.frame_ms,
-                    ))
-                })();
-                Prepared { ticket, frame }
-            },
-            move |result| {
-                let _ = send.send(result.unwrap_or(Prepared {
-                    ticket,
-                    frame: None,
-                }));
-            },
-        );
+        let submitted = PictureQueue::shared()
+            .submit(
+                cancellation,
+                move || {
+                    let frame = (|| {
+                        let frame =
+                            spec.source
+                                .artwork(tessera_ui::preview::artwork::PictureContext {
+                                    playback,
+                                    ..spec.context
+                                })?;
+                        if worker_cancel.is_cancelled() {
+                            return None;
+                        }
+                        let pixels =
+                            Pixels::from_frame(&frame.paint(spec.pixels.0, spec.pixels.1)?);
+                        Some((
+                            pixels,
+                            reservation,
+                            frame.duration_ms,
+                            frame.loop_ms,
+                            frame.frame_ms,
+                        ))
+                    })();
+                    Prepared { ticket, frame }
+                },
+                move |result| {
+                    let _ = send.send(result.unwrap_or(Prepared {
+                        ticket,
+                        frame: None,
+                    }));
+                },
+            )
+            .is_ok();
         if !submitted {
             driver.borrow_mut().receiver.take();
         }
