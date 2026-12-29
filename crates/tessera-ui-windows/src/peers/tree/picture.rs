@@ -122,7 +122,8 @@ impl Picture {
                     let _ = release.recv();
                     started
                 });
-                let _ = completion.complete(PictureMessage::Ready(generation, render, image));
+                let _ =
+                    completion.complete(PictureMessage::Ready(generation, render, image.flatten()));
                 #[cfg(test)]
                 if let Some(completed) = completed {
                     let _ = completed.send(());
@@ -367,7 +368,7 @@ mod tests {
         assert!(PictureQueue::shared().submit(
             PictureCancellation::default(),
             || (),
-            move |()| {
+            move |_| {
                 let _ = send.send(());
             }
         ));

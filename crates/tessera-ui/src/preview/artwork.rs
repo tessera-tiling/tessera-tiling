@@ -25,7 +25,7 @@ pub use prepared::{PREPARED_BYTES_LIMIT, PaintedFrame, PreparedAnimation, Prepar
 mod work;
 pub use work::{
     PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureCancellation, PictureQueue,
-    PictureReservation,
+    PictureReservation, picture_preparation_bytes, png_rgba_bound,
 };
 mod plates;
 pub use motion::{PASS_MS, Playback, swap_frames};

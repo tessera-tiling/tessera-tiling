@@ -9,6 +9,34 @@ use std::sync::{
 
 use super::PREPARED_BYTES_LIMIT;
 
+/// Upper bound for an RGBA PNG using `png::Compression::Fastest` without metadata.
+pub fn png_rgba_bound(width: u32, height: u32) -> Option<usize> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let rows = (width as usize)
+        .checked_mul(4)?
+        .checked_add(1)?
+        .checked_mul(height as usize)?;
+    let deflate = rows
+        .checked_add(rows.div_ceil(u16::MAX as usize).checked_mul(5)?)?
+        .checked_add(6)?;
+    let chunks = deflate.div_ceil(i32::MAX as usize).checked_mul(12)?;
+    45usize.checked_add(deflate)?.checked_add(chunks)
+}
+
+/// Preparation bytes for two RGBA copies and, when encoded, a bounded PNG.
+pub fn picture_preparation_bytes(width: u32, height: u32, encoded: bool) -> Option<usize> {
+    let raster = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(8)?;
+    if encoded {
+        raster.checked_add(png_rgba_bound(width, height)?)
+    } else {
+        Some(raster)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct PictureCancellation(Arc<AtomicBool>);
 
@@ -27,6 +55,24 @@ impl PictureCancellation {
 }
 
 type Work = Box<dyn FnOnce() + Send + 'static>;
+
+struct Delivery<T, F: FnOnce(Option<T>)>(Option<F>, std::marker::PhantomData<T>);
+
+impl<T, F: FnOnce(Option<T>)> Delivery<T, F> {
+    fn complete(mut self, value: T) {
+        if let Some(deliver) = self.0.take() {
+            deliver(Some(value));
+        }
+    }
+}
+
+impl<T, F: FnOnce(Option<T>)> Drop for Delivery<T, F> {
+    fn drop(&mut self) {
+        if let Some(deliver) = self.0.take() {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| deliver(None)));
+        }
+    }
+}
 
 pub struct PictureQueue {
     sender: SyncSender<Work>,
@@ -54,8 +100,9 @@ impl PictureQueue {
         &self,
         cancellation: PictureCancellation,
         work: impl FnOnce() -> T + Send + 'static,
-        deliver: impl FnOnce(T) + Send + 'static,
+        deliver: impl FnOnce(Option<T>) + Send + 'static,
     ) -> bool {
+        let delivery = Delivery(Some(deliver), std::marker::PhantomData);
         self.sender
             .try_send(Box::new(move || {
                 if cancellation.is_cancelled() {
@@ -63,7 +110,7 @@ impl PictureQueue {
                 }
                 let result = work();
                 if !cancellation.is_cancelled() {
-                    deliver(result);
+                    delivery.complete(result);
                 }
             }))
             .is_ok()
@@ -94,7 +141,6 @@ impl std::fmt::Debug for BudgetState {
 pub enum PictureBudgetRequest {
     Reserved(PictureReservation),
     Waiting(PictureBudgetWait),
-    Oversized,
 }
 
 pub struct PictureBudgetWait {
@@ -104,12 +150,19 @@ pub struct PictureBudgetWait {
 
 impl Drop for PictureBudgetWait {
     fn drop(&mut self) {
-        let mut waiters = self
-            .state
-            .waiters
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        waiters.callbacks.retain(|(id, _)| *id != self.id);
+        let callback = {
+            let mut waiters = self
+                .state
+                .waiters
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            waiters
+                .callbacks
+                .iter()
+                .position(|(id, _)| *id == self.id)
+                .map(|index| waiters.callbacks.remove(index))
+        };
+        drop(callback);
     }
 }
 
@@ -118,6 +171,7 @@ pub struct PictureBudget(Arc<BudgetState>);
 
 /// Counts a preparation or retained future frames until they are shown or discarded.
 /// The visible frame is not counted.
+/// The visible frame includes the native image and everything the toolkit must retain to show it, including an encoded source.
 #[derive(Debug)]
 pub struct PictureReservation {
     state: Arc<BudgetState>,
@@ -153,13 +207,17 @@ impl PictureBudget {
         })
     }
 
+    /// Returns `None` and logs an adapter fault when bytes exceed the total limit.
+    /// The adapter must report `Failed` for its ticket instead of waiting.
+    #[must_use]
     pub fn reserve_or_wait(
         &self,
         bytes: usize,
         notify: impl FnOnce() + Send + 'static,
-    ) -> PictureBudgetRequest {
+    ) -> Option<PictureBudgetRequest> {
         if bytes > self.0.limit {
-            return PictureBudgetRequest::Oversized;
+            tracing::warn!(target: "tessera_ui::artwork_playback", bytes, limit = self.0.limit, "artwork adapter requested an oversized reservation");
+            return None;
         }
         let mut waiters = self
             .0
@@ -167,7 +225,7 @@ impl PictureBudget {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(reservation) = self.reserve(bytes) {
-            return PictureBudgetRequest::Reserved(reservation);
+            return Some(PictureBudgetRequest::Reserved(reservation));
         }
         let id = waiters.next;
         waiters.next = waiters
@@ -175,10 +233,10 @@ impl PictureBudget {
             .checked_add(1)
             .expect("budget waiter identifiers exhausted");
         waiters.callbacks.push((id, Box::new(notify)));
-        PictureBudgetRequest::Waiting(PictureBudgetWait {
+        Some(PictureBudgetRequest::Waiting(PictureBudgetWait {
             state: Arc::clone(&self.0),
             id,
-        })
+        }))
     }
 
     pub fn reserve_raster(
@@ -206,19 +264,41 @@ impl PictureBudget {
     }
 }
 
-impl Drop for PictureReservation {
-    fn drop(&mut self) {
+impl PictureReservation {
+    /// Releases surplus bytes; returns false without changing the reservation if it would grow.
+    pub fn shrink_to(&mut self, bytes: usize) -> bool {
+        let Some(released) = self.bytes.checked_sub(bytes) else {
+            return false;
+        };
+        self.bytes = bytes;
+        self.state.release(released);
+        true
+    }
+}
+
+impl BudgetState {
+    fn release(&self, bytes: usize) {
+        if bytes == 0 {
+            return;
+        }
         let callbacks = {
             let mut waiters = self
-                .state
                 .waiters
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            self.state.used.fetch_sub(self.bytes, Ordering::AcqRel);
+            self.used.fetch_sub(bytes, Ordering::AcqRel);
             std::mem::take(&mut waiters.callbacks)
         };
         for (_, notify) in callbacks {
-            notify();
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(notify)).is_err() {
+                tracing::error!("artwork budget notification panicked");
+            }
         }
+    }
+}
+
+impl Drop for PictureReservation {
+    fn drop(&mut self) {
+        self.state.release(self.bytes);
     }
 }
