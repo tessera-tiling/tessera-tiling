@@ -292,18 +292,18 @@ fn main() -> ExitCode {
         &["smoke_tray_live"],
     )
     .expect("open test report");
-    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
-        if let Some(report) = &mut report_file {
-            report
-                .case(
-                    "smoke_tray_live",
-                    tessera_ui_test_support::report::Outcome::Unrun(
-                        "needs TESSERA_DISPOSABLE_DESKTOP=1",
-                    ),
-                    started.elapsed(),
-                )
-                .expect("write test report");
-        }
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1")
+        && let Some(report) = &mut report_file
+    {
+        report
+            .case(
+                "smoke_tray_live",
+                tessera_ui_test_support::report::Outcome::Unrun(
+                    "needs TESSERA_DISPOSABLE_DESKTOP=1",
+                ),
+                started.elapsed(),
+            )
+            .expect("write test report");
     }
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_tray_live");
     let runtime = Rc::new(runtime());
@@ -315,12 +315,24 @@ fn main() -> ExitCode {
         &*runtime,
         Duration::from_secs(2),
         Box::new(move || {
-            std::process::exit(report(&session_run(&held), &mut callback_report.borrow_mut(), started))
+            std::process::exit(report(
+                &session_run(&held),
+                &mut callback_report.borrow_mut(),
+                started,
+            ))
         }),
     );
     let code = tessera_ui::AppLifecycle::run(&*runtime, &[]);
     if let Some(report) = &mut *report_file.borrow_mut() {
-        report.case("smoke_tray_live", tessera_ui_test_support::report::Outcome::Failed("daemon exited before the check ran"), started.elapsed()).expect("write test report");
+        report
+            .case(
+                "smoke_tray_live",
+                tessera_ui_test_support::report::Outcome::Failed(
+                    "daemon exited before the check ran",
+                ),
+                started.elapsed(),
+            )
+            .expect("write test report");
     }
     println!("FAIL tray_live: the daemon exited ({code}) before the check ran");
     ExitCode::FAILURE

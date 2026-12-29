@@ -13,6 +13,7 @@ use std::{
 };
 use tessera_app::wiring::{App, Input, Reply, StartupEnv, SystemClock};
 use tessera_backend::ShortcutAction;
+#[cfg(not(target_os = "macos"))]
 use tessera_backend_test_support::live_session;
 use tessera_core::{
     model::{IdentityField, OutputKey},
@@ -115,6 +116,7 @@ fn working_set_live() {
     run()
 }
 
+#[cfg(not(target_os = "macos"))]
 const TEST: &str = "working_set::working_set_live";
 
 fn press(app: &mut App, key: u8) -> Result<(), String> {
