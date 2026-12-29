@@ -20,6 +20,7 @@ pub(super) struct PictureInput {
     pub initial: Vec<u8>,
     pub duration_ms: u32,
     pub frame_ms: u32,
+    pub reduced_motion: fn() -> bool,
 }
 
 impl PartialEq for PictureInput {
@@ -180,7 +181,7 @@ impl Component for Picture {
             }
             PictureMessage::Prepared(frames) => {
                 self.task = None;
-                if reduced_motion() {
+                if (input.reduced_motion)() {
                     self.finished = true;
                 } else if let Some(frames) = frames {
                     self.frames = frames;
@@ -232,7 +233,7 @@ impl Component for Picture {
                         windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool()
                     }
                 });
-                if hidden || reduced_motion() {
+                if hidden || (input.reduced_motion)() {
                     self.next = self.frames.len().saturating_sub(1);
                 }
                 self.load_next(context);
@@ -305,6 +306,15 @@ mod tests {
 
     #[test]
     fn playback_waits_for_slow_preparation() {
+        check_playback(false);
+    }
+
+    #[test]
+    fn reduced_motion_keeps_the_still_without_a_timer() {
+        check_playback(true);
+    }
+
+    fn check_playback(reduced: bool) {
         use tessera_ui::toolkit::factory::{Position, ResolvedNode};
         use tessera_ui::toolkit::id::{NodeId, Surface};
         use tessera_ui::toolkit::layout::Rect;
@@ -343,6 +353,7 @@ mod tests {
             initial: vec![1],
             duration_ms: 4900,
             frame_ms: 40,
+            reduced_motion: if reduced { || true } else { || false },
         };
         let services = Arc::new(Services::default());
         let mut host = ComponentHost::mount_with_services(
@@ -353,6 +364,7 @@ mod tests {
         let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
         let _ = sender.send(PictureMessage::StillOpened);
         host.drain(64);
+        let still = host.test_adapter_mut().clone();
         assert_eq!(
             services.timers.load(Ordering::SeqCst),
             0,
@@ -368,9 +380,14 @@ mod tests {
         host.drain(64);
         let _ = sender.send(PictureMessage::FrameOpened);
         host.drain(64);
-        assert!(
-            services.timers.load(Ordering::SeqCst) > 0,
-            "the ready frame starts the full playback"
-        );
+        if reduced {
+            assert_eq!(services.timers.load(Ordering::SeqCst), 0);
+            assert_eq!(*host.test_adapter_mut(), still);
+        } else {
+            assert!(
+                services.timers.load(Ordering::SeqCst) > 0,
+                "the ready frame starts the full playback"
+            );
+        }
     }
 }
