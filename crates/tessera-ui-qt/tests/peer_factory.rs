@@ -351,10 +351,14 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
         .with_level(Level::Failure)
         .with_look(Look::Tag(TagTone::Muted))
         .with_text(TextRef::verbatim("Error"));
+    let failure = TreeNode::new(root.child("failure"), NodeKind::Info)
+        .with_look(Look::Tag(TagTone::Failure))
+        .with_text(TextRef::verbatim("Failure"));
     let plain =
         TreeNode::new(root.child("plain"), NodeKind::Note).with_text(TextRef::verbatim("Note"));
     let tree = Tree::new(
-        TreeNode::new(root.clone(), NodeKind::Page).with_children(vec![valid, error, plain]),
+        TreeNode::new(root.clone(), NodeKind::Page)
+            .with_children(vec![valid, error, failure, plain]),
     )
     .expect("tree builds");
 
@@ -381,6 +385,7 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
             "textPercent": tag.text_percent,
             "weight": tag.text_weight.css(),
             "brand": true,
+            "failure": false,
             "textInk": false,
         }),
         "a brand tag carries the core's tag measures",
@@ -391,6 +396,9 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
         error_json["tag"]["brand"], false,
         "an error is a tag, not one of the brand"
     );
+    let failure_json = node_json(factory, tree.get(&root.child("failure")).unwrap()).unwrap();
+    assert_eq!(failure_json["tag"]["failure"], true);
+    assert_eq!(error_json["tag"]["failure"], false);
     let plain_json = node_json(factory, tree.get(&root.child("plain")).unwrap()).unwrap();
     assert!(plain_json["tag"].is_null(), "a plain note draws no pill");
 }

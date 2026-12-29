@@ -193,6 +193,8 @@ crate::support::qt_tests! {
         let open = broken_file();
         above(&open, "page-header", "feedback");
         above(&open, "feedback", "page-description");
+        assert!(support::until(|| open.text("feedback-mark", "source").starts_with("image://tessera-symbol/")));
+        assert!(open.number("feedback-mark", "width") > 0.0);
     }
 
     fn only_open_is_primary_for_a_broken_file() {

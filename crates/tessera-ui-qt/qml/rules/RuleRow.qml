@@ -356,7 +356,6 @@ Item {
                         spacing: Translation.values.spacingTight
                         SymbolIcon {
                             Accessible.ignored: true
-                            anchors.centerIn: parent
                             art: line.shadowedNode?.symbolArt ?? null
                             symbol: line.shadowedNode?.symbol ?? ""
                         }
