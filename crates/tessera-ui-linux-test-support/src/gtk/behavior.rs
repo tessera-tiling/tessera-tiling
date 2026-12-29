@@ -200,21 +200,55 @@ impl RealizedAccent for AccentWindow {
                     && widget
                         .downcast_ref::<gtk4::Switch>()
                         .is_some_and(gtk4::Switch::is_active)
-            })?,
+            }),
             tessera_ui::accent::AccentPart::Number => {
                 let slider = shown.into_iter().find(|widget| {
                     widget.is_drawable()
                         && widget
                             .downcast_ref::<gtk4::Scale>()
                             .is_some_and(|scale| scale.value() > scale.adjustment().lower())
-                })?;
-                descendants(&slider)
-                    .into_iter()
-                    .find(|widget| widget.css_name() == "highlight" && widget.width() > 0)?
+                });
+                if let Some(slider) = slider {
+                    let highlight = descendants(&slider)
+                        .into_iter()
+                        .find(|widget| widget.css_name() == "highlight" && widget.width() > 0);
+                    if highlight.is_none() {
+                        eprintln!(
+                            "Number: scale found, highlight missing; scale bounds {:?}, scale factor {}",
+                            slider.compute_bounds(&open.window),
+                            slider.scale_factor()
+                        );
+                    }
+                    highlight
+                } else {
+                    eprintln!("Number: no drawable scale above its lower bound");
+                    None
+                }
             }
             _ => return None,
         };
-        paints(&painted, accent).then_some(accent)
+        let Some(painted) = painted else {
+            eprintln!("{part:?}: selected widget missing; expected {accent:?}");
+            return None;
+        };
+        let matched = paints(&painted, accent);
+        if !matched {
+            let pixels = painted_pixels(&painted);
+            let mut counts = std::collections::BTreeMap::new();
+            for &[b, g, r, a] in pixels.as_chunks::<4>().0 {
+                *counts.entry([r, g, b, a]).or_insert(0usize) += 1;
+            }
+            let mut colors: Vec<_> = counts.into_iter().collect();
+            colors.sort_unstable_by_key(|(_, count)| std::cmp::Reverse(*count));
+            colors.truncate(16);
+            eprintln!(
+                "{part:?}: widget {} bounds {:?}, scale {}, expected {accent:?}, most frequent RGBA pixels {colors:?}",
+                painted.css_name(),
+                painted.compute_bounds(&open.window),
+                painted.scale_factor()
+            );
+        }
+        matched.then_some(accent)
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {

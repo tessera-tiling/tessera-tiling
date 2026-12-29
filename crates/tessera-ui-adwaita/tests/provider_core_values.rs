@@ -175,6 +175,7 @@ fn the_provider_repeats_no_value_the_core_decides() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_previews_repaint_when_the_system_accent_changes() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     const TEST: &str = "the_previews_repaint_when_the_system_accent_changes";
     live(TEST, || {
         if !tessera_ui_linux_test_support::adwaita::libadwaita_or_unrun(TEST) {

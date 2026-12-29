@@ -23,11 +23,6 @@ fn brand(dark: bool) -> PreviewColor {
     );
     PreviewColor(c.red, c.green, c.blue)
 }
-/// One channel of a ring ink: the light scheme darkens the accent 30 % toward black.
-fn ink(channel: f32, dark: bool) -> u8 {
-    let scale = if dark { 1.0 } else { 0.7 };
-    (channel * 255.0 * scale).round() as u8
-}
 
 /// Forces the GTK scheme, as the desktop portal does, so the pixel checks below do not depend on
 /// the scheme of the session they run in.
@@ -44,24 +39,10 @@ fn force_scheme(dark: bool) {
     }
 }
 
-/// The ring ink the GTK theme names for the scheme: the focus accent in light, the light ink of
-/// the accent (`accent_fg_color`) in dark, which keeps 3:1 on the dark selected row.
-#[allow(deprecated)]
+/// The focus role resolved by the core in the current scheme.
 fn focus(dark: bool) -> PreviewColor {
-    let window = gtk4::Window::new();
-    let color = window
-        .style_context()
-        .lookup_color(if dark {
-            "accent_fg_color"
-        } else {
-            "accent_color"
-        })
-        .expect("the GTK theme names its focus ink");
-    PreviewColor(
-        ink(color.red(), dark),
-        ink(color.green(), dark),
-        ink(color.blue(), dark),
-    )
+    let [r, g, b] = tessera_ui::toolkit::focus_ring::color(dark);
+    PreviewColor(r, g, b)
 }
 
 /// The soft tint the plain look paints behind a brand mark with.
@@ -352,6 +333,7 @@ fn the_selected_row_is_a_grey_ink_tint_without_a_bar() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn each_look_takes_the_accent_it_declares() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         install_theme_colors();
@@ -381,7 +363,7 @@ fn each_look_takes_the_accent_it_declares() {
             switch.set_active(true);
             sidebar_box.append(&switch);
             settle_frames(&win.window);
-            let (toggle, _, _) = paint("the switch", &win.window, &switch);
+            let (toggle, toggle_width, toggle_height) = paint("the switch", &win.window, &switch);
             let brand_switch = any_pixel_near(&toggle, accent, 6);
 
             let frame = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -408,7 +390,15 @@ fn each_look_takes_the_accent_it_declares() {
                     );
                     assert!(
                         brand_switch,
-                        "the plain look tints the switch with its brand"
+                        "the plain look tints the switch with its brand {accent:?}; system {:?}, raw {:?}, in force {:?}, scale {}, bounds {:?}, size {toggle_width}x{toggle_height}, pixels {:?}",
+                        system_accent(),
+                        tessera_ui::accent::raw_accent_in_force(false),
+                        tessera_ui::accent::accent_in_force(false),
+                        switch.scale_factor(),
+                        switch.compute_bounds(&win.window),
+                        (0..toggle_width)
+                            .map(|x| pixel_rgb(&toggle, toggle_width, x, toggle_height / 2))
+                            .collect::<Vec<_>>()
                     );
                     assert!(
                         brand_card,
@@ -554,6 +544,7 @@ fn assert_item_ring(
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_item_ring_width_follows_each_look_and_only_the_item_rings() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         install_theme_colors();

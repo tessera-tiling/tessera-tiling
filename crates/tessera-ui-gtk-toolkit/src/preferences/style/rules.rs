@@ -168,10 +168,6 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-results button:focus-visible \
  {{ outline: {OUTLINE_WIDTH} solid {ring}; outline-offset: -{OUTLINE_WIDTH}; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) switch:checked, \
-{window}:not(.{SYSTEM_ACCENT_CLASS}) scale > trough > highlight, \
-{window}:not(.{SYSTEM_ACCENT_CLASS}) scale > trough > slider \
- {{ background-color: {accent}; border-color: {accent}; }}
 {window} .tessera-seal {{ background-color: {selected}; color: {selected_ink}; border-radius: {RADIUS_PILL}; \
  padding: {BADGE_PADDING}; font-size: {TEXT_BADGE}; font-weight: {WEIGHT_BOLD}; }}
 {window} .tessera-tag {{ border: {hairline} solid {line}; border-radius: {RADIUS_PILL}; \
