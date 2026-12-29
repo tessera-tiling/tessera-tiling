@@ -43,7 +43,7 @@ from gi.repository import Gtk, GLib
 Gtk.init()
 w = Gtk.Window(title=sys.argv[1])
 w.set_default_size(500, 400)
-w.set_size_request({}, {})
+w.set_size_request(int(sys.argv[2]) if len(sys.argv) > 2 else {}, int(sys.argv[3]) if len(sys.argv) > 3 else {})
 w.present()
 GLib.MainLoop().run()
 "#,
@@ -107,6 +107,25 @@ impl Client {
             &window_script(),
             "wayland",
             &[title],
+        )
+    }
+
+    /// A GTK4 Wayland window with the requested minimum client size.
+    pub fn spawn_sized(
+        session: &[(&str, String)],
+        dir: &Path,
+        title: &str,
+        minimum: (u32, u32),
+    ) -> Self {
+        let width = minimum.0.to_string();
+        let height = minimum.1.to_string();
+        Self::run(
+            session,
+            dir,
+            "window.py",
+            &window_script(),
+            "wayland",
+            &[title, &width, &height],
         )
     }
 

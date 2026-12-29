@@ -140,7 +140,8 @@ s = call("/org/gnome/Mutter/RemoteDesktop", D, "CreateSession")[0]
 call(s, S, "Start")
 time.sleep(0.5)
 key = int(sys.argv[1])
-for code, down in [(125, True), (key, True), (key, False), (125, False)]:
+modifiers = [int(code) for code in sys.argv[2:]] or [125]
+for code, down in ([(code, True) for code in modifiers] + [(key, True), (key, False)] + [(code, False) for code in reversed(modifiers)]):
     call(s, S, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (code, down)))
     time.sleep(0.1)
 time.sleep(1)
@@ -222,6 +223,17 @@ fn press_super(dir: &Path, key: &str) {
     let script = dir.join("super_key.py");
     std::fs::write(&script, SUPER_KEY_PY).unwrap();
     let status = Command::new("python3").arg(&script).arg(key).status();
+    assert!(status.unwrap().success());
+}
+
+/// Presses Alt+Shift+Return through the same Mutter RemoteDesktop session as `press_super`.
+pub(super) fn press_swap_main(dir: &Path) {
+    let script = dir.join("super_key.py");
+    std::fs::write(&script, SUPER_KEY_PY).unwrap();
+    let status = Command::new("python3")
+        .arg(&script)
+        .args(["28", "56", "42"])
+        .status();
     assert!(status.unwrap().success());
 }
 
