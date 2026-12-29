@@ -15,7 +15,7 @@ mod macos_move;
 #[cfg(not(target_os = "macos"))]
 mod macos_move {
     pub(super) fn precondition(original: bool) -> Option<&'static str> {
-        if original {
+        if original || std::env::args().nth(1).as_deref() == Some("limit_gap_live") {
             Some("needs macOS")
         } else if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
             Some("needs TESSERA_DISPOSABLE_DESKTOP=1")
@@ -47,7 +47,12 @@ fn main() {
     let selected = std::env::args().nth(1);
     let original = !matches!(
         selected.as_deref(),
-        Some("notice_card_focus_live" | "notice_buttons_live" | "put_windows_back_live")
+        Some(
+            "notice_card_focus_live"
+                | "notice_buttons_live"
+                | "put_windows_back_live"
+                | "limit_gap_live"
+        )
     );
     if let Some(reason) = macos_move::precondition(original) {
         report

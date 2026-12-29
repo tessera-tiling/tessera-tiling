@@ -2,8 +2,7 @@
 //! Live macOS proof: a width-limited main window leaves no gap beside two stacked windows.
 //! Run only inside the signed app.tesseratiling.Smoke bundle, in an isolated session.
 
-#[cfg(target_os = "macos")]
-fn main() {
+pub(super) fn run() {
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::sync::Arc;
@@ -129,10 +128,4 @@ fn main() {
         Some(Err(panic)) => std::panic::resume_unwind(panic),
         None => panic!("AppKit loop ended before the proof"),
     }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn main() {
-    eprintln!("UNRUN: needs macOS");
-    std::process::exit(3);
 }
