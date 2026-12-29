@@ -125,9 +125,9 @@ pub(crate) fn mean_margin(margins: Margins) -> u32 {
 pub use crate::hud::HUD_TIMEOUT;
 pub use crate::view_model::pages::areas::text;
 pub use crate::view_model::pages::areas::{
-    AreaCard, AreaFilter, AreaGroup, AreaInitials, AreaMoveOutcome, AreaWindow, AreasState,
-    BoardTexts, CardTexts, MoveStep, destination_unavailable, empty_list_hint, empty_list_text,
-    group_title, heading_text, initial_card, layout_options, monitor_alternative,
+    AreaCard, AreaFilter, AreaGroup, AreaInitial, AreaInitials, AreaMoveOutcome, AreaWindow,
+    AreasState, BoardTexts, CardTexts, MoveStep, destination_unavailable, empty_list_hint,
+    empty_list_text, group_title, heading_text, initial_card, layout_options, monitor_alternative,
     monitor_resolution, monitor_resolution_text, session_description_id,
 };
 pub use crate::view_model::pages::rules::{
@@ -144,7 +144,7 @@ pub use crate::view_model::{
     license_text, no_main_pane_note, split_sentence, third_party_licenses_file,
 };
 pub use change::{
-    ChangeFailure, PreferencesChange, action_names, action_request, is_command_action,
+    ChangeFailure, PreferencesChange, SwapAnswer, action_names, action_request, is_command_action,
     preference_control_id,
 };
 pub use commands::{
@@ -170,8 +170,8 @@ pub use layout_cycle::{
 };
 pub use model::{
     ArrangementChoice, ConfigurationFault, LayoutSuggestionRow, Margins, PreferenceTab,
-    PreferencesModel, ProgramLicense, RuleFields, ScopeChoice, WorkspaceAssignmentRow,
-    WorkspaceLayoutRow,
+    PreferencesModel, ProgramLicense, RuleFields, ScopeChoice, SwapOfferRow, SwapUndoRow,
+    WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 pub use pages::welcome;
 pub use pane_general::{

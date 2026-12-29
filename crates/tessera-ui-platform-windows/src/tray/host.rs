@@ -21,15 +21,31 @@ use crate::notification::app_notification;
 use crate::shell::{self, TrayContent};
 
 /// Process-wide notification-area host: the tray provider and the notifier share it.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Win32TrayHost;
+#[derive(Clone, Debug, Default)]
+pub struct Win32TrayHost {
+    picture_directory: Option<std::path::PathBuf>,
+}
 
 impl Win32TrayHost {
     /// The host of this process.
     pub fn shared() -> Self {
-        Self
+        Self::default()
     }
 
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        if let Some(path) = directory.as_ref()
+            && let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        {
+            let assets = tessera_ui::notification::PictureAssets::new(path.clone());
+            if let Err(error) = crate::notification::picture_file::prepare(path).and_then(|()| {
+                assets.cleanup(now.as_secs(), crate::notification::picture_file::is_regular)
+            }) {
+                tracing::warn!(%error, "Could not clean expired notification pictures");
+            }
+        }
+        self.picture_directory = directory;
+        self
+    }
     /// Sets the values the tray draws with.
     pub fn set_drawn(&self, drawn: DrawnValues) {
         shell::set_drawn(drawn);
@@ -86,7 +102,13 @@ impl NativeNotificationBackend for Win32TrayHost {
     ) -> Result<(), NotificationError> {
         let payload = AppNotificationPayload::from_tree(tree, localizer)
             .ok_or_else(|| NotificationError::DeliveryFailed("not a notification card".into()))?;
-        app_notification::deliver(&payload, callback)
+        app_notification::deliver(
+            &payload,
+            tree,
+            localizer,
+            callback,
+            self.picture_directory.as_deref(),
+        )
     }
 }
 

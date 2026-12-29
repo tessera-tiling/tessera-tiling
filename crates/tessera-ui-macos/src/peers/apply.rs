@@ -178,7 +178,7 @@ impl AppKitPeer {
                 .and_then(|owner| owner.downcast_ref::<super::card::TopologyView>())
         {
             view.update(
-                topology,
+                node,
                 node.preview
                     .as_ref()
                     .map_or_else(|| topology.aspect(), |frame| frame.aspect),

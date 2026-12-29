@@ -148,6 +148,7 @@ macro_rules! controls {
                 | C::Quit
                 | C::ApplyLayoutSuggestion { .. }
                 | C::DismissLayoutSuggestion { .. }
+                | C::AnswerSwap { .. }
                 | C::MoveWindowToArea { .. }
                 | C::MoveWindowToMonitor { .. }
                 | C::ActivateLicense(_) | C::ConfirmInstallation(_)

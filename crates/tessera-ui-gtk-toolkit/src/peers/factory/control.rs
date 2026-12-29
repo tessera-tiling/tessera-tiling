@@ -299,6 +299,7 @@ impl GtkFactory {
         picture: Option<Picture>,
     ) -> GtkDiagram {
         if let Some(paint) = paint {
+            area.connect_scale_factor_notify(|area| area.queue_draw());
             let shown: Rc<RefCell<Option<Miniature>>> = Rc::default();
             self.miniatures
                 .borrow_mut()

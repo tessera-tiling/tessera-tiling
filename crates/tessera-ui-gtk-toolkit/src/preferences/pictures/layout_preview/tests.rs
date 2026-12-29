@@ -19,8 +19,6 @@ const PALETTE_LIGHT: PreviewPalette = DRAWN.light.preview;
 const LOGICAL_WIDTH: f64 = DRAWN.preview.area.width() as f64;
 const LOGICAL_HEIGHT: f64 = DRAWN.preview.area.height() as f64;
 
-/// The surface a picture is drawn on: 2 device pixels per logical unit of the 160 x 100 scene.
-const SCALE: f64 = 2.0;
 const WIDTH: i32 = 320;
 const HEIGHT: i32 = 200;
 
@@ -67,10 +65,293 @@ fn themes() -> [(bool, &'static PreviewPalette); 2] {
     [(true, &PALETTE_DARK), (false, &PALETTE_LIGHT)]
 }
 
+#[test]
+fn artwork_gtk_real_welcome_uses_neutral_approved_picture() {
+    use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+    use tessera_ui::toolkit::{
+        component::TreeNode,
+        factory::{Position, ResolvedNode},
+        id::NodeId,
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::preferences::PreferencesModel::new(&locale);
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        can_arrange: true,
+        start_at_login: Some(true),
+        needs_permission: false,
+    });
+    let tree = tessera_ui::preferences::pages::welcome::tree(&model).unwrap();
+    let id = tessera_ui::preferences::pages::welcome::id()
+        .child("picture")
+        .child("after")
+        .child("preview");
+    fn find<'a>(node: &'a TreeNode, id: &NodeId) -> Option<&'a TreeNode> {
+        if &node.id == id {
+            Some(node)
+        } else {
+            node.children.iter().find_map(|c| find(c, id))
+        }
+    }
+    let node = find(&tree, &id).unwrap();
+    let resolved = ResolvedNode::of(
+        node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+        }),
+        &locale,
+        std::rc::Rc::new(DRAWN),
+    );
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    let dark = crate::preferences::style::is_dark(&picture.area);
+    picture.update(&resolved);
+    picture.held.borrow_mut().animations = false;
+    let expected = Artwork::Diagram(Diagram::Welcome)
+        .frame(
+            dark,
+            Some(palette_for_scheme(&DRAWN, dark)),
+            None,
+            Playback::Still,
+        )
+        .unwrap()
+        .raster(320, 200)
+        .unwrap();
+    let actual = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let mut wrong = 0;
+    for y in 0..200usize {
+        for x in 0..320usize {
+            let p = expected.rgba.as_chunks::<4>().0[y * 320 + x];
+            let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+            if !near(
+                actual.at(x as f64, y as f64),
+                [premul(p[0]), premul(p[1]), premul(p[2]), p[3]],
+            ) {
+                wrong += 1;
+            }
+        }
+    }
+    assert!(wrong < 1600, "{wrong} differing pixels");
+}
+
+#[test]
+fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
+    use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+    use tessera_ui::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let geometry = tessera_ui::preferences::diagram::RowDiagram::PointerFollowsFocus.geometry();
+    let node =
+        TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Diagram).with_diagram(geometry);
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+        }),
+        &locale,
+        std::rc::Rc::new(DRAWN),
+    );
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    let dark = crate::preferences::style::is_dark(&picture.area);
+    picture.update(&resolved);
+    let frame = Artwork::Diagram(Diagram::Warp)
+        .frame(
+            dark,
+            Some(palette_for_scheme(&DRAWN, dark)),
+            None,
+            Playback::Still,
+        )
+        .unwrap()
+        .raster(320, 200)
+        .unwrap();
+    let actual = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let mut wrong = 0;
+    for y in 0..200usize {
+        for x in 0..320usize {
+            let p = frame.rgba.as_chunks::<4>().0[y * 320 + x];
+            let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+            if !near(
+                actual.at(x as f64, y as f64),
+                [premul(p[0]), premul(p[1]), premul(p[2]), p[3]],
+            ) {
+                wrong += 1;
+            }
+        }
+    }
+    assert!(wrong < 320, "{dark}: {wrong} mismatched pixels");
+}
+
+#[test]
+fn artwork_gtk_peer_repaints_when_layout_changes() {
+    use tessera_ui::toolkit::{
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let area = gtk4::DrawingArea::new();
+    let picture = super::super::picture::Picture::new(area);
+    let dark = crate::preferences::style::is_dark(&picture.area);
+    let node = |layout| {
+        tessera_ui::preferences::pages::previews::layout_preview(
+            &NodeId::root(Surface::Preferences),
+            "test",
+            layout,
+            &DRAWN,
+        )
+    };
+    let pixels = |layout| {
+        let node = node(layout);
+        let resolved = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 200,
+            }),
+            &locale,
+            std::rc::Rc::new(DRAWN),
+        );
+        picture.update(&resolved);
+        let frame = node.preview.unwrap();
+        let expected = frame
+            .artwork(
+                &DRAWN,
+                dark,
+                false,
+                320.,
+                200.,
+                tessera_ui::preview::artwork::Playback::Still,
+            )
+            .unwrap()
+            .raster(320, 200)
+            .unwrap();
+        let actual = render(|cr| {
+            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+        });
+        for (x, y) in [(30, 45), (30, 125), (210, 55), (210, 155)] {
+            let a = actual.at(x as f64, y as f64);
+            let p = expected.rgba.as_chunks::<4>().0[y * 320 + x];
+            let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+            assert!(
+                near(a, [premul(p[0]), premul(p[1]), premul(p[2]), p[3]]),
+                "{layout:?} {x},{y}: {a:?} {p:?}"
+            );
+        }
+        actual.data
+    };
+    assert_ne!(pixels(LayoutId::Tall), pixels(LayoutId::Grid));
+}
+
+#[test]
+fn artwork_gtk_live_miniature_keeps_neutral_landscape() {
+    let cells = thumbnail_cells(LayoutId::Tall, &initials(&["", "", ""], &[]), &DRAWN);
+    for dark in [false, true] {
+        let palette = palette_for_scheme(&DRAWN, dark);
+        let expected = thumbnail_plan(&cells, 0, &DRAWN, 320., 200., None)
+            .unwrap()
+            .artwork(palette)
+            .paint(320, 200)
+            .unwrap();
+        let actual = render(|cr| {
+            draw_thumbnail(
+                cr,
+                ThumbnailPaint {
+                    width: 320.,
+                    height: 200.,
+                    drawn: &DRAWN,
+                    dark,
+                    cells: &cells,
+                    hidden: 0,
+                    picture_aspect: None,
+                },
+            )
+        });
+        for (x, y) in [(30, 45), (30, 125), (210, 55), (210, 155)] {
+            let a = actual.at(x as f64, y as f64);
+            let p = expected.pixels.rgba.as_chunks::<4>().0[y * 320 + x];
+            let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+            assert!(
+                near(a, [premul(p[0]), premul(p[1]), premul(p[2]), p[3]]),
+                "{dark} {x},{y}: {a:?} {p:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn artwork_gtk_preview_matches_neutral_pixels() {
+    use tessera_ui::preview::artwork::Playback;
+    let frame = PreviewFrame {
+        layout: Some(LayoutId::Tall),
+        aspect: 0.625,
+        cap_width: Some(160.),
+        spacing: None,
+        layout_spacing: None,
+        windows: None,
+        options: None,
+    };
+    for dark in [false, true] {
+        let reference = frame
+            .artwork(&DRAWN, dark, false, 320., 200., Playback::Still)
+            .unwrap()
+            .raster(320, 200)
+            .unwrap();
+        let actual = render(|cr| {
+            draw_preview(
+                cr,
+                PreviewPaint {
+                    size: (320., 200.),
+                    drawn: &DRAWN,
+                    dark,
+                    frame: &frame,
+                    time_ms: 0,
+                },
+            )
+        });
+        let mut mismatch = 0;
+        for y in 0..200usize {
+            for x in 0..320usize {
+                let a = actual.at(x as f64, y as f64);
+                let p = reference.rgba.as_chunks::<4>().0[y * 320 + x];
+                let premul = |c: u8| ((u16::from(c) * u16::from(p[3]) + 127) / 255) as u8;
+                let b = [premul(p[0]), premul(p[1]), premul(p[2]), p[3]];
+                if !near(a, b) {
+                    mismatch += 1;
+                }
+            }
+        }
+        assert!(mismatch < 320, "{dark}: {mismatch} differing pixels");
+    }
+}
+
 fn initials(tiled: &[&str], floating: &[&str]) -> AreaInitials {
     AreaInitials {
-        tiled: tiled.iter().map(|s| (*s).to_owned()).collect(),
-        floating: floating.iter().map(|s| (*s).to_owned()).collect(),
+        tiled: tiled.iter().map(|s| (*s).into()).collect(),
+        floating: floating.iter().map(|s| (*s).into()).collect(),
     }
 }
 
@@ -95,53 +376,6 @@ fn thumbnail(dark: bool, layout: LayoutId, initials: &AreaInitials) -> Pixels {
             },
         )
     })
-}
-
-#[test]
-fn the_main_cell_is_brand_and_the_others_brand_soft_in_both_themes() {
-    let initials = initials(&["F", "M", "T"], &[]);
-    let cells = thumbnail_cells(LayoutId::Tall, &initials, &DRAWN);
-    for (dark, palette) in themes() {
-        let pixels = thumbnail(dark, LayoutId::Tall, &initials);
-        for cell in &cells {
-            // Inside the border and clear of the letter in the middle.
-            let (x, y) = ((cell.rect.x + 4.0) * SCALE, (cell.rect.y + 4.0) * SCALE);
-            let expected = match cell.kind {
-                CellKind::Main => palette.accent.fill,
-                _ => palette.window.fill,
-            };
-            assert!(
-                near(pixels.at(x, y), opaque(expected)),
-                "{:?} cell at {x},{y}: {:?}",
-                cell.kind,
-                pixels.at(x, y)
-            );
-        }
-    }
-}
-
-#[test]
-fn a_cell_has_a_one_and_a_half_pixel_border_and_a_four_pixel_corner() {
-    let initials = initials(&["F", "M"], &[]);
-    let cell = thumbnail_cells(LayoutId::Tall, &initials, &DRAWN)[1].clone();
-    for (dark, palette) in themes() {
-        let pixels = thumbnail(dark, LayoutId::Tall, &initials);
-        let (x, y) = (
-            cell.rect.x * SCALE,
-            (cell.rect.y + cell.rect.height / 2.0) * SCALE,
-        );
-        // The border is inside the cell's box: 1.5 px of brand from its edge, then the fill.
-        assert!(near(pixels.at(x + 0.5, y), opaque(palette.window.stroke)));
-        assert!(near(pixels.at(x + 3.0, y), opaque(palette.window.fill)));
-        // A 4 px corner leaves the very corner of the box unpainted by the cell: only the
-        // screen canvas shows there.
-        let corner = pixels.at(x.floor(), (cell.rect.y * SCALE).floor());
-        assert!(
-            !near(corner, opaque(palette.window.fill))
-                && !near(corner, opaque(palette.window.stroke)),
-            "the cell does not paint its corner: {corner:?}"
-        );
-    }
 }
 
 #[test]

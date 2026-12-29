@@ -20,6 +20,9 @@ typedef void (*tessera_qt_release)(void *context);
 // into `out` only when `capacity` is greater than the length. A text of any length comes whole
 // by calling again with a buffer of length + 1.
 
+// Copies one RGBA frame into Qt's native image cache, keyed by an announcement id and frame.
+int tessera_qt_swap_put(const char *key, const uint8_t *rgba, int width, int height, int length);
+void tessera_qt_swap_clear(const char *prefix);
 // Creates the QGuiApplication (once) and the shared QML engine. `args` are the process
 // arguments, `desktop_file_name` the application id, `fallback_icon_name` the icon the core
 // names for the window when the theme has none for the application id. Returns 0 when it

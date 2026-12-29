@@ -142,20 +142,22 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
         set(&[
             "wiring/lifecycle/commands.rs::apply_classified",
             "wiring/lifecycle/commands.rs::run_command",
+            // Runs only on a cloned session; custom trials still require CustomLayouts.
+            "wiring/swap_acceptance.rs::refresh_stale_swap",
         ])
     );
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
         sites(".run_command(&mut scratch"),
         set(&[
-            "control.rs::commit",
+            "control/operations.rs::commit",
             "wiring/config_store/fault.rs::check_paused"
         ])
     );
     assert_eq!(
         sites("session.run_command("),
         set(&[
-            "control.rs::commit",
+            "control/operations.rs::commit",
             // Looks for room on a copy; the change itself goes through `dispatch`.
             "wiring/preferences/layout.rs::dispatch_layout",
         ])

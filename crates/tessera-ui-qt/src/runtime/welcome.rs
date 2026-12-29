@@ -9,6 +9,29 @@ use tessera_ui::toolkit::layout::container_form;
 use tessera_ui::toolkit::names::Spacing;
 
 #[test]
+fn artwork_qt_welcome_uses_neutral_pictures() {
+    let mut model = PreferencesModel::from_config(
+        tessera_settings::Settings::default(),
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    });
+    let value = payload(&model, &welcome::Install::default()).unwrap();
+    for figure in value["pictures"].as_array().unwrap() {
+        for theme in ["light", "dark"] {
+            assert!(
+                figure["picture"]["artwork"][theme]["still"]
+                    .as_str()
+                    .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
+            );
+        }
+    }
+}
+
+#[test]
 fn welcome_window_draws_the_shared_commands_and_both_previews() {
     let mut model = PreferencesModel::from_config(
         tessera_settings::Settings::default(),
@@ -123,8 +146,35 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
             let [picture, caption] = figure.children.as_slice() else {
                 return None;
             };
+            let mut drawing = crate::preferences::pictures::diagram::miniature_ops(
+                picture.miniature.as_ref()?,
+                &drawn,
+            );
+            let area = drawn.preview.area;
+            let node = tessera_ui::toolkit::factory::ResolvedNode::of(
+                picture,
+                None,
+                0,
+                tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+                    x: 0,
+                    y: 0,
+                    width: area.width(),
+                    height: area.height(),
+                }),
+                &l,
+                Rc::new(drawn),
+            );
+            drawing["artwork"] = crate::preferences::pictures::artwork_json(|dark, playback| {
+                node.picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark,
+                    high_contrast: false,
+                    size: (f64::from(area.width()), f64::from(area.height())),
+                    playback,
+                })
+            })
+            .unwrap_or(Value::Null);
             Some(json!({
-                "picture": crate::preferences::pictures::diagram::miniature_ops(picture.miniature.as_ref()?, &drawn),
+                "picture": drawing,
                 "caption": label(caption),
             }))
         })

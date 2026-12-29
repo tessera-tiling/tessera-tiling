@@ -333,6 +333,28 @@ pub fn apply_command(state: &mut Session, command: Command) -> Result<Applied, C
     Ok(applied)
 }
 
+/// Stages an exchange without applying it to the current session.
+pub fn stage_swap(state: &Session, left: WindowId, right: WindowId) -> Result<Session, CoreError> {
+    let mut candidate = state.clone();
+    let one = state.window(left).ok_or(CoreError::UnknownWindow(left))?;
+    let two = state.window(right).ok_or(CoreError::UnknownWindow(right))?;
+    let (from, to) = (one.output(), two.output());
+    if left == right
+        || !state.is_window_tiled(one)
+        || !state.is_window_tiled(two)
+        || !state.scope_contains(from)
+        || !state.scope_contains(to)
+    {
+        return Err(CoreError::Unhandled);
+    }
+    if from == to {
+        swap_window_order(&mut candidate, left, right)?;
+    } else {
+        navigation::trade_outputs(&mut candidate, from, to, left, right)?;
+    }
+    Ok(candidate)
+}
+
 /// Applies `preset` to the active workspace/output, as [`apply_command`] applies
 /// a command.
 ///

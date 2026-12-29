@@ -232,21 +232,18 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
     Color::rgb(color.0, color.1, color.2)
 }
 
-/// The layout mark in the title bar (`.brand-mark`): a layout glyph in the system accent, never
-/// the brand teal, so a change of the user's accent recolors it.
-pub(super) fn title_bar_mark(ink: Color) -> (&'static str, Color) {
-    ("\u{E80A}", ink)
-}
-
-/// The title bar's layout mark, drawn in the live system accent.
-pub(crate) fn title_bar_mark_icon() -> FontIcon {
-    let (glyph, ink) = title_bar_mark(accent_ink());
-    FontIcon::new()
-        .glyph(glyph)
-        .font_size(f64::from(
+/// The approved compact Tessera mark in the title bar.
+pub(crate) fn title_bar_mark_icon() -> Image {
+    Image::new()
+        .source_data(EncodedImage::new(
+            include_bytes!("../../../../tessera-ui/assets/menubar/tessera-menubar-18.png").to_vec(),
+        ))
+        .width(f64::from(
             tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
         ))
-        .foreground(ink)
+        .height(f64::from(
+            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
+        ))
         .margin(Thickness::new(
             tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
             0.0,
@@ -382,7 +379,13 @@ pub(super) fn preview_width(
         .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)))
 }
 
-pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
+pub(super) fn picture(
+    node: &TreeNode,
+    name: &str,
+    expose_ids: bool,
+    localizer: &Localizer,
+    compact: bool,
+) -> Option<View> {
     let scheme = picture_scheme();
     let raw = theme::contrast().map_or_else(
         || {
@@ -392,39 +395,69 @@ pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<V
         |contrast| preview(contrast.highlight),
     );
     let drawn = DrawnValues::DEFAULT.with_accent(raw);
-    let mut badge = None;
-    let (svg, width) = if let Some(frame) = &node.preview {
+    let (width, height) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);
-        let height = width * frame.aspect;
-        let svg = match &node.miniature {
-            Some(miniature) => miniature_svg(miniature, &drawn, scheme, width, height)?,
-            None => {
-                badge = badge_label(frame, &drawn, scheme, width, height);
-                preview_svg(frame, &drawn, scheme, width, height)?
-            }
-        };
-        (svg, width)
+        (width, width * frame.aspect)
     } else {
         let geometry = node.diagram.as_ref()?;
         let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
-        let height = width * f64::from(geometry.height) / f64::from(geometry.width);
-        (diagram_svg(geometry, &drawn, scheme, width, height), width)
+        (
+            width,
+            width * f64::from(geometry.height) / f64::from(geometry.width),
+        )
     };
-    let image = Image::new()
-        .source_svg(EncodedImage::new(svg.into_bytes()))
-        // The picture keeps its aspect and gives way to a narrower column.
-        // Its node wrapper carries the id; a second id here would twin it.
-        .max_width(width)
-        .stretch(Stretch::Uniform);
-    // A reader hears the picture's name from the image on the live page. Under a test paint
-    // the node wrapper already carries the name, so the image stays bare to keep one name.
-    let named = !name.is_empty() && !expose_ids;
-    let image = if named {
-        image.automation_name(name)
-    } else {
-        image
+    let mut resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+        node,
+        None,
+        0,
+        tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+            x: 0,
+            y: 0,
+            width: width.round() as u32,
+            height: height.round() as u32,
+        }),
+        localizer,
+        Rc::new(drawn),
+    );
+    resolved.compact = compact;
+    let reduced = super::picture::reduced_motion();
+    let context = tessera_ui::preview::artwork::PictureContext {
+        dark: scheme == ColorScheme::Dark,
+        high_contrast: theme::contrast().is_some(),
+        size: (width, height),
+        playback: if reduced {
+            tessera_ui::preview::artwork::Playback::Still
+        } else {
+            tessera_ui::preview::artwork::Playback::At(0)
+        },
     };
-    Some(badged(image, badge))
+    let animated = resolved.picture_artwork(context)?;
+    let artwork = initial_artwork(&resolved, context)?;
+    let initial = crate::preferences::svg::artwork_png(&artwork, width, height)?;
+    Some(View::component::<super::picture::Picture>(
+        super::picture::PictureInput {
+            node: node.clone(),
+            resolved: Rc::new(resolved),
+            context,
+            name: if !name.is_empty() && !expose_ids {
+                name.to_owned()
+            } else {
+                String::new()
+            },
+            initial,
+            duration_ms: animated.duration_ms,
+            frame_ms: animated.frame_ms,
+        },
+    ))
+}
+fn initial_artwork(
+    resolved: &tessera_ui::toolkit::factory::ResolvedNode,
+    context: tessera_ui::preview::artwork::PictureContext,
+) -> Option<tessera_ui::preview::artwork::Frame> {
+    resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
+        playback: tessera_ui::preview::artwork::Playback::Still,
+        ..context
+    })
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.
@@ -460,4 +493,57 @@ pub(crate) fn badged(image: Image, badge: Option<BadgeLabel>) -> View {
             ),
         ])
         .into()
+}
+
+#[cfg(test)]
+mod initial_picture_tests {
+    use super::*;
+    use tessera_ui::preview::artwork::{PictureContext, Playback};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::Rect;
+
+    #[test]
+    fn animated_picture_first_source_is_the_still() {
+        let node = tessera_ui::preferences::pages::previews::sample_preview(
+            &NodeId::root(Surface::Preferences),
+            "animated",
+            tessera_core::layout::LayoutId::Tall,
+            &DrawnValues::DEFAULT,
+            None,
+            5,
+            Some(tessera_core::layout::LayoutOptions::default()),
+        );
+        let resolved = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 160,
+                height: 100,
+            }),
+            &Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let context = PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: Playback::At(0),
+        };
+        let initial = initial_artwork(&resolved, context).unwrap();
+        let still = resolved
+            .picture_artwork(PictureContext {
+                playback: Playback::Still,
+                ..context
+            })
+            .unwrap();
+        assert_eq!(
+            crate::preferences::svg::artwork_png(&initial, 160.0, 100.0),
+            crate::preferences::svg::artwork_png(&still, 160.0, 100.0),
+            "the first published source must show the still picture"
+        );
+    }
 }

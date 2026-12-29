@@ -480,17 +480,30 @@ fn the_thumbnail_of_a_card_draws_the_initial_of_the_application_of_each_window()
 
     let initials = state.card_initials(0, None);
     assert_eq!(
-        initials.tiled,
+        initials
+            .tiled
+            .iter()
+            .map(|i| i.letter.as_str())
+            .collect::<Vec<_>>(),
         ["C", "T"],
         "the letter comes from the name of the application, not from the title of the window"
     );
     assert_eq!(
-        initials.floating,
+        initials
+            .floating
+            .iter()
+            .map(|i| i.letter.as_str())
+            .collect::<Vec<_>>(),
         ["E"],
         "a floating window has its own letter"
     );
     assert_eq!(
-        state.card_initials(1, None).tiled,
+        state
+            .card_initials(1, None)
+            .tiled
+            .iter()
+            .map(|i| i.letter.as_str())
+            .collect::<Vec<_>>(),
         ["F"],
         "the card of another area draws the letters of its own windows"
     );
@@ -501,7 +514,12 @@ fn the_initial_falls_back_to_the_id_when_the_session_names_no_application() {
     let state = AreasState::new(areas(), &[row("firefox", Some("Docs"), 10, 0, false)], 0);
 
     assert_eq!(
-        state.card_initials(0, None).tiled,
+        state
+            .card_initials(0, None)
+            .tiled
+            .iter()
+            .map(|i| i.letter.as_str())
+            .collect::<Vec<_>>(),
         ["F"],
         "without a name of its own, the application is known by its id"
     );
@@ -511,6 +529,7 @@ fn the_initial_falls_back_to_the_id_when_the_session_names_no_application() {
 fn a_window_without_id_or_name_is_counted_and_drawn_with_the_fallback_letter() {
     use tessera_i18n::Localizer;
 
+    use tessera_core::layout::WindowId;
     let list = [
         row("", None, 10, 0, false),
         row("firefox", None, 11, 0, false),
@@ -521,8 +540,27 @@ fn a_window_without_id_or_name_is_counted_and_drawn_with_the_fallback_letter() {
     let card = &state.cards(&PreferencesModel::new(&Localizer::with_locale("en")))[0];
     let initials = state.card_initials(0, None);
     assert_eq!((card.tiled, card.floating), (2, 1));
-    assert_eq!(initials.tiled, ["?", "F"]);
-    assert_eq!(initials.floating, ["?"]);
+    assert_eq!(
+        initials
+            .tiled
+            .iter()
+            .map(|i| i.letter.as_str())
+            .collect::<Vec<_>>(),
+        ["?", "F"]
+    );
+    assert_eq!(
+        initials
+            .floating
+            .iter()
+            .map(|i| i.letter.as_str())
+            .collect::<Vec<_>>(),
+        ["?"]
+    );
+    assert_eq!(
+        initials.tiled.iter().map(|i| i.window).collect::<Vec<_>>(),
+        [Some(WindowId::new(10)), Some(WindowId::new(11))]
+    );
+    assert_eq!(initials.floating[0].window, Some(WindowId::new(12)));
     assert_eq!(initials.tiled.len(), card.tiled);
     assert_eq!(initials.floating.len(), card.floating);
 }

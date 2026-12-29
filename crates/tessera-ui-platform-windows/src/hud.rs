@@ -59,6 +59,8 @@ struct Layer {
     /// The layered alpha the card is composed with. The card's window applies it once it
     /// exists, as a frame that comes before the window would otherwise be lost.
     alpha: Arc<AtomicU8>,
+    #[cfg(windows)]
+    refresh: RefCell<Option<window::RefreshHandle>>,
 }
 
 /// The [`HudSurface`] and the Hud peer of the factory: a handle to the card window of the WinUI
@@ -87,6 +89,8 @@ impl Win32HudSurface {
                 shown: Cell::new(0),
                 title: RefCell::new(String::new()),
                 alpha: Arc::new(AtomicU8::new(u8::MAX)),
+                #[cfg(windows)]
+                refresh: RefCell::new(None),
             }),
         }
     }
@@ -108,15 +112,17 @@ impl HudSurface for Win32HudSurface {
         self.layer.shown.set(seq);
         #[cfg(windows)]
         {
-            use crate::hud::window::plan_show;
+            use crate::hud::window::{RefreshSource, plan_show, refresh_worker};
             use crate::shell;
+            self.layer.refresh.borrow_mut().take();
+            let content = (
+                name,
+                press.labels(&self.layer.localizer),
+                tree.root().live.is_some(),
+            );
             let Some(card) = plan_show(
                 &parts,
-                (
-                    name,
-                    press.labels(&self.layer.localizer),
-                    tree.root().live.is_some(),
-                ),
+                content.clone(),
                 &self.layer.localizer,
                 &self
                     .layer
@@ -131,9 +137,28 @@ impl HudSurface for Win32HudSurface {
             };
             let mut card = card;
             card.seq = seq;
-            card.press = press;
+            card.press = press.clone();
             card.alpha = Arc::clone(&self.layer.alpha);
-            if !shell::show_hud(card) {
+            let deadline = card.deadline;
+            if shell::show_hud(card) {
+                if parts.comparison.is_some()
+                    && let Some(area) = self.layer.area.get()
+                {
+                    self.layer.refresh.replace(Some(refresh_worker(
+                        RefreshSource {
+                            tree: tree.clone(),
+                            content,
+                            localizer: Arc::clone(&self.layer.localizer),
+                            drawn: self.layer.drawn,
+                            press,
+                            alpha: Arc::clone(&self.layer.alpha),
+                            seq,
+                            deadline,
+                        },
+                        area,
+                    )));
+                }
+            } else {
                 self.layer.errors.record(Win32UiError::HudOpen(
                     tessera_ui::application::WINUI_HUD_UNAVAILABLE.to_owned(),
                 ));
@@ -145,6 +170,8 @@ impl HudSurface for Win32HudSurface {
 
     fn destroy(&self) {
         self.input.current().cancel();
+        #[cfg(windows)]
+        self.layer.refresh.borrow_mut().take();
         #[cfg(windows)]
         crate::shell::hide_hud();
     }
@@ -159,7 +186,13 @@ impl HudSurface for Win32HudSurface {
 
     /// Keeps the work area the root picked for the next card: the surface picks no screen.
     fn place_within(&self, area: Rect) {
-        self.layer.area.set(Some(area));
+        let changed = self.layer.area.replace(Some(area)) != Some(area);
+        #[cfg(windows)]
+        if changed && let Some(refresh) = self.layer.refresh.borrow().as_ref() {
+            refresh.place(area);
+        }
+        #[cfg(not(windows))]
+        let _ = changed;
     }
 }
 
@@ -186,6 +219,7 @@ impl HudWindowLayer for Win32HudSurface {
         self.layer.alpha.store(0, Ordering::SeqCst);
         #[cfg(windows)]
         {
+            self.layer.refresh.borrow_mut().take();
             // The window closes on the shell thread: it is clear from now on.
             overlay::set_opacity(&self.layer.title.borrow(), 0.0);
             overlay::set_opacity(badge_window::TITLE, 0.0);

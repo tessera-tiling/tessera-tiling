@@ -6,6 +6,7 @@
 //! `tessera-core` layout frames, so the documentation SVGs and the native
 //! widget draw the same geometry on the same timeline.
 
+pub mod artwork;
 mod build;
 mod cells;
 mod easing;

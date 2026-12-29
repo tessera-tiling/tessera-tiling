@@ -53,6 +53,95 @@ mod values {
         assert_provider_repeats_no_core_value, assert_recorder_follows_core, contributed_page_tree,
         control_and_rule_form_tree, layout_suggestion_page_tree,
     };
+    fn matches_pixel(
+        root: shim::Root,
+        image: &str,
+        expected: &tessera_ui::thumbnail::Thumbnail,
+        x: usize,
+        y: usize,
+    ) -> bool {
+        let Some(actual) = root.item_pixel(image, x as f64, y as f64) else {
+            return false;
+        };
+        let Some(pixel) = expected
+            .rgba
+            .get((y * expected.width + x) * 4..(y * expected.width + x) * 4 + 4)
+        else {
+            return false;
+        };
+        let alpha = u16::from(pixel[3]);
+        let wanted = [
+            pixel[3],
+            (u16::from(pixel[0]) * alpha / 255) as u8,
+            (u16::from(pixel[1]) * alpha / 255) as u8,
+            (u16::from(pixel[2]) * alpha / 255) as u8,
+        ];
+        (0..4).all(|i| actual[i].abs_diff(wanted[i]) <= 12)
+    }
+
+    fn stable_interior(
+        image: &tessera_ui::thumbnail::Thumbnail,
+        bounds: (usize, usize, usize, usize),
+        target: (usize, usize),
+    ) -> Option<(usize, usize)> {
+        let (left, top, right, bottom) = bounds;
+        let pixel = |x: usize, y: usize| &image.rgba[(y * image.width + x) * 4..][..4];
+        (top.max(1)..bottom.min(image.height.saturating_sub(1)))
+            .flat_map(|y| {
+                (left.max(1)..right.min(image.width.saturating_sub(1))).map(move |x| (x, y))
+            })
+            .filter(|&(x, y)| {
+                let center = pixel(x, y);
+                center[3] > 240
+                    && (y - 1..=y + 1).all(|yy| {
+                        (x - 1..=x + 1)
+                            .all(|xx| (0..4).all(|i| pixel(xx, yy)[i].abs_diff(center[i]) <= 8))
+                    })
+            })
+            .min_by_key(|&(x, y)| x.abs_diff(target.0).pow(2) + y.abs_diff(target.1).pow(2))
+    }
+
+    fn hud_main_point(
+        width: f64,
+        height: f64,
+        drawn: &DrawnValues,
+        image: &tessera_ui::thumbnail::Thumbnail,
+    ) -> (usize, usize) {
+        let (main, _) = tessera_ui::preview::tiles::hud_tiles(tessera_core::layout::LayoutId::Tall)
+            .into_iter()
+            .find(|(_, main)| *main)
+            .expect("main pane");
+        let area = drawn.preview.area;
+        let x = |value: f64| (value / f64::from(area.width()) * width) as usize;
+        let y = |value: f64| (value / f64::from(area.height()) * height) as usize;
+        stable_interior(
+            image,
+            (
+                x(main.x),
+                y(main.y),
+                x(main.x + main.width),
+                y(main.y + main.height),
+            ),
+            (x(main.x + main.width * 0.5), y(main.y + main.height * 0.5)),
+        )
+        .expect("uniform main pane")
+    }
+
+    fn hud_frame(drawn: &DrawnValues, width: f64, height: f64) -> tessera_ui::thumbnail::Thumbnail {
+        tessera_ui::preview::artwork::Artwork::Layout(
+            tessera_core::layout::LayoutId::Tall,
+            drawn.hud.thumbnail_width,
+        )
+        .frame(
+            true,
+            Some(&drawn.dark.preview),
+            None,
+            tessera_ui::preview::artwork::Playback::Still,
+        )
+        .expect("HUD artwork")
+        .raster(width.round() as u32, height.round() as u32)
+        .expect("HUD raster")
+    }
 
     support::qt_tests! {
         fn undo_notice_keyboard_and_long_question() {
@@ -380,23 +469,20 @@ Window {
         let en = Localizer::with_locale("en");
         notify_accent(Some([53, 132, 228]));
         hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
-        // The mark of Tessera stands on the corner of the picture and is named after it too.
-        let painted = |color: tessera_ui::preview::PreviewColor| {
-            LiveHud::window()
-                .items_painting("thumbnail", [color.0, color.1, color.2])
-                .is_some_and(|pictures| pictures > 0)
-        };
-        let gallery = || {
-            let raw = tessera_ui::accent::raw_accent_in_force(true).expect("raw accent");
-            let [r, g, b] = tessera_ui::accent::layout_card_fill(raw);
-            tessera_ui::preview::PreviewColor(r, g, b)
-        };
-        let before = gallery();
-        assert!(support::until(|| painted(before)));
+        let root = LiveHud::window();
+        let image = "thumbnail-artwork";
+        assert!(root.set_text(image, "frameIndex", "100000"));
+        assert!(support::until(|| root.text_of(image, "status").as_deref() == Some("Ready")));
+        let width: f64 = root.text_of(image, "width").unwrap().parse().unwrap();
+        let height: f64 = root.text_of(image, "height").unwrap().parse().unwrap();
+        let appearance = tessera_ui_qt::platform::QtEnvironmentAppearance::new(None, None, false, false);
+        let drawn = DrawnValues::DEFAULT.for_notice(&appearance);
+        let before = hud_frame(&drawn, width, height);
+        let (x, y) = hud_main_point(width, height, &drawn, &before);
+        assert!(support::until(|| matches_pixel(root, image, &before, x, y)), "the main pane paints the initial accent");
         notify_accent(Some([255, 128, 0]));
-        let after = gallery();
-        assert_ne!(before, after);
-        assert!(support::until(|| painted(after) && !painted(before)));
+        let after = hud_frame(&DrawnValues::DEFAULT.for_notice(&appearance), width, height);
+        assert!(support::until(|| matches_pixel(root, image, &after, x, y) && !matches_pixel(root, image, &before, x, y)), "the main pane paints the new accent and not the old one");
         notify_accent(None);
     }
 
@@ -871,7 +957,7 @@ Window {
     impl LiveHud {
         fn new(locale: &str) -> Self {
             let hud = QtHud::detached(
-                std::time::Duration::from_secs(5),
+                std::time::Duration::from_secs(60),
                 std::sync::Arc::new(Localizer::with_locale(locale)),
                 DrawnValues::DEFAULT,
             );
@@ -954,6 +1040,7 @@ Window {
     struct LayoutsWindow {
         runtime: QtRuntime,
         window: Option<shim::Root>,
+        accents: std::cell::RefCell<Vec<([u8; 3], [u8; 3])>>,
     }
 
     impl LayoutsWindow {
@@ -971,6 +1058,7 @@ Window {
             Self {
                 runtime,
                 window: None,
+                accents: std::cell::RefCell::new(Vec::new()),
             }
         }
 
@@ -1018,12 +1106,40 @@ Window {
                 Some(wanted.as_str()),
                 "the next layout card must hand its thumbnail the new colour"
             );
+            let image = "thumbnail-artwork";
+            assert!(root.set_text(image, "frameIndex", "100000"));
             assert!(
-                support::until(|| root
-                    .items_painting("thumbnail", face)
-                    .is_some_and(|count| count > 0)),
-                "the next layout thumbnail must paint {face:?}"
+                support::until(|| root.text_of(image, "status").as_deref() == Some("Ready")),
+                "the next layout artwork loads"
             );
+            let width: f64 = root.text_of(image, "width").unwrap().parse().unwrap();
+            let height: f64 = root.text_of(image, "height").unwrap().parse().unwrap();
+            let drawn = DrawnValues::DEFAULT.for_notice(
+                &tessera_ui_qt::platform::QtEnvironmentAppearance::new(None, None, false, false),
+            );
+            let expected = hud_frame(&drawn, width, height);
+            let (x, y) = hud_main_point(width, height, &drawn, &expected);
+            assert!(
+                matches_pixel(root, image, &expected, x, y),
+                "the main pane paints the current accent"
+            );
+            if let Some(previous) = self
+                .accents
+                .borrow()
+                .iter()
+                .rev()
+                .map(|(_, value)| *value)
+                .find(|value| *value != raw)
+            {
+                let [r, g, b] = tessera_ui::accent::layout_card_fill(previous);
+                let mut old = drawn;
+                old.dark.preview.accent.fill = tessera_ui::preview::PreviewColor(r, g, b);
+                let old = hud_frame(&old, width, height);
+                assert!(
+                    !matches_pixel(root, image, &old, x, y),
+                    "the main pane must not retain the previous accent"
+                );
+            }
             hud.destroy();
             root.invoke("deleteLater");
             shim::flush_deferred_deletes();
@@ -1091,10 +1207,92 @@ Window {
         }
 
         fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-            self.root()
-                .items_painting(PREVIEWS, rgb)
-                .expect("the previews render")
-                > 0
+            use tessera_ui::preview::PreviewColor;
+            use tessera_ui::preview::artwork::Playback;
+            use tessera_ui::toolkit::id::{NodeId, Surface};
+            let current =
+                tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
+            let mut accents = self.accents.borrow_mut();
+            if tessera_ui::accent::accent_fill(current).0 == rgb
+                && !accents.iter().any(|(key, _)| *key == rgb)
+            {
+                accents.push((rgb, current));
+            }
+            let Some(raw) = accents
+                .iter()
+                .find_map(|(key, value)| (*key == rgb).then_some(*value))
+            else {
+                return false;
+            };
+            drop(accents);
+            let Some(app) = tessera_ui_qt::platform::bridge::app() else {
+                return false;
+            };
+            let drawn = app
+                .drawn()
+                .with_accent(PreviewColor(raw[0], raw[1], raw[2]));
+            let name = "layout-preview-tall";
+            let root = self.root();
+            if !root.set_text(name, "frameIndex", "100000")
+                || root.text_of(name, "status").as_deref() != Some("Ready")
+            {
+                return false;
+            }
+            let Some(width) = root
+                .text_of(name, "width")
+                .and_then(|v| v.parse::<f64>().ok())
+            else {
+                return false;
+            };
+            let Some(height) = root
+                .text_of(name, "height")
+                .and_then(|v| v.parse::<f64>().ok())
+            else {
+                return false;
+            };
+            let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
+                &NodeId::root(Surface::Preferences),
+                "tall",
+                tessera_core::layout::LayoutId::Tall,
+                &drawn,
+                width,
+            );
+            let Some(preview) = node.preview else {
+                return false;
+            };
+            let (w, h) = tessera_ui::preview::extent(&preview, &drawn);
+            let Some(expected) = preview
+                .artwork(&drawn, self.dark(), false, w, h, Playback::Still)
+                .and_then(|frame| frame.raster(width.round() as u32, height.round() as u32))
+            else {
+                return false;
+            };
+            let Some(plan) = tessera_ui::preferences::pages::previews::picture_plan_settled(
+                &preview, &drawn, w, h,
+            ) else {
+                return false;
+            };
+            let Some(main) = plan
+                .windows
+                .iter()
+                .find(|window| window.fill == tessera_ui::preview::PaletteRole::AccentFill)
+            else {
+                return false;
+            };
+            let rect = main.body.rect;
+            let x = |value: f64| ((plan.fit.left + value * plan.fit.scale) / w * width) as usize;
+            let y = |value: f64| ((plan.fit.top + value * plan.fit.scale) / h * height) as usize;
+            let bounds = (
+                x(rect.x),
+                y(rect.y),
+                x(rect.x + rect.width),
+                y(rect.y + rect.height),
+            );
+            [0.35, 0.5, 0.65].into_iter().all(|part| {
+                let target = (x(rect.x + rect.width * part), y(rect.y + rect.height * 0.5));
+                stable_interior(&expected, bounds, target)
+                    .is_some_and(|(x, y)| matches_pixel(root, name, &expected, x, y))
+            })
         }
         fn close(&mut self) {
             if let Some(window) = self.window.take() {

@@ -113,7 +113,7 @@ fn the_cycle_thumbnail_keeps_its_tiles_apart() {
 #[test]
 fn the_area_thumbnail_keeps_its_tiles_apart() {
     let initials = AreaInitials {
-        tiled: ["A", "B", "C", "D"].map(str::to_owned).to_vec(),
+        tiled: ["A", "B", "C", "D"].map(|s| s.into()).to_vec(),
         floating: Vec::new(),
     };
     for layout in LayoutId::ALL {

@@ -3,11 +3,15 @@
 
 use gtk4::cairo;
 use tessera_ui::hud::HudCard;
+#[cfg(test)]
 use tessera_ui::preview::PreviewRect;
+#[cfg(test)]
 use tessera_ui::toolkit::drawn::DrawnValues;
+#[cfg(test)]
 use tessera_ui::toolkit::names::ColorSpec;
 
 use super::style::hud_color;
+#[cfg(test)]
 use crate::preferences::pictures::draw_rounded_rect;
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::Weight;
@@ -206,6 +210,7 @@ impl VectorPainter for CairoVectorPainter<'_> {
 /// floating window is outlined with the card's dash. Every value is `drawn`'s; the tiles are
 /// in the coordinates of its preview area. A tile is its rectangle, whether it is a main
 /// window and whether it floats.
+#[cfg(test)]
 pub(crate) fn paint_thumbnail(
     cr: &gtk4::cairo::Context,
     width: f64,
@@ -261,16 +266,38 @@ pub(crate) fn paint_thumbnail(
 }
 
 /// Paints the sign of `level` in the square `place` with the colours of `card`.
-pub(crate) fn paint_sign(cr: &gtk4::cairo::Context, card: &HudCard, level: Level, place: RectF) {
-    paint_level_sign(
-        &mut CairoVectorPainter::new(cr),
-        card,
-        level,
-        place,
-        &hud_color,
-    );
+pub(crate) fn paint_sign(
+    cr: &gtk4::cairo::Context,
+    card: &HudCard,
+    level: Level,
+    place: RectF,
+    dark: bool,
+    scale: i32,
+) {
+    use tessera_ui::preview::artwork::Playback;
+    let frame = level.hud_sign_artwork().and_then(|art| {
+        let width = (place.width * f64::from(scale.max(1))).round() as u32;
+        let height = (place.height * f64::from(scale.max(1))).round() as u32;
+        art.frame(dark, None, None, Playback::Still)
+            .and_then(|f| f.paint(width, height))
+    });
+    if let Some(frame) = frame {
+        let _ = cr.save();
+        cr.translate(place.x, place.y);
+        crate::preferences::pictures::draw_artwork(cr, &frame, place.width, place.height);
+        let _ = cr.restore();
+    } else {
+        paint_level_sign(
+            &mut CairoVectorPainter::new(cr),
+            card,
+            level,
+            place,
+            &hud_color,
+        );
+    }
 }
 
+#[cfg(test)]
 fn set_source(cr: &gtk4::cairo::Context, spec: ColorSpec) {
     let color = hud_color(spec);
     cr.set_source_rgba(
@@ -289,6 +316,46 @@ pub(super) fn device_px(logical: i32, scale: i32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artwork_gtk_hud_signs_match_neutral_status_pixels() {
+        use tessera_ui::preview::artwork::{Artwork, Playback};
+        for (level, name) in [
+            (Level::Warning, "hud-warning"),
+            (Level::Failure, "hud-error"),
+        ] {
+            let mut actual = cairo::ImageSurface::create(cairo::Format::ARgb32, 32, 32).unwrap();
+            let cr = cairo::Context::new(&actual).unwrap();
+            paint_sign(
+                &cr,
+                &DrawnValues::DEFAULT.hud,
+                level,
+                RectF {
+                    x: 0.,
+                    y: 0.,
+                    width: 32.,
+                    height: 32.,
+                },
+                false,
+                1,
+            );
+            drop(cr);
+            let mut expected = cairo::ImageSurface::create(cairo::Format::ARgb32, 32, 32).unwrap();
+            let cr = cairo::Context::new(&expected).unwrap();
+            let frame = Artwork::Status(name)
+                .frame(false, None, None, Playback::Still)
+                .unwrap()
+                .paint(32, 32)
+                .unwrap();
+            crate::preferences::pictures::draw_artwork(&cr, &frame, 32., 32.);
+            drop(cr);
+            assert_eq!(
+                &*actual.data().unwrap(),
+                &*expected.data().unwrap(),
+                "{level:?}"
+            );
+        }
+    }
 
     #[test]
     fn cairo_vector_painter_paints_on_image_surface() {

@@ -682,14 +682,8 @@ fn drawn_pictures_are_not_placeholders() {
             .map(|item| item.widget.clone())
             .expect("the node is painted")
     };
-    assert!(matches!(
-        by("diagram"),
-        Widget::Picture(Picture::Diagram(_), _)
-    ));
-    assert!(matches!(
-        by("preview"),
-        Widget::Picture(Picture::Preview(_), _)
-    ));
+    assert!(matches!(by("diagram"), Widget::Picture(_)));
+    assert!(matches!(by("preview"), Widget::Picture(_)));
     assert!(matches!(by("board"), Widget::Container));
     let _ = element(&items, true, None, None);
 }

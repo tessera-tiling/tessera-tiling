@@ -43,7 +43,14 @@ pub(crate) fn expected_svg(layout: LayoutId, model: &PreferencesModel, margins: 
         margins,
     };
     let scene = build_scene(layout, &options).expect("every listed layout builds a scene");
-    render_svg(&scene, &model.drawn)
+    let plan = tessera_ui::preview::scene_plan_settled(
+        &scene,
+        &model.drawn,
+        scene.area.width().into(),
+        scene.area.height().into(),
+    )
+    .unwrap();
+    plan.artwork(&model.drawn.light.preview).into_svg()
 }
 
 pub(crate) fn spacing_svg(edit: impl FnOnce(&mut PreferencesModel)) -> String {

@@ -220,6 +220,130 @@ pub(super) fn layout_suggestion_band(
     band
 }
 
+#[test]
+fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
+    use crate::preferences::edit::Edit;
+    use crate::preferences::pages::notices::state::NoticesRequest;
+    use crate::preferences::{PreferencesChange, SwapAnswer, SwapOfferRow, SwapUndoRow};
+    let parent = NodeId::root(crate::toolkit::id::Surface::Tray);
+    let mut notices = NoticesState::new(parent.clone(), parent.clone(), false, false);
+    notices.offer_layout_suggestion(&[crate::preferences::LayoutSuggestionRow {
+        output: "A".into(),
+        name: "A".into(),
+        class: tessera_core::layout::OutputClass::Portrait,
+        width_mm: 300,
+        measured: true,
+        layout: Some(tessera_core::layout::LayoutId::Column),
+    }]);
+    assert!(notices.layout_suggestion_band_under(&parent).is_some());
+    let offer = |id: &str| {
+        Some(SwapOfferRow {
+            id: id.into(),
+            layout: "Wide".into(),
+            conflict: "Conflict".into(),
+            outside_cycle: false,
+        })
+    };
+    let undo = Some(SwapUndoRow {
+        id: "prior".into(),
+        receipt: "Swapped".into(),
+    });
+    notices.offer_swap(&offer("old"), &undo);
+    assert!(
+        notices.layout_suggestion_band_under(&parent).is_none(),
+        "the shape hint stays inactive while swap actions are available"
+    );
+    assert_eq!(notices.swap_bands_under(&parent).len(), 2);
+    let old = parent
+        .keyed("banner", "swap-offer")
+        .keyed("offer", "old")
+        .child("action");
+    assert_eq!(
+        notices.on_event(&old, Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::AnswerSwap {
+                id: "old".into(),
+                answer: SwapAnswer::Apply
+            }
+        ]))
+    );
+    notices.offer_swap(&offer("new"), &undo);
+    assert_eq!(notices.on_event(&old, Edit::Press), None);
+    let dismiss = parent
+        .keyed("banner", "swap-offer")
+        .keyed("offer", "new")
+        .child("dismiss");
+    assert_eq!(
+        notices.on_event(&dismiss, Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::AnswerSwap {
+                id: "new".into(),
+                answer: SwapAnswer::Dismiss
+            }
+        ]))
+    );
+    let undo_button = parent
+        .keyed("banner", "swap-undo")
+        .keyed("offer", "prior")
+        .child("action");
+    assert_eq!(
+        notices.on_event(&undo_button, Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::AnswerSwap {
+                id: "prior".into(),
+                answer: SwapAnswer::Undo
+            }
+        ]))
+    );
+    notices.offer_swap(&None, &None);
+    assert!(
+        notices.layout_suggestion_band_under(&parent).is_some(),
+        "the shape hint returns after swap actions go away"
+    );
+}
+fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> TreeNode {
+    use crate::toolkit::component::TextArg;
+    let text = |key| TextRef::new(tessera_i18n::Message::from_bundle(key));
+    let id = parent.keyed("banner", "swap-offer").keyed("offer", &row.id);
+    let suggested = text("ui-swap-offer-description-suggested")
+        .arg("layout", TextArg::Data(row.layout.clone()));
+    let mut band = banner_row(
+        id.clone(),
+        Level::Info,
+        std::iter::once(text("ui-swap-offer-title"))
+            .chain([
+                TextRef::verbatim(&row.conflict),
+                suggested,
+                text("ui-swap-offer-fits"),
+            ])
+            .chain(row.outside_cycle.then(|| text("ui-swap-offer-outside"))),
+        Some(text("ui-swap-offer-apply")),
+    );
+    band.children.push(
+        TreeNode::new(id.child("dismiss"), NodeKind::Button)
+            .with_text(text("ui-swap-offer-dismiss")),
+    );
+    band.role = crate::toolkit::component::Role::Status;
+    band.live = Some(Live::Polite);
+    band_shape(&mut band, true);
+    band
+}
+
+fn swap_undo_band(parent: &NodeId, row: &crate::preferences::SwapUndoRow) -> TreeNode {
+    let id = parent.keyed("banner", "swap-undo").keyed("offer", &row.id);
+    let mut band = banner_row(
+        id,
+        Level::Info,
+        [TextRef::verbatim(&row.receipt)],
+        Some(TextRef::new(tessera_i18n::Message::from_bundle(
+            "ui-swap-offer-undo",
+        ))),
+    );
+    band.role = crate::toolkit::component::Role::Status;
+    band.live = Some(Live::Polite);
+    band_shape(&mut band, false);
+    band
+}
 /// The configuration fault follows the title. Other bands follow the description.
 /// The layout suggestion joins them on the Layouts page only.
 /// The rest of the page stands a banner gap under the band (`.banner`'s
@@ -237,6 +361,9 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
                 .flatten();
             let mut bands = notices.bands_under(&node.children[at].id);
             bands.extend(suggestion);
+            if layouts {
+                bands.extend(notices.swap_bands_under(&node.children[at].id));
+            }
             if !bands.is_empty()
                 && let Some(next) = node.children.get_mut(at + 1)
             {

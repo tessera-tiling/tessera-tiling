@@ -251,9 +251,8 @@ impl<F: ToolkitFactory> Realizer<F> {
     /// that were there. A tree equal to the last
     /// one, in the same language and with the same drawn values, calls nothing.
     ///
-    /// The previews and diagrams take the accent in force
-    /// ([`DrawnValues::with_accent_in_force`]): a provider only reports its platform accent, and
-    /// realizing again after the accent changed repaints them.
+    /// Non-HUD pictures take the accent in force. A HUD keeps the notice palette supplied
+    /// by its surface, including the contrast adjustment for the layout card.
     ///
     /// Then each live node whose spoken text is new or changed asks its peer to announce it,
     /// once. The first realization tells nothing: the reader meets the surface as it is.
@@ -264,7 +263,11 @@ impl<F: ToolkitFactory> Realizer<F> {
         localizer: &Localizer,
         placement: Placement<'_>,
     ) -> Result<(), RealizeError> {
-        let drawn = drawn.with_accent_in_force();
+        let drawn = if tree.root().id.surface() == crate::toolkit::id::Surface::Hud {
+            *drawn
+        } else {
+            drawn.with_accent_in_force()
+        };
         let drawn = match self.nodes.first() {
             Some(node) if *node.drawn == drawn => Rc::clone(&node.drawn),
             _ => Rc::new(drawn),

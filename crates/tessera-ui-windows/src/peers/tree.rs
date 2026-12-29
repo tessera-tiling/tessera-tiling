@@ -6,7 +6,7 @@
 
 use crate::WinUiTranslation;
 use crate::preferences::paint::{self, MonitorPaint, PlacedMonitor};
-use crate::preferences::svg::{BadgeLabel, badge_label, diagram_svg, miniature_svg, preview_svg};
+use crate::preferences::svg::BadgeLabel;
 use crate::preferences::window::{Message, PreferencesWindow};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -51,6 +51,7 @@ mod controls;
 mod groups;
 mod labels;
 mod monitors;
+mod picture;
 mod rows;
 mod stepper;
 mod surfaces;
@@ -463,10 +464,14 @@ impl Painter<'_, '_> {
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::OwnApplication)) => {
                 self.brand_mark(node)
             }
-            NodeKind::Preview | NodeKind::Diagram => {
-                picture(node, &self.spoken(node), self.expose_ids)
-                    .unwrap_or_else(|| self.group(node))
-            }
+            NodeKind::Preview | NodeKind::Diagram => picture(
+                node,
+                &self.spoken(node),
+                self.expose_ids,
+                self.localizer,
+                self.compact,
+            )
+            .unwrap_or_else(|| self.group(node)),
             _ => self.group(node),
         }
     }

@@ -10,6 +10,20 @@ use crate::{FinishedLayoutJob, LayoutResult};
 use super::*;
 
 type ScriptOutputs = VecDeque<(OutputId, ActiveCustomLayout)>;
+pub(crate) type ControlSwapResult = std::rc::Rc<std::cell::RefCell<Option<Result<(), AppError>>>>;
+#[derive(Default)]
+struct ControlSwapCompletion {
+    result: ControlSwapResult,
+}
+
+impl Drop for ControlSwapCompletion {
+    fn drop(&mut self) {
+        let mut result = self.result.borrow_mut();
+        if result.is_none() {
+            *result = Some(Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE)));
+        }
+    }
+}
 
 pub(super) struct ScriptExchange {
     before: Session,
@@ -19,9 +33,22 @@ pub(super) struct ScriptExchange {
     replies: Vec<(OutputId, ActiveCustomLayout, Vec<Placement>)>,
     overflow: Option<overflow::PendingOverflowMove>,
     pair: Option<[WindowId; 2]>,
+    is_swap: bool,
+    control_result: Option<ControlSwapCompletion>,
     started: bool,
 }
 
+pub(crate) fn is_swap(command: &Command) -> bool {
+    match command {
+        Command::OnOutput { command, .. } => is_swap(command),
+        Command::SwapWindows { .. }
+        | Command::Swap(_)
+        | Command::SwapMain
+        | Command::SwapFocused { .. }
+        | Command::SwapCardinal(_) => true,
+        _ => false,
+    }
+}
 pub(super) fn is_exchange(command: &Command) -> bool {
     match command {
         Command::OnOutput { command, .. } => is_exchange(command),
@@ -56,6 +83,123 @@ pub(super) fn trial_is_current(expected: &mut Session, current: &Session) -> boo
 }
 
 impl App {
+    /// The most recent completed search for a refused exchange.
+    pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
+        self.swap_search_outcome.as_ref().filter(|outcome| {
+            outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
+        })
+    }
+    pub(super) fn dismiss_swap_offer(&mut self, token: &str) {
+        if self
+            .swap_search_outcome()
+            .is_some_and(|offer| offer.id == token)
+        {
+            self.swap_search_outcome = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+    }
+
+    pub(super) fn start_swap_search(&mut self, refusal: &tessera_core::error::ExchangeRefusal) {
+        if self.swap_search_outcome.take().is_some() {
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+        self.swap_search_generation = self.swap_search_generation.wrapping_add(1);
+        let allow_custom = self
+            .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            .is_ok();
+        self.layouts.clear_swap_trials();
+        match crate::swap_search::SwapSearch::begin(
+            self.layouts.as_mut(),
+            &self.state,
+            refusal,
+            &self.localizer,
+            self.swap_search_generation,
+            allow_custom,
+        ) {
+            Ok(search) => {
+                self.swap_search = Some(search);
+                self.poll_swap_search();
+            }
+            Err(_) => {
+                self.swap_search = None;
+                self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
+                    refusal: refusal.clone(),
+                    result: tessera_core::layout::SwapSearchResult::Incomplete,
+                    witness: None,
+                    scripts: Vec::new(),
+                    original_scripts: Vec::new(),
+                    before_frames: Default::default(),
+                    after_frames: Default::default(),
+                    id: String::new(),
+                });
+            }
+        }
+    }
+
+    pub(super) fn poll_swap_search(&mut self) {
+        if self.swap_search_outcome.as_ref().is_some_and(|outcome| {
+            !outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
+        }) {
+            self.swap_search_outcome = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+        if self
+            .swap_search
+            .as_ref()
+            .is_some_and(|search| search.requires_custom_access())
+            && self
+                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                .is_err()
+        {
+            self.layouts.clear_swap_trials();
+            self.swap_search = None;
+            return;
+        }
+        let Some(search) = self.swap_search.as_mut() else {
+            return;
+        };
+        let result = search.poll(self.layouts.as_mut(), &self.state, &self.localizer);
+        if result != tessera_core::layout::SwapSearchResult::Waiting {
+            let scripts = search.revisions(&result);
+            let mut random = [0; 16];
+            if let Err(error) = getrandom::fill(&mut random) {
+                tracing::error!(%error, "could not create a swap offer identity");
+                self.swap_search = None;
+                return;
+            }
+            let id = format!("{:032x}", u128::from_be_bytes(random));
+            let found = matches!(&result, tessera_core::layout::SwapSearchResult::Found(_));
+            self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
+                refusal: search.refusal().clone(),
+                id,
+                result,
+                witness: Some(search.witness().clone()),
+                scripts,
+                original_scripts: search.original_revisions(),
+                before_frames: search.original_frames().clone(),
+                after_frames: search.selected_frames().cloned().unwrap_or_default(),
+            });
+            self.swap_search = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+            if found {
+                self.announce_swap_offer();
+            } else {
+                self.announce_swap_explanation();
+            }
+        }
+    }
+}
+impl App {
+    pub(crate) fn pending_control_swap(&self) -> Option<ControlSwapResult> {
+        Some(
+            self.script_exchange
+                .as_ref()?
+                .control_result
+                .as_ref()?
+                .result
+                .clone(),
+        )
+    }
     pub(super) fn changed_script_outputs(&self, candidate: &Session) -> ScriptOutputs {
         candidate
             .tiled_outputs()
@@ -82,10 +226,16 @@ impl App {
         effects: Vec<Effect>,
         waiting: ScriptOutputs,
         pair: Option<[WindowId; 2]>,
+        is_swap: bool,
+        interactive: bool,
     ) -> Result<(), EffectFailure> {
         self.stage_script_trial(candidate, effects, waiting, None)?;
         if let Some(trial) = &mut self.script_exchange {
             trial.pair = pair;
+            trial.is_swap = is_swap;
+            if is_swap && !interactive {
+                trial.control_result = Some(Default::default());
+            }
         }
         Ok(())
     }
@@ -110,6 +260,8 @@ impl App {
             replies: Vec::new(),
             overflow,
             pair: None,
+            is_swap: false,
+            control_result: None,
             started: false,
         });
         self.advance_script_exchange()
@@ -203,7 +355,23 @@ impl App {
         let error = CoreError::Layout(reason)
             .exchange(&trial.candidate, output, participants)
             .with_exchange_origin(&trial.before);
-        let error = self.room_error(output, &error);
+        if trial.is_swap {
+            if let Some(result) = &trial.control_result {
+                let error = match &error {
+                    CoreError::ExchangeRefused(refusal) => self.swap_error(refusal),
+                    _ => AppError::command(&error),
+                };
+                *result.result.borrow_mut() = Some(Err(error));
+                return;
+            }
+            if let CoreError::ExchangeRefused(refusal) = &error {
+                self.start_swap_search(refusal);
+            }
+        }
+        let error = match &error {
+            CoreError::ExchangeRefused(refusal) if trial.is_swap => self.swap_error(refusal),
+            _ => self.room_error(output, &error),
+        };
         if let Some(detail) = error.detail() {
             self.failed_layouts.insert(output, detail.to_owned());
         }
@@ -236,6 +404,11 @@ impl App {
         let done = match job.result {
             LayoutResult::Done(done) => done,
             LayoutResult::Failed { feedback } => {
+                if let Some(result) = &trial.control_result {
+                    *result.result.borrow_mut() =
+                        Some(Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE)));
+                    return Ok(());
+                }
                 self.failed_layouts.insert(output, feedback.clone());
                 self.push_feedback(tessera_ui::hud::HudNotice::told(
                     tessera_ui::toolkit::component::Level::Failure,
@@ -293,6 +466,9 @@ impl App {
                 move_.window,
                 tessera_core::overflow::OverflowPolicy::MoveToOutput,
             );
+        }
+        if let Some(result) = trial.control_result {
+            *result.result.borrow_mut() = Some(Ok(()));
         }
         Ok(())
     }

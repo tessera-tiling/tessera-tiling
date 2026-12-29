@@ -12,16 +12,20 @@ workspace = true
 
 [dependencies]
 plist = { workspace = true }
+png = { workspace = true }
 serde = { workspace = true }
 tempfile = { workspace = true }
 tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tessera-ui-tables = { workspace = true }
 block2.workspace = true
 dispatch2.workspace = true
+libc.workspace = true
+objc2-core-graphics = { workspace = true, features = ["CGGeometry"] }
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "block2",
@@ -121,7 +125,9 @@ objc2-service-management = { workspace = true, features = [
 ] }
 objc2-user-notifications = { workspace = true, features = [
   "std",
+  "UNError",
   "UNNotification",
+  "UNNotificationAttachment",
   "UNNotificationContent",
   "UNNotificationCategory",
   "UNNotificationAction",

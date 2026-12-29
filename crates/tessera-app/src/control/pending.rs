@@ -24,6 +24,7 @@ pub(super) struct Pending {
     /// An undo that left what was changed after the agent.
     pub(super) in_part: bool,
     pub(super) reply: oneshot::Sender<Response>,
+    pub(super) script_refusal: Option<crate::wiring::ControlSwapResult>,
 }
 
 impl Pending {

@@ -26,6 +26,7 @@ pub(super) fn group_error(
         parts: floors.len(),
         bounded: floors.iter().filter(|&&floor| floor != 0).count(),
         gap: 0,
+        contributors: Vec::new(),
     })
 }
 

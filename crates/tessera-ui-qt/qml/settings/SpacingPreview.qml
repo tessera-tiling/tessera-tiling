@@ -33,6 +33,32 @@ Item {
         implicitHeight: height
         // The settled plan computed by core for this spacing preview, scaled when narrower than capWidth.
         readonly property var plan: frame && frame.picturePlanSettled ? frame.picturePlanSettled : null
+        readonly property var artwork: Translation.moreContrast ? frame?.artworkHighContrast ?? null : frame?.artwork ?? null
+        readonly property var track: artwork ? artwork[header.dark ? "dark" : "light"] : null
+        property int frameIndex: 0
+        onArtworkChanged: frameIndex = 0
+        onTrackChanged: frameIndex = 0
+        Image {
+            objectName: "appearance-spacing-artwork"
+            readonly property bool schemeDark: header.dark
+            readonly property bool settled: !picture.track || Translation.lessMotion || picture.frameIndex >= picture.track.frames.length
+            anchors.fill: parent
+            visible: picture.artwork !== null
+            retainWhileLoading: true
+            fillMode: Image.PreserveAspectFit
+            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+            sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
+            source: !picture.track ? "" : Translation.lessMotion || picture.frameIndex >= picture.track.frames.length
+                ? picture.track.still : picture.track.frames[picture.frameIndex]
+            Accessible.ignored: true
+        }
+        Timer {
+            interval: picture.artwork ? Math.max(1, picture.artwork.frameMs) : 1
+            repeat: true
+            running: picture.visible && !Translation.lessMotion && picture.track && picture.frameIndex < picture.track.frames.length
+            onTriggered: picture.frameIndex = picture.artwork.loopMs > 0
+                ? (picture.frameIndex + 1) % Math.min(picture.track.frames.length, Math.ceil(picture.artwork.loopMs / Math.max(1, picture.artwork.frameMs))) : picture.frameIndex + 1
+        }
         readonly property var screen: plan && plan.screen ? plan.screen : null
         readonly property var fit: plan && plan.fit ? plan.fit : null
         readonly property real planScale: frame && frame.capWidth && frame.capWidth > 0 ? width / frame.capWidth : 1
@@ -70,6 +96,7 @@ Item {
         Shape {
             id: fill
             objectName: "appearance-spacing-gradient"
+            visible: picture.artwork === null
             x: canvas.x
             y: canvas.y
             width: canvas.width
@@ -106,6 +133,7 @@ Item {
         // The rounded screen frame: the ring border over the fill.
         Rectangle {
             id: canvas
+            visible: picture.artwork === null
             objectName: "appearance-spacing-canvas"
             x: picture.screen ? picture.screen.frame.x * picture.planScale : 0
             y: picture.screen ? picture.screen.frame.y * picture.planScale : 0
@@ -120,7 +148,7 @@ Item {
         // The inset pill panel bar across the top of the frame.
         Rectangle {
             objectName: "appearance-spacing-bar"
-            visible: !!(picture.screen && picture.screen.strip)
+            visible: picture.artwork === null && !!(picture.screen && picture.screen.strip)
             x: picture.screen && picture.screen.strip ? picture.screen.strip.shape.x * picture.planScale : 0
             y: picture.screen && picture.screen.strip ? picture.screen.strip.shape.y * picture.planScale : 0
             width: picture.screen && picture.screen.strip ? picture.screen.strip.shape.width * picture.planScale : 0
@@ -132,7 +160,7 @@ Item {
 
         // The windows of the layout: placed and scaled by core's spacing_plan.
         Repeater {
-            model: picture.plan ? picture.plan.windows : []
+            model: picture.artwork === null && picture.plan ? picture.plan.windows : []
             delegate: Rectangle {
                 required property var modelData
                 required property int index

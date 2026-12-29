@@ -1,16 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The picture beside a Mouse switch, the picture of a layout on its card and the sign on a HUD
-//! card, handed to QML as text.
-//!
-//! The core paints the picture (`paint_mouse_diagram`: the strokes, the tint of the drop zone,
-//! the solid pointer and the resize handle) onto a [`VectorPainter`]; here that painter records
-//! what it is asked to draw, in pixels of the picture, and `Ui.replay` (`qml/Ui.qml`) replays the
-//! records on a canvas. The model is one JSON object, so the QML holds no copy of the drawing:
-//! `{"width":64,"height":48,"light":[op,...],"dark":[op,...]}`, an op being
-//! `{"o":"fill","x":..,"y":..,"w":..,"h":..,"r":..,"c":"rgba(..)"}` (rounded rectangle),
-//! `{"o":"stroke",..,"lw":..,"dash":[d,g]|null}`, `{"o":"line","p":[[x,y],..],"c":..,"lw":..,"round":bool}`
-//! `{"o":"poly","p":[[x,y],..],"c":..}` or `{"o":"text","x":..,"y":..,"text":..,"size":..,"bold":bool,"c":..}`
-//! (centred on its point).
+//! Neutral mouse artwork and fallback drawing operations for Qt pictures.
 
 use serde::Serialize;
 use tessera_ui::hud::HudCard;
@@ -48,11 +37,32 @@ pub fn shapes_json(drawn: &DrawnValues, geometry: &DiagramGeometry) -> String {
         );
         painter.ops
     };
+    let artwork =
+        tessera_ui::preview::artwork::Diagram::for_geometry(&geometry, false).and_then(|diagram| {
+            super::artwork_json(|dark, playback| {
+                let palette = tessera_ui::preview::preview_palette(drawn, dark);
+                tessera_ui::preview::artwork::Artwork::Diagram(diagram).frame(
+                    dark,
+                    Some(palette),
+                    None,
+                    playback,
+                )
+            })
+        });
     serde_json::to_string(&DiagramJson {
         width,
         height,
-        light: record(false),
-        dark: record(true),
+        light: if artwork.is_none() {
+            record(false)
+        } else {
+            Vec::new()
+        },
+        dark: if artwork.is_none() {
+            record(true)
+        } else {
+            Vec::new()
+        },
+        artwork,
     })
     .unwrap_or_default()
 }
@@ -119,6 +129,7 @@ struct DiagramJson {
     height: i16,
     light: Vec<Op>,
     dark: Vec<Op>,
+    artwork: Option<serde_json::Value>,
 }
 
 /// One drawing call of the core, in pixels of the picture.
@@ -316,33 +327,28 @@ mod tests {
         serde_json::from_str(&json).expect("the picture is JSON")
     }
 
-    /// The core's tint of the drop zone and its solid pointer reach the QML, on both schemes,
-    /// in the colour of the strokes: a canvas that only strokes drew them as outlines.
     #[test]
-    fn the_target_zone_tint_and_the_solid_pointer_are_recorded_on_both_schemes() {
-        let all = DrawnValues::DEFAULT;
-        let picture = model(RowDiagram::FocusFollowsPointer);
-        for (scheme, dark) in [("light", false), ("dark", true)] {
-            let stroke = stroke_color(&all, dark);
-            let rgb = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
-            let ops = picture[scheme].as_array().expect("the ops are a list");
-            let tint = ops
-                .iter()
-                .find(|op| op["o"] == "fill")
-                .unwrap_or_else(|| panic!("{scheme}: the drop zone is tinted"));
-            let colour = tint["c"].as_str().unwrap_or_default();
-            assert!(colour.starts_with(&rgb), "{scheme}: {colour}");
-            assert!(colour.ends_with(",0.14)"), "{scheme}: {colour}");
-            let pointer = ops
-                .iter()
-                .find(|op| op["o"] == "poly")
-                .unwrap_or_else(|| panic!("{scheme}: the pointer is filled"));
-            assert_eq!(pointer["c"], format!("{rgb}1)"), "{scheme}: solid pointer");
+    fn artwork_qt_mouse_diagram_exposes_neutral_still_and_frames() {
+        let picture = model(RowDiagram::SwapOnDrag);
+        let artwork = &picture["artwork"];
+        for theme in ["light", "dark"] {
+            let track = &artwork[theme];
+            assert!(
+                track["still"]
+                    .as_str()
+                    .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
+            );
+            assert!(
+                track["frames"]
+                    .as_array()
+                    .is_some_and(|frames| !frames.is_empty())
+            );
         }
+        assert!(artwork["frameMs"].as_u64().is_some_and(|ms| ms > 0));
     }
 
     #[test]
-    fn every_mouse_diagram_records_strokes() {
+    fn every_mouse_diagram_has_shared_artwork() {
         for diagram in [
             RowDiagram::PointerFollowsFocus,
             RowDiagram::FocusFollowsPointer,
@@ -352,9 +358,9 @@ mod tests {
             let picture = model(diagram);
             assert_eq!(picture["width"], DiagramGeometry::ROW_COLUMN_WIDTH);
             assert!(
-                picture["light"]
-                    .as_array()
-                    .is_some_and(|ops| ops.iter().any(|op| op["o"] == "stroke")),
+                picture["artwork"]["light"]["still"]
+                    .as_str()
+                    .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")),
                 "{diagram:?}"
             );
         }

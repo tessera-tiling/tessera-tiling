@@ -10,7 +10,9 @@
 
 use std::collections::BTreeMap;
 
-use super::{Failure, failure_band, layout_suggestion_band, toast};
+use super::{
+    Failure, failure_band, layout_suggestion_band, swap_offer_band, swap_undo_band, toast,
+};
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::unsaved::TakenBack;
 use crate::preferences::window_controller::values::{
@@ -21,7 +23,7 @@ use crate::preferences::{
 };
 use crate::toolkit::component::{Level, Live, TextArg, TextRef, TreeNode};
 use crate::toolkit::id::NodeId;
-
+mod offers;
 /// What the notices ask the window for, beyond showing themselves.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoticesRequest {
@@ -75,6 +77,8 @@ pub struct NoticesState {
     /// The pending layout suggestion shown in the band: the output's storage key, its display
     /// name and the layout it suits.
     layout_suggestion: Option<crate::preferences::LayoutSuggestionRow>,
+    swap_offer: Option<crate::preferences::SwapOfferRow>,
+    swap_undo: Option<crate::preferences::SwapUndoRow>,
 }
 
 struct WriteFailure {
@@ -137,6 +141,8 @@ impl NoticesState {
             fault: None,
             stopped: false,
             layout_suggestion: None,
+            swap_offer: None,
+            swap_undo: None,
         }
     }
 
@@ -488,22 +494,6 @@ impl NoticesState {
         ))
     }
 
-    /// The first pending layout suggestion of `rows` shows in the band; none clears it.
-    pub fn offer_layout_suggestion(&mut self, rows: &[crate::preferences::LayoutSuggestionRow]) {
-        self.layout_suggestion = rows
-            .iter()
-            .find(|row| {
-                row.layout.is_some() && row.class != tessera_core::layout::OutputClass::Standard
-            })
-            .cloned();
-    }
-
-    /// The layout suggestion band, a child of `parent`; `None` while no suggestion is pending.
-    pub fn layout_suggestion_band_under(&self, parent: &NodeId) -> Option<TreeNode> {
-        let row = self.layout_suggestion.as_ref()?;
-        Some(layout_suggestion_band(parent, row, row.layout?))
-    }
-
     /// The toast goes: the library calls this when [`lifetime`](super::lifetime) ends.
     pub fn expire(&mut self) {
         self.floating = None;
@@ -530,6 +520,30 @@ impl NoticesState {
         }
         if input != Edit::Press {
             return None;
+        }
+        if matches!(node.key("banner"), Some("swap-offer" | "swap-undo")) {
+            use crate::preferences::SwapAnswer;
+            let (row_id, answer) = match (node.key("banner"), node.name()) {
+                (Some("swap-offer"), Some("action")) => {
+                    (&self.swap_offer.as_ref()?.id, SwapAnswer::Apply)
+                }
+                (Some("swap-offer"), Some("dismiss")) => {
+                    (&self.swap_offer.as_ref()?.id, SwapAnswer::Dismiss)
+                }
+                (Some("swap-undo"), Some("action")) => {
+                    (&self.swap_undo.as_ref()?.id, SwapAnswer::Undo)
+                }
+                _ => return None,
+            };
+            if node.key("offer") != Some(row_id.as_str()) {
+                return None;
+            }
+            return Some(NoticesRequest::Resend(vec![
+                PreferencesChange::AnswerSwap {
+                    id: row_id.clone(),
+                    answer,
+                },
+            ]));
         }
         if node.key("banner") == Some("layout-suggestion") {
             let output = match node.name() {

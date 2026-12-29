@@ -99,6 +99,14 @@ pub(super) fn apply(
             }
             Ok(None)
         }
+        PreferencesChange::AnswerSwap { id, answer } => {
+            match answer {
+                tessera_ui::preferences::SwapAnswer::Apply => session.accept_swap_offer(&id)?,
+                tessera_ui::preferences::SwapAnswer::Dismiss => session.dismiss_swap_offer(&id),
+                tessera_ui::preferences::SwapAnswer::Undo => session.undo_swap_offer(&id)?,
+            }
+            Ok(None)
+        }
         PreferencesChange::OpenCustomLayoutsFolder => {
             let directory = session
                 .custom_layouts_directory()

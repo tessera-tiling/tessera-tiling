@@ -8,7 +8,6 @@ use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe};
 use tessera_core::layout::LayoutId;
 use tessera_ui::SectionId;
-use tessera_ui::preview::PaletteRole;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_qt::hud::{CardContent, HUD_URL, layout_frames_json, load};
 
@@ -29,14 +28,6 @@ fn is_probe(read: f64, value: f64, other: f64, what: &str) {
     assert!(
         (read - value).abs() < 0.51,
         "{what}: the item reads {read}, the probe says {value} (the default says {other})"
-    );
-}
-
-/// Either scheme's colour: the window draws in the scheme Kirigami reports.
-fn is_one_of(read: &str, light: String, dark: String, what: &str) {
-    assert!(
-        read.eq_ignore_ascii_case(&light) || read.eq_ignore_ascii_case(&dark),
-        "{what}: the item reads {read}, the probe says {light} (light) or {dark} (dark)"
     );
 }
 
@@ -83,65 +74,36 @@ crate::support::qt_tests! {
         );
     }
 
-    /// Preview: the picture of the margins on the Spacing page. The item draws the area at a
-    /// scale of its own width, so each length is read divided by that scale.
+    /// Custom drawing values reach the spacing picture shown by Qt.
     fn the_spacing_preview_draws_the_probe_values() {
-        let (probe, default) = (tessera_ui_test_support::test_support::DRAWN_PROBE, DrawnValues::DEFAULT);
+        use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+        use tessera_ui::preview::artwork::Playback;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::view_model::UiModel;
         let open = probed();
         open.show(SectionId::Spacing);
-        let canvas = "appearance-spacing-canvas";
-        // What the core draws for the picture, with the probe's values and with the default's: the item
-        // draws the first one at the scale of its own width.
-        let plan = |drawn: &DrawnValues| {
-            use tessera_ui::preferences::pages::previews::{picture_plan_settled, spacing_of, spacing_preview};
-            use tessera_ui::toolkit::id::{NodeId, Surface};
-            use tessera_ui::view_model::UiModel;
-            let spacing = spacing_of(&UiModel::for_locale("en").preferences);
-            // The node is the page's, built with the default values; the bridge plans it with the window's.
-            let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing, &DrawnValues::DEFAULT);
-            let frame = node.preview.expect("the node declares its picture");
-            let (cap, height) = tessera_ui::preview::extent(&frame, drawn);
-            picture_plan_settled(&frame, drawn, cap, height).unwrap_or_else(|| panic!("no plan: {cap}x{height} {frame:?}"))
-        };
-        let (probed_plan, default_plan) = (plan(&probe), plan(&default));
-        let (screen, other) = (
-            probed_plan.screen.expect("the picture has a frame"),
-            default_plan.screen.expect("the picture has a frame"),
-        );
-        let scale = open.number(canvas, "width") / screen.frame.rect.width;
-        is_probe(
-            open.number(canvas, "radius") / scale,
-            screen.frame.radius,
-            other.frame.radius,
-            "preview canvas radius",
-        );
-        let (window, other_window) = (&probed_plan.windows[0], &default_plan.windows[0]);
-        is_probe(
-            open.number("appearance-spacing-window-0", "radius") / (scale * probed_plan.fit.scale),
-            window.body.radius,
-            other_window.body.radius,
-            "preview window radius",
-        );
-        let (strip, other_strip) = (screen.strip.expect("the bar shows"), other.strip.expect("the bar shows"));
-        is_probe(
-            open.number("appearance-spacing-bar", "height") / scale,
-            strip.shape.rect.height,
-            other_strip.shape.rect.height,
-            "preview panel bar",
-        );
-        // The frame is a gradient (the core's `screen_plan`), so its colour is the palette's role
-        // that the first window takes.
-        let (light, dark) = (&probe.light.preview, &probe.dark.preview);
-        let fill = |colors: &tessera_ui::preview::PreviewPalette| match probed_plan.windows[0].fill {
-            PaletteRole::AccentFill => colors.accent.fill.hex(),
-            _ => colors.window.fill.hex(),
-        };
-        is_one_of(
-            &open.text("appearance-spacing-window-0", "color"),
-            fill(light),
-            fill(dark),
-            "preview window colour",
-        );
+        let image = "appearance-spacing-artwork";
+        assert!(support::until(|| open.root.text_of(image, "status").as_deref() == Some("Ready")));
+        let drawn = open.app().drawn();
+        let dark = open.text(image, "schemeDark") == "true";
+        let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing_of(&UiModel::for_locale("en").preferences), &DrawnValues::DEFAULT);
+        let frame = node.preview.unwrap();
+        let (cap, tall) = tessera_ui::preview::extent(&frame, &drawn);
+        let expected = frame.artwork(&drawn, dark, false, cap, tall, Playback::Still).unwrap();
+        let default = frame.artwork(&DrawnValues::DEFAULT, dark, false, cap, tall, Playback::Still).unwrap();
+        let width = open.number(image, "width").round() as u32;
+        let height = open.number(image, "height").round() as u32;
+        let expected = expected.raster(width, height).unwrap();
+        assert!(expected.rgba != default.raster(width, height).unwrap().rgba);
+        for (x, y) in [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.75), (0.5, 0.75), (0.75, 0.75)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = open.root.item_pixel(image, px as f64, py as f64).expect("spacing artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
+        }
     }
 
     /// Diagram: the picture beside a Mouse switch, its grid and its strokes.

@@ -223,6 +223,170 @@ crate::support::qt_tests! {
         assert_eq!(root.text("detail", "visible"), "false", "no second line");
     }
 
+    fn swap_picture_preparation_does_not_block_the_qt_thread() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+
+        assert!(root.set_text("hud", "deviceScale", "2"));
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        let qt_thread = std::thread::current().id();
+        tessera_ui_qt::hud::take_comparison_preparation_threads();
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 15000);
+        let mut threads = tessera_ui_qt::hud::take_comparison_preparation_threads();
+        assert!(support::until(|| root.text_of("comparison-now", "imageReady").as_deref() == Some("true")));
+        assert!(support::until(|| root.text_of("comparison-suggested", "imageReady").as_deref() == Some("true")));
+        assert!(support::until(|| root.number("card", "comparisonIndex") > 0.0));
+        threads.extend(tessera_ui_qt::hud::take_comparison_preparation_threads());
+
+        assert!(threads.len() >= 2, "the still and animation were prepared");
+        assert!(threads.into_iter().all(|thread| thread != qt_thread), "the Qt thread prepared artwork");
+    }
+
+    fn swap_picture_keeps_the_old_image_until_the_new_scale_is_ready() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 15000);
+        assert!(support::until(|| root.text_of("comparison-now", "imageReady").as_deref() == Some("true")));
+        let key = root.text("hud", "swapCacheKey");
+        assert!(root.set_text("hud", "lessMotion", "true"));
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != key && root.text("comparison-now", "imageReady") == "true"));
+        let key = root.text("hud", "swapCacheKey");
+        let (w, h) = (root.number("comparison-now", "width"), root.number("comparison-now", "height"));
+        let pixel = root.item_pixel("comparison-now", w * 0.25, h * 0.5).expect("old picture");
+        assert!(root.set_text("hud", "deviceScale", "2"));
+        assert_eq!(root.text("hud", "swapCacheKey"), key, "the old image stays while preparing");
+        assert_eq!(root.item_pixel("comparison-now", w * 0.25, h * 0.5), Some(pixel));
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != key && root.text("comparison-now", "imageReady") == "true"));
+    }
+
+    fn swap_picture_accent_refresh_is_prepared_off_the_qt_thread() {
+        use tessera_ui::hud::HudPictureSource;
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let hud = QtHud::detached(std::time::Duration::from_secs(15), std::sync::Arc::new(Localizer::with_locale("en")), DrawnValues::DEFAULT);
+        hud.place_within(Rect::new(0, 0, 1120, 900).unwrap());
+        hud.show(&Hud::tree(&notice));
+        let root = shim::top_window("hud").expect("visible HUD");
+        assert!(support::until(|| root.text_of("comparison-now", "imageReady").as_deref() == Some("true")));
+        let key = root.text("hud", "swapCacheKey");
+        assert!(root.set_text("hud", "lessMotion", "true"));
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != key && root.text("comparison-now", "imageReady") == "true"));
+        let key = root.text("hud", "swapCacheKey");
+        let (w, h) = (root.number("comparison-now", "width"), root.number("comparison-now", "height"));
+        let old = root.item_pixel("comparison-now", w * 0.25, h * 0.5).expect("old accent");
+        tessera_ui_qt::hud::take_comparison_preparation_threads();
+        tessera_ui::plugin::notify_accent(Some([255, 128, 0]));
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != key && root.text("comparison-now", "imageReady") == "true"));
+        assert!(support::until(|| root.item_pixel("comparison-now", w * 0.25, h * 0.5).is_some_and(|pixel| pixel != old)), "the visible picture follows the accent");
+        let threads = tessera_ui_qt::hud::take_comparison_preparation_threads();
+        assert!(!threads.is_empty());
+        assert!(threads.into_iter().all(|thread| thread != std::thread::current().id()));
+        hud.destroy();
+        tessera_ui::plugin::notify_accent(None);
+    }
+
+    fn closing_a_card_during_preparation_does_not_update_its_replacement() {
+        use tessera_ui::hud::HudPictureSource;
+        let old = load(HUD_URL, &DrawnValues::DEFAULT).expect("HUD window");
+        assert!(old.set_text("hud", "deviceScale", "2"));
+        let mut notice = HudNotice::told(Level::Info, "Old comparison");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        show_card(old, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 15000);
+        assert!(old.invoke("deleteLater"));
+        shim::flush_deferred_deletes();
+        let replacement = load_hud();
+        assert!(replacement.invoke_text("present", &content_json("Replacement", "", "Replacement", ""), 15000));
+        let elapsed = Rc::new(std::cell::Cell::new(false));
+        let done = elapsed.clone();
+        shim::once(std::time::Duration::from_secs(2), Box::new(move || done.set(true)));
+        assert!(support::until(|| elapsed.get()));
+        assert_eq!(replacement.text("message", "text"), "Replacement");
+        assert_eq!(replacement.text("comparison-row", "visible"), "false");
+    }
+
+    fn swap_offer_shows_both_comparison_pictures() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        let mut notice = HudNotice::told(Level::Info, "Swap offer\nThese windows do not fit");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 1120, 900).unwrap()), 15000);
+        support::settle();
+        assert_eq!(root.text_of("comparison-now", "visible").as_deref(), Some("true"));
+        assert_eq!(root.text_of("comparison-suggested", "visible").as_deref(), Some("true"));
+        assert!(root.number("comparison-now", "width") > 0.0);
+        assert_eq!(root.number("comparison-now", "width"), root.number("comparison-suggested", "width"));
+        assert!(support::until(|| root.text("comparison-now", "imageReady") == "true"));
+        assert!(support::until(|| root.text("comparison-suggested", "imageReady") == "true"));
+        let pixels = |name: &str| {
+            let width = root.number(name, "width");
+            let height = root.number(name, "height");
+            [0.15, 0.35, 0.55, 0.75, 0.9].into_iter().flat_map(|y| [0.15, 0.35, 0.55, 0.75, 0.9].into_iter().map(move |x| root.item_pixel(name, x * width, y * height).unwrap())).collect::<Vec<_>>()
+        };
+        let current = pixels("comparison-now");
+        let proposed = pixels("comparison-suggested");
+        assert!(current.iter().any(|pixel| pixel[0] > 0));
+        assert!(proposed.iter().any(|pixel| pixel[0] > 0));
+        assert!(support::until(|| pixels("comparison-now") != current));
+        assert!(support::until(|| pixels("comparison-suggested") != proposed));
+        assert!(support::until(|| root.number("card", "comparisonIndex") == 75.0));
+        assert_ne!(pixels("comparison-now"), pixels("comparison-suggested"));
+        let old_key = root.text("hud", "swapCacheKey");
+        let next_scale = if root.number("hud", "deviceScale") == 1.0 { "2" } else { "1" };
+        root.set_text("hud", "deviceScale", next_scale);
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != old_key));
+        assert!(support::until(|| root.text_of("comparison-now", "imageReady").as_deref() == Some("true") && root.text_of("comparison-suggested", "imageReady").as_deref() == Some("true")));
+        let key = root.text("hud", "swapCacheKey");
+        let contrast = root.text("hud", "moreContrast") == "true";
+        root.set_text("hud", "moreContrast", if contrast { "false" } else { "true" });
+        assert!(support::until(|| root.text("hud", "swapCacheKey") != key));
+        let screenshot = std::env::temp_dir().join(format!("tessera-qt-swap-comparison-{}.png", std::process::id()));
+        assert!(root.grab_png(&screenshot));
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Rtl, Some(Rect::new(0, 0, 1120, 900).unwrap()), 5000);
+        support::settle();
+        assert!(root.number("comparison-now-column", "x") > root.number("comparison-suggested-column", "x"));
+        assert_eq!(root.text("comparison-arrow", "text"), "←");
+        std::fs::remove_file(screenshot).unwrap();
+    }
+
+    fn swap_offer_keeps_its_action_when_picture_cannot_be_prepared() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        root.set_text("hud", "buttonLabels", r#"["Apply"]"#);
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
+        let content = card_content(&Hud::tree(&notice), &Localizer::with_locale("en"), &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 140, 900).unwrap()), 5000);
+        support::settle();
+        assert_eq!(root.text("hud", "visible"), "true");
+        assert_eq!(root.text("message", "text"), "Swap offer");
+        assert_eq!(root.text("hudButton0", "text"), "Apply");
+    }
+
+    fn swap_picture_names_wrap_and_describe_the_arrangement() {
+        use tessera_ui::hud::HudPictureSource;
+        let root = load_hud();
+        let area = Rect::new(0, 0, 1000, 600).unwrap();
+        let picture = || HudPictureSource::Evaluated { name: "A very long custom layout name that must wrap in the comparison".into(), area, placements: vec![] };
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((picture(), picture()));
+        let tree = Hud::tree(&notice);
+        let localizer = Localizer::with_locale("en");
+        let parts = tessera_ui::toolkit::hud::HudParts::of(&tree).unwrap().comparison.unwrap();
+        let expected = parts.now.accessible_name.as_ref().unwrap().resolve(&localizer);
+        let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+        show_card(root, &content, &DrawnValues::DEFAULT, TextDirection::Ltr, Some(Rect::new(0, 0, 430, 900).unwrap()), 5000);
+        support::settle();
+        assert!(support::until(|| root.text_of("comparison-now-name", "lineCount").and_then(|value| value.parse::<u32>().ok()).is_some_and(|count| count > 1)));
+        assert!(support::until(|| root.accessible_name("comparison-now").as_deref() == Some(expected.as_str())));
+    }
+
     fn the_line_hides_itself_after_its_timeout() {
         let root = load_hud();
         assert!(root.invoke_text("present", &content_json("Bye", "", "", ""), 60));
@@ -656,6 +820,32 @@ crate::support::qt_tests! {
             .find(|record| record.kind == NodeKind::Preview)
             .expect("a layout card has a preview");
         assert!(preview.miniature.is_some(), "the preview keeps the core's miniature");
+    }
+
+    fn the_hud_paints_the_neutral_layout_artwork() {
+        use tessera_ui::preview::artwork::{PictureContext, Playback};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        let localizer = Localizer::with_locale("en");
+        let tree = hud(&HudNotice::layout_card(LayoutId::Tall, None, None, &localizer));
+        let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+        let root = load_hud();
+        assert!(root.invoke_text("present", &content.json(), 5000));
+        let image = "thumbnail-artwork";
+        assert!(support::until(|| root.text_of(image, "status").as_deref() == Some("Ready") && root.text_of(image, "settled").as_deref() == Some("true")));
+        let width = DrawnValues::DEFAULT.hud.thumbnail_width;
+        let height = DrawnValues::DEFAULT.hud.thumbnail_height();
+        let node = tree.nodes().find(|node| node.miniature.is_some()).unwrap();
+        let resolved = ResolvedNode::of(node, None, 0, Position::Frame(tessera_ui::toolkit::layout::Rect { x: 0, y: 0, width, height }), &localizer, Rc::new(DrawnValues::DEFAULT));
+        let expected = resolved.picture_artwork(PictureContext { dark: true, high_contrast: false, size: (f64::from(width), f64::from(height)), playback: Playback::Still }).unwrap().raster(width, height).unwrap();
+        for (x, y) in [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.75), (0.5, 0.75), (0.75, 0.75)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = root.item_pixel(image, px as f64, py as f64).expect("HUD artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
+        }
     }
 
     /// The card's lines are the text of the nodes drawn in the two HUD styles, the summary is the

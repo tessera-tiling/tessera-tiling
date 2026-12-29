@@ -27,6 +27,7 @@ pub(crate) struct HudWindow {
     /// Whether the tree of the last announcement declares a thumbnail: the core says it, the
     /// widgets are not asked.
     pub(super) thumbnail: Cell<bool>,
+    pub(super) comparison: Cell<bool>,
     generation: tessera_ui::hud::HudGeneration,
     pub(super) timeout: Cell<Duration>,
     /// Taken off the display by `destroy`.
@@ -134,6 +135,7 @@ impl HudWindow {
             timeout: Cell::new(HUD_TIMEOUT),
             display_style: RefCell::new(display_style),
             thumbnail: Cell::new(false),
+            comparison: Cell::new(false),
             background: RefCell::default(),
             stacking: RefCell::default(),
             background_log: localizer.text("log-debug-hud-background-requested-before-map"),
@@ -219,21 +221,30 @@ impl HudWindow {
         let Some(lines) = self.card.last_child() else {
             return (1, 1);
         };
-        let thumbnail = self.thumbnail.get();
-        let room = fit_card(&look, work, thumbnail, None).text_room;
-        let (_, widest, _, _) = lines.measure(gtk4::Orientation::Horizontal, -1);
-        let text_width = widest.unsigned_abs().min(room);
-        let (_, text_height, _, _) = lines.measure(
-            gtk4::Orientation::Vertical,
-            i32::try_from(text_width).unwrap_or(i32::MAX),
-        );
-        let card = fit_card(
-            &look,
-            work,
-            thumbnail,
-            Some((text_width, text_height.unsigned_abs())),
-        )
-        .card
+        let card = if self.comparison.get() {
+            let room = tessera_ui::hud::fit_swap_card(&look, work, None).text_room;
+            let (_, height, _, _) = lines.measure(
+                gtk4::Orientation::Vertical,
+                i32::try_from(room).unwrap_or(i32::MAX),
+            );
+            tessera_ui::hud::fit_swap_card(&look, work, Some(height.unsigned_abs())).card
+        } else {
+            let thumbnail = self.thumbnail.get();
+            let room = fit_card(&look, work, thumbnail, None).text_room;
+            let (_, widest, _, _) = lines.measure(gtk4::Orientation::Horizontal, -1);
+            let text_width = widest.unsigned_abs().min(room);
+            let (_, text_height, _, _) = lines.measure(
+                gtk4::Orientation::Vertical,
+                i32::try_from(text_width).unwrap_or(i32::MAX),
+            );
+            fit_card(
+                &look,
+                work,
+                thumbnail,
+                Some((text_width, text_height.unsigned_abs())),
+            )
+            .card
+        }
         .unwrap_or(work);
         (
             i32::try_from(card.width())

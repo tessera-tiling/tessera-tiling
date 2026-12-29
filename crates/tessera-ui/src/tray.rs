@@ -45,23 +45,29 @@ pub type TrayActionCallback = Arc<dyn Fn(TrayAction) + Send + Sync>;
 /// Edge lengths, in pixels, of the tray icon rasters ([`icon_rgba`]).
 pub const ICON_SIZES: [u32; 3] = [16, 24, 32];
 
-/// The straight alpha RGBA rasters of `icon`, one per [`ICON_SIZES`] entry
-/// (`size * size * 4` bytes each), pre-rendered by `scripts/render/tray-icons.sh`.
-///
-/// A host that draws pixels converts them to its own channel order.
-pub const fn icon_rgba(icon: TrayIcon) -> [&'static [u8]; 3] {
-    match icon {
-        TrayIcon::Enabled => [
-            include_bytes!("../assets/tray-rgba/tessera-tray-16.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-24.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-32.rgba"),
-        ],
-        TrayIcon::Disabled => [
-            include_bytes!("../assets/tray-rgba/tessera-tray-disabled-16.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-disabled-24.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-disabled-32.rgba"),
-        ],
-    }
+/// Straight-alpha RGBA rasters at each optical size, shared by all tray hosts.
+pub fn icon_rgba(icon: TrayIcon) -> [&'static [u8]; 3] {
+    use crate::preview::artwork::Playback;
+    use std::sync::OnceLock;
+
+    static ENABLED: OnceLock<[Vec<u8>; 3]> = OnceLock::new();
+    static DISABLED: OnceLock<[Vec<u8>; 3]> = OnceLock::new();
+    let cache = match icon {
+        TrayIcon::Enabled => &ENABLED,
+        TrayIcon::Disabled => &DISABLED,
+    };
+    cache
+        .get_or_init(|| {
+            ICON_SIZES.map(|size| {
+                icon.artwork(size)
+                    .frame(false, None, None, Playback::Still)
+                    .and_then(|frame| frame.raster(size, size))
+                    .expect("bundled tray mark")
+                    .rgba
+            })
+        })
+        .each_ref()
+        .map(Vec::as_slice)
 }
 
 /// Availability of a platform system tray service.
