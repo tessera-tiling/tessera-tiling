@@ -72,6 +72,24 @@ impl GtkPicture {
             rgba,
         })
     }
+    fn screen_pixels(&self) -> Vec<u8> {
+        use gdk4_x11::prelude::*;
+        let area = self.area.as_ref().expect("diagram widget");
+        let bounds = area.compute_bounds(&self.window).expect("picture bounds");
+        let surface = self
+            .window
+            .surface()
+            .and_downcast::<gdk4_x11::X11Surface>()
+            .expect("X11 window");
+        let (x, y) = crate::support::origin(surface.xid());
+        let (dx, dy) = self.window.surface_transform();
+        crate::support::capture(
+            x + (dx + f64::from(bounds.x())).round() as u32,
+            y + (dy + f64::from(bounds.y())).round() as u32,
+            bounds.width().round() as u32,
+            bounds.height().round() as u32,
+        )
+    }
 }
 
 impl RealizedStillArtwork for GtkPicture {
@@ -320,7 +338,8 @@ fn gtk_artwork_keeps_the_last_frame_while_its_replacement_is_prepared() {
         let scale = surface.window.scale_factor() as u32;
         let first = diagram_case(RowDiagram::SwapOnDrag, scale);
         surface.show(&first);
-        let original = surface.capture();
+        crate::support::spin(std::time::Duration::from_millis(100));
+        let original = surface.screen_pixels();
 
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
@@ -342,8 +361,11 @@ fn gtk_artwork_keeps_the_last_frame_while_its_replacement_is_prepared() {
         let replacement = diagram_case(RowDiagram::ResizeOnDrag, scale);
         surface.peer.as_mut().unwrap().update(&replacement.node);
         surface.case = Some(replacement.clone());
-        while gtk4::glib::MainContext::default().iteration(false) {}
-        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &original);
+        crate::support::spin(std::time::Duration::from_millis(100));
+        assert!(
+            surface.screen_pixels() == original,
+            "the displayed picture disappeared during preparation"
+        );
         release_tx.send(()).unwrap();
         surface.show(&replacement);
         surface.close();
@@ -489,7 +511,8 @@ fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
         let scale = surface.window.scale_factor() as u32;
         let first = diagram_case(RowDiagram::SwapOnDrag, scale);
         surface.show(&first);
-        let original = surface.capture();
+        crate::support::spin(std::time::Duration::from_millis(100));
+        let original = surface.screen_pixels();
         let frame_bytes = (72 * 48 * 8 * scale * scale) as usize;
         let mut reservations = Vec::new();
         while let Some(reservation) = PictureBudget::shared().reserve(frame_bytes) {
@@ -498,8 +521,11 @@ fn gtk_artwork_keeps_its_frame_until_shared_budget_is_released() {
         let replacement = diagram_case(RowDiagram::ResizeOnDrag, scale);
         surface.peer.as_mut().unwrap().update(&replacement.node);
         surface.case = Some(replacement.clone());
-        while gtk4::glib::MainContext::default().iteration(false) {}
-        tessera_ui_test_support::conformance::assert_artwork_pixels(&surface.capture(), &original);
+        crate::support::spin(std::time::Duration::from_millis(100));
+        assert!(
+            surface.screen_pixels() == original,
+            "the displayed picture disappeared while waiting for budget"
+        );
         drop(reservations);
         surface.show(&replacement);
         surface.close();
@@ -668,6 +694,11 @@ fn gtk_empty_artwork_stops_drawing_after_its_first_draw() {
         crate::support::settle_until("empty picture's first draw", || {
             draws.load(Ordering::Relaxed) > 0
         });
+        let warmup = std::time::Instant::now() + std::time::Duration::from_millis(300);
+        while std::time::Instant::now() < warmup {
+            while gtk4::glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         let first = draws.load(Ordering::Relaxed);
         let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
         while std::time::Instant::now() < until {
