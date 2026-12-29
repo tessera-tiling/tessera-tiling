@@ -1,39 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Shared assertions for a real swap offer; each desktop supplies only its notification controls.
+//! Shared real-application swap scenario; desktop implementations supply real input and readback.
 
 use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 
-/// The notification controls of the desktop session under test.
+/// A disposable live desktop. Implementations must stop only the processes they started.
 pub trait Desktop {
+    /// Starts the real Tessera application with the supplied private configuration.
+    fn start(&mut self, config: &str);
+    /// Opens `n` fixture windows on the test output.
+    fn open_windows(&mut self, n: usize);
+    /// Reads the fixture window frames from the compositor, not from Tessera.
+    fn frames(&mut self) -> Vec<Rect>;
+    /// Sends the named configured shortcut through the desktop's real input mechanism.
+    fn press_shortcut(&mut self, name: &str);
     /// Presses the named button on the visible notification.
     fn press_button(&mut self, label: &str);
     /// Captures the visible session for the named case.
     fn capture(&mut self, case: &str);
+    /// Stops the application and windows started by this fixture.
+    fn stop(&mut self);
 }
 
-/// The user's choice on an offered layout.
+/// The user's response to the offer.
 #[derive(Clone, Copy)]
 pub enum Decision {
     Apply,
     Dismiss,
 }
 
-/// Starts the real application and reads the compositor until all fixture windows are on the output.
+/// Starts the application and opens the windows, then waits for their frames on the test output.
 pub fn setup(
-    start_application: impl FnOnce(),
-    mut frames: impl FnMut() -> Option<Vec<Rect>>,
+    desktop: &mut impl Desktop,
+    config: &str,
     count: usize,
     output_left: i32,
 ) -> Vec<Rect> {
-    start_application();
+    desktop.start(config);
+    desktop.open_windows(count);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let actual = frames();
-        if let Some(current) = &actual {
-            if current.len() == count && current.iter().all(|frame| frame.x() >= output_left) {
-                return current.clone();
-            }
+        let actual = desktop.frames();
+        if actual.len() == count && actual.iter().all(|frame| frame.x() >= output_left) {
+            return actual;
         }
         assert!(
             Instant::now() < deadline,
@@ -43,29 +52,29 @@ pub fn setup(
     }
 }
 
-/// Checks real window frames before the swap, before consent and after the named action.
-/// `frames` must read the compositor, not a requested or cached layout.
-pub fn exercise<D: Desktop>(
-    desktop: &mut D,
+/// Uses the interactive swap shortcut and checks the compositor frames around the explicit action.
+pub fn exercise(
+    desktop: &mut impl Desktop,
     case: &str,
     decision: Decision,
     output_left: i32,
-    mut frames: impl FnMut() -> Vec<Rect>,
-    trigger_and_wait_for_offer: impl FnOnce(&mut D),
-) {
-    let before = frames();
+) -> Vec<Rect> {
+    let before = desktop.frames();
     assert!(
         !before.is_empty(),
-        "the compositor returned no test windows"
+        "the compositor returned no fixture windows"
     );
     assert!(
         before.iter().all(|frame| frame.x() >= output_left),
-        "test windows are on the wrong output: {before:?}"
+        "windows are on the wrong output: {before:?}"
     );
-    trigger_and_wait_for_offer(desktop);
-    let offered = frames();
-    assert_eq!(offered, before, "the swap moved a window before consent");
+    desktop.press_shortcut("swap-main");
     desktop.capture(case);
+    assert_eq!(
+        desktop.frames(),
+        before,
+        "the swap moved a window before consent"
+    );
     desktop.press_button(match decision {
         Decision::Apply => "Use this layout and swap",
         Decision::Dismiss => "Dismiss",
@@ -73,7 +82,7 @@ pub fn exercise<D: Desktop>(
     let deadline = Instant::now() + Duration::from_secs(10);
     match decision {
         Decision::Apply => loop {
-            let after = frames();
+            let after = desktop.frames();
             if after != before {
                 assert!(
                     after.iter().all(|frame| frame.x() >= output_left),
@@ -84,25 +93,26 @@ pub fn exercise<D: Desktop>(
             }
             assert!(
                 Instant::now() < deadline,
-                "accepted offer never changed the window frames: {after:?}"
+                "accepted offer never changed window frames: {after:?}"
             );
             std::thread::sleep(Duration::from_millis(100));
         },
         Decision::Dismiss => {
             std::thread::sleep(Duration::from_secs(1));
-            let after = frames();
+            let after = desktop.frames();
             assert_eq!(after, before, "dismissal moved a window");
             eprintln!("{case}: frames unchanged: {after:?}");
         }
     }
+    before
 }
 
 /// Presses Undo and waits for the compositor to show the original frames.
-pub fn undo(desktop: &mut impl Desktop, mut frames: impl FnMut() -> Vec<Rect>, original: &[Rect]) {
+pub fn undo(desktop: &mut impl Desktop, original: &[Rect]) {
     desktop.press_button("Undo");
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let actual = frames();
+        let actual = desktop.frames();
         if actual == original {
             return;
         }
@@ -114,21 +124,19 @@ pub fn undo(desktop: &mut impl Desktop, mut frames: impl FnMut() -> Vec<Rect>, o
     }
 }
 
-/// Presses an old offer after its callback lifetime and verifies that no window moves.
-pub fn expiry(
-    desktop: &mut impl Desktop,
-    mut frames: impl FnMut() -> Vec<Rect>,
-    lifetime: Duration,
-) {
-    let before = frames();
+/// Presses an old visible offer after its callback lifetime and checks that no window moves.
+pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) {
+    let before = desktop.frames();
     std::thread::sleep(lifetime);
     desktop.press_button("Use this layout and swap");
     std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(frames(), before, "an expired offer moved a window");
+    assert_eq!(desktop.frames(), before, "an expired offer moved a window");
 }
 
-/// Selects a test theme and captures the real session after the theme has been applied.
-pub fn theme(desktop: &mut impl Desktop, case: &str, apply_theme: impl FnOnce()) {
-    apply_theme();
+/// Starts a fresh private application configuration, shows an offer and captures the selected theme.
+pub fn theme(desktop: &mut impl Desktop, case: &str, config: &str, count: usize, output_left: i32) {
+    desktop.stop();
+    setup(desktop, config, count, output_left);
+    desktop.press_shortcut("swap-main");
     desktop.capture(case);
 }
