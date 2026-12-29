@@ -119,7 +119,7 @@ fn approved_symbols_render_at_provider_sizes_and_scales() {
                             ((side * scale) as usize, (side * scale) as usize)
                         );
                         assert!(
-                            image.rgba.chunks_exact(4).any(|p| p[3] != 0),
+                            image.rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
                             "empty {symbol:?} {side} {scale} {dark} {high}"
                         );
                     }
@@ -275,7 +275,9 @@ fn high_contrast_status_disc_is_readable_on_the_actual_background() {
     let mut colors = std::collections::HashMap::new();
     for p in image
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[3] == 255 && p[2] > p[0].saturating_add(10))
     {
         *colors.entry([p[0], p[1], p[2]]).or_insert(0usize) += 1;
@@ -317,7 +319,9 @@ fn monochrome_symbol_essential_shapes_contrast_with_their_ground() {
                         let ground = [c.background.0, c.background.1, c.background.2];
                         let best = image
                             .rgba
-                            .chunks_exact(4)
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
                             .map(|p| {
                                 let pixel = crate::wcag::composite(
                                     [p[0], p[1], p[2]],
@@ -361,7 +365,7 @@ fn compact_brand_colours_and_white_t_keep_three_to_one_contrast() {
                         .unwrap();
                     let ground = [c.background.0, c.background.1, c.background.2].map(f64::from);
                     for colour in colours {
-                        let visible = image.rgba.chunks_exact(4).any(|p| {
+                        let visible = image.rgba.as_chunks::<4>().0.iter().any(|p| {
                             p[3] >= 240
                                 && p[..3].iter().zip(colour).all(|(a, b)| a.abs_diff(b) <= 3)
                         });
@@ -414,7 +418,9 @@ fn status_shapes_keep_contrast_and_hue_on_high_contrast_grounds() {
                                     .raster()
                                     .unwrap();
                                 let mut colors = std::collections::HashMap::new();
-                                for p in image.rgba.chunks_exact(4).filter(|p| p[3] >= 220) {
+                                for p in
+                                    image.rgba.as_chunks::<4>().0.iter().filter(|p| p[3] >= 220)
+                                {
                                     let (r, g, b) = (p[0], p[1], p[2]);
                                     let belongs = match family {
                                         0 => b > r && b > g,
