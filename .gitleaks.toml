@@ -5,3 +5,9 @@ useDefault = true
 [[allowlists]]
 description = "Vendored generated WinRT bindings: type names such as KeyEventHandler_Vtbl match generic-api-key, they are not secrets."
 paths = ['''crates/tessera-ui-platform-windows/vendor/windows-reactor-pre/src/native/bindings\.rs$''']
+
+[[allowlists]]
+description = "The xdotool shortcut the live swap test presses matches generic-api-key, it is not a secret."
+condition = "AND"
+paths = ['''^crates/tessera-app/tests/smoke_xfwm4/swap_offer_live\.rs$''']
+regexes = ['''^alt\+shift\+Return$''']
