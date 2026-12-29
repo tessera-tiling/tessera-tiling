@@ -94,7 +94,6 @@ pub enum TagTone {
 
 impl TagTone {
     /// The ink of a failure tag.
-    pub const FAILURE_INK: Color = Color::Danger;
     /// The solid fill of a failure tag.
     pub const FAILURE_FILL: super::super::names::ColorSpec =
         super::super::names::ColorSpec::role(Color::Danger);
