@@ -57,7 +57,7 @@ fn every_application_fallback_uses_a_neutral_symbol() {
                 })
                 .chain(std::iter::once(
                     TreeNode::new(window.child("native"), NodeKind::Diagram)
-                        .with_text(TextRef::verbatim("tessera-app-browser-symbolic"))
+                        .with_text(TextRef::verbatim("folder"))
                         .with_symbol(Symbol::Application(AppGlyph::Browser))
                         .with_decorative(true),
                 ))
@@ -96,9 +96,6 @@ fn every_application_fallback_uses_a_neutral_symbol() {
             .last_child()
             .and_downcast::<gtk4::Image>()
             .expect("application icon");
-        assert_eq!(
-            image.icon_name().as_deref(),
-            Some("tessera-app-browser-symbolic")
-        );
+        assert_eq!(image.icon_name().as_deref(), Some("folder"));
     });
 }
