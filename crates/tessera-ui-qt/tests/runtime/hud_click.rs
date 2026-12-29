@@ -179,7 +179,7 @@ crate::support::qt_tests! {
                 area.height()
             };
             let work = Rect::new(0, 0, area.width(), height).expect("a work area");
-            show_card(root, &content, &drawn, direction, Some(work), 60_000);
+            show_card(&Default::default(), root, &content, &drawn, direction, Some(work), 60_000);
             shim::process_events(Duration::from_secs(1));
             for (label, expected) in [("message", layout.title.as_deref()), ("detail", layout.detail.as_deref())] {
                 assert_eq!(root.text_of(label, "text").as_deref(), expected, "{card}: German {label}");

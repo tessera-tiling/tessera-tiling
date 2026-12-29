@@ -399,8 +399,8 @@ fn size_buttons(root: Root, room: u32) {
 }
 
 mod comparison;
-pub use comparison::show_card;
-#[cfg(feature = "probe")]
-pub use comparison::take_comparison_preparation_threads;
+pub use comparison::{ComparisonWorker, show_card};
 pub(super) use comparison::{forget_comparison, set_card_number, set_comparison_base};
 pub(crate) use comparison::{forget_comparison_key, refresh_comparison};
+#[cfg(feature = "probe")]
+pub use comparison::{gate_comparison_preparation, take_comparison_preparation_threads};

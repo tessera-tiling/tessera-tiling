@@ -2,6 +2,7 @@
 //! The badge on the top edge of the HUD card and of the shortcuts panel: the core's rectangle, in
 //! a window that does not cut it.
 use crate::support::fixtures::Probe;
+use crate::support::show_card;
 use crate::support::{self, badge, fixtures};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
@@ -13,7 +14,7 @@ use tessera_ui::panel::Panel;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui_qt::QtRuntime;
-use tessera_ui_qt::hud::{HUD_URL, card_content, load, show_card};
+use tessera_ui_qt::hud::{HUD_URL, card_content, load};
 use tessera_ui_qt::platform::shim::{self, Root};
 
 fn keep_picture(root: Root, name: &str) {

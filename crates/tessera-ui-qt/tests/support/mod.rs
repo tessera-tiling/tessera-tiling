@@ -17,6 +17,22 @@ pub mod rerun;
 
 use tessera_ui_qt::platform::shim::Root;
 
+pub fn show_card(
+    root: Root,
+    content: &tessera_ui_qt::hud::CardContent,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    direction: tessera_i18n::TextDirection,
+    area: Option<tessera_core::geometry::Rect>,
+    milliseconds: i32,
+) {
+    thread_local! {
+        static WORKER: tessera_ui_qt::hud::ComparisonWorker = Default::default();
+    }
+    WORKER.with(|worker| {
+        tessera_ui_qt::hud::show_card(worker, root, content, drawn, direction, area, milliseconds)
+    });
+}
+
 /// Loads the QML file `url` as a window of the running test.
 pub fn load(url: &str) -> Option<Root> {
     let root = track(tessera_ui_qt::platform::shim::load(url));

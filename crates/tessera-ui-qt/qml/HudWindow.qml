@@ -30,6 +30,11 @@ Window {
     property real deviceScale: Screen.devicePixelRatio
     property string swapCacheKey: ""
     Component.onDestruction: if (swapCacheKey !== "") ShellActions.forgetSwapPicture(swapCacheKey)
+    onVisibleChanged: if (!visible && swapCacheKey !== "") {
+        const key = swapCacheKey;
+        swapCacheKey = "";
+        ShellActions.forgetSwapPicture(key);
+    }
     onDeviceScaleChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     onMoreContrastChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     onLessMotionChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
