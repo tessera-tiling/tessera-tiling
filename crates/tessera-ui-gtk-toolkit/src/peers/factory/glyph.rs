@@ -101,18 +101,6 @@ pub(super) fn icon_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
 /// A glyph of open strokes in the ink of its widget, 16 px square. Each stroke is a polyline on
 /// the 24-unit grid, at the same 1.6-unit line.
 pub(super) fn stroked_glyph(strokes: &'static [&'static [(f64, f64)]]) -> gtk4::DrawingArea {
-    drawn_glyph(strokes, false)
-}
-
-/// A stroked glyph inside a circle: the mark of a granted or denied state.
-pub(super) fn circled_glyph(strokes: &'static [&'static [(f64, f64)]]) -> gtk4::DrawingArea {
-    drawn_glyph(strokes, true)
-}
-
-pub(super) fn drawn_glyph(
-    strokes: &'static [&'static [(f64, f64)]],
-    circled: bool,
-) -> gtk4::DrawingArea {
     let area = gtk4::DrawingArea::builder()
         .content_width(px(DesignValues::GLYPH_SIDE))
         .content_height(px(DesignValues::GLYPH_SIDE))
@@ -138,16 +126,6 @@ pub(super) fn drawn_glyph(
         cr.set_line_width(DesignValues::gtk_glyph_stroke(scale));
         cr.set_line_cap(gtk4::cairo::LineCap::Round);
         cr.set_line_join(gtk4::cairo::LineJoin::Round);
-        if circled {
-            cr.arc(
-                left + (DesignValues::GLYPH_GRID / 2.0) * scale,
-                top + (DesignValues::GLYPH_GRID / 2.0) * scale,
-                DesignValues::GLYPH_CIRCLE_RADIUS_ON_GRID * scale,
-                0.0,
-                std::f64::consts::TAU,
-            );
-            let _ = cr.stroke();
-        }
         for stroke in strokes {
             for (index, (x, y)) in stroke.iter().enumerate() {
                 let (x, y) = (left + x * scale, top + y * scale);

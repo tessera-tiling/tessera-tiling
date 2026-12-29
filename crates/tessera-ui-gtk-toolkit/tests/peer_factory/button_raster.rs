@@ -5,7 +5,7 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::EnvironmentAppearance;
 use tessera_ui::preview::artwork::SymbolPictureContext;
-use tessera_ui::toolkit::component::{Level, NodeKind, Symbol, SymbolInk, TreeNode};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol, SymbolInk, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -30,6 +30,7 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
             (NodeKind::Button, Symbol::Edit),
             (NodeKind::Button, Symbol::Plus),
             (NodeKind::Banner, Symbol::Level(Level::Failure)),
+            (NodeKind::Card, Symbol::StatusGranted),
         ] {
             let tree = TreeNode::new(NodeId::root(Surface::Preferences), kind)
                 .with_symbol(symbol)
@@ -48,10 +49,14 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 Rc::new(DrawnValues::for_design(tessera_ui::Design::Gnome)),
             );
             node.layout.size = SizeRule::Metric(Measure::StatusItemSide);
+            if kind == NodeKind::Card {
+                node.look = Look::StatusBanner;
+            }
             let mut factory = GtkFactory::new(&app, Rc::clone(&words), Rc::new(|_| {}));
             let _peer: Box<dyn Peer> = match kind {
                 NodeKind::Button => Box::new(factory.button(&node)),
                 NodeKind::Banner => Box::new(factory.banner(&node)),
+                NodeKind::Card => Box::new(factory.card(&node)),
                 _ => unreachable!(),
             };
             let root = factory.native(&node.id).expect("button");
