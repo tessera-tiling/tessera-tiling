@@ -159,8 +159,8 @@ pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
     let tolerance = u16::from(ARTWORK_CHANNEL_TOLERANCE);
     for (index, (a, e)) in actual
         .rgba
-        .chunks_exact(4)
-        .zip(expected.rgba.chunks_exact(4))
+        .as_chunks::<4>().0.iter()
+        .zip(expected.rgba.as_chunks::<4>().0.iter())
         .enumerate()
     {
         let x = index % expected.width;
