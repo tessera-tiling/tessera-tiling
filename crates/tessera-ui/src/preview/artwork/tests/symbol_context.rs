@@ -7,6 +7,7 @@ use crate::toolkit::{
     layout::{Rect, SizeRule, TranslationTable},
     names::{Color, ColorScheme, DefaultThemePalette, Measure},
 };
+use tessera_ui_test_support::{assert_eq, assert_ne};
 struct Table;
 impl TranslationTable for Table {
     fn spacing(&self, _: crate::toolkit::names::Spacing) -> u32 {
