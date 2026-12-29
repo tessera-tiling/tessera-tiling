@@ -247,9 +247,13 @@ for _ in range(100):
  for i in range(d.get_child_count()):
   a=d.get_child_at_index(i)
   if a and a.get_name()=='xfce4-notifyd':
-   nodes=[n for n in walk(a) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
-   if any(n.get_name()=='This swap does not fit here' for n in nodes):
-    print('\n'.join(n.get_name() for n in nodes if n.get_name())); sys.exit(0)
+   for j in range(a.get_child_count()):
+    frame=a.get_child_at_index(j)
+    if not frame: continue
+    nodes=[n for n in walk(frame) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
+    names=[n.get_name() for n in nodes if n.get_name()]
+    if 'Tessera' in names and any('This swap does not fit here' in text and ('Suggested layout:' in text or 'No other layout has room' in text) for text in names):
+     print('\n'.join(names)); sys.exit(0)
  time.sleep(.1)
 sys.exit('visible swap offer not found')"#;
         let output = Command::new("/usr/bin/python3")
@@ -281,7 +285,7 @@ for i in range(d.get_child_count()):
    frame=a.get_child_at_index(j)
    if not frame: continue
    nodes=[n for n in walk(frame) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
-   if any(n.get_name()=='This swap does not fit here' for n in nodes):
+   if any(n.get_name()=='Tessera' for n in nodes) and any('This swap does not fit here' in (n.get_name() or '') and ('Suggested layout:' in (n.get_name() or '') or 'No other layout has room' in (n.get_name() or '')) for n in nodes):
     print(int(any(n.get_name()==sys.argv[1] and n.get_role_name() in ('push button','button') for n in nodes))); sys.exit(0)
 print(0)"#;
         let result = Command::new("/usr/bin/python3")
