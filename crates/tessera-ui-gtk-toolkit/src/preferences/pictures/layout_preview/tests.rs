@@ -694,6 +694,7 @@ fn high_contrast_spacing_outlines_use_ink() {
         let rect = plan.windows[1].body.rect;
         let x = plan.fit.left + rect.x * plan.fit.scale;
         let y = plan.fit.top + (rect.y + rect.height / 2.) * plan.fit.scale;
+        let mut frames = Vec::new();
         for high in [false, true] {
             crate::preferences::style::set_provider_high_contrast(high);
             let pixels = render(|cr| {
@@ -715,7 +716,29 @@ fn high_contrast_spacing_outlines_use_ink() {
             } else {
                 palette.window.stroke
             };
-            assert!(near(pixels.at(x + 1., y), opaque(stroke)));
+            let expected = frame
+                .artwork(
+                    &drawn,
+                    true,
+                    high,
+                    320.,
+                    200.,
+                    tessera_ui::preview::artwork::Playback::At(0),
+                )
+                .and_then(|frame| frame.raster(320, 200))
+                .expect("neutral spacing artwork");
+            let at = ((y as usize * 320) + (x + 1.) as usize) * 4;
+            let p = &expected.rgba[at..at + 4];
+            let rgb =
+                [p[0], p[1], p[2]].map(|v| ((u16::from(v) * u16::from(p[3]) + 127) / 255) as u8);
+            assert!(
+                near(pixels.at(x + 1., y), [rgb[0], rgb[1], rgb[2], p[3]]),
+                "high contrast={high}: pixel at ({}, {y}) painted {:?}, neutral {:?}",
+                x + 1.,
+                pixels.at(x + 1., y),
+                p
+            );
+            frames.push(expected.rgba);
             if high {
                 let rgb = |PreviewColor(r, g, b)| [r, g, b].map(f64::from);
                 assert!(
@@ -723,5 +746,9 @@ fn high_contrast_spacing_outlines_use_ink() {
                 );
             }
         }
+        assert_ne!(
+            frames[0], frames[1],
+            "high contrast changes the neutral artwork"
+        );
     });
 }
