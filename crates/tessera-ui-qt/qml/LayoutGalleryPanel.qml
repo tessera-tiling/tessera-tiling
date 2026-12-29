@@ -1311,13 +1311,10 @@ QQC2.ScrollView {
                                             Accessible.role: Accessible.AlertMessage
                                             Accessible.name: Ui.text(refusal)
 
-                                            Kirigami.Icon {
+                                            SymbolIcon {
                                                 Layout.alignment: Qt.AlignTop
-                                                implicitWidth: Translation.iconSmall
-                                                implicitHeight: Translation.iconSmall
-                                                source: "dialog-error-symbolic"
-                                                color: Kirigami.Theme.negativeTextColor // state-color: non-text
-                                                isMask: true
+                                                art: parent.refusal?.symbolArt ?? null
+                                                symbol: parent.refusal?.symbol ?? ""
                                                 Accessible.ignored: true
                                             }
                                             QQC2.Label {
