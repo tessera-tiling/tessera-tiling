@@ -19,6 +19,17 @@ use tessera_ui::{AppLifecycle, HudHost, Timers};
 use tessera_ui_iced::IcedRuntime;
 use tessera_ui_iced::runtime::IcedRenderer;
 
+static REPORT: std::sync::Mutex<
+    Option<(tessera_ui_test_support::report::Report, std::time::Instant)>,
+> = std::sync::Mutex::new(None);
+
+fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
+    if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
+        report
+            .case("smoke_hud_live", outcome, started.elapsed())
+            .expect("write test report");
+    }
+}
 /// How long the card shows before the check runs: enough for the window to open and be dressed.
 const SETTLE: Duration = Duration::from_secs(5);
 
@@ -34,13 +45,32 @@ mod card_order;
 mod card_room;
 
 fn main() -> ExitCode {
+    *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::smoke_hud_live",
+        &["smoke_hud_live"],
+    )
+    .expect("open test report")
+    .map(|report| (report, std::time::Instant::now()));
     #[cfg(target_os = "linux")]
     if let Some(result) = card_badge::requested() {
         return result;
     }
     #[cfg(windows)]
     if let Some(result) = card_order::requested().or_else(card_room::requested) {
+        if result == ExitCode::SUCCESS {
+            finish_report(tessera_ui_test_support::report::Outcome::Passed);
+        } else {
+            finish_report(tessera_ui_test_support::report::Outcome::Failed(
+                "HUD case failed",
+            ));
+        }
         return result;
+    }
+    #[cfg(target_os = "macos")]
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "needs TESSERA_DISPOSABLE_DESKTOP=1",
+        ));
     }
     #[cfg(target_os = "macos")]
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_hud_live");
@@ -49,6 +79,9 @@ fn main() -> ExitCode {
         return wayland::main();
     }
     let Some(before) = session::before() else {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "no display session",
+        ));
         println!("UNRUN hud_live: no display session");
         return ExitCode::SUCCESS;
     };
@@ -88,6 +121,9 @@ fn show(placement: HudPlacement, after: AfterShown) -> ExitCode {
     let running = Rc::clone(&runtime);
     runtime.once_after(SETTLE, Box::new(move || after(&running, &*shown)));
     let code = runtime.run(&[]);
+    finish_report(tessera_ui_test_support::report::Outcome::Failed(
+        "the daemon exited before the check ran",
+    ));
     println!("FAIL hud_live: the daemon exited ({code}) before the check ran");
     ExitCode::FAILURE
 }
@@ -99,6 +135,11 @@ fn report(checks: &[(&str, bool)]) -> i32 {
         println!("{} hud_live: {name}", if *ok { "PASS" } else { "FAIL" });
     }
     println!("hud_live: {} checks, {failed} failed", checks.len());
+    if let Some((name, _)) = checks.iter().find(|(_, ok)| !ok) {
+        finish_report(tessera_ui_test_support::report::Outcome::Failed(name));
+    } else {
+        finish_report(tessera_ui_test_support::report::Outcome::Passed);
+    }
     i32::from(failed != 0)
 }
 
@@ -136,12 +177,16 @@ mod wayland {
     pub fn main() -> ExitCode {
         if std::env::var_os("WAYLAND_DEBUG").is_some() {
             // The traced child: show the card, then leave.
+            super::finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+                "trace child does not check the result",
+            ));
             return super::show(placement(), Box::new(|_, _| std::process::exit(0)));
         }
         let exe = std::env::current_exe().expect("this test binary");
         let child = Command::new(exe)
             .args(std::env::args().skip(1))
             .env("WAYLAND_DEBUG", "1")
+            .env_remove("TESSERA_TEST_REPORT")
             .output()
             .expect("the traced child starts");
         let trace = String::from_utf8_lossy(&child.stderr);

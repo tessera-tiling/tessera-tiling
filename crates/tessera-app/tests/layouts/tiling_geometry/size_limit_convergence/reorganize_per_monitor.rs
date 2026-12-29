@@ -57,6 +57,7 @@ fn a_custom_layout_is_not_judged_by_the_built_in_layout_under_it(#[case] focused
     leave_one_pixel(&mut fx, SCREEN_A, 0);
     let given = rect(0, 0, 300, 300);
     let outcome = EvaluationOutcome {
+        main_window: None,
         placements: vec![Placement {
             window: WindowId::new(1),
             frame: given,

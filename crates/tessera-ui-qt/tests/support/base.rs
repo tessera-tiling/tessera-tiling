@@ -128,15 +128,10 @@ pub fn until(done: impl Fn() -> bool) -> bool {
 /// The longest one test may take before the run fails (a passing one needs seconds).
 const TEST_DEADLINE: Duration = Duration::from_secs(180);
 
-/// Runs `tests` one by one in libtest's format; the exit code is a failure when one failed.
-///
-/// Follows libtest's arguments: `--list` lists, `--ignored` runs only ignored tests (there are
-/// none), `--skip NAME` and positional filters match by substring, `--exact` by whole name.
-///
-/// `after_each`: the shim never destroys a window, so one process holding hundreds of tests
-/// would keep every window of every test alive (and slow each later event loop); the tests that
-/// own their windows have them destroyed after each test.
-pub fn run(all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
+type Case<'a> = (&'a str, fn());
+
+// Filter declared cases with libtest-compatible arguments.
+fn selected_tests<'a>(all: &[Case<'a>]) -> (Vec<Case<'a>>, bool) {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
     let exact = has("--exact");
@@ -171,13 +166,99 @@ pub fn run(all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
         .filter(|_| !has("--ignored"))
         .copied()
         .collect();
-    if has("--list") {
+    (tests, has("--list"))
+}
+
+fn selected_skips<'a>(skips: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+    let names: Vec<(&str, fn())> = skips
+        .iter()
+        .map(|(name, _)| (*name, (|| {}) as fn()))
+        .collect();
+    let (selected, _) = selected_tests(&names);
+    selected
+        .into_iter()
+        .filter_map(|(name, _)| {
+            skips
+                .iter()
+                .find(|(candidate, _)| *candidate == name)
+                .map(|(_, reason)| (name, reason.as_str()))
+        })
+        .collect()
+}
+
+pub fn report_unrun_with_skips(
+    binary: &str,
+    all: &[(&str, fn())],
+    skips: &[(&str, String)],
+    reason: &str,
+) {
+    if std::env::var_os("TESSERA_TEST_REPORT").is_none() {
+        return;
+    }
+    let (tests, list) = selected_tests(all);
+    if list {
+        return;
+    }
+    let skipped = selected_skips(skips);
+    let names: Vec<_> = tests
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(skipped.iter().map(|(name, _)| *name))
+        .collect();
+    if let Some(mut report) = tessera_ui_test_support::report::Report::from_env(
+        &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
+        &names,
+    )
+    .expect("cannot write test report plan")
+    {
+        for (name, why) in tests.iter().map(|(name, _)| (*name, reason)).chain(skipped) {
+            report
+                .case(
+                    name,
+                    tessera_ui_test_support::report::Outcome::Unrun(why),
+                    Duration::ZERO,
+                )
+                .expect("cannot write test report case");
+        }
+    }
+}
+/// Runs the selected cases on the Qt thread, preserving libtest-style output and filters.
+pub fn run_with_skips(
+    binary: &str,
+    all: &[(&str, fn())],
+    skips: &[(&str, String)],
+    after_each: Option<fn()>,
+) -> ExitCode {
+    let (tests, list) = selected_tests(all);
+    if list {
         for (name, _) in &tests {
             println!("{name}: test");
         }
         return ExitCode::SUCCESS;
     }
     let tests = &tests[..];
+    let skipped = selected_skips(skips);
+    let names: Vec<_> = tests
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(skipped.iter().map(|(name, _)| *name))
+        .collect();
+    let mut report = tessera_ui_test_support::report::Report::from_env(
+        &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
+        &names,
+    )
+    .expect("cannot write test report plan");
+    if let Some(report) = &mut report {
+        for (name, reason) in skipped {
+            report
+                .case(
+                    name,
+                    tessera_ui_test_support::report::Outcome::Unrun(reason),
+                    Duration::ZERO,
+                )
+                .expect("cannot write test report case");
+        }
+    }
     let mut failed = Vec::new();
     let mut unrun = 0;
     println!("running {} tests", tests.len());
@@ -206,6 +287,32 @@ pub fn run(all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
         drop(finished);
         if let Some(after_each) = after_each {
             after_each();
+        }
+        if let Some(report) = &mut report {
+            let reason = unrun::take_reason();
+            let failure = match &outcome {
+                Err(payload) => format!(
+                    "{name}: {}",
+                    payload
+                        .downcast_ref::<String>()
+                        .map(String::as_str)
+                        .or_else(|| payload.downcast_ref::<&str>().copied())
+                        .unwrap_or("case panicked")
+                ),
+                Ok(()) => String::new(),
+            };
+            let result = match &outcome {
+                Err(_) => tessera_ui_test_support::report::Outcome::Failed(&failure),
+                Ok(()) if unrun::skipped() > skipped_before => {
+                    tessera_ui_test_support::report::Outcome::Unrun(
+                        reason.as_deref().unwrap_or("prerequisite unavailable"),
+                    )
+                }
+                Ok(()) => tessera_ui_test_support::report::Outcome::Passed,
+            };
+            report
+                .case(name, result, started.elapsed())
+                .expect("cannot write test report case");
         }
         match outcome {
             Ok(()) if unrun::skipped() > skipped_before => {

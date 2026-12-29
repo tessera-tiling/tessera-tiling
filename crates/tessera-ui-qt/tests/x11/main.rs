@@ -83,18 +83,29 @@ fn main() -> std::process::ExitCode {
         ),
     ];
     let mut tests: Vec<(&str, fn())> = Vec::new();
+    let mut skipped = Vec::new();
     for (name, reason, group) in groups {
         match reason {
             Some(reason) => {
+                skipped.extend(
+                    group
+                        .iter()
+                        .map(|(case, _)| (*case, reason.reason().to_owned())),
+                );
                 reason.skip(&format!("x11::{name}"));
             }
             None => tests.extend_from_slice(group),
         }
     }
     if tests.is_empty() {
+        support::report_unrun_with_skips("x11", &[], &skipped, "no X11 test can run here");
         return support::unrun::unrun("x11", "no X11 test can run here (see the lines above)");
     }
-    support::run_binary("x11", &tests)
+    if skipped.is_empty() {
+        support::run_binary("x11", &tests)
+    } else {
+        support::run_binary_with_skips("x11", &tests, &skipped)
+    }
 }
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]

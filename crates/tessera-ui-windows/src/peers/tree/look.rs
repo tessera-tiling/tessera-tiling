@@ -447,15 +447,24 @@ pub(crate) fn picture_with(
     );
     resolved.compact = compact;
 
-    Some(View::component::<super::picture::Picture>(
-        super::picture::PictureInput {
-            node: node.clone(),
-            resolved: Rc::new(resolved),
-            context,
-            name: name.to_owned(),
-            reduced,
-        },
-    ))
+    let picture = View::component::<super::picture::Picture>(super::picture::PictureInput {
+        node: node.clone(),
+        resolved: Rc::new(resolved),
+        context,
+        name: name.to_owned(),
+        reduced,
+    });
+    if node.miniature.is_some() {
+        Some(
+            windows_reactor::Viewbox::new()
+                .stretch(Stretch::Uniform)
+                .max_width(width)
+                .content(picture)
+                .into(),
+        )
+    } else {
+        Some(picture)
+    }
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.

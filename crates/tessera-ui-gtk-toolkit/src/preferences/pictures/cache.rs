@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Prepares picture pixels off the GTK thread and keeps Cairo surfaces for repainting.
+//! GTK execution of the neutral picture player's actions.
 
 use std::cell::RefCell;
-use std::rc::Weak;
+use std::rc::Rc;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk4::{cairo, glib, prelude::*};
 use tessera_ui::preview::artwork::{
-    PaintedFrame, PictureBudget, PictureCancellation, PictureContext, PictureQueue,
-    PictureReservation, PictureSource, Playback, PreparedAnimation,
+    PaintedFrame, PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait,
+    PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSpec,
 };
-use tessera_ui::toolkit::factory::ResolvedNode;
 
 #[cfg(test)]
 thread_local! {
     pub(super) static TEST_GATE: RefCell<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = const { RefCell::new(None) };
-}
-
-struct Key {
-    node: ResolvedNode,
-    context: PictureContext,
-    size: (u32, u32),
-    animated: bool,
 }
 
 struct Pixels {
@@ -61,292 +53,264 @@ impl Pixels {
     }
 }
 
-enum Message {
-    Still(Option<(Pixels, PictureReservation)>),
-    Animation(Option<AnimationPixels>),
+struct Prepared {
+    ticket: u64,
+    frame: Option<(Pixels, PictureReservation, u32, u32, u32)>,
 }
 
-struct AnimationPixels {
-    frames: Vec<Pixels>,
-    duration_ms: u32,
-    loop_ms: u32,
-    frame_ms: u32,
-    reservation: PictureReservation,
+pub(super) struct Driver {
+    player: PicturePlayer,
+    started: Instant,
+    #[cfg(feature = "test-support")]
+    test_now: Option<u128>,
+    timer: Option<glib::SourceId>,
+    receiver: Option<(u64, mpsc::Receiver<Prepared>)>,
+    wait: Option<(u64, PictureBudgetWait)>,
+    budget_tx: mpsc::Sender<u64>,
+    budget_rx: mpsc::Receiver<u64>,
+    surface: Option<cairo::ImageSurface>,
 }
 
-enum Frames {
-    Pending,
-    Still {
-        frame: cairo::ImageSurface,
-        _reservation: PictureReservation,
-    },
-    Animated {
-        frames: Vec<cairo::ImageSurface>,
-        duration_ms: u32,
-        loop_ms: u32,
-        frame_ms: u32,
-        _reservation: PictureReservation,
-    },
-    Failed,
-}
-
-pub(super) struct PreviewCache {
-    key: Key,
-    frames: Frames,
-    cancelled: PictureCancellation,
-    fallback: bool,
-}
-
-impl Drop for PreviewCache {
-    fn drop(&mut self) {
-        self.cancelled.cancel();
-    }
-}
-
-impl PreviewCache {
-    pub fn is_animation_fallback(&self) -> bool {
-        self.fallback
-    }
-
-    pub fn is_preparing_animation(&self) -> bool {
-        self.key.animated && !self.fallback && !matches!(self.frames, Frames::Animated { .. })
-    }
-
-    pub fn matches(
-        &self,
-        node: &ResolvedNode,
-        compact: bool,
-        context: PictureContext,
-        size: (u32, u32),
-        animated: bool,
-    ) -> bool {
-        self.matches_node(node, compact)
-            && self.key.context == context
-            && self.key.size == size
-            && self.key.animated == animated
-    }
-
-    pub fn matches_node(&self, node: &ResolvedNode, compact: bool) -> bool {
-        let old = &self.key.node;
-        old.id == node.id
-            && old.preview == node.preview
-            && old.miniature == node.miniature
-            && old.diagram == node.diagram
-            && old.monitor_topology == node.monitor_topology
-            && old.compact == compact
-            && *old.drawn == *node.drawn
-    }
-
-    fn key(
-        node: &ResolvedNode,
-        compact: bool,
-        context: PictureContext,
-        size: (u32, u32),
-        animated: bool,
-    ) -> Key {
-        let mut node = node.clone();
-        node.compact = compact;
-        Key {
-            node,
-            context,
-            size,
-            animated,
-        }
-    }
-
-    pub fn prepare(
-        node: &ResolvedNode,
-        compact: bool,
-        context: PictureContext,
-        size: (u32, u32),
-        animated: bool,
-        area: &gtk4::DrawingArea,
-        cache: Weak<RefCell<Option<Self>>>,
-    ) -> Self {
-        let key = Self::key(node, compact, context, size, animated);
-        let cancelled = PictureCancellation::default();
-        let (result, receiver) = mpsc::channel();
-        let source = PictureSource::of(&key.node);
-        let mut submitted = false;
-        let weak_area = area.downgrade();
-        let token = cancelled.clone();
-        #[cfg(test)]
-        let mut gate = TEST_GATE.with_borrow_mut(Option::take);
-        glib::timeout_add_local(Duration::from_millis(10), move || {
-            let (Some(cache), Some(area)) = (cache.upgrade(), weak_area.upgrade()) else {
-                return glib::ControlFlow::Break;
-            };
-            if token.is_cancelled() {
-                return glib::ControlFlow::Break;
-            }
-            if !submitted {
-                let source = source.clone();
-                let still_result = result.clone();
-                let animation_result = result.clone();
-                let worker_token = token.clone();
-                #[cfg(test)]
-                let gate = gate.take();
-                submitted = PictureQueue::shared()
-                    .submit(
-                        token.clone(),
-                        move || {
-                            let frame = |playback| {
-                                source.artwork(PictureContext {
-                                    playback,
-                                    ..context
-                                })
-                            };
-                            let still = PictureBudget::shared()
-                                .reserve_raster(size.0, size.1, 2)
-                                .and_then(|reservation| {
-                                    let pixels = Pixels::from_frame(
-                                        &frame(Playback::Still)?.paint(size.0, size.1)?,
-                                    );
-                                    Some((pixels, reservation))
-                                });
-                            #[cfg(test)]
-                            if let Some((started, release)) = gate {
-                                let _ = started.send(());
-                                let _ = release.recv();
-                            }
-                            if worker_token.is_cancelled()
-                                || still_result.send(Message::Still(still)).is_err()
-                                || !animated
-                            {
-                                return None;
-                            }
-                            let first = frame(Playback::At(0))?;
-                            let frame_ms = first.frame_ms.max(1);
-                            let count = 1usize
-                                .checked_add(
-                                    (first.duration_ms.max(first.loop_ms).saturating_sub(1)
-                                        / frame_ms) as usize,
-                                )?
-                                .checked_add(usize::from(
-                                    first.loop_ms == 0 && first.duration_ms > 0,
-                                ))?;
-                            let reservation = PictureBudget::shared().reserve_raster(
-                                size.0,
-                                size.1,
-                                count.checked_mul(2)?,
-                            )?;
-                            let prepared = PreparedAnimation::new(size.0, size.1, |playback| {
-                                if worker_token.is_cancelled() {
-                                    None
-                                } else {
-                                    frame(playback)
-                                }
-                            })?;
-                            let end = prepared.duration_ms.max(prepared.loop_ms);
-                            let mut frames = Vec::with_capacity(count);
-                            for ms in (0..end.max(1)).step_by(prepared.frame_ms as usize) {
-                                if worker_token.is_cancelled() {
-                                    return None;
-                                }
-                                frames.push(Pixels::from_frame(prepared.at(ms)));
-                            }
-                            if prepared.loop_ms == 0 && prepared.duration_ms > 0 {
-                                frames.push(Pixels::from_frame(prepared.at(prepared.duration_ms)));
-                            }
-                            Some(AnimationPixels {
-                                frames,
-                                duration_ms: prepared.duration_ms,
-                                loop_ms: prepared.loop_ms,
-                                frame_ms: prepared.frame_ms,
-                                reservation,
-                            })
-                        },
-                        move |animation| {
-                            let _ = animation_result.send(Message::Animation(animation.flatten()));
-                        },
-                    )
-                    .is_ok();
-            }
-            while let Ok(message) = receiver.try_recv() {
-                let mut cache = cache.borrow_mut();
-                let Some(cache) = cache
-                    .as_mut()
-                    .filter(|cache| !token.is_cancelled() && cache.cancelled.shares_with(&token))
-                else {
-                    return glib::ControlFlow::Break;
-                };
-                match message {
-                    Message::Still(frame) => {
-                        cache.frames = frame
-                            .and_then(|(frame, reservation)| {
-                                frame.surface().map(|frame| (frame, reservation))
-                            })
-                            .map_or(Frames::Failed, |(frame, reservation)| Frames::Still {
-                                frame,
-                                _reservation: reservation,
-                            });
-                        area.queue_draw();
-                        if !animated {
-                            return glib::ControlFlow::Break;
-                        }
-                    }
-                    Message::Animation(animation) => {
-                        let surfaces = animation.and_then(|animation| {
-                            Some((
-                                animation
-                                    .frames
-                                    .into_iter()
-                                    .map(Pixels::surface)
-                                    .collect::<Option<Vec<_>>>()?,
-                                animation.duration_ms,
-                                animation.loop_ms,
-                                animation.frame_ms,
-                                animation.reservation,
-                            ))
-                        });
-                        if let Some((frames, duration_ms, loop_ms, frame_ms, reservation)) =
-                            surfaces
-                        {
-                            cache.frames = Frames::Animated {
-                                frames,
-                                duration_ms,
-                                loop_ms,
-                                frame_ms,
-                                _reservation: reservation,
-                            };
-                        } else {
-                            cache.fallback = true;
-                        }
-                        area.queue_draw();
-                        return glib::ControlFlow::Break;
-                    }
-                }
-            }
-            glib::ControlFlow::Continue
-        });
+impl Default for Driver {
+    fn default() -> Self {
+        let (budget_tx, budget_rx) = mpsc::channel();
         Self {
-            key,
-            frames: Frames::Pending,
-            cancelled,
-            fallback: false,
+            player: PicturePlayer::default(),
+            started: Instant::now(),
+            #[cfg(feature = "test-support")]
+            test_now: None,
+            timer: None,
+            receiver: None,
+            wait: None,
+            budget_tx,
+            budget_rx,
+            surface: None,
         }
     }
+}
 
-    pub fn at(&self, elapsed_ms: u32) -> Option<&cairo::ImageSurface> {
-        match &self.frames {
-            Frames::Still { frame, .. } => Some(frame),
-            Frames::Animated {
-                frames,
-                duration_ms,
-                loop_ms,
-                frame_ms,
-                ..
-            } => {
-                let index = if *loop_ms > 0 {
-                    (elapsed_ms % loop_ms) / frame_ms
-                } else if elapsed_ms >= *duration_ms {
-                    return frames.last();
-                } else {
-                    elapsed_ms / frame_ms
-                };
-                frames.get(index as usize)
-            }
-            Frames::Pending | Frames::Failed => None,
+impl Driver {
+    fn now(&self) -> u128 {
+        #[cfg(feature = "test-support")]
+        if let Some(now) = self.test_now {
+            return now;
         }
+        self.started.elapsed().as_millis()
+    }
+
+    pub fn surface(&self) -> Option<&cairo::ImageSurface> {
+        self.surface.as_ref()
+    }
+}
+
+pub(super) fn event(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, event: PictureEvent) {
+    let action = {
+        let mut driver = driver.borrow_mut();
+        let now = driver.now();
+        driver.player.event(now, event)
+    };
+    apply(driver, area, action);
+}
+
+#[cfg(feature = "test-support")]
+pub(super) fn set_test_time(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, now: u64) {
+    driver.borrow_mut().test_now = Some(u128::from(now));
+    event(driver, area, PictureEvent::Wake);
+}
+
+pub(super) fn input(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, spec: PictureSpec) {
+    loop {
+        let ticket = driver.borrow().budget_rx.try_recv().ok();
+        let Some(ticket) = ticket else {
+            break;
+        };
+        if driver
+            .borrow()
+            .wait
+            .as_ref()
+            .is_some_and(|(waiting, _)| *waiting == ticket)
+        {
+            driver.borrow_mut().wait.take();
+        }
+        event(driver, area, PictureEvent::BudgetAvailable { ticket });
+    }
+    event(driver, area, PictureEvent::Input(Box::new(spec)));
+}
+
+fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: PictureAction) {
+    if action.discard_non_visible {
+        driver.borrow_mut().receiver.take();
+    }
+    if action.drop {
+        let mut state = driver.borrow_mut();
+        if let Some(timer) = state.timer.take() {
+            timer.remove();
+        }
+        state.receiver.take();
+        state.wait.take();
+    }
+    if action.clear {
+        driver.borrow_mut().surface.take();
+        area.queue_draw();
+    }
+    if let Some((ticket, playback)) = action.prepare {
+        let (spec, cancellation, budget_tx) = {
+            let state = driver.borrow();
+            (
+                state.player.spec().expect("picture input").clone(),
+                state.player.cancellation(),
+                state.budget_tx.clone(),
+            )
+        };
+        let bytes = match playback {
+            tessera_ui::preview::artwork::Playback::Still => spec.still_bytes,
+            tessera_ui::preview::artwork::Playback::At(_) => spec.frame_bytes,
+        }
+        .expect("picture player checked its size");
+        let weak_area: glib::SendWeakRef<gtk4::DrawingArea> = area.downgrade().into();
+        let request = PictureBudget::shared().reserve_or_wait(bytes, move || {
+            let _ = budget_tx.send(ticket);
+            glib::idle_add_once(move || {
+                if let Some(area) = weak_area.upgrade() {
+                    area.queue_draw();
+                }
+            });
+        });
+        let reservation = match request {
+            Some(PictureBudgetRequest::Reserved(reservation)) => reservation,
+            Some(PictureBudgetRequest::Waiting(wait)) => {
+                driver.borrow_mut().wait = Some((ticket, wait));
+                event(driver, area, PictureEvent::BudgetBlocked { ticket });
+                return;
+            }
+            None => {
+                event(driver, area, PictureEvent::Failed { ticket });
+                return;
+            }
+        };
+        let (send, receive) = mpsc::channel();
+        driver.borrow_mut().receiver = Some((ticket, receive));
+        let worker_cancel = cancellation.clone();
+        #[cfg(test)]
+        let gate = TEST_GATE.with_borrow_mut(Option::take);
+        let submitted = PictureQueue::shared()
+            .submit(
+                cancellation,
+                move || {
+                    let frame = (|| {
+                        let frame =
+                            spec.source
+                                .artwork(tessera_ui::preview::artwork::PictureContext {
+                                    playback,
+                                    ..spec.context
+                                })?;
+                        if worker_cancel.is_cancelled() {
+                            return None;
+                        }
+                        let pixels =
+                            Pixels::from_frame(&frame.paint(spec.pixels.0, spec.pixels.1)?);
+                        Some((
+                            pixels,
+                            reservation,
+                            frame.duration_ms,
+                            frame.loop_ms,
+                            frame.frame_ms,
+                        ))
+                    })();
+                    #[cfg(test)]
+                    if let Some((started, release)) = gate {
+                        let _ = started.send(());
+                        let _ = release.recv();
+                    }
+                    Prepared { ticket, frame }
+                },
+                move |result| {
+                    let _ = send.send(result.unwrap_or(Prepared {
+                        ticket,
+                        frame: None,
+                    }));
+                },
+            )
+            .is_ok();
+        if !submitted {
+            driver.borrow_mut().receiver.take();
+        }
+        event(
+            driver,
+            area,
+            if submitted {
+                PictureEvent::Queued { ticket }
+            } else {
+                PictureEvent::Busy { ticket }
+            },
+        );
+    }
+    if let Some(delay) = action.wake_ms {
+        if let Some(timer) = driver.borrow_mut().timer.take() {
+            timer.remove();
+        }
+        let weak = Rc::downgrade(driver);
+        let weak_area = area.downgrade();
+        let timer = glib::timeout_add_local_once(Duration::from_millis(delay), move || {
+            let (Some(driver), Some(area)) = (weak.upgrade(), weak_area.upgrade()) else {
+                return;
+            };
+            let prepared = {
+                let mut state = driver.borrow_mut();
+                state.timer.take();
+                state
+                    .receiver
+                    .as_ref()
+                    .and_then(|(ticket, receiver)| match receiver.try_recv() {
+                        Ok(prepared) => Some(prepared),
+                        Err(mpsc::TryRecvError::Disconnected) => Some(Prepared {
+                            ticket: *ticket,
+                            frame: None,
+                        }),
+                        Err(mpsc::TryRecvError::Empty) => None,
+                    })
+            };
+            if let Some(prepared) = prepared {
+                driver.borrow_mut().receiver.take();
+                let rendered = prepared.frame.and_then(
+                    |(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
+                        Some((
+                            pixels.surface()?,
+                            reservation,
+                            duration_ms,
+                            loop_ms,
+                            frame_ms,
+                        ))
+                    },
+                );
+                let next = match &rendered {
+                    Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
+                        ticket: prepared.ticket,
+                        duration_ms: *duration_ms,
+                        loop_ms: *loop_ms,
+                        frame_ms: *frame_ms,
+                    },
+                    None => PictureEvent::Failed {
+                        ticket: prepared.ticket,
+                    },
+                };
+                let action = {
+                    let mut state = driver.borrow_mut();
+                    let now = state.now();
+                    state.player.event(now, next)
+                };
+                if let Some((surface, reservation, _, _, _)) = rendered
+                    && action.show.is_some()
+                {
+                    drop(reservation);
+                    driver.borrow_mut().surface = Some(surface);
+                    area.queue_draw();
+                }
+                apply(&driver, &area, action);
+            } else {
+                event(&driver, &area, PictureEvent::Wake);
+            }
+        });
+        driver.borrow_mut().timer = Some(timer);
     }
 }

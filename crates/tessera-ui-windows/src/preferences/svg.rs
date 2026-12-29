@@ -130,7 +130,7 @@ mod tests {
         );
         assert!(count(&light, "rect") >= 2, "screen and windows are rects");
         assert_ne!(light, dark);
-        let encoded = artwork_png(&expected, width, height).unwrap();
+        let encoded = artwork_png(&expected, width.round() as u32, height.round() as u32).unwrap();
         let mut reader = png::Decoder::new(std::io::Cursor::new(encoded))
             .read_info()
             .unwrap();

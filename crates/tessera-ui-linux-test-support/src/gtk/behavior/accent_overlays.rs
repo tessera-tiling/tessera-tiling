@@ -7,11 +7,12 @@ use tessera_ui_test_support::conformance::guide::fixture;
 
 pub(super) fn check(runtime: &tessera_ui_gtk_toolkit::GtkRuntimeAdapter, open: &OpenPreferences) {
     let raw = tessera_ui::accent::raw_accent_in_force(true).expect("raw accent in force");
-    let face = tessera_ui::accent::accent_fill(raw).0;
+
     let mut guide = runtime.create_panel().expect("GTK panel");
     let mut panel = fixture("dark");
     assert_eq!(guide.accent(), Some(raw));
     panel.paint_with(raw);
+    let face = panel.fill;
     guide.show(&panel);
     assert!(
         super::super::wait_until(|| gtk4::Window::list_toplevels()

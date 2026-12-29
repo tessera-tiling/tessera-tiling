@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use tessera_i18n::Localizer;
 
@@ -102,10 +101,10 @@ fn a_provider_that_rewords_the_refusal_of_a_contributed_page_fails_the_core_valu
         .expect("the refusal is provided");
     refusal.text = "rejected".to_owned();
 
-    let failed = catch_unwind(AssertUnwindSafe(|| {
+    let failed = tessera_backend_test_support::expected_panic::expect_refusal("text of", || {
         assert_provider_values_match(&trees, &localizer, &provided, &|_| false);
-    }));
-    assert!(failed.is_err());
+    });
+    assert!(failed.contains("text of"));
 }
 
 #[test]
@@ -128,10 +127,15 @@ fn a_provider_that_rewords_any_suggestion_text_fails_the_core_values_check() {
             for node in reworded.iter_mut().filter(|node| &node.id == *id) {
                 node.text.push_str(" (provider)");
             }
-            catch_unwind(AssertUnwindSafe(|| {
-                assert_provider_values_match(&trees, &localizer, &reworded, &|_| false);
-            }))
-            .is_ok()
+            {
+                tessera_backend_test_support::expected_panic::expect_refusal(
+                    &format!("of {id}"),
+                    || {
+                        assert_provider_values_match(&trees, &localizer, &reworded, &|_| false);
+                    },
+                );
+                false
+            }
         })
         .collect();
 
@@ -166,10 +170,11 @@ fn a_provider_that_leaves_out_a_part_of_a_failure_fails_the_core_values_check() 
     for part in parts {
         let mut incomplete = provided.clone();
         incomplete.retain(|node| node.id != part);
-        let failed = catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(&trees, &localizer, &incomplete, &|_| false);
-        }));
-        assert!(failed.is_err(), "{part} may be missing");
+        let failed =
+            tessera_backend_test_support::expected_panic::expect_refusal("no native peer", || {
+                assert_provider_values_match(&trees, &localizer, &incomplete, &|_| false);
+            });
+        assert!(failed.contains("no native peer"), "{part} may be missing");
     }
 }
 
@@ -198,5 +203,7 @@ fn only_a_named_node_may_have_no_peer() {
         assert_provider_values_match(&trees, &localizer, &provided, without_peer);
     };
     check(&|node| node.kind == NodeKind::TrayMenu);
-    assert!(catch_unwind(AssertUnwindSafe(|| check(&|_| false))).is_err());
+    tessera_backend_test_support::expected_panic::expect_refusal("no native peer", || {
+        check(&|_| false)
+    });
 }

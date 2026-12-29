@@ -91,6 +91,35 @@ pub(super) struct ConfigStore {
     monitors: Vec<MonitorNames>,
 }
 
+/// The in-memory layout changes that must be restored if a save fails before replacement.
+pub(super) struct LayoutCheckpoint {
+    config: AppConfig,
+    unsaved_base: Option<AppConfig>,
+    save_due: Option<Instant>,
+}
+
+impl ConfigStore {
+    pub(super) fn layout_checkpoint(&self) -> LayoutCheckpoint {
+        LayoutCheckpoint {
+            config: self.config.clone(),
+            unsaved_base: self.unsaved_base.clone(),
+            save_due: self.save_due,
+        }
+    }
+
+    pub(super) fn save_layout_or_restore(
+        &mut self,
+        checkpoint: LayoutCheckpoint,
+    ) -> Result<(), AppError> {
+        let saved_before = self.successful_saves();
+        let result = self.save_or_restore(checkpoint.config);
+        if result.is_err() && self.successful_saves() == saved_before {
+            self.unsaved_base = checkpoint.unsaved_base;
+            self.save_due = checkpoint.save_due;
+        }
+        result
+    }
+}
 pub(super) mod fault;
 mod floating;
 mod monitors;

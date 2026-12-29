@@ -10,6 +10,31 @@ fn pixel(image: &Thumbnail, x: usize, y: usize) -> [u8; 4] {
 }
 
 #[test]
+fn prepared_swap_converts_frames_once_and_keeps_timing() {
+    let drawn = DrawnValues::DEFAULT;
+    let before = preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
+    let after = preview::tiles::thumbnail_miniature(LayoutId::Grid, 4);
+    let frames = PreparedSwap::for_hud(&before, &after, &drawn, (30, 19), false, false).unwrap();
+    let expected = [
+        frames.at(0)[0].pixels.rgba.clone(),
+        frames.at(4900)[1].pixels.rgba.clone(),
+    ];
+    let mut converted = 0;
+    let native = frames
+        .map(|frame| {
+            converted += 1;
+            Some(frame.pixels.rgba)
+        })
+        .unwrap();
+    let count = converted;
+    assert!(count > 2);
+    assert_eq!(native.at(0)[0], expected[0]);
+    assert_eq!(native.at(4900)[1], expected[1]);
+    assert_eq!(native.at(4900), native.at(8000));
+    assert_eq!(converted, count);
+}
+
+#[test]
 fn artwork_preparation_rejects_oversize_before_raster_and_replaces_scale() {
     let d = &DrawnValues::DEFAULT;
     let plan = |id| {
@@ -285,6 +310,47 @@ fn artwork_motion_swap_reuses_the_first_pass_and_stops() {
     assert!(std::ptr::eq(still.at(0), still.at(1400)));
 }
 
+#[test]
+fn artwork_swap_moves_only_sample_main_and_last_in_now_panel() {
+    let before: Vec<_> = (0..4)
+        .map(|i| PreviewRect {
+            x: f64::from(i) * 40.,
+            y: 0.,
+            width: 40.,
+            height: 100.,
+        })
+        .collect();
+    let mut after = before.clone();
+    after.swap(0, 3);
+    let (now, suggested) = swap_frames(&before, &after, (160., 100.), Playback::At(600)).unwrap();
+    assert_ne!(now[0], before[0]);
+    assert_eq!(&now[1..3], &before[1..3]);
+    assert_ne!(now[3], before[3]);
+    assert_eq!(suggested, before);
+    assert_eq!(
+        swap_frames(&before, &after, (160., 100.), Playback::At(3050)).unwrap(),
+        (now, suggested)
+    );
+    assert_eq!(
+        swap_frames(&before, &after, (160., 100.), Playback::At(4900)).unwrap(),
+        (before, after)
+    );
+}
+#[test]
+fn hud_comparison_keeps_card_thumbnail_geometry_while_animating() {
+    use crate::preview::tiles::{HUD_SAMPLE_WINDOWS, thumbnail_miniature};
+    let before = thumbnail_miniature(LayoutId::Tall, HUD_SAMPLE_WINDOWS);
+    let after = thumbnail_miniature(LayoutId::Grid, HUD_SAMPLE_WINDOWS);
+    let (left, right) = comparison_miniatures(&before, &after, Playback::At(600)).unwrap();
+    assert_ne!(left.tiled[0].rect, before.tiled[0].rect);
+    assert_eq!(left.tiled[1].rect, before.tiled[1].rect);
+    assert_ne!(left.tiled[3].rect, before.tiled[3].rect);
+    assert_eq!(right.tiled[0].rect, before.tiled[0].rect);
+    let (left, right) = comparison_miniatures(&before, &after, Playback::At(4900)).unwrap();
+    assert_eq!(left, before);
+    assert_eq!(right, after);
+    assert!(crate::preview::tiles::hud_thumbnail_plan(&left, &DrawnValues::DEFAULT).is_some());
+}
 #[test]
 fn artwork_symbol_mapping_selects_the_approved_files() {
     for (symbol, name) in [

@@ -150,12 +150,13 @@ fn two_waiting_pictures_resume_after_outstanding_work_releases_bytes() {
 fn request_larger_than_limit_never_waits() {
     let budget = PictureBudget::new(128);
     let (tx, rx) = mpsc::channel();
-    assert!(matches!(
-        budget.reserve_or_wait(129, move || {
-            let _ = tx.send(());
-        }),
-        None
-    ));
+    assert!(
+        budget
+            .reserve_or_wait(129, move || {
+                let _ = tx.send(());
+            })
+            .is_none()
+    );
     assert!(rx.try_recv().is_err());
     let mut picture = Picture::new();
     let ticket = picture.start();

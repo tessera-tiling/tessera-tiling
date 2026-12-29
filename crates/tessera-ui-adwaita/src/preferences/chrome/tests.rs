@@ -881,7 +881,6 @@ fn sidebar_focus_ring_follows_accent() {
     );
     assert!(!rule.contains('#'), "{rule}");
 }
-
 #[test]
 fn the_parity_stylesheet_holds_no_literal_colour() {
     let css = super::parity::parity_css(&tessera_ui::toolkit::drawn::DrawnValues::DEFAULT);

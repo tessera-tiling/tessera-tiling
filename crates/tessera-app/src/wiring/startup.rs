@@ -143,6 +143,9 @@ pub(crate) fn run_mode_with_ui_config(
     // Open before the start waits for the window manager, so a command is answered meanwhile. After
     // the endpoints: a second Tessera that is refused there must not take the port of the first.
     let channel = crate::platform::wake_channel();
+    if let Ok((waker, _)) = &channel {
+        extensions.license.set_waker(waker.clone());
+    }
     let control = crate::platform::ControlPort::start(match &channel {
         Ok((waker, _)) => Ok(waker.clone()),
         Err(error) => Err(error.clone()),

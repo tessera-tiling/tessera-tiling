@@ -64,7 +64,7 @@ mod adopt;
 mod control;
 
 /// A preview and the miniature it draws.
-type Shown = (WeakRef<gtk4::DrawingArea>, Rc<RefCell<Option<Miniature>>>);
+pub(crate) type Shown = (WeakRef<gtk4::DrawingArea>, Rc<RefCell<Option<Miniature>>>);
 
 /// What a board reads from the tree.
 struct BoardRead {

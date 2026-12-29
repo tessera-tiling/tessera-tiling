@@ -154,7 +154,7 @@ fn default_layout_preview_matches_the_approved_optical_plate() {
     let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
     let mut compared = 0;
     let mut matched = 0;
-    for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
         if expected[3] == 255 {
             compared += 1;
             if pixel
@@ -197,7 +197,7 @@ fn animated_preview_matches_sampled_neutral_frames() {
         let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
         let mut compared = 0;
         let mut matched = 0;
-        for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+        for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
             if expected[3] > 8 {
                 compared += 1;
                 let alpha = u16::from(expected[3]);
@@ -440,7 +440,7 @@ fn monitor_topology_matches_neutral_artwork() {
         tessera_ui_test_support::macos::thumbnail::pixels(&super::topology_image(&node, aspect));
     let mut compared = 0;
     let mut matched = 0;
-    for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
         if expected[3] == 255 {
             compared += 1;
             if pixel
@@ -455,5 +455,101 @@ fn monitor_topology_matches_neutral_artwork() {
     assert!(
         compared > 0 && matched * 10 >= compared * 8,
         "{matched}/{compared} matching pixels"
+    );
+}
+
+#[test]
+fn the_stroke_follows_the_scheme_of_the_appearance() {
+    use tessera_ui::preferences::{diagram::RowDiagram, pages::previews::diagram_plan};
+    let geometry = RowDiagram::PointerFollowsFocus.geometry();
+    for dark in [false, true] {
+        let plan = diagram_plan(&geometry, &DRAWN, 72.0, 48.0, dark);
+        let expected = if dark {
+            DRAWN.dark.preview.accent.stroke
+        } else {
+            DRAWN.light.preview.accent.stroke
+        };
+        assert_eq!(plan.stroke, expected);
+    }
+}
+
+fn compare_diagram(
+    geometry: tessera_ui::preferences::diagram::DiagramGeometry,
+    compact: bool,
+    size: (u32, u32),
+    artwork: tessera_ui::preview::artwork::Artwork,
+) {
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::Rect;
+    let tree = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("diagram-test"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(geometry);
+    let mut node = ResolvedNode::of(
+        &tree,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: size.0,
+            height: size.1,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DRAWN),
+    );
+    node.compact = compact;
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let palette = super::palette_of(dark, &DRAWN);
+    let expected = artwork
+        .frame(dark, Some(&palette), None, Playback::Still)
+        .unwrap()
+        .raster(size.0, size.1)
+        .unwrap();
+    let image = super::preview_image(
+        std::rc::Rc::new(node),
+        (f64::from(size.0), f64::from(size.1)),
+        Playback::Still,
+    );
+    let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+    let (mut compared, mut matched) = (0, 0);
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+        if expected[3] == 255 {
+            compared += 1;
+            if pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        compared > 0 && matched * 10 >= compared * 8,
+        "{matched}/{compared} matching pixels"
+    );
+}
+
+#[test]
+fn mouse_diagram_matches_the_approved_artwork() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::preview::artwork::{Artwork, Diagram};
+    let geometry = RowDiagram::PointerFollowsFocus.geometry();
+    let diagram = Diagram::for_geometry(&geometry, false).unwrap();
+    compare_diagram(geometry, false, (72, 48), Artwork::Diagram(diagram));
+}
+
+#[test]
+fn compact_pro_uses_the_approved_compact_artwork() {
+    use tessera_ui::preview::artwork::{Artwork, Diagram};
+    compare_diagram(
+        tessera_ui::preferences::diagram::pro_tiles(),
+        true,
+        (160, 100),
+        Artwork::Diagram(Diagram::ProApp),
     );
 }

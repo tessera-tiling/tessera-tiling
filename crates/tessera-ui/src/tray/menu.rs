@@ -52,6 +52,11 @@ pub enum TrayAction {
     /// Restore the saved window session of this name.
     RestoreSession(String),
     SessionCard(crate::working_set::CardEvent),
+    /// An explicit button on a swap offer or its confirmed receipt.
+    AnswerSwap {
+        id: String,
+        answer: crate::preferences::SwapAnswer,
+    },
     /// Relaunch the Tessera process.
     Relaunch,
     /// Cleanly terminate Tessera.

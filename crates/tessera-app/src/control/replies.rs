@@ -78,7 +78,14 @@ pub(super) fn unconfirmed(reason: UnconfirmedReason) -> Outcome {
 }
 
 /// The ids a request can name when it named an output that does not exist.
-pub(super) fn known_outputs(session: &App, error: &CoreError) -> Option<String> {
+pub(super) fn known_outputs(session: &App, command: &Command, error: &CoreError) -> Option<String> {
+    if crate::wiring::is_swap(command)
+        && let CoreError::ExchangeRefused(refusal) = error
+    {
+        return session
+            .swap_error(refusal)
+            .render_cause(session.localizer());
+    }
     let CoreError::UnknownOutput(_) = error else {
         return None;
     };

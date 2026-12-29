@@ -246,7 +246,7 @@ mod native {
         let actual = tessera_ui_test_support::macos::thumbnail::pixels(&shown_image(&factory));
         let mut compared = 0;
         let mut matched = 0;
-        for (pixel, expected) in actual.iter().zip(expected.rgba.chunks_exact(4)) {
+        for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
             if expected[3] == 255 {
                 compared += 1;
                 if pixel

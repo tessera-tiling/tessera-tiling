@@ -235,7 +235,11 @@ const NO_SETTING: [&str; 34] = [
     "Contributed",
 ];
 /// A suggestion needs a display that has one. Its answer is saved like a layout of a monitor.
-const SUGGESTIONS: [&str; 2] = ["ApplyLayoutSuggestion", "DismissLayoutSuggestion"];
+const SUGGESTIONS: [&str; 3] = [
+    "ApplyLayoutSuggestion",
+    "DismissLayoutSuggestion",
+    "AnswerSwap",
+];
 
 fn name(change: &C) -> String {
     match serde_json::to_value(change).unwrap() {

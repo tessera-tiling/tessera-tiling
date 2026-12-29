@@ -26,6 +26,69 @@ impl HudView {
             }
             nodes.push((NodeId(index as u64 + 1), button));
         }
+        if let Some(comparison) = self
+            .comparison
+            .as_ref()
+            .filter(|comparison| comparison.frames.is_some())
+        {
+            for (index, description) in comparison.descriptions.iter().enumerate() {
+                let mut picture = Node::new(Role::Image);
+                picture.set_label(description.clone());
+                if let Some(card) = card {
+                    let room = card
+                        .width()
+                        .saturating_sub(2 * tessera_ui::hud::SWAP_CARD_PADDING_X);
+                    if let Some(width) = tessera_ui::hud::swap_picture_width(room) {
+                        let sign = self.sign.map_or(0, |_| self.card.sign + self.card.sign_gap);
+                        let title = super::measure(
+                            &self.title,
+                            self.card.title_font_size,
+                            self.card.title_font_weight,
+                            room.saturating_sub(sign),
+                        )
+                        .height;
+                        let detail = self.detail.as_ref().map_or(0, |text| {
+                            self.card.spacing
+                                + super::measure(
+                                    text,
+                                    self.card.detail_font_size,
+                                    self.card.detail_font_weight,
+                                    room,
+                                )
+                                .height
+                        });
+                        let visual = if self.direction == tessera_i18n::TextDirection::Rtl {
+                            1 - index
+                        } else {
+                            index
+                        };
+                        let left = f64::from(
+                            card.x()
+                                + tessera_ui::hud::SWAP_CARD_PADDING_X as i32
+                                + visual as i32
+                                    * (width
+                                        + tessera_ui::hud::SWAP_ARROW_WIDTH
+                                        + 2 * tessera_ui::hud::SWAP_PICTURE_GAP)
+                                        as i32,
+                        );
+                        let top = f64::from(
+                            card.y()
+                                + (tessera_ui::hud::SWAP_CARD_PADDING_TOP
+                                    + title
+                                    + detail
+                                    + self.card.spacing) as i32,
+                        );
+                        picture.set_bounds(accesskit::Rect::new(
+                            left,
+                            top,
+                            left + f64::from(width),
+                            top + f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT,
+                        ));
+                    }
+                }
+                nodes.push((NodeId(self.labels.len() as u64 + index as u64 + 1), picture));
+            }
+        }
         root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
         nodes.insert(0, (ROOT, root));
         TreeUpdate {
@@ -47,9 +110,23 @@ impl HudView {
         let height = f64::from(HUD_BUTTON.height);
         let below = (self.labels.len() - 1 - index) as f64 * (height + f64::from(look.spacing));
         let (left, top) = (f64::from(card.x()), f64::from(card.y()));
-        let bottom = top + f64::from(card.height()) - f64::from(look.padding_bottom) - below;
-        let start = look.padding_left + beside;
-        let room = card.width().saturating_sub(start + look.padding_right);
+        let bottom_padding = if self.comparison.is_some() {
+            tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM
+        } else {
+            look.padding_bottom
+        };
+        let bottom = top + f64::from(card.height()) - f64::from(bottom_padding) - below;
+        let start = if self.comparison.is_some() {
+            tessera_ui::hud::SWAP_CARD_PADDING_X
+        } else {
+            look.padding_left + beside
+        };
+        let end = if self.comparison.is_some() {
+            tessera_ui::hud::SWAP_CARD_PADDING_X
+        } else {
+            look.padding_right
+        };
+        let room = card.width().saturating_sub(start + end);
         let left = left + f64::from(start);
         accesskit::Rect::new(
             left,

@@ -154,15 +154,19 @@ mod tests {
                     format!("[Desktops]\nNumber=4\n[Plugins]\notherEnabled=true\n{entry}"),
                 )
                 .unwrap();
-                let result = std::panic::catch_unwind(|| {
+                let run = || {
                     let guard = ScriptSetting::offline(&dir);
                     guard.set(original != Some(true));
                     let current = fs::read_to_string(&file).unwrap();
                     assert!(current.contains("Number=4"));
                     fs::write(&file, current.replace("Number=4", "Number=5")).unwrap();
                     assert!(!unwind, "deliberate unwind");
-                });
-                assert_eq!(result.is_err(), unwind);
+                };
+                if unwind {
+                    crate::expected_panic::expect_refusal("deliberate unwind", run);
+                } else {
+                    run();
+                }
                 let restored = fs::read_to_string(&file).unwrap();
                 assert!(restored.contains("[Desktops]\nNumber=5"));
                 assert!(restored.contains("[Plugins]\notherEnabled=true"));

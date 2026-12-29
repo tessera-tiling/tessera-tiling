@@ -83,6 +83,44 @@ pub fn recorded_tree(tree: tessera_ui::toolkit::component::Tree) -> windows_reac
         .with_trees(vec![tree]),
     )
 }
+#[cfg(debug_assertions)]
+pub(crate) const PICTURE_TEST_WAKE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 0x347;
+
+#[cfg(debug_assertions)]
+static PICTURE_TEST_TIME: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(u64::MAX);
+
+#[cfg(debug_assertions)]
+pub(crate) fn picture_test_time() -> Option<u64> {
+    let value = PICTURE_TEST_TIME.load(std::sync::atomic::Ordering::SeqCst);
+    (value != u64::MAX).then_some(value)
+}
+
+/// Drive a realized picture with a deterministic clock in a native conformance test.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn set_picture_time_for_native_test(
+    window: Option<windows::Win32::Foundation::HWND>,
+    time_ms: Option<u64>,
+) -> windows::core::Result<()> {
+    PICTURE_TEST_TIME.store(
+        time_ms.unwrap_or(u64::MAX),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    if let Some(window) = window {
+        // SAFETY: the native test supplies its live, process-owned window.
+        unsafe {
+            windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                Some(window),
+                PICTURE_TEST_WAKE,
+                Default::default(),
+                Default::default(),
+            )
+        }?;
+    }
+    Ok(())
+}
+
 /// Realizes a picture using the same painter as the preferences window.
 #[doc(hidden)]
 pub fn recorded_picture(

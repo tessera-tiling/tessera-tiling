@@ -231,6 +231,14 @@ impl PlainDialog {
     }
 }
 
+impl Drop for PlainDialog {
+    fn drop(&mut self) {
+        if let Some(window) = &self.window {
+            window.destroy();
+        }
+    }
+}
+
 impl NativeDialog<gtk4::Widget> for PlainDialog {
     fn set_title(&self, title: &str) {
         if let Some(owner_title) = &self.owner_title {

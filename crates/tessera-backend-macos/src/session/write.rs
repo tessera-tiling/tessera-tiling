@@ -98,12 +98,24 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
-                let before =
-                    if !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)? {
-                        Some(window)
-                    } else {
-                        None
-                    };
+                let owns_focus =
+                    !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)?;
+                if owns_focus
+                    && (current.focused
+                        || self.client.app_focused_window_is(window).unwrap_or(false))
+                {
+                    return Ok(OperationResult::applied(
+                        FocusOutcome::NoOp { window },
+                        self.clock.as_ref(),
+                    ));
+                }
+                let main_settable = self.settable(
+                    window,
+                    AxAttribute::Main,
+                    BackendOperation::WindowFocusRequest,
+                    "is_attribute_settable(AXMain)",
+                )? == Some(true);
+                let before = (main_settable && owns_focus).then_some(window);
                 let plan = tessera_backend::facets::plan_focus(
                     window,
                     before,
@@ -114,20 +126,8 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     return Ok(plan.result(None, None, self.clock.as_ref()));
                 }
 
-                if self.settable(
-                    window,
-                    AxAttribute::Main,
-                    BackendOperation::WindowFocusRequest,
-                    "is_attribute_settable(AXMain)",
-                )? != Some(true)
-                {
-                    return Ok(OperationResult::Unsupported {
-                        reason: DiagnosticCode::OperationAbsent,
-                    });
-                }
-
-                // A hidden app can report cached minimized state for all its windows. Read the
-                // native attribute only after AXMain is known to be settable.
+                // A hidden app can report cached minimized state for all its windows.
+                // Read the native attribute before deciding to restore this window.
                 let minimized =
                     current.minimized && self.client.is_minimized(window).map_err(map_err)?;
                 let plan = tessera_backend::facets::plan_focus(
@@ -151,7 +151,7 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     *lock(&self.last_snapshot) = None;
                 }
 
-                if let Err(e) = self.client.set_focused(window) {
+                if let Err(e) = self.client.set_focused(window, !main_settable) {
                     return ax_write_failure(
                         window,
                         e,
@@ -170,7 +170,15 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                 let is_now_focused = self
                     .client
                     .window(window)
-                    .and_then(|w| Ok(!w.minimized && self.owns_keyboard_focus(&w)?))
+                    .and_then(|w| {
+                        if main_settable {
+                            Ok(!w.minimized && self.owns_keyboard_focus(&w)?)
+                        } else {
+                            Ok(!w.minimized
+                                && self.client.app_focused_window_is(window)?
+                                && self.client.app_frontmost(window)?)
+                        }
+                    })
                     .unwrap_or(false);
 
                 let restored = (is_now_focused && minimized)

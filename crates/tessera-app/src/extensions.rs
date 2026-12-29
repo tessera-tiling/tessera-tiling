@@ -150,6 +150,9 @@ pub trait LicenseHost {
 ///
 /// Pattern: Strategy, with a Null Object for the core build.
 pub trait LicensePort {
+    /// Connects the session wake channel before reading the licence.
+    fn set_waker(&self, _waker: crate::platform::LoopWaker) {}
+
     /// The features granted by this snapshot.
     fn granted(&self, _access: &LicenseState) -> FeatureSet {
         FeatureSet::default()

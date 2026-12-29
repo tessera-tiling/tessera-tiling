@@ -113,6 +113,8 @@ enum WindowSignal {
     Visibility(bool),
     Occlusion(bool),
     Scale,
+    #[cfg(debug_assertions)]
+    TestWake,
 }
 
 pub(crate) fn picture_window_message(
@@ -128,6 +130,8 @@ pub(crate) fn picture_window_message(
         WM_SHOWWINDOW => WindowSignal::Visibility(value != 0),
         WM_SIZE => WindowSignal::Occlusion(value != SIZE_MINIMIZED as usize),
         WM_DPICHANGED => WindowSignal::Scale,
+        #[cfg(debug_assertions)]
+        crate::platform::PICTURE_TEST_WAKE => WindowSignal::TestWake,
         _ => return,
     };
     let senders: Vec<_> = WINDOW_PICTURES.with_borrow(|pictures| {
@@ -143,6 +147,8 @@ pub(crate) fn picture_window_message(
             WindowSignal::Visibility(value) => PictureMessage::Visibility(value),
             WindowSignal::Occlusion(value) => PictureMessage::Occlusion(value),
             WindowSignal::Scale => PictureMessage::Scale,
+            #[cfg(debug_assertions)]
+            WindowSignal::TestWake => PictureMessage::Wake,
         };
         let _ = sender.complete(message);
     }
@@ -150,7 +156,13 @@ pub(crate) fn picture_window_message(
 
 impl Picture {
     fn event(&mut self, event: PictureEvent, context: &ComponentContext<Self>) {
-        let action = self.player.event(self.clock.elapsed().as_millis(), event);
+        #[cfg(debug_assertions)]
+        let now = crate::platform::picture_test_time()
+            .map(u128::from)
+            .unwrap_or_else(|| self.clock.elapsed().as_millis());
+        #[cfg(not(debug_assertions))]
+        let now = self.clock.elapsed().as_millis();
+        let action = self.player.event(now, event);
         self.apply(action, context);
     }
 
@@ -183,7 +195,11 @@ impl Picture {
             self.loading = None;
             self.prepare(ticket, playback, context);
         }
-        if let Some(delay) = action.wake_ms {
+        #[cfg(debug_assertions)]
+        let schedule_timer = crate::platform::picture_test_time().is_none();
+        #[cfg(not(debug_assertions))]
+        let schedule_timer = true;
+        if schedule_timer && let Some(delay) = action.wake_ms {
             self.timer =
                 Some(context.set_timeout(Duration::from_millis(delay), PictureMessage::Wake));
         }
@@ -286,7 +302,15 @@ impl Picture {
         let unminimized =
             !unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(hwnd).as_bool() };
         self.window = Some(window);
-        self.motion(reduced_motion(), context);
+        #[cfg(debug_assertions)]
+        let reduced = if crate::platform::picture_test_time().is_some() {
+            input.reduced
+        } else {
+            reduced_motion()
+        };
+        #[cfg(not(debug_assertions))]
+        let reduced = reduced_motion();
+        self.motion(reduced, context);
         self.event(
             PictureEvent::Occlusion {
                 visible: unminimized,
@@ -481,5 +505,149 @@ impl Component for Picture {
         } else {
             picture.automation_name(&input.name).into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use windows_reactor::test::{
+        ComponentHost, ComponentServices, ComponentTimerRegistration, RecordingAdapter,
+    };
+    use windows_reactor::{Key, component};
+
+    #[derive(Default)]
+    struct Services {
+        timers: AtomicUsize,
+    }
+
+    struct Timer;
+    impl ComponentTimerRegistration for Timer {
+        fn cancel(&self) {}
+    }
+
+    impl ComponentServices for Services {
+        fn spawn_background(&self, work: Box<dyn FnOnce() + Send>) {
+            work();
+        }
+
+        fn set_timeout(
+            &self,
+            _: Duration,
+            _: Box<dyn FnOnce() + Send>,
+        ) -> Arc<dyn ComponentTimerRegistration> {
+            self.timers.fetch_add(1, Ordering::SeqCst);
+            Arc::new(Timer)
+        }
+    }
+
+    fn input(reduced: bool) -> PictureInput {
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::Rect;
+        let node = tessera_ui::preferences::pages::previews::sample_preview(
+            &NodeId::root(Surface::Preferences),
+            "animated",
+            tessera_core::layout::LayoutId::Tall,
+            &DrawnValues::DEFAULT,
+            None,
+            5,
+            Some(tessera_core::layout::LayoutOptions::default()),
+        );
+        let resolved = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 32,
+                height: 20,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        PictureInput {
+            node,
+            resolved: Rc::new(resolved),
+            context: PictureContext {
+                dark: false,
+                high_contrast: false,
+                size: (32.0, 20.0),
+                playback: Playback::Still,
+            },
+            name: String::new(),
+            reduced,
+        }
+    }
+
+    fn finish_worker() {
+        let (send, receive) = std::sync::mpsc::channel();
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = send.send(());
+                    }
+                )
+                .is_ok(),
+            "queue marker"
+        );
+        receive
+            .recv_timeout(Duration::from_secs(20))
+            .expect("worker marker");
+    }
+
+    fn check_playback(reduced: bool) {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", input(reduced))],
+        );
+        finish_worker();
+        host.drain(64);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        assert_eq!(
+            services.timers.load(Ordering::SeqCst),
+            0,
+            "the still starts no timer"
+        );
+        if reduced {
+            finish_worker();
+            host.drain(64);
+            assert_eq!(
+                services.timers.load(Ordering::SeqCst),
+                0,
+                "reduced motion starts no timer"
+            );
+        } else {
+            finish_worker();
+            host.drain(64);
+            let _ = sender.send(PictureMessage::Opened(2));
+            host.drain(64);
+            assert!(
+                services.timers.load(Ordering::SeqCst) > 0,
+                "opened animation starts its timer"
+            );
+        }
+    }
+
+    #[test]
+    fn playback_waits_for_slow_preparation() {
+        check_playback(false);
+    }
+
+    #[test]
+    fn reduced_motion_keeps_the_still_without_a_timer() {
+        check_playback(true);
     }
 }

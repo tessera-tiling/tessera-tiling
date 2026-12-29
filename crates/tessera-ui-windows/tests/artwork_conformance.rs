@@ -6,10 +6,11 @@ mod common;
 
 use std::time::Duration;
 use tessera_ui::thumbnail::Thumbnail;
-use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::component::TreeNode;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_test_support::conformance::{
-    ArtworkCase, RealizedStillArtwork, assert_artwork_pixels, assert_still_artwork_at_scale,
+    ArtworkCase, ArtworkMotion, RealizedArtwork, RealizedStillArtwork,
+    assert_artwork_conforms_at_scale, assert_artwork_pixels,
 };
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -24,6 +25,7 @@ struct Input {
     dark: bool,
     size: (u32, u32),
     white: bool,
+    reduced: bool,
 }
 
 struct Probe;
@@ -48,11 +50,12 @@ impl Component for Probe {
             .width(w)
             .height(h)
             .background(Color::rgb(ground, ground, ground))
-            .content(platform::recorded_picture(
+            .content(platform::recorded_picture_with_motion(
                 &input.node,
                 input.drawn,
                 input.dark,
                 (w, h),
+                input.reduced,
             ))
             .into()
     }
@@ -63,6 +66,7 @@ struct WinUiArtwork {
     case: Option<ArtworkCase>,
     scale: u32,
     picture: Option<windows::Win32::UI::Accessibility::IUIAutomationElement>,
+    elapsed: u32,
 }
 
 fn bounds(window: HWND, name: &str) -> Option<RECT> {
@@ -121,15 +125,17 @@ fn screen(rect: RECT) -> Vec<u8> {
 
 impl WinUiArtwork {
     fn set(&mut self, case: &ArtworkCase, white: bool) {
-        let node = TreeNode::new(case.node.id.clone(), NodeKind::Diagram)
-            .with_diagram(case.node.diagram.clone().expect("diagram"))
+        let mut node = TreeNode::new(case.node.id.clone(), case.node.kind)
             .with_decorative(case.node.decorative);
+        node.diagram = case.node.diagram.clone();
+        node.miniature = case.node.miniature.clone();
         let input = Input {
             node,
             drawn: (*case.node.drawn).clone(),
             dark: case.dark,
             size: case.size,
             white,
+            reduced: case.motion != ArtworkMotion::Normal,
         };
         tessera_ui_platform_windows::shell::open_window(
             "artwork-conformance",
@@ -150,13 +156,26 @@ impl WinUiArtwork {
         let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
         assert_eq!(dpi, case.scale * 96, "display scale");
         self.window = Some(window);
-        self.case = Some(case.clone());
-        let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+        let source = tessera_ui::preview::artwork::PictureSource::of(&case.node);
+        let context = tessera_ui::preview::artwork::PictureContext {
+            dark: case.dark,
+            high_contrast: false,
+            size: (f64::from(case.size.0), f64::from(case.size.1)),
+            playback: tessera_ui::preview::artwork::Playback::At(0),
+        };
+        let duration = source
+            .artwork(context)
+            .expect("neutral picture")
+            .duration_ms;
+        let playback = if case.motion != ArtworkMotion::Normal || self.elapsed >= duration {
+            tessera_ui::preview::artwork::Playback::Still
+        } else {
+            tessera_ui::preview::artwork::Playback::At(self.elapsed)
+        };
+        let expected = source
             .artwork(tessera_ui::preview::artwork::PictureContext {
-                dark: case.dark,
-                high_contrast: false,
-                size: (f64::from(case.size.0), f64::from(case.size.1)),
-                playback: tessera_ui::preview::artwork::Playback::Still,
+                playback,
+                ..context
             })
             .expect("neutral still")
             .raster(case.size.0 * case.scale, case.size.1 * case.scale)
@@ -178,6 +197,11 @@ impl WinUiArtwork {
         common::uia::wait_until(Duration::from_secs(30), || {
             let rect = bounds(window, "artwork")?;
             let width = (rect.right - rect.left) as usize;
+            if (rect.right - rect.left, rect.bottom - rect.top)
+                != (expected.width as i32, expected.height as i32)
+            {
+                return None;
+            }
             let pixels = screen(rect);
             [opaque, transparent]
                 .into_iter()
@@ -207,7 +231,12 @@ impl WinUiArtwork {
             unsafe {
                 let parent = common::uia::named_element(automation, root, "artwork")?;
                 let picture = automation.RawViewWalker()?.GetFirstChildElement(&parent)?;
-                if let Some(previous) = &self.picture {
+                if let Some(previous) = &self.picture
+                    && self
+                        .case
+                        .as_ref()
+                        .is_some_and(|old| old.node.kind == case.node.kind)
+                {
                     assert!(
                         automation.CompareElements(previous, &picture)?.as_bool(),
                         "the same Picture must receive each case"
@@ -218,6 +247,7 @@ impl WinUiArtwork {
         })
         .expect("picture identity");
         self.picture = Some(picture);
+        self.case = Some(case.clone());
     }
 }
 
@@ -326,15 +356,76 @@ impl RealizedStillArtwork for WinUiArtwork {
     }
 }
 
+#[cfg(debug_assertions)]
+impl RealizedArtwork for WinUiArtwork {
+    fn show(&mut self, case: &ArtworkCase) {
+        self.elapsed = 0;
+        platform::set_picture_time_for_native_test(None, Some(0)).expect("set picture clock");
+        self.set(case, false);
+    }
+
+    fn advance(&mut self, elapsed_ms: u32) {
+        self.elapsed = elapsed_ms;
+        let case = self.case.as_ref().expect("shown picture").clone();
+        platform::set_picture_time_for_native_test(self.window, Some(u64::from(elapsed_ms)))
+            .expect("advance picture clock");
+        let source = tessera_ui::preview::artwork::PictureSource::of(&case.node);
+        let context = tessera_ui::preview::artwork::PictureContext {
+            dark: case.dark,
+            high_contrast: false,
+            size: (f64::from(case.size.0), f64::from(case.size.1)),
+            playback: tessera_ui::preview::artwork::Playback::At(0),
+        };
+        let duration = source
+            .artwork(context)
+            .expect("neutral picture")
+            .duration_ms;
+        let playback = if case.motion != ArtworkMotion::Normal || elapsed_ms >= duration {
+            tessera_ui::preview::artwork::Playback::Still
+        } else {
+            tessera_ui::preview::artwork::Playback::At(elapsed_ms)
+        };
+        let expected = source
+            .artwork(tessera_ui::preview::artwork::PictureContext {
+                playback,
+                ..context
+            })
+            .expect("neutral frame")
+            .raster(case.size.0 * case.scale, case.size.1 * case.scale)
+            .expect("neutral frame pixels");
+        common::uia::wait_until(Duration::from_secs(30), || {
+            let actual = RealizedStillArtwork::capture(self);
+            tessera_ui_test_support::conformance::compare_artwork_pixels(&actual, &expected)
+                .is_ok()
+                .then_some(())
+        })
+        .expect("native animation frame");
+    }
+
+    fn capture(&mut self) -> Thumbnail {
+        RealizedStillArtwork::capture(self)
+    }
+
+    fn decoration_exposed(&self) -> bool {
+        RealizedStillArtwork::decoration_exposed(self)
+    }
+
+    fn close(&mut self) {
+        RealizedStillArtwork::close(self);
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
 #[ignore = "requires an interactive Windows desktop"]
-fn winui_artwork_still_conforms() {
+fn winui_artwork_conforms() {
     let _live = common::uia::live_window();
     let mut surface = WinUiArtwork {
         window: None,
         case: None,
         scale: 1,
         picture: None,
+        elapsed: 0,
     };
     let scale: u32 = std::env::var("TESSERA_ARTWORK_SCALE")
         .expect("TESSERA_ARTWORK_SCALE must identify the display scale")
@@ -342,5 +433,7 @@ fn winui_artwork_still_conforms() {
         .expect("TESSERA_ARTWORK_SCALE must be an integer");
     assert!(scale == 1 || scale == 2, "expected 1x or 2x display");
     surface.scale = scale;
-    assert_still_artwork_at_scale(&mut surface, scale);
+    platform::set_picture_time_for_native_test(None, Some(0)).expect("set picture clock");
+    assert_artwork_conforms_at_scale(&mut surface, scale);
+    platform::set_picture_time_for_native_test(None, None).expect("restore picture clock");
 }
