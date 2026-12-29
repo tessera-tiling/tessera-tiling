@@ -348,27 +348,68 @@ impl Desktop for Plasma {
             .click_at(frame.x() + (frame.width() / 2) as i32, frame.y() + 10);
     }
     fn focused_window(&mut self) -> Option<usize> {
-        use tessera_backend_kwin::protocol::{BUS_NAME, INTERFACE, KWinInspectReply, OBJECT_PATH};
-        let bus = futures_lite::future::block_on(zbus::Connection::session()).ok()?;
-        let reply = futures_lite::future::block_on(bus.call_method(
-            Some(BUS_NAME),
-            OBJECT_PATH,
-            Some(INTERFACE),
-            "Inspect",
-            &(),
-        ))
-        .ok()?;
-        let json: String = reply.body().deserialize().ok()?;
-        let KWinInspectReply::Pages(pages) = serde_json::from_str(&json).ok()? else {
-            return None;
+        let marker = format!(
+            "TESSERA_FOCUS_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos()
+        );
+        let script = self.dir.path().join("focus-probe.js");
+        std::fs::write(&script, format!("console.log({marker:?} + ':' + (workspace.activeWindow ? workspace.activeWindow.caption : ''));\n")).expect("write focus probe");
+        let cursor = run(
+            "journalctl",
+            &["--user", "-n", "0", "--show-cursor", "--no-pager"],
+        );
+        let cursor = cursor
+            .lines()
+            .find_map(|line| line.strip_prefix("-- cursor: "))
+            .expect("journal cursor");
+        let name = format!("tessera-focus-{}", std::process::id());
+        let call = |method: &str, args: &[&str]| {
+            let mut command = Command::new("gdbus");
+            command
+                .args([
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.kde.KWin",
+                    "--object-path",
+                    "/Scripting",
+                    "--method",
+                    method,
+                ])
+                .args(args)
+                .output()
+                .expect("KWin scripting call")
         };
-        let focused = pages.first()?.focused_window?;
-        let title = pages
-            .iter()
-            .flat_map(|page| &page.windows)
-            .find(|window| window.id == focused)?
-            .title
-            .as_deref()?;
+        let loaded = call(
+            "org.kde.kwin.Scripting.loadScript",
+            &[script.to_str().expect("probe path"), &name],
+        );
+        assert!(loaded.status.success(), "KWin focus probe load failed");
+        let started = call("org.kde.kwin.Scripting.start", &[]);
+        let journal = run(
+            "journalctl",
+            &[
+                "--user",
+                "--after-cursor",
+                cursor,
+                "--no-pager",
+                "-o",
+                "cat",
+            ],
+        );
+        let unloaded = call("org.kde.kwin.Scripting.unloadScript", &[&name]);
+        assert!(
+            started.status.success() && unloaded.status.success(),
+            "KWin focus probe failed"
+        );
+        let prefix = format!("js: {marker}:");
+        let title = journal
+            .lines()
+            .find_map(|line| line.strip_prefix(&prefix))?;
         (0..self.windows.len()).find(|index| title == format!("swap-kde-{}", index + 1))
     }
     fn press_shortcut(&mut self, name: &str) {
