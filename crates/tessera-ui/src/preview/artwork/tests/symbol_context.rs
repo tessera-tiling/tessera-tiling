@@ -19,10 +19,10 @@ impl TranslationTable for Table {
         0
     }
     fn metric(&self, name: Measure) -> u32 {
-        if name == Measure::SidebarWidth {
-            200
-        } else {
-            16
+        match name {
+            Measure::SidebarWidth => 200,
+            Measure::NavIconSize => 18,
+            _ => 16,
         }
     }
     fn rule_row_step(&self) -> u32 {
@@ -128,4 +128,62 @@ fn resolves_size_direction_and_native_symbols() {
         n.symbol = Some(symbol);
         assert!(n.symbol_picture(context(&n, false)).is_none());
     }
+}
+
+#[test]
+fn symbol_source_is_send_and_preserves_the_picture() {
+    fn send<T: Send>() {}
+    send::<SymbolPictureSource>();
+    let n = node(Symbol::Copy);
+    let source = SymbolPictureSource::of(&n);
+    let direct = n.symbol_picture(context(&n, true)).unwrap().raster();
+    let copied = source
+        .picture(
+            &DefaultThemePalette,
+            ColorScheme::Light,
+            true,
+            crate::Design::Gnome,
+            true,
+            2.0,
+            &Table,
+        )
+        .unwrap()
+        .raster();
+    assert_eq!(direct, copied);
+}
+
+#[test]
+fn hud_title_uses_its_declared_sign_size() {
+    let mut n = node(Symbol::Level(Level::Warning));
+    n.id = NodeId::root(Surface::Hud);
+    n.drawn_text = Some(crate::toolkit::names::DrawnText::HudTitle);
+    assert_eq!(
+        context(&n, false).artwork.size,
+        (f64::from(n.drawn.hud.sign), f64::from(n.drawn.hud.sign))
+    );
+}
+
+#[test]
+fn selected_navigation_uses_the_drawn_wash_and_navigation_metric() {
+    let mut n = node(Symbol::Section(crate::SectionId::About));
+    n.kind = NodeKind::NavItem;
+    n.state = crate::toolkit::component::NodeState::Checked(true);
+    n.surface_color = crate::toolkit::names::ColorSpec::role(Color::Sidebar);
+    n.drawn = DrawnValues::for_design(crate::Design::Windows).into();
+    let c = context(&n, false);
+    assert_eq!(c.artwork.size, (18.0, 18.0));
+    let background = Color::Sidebar.srgb(false);
+    let text = Color::Text.srgb(false);
+    let alpha = u32::from(n.drawn.sidebar_selection.fill_alpha_light);
+    let expected = std::array::from_fn::<_, 3, _>(|i| {
+        ((u32::from(text[i]) * alpha + u32::from(background[i]) * (255 - alpha) + 127) / 255) as u8
+    });
+    assert_eq!(
+        c.background,
+        PreviewColor(expected[0], expected[1], expected[2])
+    );
+    assert_eq!(
+        c.artwork.foreground,
+        PreviewColor(text[0], text[1], text[2])
+    );
 }

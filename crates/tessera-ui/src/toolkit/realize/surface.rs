@@ -29,8 +29,6 @@ pub(super) fn painted_surface(
     if node.state == NodeState::Checked(true) {
         if let Some(tint) = node.layout.selected_fill {
             result.1.push(tint);
-        } else if node.kind == NodeKind::NavItem {
-            result = (ColorSpec::role(Color::Selection), Vec::new());
         }
     }
     result

@@ -387,6 +387,16 @@ fn folded_tables(tree: &Tree, framed: impl Fn(&NodeId) -> bool) -> Vec<&NodeId> 
         .collect()
 }
 
+/// Resolves a tree for an adapter without creating toolkit peers.
+pub fn resolve_tree(
+    tree: &Tree,
+    drawn: &DrawnValues,
+    localizer: &Localizer,
+    placement: Placement<'_>,
+    compact: bool,
+) -> Result<Vec<ResolvedNode>, RealizeError> {
+    resolve(tree, &Rc::new(*drawn), localizer, placement, compact, &[])
+}
 /// Every node of `tree` in tree order, with its text resolved and its place worked out.
 fn resolve(
     tree: &Tree,
