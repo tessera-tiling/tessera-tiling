@@ -22,11 +22,70 @@ pub trait Desktop {
     fn stop(&mut self);
 }
 
-/// Scales the proven 1800×1129 Tall-to-Wide fixture to the real work area.
+/// Scales the Tall-to-Wide fixture and proves it on the neutral solver before opening windows.
 pub fn wide_offer_minima(work: Rect) -> [(u32, u32); 4] {
+    use tessera_core::commands::{Command, apply_command};
+    use tessera_core::layout::{
+        LayoutId, WindowFrameMargins, WindowId, suggest_builtin_swap_layout,
+    };
+    use tessera_core::model::{OutputId, Session, WorkspaceId};
+    use tessera_core::observed::Window;
+    use tessera_core::overflow::LearnedMinimum;
     let width = (u64::from(work.width()) * 800 / 1800) as u32;
     let height = (u64::from(work.height()) * 600 / 1129) as u32;
+    let minimum = LearnedMinimum { width, height };
+    let output = OutputId::new(0);
+    let mut session = Session::default();
+    session.set_work_area(output, work);
+    session.set_output_layout(output, LayoutId::Tall);
+    session.update_policy(|policy| {
+        policy.new_windows_to_main = false;
+        policy.window_frame_margins = WindowFrameMargins {
+            enabled: true,
+            smart: false,
+            size: 5,
+        };
+    });
+    for id in 1..=4 {
+        let mut window = Window::new(WindowId::new(id), output, WorkspaceId::new(0));
+        window.observed.client = Rect::new(0, 0, 800, 600);
+        apply_command(&mut session, Command::AddWindow(Box::new(window))).unwrap();
+    }
+    apply_command(&mut session, Command::SetMainPaneRatio(0.751)).unwrap();
+    for id in [1, 3] {
+        session.set_declared_minimum(WindowId::new(id), minimum);
+    }
+    let before = session.placements_for_output(output).unwrap();
+    let tessera_core::CoreError::ExchangeRefused(facts) = apply_command(
+        &mut session,
+        Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(4),
+        },
+    )
+    .expect_err("scaled fixture must refuse the original swap") else {
+        panic!("scaled fixture did not produce an exchange refusal")
+    };
+    assert_eq!(
+        suggest_builtin_swap_layout(&session, &facts).map(|(layout, _)| layout),
+        Some(LayoutId::Wide),
+        "scaled fixture must suggest Wide"
+    );
+    assert_eq!(
+        session.placements_for_output(output).unwrap(),
+        before,
+        "refusal changed the fixture"
+    );
     [(width, height), (0, 0), (width, height), (0, 0)]
+}
+
+#[test]
+fn scaled_xfce_fixture_is_proven_by_the_neutral_solver() {
+    let work = Rect::new(0, 0, 2048, 1127).unwrap();
+    assert_eq!(
+        wide_offer_minima(work),
+        [(910, 598), (0, 0), (910, 598), (0, 0)]
+    );
 }
 
 /// The user's response to the offer.
