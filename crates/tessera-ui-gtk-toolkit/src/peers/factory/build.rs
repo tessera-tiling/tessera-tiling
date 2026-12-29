@@ -2,8 +2,6 @@
 //! The widgets the factory builds beside the containers: chips, buttons, text lines, banners, owned and question windows, alignment, sheets, toasts and sizes.
 
 use super::*;
-use tessera_ui::toolkit::design_values::DesignValues;
-
 pub(super) fn chip() -> Built {
     let chip = gtk4::ToggleButton::new();
     chip.add_css_class(CHIP_CLASS);

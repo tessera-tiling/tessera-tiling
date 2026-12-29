@@ -115,7 +115,10 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 .raster()
                 .unwrap();
             assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
-            let (width, height) = (expected.width / scale, expected.height / scale);
+            let (width, height) = (
+                expected.width / scale as usize,
+                expected.height / scale as usize,
+            );
             let area = icon
                 .downcast_ref::<gtk4::DrawingArea>()
                 .expect("neutral symbol");
@@ -129,8 +132,8 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 gtk4::gdk::prelude::PaintableExt::snapshot(
                     &gtk4::WidgetPaintable::new(Some(&icon)),
                     &snapshot,
-                    f64::from(width),
-                    f64::from(height),
+                    width as f64,
+                    height as f64,
                 );
                 rendered = snapshot.to_node();
                 rendered.is_some()

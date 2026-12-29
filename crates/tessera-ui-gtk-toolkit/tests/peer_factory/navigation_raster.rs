@@ -78,7 +78,7 @@ fn navigation_symbols_draw_the_neutral_colour_and_size() {
                 .expect("section raster");
             assert_eq!(
                 (expected.width, expected.height),
-                (side * scale, side * scale)
+                ((side * scale) as usize, (side * scale) as usize)
             );
             assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
             let mut rendered = None;

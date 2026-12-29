@@ -65,7 +65,10 @@ fn grip_draws_neutral_narrow_artwork() {
             .unwrap()
             .raster()
             .unwrap();
-        assert_eq!((expected.width, expected.height), (12 * scale, 16 * scale));
+        assert_eq!(
+            (expected.width, expected.height),
+            (12 * scale as usize, 16 * scale as usize)
+        );
         assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
         let mut rendered = None;
         assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
