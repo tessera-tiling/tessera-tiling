@@ -24,9 +24,10 @@ pub fn run() {
         );
     }
     let title = format!("tessera-restore-{}", std::process::id());
+    let sibling_title = format!("tessera-restore-sibling-{}", std::process::id());
     let foreign_title = format!("tessera-restore-foreign-{}", std::process::id());
     let mut windows = OwnWindows::default();
-    let pid = windows.open(&[&title]);
+    let pid = windows.open(&[&title, &sibling_title]);
     let foreign_pid = windows.open(&[&foreign_title]);
     assert!(wait_for_mac_app(
         pid,
@@ -37,14 +38,17 @@ pub fn run() {
         Instant::now() + Duration::from_secs(20)
     ));
     let deadline = Instant::now() + Duration::from_secs(20);
-    let (window, foreign) = loop {
+    let (window, sibling, foreign) = loop {
         let list = client.windows().expect("window inventory");
         let own = list.iter().find(|w| w.pid == Some(pid) && w.title == title);
+        let sibling = list
+            .iter()
+            .find(|w| w.pid == Some(pid) && w.title == sibling_title);
         let foreign = list
             .iter()
             .find(|w| w.pid == Some(foreign_pid) && w.title == foreign_title);
-        if let (Some(own), Some(foreign)) = (own, foreign) {
-            break (own.clone(), foreign.clone());
+        if let (Some(own), Some(sibling), Some(foreign)) = (own, sibling, foreign) {
+            break (own.clone(), sibling.clone(), foreign.clone());
         }
         assert!(
             Instant::now() < deadline,
@@ -53,20 +57,22 @@ pub fn run() {
         wait_for_mac_app(pid, deadline);
     };
     assert_eq!(
-        window.app_id, foreign.app_id,
-        "foreign fixture must share the app identity"
+        window.app_id, sibling.app_id,
+        "same-process windows must share the app identity; owned={window:?}; sibling={sibling:?}"
     );
     let before = window.frame;
-    let foreign_before = foreign.frame;
     let check_foreign = || {
-        assert_eq!(
-            client
-                .window(foreign.window_id)
-                .expect("foreign window")
-                .frame,
-            foreign_before,
-            "foreign window moved"
-        )
+        for protected in [&sibling, &foreign] {
+            assert_eq!(
+                client
+                    .window(protected.window_id)
+                    .expect("protected window")
+                    .frame,
+                protected.frame,
+                "protected window moved: {}",
+                protected.title
+            );
+        }
     };
     let until = |check: &mut dyn FnMut() -> bool| {
         let deadline = Instant::now() + Duration::from_secs(25);
