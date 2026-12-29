@@ -271,17 +271,13 @@ fn a_new_tiled_window_keeps_its_intent_when_another_output_is_visited() {
             .iter()
             .any(|line| line.starts_with("geometry:4:"))
     );
-    // The unchanged inventory explains the rejected frame request.
+    // The next inventory still has the old frame: it contradicts the
+    // synchronous mock acknowledgment, for the exact plan actually sent.
     fx.session.handle(Input::Tick).result.unwrap();
-    assert!(
-        fx.session
-            .last_reconciliation()
-            .explained
-            .iter()
-            .any(|outcome| {
-                outcome.window == WindowId::new(4) && outcome.status == SettleStatus::Rejected
-            })
-    );
+    assert!(fx.session.divergences().iter().any(|divergence| {
+        divergence.window == WindowId::new(4)
+            && matches!(divergence.kind, DivergenceKind::FrameMismatch { .. })
+    }));
 }
 
 /// Whether the session floats `window`, as the last observation judged it.
@@ -294,7 +290,7 @@ fn floating(fx: &Fixture, window: u64) -> bool {
 }
 
 #[test]
-fn a_frame_the_backend_rejects_is_reported_without_retry() {
+fn a_frame_the_backend_ignores_is_requested_again_then_reported() {
     let mut fx = fixture(CONFIG);
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
@@ -303,23 +299,36 @@ fn a_frame_the_backend_rejects_is_reported_without_retry() {
     let first = fx.tick();
     assert_eq!(count(&first, "geometry:4:"), 1, "{first:?}");
     let planned = requested_frame(&fx, 4);
-    for tick in 0..5 {
+    // The fake answered `Applied`, but the next inventory still shows the
+    // window where it was: the request is sent again at once.
+    let second = fx.tick();
+    assert_eq!(count(&second, "geometry:4:"), 1, "{second:?}");
+
+    let third = fx.tick();
+    assert_eq!(count(&third, "geometry:4:"), 0, "{third:?}");
+    assert_eq!(
+        divergence_of(&fx, 4),
+        Some(Divergence {
+            window: WindowId::new(4),
+            kind: DivergenceKind::FrameMismatch {
+                requested: planned,
+                observed: stuck,
+            },
+            attempts: 2,
+            exhausted: true,
+        })
+    );
+    // The give-up rests for a cooldown (four settle timeouts), reported all
+    // the while, and then the frame is requested again.
+    for tick in 0..3 {
+        clock.advance(RetryPolicy::default().settle_timeout);
         let log = fx.tick();
         assert_eq!(count(&log, "geometry:4:"), 0, "tick {tick}: {log:?}");
-        assert_eq!(divergence_of(&fx, 4), None);
-        assert!(
-            fx.session
-                .last_reconciliation()
-                .explained
-                .contains(&SettleOutcome {
-                    window: WindowId::new(4),
-                    requested: planned,
-                    effective: stuck,
-                    status: SettleStatus::Rejected,
-                })
-        );
-        clock.advance(RetryPolicy::default().settle_timeout);
+        assert!(divergence_of(&fx, 4).is_some_and(|divergence| divergence.exhausted));
     }
+    clock.advance(RetryPolicy::default().settle_timeout);
+    let log = fx.tick();
+    assert_eq!(count(&log, "geometry:4:"), 1, "{log:?}");
 }
 
 /// The last frame the fake was asked for `window` in `log`, from its
@@ -720,11 +729,6 @@ fn a_dropped_window_returns_at_once_after_its_order_was_given_up() {
     let mut fx = fixture(CONFIG);
     let clock = fx.manual_clock();
     let window = WindowId::new(1);
-    fx.shared
-        .pending_confirmation
-        .lock()
-        .unwrap()
-        .insert(window, Duration::from_millis(100));
     let grabbed = rect(12, 25, 500, 800);
     let mut inventory = snapshot();
     inventory.windows[0].frame = grabbed;
@@ -1063,7 +1067,6 @@ fn restoring_initial_geometry_goes_through_the_conciliator() {
 #[test]
 fn a_client_that_resizes_itself_back_is_requested_a_bounded_number_of_times() {
     let mut fx = fixture(CONFIG);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     // Window 1's frame order, satisfied since the session loaded.
     let tile = rect(0, 0, 500, 800);
