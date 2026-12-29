@@ -193,6 +193,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchLabel"]
         fn search_label(self: &SectionsModel) -> QString;
+        /// The neutral raster of the search field mark as JSON; empty for none.
+        #[qinvokable]
+        #[cxx_name = "searchArt"]
+        fn search_art(self: &SectionsModel) -> QString;
         /// The placeholder of the search field, from the shell tree.
         #[qinvokable]
         #[cxx_name = "searchPlaceholder"]
@@ -453,6 +457,8 @@ struct Entry {
     badge: String,
     /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
     badge_look: String,
+    /// The neutral raster of the section mark as JSON (`symbols.rs`); empty for none.
+    symbol_art: String,
 }
 
 pub struct SectionsModelRust {

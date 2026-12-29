@@ -525,7 +525,14 @@ crate::support::qt_tests! {
             open.corner("about-copy")[0] > open.corner("about-brand")[0],
             "the copy button is at the right of the card, not under the text"
         );
-        assert_eq!(open.text("about-copy", "icon.name"), "edit-copy-symbolic");
+        assert!(open.text("about-copy", "icon.source").starts_with("image://tessera-symbol/"));
+        let scale = open.root.item_scale("about-mark");
+        let width = (open.number("about-mark", "width") * scale).round() as u32;
+        let height = (open.number("about-mark", "height") * scale).round() as u32;
+        assert!(width > 0 && height > 0, "the identity mark has no size");
+        assert!(support::until(|| open.root.item_rgba("about-mark", width, height)
+            .is_some_and(|pixels| pixels.chunks_exact(4).any(|pixel| pixel[3] != 0))),
+            "the identity mark draws no pixels");
         // The confirmation stands under the card.
         assert_eq!(open.text("about-status", "visible"), "false");
         open.click("about-copy", "the identity card has no copy button");

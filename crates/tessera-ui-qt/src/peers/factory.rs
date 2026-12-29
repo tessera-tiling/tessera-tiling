@@ -18,7 +18,7 @@ use super::*;
 use crate::profile::*;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::preferences::pages::rows::{popup_help_id, rows, RowsError};
+use tessera_ui::preferences::pages::rows::{RowsError, popup_help_id, rows};
 use tessera_ui::toolkit::component::{NodeKind as Kind, Tree, TreeError, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
@@ -51,7 +51,6 @@ impl QtFactory {
             picture_scope: Rc::default(),
         }
     }
-
     /// Rasterizes the symbol the neutral node selects for the supplied Qt appearance.
     pub fn symbol_raster(
         node: &ResolvedNode,
@@ -144,6 +143,7 @@ impl QtFactory {
                 preview: node.preview,
                 miniature: node.miniature.clone(),
                 opens: node.opens,
+                symbol_art: crate::symbols::publish(node),
                 summary: node.summary.clone(),
             },
         );

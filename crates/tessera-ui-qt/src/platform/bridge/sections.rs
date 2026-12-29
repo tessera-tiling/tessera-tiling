@@ -4,6 +4,11 @@
 use super::*;
 use crate::preferences::shell;
 use cxx_qt::CxxQtType;
+use tessera_ui::SectionId;
+use tessera_ui::toolkit::component::Symbol;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::ResolvedNode;
+use tessera_ui::toolkit::realize::{Placement, resolve_tree};
 
 /// The pill a badge of `level` is drawn in, as the JSON `Sidebar.qml` reads; empty for none.
 fn badge_look(
@@ -16,6 +21,22 @@ fn badge_look(
         look["spoken"] = spoken.into();
         look.to_string()
     })
+}
+
+/// The nodes of the core's shell tree, which carry the marks of the sidebar.
+fn shell_marks(drawn: &DrawnValues, localizer: &tessera_i18n::Localizer) -> Vec<ResolvedNode> {
+    let tree = tessera_ui::preferences::pages::shell::shell(|_| true, SectionId::Application, None);
+    resolve_tree(&tree, drawn, localizer, Placement::Containers, false).unwrap_or_default()
+}
+
+/// The published raster of the node of `marks` that carries `symbol`, as JSON; empty for none.
+fn art_of(marks: &[ResolvedNode], symbol: Symbol) -> String {
+    marks
+        .iter()
+        .find(|node| node.symbol == Some(symbol))
+        .and_then(crate::symbols::publish)
+        .map(|art| serde_json::json!(art).to_string())
+        .unwrap_or_default()
 }
 
 impl qobject::SectionsModel {
@@ -41,6 +62,7 @@ impl qobject::SectionsModel {
             SectionRole::Description => variant(&entry.description),
             SectionRole::Badge => variant(&entry.badge),
             SectionRole::BadgeLook => variant(&entry.badge_look),
+            SectionRole::SymbolArt => variant(&entry.symbol_art),
         }
     }
 
@@ -57,6 +79,7 @@ impl qobject::SectionsModel {
             .map(|app| {
                 let words = app.localizer();
                 let drawn = app.drawn();
+                let marks = shell_marks(&drawn, &words);
                 shell::nav(&app.model(), &words)
                     .into_iter()
                     .enumerate()
@@ -66,6 +89,7 @@ impl qobject::SectionsModel {
                         choice: page.choice,
                         subtitle: page.description,
                         icon: page.icon.to_owned(),
+                        symbol_art: art_of(&marks, Symbol::Section(page.section)),
                         section: i32::try_from(position).unwrap_or(0),
                         anchor: String::new(),
                         panel: crate::preferences::navigation::panel_role(page.section).to_owned(),
@@ -113,6 +137,13 @@ impl qobject::SectionsModel {
         }
     }
 
+    pub fn search_art(&self) -> QString {
+        app().map_or_else(QString::default, |app| {
+            let marks = shell_marks(&app.drawn(), &app.localizer());
+            QString::from(&art_of(&marks, Symbol::Search))
+        })
+    }
+
     pub fn search_label(&self) -> QString {
         app().map_or_else(QString::default, |app| {
             QString::from(&shell::search_texts(&app.model(), &app.localizer()).0)
@@ -157,6 +188,7 @@ impl qobject::SectionsModel {
                                 title: hit.label.clone(),
                                 choice: hit.label,
                                 icon: String::new(),
+                                symbol_art: String::new(),
                                 section: i32::try_from(hit.page).unwrap_or(0),
                                 anchor: hit.anchor,
                                 panel: sections

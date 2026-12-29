@@ -186,18 +186,6 @@ QQC2.ScrollView {
     }
 
 
-    // The glyph of a symbol the core names beside a node's text, as this look draws it; empty
-    // for a symbol this look has no glyph for.
-    function iconFor(symbol) {
-        switch (symbol) {
-        case "plus": return "list-add-symbolic";
-        case "moveearlier": return "go-up-symbolic";
-        case "movelater": return "go-down-symbolic";
-        case "remove": return "user-trash-symbolic";
-        default: return "";
-        }
-    }
-
     // The fill and the focus ring of a row of the cycle, both parallel to the corners of its box.
     component CycleRowGround: Rectangle {
         id: ground
@@ -853,18 +841,12 @@ QQC2.ScrollView {
                                         Layout.preferredWidth: Translation.iconSmall
                                         Layout.preferredHeight: Translation.iconSmall
                                         Layout.alignment: Qt.AlignVCenter
-                                        Kirigami.Icon {
+                                        SymbolIcon {
                                             id: grip
 
                                             objectName: "layout-grip-" + row.modelData.key
                                             // Sized, not anchored: the drag moves the grip and resets it home after.
-                                            width: parent.width
-                                            height: parent.height
-                                            source: Ui.symbol(row.gripNode ? row.gripNode.symbol : "")
                                             // A theme without the Breeze handle draws the freedesktop one, not a blank.
-                                            fallback: Ui.symbol("gripfallback")
-                                            isMask: true
-                                            color: Ui.textColor
                                             opacity: Translation.opacityDescription
                                             Accessible.ignored: true
                                             // The drag is driven here, not bound: the move happens only on Drag.drop().
@@ -890,6 +872,9 @@ QQC2.ScrollView {
                                                     }
                                                 }
                                             }
+                                            anchors.centerIn: parent
+                                            art: row.gripNode?.symbolArt ?? null
+                                            symbol: row.gripNode?.symbol ?? ""
                                         }
                                     }
 
@@ -998,12 +983,9 @@ QQC2.ScrollView {
                             contentItem: RowLayout {
                                 spacing: Translation.values.spacingRelated
 
-                                Kirigami.Icon {
-                                    source: root.iconFor(root.add ? root.add.symbol : "")
-                                    color: Kirigami.Theme.linkColor
-                                    isMask: true
-                                    implicitWidth: Translation.iconSmall
-                                    implicitHeight: Translation.iconSmall
+                                SymbolIcon {
+                                    art: root.add?.symbolArt ?? null
+                                    symbol: root.add?.symbol ?? ""
                                 }
 
                                 QQC2.Label {
@@ -1578,13 +1560,10 @@ QQC2.ScrollView {
                                     contentItem: RowLayout {
                                         spacing: Translation.values.spacingTight
 
-                                        Kirigami.Icon {
+                                        SymbolIcon {
                                             objectName: parent.parent.objectName + "-icon"
-                                            source: root.iconFor(modelData.symbol ?? "")
-                                            isMask: true
-                                            color: enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
-                                            implicitWidth: Translation.iconSmall
-                                            implicitHeight: Translation.iconSmall
+                                            art: modelData?.symbolArt ?? null
+                                            symbol: modelData?.symbol ?? ""
                                         }
 
                                         QQC2.Label {
@@ -1883,7 +1862,10 @@ QQC2.ScrollView {
                                         readonly property string nodeId: cliRow.copy?.id ?? ""
                                         objectName: "layouts-cli-copy"
                                         visible: cliRow.copy !== null
-                                        icon.name: cliRow.copy ? Ui.symbol(cliRow.copy.symbol) : ""
+                                        icon.source: Ui.symbolSource(cliRow.copy?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                                        icon.color: "transparent"
+                                        icon.width: Translation.iconSmall
+                                        icon.height: Translation.iconSmall
                                         text: Ui.text(cliRow.copy)
                                         Accessible.name: text
                                         onClicked: root.press(cliRow.copy.id)

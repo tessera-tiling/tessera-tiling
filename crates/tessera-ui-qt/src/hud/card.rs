@@ -250,6 +250,8 @@ pub struct CardContent {
     pub artwork: Option<serde_json::Value>,
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
+    /// The mark of Tessera on the edge of the card.
+    pub mark: Option<crate::symbols::SymbolArt>,
     pub comparison: Option<CardComparison>,
     #[doc(hidden)]
     pub picture_lease: Option<PictureLease>,
@@ -269,6 +271,7 @@ impl CardContent {
             "frames": self.frames,
             "artwork": self.artwork,
             "sign": self.sign,
+            "mark": self.mark,
         })
     }
 }
@@ -356,8 +359,10 @@ pub(super) fn card_content_of(
             .unwrap_or_default(),
         sign: parts
             .sign()
-            .map(|level| sign_json(&drawn.hud, level))
+            .and_then(|_| record(parts.title)?.symbol_art)
+            .map(|art| serde_json::json!(art).to_string())
             .unwrap_or_default(),
+        mark: parts.mark.and_then(record).and_then(|peer| peer.symbol_art),
     }
 }
 

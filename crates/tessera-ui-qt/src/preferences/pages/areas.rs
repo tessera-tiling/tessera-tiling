@@ -60,6 +60,7 @@ pub(crate) fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<Value> {
         "marksStart": node.window_marks_start(),
         // The symbol beside the text, by name: the QML maps it to its own glyph (`Ui.symbol`).
         "symbol": node.symbol.map(|symbol| word(&symbol)),
+        "symbolArt": record.symbol_art,
         "miniature": node
             .miniature
             .as_ref()

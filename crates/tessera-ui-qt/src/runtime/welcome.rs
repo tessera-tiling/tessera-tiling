@@ -3,10 +3,11 @@ use super::*;
 use crate::peers::json::{measure_name, symbol_word};
 use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
-use tessera_ui::toolkit::component::{Look, NodeKind, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::container_form;
 use tessera_ui::toolkit::names::Spacing;
+use tessera_ui::toolkit::realize::{Placement, resolve_tree};
 
 #[test]
 fn artwork_qt_welcome_uses_neutral_pictures() {
@@ -182,11 +183,26 @@ fn payload(
             json!({"picture": drawing, "caption": caption})
         })
         .collect();
+    let resolved = resolve_tree(
+        &Tree::new(root.clone()).ok()?,
+        &drawn,
+        &l,
+        Placement::Containers,
+        false,
+    )
+    .ok()?;
+    let art = |node: &TreeNode| {
+        resolved
+            .iter()
+            .find(|found| found.id == node.id)
+            .and_then(crate::symbols::publish)
+    };
     let [mark, texts] = part("head")?.children.as_slice() else {
         return None;
     };
     let head = json!({
         "symbol": mark.symbol.map(symbol_word),
+        "symbolArt": art(mark),
         "size": measure_name(welcome::MARK_SIZE),
         "title": label(&texts.children[0]),
         "intro": label(&texts.children[1]),
@@ -200,6 +216,7 @@ fn payload(
             let mut lines = card.children[0].children.iter().map(label);
             json!({
                 "symbol": card.symbol.map(symbol_word),
+                "symbolArt": art(card),
                 "boxed": card.look == Look::StatusBanner,
                 "title": lines.next(),
                 "detail": lines.next().unwrap_or_default(),

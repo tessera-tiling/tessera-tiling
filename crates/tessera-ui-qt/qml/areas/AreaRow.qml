@@ -182,15 +182,12 @@ Rectangle {
                 Layout.preferredHeight: Translation.values.measureAppTileSize
                 radius: Translation.measureControlRadius
                 color: line.scheme ? line.scheme.window.fill : "transparent"
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "areas-window-icon-" + line.modelData.key
                     anchors.centerIn: parent
-                    width: Translation.iconSmall
-                    height: Translation.iconSmall
-                    source: line.iconNode ? Ui.symbol(line.iconNode.symbol) : ""
-                    isMask: true
-                    color: line.scheme ? line.scheme.accent.fill : Ui.textColor
                     Accessible.ignored: true
+                    art: line.iconNode?.symbolArt ?? null
+                    symbol: line.iconNode?.symbol ?? ""
                 }
             }
             ColumnLayout {
@@ -273,14 +270,13 @@ Rectangle {
             readonly property string ruleLabel: line.rule ? (line.rule.accessibleName || Ui.text(line.rule)) : ""
             // `sliders` glyph (the rules section's own, bundled), drawn in the ink of the page: the style's own
             // tool-button icon takes the theme ink, which the white row leaves unreadable.
-            icon.name: "app.tesseratiling.Tessera-rules-symbolic"
+            icon.source: Ui.symbolSource(line.rule?.symbolArt, Ui.dark, Screen.devicePixelRatio)
             display: QQC2.AbstractButton.IconOnly
-            contentItem: Kirigami.Icon {
-                source: parent.icon.name
-                isMask: true
-                color: Ui.textColor
-                implicitWidth: Translation.iconRegular
-                implicitHeight: Translation.iconRegular
+            contentItem: Item {
+                SymbolIcon {
+                    anchors.centerIn: parent
+                    art: line.rule?.symbolArt ?? null
+                }
             }
             Accessible.name: ruleLabel
             QQC2.ToolTip.text: ruleLabel
