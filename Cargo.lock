@@ -6602,6 +6602,8 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.24",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
