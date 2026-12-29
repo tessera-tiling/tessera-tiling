@@ -2,15 +2,13 @@
 //! Buttons, links and text entries.
 
 pub(super) use crate::preferences::widgets::system_symbol;
-use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell,
     NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh, NSLineBreakMode, NSTextField,
 };
 use objc2_foundation::NSString;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
+use tessera_ui::toolkit::component::{Look, NodeKind, Symbol};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{SizeRule, TranslationTable};
 use tessera_ui::toolkit::names::Measure;
@@ -134,51 +132,31 @@ mod color_tests {
     }
 }
 
-/// The SF Symbols name of a core symbol a button or a picture of a page draws (the
-/// system's names of its own symbols). A section is the symbol its row of the sidebar draws.
-/// `None` for a symbol another table draws: the drawn parts their own marks.
+/// The system image of a symbol the core has no picture for: the mark of a regular expression,
+/// and the icon an extension registered for its section.
 pub(super) fn sf_symbol(symbol: Symbol) -> Option<&'static str> {
     match symbol {
-        Symbol::Section(_) => nav_symbol(symbol),
-        Symbol::Copy => Some("doc.on.doc"),
-        Symbol::Plus => Some("plus"),
-        Symbol::Edit => Some("pencil"),
-        Symbol::Remove => Some("trash"),
-        Symbol::Target => Some("scope"),
-        Symbol::Grip => Some("line.3.horizontal"),
         Symbol::Regex => Some("chevron.left.forwardslash.chevron.right"),
-        Symbol::MoveEarlier => Some("chevron.up"),
-        Symbol::MoveLater => Some("chevron.down"),
-        // One SF Symbol per kind of application; a plain window for one the core cannot tell.
-        Symbol::Application(glyph) => Some(match glyph {
-            AppGlyph::Browser => "safari",
-            AppGlyph::Terminal => "terminal",
-            AppGlyph::Editor => "square.and.pencil",
-            AppGlyph::Calculator => "plus.forwardslash.minus",
-            AppGlyph::Folder => "folder",
-            AppGlyph::Music => "music.note",
-            AppGlyph::Window => "macwindow",
-        }),
-        Symbol::Monitor => Some("display"),
-        Symbol::Clear => Some("xmark"),
-        // The glyph a banner leads with: the status of a permission, or its level.
-        // The core name identifies the state; SF Symbols owns the platform glyph.
-        Symbol::StatusGranted | Symbol::Level(Level::Success) => Some("checkmark.circle.fill"),
-        Symbol::StatusDenied => Some("nosign"),
-        Symbol::Warning | Symbol::Level(Level::Failure | Level::Warning) => {
-            Some("exclamationmark.triangle")
-        }
-        Symbol::Level(Level::Info) => Some("info.circle"),
-        Symbol::StatusUnknown
-        | Symbol::StatusRevoked
-        | Symbol::BenefitArrange
-        | Symbol::BenefitNoRecording
-        | Symbol::BenefitLocal
-        | Symbol::BrandMark
-        | Symbol::OwnApplication
-        | Symbol::Permission
-        | Symbol::Disclosure
-        | Symbol::Search => None,
+        _ => nav_symbol(symbol),
+    }
+}
+
+/// Puts the picture of the symbol of `node` on `button`: before its title, after it for a
+/// disclosure, or alone on an icon button.
+pub(super) fn set_button_symbol(button: &NSButton, node: &ResolvedNode) {
+    let Some(image) = super::symbol::image(node, button)
+        .or_else(|| node.symbol.and_then(sf_symbol).and_then(system_symbol))
+    else {
+        return;
+    };
+    if node.text.is_none() {
+        button.setImage(Some(&image));
+        button.setImagePosition(NSCellImagePosition::ImageOnly);
+    } else if node.symbol == Some(Symbol::Disclosure) {
+        button.setImage(Some(&image));
+        button.setImagePosition(NSCellImagePosition::ImageTrailing);
+    } else {
+        widgets::symbol_before_title(button, &image);
     }
 }
 
@@ -200,16 +178,7 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
             NSLayoutConstraintOrientation::Horizontal,
         );
     }
-    if let Some(image) = super::symbol::image(node, button) {
-        button.setImage(Some(&image));
-        button.setImagePosition(if node.opens.is_some() {
-            NSCellImagePosition::ImageTrailing
-        } else if node.text.is_some() {
-            NSCellImagePosition::ImageLeft
-        } else {
-            NSCellImagePosition::ImageOnly
-        });
-    }
+    set_button_symbol(button, node);
 }
 
 impl AppKitFactory {
@@ -314,6 +283,7 @@ impl AppKitFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tessera_ui::toolkit::app_glyph::AppGlyph;
 
     const GLYPHS: [AppGlyph; 7] = [
         AppGlyph::Browser,
@@ -325,34 +295,16 @@ mod tests {
         AppGlyph::Window,
     ];
 
-    /// Every kind of application has its own SF Symbol, and the system knows it.
+    /// Only a symbol the core has no picture for keeps a system image.
     #[test]
-    fn each_app_glyph_has_a_distinct_system_symbol() {
-        let mut names = Vec::new();
-        for glyph in GLYPHS {
-            let name = sf_symbol(Symbol::Application(glyph)).expect("a name");
-            assert!(
-                system_symbol(name).is_some(),
-                "{name} missing on this system"
-            );
-            names.push(name);
-        }
-        names.sort_unstable();
-        names.dedup();
-        assert_eq!(names.len(), GLYPHS.len());
-    }
-
-    /// A section a page draws (the glyph of a Pro benefit) is the symbol of its sidebar row.
-    #[test]
-    fn a_section_symbol_is_the_symbol_of_its_sidebar_row() {
+    fn only_native_owned_symbols_have_a_system_image() {
         use tessera_ui::preferences::navigation::SectionId;
-        let symbol = Symbol::Section(SectionId::Layouts);
-        let name = sf_symbol(symbol).expect("a section has an SF symbol");
-        assert_eq!(Some(name), nav_symbol(symbol));
-        assert!(
-            system_symbol(name).is_some(),
-            "{name} missing on this system"
-        );
+        assert_eq!(sf_symbol(Symbol::Section(SectionId::Layouts)), None);
+        for glyph in GLYPHS {
+            assert_eq!(sf_symbol(Symbol::Application(glyph)), None);
+        }
+        let regex = sf_symbol(Symbol::Regex).expect("a name");
+        assert!(system_symbol(regex).is_some(), "{regex} missing");
     }
 }
 

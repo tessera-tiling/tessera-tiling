@@ -355,7 +355,7 @@ impl AppKitFactory {
                     && NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast())
                 .then_some((f64::from(values.edge), &*ink));
                 widgets::style_surface(&tile, Some(&fill), edge, Some(f64::from(radius)));
-                image.setContentTintColor(None);
+                image.setContentTintColor(Some(&ink));
                 tile.setContentView(Some(&image));
                 let side = f64::from(side);
                 tile.setTranslatesAutoresizingMaskIntoConstraints(false);

@@ -12,7 +12,7 @@ impl AppKitPeer {
                 && node.symbol.is_some()
                 && button.downcast_ref::<AddRowButton>().is_none()
             {
-                button.setImage(super::super::symbol::image(node, button).as_deref());
+                super::super::controls::set_button_symbol(button, node);
             }
             apply_state(view, node);
             if node.kind == NodeKind::Diagram

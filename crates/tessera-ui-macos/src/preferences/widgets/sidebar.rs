@@ -29,6 +29,7 @@ use tessera_ui::toolkit::names::{Color, Measure, Spacing};
 use super::{activate, titlebar_height};
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui_tables::macos::AppKitTable;
 
 mod cell;
@@ -44,6 +45,18 @@ fn panel_inset() -> f64 {
     f64::from(AppKitTable.spacing(Spacing::PanelInset))
 }
 
+/// The node a page row draws its symbol from. Rows compare by what the picture shows.
+#[derive(Clone, Debug)]
+pub struct SidebarSymbol(pub Box<ResolvedNode>);
+
+impl PartialEq for SidebarSymbol {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.symbol == other.0.symbol && self.0.enabled == other.0.enabled
+    }
+}
+
+impl Eq for SidebarSymbol {}
+
 /// One row of the sidebar list: a group header, a page, or the line before the untitled last
 /// group.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,7 +65,7 @@ pub enum SidebarRow {
     Separator,
     Page {
         title: String,
-        symbol: &'static str,
+        symbol: SidebarSymbol,
         page: usize,
         /// The shared badge the row carries, if any: its text and its level.
         badge: Option<(String, Level)>,
@@ -165,7 +178,7 @@ define_class!(
                 } => sidebar_cell(
                     mtm,
                     title,
-                    Some(symbol),
+                    Some(&symbol.0),
                     badge
                         .as_ref()
                         .map(|(text, level)| (text.as_str(), *level, &self.ivars().drawn)),

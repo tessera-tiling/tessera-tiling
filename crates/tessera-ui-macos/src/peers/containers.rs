@@ -32,14 +32,11 @@ mod configure;
 pub(in crate::peers) use configure::*;
 
 impl AppKitFactory {
-    /// The glyph that leads a node of `symbol`, as wide and high as an icon beside a line of text.
-    pub(in crate::peers) fn level_glyph(
-        &self,
-        node: &ResolvedNode,
-        symbol: Symbol,
-    ) -> Retained<NSImageView> {
+    /// The glyph that leads a node with a symbol, as wide and high as an icon beside a line of
+    /// text.
+    pub(in crate::peers) fn level_glyph(&self, node: &ResolvedNode) -> Retained<NSImageView> {
         let glyph = NSImageView::new(self.mtm);
-        paint_glyph(&glyph, node, symbol);
+        paint_glyph(&glyph, node);
         let side = f64::from(self.table.metric(Measure::IconSide));
         widgets::activate(&[
             glyph.widthAnchor().constraintEqualToConstant(side),
@@ -50,12 +47,17 @@ impl AppKitFactory {
     }
 }
 
-/// Draws the leading `glyph` of `node`: the system's symbol, tinted with the colour of its level.
-/// A symbol with no system symbol of its own shows the glyph of the node's level.
-pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode, symbol: Symbol) {
-    let _ = symbol;
+/// Draws the leading `glyph` of `node` as the core says: a symbol that names no state shows the
+/// glyph of the node's level, in the ink of that level.
+pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode) {
+    let mut sign = node.clone();
+    if let Some(requested) = node.symbol {
+        let (symbol, ink) = tessera_ui::toolkit::emphasis::status_glyph(node.level, requested);
+        sign.symbol = Some(symbol);
+        sign.layout.ink = Some(ink);
+    }
     glyph.setContentTintColor(None);
-    glyph.setImage(super::symbol::image(node, glyph).as_deref());
+    glyph.setImage(super::symbol::image(&sign, glyph).as_deref());
 }
 
 impl AppKitFactory {
@@ -281,12 +283,9 @@ impl AppKitFactory {
                 .constraintLessThanOrEqualToAnchor(&stack.widthAnchor())
                 .setActive(true);
         }
-        // A banner leads with the glyph of its symbol: the system's symbol, tinted with the
-        // colour of its level.
-        if kind == NodeKind::Banner
-            && let Some(symbol) = node.symbol
-        {
-            let glyph = self.level_glyph(node, symbol);
+        // A banner leads with the glyph of its symbol, as `paint_glyph` draws it.
+        if kind == NodeKind::Banner && node.symbol.is_some() {
+            let glyph = self.level_glyph(node);
             if headed_column(node) {
                 // Over the title and the line under it: the glyph stands before the column,
                 // centred on it, in the room the stack leaves at its start.
@@ -313,9 +312,9 @@ impl AppKitFactory {
         }
         // The sign of a reason stands before its first word, in the room the core keeps for it.
         if kind == NodeKind::Note
-            && let Some(symbol @ Symbol::Level(_)) = node.symbol
+            && let Some(Symbol::Level(_)) = node.symbol
         {
-            let sign = self.level_glyph(node, symbol);
+            let sign = self.level_glyph(node);
             sign.setTranslatesAutoresizingMaskIntoConstraints(false);
             stack.addSubview(&sign);
             let room = tessera_ui::toolkit::layout::sign_room(kind, node.symbol, &self.table);

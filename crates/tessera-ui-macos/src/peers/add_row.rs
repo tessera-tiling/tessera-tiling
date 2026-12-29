@@ -68,13 +68,11 @@ impl AddRowButton {
         this
     }
 
-    /// Paints the symbol and the words in the accent the core holds in force now: each update
-    /// of the row repaints them, so a changed accent reaches an open row.
+    /// Paints the words in the accent the core holds in force now: each update of the row
+    /// repaints them, so a changed accent reaches an open row.
     fn paint_accent(&self) {
         let accent = super::helpers::text_color(Color::Accent);
-        let ivars = self.ivars();
-        ivars.glyph.setContentTintColor(Some(&accent));
-        ivars.label.setTextColor(Some(&accent));
+        self.ivars().label.setTextColor(Some(&accent));
     }
 
     /// Shows `text`: the line draws it, and a screen reader reads it as the name of the button.
@@ -108,7 +106,6 @@ impl AddRowButton {
         });
         ivars.line.setSpacing(f64::from(values.add_gap));
         let image = super::symbol::image(node, &ivars.glyph);
-        ivars.glyph.setContentTintColor(None);
         ivars.glyph.setImage(image.as_deref());
         ivars.glyph.setHidden(image.is_none());
     }
