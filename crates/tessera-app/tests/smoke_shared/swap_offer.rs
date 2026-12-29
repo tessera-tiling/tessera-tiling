@@ -35,7 +35,7 @@ pub trait Desktop {
 }
 
 fn tall_session(work: Rect, minimum_sizes: &[(u32, u32)]) -> tessera_core::model::Session {
-    use tessera_core::commands::{Command, apply_command};
+    use tessera_core::commands::{apply_command, Command};
     use tessera_core::layout::{LayoutId, WindowFrameMargins, WindowId};
     use tessera_core::model::{OutputId, Session, WorkspaceId};
     use tessera_core::observed::Window;
@@ -141,8 +141,8 @@ pub fn prove_offer(
     minimum_sizes: &[(u32, u32)],
     cycle: &[tessera_core::layout::LayoutId],
 ) -> ExpectedOffer {
-    use tessera_core::commands::{Command, apply_command, stage_swap};
-    use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
+    use tessera_core::commands::{apply_command, stage_swap, Command};
+    use tessera_core::layout::{suggest_builtin_swap_layout, WindowId};
     use tessera_core::model::OutputId;
     let output = OutputId::new(0);
     let mut session = tall_session(work, minimum_sizes);
@@ -193,8 +193,8 @@ pub fn prove_no_fit(
     cycle: &[tessera_core::layout::LayoutId],
     focus_index: usize,
 ) {
-    use tessera_core::commands::{Command, apply_command};
-    use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
+    use tessera_core::commands::{apply_command, Command};
+    use tessera_core::layout::{suggest_builtin_swap_layout, WindowId};
     assert!(focus_index > 0 && focus_index < minima.len());
     let mut session = tall_session(work, minima);
     session
@@ -227,8 +227,8 @@ pub fn scaled_no_fit_minima(
     work: Rect,
     cycle: &[tessera_core::layout::LayoutId],
 ) -> [(u32, u32); 4] {
-    use tessera_core::commands::{Command, apply_command};
-    use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
+    use tessera_core::commands::{apply_command, Command};
+    use tessera_core::layout::{suggest_builtin_swap_layout, WindowId};
     let width = |percent: u64| (u64::from(work.width()) * percent / 100) as u32;
     let height = |percent: u64| (u64::from(work.height()) * percent / 100) as u32;
     let mut initial_rejected = 0;
@@ -547,6 +547,10 @@ pub enum ExpiryObservation {
 /// A vanished button proves no movement, but only a visible stale button tests its callback.
 pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) -> ExpiryObservation {
     let before = desktop.frames();
+    assert!(
+        desktop.button_visible("Use this layout and swap"),
+        "expiry check requires an initially visible action"
+    );
     std::thread::sleep(lifetime);
     let observation = if desktop.button_visible("Use this layout and swap") {
         desktop.press_button("Use this layout and swap");

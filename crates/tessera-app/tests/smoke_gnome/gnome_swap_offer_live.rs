@@ -83,12 +83,6 @@ fn ensure_clean_shell() {
     );
 }
 
-fn clear_previous_swap_notices() {
-    shell(
-        "(() => { for(const s of Main.messageTray.getSources()) for(const n of [...s.notifications]) { const body=n.body || ''; if((n.title==='Tessera' && (body.includes('This swap does not fit here') || body.includes('swapped places'))) || (n.title==='Tessera swap evidence' && body.includes('do not fit'))) n.destroy(); } return true; })()",
-    );
-}
-
 fn numbers(code: &str) -> Vec<i32> {
     let raw = shell(code);
     let decoded = decode_shell_value(&raw);
@@ -160,7 +154,6 @@ impl GnomeDesktop {
 
 impl scenario::Desktop for GnomeDesktop {
     fn start(&mut self, config: &str) {
-        clear_previous_swap_notices();
         std::fs::write(self.config.join("tessera/tessera.yml"), config).unwrap();
         let log = std::fs::File::create(self.dir.join("tessera.log")).unwrap();
         let binary = tessera_app_test_support::harness::cli::cli_test_binary();

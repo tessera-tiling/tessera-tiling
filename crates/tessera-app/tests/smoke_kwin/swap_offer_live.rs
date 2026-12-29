@@ -16,15 +16,20 @@ import gi, sys, time
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi
 Atspi.init()
+def words(node):
+    return [node.get_name() or ''] + [word for i in range(node.get_child_count()) for word in words(node.get_child_at_index(i))]
+def button(node, label):
+    if node.get_role_name() == 'button' and node.get_name() == label and node.get_state_set().contains(Atspi.StateType.SHOWING): return node
+    for i in range(node.get_child_count()):
+        found = button(node.get_child_at_index(i), label)
+        if found: return found
 def walk(node, label):
-    if node.get_role_name() == 'button' and node.get_name() == label:
-        state = node.get_state_set()
-        if state.contains(Atspi.StateType.SHOWING):
-            return node
+    if node.get_role_name() == 'notification' and node.get_state_set().contains(Atspi.StateType.SHOWING):
+        text = words(node)
+        if any('This swap does not fit here' in s or 'swapped places' in s for s in text): return button(node, label)
     for i in range(node.get_child_count()):
         found = walk(node.get_child_at_index(i), label)
         if found: return found
-    return None
 end = time.monotonic() + (0 if len(sys.argv) > 2 and sys.argv[2] == 'probe' else 12)
 saw_plasma = False
 while True:
@@ -36,8 +41,9 @@ while True:
             node = walk(app, sys.argv[1])
             if node:
                 if len(sys.argv) > 2 and sys.argv[2] == 'press':
-                    action = node.get_action_iface()
-                    if not action or not action.do_action(0): raise SystemExit('button press failed')
+                    rect = node.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+                    if rect.width <= 0 or rect.height <= 0: raise SystemExit('button has no screen extent')
+                    print(rect.x + rect.width // 2, rect.y + rect.height // 2)
                 raise SystemExit(0)
     if time.monotonic() >= end: break
     time.sleep(.1)
@@ -342,15 +348,47 @@ impl Desktop for Plasma {
             .click_at(frame.x() + (frame.width() / 2) as i32, frame.y() + 10);
     }
     fn focused_window(&mut self) -> Option<usize> {
-        let focus = self.conn.get_input_focus().ok()?.reply().ok()?.focus;
-        self.windows.iter().position(|window| window.id() == focus)
+        use tessera_backend_kwin::protocol::{BUS_NAME, INTERFACE, KWinInspectReply, OBJECT_PATH};
+        let bus = futures_lite::future::block_on(zbus::Connection::session()).ok()?;
+        let reply = futures_lite::future::block_on(bus.call_method(
+            Some(BUS_NAME),
+            OBJECT_PATH,
+            Some(INTERFACE),
+            "Inspect",
+            &(),
+        ))
+        .ok()?;
+        let json: String = reply.body().deserialize().ok()?;
+        let KWinInspectReply::Pages(pages) = serde_json::from_str(&json).ok()? else {
+            return None;
+        };
+        let focused = pages.first()?.focused_window?;
+        let title = pages
+            .iter()
+            .flat_map(|page| &page.windows)
+            .find(|window| window.id == focused)?
+            .title
+            .as_deref()?;
+        (0..self.windows.len()).find(|index| title == format!("swap-kde-{}", index + 1))
     }
     fn press_shortcut(&mut self, name: &str) {
         assert_eq!(name, "swap-main");
         self.keyboard.chord(&[56, 42, 28]);
     }
     fn press_button(&mut self, label: &str) {
-        run("/usr/bin/python3", &["-c", ACCESSIBLE, label, "press"]);
+        let coordinates = run("/usr/bin/python3", &["-c", ACCESSIBLE, label, "press"]);
+        let mut coordinates = coordinates.split_whitespace();
+        let x = coordinates
+            .next()
+            .expect("button x coordinate")
+            .parse()
+            .expect("numeric x");
+        let y = coordinates
+            .next()
+            .expect("button y coordinate")
+            .parse()
+            .expect("numeric y");
+        self.pointer.click_at(x, y);
     }
     fn button_visible(&mut self, label: &str) -> bool {
         let result = Command::new("/usr/bin/python3")
