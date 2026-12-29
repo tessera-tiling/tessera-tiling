@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::*;
 
 pub(super) fn precondition(original: bool) -> Option<&'static str> {
     use tessera_backend_macos::client::AxClient;
