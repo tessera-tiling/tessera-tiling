@@ -344,52 +344,55 @@ fn apply_picture_action(
         let work_cancel = cancel.clone();
         #[cfg(debug_assertions)]
         let gate = TEST_GATE.with_borrow_mut(Option::take);
-        let submitted = PictureQueue::shared().submit(
-            cancel,
-            move || {
-                let frame = (|| {
-                    let frame =
-                        spec.source
-                            .artwork(tessera_ui::preview::artwork::PictureContext {
-                                playback,
-                                ..spec.context
-                            })?;
-                    if work_cancel.is_cancelled() {
-                        return None;
-                    }
-                    let mut pixels = frame.raster(spec.pixels.0, spec.pixels.1)?;
-                    for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
-                        for channel in [r, g, b] {
-                            *channel = ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
+        let submitted = PictureQueue::shared()
+            .submit(
+                cancel,
+                move || {
+                    let frame = (|| {
+                        let frame =
+                            spec.source
+                                .artwork(tessera_ui::preview::artwork::PictureContext {
+                                    playback,
+                                    ..spec.context
+                                })?;
+                        if work_cancel.is_cancelled() {
+                            return None;
                         }
+                        let mut pixels = frame.raster(spec.pixels.0, spec.pixels.1)?;
+                        for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
+                            for channel in [r, g, b] {
+                                *channel =
+                                    ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
+                            }
+                        }
+                        Some((
+                            pixels,
+                            reservation,
+                            frame.duration_ms,
+                            frame.loop_ms,
+                            frame.frame_ms,
+                        ))
+                    })();
+                    #[cfg(debug_assertions)]
+                    if let Some((started, release)) = gate {
+                        let _ = started.send(());
+                        let _ = release.recv();
                     }
-                    Some((
-                        pixels,
-                        reservation,
-                        frame.duration_ms,
-                        frame.loop_ms,
-                        frame.frame_ms,
-                    ))
-                })();
-                #[cfg(debug_assertions)]
-                if let Some((started, release)) = gate {
-                    let _ = started.send(());
-                    let _ = release.recv();
-                }
-                PreparedPicture {
-                    ticket,
-                    size: spec.context.size,
-                    frame,
-                }
-            },
-            move |prepared| {
-                let _ = send.try_send(prepared.unwrap_or(PreparedPicture {
-                    ticket,
-                    size: (0.0, 0.0),
-                    frame: None,
-                }));
-            },
-        );
+                    PreparedPicture {
+                        ticket,
+                        size: spec.context.size,
+                        frame,
+                    }
+                },
+                move |prepared| {
+                    let _ = send.try_send(prepared.unwrap_or(PreparedPicture {
+                        ticket,
+                        size: (0.0, 0.0),
+                        frame: None,
+                    }));
+                },
+            )
+            .is_ok();
         let event = if submitted {
             PictureEvent::Queued { ticket }
         } else {
