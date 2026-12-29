@@ -220,6 +220,8 @@ impl SymbolPictureSource {
 pub struct SymbolPictureKey {
     symbol: Symbol,
     surface: Surface,
+    /// Whether the node is an open fold, which turns its arrow.
+    open: bool,
     design: Design,
     dark: bool,
     high_contrast: bool,
@@ -482,6 +484,7 @@ impl ResolvedNode {
             key: SymbolPictureKey {
                 symbol,
                 surface: self.id.surface(),
+                open: self.is_open_fold(),
                 design: artwork.design,
                 dark: artwork.dark,
                 high_contrast: artwork.high_contrast,
@@ -505,6 +508,11 @@ impl ResolvedNode {
         })
     }
 
+    fn is_open_fold(&self) -> bool {
+        self.kind == crate::toolkit::component::NodeKind::Fold
+            && self.state == crate::toolkit::component::NodeState::Checked(true)
+    }
+
     fn symbol_selection(&self, context: ArtworkContext) -> Option<Artwork> {
         let ArtworkContext { design, size, .. } = context;
         let surface = self.id.surface();
@@ -526,6 +534,7 @@ impl ResolvedNode {
                 size: size.0.round() as u32,
                 active: true,
             },
+            (_, _, Symbol::Disclosure) if self.is_open_fold() => Artwork::Icon("down"),
             _ => Artwork::symbol(symbol, matches!(design, Design::Gnome | Design::Xfce))?,
         })
     }

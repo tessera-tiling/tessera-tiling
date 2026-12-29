@@ -187,3 +187,16 @@ fn selected_navigation_uses_the_drawn_wash_and_navigation_metric() {
         PreviewColor(text[0], text[1], text[2])
     );
 }
+
+#[test]
+fn an_open_fold_draws_another_picture_than_a_closed_one() {
+    let picture = |open| {
+        let mut n = node(Symbol::Disclosure);
+        n.kind = NodeKind::Fold;
+        n.state = crate::toolkit::component::NodeState::Checked(open);
+        n.symbol_picture(context(&n, false)).unwrap()
+    };
+    let (closed, open) = (picture(false), picture(true));
+    assert_ne!(closed.key, open.key);
+    assert_ne!(closed.raster(), open.raster());
+}

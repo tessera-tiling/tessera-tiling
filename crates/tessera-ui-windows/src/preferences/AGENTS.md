@@ -9,7 +9,7 @@ The parts of the WinUI Preferences window. The host-neutral helpers extract the 
 ## Key Files
 | File | Description |
 |---|---|
-| `pages.rs` | `NavEntry`, `PageShell`, `RowShell`; `PaneRule`; `navigation_entries`, `nav_glyph`, `page_shell`, `pane_rule`: read from `tessera_ui::preferences::navigation` and the drawn values; `nav_glyph` is a known deviation (a glyph table of this crate). |
+| `pages.rs` | `NavEntry`, `PageShell`, `RowShell`; `PaneRule`; `navigation_entries`, `contributed_glyph`, `page_shell`, `pane_rule`: read from `tessera_ui::preferences::navigation` and the drawn values; `contributed_glyph` is the glyph of an extension's section, the built-in sections draw the neutral symbol. |
 | `paint.rs` | `PlacedMonitor`, `MonitorPaint`, `monitor_paint`, `description_note`, `is_consumed_description`, `verbatim`, `MONITOR_BORDER_DIP` (known deviation: a stroke inset of this crate). |
 | `../preferences.rs` | `WinUiThemePalette`: semantic colour palette for WinUI 3 / Win32 surfaces (tests in `tests.rs`). |
 | `window.rs`, `window/` | `WinUiApp`, the controller-driven coordinator, with `owner.rs`, `change_port.rs`, `host.rs`, `reads.rs` (host-neutral); Windows only: `component.rs` (`PreferencesWindow`, `Message`; `component/chrome.rs`, `component/messages.rs`), `confirm.rs` (`ConfirmDialog`), `remote.rs` (live bridge and asks). |
@@ -23,7 +23,7 @@ The parts of the WinUI Preferences window. The host-neutral helpers extract the 
 ## For AI Agents
 
 ### Working In This Directory
-- Read every value from `tessera-ui` (known deviations: `MONITOR_BORDER_DIP`, `nav_glyph`); do not add a table, label or colour that duplicates it.
+- Read every value from `tessera-ui` (known deviation: `MONITOR_BORDER_DIP`); do not add a table, label or colour that duplicates it.
 - Keep `pages.rs`, `paint.rs`, `svg.rs` and the host-neutral `window/` files free of Win32 types so they compile and test on every host.
 
 ### Testing Requirements

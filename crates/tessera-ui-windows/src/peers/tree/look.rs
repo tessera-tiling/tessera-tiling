@@ -8,45 +8,6 @@ use tessera_ui::toolkit::drawn::WinTagSkin;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui_tables::windows::ContrastTheme;
 
-/// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
-pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
-    Some(match symbol? {
-        Symbol::Section(section) => crate::preferences::pages::nav_glyph(section),
-        Symbol::Plus => "\u{E710}",
-        Symbol::Copy => "\u{E8C8}",
-        Symbol::MoveEarlier => "\u{E70E}",
-        Symbol::MoveLater => "\u{E70D}",
-        Symbol::Clear => "\u{E711}",
-        Symbol::Edit => "\u{E70F}",
-        Symbol::Remove => "\u{E74D}",
-        Symbol::Disclosure => "\u{E76C}",
-        Symbol::Level(Level::Info) => "\u{E946}",
-        Symbol::Level(Level::Success) => "\u{E73E}",
-        Symbol::Level(Level::Warning) => "\u{E7BA}",
-        Symbol::Level(Level::Failure) => "\u{EA39}",
-        Symbol::Application(kind) => match kind {
-            AppGlyph::Browser => "\u{E774}",
-            AppGlyph::Terminal => "\u{E756}",
-            AppGlyph::Editor => "\u{E70F}",
-            AppGlyph::Calculator => "\u{E8EF}",
-            AppGlyph::Folder => "\u{E8B7}",
-            AppGlyph::Music => "\u{E8D6}",
-            AppGlyph::Window => "\u{E8A7}",
-        },
-        _ => return None,
-    })
-}
-
-/// The chevron of a fold header: down while its body stays shut, up once open.
-pub(super) const fn fold_chevron(open: bool) -> &'static str {
-    if open { "\u{E70E}" } else { "\u{E70D}" }
-}
-
-/// The size of that chevron: the expander glyph of the WinUI table, thinner than the title.
-pub(super) fn fold_chevron_size() -> f64 {
-    f64::from(Win32Translation::CHEVRON_GLYPH)
-}
-
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
 pub(super) fn is_dark() -> bool {
@@ -171,15 +132,6 @@ pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
     theme::contrast().map_or_else(tessera_ui_platform_windows::system_accent, |contrast| {
         preview(contrast.highlight)
     })
-}
-
-/// The ink of a text or a glyph in the accent. A highlight is a ground, so in a contrast theme
-/// the ink is that of the window.
-pub(super) fn accent_ink() -> Color {
-    theme::contrast().map_or_else(
-        || native_color(accent_paint(is_dark(), Role::WindowBackground).text()),
-        |contrast| rgb(contrast.window_text),
-    )
 }
 
 fn native_color([r, g, b]: [u8; 3]) -> Color {

@@ -9,6 +9,7 @@ use tessera_ui::toolkit::names::{ColorSpec, Text};
 use tessera_ui_tables::windows::ContrastTheme;
 
 mod permission_paint;
+mod symbol;
 
 #[test]
 fn the_core_heading_levels_map_to_distinct_uia_heading_levels() {
@@ -23,38 +24,16 @@ fn the_core_heading_levels_map_to_distinct_uia_heading_levels() {
 }
 
 #[test]
-fn each_kind_of_application_has_its_own_glyph() {
-    let kinds = [
-        AppGlyph::Browser,
-        AppGlyph::Terminal,
-        AppGlyph::Editor,
-        AppGlyph::Calculator,
-        AppGlyph::Folder,
-        AppGlyph::Music,
-        AppGlyph::Window,
-    ];
-    let mut glyphs: Vec<_> = kinds
-        .map(|kind| glyph(Some(Symbol::Application(kind))).expect("a glyph"))
-        .into();
-    glyphs.sort_unstable();
-    glyphs.dedup();
-    assert_eq!(glyphs.len(), kinds.len());
-}
-
-#[test]
 fn a_label_draws_a_sign_only_where_the_core_keeps_room_for_one() {
     let table = WinUiTranslation::default();
     let root = NodeId::root(Surface::Preferences);
     let note = |symbol| TreeNode::new(root.child("note"), NodeKind::Note).with_symbol(symbol);
-    assert!(sign_of(&note(Symbol::Level(Level::Failure)), &table).is_some());
-    assert!(
-        sign_of(&note(Symbol::Remove), &table).is_none(),
-        "a symbol that keeps no room draws no sign"
-    );
-    assert!(sign_of(&note(Symbol::Disclosure), &table).is_none());
+    assert!(sign_of(&note(Symbol::Level(Level::Failure)), &table));
+    assert!(sign_of(&note(Symbol::Remove), &table));
+    assert!(sign_of(&note(Symbol::Disclosure), &table));
     let label = TreeNode::new(root.child("label"), NodeKind::Info)
         .with_symbol(Symbol::Level(Level::Failure));
-    assert!(sign_of(&label, &table).is_none(), "a label keeps no room");
+    assert!(!sign_of(&label, &table));
 }
 
 #[test]
@@ -411,8 +390,6 @@ fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
     crate::platform::theme::set_contrast(Some(ON_BLACK));
     assert_eq!(brand_color(accent()), rgb(ON_BLACK.highlight));
     assert_eq!(primary_pair(true).1, rgb(ON_BLACK.highlight_text));
-    // A glyph in the accent stands on the window.
-    assert_eq!(accent_ink(), rgb(ON_BLACK.window_text));
     let accent = ColorSpec::role(Role::Accent);
     assert_eq!(ON_BLACK.fill(accent), ON_BLACK.highlight);
     assert_eq!(ON_BLACK.fill(accent.alpha(15)), ON_BLACK.window);
@@ -491,33 +468,6 @@ fn verdict_fill_uses_the_core_accent_soft_fill_in_both_themes() {
     }
 }
 #[test]
-fn the_fold_chevron_points_down_closed_and_up_open() {
-    assert_eq!(
-        fold_chevron(false),
-        "\u{E70D}",
-        "a shut base group points down"
-    );
-    assert_eq!(
-        fold_chevron(true),
-        "\u{E70E}",
-        "an open base group points up"
-    );
-}
-
-#[test]
-fn the_fold_chevron_is_the_thin_expander_glyph_of_the_table() {
-    assert_eq!(
-        fold_chevron_size(),
-        12.0,
-        "the WinUI expander chevron is 12 px"
-    );
-    assert!(
-        fold_chevron_size() < f64::from(Win32Translation::FONT_PIXELS),
-        "the chevron stands thinner than the 14 px title beside it"
-    );
-}
-
-#[test]
 fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
     let mut keycap = DrawnValues::DEFAULT.keycap;
     keycap.shape.radius = 9;
@@ -547,40 +497,6 @@ fn checked_levels_and_cards_remain_exclusive_choices() {
     let ordinary =
         TreeNode::new(root.child("filter"), NodeKind::Chip).with_state(NodeState::Checked(true));
     assert_eq!(exclusive_choice(&ordinary, false), None);
-}
-
-#[test]
-fn icon_tile_realizes_a_square_border_around_a_font_icon() {
-    use windows_reactor::test::{
-        Mutation, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId, Runtime,
-    };
-    let mut adapter = RecordingAdapter::new();
-    adapter.record_batches(true);
-    let mut runtime = Runtime::new(adapter);
-    runtime.update(monitors::icon_tile(Some(Symbol::Edit)));
-    let graph = runtime.graph();
-    let tile = graph.root().expect("tile");
-    assert_eq!(graph.kind(tile), Some(ObjectType::Border));
-    let icon = graph.child(tile, RelationId::Content).expect("icon");
-    assert_eq!(graph.kind(icon), Some(ObjectType::FontIcon));
-    let properties = runtime
-        .adapter()
-        .batches()
-        .iter()
-        .flatten()
-        .find_map(|change| match change {
-            Mutation::SetProperties { object, set, .. } if *object == tile => Some(set),
-            _ => None,
-        })
-        .expect("tile properties");
-    for dimension in [PropertyId::Width, PropertyId::Height] {
-        assert!(
-            properties
-                .iter()
-                .any(|p| p.id == dimension && p.value == PropertyValue::F64(32.0))
-        );
-    }
-    assert!(properties.iter().any(|p| p.id == PropertyId::Background));
 }
 
 #[test]

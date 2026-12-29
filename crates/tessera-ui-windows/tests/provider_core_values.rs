@@ -1875,8 +1875,6 @@ fn a_control_that_is_off_says_why() {
 
 #[test]
 fn page_notice_looks_and_values() {
-    use tessera_ui::toolkit::component::Level;
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
     use windows_reactor::test::{
         ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter,
     };
@@ -1896,7 +1894,7 @@ fn page_notice_looks_and_values() {
     let drawn =
         tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
     let mut host: Option<ComponentHost<RecordingAdapter>> = None;
-    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, level| {
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, _level| {
         if let Some(page) = &mut host {
             page.update_input::<Page>(&"page".into(), tree.clone());
         } else {
@@ -1915,25 +1913,13 @@ fn page_notice_looks_and_values() {
         };
         let mut icons = graph
             .objects()
-            .filter(|&object| graph.kind(object) == Some(ObjectType::FontIcon));
+            .filter(|&object| graph.kind(object) == Some(ObjectType::Image));
         let icon = icons.next().expect("one icon");
         assert!(icons.next().is_none());
-        let (glyph, ink) = match level {
-            Level::Info => ("\u{E946}", drawn.light.accent_soft_ink),
-            Level::Warning => ("\u{E7BA}", ColorSpec::role(Color::Warning)),
-            Level::Failure => ("\u{EA39}", drawn.light.danger),
-            Level::Success => ("\u{E73E}", ColorSpec::role(Color::Success)),
-        };
-        assert_eq!(
-            property(icon, PropertyId::Glyph),
-            Some(&PropertyValue::String(glyph.into()))
-        );
-        assert_eq!(
-            property(icon, PropertyId::Foreground),
-            Some(&PropertyValue::Brush(
-                platform::recorded_ink(ink, false).into()
-            ))
-        );
+        assert!(matches!(
+            property(icon, PropertyId::Source),
+            Some(PropertyValue::ImageSource(_))
+        ));
         let id = PropertyValue::String(tree.root().id.to_string().into());
         let mut bands = graph
             .objects()
