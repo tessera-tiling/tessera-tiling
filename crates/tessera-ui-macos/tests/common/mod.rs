@@ -876,6 +876,7 @@ pub fn run_cases(
 ) -> std::process::ExitCode {
     keep_the_focus();
     let code = tessera_backend_test_support::runner::run_cases("tessera-ui-macos", binary, cases);
+    // A nonzero process exit fails the gate leg even if every case record passed.
     if the_person_kept_the_mac() {
         code
     } else {

@@ -75,6 +75,7 @@ fn foreground() -> ExitCode {
     let mut child = Command::new(std::env::current_exe().expect("test executable"))
         .arg("--card-child")
         .arg((cover.0 as isize).to_string())
+        .env_remove("TESSERA_TEST_REPORT")
         .spawn()
         .expect("start iced");
     let deadline = Instant::now() + Duration::from_secs(45);
@@ -83,6 +84,7 @@ fn foreground() -> ExitCode {
             return if status.success() {
                 ExitCode::SUCCESS
             } else {
+                super::finish_report(tessera_ui_test_support::report::Outcome::Failed(&format!("child exited with {status}, see its output")));
                 ExitCode::FAILURE
             };
         }

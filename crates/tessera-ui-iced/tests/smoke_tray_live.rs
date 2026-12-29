@@ -239,7 +239,11 @@ fn notifier(runtime: &IcedRuntime, localizer: &Localizer) -> Check {
 }
 
 /// Prints one line per check and the exit code the run ends with.
-fn report(checks: &[Check]) -> i32 {
+fn report(
+    checks: &[Check],
+    report: &mut Option<tessera_ui_test_support::report::Report>,
+    started: Instant,
+) -> i32 {
     let failed = checks.iter().filter(|c| c.outcome == Outcome::Fail).count();
     let unrun = checks
         .iter()
@@ -257,6 +261,24 @@ fn report(checks: &[Check]) -> i32 {
         "tray_live: {} checks, {failed} failed, {unrun} unrun",
         checks.len()
     );
+    if let Some(report) = report {
+        use tessera_ui_test_support::report::Outcome as ResultOutcome;
+        let first = checks
+            .iter()
+            .find(|c| c.outcome == Outcome::Fail)
+            .or_else(|| checks.iter().find(|c| c.outcome == Outcome::Unrun));
+        let reason = first.map(|c| format!("{}: {}", c.name, c.detail));
+        let outcome = match first {
+            Some(c) if c.outcome == Outcome::Fail => {
+                ResultOutcome::Failed(reason.as_deref().unwrap())
+            }
+            Some(_) => ResultOutcome::Unrun(reason.as_deref().unwrap()),
+            None => ResultOutcome::Passed,
+        };
+        report
+            .case("smoke_tray_live", outcome, started.elapsed())
+            .expect("write test report");
+    }
     i32::from(failed != 0)
 }
 
@@ -264,27 +286,70 @@ fn report(checks: &[Check]) -> i32 {
 fn main() -> ExitCode {
     use std::rc::Rc;
 
+    let started = Instant::now();
+    let mut report_file = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::smoke_tray_live",
+        &["smoke_tray_live"],
+    )
+    .expect("open test report");
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        if let Some(report) = &mut report_file {
+            report
+                .case(
+                    "smoke_tray_live",
+                    tessera_ui_test_support::report::Outcome::Unrun(
+                        "needs TESSERA_DISPOSABLE_DESKTOP=1",
+                    ),
+                    started.elapsed(),
+                )
+                .expect("write test report");
+        }
+    }
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_tray_live");
     let runtime = Rc::new(runtime());
     let held = Rc::clone(&runtime);
+    let report_file = Rc::new(std::cell::RefCell::new(report_file));
+    let callback_report = Rc::clone(&report_file);
     // The status item is AppKit's: it is created and read on the main thread, inside the daemon.
     tessera_ui::Timers::once_after(
         &*runtime,
         Duration::from_secs(2),
-        Box::new(move || std::process::exit(report(&session_run(&held)))),
+        Box::new(move || {
+            std::process::exit(report(&session_run(&held), &mut callback_report.borrow_mut(), started))
+        }),
     );
     let code = tessera_ui::AppLifecycle::run(&*runtime, &[]);
+    if let Some(report) = &mut *report_file.borrow_mut() {
+        report.case("smoke_tray_live", tessera_ui_test_support::report::Outcome::Failed("daemon exited before the check ran"), started.elapsed()).expect("write test report");
+    }
     println!("FAIL tray_live: the daemon exited ({code}) before the check ran");
     ExitCode::FAILURE
 }
 
 #[cfg(not(target_os = "macos"))]
 fn main() -> ExitCode {
+    let started = Instant::now();
+    let mut report_file = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::smoke_tray_live",
+        &["smoke_tray_live"],
+    )
+    .expect("open test report");
     if !session::available() {
+        if let Some(report) = &mut report_file {
+            report
+                .case(
+                    "smoke_tray_live",
+                    tessera_ui_test_support::report::Outcome::Unrun("no desktop session"),
+                    started.elapsed(),
+                )
+                .expect("write test report");
+        }
         println!("UNRUN tray_live: no desktop session");
         return ExitCode::SUCCESS;
     }
-    ExitCode::from(u8::try_from(report(&session_run(&runtime()))).unwrap_or(1))
+    ExitCode::from(
+        u8::try_from(report(&session_run(&runtime()), &mut report_file, started)).unwrap_or(1),
+    )
 }
 
 #[cfg(target_os = "linux")]

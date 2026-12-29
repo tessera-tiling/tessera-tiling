@@ -128,15 +128,10 @@ pub fn until(done: impl Fn() -> bool) -> bool {
 /// The longest one test may take before the run fails (a passing one needs seconds).
 const TEST_DEADLINE: Duration = Duration::from_secs(180);
 
-/// Runs `tests` one by one in libtest's format; the exit code is a failure when one failed.
-///
-/// Follows libtest's arguments: `--list` lists, `--ignored` runs only ignored tests (there are
-/// none), `--skip NAME` and positional filters match by substring, `--exact` by whole name.
-///
-/// `after_each`: the shim never destroys a window, so one process holding hundreds of tests
-/// would keep every window of every test alive (and slow each later event loop); the tests that
-/// own their windows have them destroyed after each test.
-fn selected_tests<'a>(all: &[(&'a str, fn())]) -> (Vec<(&'a str, fn())>, bool) {
+type Case<'a> = (&'a str, fn());
+
+// Filter declared cases with libtest-compatible arguments.
+fn selected_tests<'a>(all: &[Case<'a>]) -> (Vec<Case<'a>>, bool) {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
     let exact = has("--exact");
@@ -231,6 +226,7 @@ pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
     report_unrun_with_skips(binary, all, &[], reason);
 }
 
+/// Runs the selected cases on the Qt thread, preserving libtest-style output and filters.
 pub fn run(binary: &str, all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
     run_with_skips(binary, all, &[], after_each)
 }

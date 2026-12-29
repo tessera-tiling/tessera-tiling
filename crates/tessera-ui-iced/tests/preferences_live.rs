@@ -22,12 +22,38 @@ use tessera_ui_iced::runtime::IcedRenderer;
 /// How long the window stays up after it was asked for.
 const HOLD: Duration = Duration::from_secs(150);
 
+static REPORT: std::sync::Mutex<
+    Option<(tessera_ui_test_support::report::Report, std::time::Instant)>,
+> = std::sync::Mutex::new(None);
+
+fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
+    if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
+        report
+            .case("preferences_live", outcome, started.elapsed())
+            .expect("write test report");
+    }
+}
 fn main() -> ExitCode {
+    *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::preferences_live",
+        &["preferences_live"],
+    )
+    .expect("open test report")
+    .map(|report| (report, std::time::Instant::now()));
+    #[cfg(target_os = "macos")]
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "needs TESSERA_DISPOSABLE_DESKTOP=1",
+        ));
+    }
     #[cfg(target_os = "macos")]
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("preferences_live");
     // A session whose event loop never wakes would hang this check: the process kills itself.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(HOLD.as_secs() + 60));
+        finish_report(tessera_ui_test_support::report::Outcome::Failed(
+            "the daemon did not finish in time",
+        ));
         println!("FAIL preferences_live: the daemon did not finish in time");
         std::process::exit(1);
     });
@@ -101,12 +127,18 @@ fn main() -> ExitCode {
     runtime.once_after(
         HOLD,
         Box::new(|| {
+            finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+                "capture tool, no assertion",
+            ));
             println!("PASS preferences_live: the window stayed up for {HOLD:?}");
             std::process::exit(0);
         }),
     );
     println!("SHOWN preferences_live: {section:?}");
     let code = runtime.run(&[]);
+    finish_report(tessera_ui_test_support::report::Outcome::Failed(
+        "the daemon exited before the capture finished",
+    ));
     println!("FAIL preferences_live: the daemon exited ({code})");
     ExitCode::FAILURE
 }
