@@ -2732,6 +2732,19 @@ pub(crate) mod generated_declarations {
             self
         }
     }
+    // Tessera patch: decorative pictures stay out of UI Automation's control and content views.
+    impl Grid {
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
+    }
+    impl Image {
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
+    }
     // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
     impl Sealed for DropDownButton {}
     impl ReferenceElement for DropDownButton {}
