@@ -11,6 +11,27 @@ use tessera_app::{StartupMode, platform};
 #[cfg(target_os = "macos")]
 #[path = "smoke_shared/macos_move.rs"]
 mod macos_move;
+
+#[cfg(not(target_os = "macos"))]
+mod macos_move {
+    pub(super) fn precondition(original: bool) -> Option<&'static str> {
+        if original {
+            Some("needs macOS")
+        } else if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+            Some("needs TESSERA_DISPOSABLE_DESKTOP=1")
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn run() {
+        tessera_ui_test_support::test_support::test_env::unrun(
+            "smoke_macos_live_move",
+            "macOS",
+            "needs macOS",
+        );
+    }
+}
 #[path = "smoke_shared/notice.rs"]
 mod notice_live;
 
@@ -28,35 +49,11 @@ fn main() {
         selected.as_deref(),
         Some("notice_card_focus_live" | "notice_buttons_live")
     );
-    #[cfg(not(target_os = "macos"))]
-    if !original && std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+    if let Some(reason) = macos_move::precondition(original) {
         report
-            .case(
-                CASE,
-                Outcome::Unrun("needs TESSERA_DISPOSABLE_DESKTOP=1"),
-                started.elapsed(),
-            )
+            .case(CASE, Outcome::Unrun(reason), started.elapsed())
             .expect("write test report");
         return run(None, started);
-    }
-    #[cfg(not(target_os = "macos"))]
-    if original {
-        report
-            .case(CASE, Outcome::Unrun("needs macOS"), started.elapsed())
-            .expect("write test report");
-        return run(None, started);
-    }
-    if original {
-        #[cfg(target_os = "macos")]
-        let reason = macos_move::precondition();
-        #[cfg(not(target_os = "macos"))]
-        let reason: Option<&str> = None;
-        if let Some(reason) = reason {
-            report
-                .case(CASE, Outcome::Unrun(reason), started.elapsed())
-                .expect("write test report");
-            return run(None, started);
-        }
     }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run(Some(&mut report), started)
@@ -105,20 +102,6 @@ fn run(
     match std::env::args().nth(1).as_deref() {
         Some("notice_card_focus_live") => notice_live::run(true, on_unavailable),
         Some("notice_buttons_live") => notice_live::run(false, on_unavailable),
-        _ => original_scenario(),
+        _ => macos_move::run(),
     }
-}
-
-#[cfg(target_os = "macos")]
-fn original_scenario() {
-    macos_move::run();
-}
-
-#[cfg(not(target_os = "macos"))]
-fn original_scenario() {
-    tessera_ui_test_support::test_support::test_env::unrun(
-        "smoke_macos_live_move",
-        "macOS",
-        "needs macOS",
-    );
 }

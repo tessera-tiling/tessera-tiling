@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
-pub(super) fn precondition() -> Option<&'static str> {
+pub(super) fn precondition(original: bool) -> Option<&'static str> {
     use tessera_backend_macos::client::AxClient;
+    if !original {
+        return None;
+    }
     if std::env::var_os("TESSERA_VDISPLAY_BIN").is_none() {
         Some("needs TESSERA_VDISPLAY_BIN")
     } else if !tessera_backend_macos::client::SystemAxClient::new().is_process_trusted() {
