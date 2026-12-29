@@ -159,8 +159,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 pub fn page_notice_looks_and_values(mtm: MainThreadMarker) {
-    use objc2_app_kit::{NSImage, NSImageView};
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use objc2_app_kit::NSImageView;
     let drawn = DrawnValues::for_design(tessera_ui::provider::Design::MacOs);
     let localizer = Localizer::with_locale("en");
     let mut realizer = Realizer::new(AppKitFactory::new(
@@ -182,34 +181,11 @@ pub fn page_notice_looks_and_values(mtm: MainThreadMarker) {
             .filter_map(|view| view.downcast::<NSImageView>().ok());
         let icon = icons.next().expect("notice icon");
         assert!(icons.next().is_none());
-        let (symbol, role) = match level {
-            Level::Info => ("info.circle", Color::Accent),
-            Level::Warning => ("exclamationmark.triangle", Color::Warning),
-            Level::Failure => ("exclamationmark.triangle", Color::Danger),
-            Level::Success => ("checkmark.circle.fill", Color::Success),
-        };
-        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            &NSString::from_str(symbol),
-            None,
-        )
-        .expect("system icon");
-        assert_eq!(
-            icon.image()
-                .expect("glyph")
-                .TIFFRepresentation()
-                .expect("icon bytes"),
-            image.TIFFRepresentation().expect("symbol bytes")
+        // The picture itself is pinned by `every_symbol_node_draws_the_neutral_picture`.
+        assert!(
+            !icon.image().expect("glyph").isTemplate(),
+            "the icon keeps its colours at {level:?}"
         );
-        let space = NSColorSpace::sRGBColorSpace();
-        let tint = icon
-            .contentTintColor()
-            .expect("tint")
-            .colorUsingColorSpace(&space)
-            .expect("sRGB tint");
-        let expected = tessera_ui_macos::peers::spec_color(ColorSpec::role(role))
-            .colorUsingColorSpace(&space)
-            .expect("sRGB role");
-        assert_eq!(tint, expected, "icon tint at {level:?}");
         let label = children
             .iter()
             .find_map(|view| view.downcast::<NSTextField>().ok())

@@ -8,7 +8,6 @@ use objc2_app_kit::{
     NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
 };
 use objc2_foundation::NSMutableAttributedString;
-use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -20,7 +19,7 @@ pub(super) fn realize(
     realizer
         .realize(tree, drawn, localizer, Placement::Containers)
         .expect("a container places every node of the HUD tree");
-    paint(realizer.factory(), tree, drawn, mtm);
+    paint(realizer.factory(), tree, drawn, localizer, mtm);
 }
 
 /// Applies the HUD card's text styling and status sign.
@@ -28,11 +27,20 @@ pub(super) fn paint(
     factory: &AppKitFactory,
     tree: &Tree,
     drawn: &DrawnValues,
+    localizer: &Localizer,
     mtm: MainThreadMarker,
 ) {
     let Some(parts) = HudParts::of(tree) else {
         return;
     };
+    let resolved = tessera_ui::toolkit::realize::resolve_tree(
+        tree,
+        drawn,
+        localizer,
+        Placement::Containers,
+        false,
+    )
+    .expect("the HUD tree resolves");
     for line in std::iter::once(parts.title).chain(parts.detail) {
         let (Some(style), Some(view)) = (line.drawn_text, factory.view_of(&line.id)) else {
             continue;
@@ -45,7 +53,13 @@ pub(super) fn paint(
             )));
             label.setTextColor(Some(&thumbnail::color(text.color)));
             if line.id == parts.title.id {
-                show_sign(label, parts.sign(), &drawn.hud, mtm);
+                show_sign(
+                    label,
+                    parts.sign(),
+                    resolved.iter().find(|node| node.id == line.id),
+                    &drawn.hud,
+                    mtm,
+                );
             }
         }
     }
@@ -77,7 +91,13 @@ fn pin_over(image: &NSImageView, parent: &NSView, of: &NSView, (x, y): (f64, f64
 
 /// Draws the sign of `level` before the first word of the title: a shape for each level, so the
 /// colour is not the only cue. The text itself stays as it is; only its first line moves aside.
-fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: MainThreadMarker) {
+fn show_sign(
+    title: &NSTextField,
+    level: Option<Level>,
+    node: Option<&ResolvedNode>,
+    card: &HudCard,
+    mtm: MainThreadMarker,
+) {
     for old in title.subviews().iter() {
         if old.downcast_ref::<NSImageView>().is_some() {
             old.removeFromSuperview();
@@ -86,7 +106,10 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
     let Some(level) = level else { return };
     let (card, side) = (*card, f64::from(card.sign));
     let sign = picture(mtm);
-    sign.setImage(Some(&sign_image(level, card)));
+    sign.setImage(
+        node.and_then(|node| crate::peers::symbol::image(node, &sign))
+            .as_deref(),
+    );
     sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
     let line = title.font().map_or(side, |font| {
         font.ascender() - font.descender() + font.leading()
@@ -105,38 +128,6 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
         shown.addAttribute_value_range(NSParagraphStyleAttributeName, &aside, whole);
     }
     title.setAttributedStringValue(&shown);
-}
-
-fn sign_image(level: Level, card: HudCard) -> Retained<NSImage> {
-    use objc2_foundation::NSData;
-    use tessera_ui::preview::artwork::Playback;
-    let side = f64::from(card.sign);
-    thumbnail::drawn((side, side), false, move |rect| {
-        if let Some(frame) = level
-            .hud_sign_artwork()
-            .and_then(|artwork| artwork.frame(true, None, None, Playback::Still))
-        {
-            let image = NSImage::initWithData(
-                NSImage::alloc(),
-                &NSData::with_bytes(frame.svg().as_bytes()),
-            )
-            .expect("AppKit must decode the HUD sign");
-            image.drawInRect(rect);
-        } else {
-            paint_level_sign(
-                &mut crate::hud::AppKitVectorPainter::new(),
-                &card,
-                level,
-                RectF {
-                    x: rect.origin.x,
-                    y: rect.origin.y,
-                    width: rect.size.width,
-                    height: rect.size.height,
-                },
-                &|spec| spec.resolve(true),
-            );
-        }
-    })
 }
 
 /// The decorative picture the thumbnail of the card is drawn on; it keeps its size under
