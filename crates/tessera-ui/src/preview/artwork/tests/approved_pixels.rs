@@ -33,10 +33,8 @@ fn artwork_every_packed_plate_matches_the_approved_bytes() {
 }
 
 fn compare(key: &str, expected: &str, frame: &Frame) {
-    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
-        std::sync::LazyLock::new(usvg::FontdbResolver::system);
     let resolvers = usvg::Resolvers {
-        font: &*FONTS,
+        font: super::super::artwork_fonts(),
         ..Default::default()
     };
     let tree = usvg::Tree::from_str(expected, &usvg::Options::default(), &resolvers).unwrap();
