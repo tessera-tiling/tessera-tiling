@@ -237,7 +237,6 @@ impl PictureView {
     }
 }
 
-
 /// The icon of the installed application with the bundle id `id`; `None` when no bundle has it
 /// (an application the system knows by its executable name).
 fn application_icon(id: &str) -> Option<Retained<NSImage>> {
