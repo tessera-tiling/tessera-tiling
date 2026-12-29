@@ -306,6 +306,7 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                 .map(|PreviewColor(r, g, b)| (r, g, b))
                 .collect();
             let mut foreign = std::collections::BTreeSet::new();
+            let mut first_foreign = None;
             let mut colours = Vec::new();
             let mut picture: Vec<(u8, u8, u8)> = Vec::new();
             let mut picture_grid = None;
@@ -319,6 +320,44 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                     let Some(grid) = PaintGrid::snapshot(widget) else {
                         return;
                     };
+                    if first_foreign.is_none() {
+                        let point = (0..grid.height).find_map(|y| {
+                            (0..grid.width).find_map(|x| {
+                                let [r, g, b] = grid.at(x, y)?;
+                                (grid.is_flat(x, y)
+                                    && !allowed.iter().any(|wanted| close((r, g, b), *wanted)))
+                                .then_some((x, y, [r, g, b]))
+                            })
+                        });
+                        if let Some((x, y, actual)) = point {
+                            use tessera_ui::preview::artwork::{Artwork, Playback};
+                            let dark = window.has_css_class("tessera-dark");
+                            let palette = tessera_ui::preview::preview_palette(&drawn, dark);
+                            let candidates: Vec<_> = tessera_core::layout::LayoutId::ALL
+                                .into_iter()
+                                .filter_map(|layout| {
+                                    let frame = Artwork::Layout(layout, widget.width() as u32)
+                                        .frame(dark, Some(palette), None, Playback::Still)?;
+                                    let raster =
+                                        frame.raster(grid.width as u32, grid.height as u32)?;
+                                    let at = (y * grid.width + x) * 4;
+                                    Some((
+                                        layout,
+                                        <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).ok()?,
+                                    ))
+                                })
+                                .collect();
+                            first_foreign = Some((
+                                widget.widget_name().to_string(),
+                                widget.compute_bounds(&window),
+                                widget.scale_factor(),
+                                (grid.width, grid.height),
+                                (x, y),
+                                actual,
+                                candidates,
+                            ));
+                        }
+                    }
                     foreign.extend(
                         grid.flat()
                             .into_iter()
@@ -335,7 +374,7 @@ fn the_preview_keeps_its_palette_in_both_looks() {
             });
             assert!(
                 foreign.is_empty(),
-                "{look}: a preview fills with colours outside its palette and the accent: {foreign:?}"
+                "{look}: a preview fills with colours outside its palette and the accent: {foreign:?}; first pixel and candidate neutral rasters {first_foreign:?}; allowed {allowed:?}"
             );
             // Border coverage and subpixel text reproduce the plan's exact borders instead of
             // palette entries; the layout picture's flat paint is what the palette scans judge.
