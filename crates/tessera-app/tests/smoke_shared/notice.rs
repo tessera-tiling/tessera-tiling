@@ -128,7 +128,7 @@ pub(super) fn run(card_only: bool) {
             if card_only && waiting && !card_action_requested {
                 if let Some(pressed) = tessera_ui_test_support::macos::press_own_button("Open") {
                     if !pressed {
-                        observed.set(Some(Err(FocusError::ActionUnavailable)));
+                        observed.set(Some(Err(FocusError::ActionRefused)));
                         hud.destroy();
                         running.lifecycle().quit();
                         return false;
@@ -172,6 +172,7 @@ pub(super) fn run(card_only: bool) {
         Some(Ok(())) => {}
         Some(Err(FocusError::Unavailable)) => unavailable(name),
         Some(Err(FocusError::ActionUnavailable)) => live_session::exit_unrun(name, "Accessibility", "the test notice action is not exposed"),
+        Some(Err(FocusError::ActionRefused)) => panic!("the test notice button refused its accessibility press"),
         Some(Err(FocusError::Lost(id))) => panic!("focus moved to {id:?}"),
         None => panic!("{name} ended before the final observation"),
     }
@@ -207,6 +208,7 @@ pub(super) enum FocusError {
     Lost(WindowId),
     Unavailable,
     ActionUnavailable,
+    ActionRefused,
 }
 
 pub(super) fn check_focus(
