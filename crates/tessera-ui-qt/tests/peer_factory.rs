@@ -22,11 +22,11 @@ use tessera_ui::toolkit::names::Color;
 use tessera_ui::toolkit::native_exceptions::TRANSLATION_TABLES;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
-use tessera_ui_qt::peers::QtPeerRecord;
 use tessera_ui_qt::peers::factory::QtFactory;
+use tessera_ui_qt::peers::QtPeerRecord;
 use tessera_ui_qt::profile::{QtProfile, QtRole};
 use tessera_ui_test_support::conformance::{
-    PeerFacts, PeerInventory, assert_names_follow_tree, assert_tolerance_ratchet, peer_violations,
+    assert_names_follow_tree, assert_tolerance_ratchet, peer_violations, PeerFacts, PeerInventory,
 };
 
 const QML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/qml/Translation.qml");
@@ -148,6 +148,56 @@ fn a_page_patched_through_each_transition_holds_what_a_fresh_one_holds() {
         }
         Peers(realizer.factory().inventory())
     });
+}
+
+#[test]
+fn symbol_rasters_follow_neutral_appearance_and_scale_for_each_peer_kind() {
+    use tessera_ui::toolkit::component::{NodeKind, Symbol};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
+
+    for kind in [
+        NodeKind::NavItem,
+        NodeKind::Button,
+        NodeKind::Chip,
+        NodeKind::Diagram,
+    ] {
+        let tree =
+            TreeNode::new(NodeId::root(Surface::Preferences), kind).with_symbol(Symbol::Copy);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 16,
+                height: 16,
+            }),
+            &Localizer::with_locale("en"),
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+        );
+        let render = |scheme, scale| {
+            QtFactory::symbol_raster(
+                &node,
+                &DefaultThemePalette,
+                scheme,
+                false,
+                false,
+                scale,
+                &QtTable::REFERENCE,
+            )
+            .expect("approved symbol renders")
+        };
+        let light = render(ColorScheme::Light, 1.0);
+        let dark = render(ColorScheme::Dark, 1.0);
+        let double = render(ColorScheme::Light, 2.0);
+        assert_eq!((light.width, light.height), (16, 16));
+        assert_eq!((double.width, double.height), (32, 32));
+        assert!(light.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert_ne!(light.rgba, dark.rgba);
+    }
 }
 
 /// The theme remains in QML. The dimensions come from the registered Rust table.
@@ -350,7 +400,7 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
 /// carries those, with the toast's gap as the pixels the core's drawn values give.
 #[test]
 fn qml_gets_the_anchor_the_buttons_and_the_wrap_the_core_declares() {
-    use serde_json::{Value, json};
+    use serde_json::{json, Value};
     use tessera_ui::toolkit::layout::Anchor;
     use tessera_ui_qt::peers::json::node_json;
 
@@ -581,27 +631,21 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     assert!(n5_json["picture_plan_settled"].is_object());
     assert!(n5_json["preview"]["picturePlanSettled"].is_object());
     for theme in ["light", "dark"] {
-        assert!(
-            n5_json["preview"]["artwork"][theme]["still"]
-                .as_str()
-                .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-        );
+        assert!(n5_json["preview"]["artwork"][theme]["still"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")));
     }
-    assert!(
-        !n5_json["picture_plan_settled"]["windows"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(!n5_json["picture_plan_settled"]["windows"]
+        .as_array()
+        .unwrap()
+        .is_empty());
 
     let n6_json = node_json(factory, tree.get(&root.child("spacing-preview")).unwrap()).unwrap();
     assert!(n6_json["picture_plan_settled"].is_object());
     for theme in ["light", "dark"] {
-        assert!(
-            n6_json["preview"]["artwork"][theme]["still"]
-                .as_str()
-                .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-        );
+        assert!(n6_json["preview"]["artwork"][theme]["still"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")));
         assert_ne!(
             n6_json["preview"]["artwork"][theme]["still"],
             n6_json["preview"]["artworkHighContrast"][theme]["still"]

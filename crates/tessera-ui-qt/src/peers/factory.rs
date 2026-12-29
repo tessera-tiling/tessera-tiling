@@ -18,7 +18,7 @@ use super::*;
 use crate::profile::*;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::preferences::pages::rows::{RowsError, popup_help_id, rows};
+use tessera_ui::preferences::pages::rows::{popup_help_id, rows, RowsError};
 use tessera_ui::toolkit::component::{NodeKind as Kind, Tree, TreeError, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
@@ -50,6 +50,29 @@ impl QtFactory {
             applying: Rc::default(),
             picture_scope: Rc::default(),
         }
+    }
+
+    /// Rasterizes the symbol the neutral node selects for the supplied Qt appearance.
+    pub fn symbol_raster(
+        node: &ResolvedNode,
+        palette: &dyn tessera_ui::toolkit::names::ThemePalette,
+        scheme: tessera_ui::toolkit::names::ColorScheme,
+        high_contrast: bool,
+        rtl: bool,
+        scale: f64,
+        table: &dyn tessera_ui::toolkit::layout::TranslationTable,
+    ) -> Option<tessera_ui::thumbnail::Thumbnail> {
+        let context = tessera_ui::preview::artwork::SymbolPictureContext::of(
+            node,
+            palette,
+            scheme,
+            high_contrast,
+            tessera_ui::Design::Kde,
+            rtl,
+            scale,
+            table,
+        );
+        node.symbol_picture(context)?.raster()
     }
 
     pub(crate) fn picture_values(&self) -> DrawnValues {
