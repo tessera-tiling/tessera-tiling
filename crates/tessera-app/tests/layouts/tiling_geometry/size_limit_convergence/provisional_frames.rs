@@ -95,6 +95,39 @@ fn a_refused_built_in_frame_moves_no_window_while_the_script_computes() {
     assert_eq!(on_a(&fx), [1, 2, 4], "{:?}", fx.take_feedback());
 }
 
+#[test]
+fn a_native_refusal_does_not_probe_while_a_custom_layout_is_computing() {
+    let mut fx = too_wide_for_a();
+    let answers = LayoutAnswers::default();
+    let layouts = FakeCustomLayouts::with_scripts(&[("spiral", "x")]).answered_by(&answers);
+    fx.session.install_custom_layouts(Box::new(layouts));
+    fx.handle(Input::Start).unwrap();
+    fx.handle(Input::Command(Command::ReevaluateWindows))
+        .unwrap();
+    let initial = fx.shared.take();
+    assert!(
+        initial
+            .iter()
+            .any(|entry| entry.starts_with("geometry:2:") || entry.starts_with("geometry:4:")),
+        "{initial:?}"
+    );
+    fx.handle(Input::Command(Command::SelectArrangement(
+        tessera_core::ArrangementMode::IndependentPerOutput,
+    )))
+    .unwrap();
+    fx.handle(Input::Tray(TrayAction::SelectCustomLayout("spiral".into())))
+        .unwrap();
+    assert!(fx.session.pending_custom_layouts() > 0);
+    fx.shared.take();
+    fx.handle(Input::Tick).unwrap();
+    let sent = fx.shared.take();
+    assert!(
+        sent.iter()
+            .all(|entry| !entry.starts_with("geometry:2:") && !entry.starts_with("geometry:4:")),
+        "{sent:?}"
+    );
+}
+
 /// Without Pro no script will answer: the built-in layout is in force, and its frames count.
 #[test]
 fn a_suspended_custom_layout_follows_the_normal_rule() {
