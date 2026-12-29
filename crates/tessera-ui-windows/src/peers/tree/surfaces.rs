@@ -167,7 +167,17 @@ impl Painter<'_, '_> {
             let content = self.in_card_group(node);
             self.on_card.set(under);
             self.in_area_card.set(outer);
-            content
+            match self.symbol(node) {
+                Some(image) => StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(f64::from(drawn.banner_icon_gap))
+                    .keyed_children([
+                        KeyedView::new("symbol", image),
+                        KeyedView::new("content", content),
+                    ])
+                    .into(),
+                None => content,
+            }
         });
         let pressable = node.look.pressable_card();
         let card = if tessera_ui::toolkit::event::reorder::accepts_window_drop(node) {
