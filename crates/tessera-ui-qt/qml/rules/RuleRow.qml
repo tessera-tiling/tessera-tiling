@@ -231,7 +231,8 @@ Item {
                                 }
                             }
                         }
-                        anchors.centerIn: parent
+                        width: parent.width
+                        height: parent.height
                         art: line.gripNode?.symbolArt ?? null
                         symbol: line.gripNode?.symbol ?? ""
                     }
