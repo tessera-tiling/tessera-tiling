@@ -104,6 +104,7 @@ impl Component for PlaybackProbe {
 }
 
 fn bounds(window: HWND) -> Option<RECT> {
+    // SAFETY: UI Automation keeps the live window and element valid for this query.
     common::uia::with_uia(window, |automation, root| unsafe {
         common::uia::named_element(automation, root, "playback picture")?.CurrentBoundingRectangle()
     })
@@ -199,7 +200,9 @@ impl LivePicture {
         common::uia::wait_until(Duration::from_secs(30), || {
             let image = self.capture();
             (image
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .filter(|pixel| pixel[..3].iter().any(|value| *value > 32))
                 .count()
                 > 50)
@@ -333,7 +336,9 @@ fn oversized_different_subject_clears_the_old_picture() {
     common::uia::wait_until(Duration::from_secs(30), || {
         picture
             .capture()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|pixel| pixel[..3] == [0, 0, 0])
             .then_some(())
     })
@@ -436,7 +441,12 @@ fn replacement_discards_a_picture_waiting_in_the_worker() {
     let matches = |actual: &[u8], expected: &tessera_ui::thumbnail::Thumbnail| {
         let mut compared = 0usize;
         let mut different = 0usize;
-        for (actual, expected) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
+        for (actual, expected) in actual
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(expected.rgba.as_chunks::<4>().0.iter())
+        {
             if expected[3] < 240 {
                 continue;
             }
