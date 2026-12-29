@@ -24,6 +24,10 @@ pub trait Desktop {
     fn capture(&mut self, case: &str);
     /// Reads the text of the visible offer from the desktop notification.
     fn notice_text(&mut self) -> String;
+    /// Whether the named button is currently visible on the desktop.
+    fn button_visible(&mut self, label: &str) -> bool;
+    /// Whether the visible notice carries an image supplied by Tessera.
+    fn notice_has_picture(&mut self) -> bool;
     /// Stops the application and windows started by this fixture.
     fn stop(&mut self);
 }
@@ -46,12 +50,11 @@ fn tall_session(work: Rect, minimum_sizes: &[(u32, u32)]) -> tessera_core::model
             size: 5,
         };
     });
-    for id in 1..=4 {
+    for id in 1..=minimum_sizes.len() as u64 {
         let mut window = Window::new(WindowId::new(id), output, WorkspaceId::new(0));
         window.observed.client = Rect::new(0, 0, 800, 600);
         apply_command(&mut session, Command::AddWindow(Box::new(window))).unwrap();
     }
-    assert_eq!(minimum_sizes.len(), 4, "the fixture requires four windows");
     for (index, &(width, height)) in minimum_sizes.iter().enumerate() {
         if width != 0 || height != 0 {
             session.set_declared_minimum(
@@ -370,13 +373,42 @@ pub fn undo(desktop: &mut impl Desktop, original: &[Rect]) {
     }
 }
 
-/// Presses an old visible offer after its callback lifetime and checks that no window moves.
-pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) {
+/// What could be observed after the action lifetime.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExpiryObservation { NoVisibleButton, StaleButtonRejected }
+
+/// A vanished button proves no movement, but only a visible stale button tests its callback.
+pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) -> ExpiryObservation {
     let before = desktop.frames();
     std::thread::sleep(lifetime);
-    desktop.press_button("Use this layout and swap");
+    let observation = if desktop.button_visible("Use this layout and swap") {
+        desktop.press_button("Use this layout and swap");
+        ExpiryObservation::StaleButtonRejected
+    } else {
+        ExpiryObservation::NoVisibleButton
+    };
     std::thread::sleep(Duration::from_secs(1));
     assert_eq!(desktop.frames(), before, "an expired offer moved a window");
+    observation
+}
+
+/// Checks a no-fit notice without accepting image or action as evidence of a suggestion.
+pub fn no_fit(desktop: &mut impl Desktop, case: &str, focus_index: usize, expected_text: &str) {
+    let before = desktop.frames();
+    desktop.focus_window(focus_index);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while desktop.focused_window() != Some(focus_index) {
+        assert!(Instant::now() < deadline, "no-fit window did not receive compositor focus");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    desktop.press_shortcut("swap-main");
+    desktop.capture(case);
+    let text = desktop.notice_text();
+    assert!(text.contains(expected_text), "no-fit explanation missing {expected_text:?}: {text:?}");
+    assert!(!desktop.notice_has_picture(), "no-fit notice contains a picture");
+    assert!(!desktop.button_visible("Use this layout and swap"), "no-fit notice offers an action");
+    assert!(!desktop.button_visible("Dismiss"), "no-fit notice offers dismissal");
+    assert_eq!(desktop.frames(), before, "no-fit exchange moved a window");
 }
 
 /// Starts a fresh private application configuration, shows an offer and captures the selected theme.
