@@ -193,6 +193,7 @@ fn focus_color(widget: &gtk4::Widget) -> [u8; 3] {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn initial_section_paints_its_focus_ring_once_the_keyboard_is_used() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     at_scale(2, |open| {
         let focus =
             gtk4::prelude::GtkWindowExt::focus(&open.window).expect("the window holds a focus");

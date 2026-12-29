@@ -341,6 +341,7 @@ fn a_compact_viewport_realizes_the_compact_form() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_page_head_action_ends_the_head_line() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::ColorScheme;
     use tessera_ui::toolkit::component::NodeKind;
     use tessera_ui::toolkit::layout::Align;
@@ -372,6 +373,40 @@ fn the_page_head_action_ends_the_head_line() {
                 .collect();
             if lines.is_empty() {
                 continue;
+            }
+            require_room(
+                "the_page_head_action_ends_the_head_line",
+                page.viewport.size.width,
+                page.viewport.size.height,
+            );
+            let shown = Shown::at(
+                &app,
+                &page.tree,
+                &DrawnValues::DEFAULT,
+                page.viewport,
+                page.scheme,
+            );
+            for (line, action) in lines {
+                let end = |id: &NodeId| {
+                    let rect = rect_of(&shown.native(id).expect("a realized node has its widget"));
+                    rect.x + rect.width
+                };
+                // The width of a widget is the width of its content, without padding and border.
+                let line_end = {
+                    let line = shown.native(&line).expect("a realized node has its widget");
+                    let root = line.root().expect("a shown line has a window");
+                    let edge = gtk4::graphene::Point::new(line.width() as f32, 0.0);
+                    let edge = line.compute_point(&root, &edge).expect("one window");
+                    edge.x().round() as u32
+                };
+                let action_end = end(&action);
+                checked += 1;
+                if line_end.abs_diff(action_end) > 1 {
+                    off.push(format!(
+                    "{:?} at {}: {action} ends at {action_end}, the content of its line at {line_end}",
+                    page.section, page.viewport.size.width
+                ));
+                }
             }
             shown.windows.iter().for_each(gtk4::Window::destroy);
         }

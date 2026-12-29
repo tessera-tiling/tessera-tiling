@@ -209,6 +209,7 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> PreviewRect {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_layout_picture_sits_in_the_screen_area_the_core_declares() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let mut drawn = DrawnValues::DEFAULT;
         drawn.preview.area = Rect::new(0, 0, 80, 100).expect("a screen area");
@@ -261,6 +262,7 @@ fn the_ring_of_the_screen_frame_is_as_thick_as_the_core_says() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_spacing_picture_shows_as_many_windows_as_the_core_says() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let spacing = PreviewSpacing {
             layout: LayoutId::Tall,
@@ -319,6 +321,7 @@ fn the_shadow_of_a_floating_cell_has_the_colour_the_core_says() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_diagram_is_stroked_in_the_accent_the_core_says() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
         let base = DrawnValues::DEFAULT;

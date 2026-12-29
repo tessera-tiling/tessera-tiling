@@ -282,6 +282,7 @@ fn spacing_preview_at_both_widths_on_xfce() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     if !crate::test_env::require_profile(
         "the_xfce_spacing_preview_has_one_frame_and_fits_the_column",
         &["x11-bare", "x11", "all"],
@@ -562,6 +563,7 @@ fn the_xfce_primary_label_reads_on_its_live_face_in_both_schemes() {
 #[test]
 #[ignore = "live session: reads the focus edge in Greybird dark"]
 fn the_xfce_layout_row_focus_ring_reads_on_its_dark_ground() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     if !crate::test_env::require_profile(
         "the_xfce_layout_row_focus_ring_reads_on_its_dark_ground",
         &["x11-bare", "x11", "all"],

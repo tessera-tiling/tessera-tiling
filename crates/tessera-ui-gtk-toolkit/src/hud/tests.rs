@@ -328,6 +328,7 @@ fn hud_stylesheet_keeps_the_card_values() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn hud_thumbnail_follows_the_theme_accent() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_core::layout::LayoutId;
     use tessera_ui::system_appearance::{
         follow_system_appearance, stop_following_system_appearance,
@@ -1082,6 +1083,7 @@ fn card_speaks_once_on_map_and_again_when_replaced() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_failure_shows_a_sign_before_its_first_word() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::toolkit::component::Level;
     if !display_available("a_failure_shows_a_sign_before_its_first_word") {
         return;

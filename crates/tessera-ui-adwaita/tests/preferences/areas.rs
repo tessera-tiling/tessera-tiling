@@ -105,6 +105,7 @@ fn all(root: &gtk4::Widget, test: &dyn Fn(&gtk4::Widget) -> bool) -> Vec<gtk4::W
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn selected_area_and_focus_follow_the_accent() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     crate::support::synced(|| {
         let (_open, window) = open("accent-paint");
         let root = window.upcast_ref::<gtk4::Widget>();

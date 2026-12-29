@@ -225,6 +225,7 @@ fn hue_and_saturation((red, green, blue): (u8, u8, u8)) -> (f64, f64) {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_preview_keeps_its_palette_in_both_looks() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::preview::{PaletteRole, PreviewColor, PreviewPalette};
     use tessera_ui::toolkit::drawn::DrawnValues;
 

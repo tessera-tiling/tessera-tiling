@@ -464,6 +464,7 @@ fn the_area_card_frame_is_one_pixel_grey_or_two_of_the_live_theme_accent() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn focused_control_ring_tracks_user_accent_in_both_schemes() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     display_test(
         "focused_control_ring_tracks_user_accent_in_both_schemes",
         || {

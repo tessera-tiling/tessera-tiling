@@ -103,6 +103,7 @@ fn the_health_cards_share_a_line_wide_and_stand_two_by_two_narrow() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_health_cards_hold_the_glyph_and_gap_the_core_reserves() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::toolkit::component::Look;
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};

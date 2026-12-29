@@ -333,6 +333,7 @@ fn the_selected_row_is_a_grey_ink_tint_without_a_bar() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn each_look_takes_the_accent_it_declares() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         install_theme_colors();
@@ -543,6 +544,7 @@ fn assert_item_ring(
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_item_ring_width_follows_each_look_and_only_the_item_rings() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         install_theme_colors();
