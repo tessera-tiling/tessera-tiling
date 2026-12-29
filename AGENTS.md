@@ -96,6 +96,10 @@ Add a dependency only when needed. Use the latest stable release that is at leas
 
 ## Tests
 
+- Build on the native system: the Mac builds macOS only, the Linux host builds Linux (also in containers), and Windows builds on its Windows machines. No Nightly, Zig or Linux builds on the Mac for this workflow. Use the pinned stable Rust toolchain. Keep Mac incremental builds warm for routine work; a clean gate is explicit.
+- Build each commit once per compatible target, profile and feature set. Run `cargo nextest archive --locked` on the producer; desktops, VMs, agents and CI slices run `cargo nextest run --archive-file` without `--locked` or install the matching package without compiling. Report the exact commit and build host. Keep distinct native builds when their architecture or libraries do not match; an unavailable required run is UNRUN. Pass this rule to every subagent.
+- Before starting or resuming builds from a worktree, read the current workspace-root `AGENTS.md`. Give every new or resumed subagent the native build and artifact reuse rules. Reject verification from a prohibited build or a replay with unknown provenance.
+- Compare cache or linker changes one at a time against current Cargo and the system's default linker, with isolated measurement targets. Do not change the default before measuring a benefit on its route.
 - Tests are Rust only, inside the crates (`crates/<crate>/tests/` or `#[cfg(test)]`). The one exception is the JS harness of the packaged JavaScript, driven by a Rust test.
 - Tests check the behaviour of Tessera's own code. Do not test CI, workflows, shell scripts, packaging, release plumbing, git hooks, the toolchain pin, documentation text, or which host runs the test. Do not read source files or design mockups as text in a test.
 - A new test fails first for the behaviour, not for a missing tool. Never weaken an assertion or mock the implementation to get green.
