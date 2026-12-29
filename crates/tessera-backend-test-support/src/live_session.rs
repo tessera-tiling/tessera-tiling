@@ -74,6 +74,7 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
         Some(line) => {
             let _ = writeln!(std::io::stderr(), "{line}");
             if env.is_none() {
+                crate::runner::report_single_unrun();
                 std::process::exit(EXIT_UNRUN);
             }
             false
@@ -101,6 +102,7 @@ pub fn needs_disposable_desktop(test: &str) {
 /// Like [`unrun`], usable in a match arm that must not return.
 pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
     skip(test, &format!("{reason} (needs {tool})"));
+    crate::runner::report_single_unrun();
     std::process::exit(EXIT_UNRUN);
 }
 
