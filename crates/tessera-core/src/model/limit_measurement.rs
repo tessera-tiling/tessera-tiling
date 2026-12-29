@@ -89,7 +89,7 @@ impl Session {
         };
         let first = match *measurement {
             Confirming(first, target, _) if target == outcome.requested => {
-                *measurement = Measured(first.requested, outcome.effective, Some(target));
+                *measurement = Healed(first.requested, outcome.effective, Some(target));
                 first
             }
             Deferred(_, _) => return false,
@@ -102,7 +102,13 @@ impl Session {
             } if original == outcome.requested || reply.requested == outcome.requested => {
                 return false;
             }
-            Measured(original, _, _) if original == outcome.requested => return false,
+            Measured(original, previous, _)
+                if original == outcome.requested
+                    && (previous.width(), previous.height())
+                        == (outcome.effective.width(), outcome.effective.height()) =>
+            {
+                return false;
+            }
             Healed(original, previous, probe)
                 if original == outcome.requested
                     && ((previous.width(), previous.height())

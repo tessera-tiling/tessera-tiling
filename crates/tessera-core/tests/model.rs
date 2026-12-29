@@ -397,6 +397,57 @@ mod session_model {
         }
 
         #[test]
+        fn an_accepted_probe_does_not_hide_a_later_changed_limit() {
+            use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+            for (width, invalidate) in [(740, false), (710, true)] {
+                let (mut state, id) = session();
+                let first = measured(id, 900, 520);
+                state.measure_size_reply(first);
+                inventory(&mut state, id, Some(first.effective));
+                let (_, probe) = state.size_measurement_request(id, first.effective).unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: probe,
+                    effective: probe,
+                    status: SettleStatus::Applied,
+                });
+                inventory(&mut state, id, Some(probe));
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: first.requested,
+                    effective: first.requested,
+                    status: SettleStatus::Applied,
+                });
+                inventory(&mut state, id, Some(first.requested));
+                assert_eq!(state.maximum_ceiling(id).width, 0);
+                let changed = SettleOutcome {
+                    status: SettleStatus::Rejected,
+                    ..measured(id, 900, width)
+                };
+                state.measure_size_reply(changed);
+                inventory(&mut state, id, Some(changed.effective));
+                if invalidate {
+                    assert_eq!(state.size_measurement_request(id, changed.effective), None);
+                    state.cancel_size_measurement(id, Some(Rect::new(10, 50, 901, 800).unwrap()));
+                    state.measure_size_reply(changed);
+                    inventory(&mut state, id, Some(changed.effective));
+                }
+                let (_, next) = state
+                    .size_measurement_request(id, changed.effective)
+                    .unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: next,
+                    effective: changed.effective,
+                    status: SettleStatus::Rejected,
+                });
+                inventory(&mut state, id, Some(changed.effective));
+                assert!(state.corroborate_size_reply(id, changed.requested, changed.effective));
+                assert_eq!(state.maximum_ceiling(id).width, width);
+            }
+        }
+
+        #[test]
         fn a_deferred_sample_is_discarded_when_its_measured_axis_changes() {
             let (mut state, id) = session();
             let first = measured(id, 900, 520);
