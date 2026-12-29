@@ -100,10 +100,11 @@ pub(super) fn user_preference_rules(w: &str, paint: AccentPaint, dark: bool) -> 
 fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
+    let focus = tessera_ui::toolkit::focus_ring::color(dark);
     let plain = tessera_ui_tables::gtk::accent_focus_selection_rules(
         &format!("window.{WINDOW_CLASS}{scope}"),
         SYSTEM_ACCENT_CLASS,
-        paint.text(),
+        focus,
         accent,
     );
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
@@ -119,7 +120,7 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
     labels
         + &plain
-        + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, accent)
+        + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, focus)
         + &tessera_ui_tables::gtk::accent_rules::control_rules(
             &w,
             SYSTEM_ACCENT_CLASS,
