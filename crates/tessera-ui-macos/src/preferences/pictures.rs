@@ -260,7 +260,9 @@ fn apply_picture_action(
     view: &crate::peers::picture::PictureView,
     action: tessera_ui::preview::artwork::PictureAction,
 ) {
-    use tessera_ui::preview::artwork::{PictureBudget, PictureBudgetRequest, PictureEvent, PictureQueue};
+    use tessera_ui::preview::artwork::{
+        PictureBudget, PictureBudgetRequest, PictureEvent, PictureQueue,
+    };
     let ivars = view.ivars();
     if action.clear {
         view.setImage(None);
@@ -286,22 +288,31 @@ fn apply_picture_action(
                 player.cancellation(),
             )
         };
-        let bytes = (spec.pixels.0 as usize).checked_mul(spec.pixels.1 as usize).and_then(|n| n.checked_mul(8)).expect("player checked picture size");
+        let bytes = (spec.pixels.0 as usize)
+            .checked_mul(spec.pixels.1 as usize)
+            .and_then(|n| n.checked_mul(8))
+            .expect("player checked picture size");
         let budget = PictureBudget::shared();
         let reservation = if let Some(reservation) = budget.reserve(bytes) {
             reservation
         } else {
             let weak = Weak::from_retained(&view.retain());
-            let registration = crate::platform::runloop::register_wake(&crate::platform::fault::NoFaults, Box::new(move || {
-                if let Some(view) = weak.load() {
-                    view.ivars().budget_wait.borrow_mut().take();
-                    view.ivars().budget_wake.borrow_mut().take();
-                    picture_input_changed(&view, PictureEvent::BudgetAvailable);
-                }
-                false
-            }));
+            let registration = crate::platform::runloop::register_wake(
+                &crate::platform::fault::NoFaults,
+                Box::new(move || {
+                    if let Some(view) = weak.load() {
+                        view.ivars().budget_wait.borrow_mut().take();
+                        view.ivars().budget_wake.borrow_mut().take();
+                        picture_input_changed(&view, PictureEvent::BudgetAvailable);
+                    }
+                    false
+                }),
+            );
             let Ok((registration, trigger)) = registration else {
-                let next = ivars.player.borrow_mut().event(view.now_ms(), PictureEvent::Failed { ticket });
+                let next = ivars
+                    .player
+                    .borrow_mut()
+                    .event(view.now_ms(), PictureEvent::Failed { ticket });
                 apply_picture_action(view, next);
                 return;
             };
@@ -310,12 +321,18 @@ fn apply_picture_action(
                 PictureBudgetRequest::Waiting(wait) => {
                     *ivars.budget_wait.borrow_mut() = Some(wait);
                     *ivars.budget_wake.borrow_mut() = Some(registration);
-                    let next = ivars.player.borrow_mut().event(view.now_ms(), PictureEvent::BudgetBlocked { ticket });
+                    let next = ivars
+                        .player
+                        .borrow_mut()
+                        .event(view.now_ms(), PictureEvent::BudgetBlocked { ticket });
                     apply_picture_action(view, next);
                     return;
                 }
                 PictureBudgetRequest::Oversized => {
-                    let next = ivars.player.borrow_mut().event(view.now_ms(), PictureEvent::Failed { ticket });
+                    let next = ivars
+                        .player
+                        .borrow_mut()
+                        .event(view.now_ms(), PictureEvent::Failed { ticket });
                     apply_picture_action(view, next);
                     return;
                 }
@@ -330,15 +347,28 @@ fn apply_picture_action(
             cancel,
             move || {
                 let frame = (|| {
-                    let frame = spec.source.artwork(tessera_ui::preview::artwork::PictureContext { playback, ..spec.context })?;
-                    if work_cancel.is_cancelled() { return None; }
+                    let frame =
+                        spec.source
+                            .artwork(tessera_ui::preview::artwork::PictureContext {
+                                playback,
+                                ..spec.context
+                            })?;
+                    if work_cancel.is_cancelled() {
+                        return None;
+                    }
                     let mut pixels = frame.raster(spec.pixels.0, spec.pixels.1)?;
                     for [r, g, b, a] in pixels.rgba.as_chunks_mut::<4>().0 {
                         for channel in [r, g, b] {
                             *channel = ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
                         }
                     }
-                    Some((pixels, reservation, frame.duration_ms, frame.loop_ms, frame.frame_ms))
+                    Some((
+                        pixels,
+                        reservation,
+                        frame.duration_ms,
+                        frame.loop_ms,
+                        frame.frame_ms,
+                    ))
                 })();
                 #[cfg(debug_assertions)]
                 if let Some((started, release)) = gate {
