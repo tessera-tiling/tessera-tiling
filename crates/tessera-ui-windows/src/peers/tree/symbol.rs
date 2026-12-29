@@ -4,7 +4,7 @@ use tessera_ui::preview::artwork::SymbolPictureContext;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::names::{ColorSpec, ThemePalette};
 
-struct Palette(Option<tessera_ui_tables::windows::ContrastTheme>);
+pub(super) struct Palette(pub(super) Option<tessera_ui_tables::windows::ContrastTheme>);
 impl ThemePalette for Palette {
     fn color(&self, role: Role, scheme: ColorScheme) -> tessera_ui::hud::HudColor {
         let dark = scheme.is_dark();
