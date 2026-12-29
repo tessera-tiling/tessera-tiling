@@ -772,8 +772,14 @@ fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
             bytes <= tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT,
             "still must fit the budget"
         );
+        surface.peer = Some(surface.factory.diagram(&case.node));
+        surface.area = surface.factory.native(&case.node.id);
+        surface.case = Some(case.clone());
+        let area = surface.area.as_ref().expect("diagram widget");
+        area.set_size_request(1280, 960);
+        surface.window.set_child(Some(area));
         surface.window.set_default_size(1280, 960);
-        surface.show(&case);
+        surface.window.present();
         crate::support::spin(std::time::Duration::from_millis(300));
         assert_eq!(
             (
