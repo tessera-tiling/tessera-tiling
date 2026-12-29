@@ -34,7 +34,11 @@ fn bitmap_pixels(bitmap: &NSBitmapImageRep) -> Thumbnail {
     let mut rgba = Vec::with_capacity(width * height * 4);
     for y in 0..height {
         for x in 0..width {
-            let color = bitmap.colorAtX_y(x as isize, y as isize).expect("pixel");
+            let color = bitmap
+                .colorAtX_y(x as isize, y as isize)
+                .expect("pixel")
+                .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
+                .expect("sRGB pixel");
             for channel in [
                 color.redComponent(),
                 color.greenComponent(),
@@ -248,7 +252,12 @@ impl tessera_ui_test_support::conformance::RealizedArtwork for MacPicture {
             }
             assert!(
                 std::time::Instant::now() < deadline,
-                "AppKit frame {elapsed_ms} did not arrive"
+                "AppKit frame {elapsed_ms} did not arrive: {:?}, size {:?}, scale {}, dark {}, motion {:?}",
+                compare_artwork_pixels(&actual, &expected),
+                case.size,
+                case.scale,
+                case.dark,
+                case.motion
             );
             crate::common::spin_for(0.01);
         }
@@ -281,6 +290,9 @@ pub fn appkit_artwork_full_conformance() {
 }
 
 pub fn open_window_repaints_artwork_on_appearance_change() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "open_window_repaints_artwork_on_appearance_change",
+    );
     use objc2::MainThreadOnly;
     use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask, NSWorkspace};
 

@@ -28,7 +28,7 @@ use tessera_ui::preview::{
 #[cfg(not(test))]
 use tessera_ui::preview::{PicturePlan, PreviewPalette, extent};
 use tessera_ui::toolkit::component::PreviewFrame;
-use tessera_ui::toolkit::factory::ResolvedNode;
+use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 #[cfg(test)]
@@ -481,11 +481,15 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
             .map_or_else(|| topology.aspect(), |frame| frame.aspect);
         tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect)
     } else {
-        node.diagram.as_ref().map_or(
-            (
-                f64::from(drawn.hud.thumbnail_width),
-                f64::from(drawn.hud.thumbnail_height()),
-            ),
+        node.diagram.as_ref().map_or_else(
+            // A miniature takes the frame the core resolved for it, else the notice's box.
+            || match node.position {
+                Position::Frame(frame) => (f64::from(frame.width), f64::from(frame.height)),
+                Position::Container(_) => (
+                    f64::from(drawn.hud.thumbnail_width),
+                    f64::from(drawn.hud.thumbnail_height()),
+                ),
+            },
             |diagram| (f64::from(diagram.width), f64::from(diagram.height)),
         )
     };

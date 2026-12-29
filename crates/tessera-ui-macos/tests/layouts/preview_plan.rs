@@ -772,8 +772,24 @@ mod native {
             ),
         ];
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        // Cases that order a window front run only on a disposable desktop. Skipping
+        // them here, instead of exiting inside the case, keeps the safe subcases
+        // running on a desktop somebody works on.
+        const DISPOSABLE_ONLY: &[&str] = &[
+            "ordering_window_out_stops_timer_and_showing_it_restarts",
+            "the_preview_view_stops_when_it_leaves_its_window",
+            "the_preview_view_stops_when_it_leaves_its_window_before_a_tick",
+        ];
+        let disposable = std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1");
         let mut failed = Vec::new();
         for (name, case) in cases {
+            if !disposable && DISPOSABLE_ONLY.contains(&name) {
+                tessera_backend_test_support::live_session::skip(
+                    name,
+                    "a person can work on this desktop (needs TESSERA_DISPOSABLE_DESKTOP=1)",
+                );
+                continue;
+            }
             if !common::run_case(mtm, name, case) {
                 failed.push(name);
             }
