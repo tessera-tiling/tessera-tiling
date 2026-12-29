@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use std::{sync::mpsc, time::Duration};
+use tessera_ui_test_support::assert_eq;
+
+fn preparing() -> (PicturePlayer, u64) {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    (player, ticket)
+}
+
+#[test]
+fn worker_panic_delivers_a_terminal_result() {
+    let queue = PictureQueue::new(1);
+    let (tx, rx) = mpsc::channel();
+    assert!(queue.submit(
+        PictureCancellation::default(),
+        || -> () { panic!("worker panic") },
+        move |result| {
+            tx.send(result).unwrap();
+        }
+    ));
+    assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), None);
+}
+
+#[test]
+fn rejected_work_delivers_failure() {
+    let queue = PictureQueue::new(1);
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    assert!(queue.submit(
+        PictureCancellation::default(),
+        move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+        },
+        |_| {}
+    ));
+    started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(queue.submit(PictureCancellation::default(), || (), |_| {}));
+    let (tx, rx) = mpsc::channel();
+    assert!(!queue.submit(
+        PictureCancellation::default(),
+        || (),
+        move |result| {
+            tx.send(result).unwrap();
+        }
+    ));
+    assert_eq!(rx.try_recv(), Ok(None));
+    release_tx.send(()).unwrap();
+}
+
+#[test]
+fn early_budget_wake_is_not_lost() {
+    let (mut player, ticket) = preparing();
+    assert!(
+        player
+            .event(1, PictureEvent::BudgetAvailable { ticket })
+            .prepare
+            .is_none()
+    );
+    assert_eq!(
+        player
+            .event(2, PictureEvent::BudgetBlocked { ticket })
+            .prepare
+            .unwrap()
+            .0,
+        ticket
+    );
+}
+
+#[test]
+fn cancelling_wait_drops_captured_reservation_outside_lock() {
+    let (done_tx, done_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let budget = PictureBudget::new(100);
+        let held = budget.reserve(80).unwrap();
+        let wait = budget.reserve_or_wait(30, move || drop(held));
+        assert!(matches!(wait, Some(PictureBudgetRequest::Waiting(_))));
+        drop(wait);
+        done_tx.send(()).unwrap();
+    });
+    assert!(done_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+}
+
+#[test]
+fn a_panicking_waiter_does_not_strand_later_waiters() {
+    let budget = PictureBudget::new(1);
+    let held = budget.reserve(1).unwrap();
+    let first = budget.reserve_or_wait(1, || panic!("failed wake"));
+    let (tx, rx) = mpsc::channel();
+    let second = budget.reserve_or_wait(1, move || {
+        tx.send(()).unwrap();
+    });
+    drop(held);
+    assert_eq!(rx.try_recv(), Ok(()));
+    drop((first, second));
+}
+
+#[test]
+fn oversized_winui_still_is_unavailable_before_preparing() {
+    let mut spec = playback_test_spec();
+    spec.pixels = (3500, 3500);
+    spec.still_bytes = picture_preparation_bytes(3500, 3500, true);
+    spec.frame_bytes = spec.still_bytes;
+    let mut player = PicturePlayer::default();
+    let input = player.event(0, PictureEvent::Input(Box::new(spec)));
+    assert!(input.clear);
+    let visibility = player.event(
+        1,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    assert!(visibility.prepare.is_none());
+}
+
+#[test]
+fn late_preparation_settles_instead_of_showing_obsolete_frame() {
+    let (mut player, first) = preparing();
+    let initial = player.event(
+        0,
+        PictureEvent::Prepared {
+            ticket: first,
+            duration_ms: 1000,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(initial.show, Some(Playback::At(0)));
+    let (ticket, frame) = player.event(100, PictureEvent::Wake).prepare.unwrap();
+    assert_eq!(frame, Playback::At(100));
+    let late = player.event(
+        1200,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 1000,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    assert!(late.show.is_none());
+    assert_eq!(late.prepare.unwrap().1, Playback::Still);
+    assert!(!late.clear);
+}
+
+#[test]
+fn late_frame_skips_intermediate_frames() {
+    let (mut player, first) = preparing();
+    player.event(
+        0,
+        PictureEvent::Prepared {
+            ticket: first,
+            duration_ms: 1000,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    let (ticket, _) = player.event(100, PictureEvent::Wake).prepare.unwrap();
+    let late = player.event(
+        350,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 1000,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(late.show, Some(Playback::At(100)));
+    assert_eq!(late.wake_ms, Some(0));
+    assert_eq!(
+        player.event(350, PictureEvent::Wake).prepare.unwrap().1,
+        Playback::At(300)
+    );
+}
+
+#[test]
+fn stale_budget_wake_cannot_release_a_new_wait() {
+    let (mut player, old) = preparing();
+    let mut changed = playback_test_spec();
+    changed.context.dark = true;
+    let current = player
+        .event(1, PictureEvent::Input(Box::new(changed)))
+        .prepare
+        .unwrap()
+        .0;
+    player.event(2, PictureEvent::BudgetAvailable { ticket: old });
+    assert!(
+        player
+            .event(3, PictureEvent::BudgetBlocked { ticket: current })
+            .prepare
+            .is_none()
+    );
+    assert_eq!(
+        player
+            .event(4, PictureEvent::BudgetAvailable { ticket: current })
+            .prepare
+            .unwrap()
+            .0,
+        current
+    );
+}

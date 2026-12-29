@@ -7,6 +7,8 @@ pub struct PictureSpec {
     pub context: PictureContext,
     pub pixels: (u32, u32),
     pub reduced_motion: bool,
+    pub still_bytes: Option<usize>,
+    pub frame_bytes: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -39,7 +41,9 @@ pub enum PictureEvent {
     BudgetBlocked {
         ticket: u64,
     },
-    BudgetAvailable,
+    BudgetAvailable {
+        ticket: u64,
+    },
     Failed {
         ticket: u64,
     },
@@ -95,6 +99,7 @@ pub struct PicturePlayer {
     phase: Phase,
     spec: Option<PictureSpec>,
     displayed: Option<PictureSource>,
+    early_budget_wake: Option<u64>,
     cancellation: PictureCancellation,
 }
 
@@ -116,6 +121,7 @@ impl Default for PicturePlayer {
             started: None,
             spec: None,
             displayed: None,
+            early_budget_wake: None,
             cancellation: PictureCancellation::default(),
             phase: Phase::Idle,
         }
@@ -132,6 +138,7 @@ impl PicturePlayer {
     }
 
     fn prepare(&mut self, playback: Playback) -> PictureAction {
+        self.early_budget_wake = None;
         self.generation = self.generation.wrapping_add(1);
         let ticket = self.generation;
         self.phase = Phase::Preparing { ticket, playback };
@@ -142,20 +149,17 @@ impl PicturePlayer {
     }
 
     fn frame_bytes(&self) -> Option<usize> {
-        let (width, height) = self.spec.as_ref()?.pixels;
-        (width as usize)
-            .checked_mul(height as usize)?
-            .checked_mul(8)
+        self.spec.as_ref()?.frame_bytes
     }
 
     fn reset(&mut self) -> PictureAction {
         self.cancellation.cancel();
+        self.early_budget_wake = None;
         self.cancellation = PictureCancellation::default();
-        self.phase = if self.spec.is_some()
-            && self
-                .frame_bytes()
+        self.phase = if self.spec.as_ref().is_some_and(|spec| {
+            spec.still_bytes
                 .is_none_or(|bytes| bytes > super::PREPARED_BYTES_LIMIT)
-        {
+        }) {
             Phase::Unavailable
         } else {
             Phase::Idle
@@ -167,11 +171,18 @@ impl PicturePlayer {
             && self.spec.is_some()
             && !matches!(self.phase, Phase::Unavailable)
         {
-            self.prepare(if self.reduced || self.occluded {
-                Playback::Still
-            } else {
-                Playback::At(0)
-            })
+            self.prepare(
+                if self.reduced
+                    || self.occluded
+                    || self
+                        .frame_bytes()
+                        .is_none_or(|bytes| bytes > super::PREPARED_BYTES_LIMIT)
+                {
+                    Playback::Still
+                } else {
+                    Playback::At(0)
+                },
+            )
         } else {
             PictureAction::default()
         };
@@ -286,21 +297,35 @@ impl PicturePlayer {
                 } = self.phase
                     && current == ticket
                 {
+                    if self.early_budget_wake.take() == Some(ticket) {
+                        return PictureAction {
+                            prepare: Some((ticket, playback)),
+                            ..PictureAction::default()
+                        };
+                    }
                     self.phase = Phase::BudgetWait { ticket, playback };
                 }
                 PictureAction::default()
             }
-            PictureEvent::BudgetAvailable => {
-                if let Phase::BudgetWait { ticket, playback } = self.phase {
+            PictureEvent::BudgetAvailable { ticket } => match self.phase {
+                Phase::Preparing {
+                    ticket: current, ..
+                } if current == ticket => {
+                    self.early_budget_wake = Some(ticket);
+                    PictureAction::default()
+                }
+                Phase::BudgetWait {
+                    ticket: current,
+                    playback,
+                } if current == ticket => {
                     self.phase = Phase::Preparing { ticket, playback };
                     PictureAction {
                         prepare: Some((ticket, playback)),
                         ..PictureAction::default()
                     }
-                } else {
-                    PictureAction::default()
                 }
-            }
+                _ => PictureAction::default(),
+            },
             PictureEvent::Failed { ticket } => {
                 if matches!(self.phase, Phase::Preparing { ticket: current, .. } | Phase::Pending { ticket: current, .. } if current == ticket)
                 {
@@ -329,6 +354,18 @@ impl PicturePlayer {
                 if ticket != current {
                     return PictureAction::default();
                 }
+                let due = self.started.map(|started| {
+                    Playback::scheduled(
+                        duration_ms,
+                        loop_ms,
+                        frame_ms,
+                        now_ms.saturating_sub(started),
+                        self.reduced,
+                    )
+                });
+                if matches!(playback, Playback::At(_)) && due == Some(Playback::Still) {
+                    return self.prepare(Playback::Still);
+                }
                 let interval = frame_ms.max(1);
                 let span = duration_ms.max(loop_ms);
                 let frame_count = 1usize
@@ -353,7 +390,11 @@ impl PicturePlayer {
                     } else {
                         let interval = u128::from(frame_ms.max(1));
                         let elapsed = now_ms.saturating_sub(started);
-                        let delay = interval - elapsed % interval;
+                        let delay = if due.is_some_and(|frame| frame != playback) {
+                            0
+                        } else {
+                            interval - elapsed % interval
+                        };
                         self.phase = Phase::Waiting {
                             deadline: now_ms.saturating_add(delay),
                         };

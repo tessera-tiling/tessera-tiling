@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod approved_pixels;
+mod budget_contract;
 mod live_paint;
+mod review_contract;
 
 use super::*;
 use crate::toolkit::drawn::DrawnValues;
@@ -48,6 +50,8 @@ fn playback_spec(empty: bool) -> PictureSpec {
         },
         pixels: (72, 48),
         reduced_motion: false,
+        still_bytes: picture_preparation_bytes(72, 48, false),
+        frame_bytes: picture_preparation_bytes(72, 48, false),
     }
 }
 
@@ -184,6 +188,8 @@ fn playback_invalidates_work_only_when_picture_inputs_change() {
         },
         pixels: (72, 48),
         reduced_motion: false,
+        still_bytes: picture_preparation_bytes(72, 48, false),
+        frame_bytes: picture_preparation_bytes(72, 48, false),
     };
     let mut player = PicturePlayer::default();
     player.event(
@@ -193,10 +199,12 @@ fn playback_invalidates_work_only_when_picture_inputs_change() {
             attached: true,
         },
     );
-    assert!(player
-        .event(1, PictureEvent::Input(Box::new(input.clone())))
-        .prepare
-        .is_some());
+    assert!(
+        player
+            .event(1, PictureEvent::Input(Box::new(input.clone())))
+            .prepare
+            .is_some()
+    );
     let running = player.cancellation();
     assert_eq!(
         player.event(2, PictureEvent::Input(Box::new(input.clone()))),
@@ -236,7 +244,7 @@ fn shrinking_a_reservation_wakes_waiters_but_cannot_grow() {
     let wait = budget.reserve_or_wait(40, move || {
         tx.send(()).unwrap();
     });
-    assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+    assert!(matches!(wait, Some(PictureBudgetRequest::Waiting(_))));
     assert!(!held.shrink_to(101));
     assert!(rx.try_recv().is_err());
     assert!(held.shrink_to(60));
@@ -290,8 +298,8 @@ fn budget_release_wakes_waiters_in_registration_order() {
     let second = budget.reserve_or_wait(1, move || {
         tx.send(2).unwrap();
     });
-    assert!(matches!(first, PictureBudgetRequest::Waiting(_)));
-    assert!(matches!(second, PictureBudgetRequest::Waiting(_)));
+    assert!(matches!(first, Some(PictureBudgetRequest::Waiting(_))));
+    assert!(matches!(second, Some(PictureBudgetRequest::Waiting(_))));
     drop(held);
     assert_eq!(rx.try_recv(), Ok(1));
     assert_eq!(rx.try_recv(), Ok(2));
@@ -335,18 +343,20 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
             .prepare
             .unwrap()
             .0;
-        assert!(player
-            .event(
-                1,
-                PictureEvent::Prepared {
-                    ticket,
-                    duration_ms: 0,
-                    loop_ms: 0,
-                    frame_ms: 1
-                }
-            )
-            .show
-            .is_some());
+        assert!(
+            player
+                .event(
+                    1,
+                    PictureEvent::Prepared {
+                        ticket,
+                        duration_ms: 0,
+                        loop_ms: 0,
+                        frame_ms: 1
+                    }
+                )
+                .show
+                .is_some()
+        );
         let mut replacement = spec;
         replacement.context.dark = true;
         let action = player.event(2, PictureEvent::Input(Box::new(replacement)));
@@ -356,7 +366,7 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
         let wait = budget.reserve_or_wait(128, move || {
             wake_tx.send(()).unwrap();
         });
-        assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+        assert!(matches!(wait, Some(PictureBudgetRequest::Waiting(_))));
         player.event(
             3,
             PictureEvent::BudgetBlocked {
@@ -367,7 +377,12 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
         assert!(wake_rx.try_recv().is_err());
         release_tx.send(()).unwrap();
         wake_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        let retry = player.event(4, PictureEvent::BudgetAvailable);
+        let retry = player.event(
+            4,
+            PictureEvent::BudgetAvailable {
+                ticket: replacement_ticket,
+            },
+        );
         assert!(!retry.clear);
         assert_eq!(retry.prepare.unwrap().0, replacement_ticket);
         assert!(budget.reserve(128).is_some());
@@ -375,11 +390,14 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
         assert!(queue.submit(
             PictureCancellation::default(),
             || (),
-            move |()| {
-                next_tx.send(()).unwrap();
+            move |result| {
+                next_tx.send(result).unwrap();
             }
         ));
-        next_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            next_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Some(())
+        );
     }
 }
 
@@ -403,7 +421,7 @@ fn budget_release_notifies_waiting_pictures_without_polling() {
     let wait = budget.reserve_or_wait(8, move || {
         let _ = send.send(());
     });
-    assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+    assert!(matches!(wait, Some(PictureBudgetRequest::Waiting(_))));
     assert!(receive.try_recv().is_err());
     drop(held);
     assert_eq!(receive.try_recv(), Ok(()));
@@ -443,7 +461,7 @@ fn playback_waits_for_a_budget_notification() {
     assert!(player.event(2, PictureEvent::Wake).prepare.is_none());
     assert_eq!(
         player
-            .event(3, PictureEvent::BudgetAvailable)
+            .event(3, PictureEvent::BudgetAvailable { ticket })
             .prepare
             .unwrap()
             .0,
@@ -455,6 +473,8 @@ fn playback_waits_for_a_budget_notification() {
 fn animation_that_exceeds_budget_uses_the_final_still() {
     let mut spec = playback_test_spec();
     spec.pixels = (4096, 4096);
+    spec.still_bytes = picture_preparation_bytes(4096, 4096, false);
+    spec.frame_bytes = spec.still_bytes;
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(spec)));
     let ticket = player
@@ -485,6 +505,8 @@ fn animation_that_exceeds_budget_uses_the_final_still() {
 fn still_that_exceeds_budget_is_unavailable_without_retry() {
     let mut spec = playback_test_spec();
     spec.pixels = (4097, 4097);
+    spec.still_bytes = picture_preparation_bytes(4097, 4097, false);
+    spec.frame_bytes = spec.still_bytes;
     let mut player = PicturePlayer::default();
     let action = player.event(0, PictureEvent::Input(Box::new(spec)));
     assert!(action.clear);
@@ -514,20 +536,24 @@ fn oversized_same_subject_keeps_the_displayed_frame() {
         .prepare
         .unwrap()
         .0;
-    assert!(player
-        .event(
-            1,
-            PictureEvent::Prepared {
-                ticket,
-                duration_ms: 0,
-                loop_ms: 0,
-                frame_ms: 1
-            }
-        )
-        .show
-        .is_some());
+    assert!(
+        player
+            .event(
+                1,
+                PictureEvent::Prepared {
+                    ticket,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some()
+    );
     let mut oversized = spec;
     oversized.pixels = (4097, 4097);
+    oversized.still_bytes = picture_preparation_bytes(4097, 4097, false);
+    oversized.frame_bytes = oversized.still_bytes;
     let action = player.event(2, PictureEvent::Input(Box::new(oversized)));
     assert!(action.drop);
     assert!(!action.clear);
@@ -564,16 +590,18 @@ fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
         assert!(settled.show.is_some());
         assert!(settled.wake_ms.is_none());
         assert!(player.event(2, PictureEvent::Wake).wake_ms.is_none());
-        assert!(player
-            .event(
-                3,
-                PictureEvent::Visibility {
-                    visible: false,
-                    attached: false
-                }
-            )
-            .wake_ms
-            .is_none());
+        assert!(
+            player
+                .event(
+                    3,
+                    PictureEvent::Visibility {
+                        visible: false,
+                        attached: false
+                    }
+                )
+                .wake_ms
+                .is_none()
+        );
         assert!(player.event(4, PictureEvent::Wake).wake_ms.is_none());
     }
 }
@@ -850,15 +878,12 @@ fn cancelling_running_picture_work_discards_its_result() {
     assert!(queue.submit(
         PictureCancellation::default(),
         || (),
-        move |()| {
+        move |_| {
             done.send(()).unwrap();
         }
     ));
     finished.recv().unwrap();
-    assert!(
-        result.try_recv().is_err(),
-        "cancelled result must not be delivered"
-    );
+    assert_eq!(result.try_recv(), Ok(None));
 }
 #[test]
 fn artwork_live_gallery_reports_duration_and_distinct_frames() {
@@ -1021,7 +1046,7 @@ fn artwork_raster_paints_text_in_document_order() {
 
 #[test]
 fn artwork_symbol_disabled_tray_retains_the_full_approved_mark() {
-    use crate::tray::{icon_rgba, TrayIcon, ICON_SIZES};
+    use crate::tray::{ICON_SIZES, TrayIcon, icon_rgba};
     for state in [TrayIcon::Enabled, TrayIcon::Disabled] {
         for (size, pixels) in ICON_SIZES.into_iter().zip(icon_rgba(state)) {
             let variant = if state == TrayIcon::Enabled {
@@ -1161,13 +1186,13 @@ fn artwork_symbol_brand_mark_uses_requested_optical_size() {
 #[test]
 fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
     use crate::{
+        Design,
         toolkit::{
             component::{NodeKind, TreeNode},
             factory::{Position, ResolvedNode},
             id::{NodeId, Surface},
             layout::Rect,
         },
-        Design,
     };
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let render = |symbol, design, rtl| {

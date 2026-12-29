@@ -288,10 +288,11 @@ fn apply_picture_action(
                 player.cancellation(),
             )
         };
-        let bytes = (spec.pixels.0 as usize)
-            .checked_mul(spec.pixels.1 as usize)
-            .and_then(|n| n.checked_mul(8))
-            .expect("player checked picture size");
+        let bytes = match playback {
+            tessera_ui::preview::artwork::Playback::Still => spec.still_bytes,
+            tessera_ui::preview::artwork::Playback::At(_) => spec.frame_bytes,
+        }
+        .expect("player checked picture size");
         let budget = PictureBudget::shared();
         let reservation = if let Some(reservation) = budget.reserve(bytes) {
             reservation
@@ -303,7 +304,7 @@ fn apply_picture_action(
                     if let Some(view) = weak.load() {
                         view.ivars().budget_wait.borrow_mut().take();
                         view.ivars().budget_wake.borrow_mut().take();
-                        picture_input_changed(&view, PictureEvent::BudgetAvailable);
+                        picture_input_changed(&view, PictureEvent::BudgetAvailable { ticket });
                     }
                     false
                 }),
@@ -317,8 +318,8 @@ fn apply_picture_action(
                 return;
             };
             match budget.reserve_or_wait(bytes, move || trigger.trigger()) {
-                PictureBudgetRequest::Reserved(reservation) => reservation,
-                PictureBudgetRequest::Waiting(wait) => {
+                Some(PictureBudgetRequest::Reserved(reservation)) => reservation,
+                Some(PictureBudgetRequest::Waiting(wait)) => {
                     *ivars.budget_wait.borrow_mut() = Some(wait);
                     *ivars.budget_wake.borrow_mut() = Some(registration);
                     let next = ivars
@@ -328,7 +329,7 @@ fn apply_picture_action(
                     apply_picture_action(view, next);
                     return;
                 }
-                PictureBudgetRequest::Oversized => {
+                None => {
                     let next = ivars
                         .player
                         .borrow_mut()
@@ -382,7 +383,11 @@ fn apply_picture_action(
                 }
             },
             move |prepared| {
-                let _ = send.try_send(prepared);
+                let _ = send.try_send(prepared.unwrap_or(PreparedPicture {
+                    ticket,
+                    size: (0.0, 0.0),
+                    frame: None,
+                }));
             },
         );
         let event = if submitted {
@@ -491,6 +496,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
         (size.0 * scale).round() as u32,
         (size.1 * scale).round() as u32,
     );
+    let bytes = tessera_ui::preview::artwork::picture_preparation_bytes(pixels.0, pixels.1, false);
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     picture_input_changed(
         picture,
@@ -505,6 +511,8 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
             },
             pixels,
             reduced_motion: reduce_motion(),
+            still_bytes: bytes,
+            frame_bytes: bytes,
         })),
     );
     picture_visibility_changed(picture);

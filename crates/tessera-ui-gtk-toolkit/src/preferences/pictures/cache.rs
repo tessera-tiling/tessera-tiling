@@ -256,7 +256,7 @@ impl PreviewCache {
                         })
                     },
                     move |animation| {
-                        let _ = animation_result.send(Message::Animation(animation));
+                        let _ = animation_result.send(Message::Animation(animation.flatten()));
                     },
                 );
             }
