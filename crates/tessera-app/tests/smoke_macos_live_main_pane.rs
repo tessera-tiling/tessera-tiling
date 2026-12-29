@@ -29,8 +29,23 @@ fn main() {
     let factory: &'static _ = Box::leak(Box::new(MacOsAxFactory::new(Arc::clone(&client))));
     let registry = BackendRegistry::new().register(factory);
 
+    let run = format!(
+        "tessera-test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    );
+    let titles: Vec<String> = ["pane-a", "pane-b", "pane-c"]
+        .iter()
+        .map(|name| format!("{run}-{name}"))
+        .collect();
     let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
-    let own = windows.open(&["pane-a", "pane-b", "pane-c"]);
+    let title_refs: Vec<&str> = titles.iter().map(String::as_str).collect();
+    let own = windows.open(&title_refs);
+    let mut foreign_windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let foreign_pid = foreign_windows.open(&["tessera-foreign-osascript"]);
 
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
     let quitter = std::rc::Rc::clone(&adapter);
@@ -41,20 +56,58 @@ fn main() {
         Duration::from_secs(8),
         Box::new(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let app_id = client
-                    .windows()
-                    .expect("windows")
-                    .into_iter()
+                let all = client.windows().expect("windows");
+                let own_window = all
+                    .iter()
                     .find(|w| w.pid == Some(own))
-                    .expect("the windows of this test are open")
-                    .app_id;
+                    .expect("fixture windows are open");
+                let app_id = own_window.app_id.clone();
+                let own_titles: std::collections::HashSet<&str> = all
+                    .iter()
+                    .filter(|w| w.pid == Some(own))
+                    .map(|w| w.title.as_str())
+                    .collect();
+                assert!(
+                    titles
+                        .iter()
+                        .all(|title| own_titles.contains(title.as_str())),
+                    "fixture titles are missing"
+                );
+                let foreign = all
+                    .iter()
+                    .find(|w| w.pid == Some(foreign_pid))
+                    .expect("foreign osascript window is open");
+                assert_eq!(
+                    foreign.app_id, app_id,
+                    "foreign witness must share the osascript identity"
+                );
+
+                let foreign_frame = foreign.frame;
+                let check_foreign = || {
+                    assert_eq!(
+                        client
+                            .windows()
+                            .expect("windows")
+                            .into_iter()
+                            .find(|window| window.pid == Some(foreign_pid)
+                                && window.title == "tessera-foreign-osascript")
+                            .expect("foreign window")
+                            .frame,
+                        foreign_frame,
+                        "foreign osascript window moved"
+                    )
+                };
                 std::fs::write(
                     &path,
-                    tessera_backend_test_support::own_windows::tiles_only(&app_id),
+                    tessera_backend_test_support::own_windows::tiles_only_titles(
+                        &app_id,
+                        &titles.iter().map(String::as_str).collect::<Vec<_>>(),
+                    ),
                 )
                 .expect("config");
                 let (mut session, _) =
                     App::load_with_registry(path.clone(), "en", &registry).expect("session");
+                check_foreign();
                 let frames = || -> Vec<(String, Rect)> {
                     let mut panes: Vec<(String, Rect)> = client
                         .windows()
@@ -74,6 +127,7 @@ fn main() {
                     let mut stable = 0;
                     loop {
                         assert!(session.handle(Input::Tick).result.is_ok());
+                        check_foreign();
                         std::thread::sleep(Duration::from_millis(150));
                         let now = frames();
                         stable = if now.len() == 3 && now == last {
@@ -99,6 +153,7 @@ fn main() {
                 let retiled = settle(&mut session, Some(&before));
                 for _ in 0..13 {
                     assert!(session.handle(Input::Tick).result.is_ok());
+                    check_foreign();
                     std::thread::sleep(Duration::from_millis(150));
                 }
                 assert_eq!(
@@ -134,6 +189,8 @@ fn main() {
                     "the restart tiled the windows into other columns"
                 );
                 assert_eq!(restarted.state().effective(None).options.main_pane_count, 2);
+                check_foreign();
+                println!("foreign osascript frame unchanged: {foreign_frame:?}");
             }))
             .map_err(|panic| {
                 panic
@@ -148,6 +205,7 @@ fn main() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
+    drop(foreign_windows);
     drop(windows);
     match result.borrow_mut().take() {
         Some(Ok(())) => {
