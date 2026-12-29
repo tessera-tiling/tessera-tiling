@@ -5993,7 +5993,7 @@ checksum = "8f50febec83f5ee1df3015341d8bd429f2d1cc62bcba7ea2076759d315084683"
 
 [[package]]
 name = "tessera-app"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -6060,7 +6060,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-app-build-support"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "clap",
  "clap_complete",
@@ -6070,7 +6070,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-app-test-support"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -6096,7 +6096,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "freedesktop-desktop-entry",
  "rstest",
@@ -6112,7 +6112,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-bridge"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -6127,7 +6127,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-gnome"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "rustix 1.1.7",
  "serde",
@@ -6145,7 +6145,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-kwin"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "async-channel",
  "async-io",
@@ -6169,7 +6169,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-macos"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "block2 0.6.2",
  "libc",
@@ -6190,7 +6190,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-test-support"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -6206,7 +6206,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-windows"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "tessera-backend",
  "tessera-backend-test-support",
@@ -6218,7 +6218,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-backend-x11"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "gio",
  "rustix 1.1.7",
@@ -6233,7 +6233,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-config"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "regex",
  "serde",
@@ -6250,7 +6250,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-control"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "libc",
  "rustix 1.1.7",
@@ -6262,7 +6262,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-core"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "glob-match",
  "proptest",
@@ -6278,14 +6278,14 @@ dependencies = [
 
 [[package]]
 name = "tessera-frame"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "tessera-i18n"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "fluent",
  "fluent-langneg",
@@ -6300,7 +6300,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-license"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -6312,11 +6312,11 @@ dependencies = [
 
 [[package]]
 name = "tessera-logfile"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 
 [[package]]
 name = "tessera-mcp"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "rmcp",
  "rustix 1.1.7",
@@ -6336,7 +6336,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-official"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "tempfile",
  "tessera-app",
@@ -6349,7 +6349,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-pro"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "apple-native-keyring-store",
  "base64",
@@ -6399,7 +6399,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-pro-preview"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "gdk4-x11",
  "gtk4",
@@ -6431,7 +6431,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-protocol"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -6440,7 +6440,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-settings"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "serde",
  "strum",
@@ -6451,7 +6451,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "fluent-syntax",
  "insta",
@@ -6477,7 +6477,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-adwaita"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "gdk4-x11",
  "glib",
@@ -6500,7 +6500,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-gtk"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "gtk4",
  "tessera-i18n",
@@ -6514,7 +6514,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-gtk-toolkit"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "gdk4-wayland",
  "gdk4-x11",
@@ -6535,7 +6535,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-iced"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -6567,7 +6567,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-linux-test-support"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "gdk4-x11",
  "glib",
@@ -6588,7 +6588,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-macos"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -6613,7 +6613,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-platform-freedesktop"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "dbus",
  "freedesktop-desktop-entry",
@@ -6637,7 +6637,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-platform-macos"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -6665,7 +6665,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-platform-windows"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "png",
  "tempfile",
@@ -6684,7 +6684,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-plugin-gtk"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "tessera-ui",
  "tessera-ui-adwaita",
@@ -6693,7 +6693,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-plugin-iced"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "tessera-ui",
  "tessera-ui-iced",
@@ -6701,7 +6701,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-plugin-qt"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "serde_json",
  "tessera-ui",
@@ -6710,7 +6710,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-qt"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -6737,14 +6737,14 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-tables"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "tessera-ui",
 ]
 
 [[package]]
 name = "tessera-ui-test-support"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -6765,7 +6765,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-ui-windows"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "png",
  "tessera-app-test-support",
@@ -6784,7 +6784,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-worker"
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 dependencies = [
  "landlock",
  "libc",

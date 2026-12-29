@@ -414,6 +414,38 @@ fn a_decoration_change_does_not_spend_the_frame_order_budget() {
 }
 
 #[test]
+fn an_unanswered_limit_probe_reports_the_displaced_window_after_its_budget() {
+    let t0 = Instant::now();
+    let original = rect(0, 0, 900, 100);
+    let midpoint = rect(0, 0, 710, 100);
+    let clamped = rect(0, 0, 520, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), original)]);
+    c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
+    let refusal = outcome(wid(1), original, clamped, SettleStatus::Rejected);
+    c.settle(refusal);
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(refusal)
+    ));
+    let mut reported = false;
+    for millis in [1, 501, 1001, 1501, 2001, 5001] {
+        let result = c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, millis));
+        reported |= result.divergences.iter().any(|d| {
+            d.window == wid(1)
+                && d.exhausted
+                && matches!(d.kind, DivergenceKind::FrameMismatch { .. })
+        });
+    }
+    assert!(
+        reported,
+        "an unanswered confirmation must not suppress the displacement forever"
+    );
+}
+
+#[test]
 fn accepted_midpoint_does_not_restore_before_the_inventory_observes_it() {
     let t0 = Instant::now();
     let original = rect(0, 0, 900, 100);

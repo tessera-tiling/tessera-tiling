@@ -594,7 +594,8 @@ fn real_swap_offer_apply_and_undo() {
         &tessera_i18n::Localizer::with_locale("en"),
     );
     desktop.stop();
-    let setup = swap_offer::setup(&mut desktop, config, &sizes, work);
+    swap_offer::setup(&mut desktop, config, &sizes, work);
+    let before = desktop.frames();
     desktop.focus_window(3);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while desktop.focused_window() != Some(3) {
@@ -608,12 +609,12 @@ fn real_swap_offer_apply_and_undo() {
     desktop.capture("expiry");
     assert_eq!(
         desktop.frames(),
-        setup.frames,
+        before,
         "offer moved windows before expiry"
     );
     let observation = swap_offer::expiry(&mut desktop, std::time::Duration::from_secs(12));
     eprintln!("expiry observation: {observation:?}");
-    assert_eq!(desktop.frames(), setup.frames, "offer expiry moved windows");
+    assert_eq!(desktop.frames(), before, "offer expiry moved windows");
 }
 
 #[test]

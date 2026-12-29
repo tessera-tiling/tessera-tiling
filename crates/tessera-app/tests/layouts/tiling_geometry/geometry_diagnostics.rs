@@ -122,18 +122,10 @@ fn every_divergence_kind_renders_its_row_in_every_locale() {
 }
 
 /// Window 4, class `Firefox`, appears on output A at `frame`, off every layout
-/// frame. The fake leaves its requests pending and never moves it. Window
+/// frame. The fake window manager answers `Applied` but never moves it. Window
 /// 2 already sits at the stack tile it shares with window 4, so window 4's is
 /// the only order given up.
 fn firefox_appears(fx: &mut Fixture, frame: Rect) {
-    if fx.shared.clock.lock().unwrap().is_none() {
-        fx.manual_clock();
-    }
-    fx.shared
-        .pending_confirmation
-        .lock()
-        .unwrap()
-        .insert(WindowId::new(4), std::time::Duration::from_millis(100));
     fx.shared.metadata.lock().unwrap().insert(
         WindowId::new(4),
         tessera_backend::facets::WindowMetadata {
@@ -194,13 +186,6 @@ fn exhaust_window_four(fx: &mut Fixture) {
             return;
         }
         assert_eq!(not_placed(fx), 0, "tick {tick} is not a give-up");
-        fx.shared
-            .clock
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .advance(std::time::Duration::from_secs(1));
     }
     panic!("window 4's order was never given up");
 }
@@ -424,7 +409,6 @@ fn requested_x_geometries(log: &[String], window: u64) -> Vec<String> {
 #[test]
 fn a_clamped_frame_is_announced_in_x_geometry_notation() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-hud-warning: true\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Language("pt-BR".into())).unwrap();
     fx.shared
         .geometry_answers
