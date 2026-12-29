@@ -419,9 +419,13 @@ impl AxClient for SystemAxClient {
         self.write(id, AxAttribute::Size, v.as_ref())
     }
 
-    fn set_focused(&self, id: WindowId) -> Result<(), AxError> {
+    fn set_focused(&self, id: WindowId, raise_first: bool) -> Result<(), AxError> {
         self.authorize_write()?;
         let (el, pid, _) = self.element(id)?;
+        if raise_first {
+            // SAFETY: valid element and CFString.
+            let _ = unsafe { el.perform_action(&CFString::from_str("AXRaise")) };
+        }
         // Keyboard focus follows the frontmost app: activate the owner first (best effort;
         // the session reads `AXFrontmost` back and reports a refusal).
         // SAFETY: a valid pid; the call has no other preconditions.
@@ -437,9 +441,10 @@ impl AxClient for SystemAxClient {
         // macOS 27.3 windows refuse `AXFocused` (not settable); `AXMain` plus the app's
         // `AXFrontmost` and `AXRaise` carry the focus, and the session rereads the result.
         let _ = self.write(id, AxAttribute::Focused, CFBoolean::new(true).as_ref());
-        // Raising is best effort; some apps only honour AXFocused.
-        // SAFETY: valid element and CFString.
-        let _ = unsafe { el.perform_action(&CFString::from_str("AXRaise")) };
+        if !raise_first {
+            // SAFETY: valid element and CFString.
+            let _ = unsafe { el.perform_action(&CFString::from_str("AXRaise")) };
+        }
         Ok(())
     }
 

@@ -254,7 +254,7 @@ impl AxClient for MockAxClient {
         Ok(())
     }
 
-    fn set_focused(&self, id: WindowId) -> Result<(), AxError> {
+    fn set_focused(&self, id: WindowId, _raise_first: bool) -> Result<(), AxError> {
         let mut guard = self.state();
         if !guard.trusted {
             return Err(AxError::ApiDisabled);
