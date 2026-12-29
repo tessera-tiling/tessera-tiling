@@ -23,6 +23,10 @@ mod kwin_tessera_log_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/prefs_main_pane_live.rs"]
 mod prefs_main_pane_live;
+#[path = "smoke_shared/swap_offer.rs"]
+mod swap_offer;
+#[path = "smoke_kwin/swap_offer_live.rs"]
+mod swap_offer_live;
 
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/cli_debug_info_kwin_verified.rs"]
