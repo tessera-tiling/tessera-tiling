@@ -81,6 +81,13 @@ pub fn are_animations_enabled() -> bool {
     })
 }
 
+#[cfg(test)]
+impl Held {
+    pub(super) fn has_prepared_frame(&self) -> bool {
+        self.cache.borrow().surface().is_some()
+    }
+}
+
 /// The frame's width cap limits the holder, without imposing a minimum on its parent.
 #[allow(clippy::cast_possible_truncation)]
 pub fn cap_width(area: &gtk4::DrawingArea, held: &Held) {

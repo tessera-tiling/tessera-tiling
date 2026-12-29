@@ -269,12 +269,12 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
                     let now = state.started.elapsed().as_millis();
                     state.player.event(now, next)
                 };
-                if let Some((surface, reservation, _, _, _)) = rendered {
-                    if action.show.is_some() {
-                        drop(reservation);
-                        driver.borrow_mut().surface = Some(surface);
-                        area.queue_draw();
-                    }
+                if let Some((surface, reservation, _, _, _)) = rendered
+                    && action.show.is_some()
+                {
+                    drop(reservation);
+                    driver.borrow_mut().surface = Some(surface);
+                    area.queue_draw();
                 }
                 apply(&driver, &area, action);
             } else {

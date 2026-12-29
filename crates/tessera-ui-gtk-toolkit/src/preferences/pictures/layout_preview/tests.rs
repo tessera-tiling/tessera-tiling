@@ -53,6 +53,33 @@ fn render(draw: impl FnOnce(&cairo::Context)) -> Pixels {
     }
 }
 
+fn render_picture(picture: &super::super::picture::Picture) -> Pixels {
+    use gtk4::prelude::*;
+    picture.held.borrow_mut().animations = false;
+    let window = gtk4::Window::new();
+    window.set_default_size(WIDTH, HEIGHT);
+    window.set_child(Some(&picture.area));
+    window.present();
+    let _ = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !picture.held.borrow().has_prepared_frame() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "picture preparation timed out"
+        );
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let result = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    window.set_child(None::<&gtk4::Widget>);
+    window.destroy();
+    result
+}
+
 fn opaque(color: PreviewColor) -> [u8; 4] {
     [color.0, color.1, color.2, 255]
 }

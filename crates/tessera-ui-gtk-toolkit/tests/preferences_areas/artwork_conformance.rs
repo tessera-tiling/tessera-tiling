@@ -256,7 +256,7 @@ fn gtk_artwork_stops_a_running_animation_when_motion_is_reduced() {
         crate::support::settle_until("first animation frame", || {
             surface
                 .pixels(scale)
-                .is_some_and(|pixels| pixels.rgba.chunks_exact(4).any(|p| p[3] != 0))
+                .is_some_and(|pixels| pixels.rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 0))
         });
         let first = surface.pixels(scale).unwrap().rgba;
         crate::support::settle_until("animation advances", || {
@@ -410,7 +410,7 @@ fn gtk_artwork_clears_a_picture_when_its_source_disappears() {
         crate::support::settle_until("picture clears", || {
             surface
                 .pixels(scale)
-                .is_none_or(|pixels| pixels.rgba.chunks_exact(4).all(|p| p[3] == 0))
+                .is_none_or(|pixels| pixels.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0))
         });
         surface.close();
         settings.set_gtk_enable_animations(old_motion);
@@ -506,7 +506,7 @@ fn gtk_artwork_clears_the_old_frame_when_preparation_fails() {
         crate::support::settle_until("failed picture clears", || {
             surface
                 .pixels(scale)
-                .is_none_or(|pixels| pixels.rgba.chunks_exact(4).all(|p| p[3] == 0))
+                .is_none_or(|pixels| pixels.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0))
         });
         surface.close();
         settings.set_gtk_enable_animations(old_motion);
