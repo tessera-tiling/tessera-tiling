@@ -105,13 +105,15 @@ pub fn recorded_picture_with_motion(
     crate::peers::tree::picture_with(
         node,
         "",
-        true,
         &Localizer::with_locale("en"),
         false,
         drawn,
-        dark,
-        size,
-        false,
+        tessera_ui::preview::artwork::PictureContext {
+            dark,
+            high_contrast: false,
+            size,
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        },
         reduced,
     )
     .expect("the neutral picture exists")

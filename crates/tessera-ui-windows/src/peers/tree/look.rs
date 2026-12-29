@@ -408,14 +408,16 @@ pub(super) fn picture(
     };
     picture_with(
         node,
-        name,
-        expose_ids,
+        if expose_ids { "" } else { name },
         localizer,
         compact,
         drawn,
-        scheme == ColorScheme::Dark,
-        (width, height),
-        theme::contrast().is_some(),
+        tessera_ui::preview::artwork::PictureContext {
+            dark: scheme == ColorScheme::Dark,
+            high_contrast: theme::contrast().is_some(),
+            size: (width, height),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        },
         super::picture::reduced_motion(),
     )
 }
@@ -423,15 +425,13 @@ pub(super) fn picture(
 pub(crate) fn picture_with(
     node: &TreeNode,
     name: &str,
-    expose_ids: bool,
     localizer: &Localizer,
     compact: bool,
     drawn: DrawnValues,
-    dark: bool,
-    (width, height): (f64, f64),
-    high_contrast: bool,
+    context: tessera_ui::preview::artwork::PictureContext,
     reduced: bool,
 ) -> Option<View> {
+    let (width, height) = context.size;
     let mut resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
         node,
         None,
@@ -446,22 +446,13 @@ pub(crate) fn picture_with(
         Rc::new(drawn),
     );
     resolved.compact = compact;
-    let context = tessera_ui::preview::artwork::PictureContext {
-        dark,
-        high_contrast,
-        size: (width, height),
-        playback: tessera_ui::preview::artwork::Playback::Still,
-    };
+
     Some(View::component::<super::picture::Picture>(
         super::picture::PictureInput {
             node: node.clone(),
             resolved: Rc::new(resolved),
             context,
-            name: if !name.is_empty() && !expose_ids {
-                name.to_owned()
-            } else {
-                String::new()
-            },
+            name: name.to_owned(),
             reduced,
         },
     ))

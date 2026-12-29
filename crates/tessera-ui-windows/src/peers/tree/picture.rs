@@ -175,14 +175,14 @@ impl Picture {
             self.sources = [None, None];
             self.loading = None;
         }
-        if action.show.is_some() {
-            if let Some((slot, _, _, _, _)) = self.loading.take() {
-                self.shown = slot;
-                if let Some(frame) = &mut self.sources[slot] {
-                    frame.reservation = None;
-                }
-                self.sources[1 - slot] = None;
+        if action.show.is_some()
+            && let Some((slot, _, _, _, _)) = self.loading.take()
+        {
+            self.shown = slot;
+            if let Some(frame) = &mut self.sources[slot] {
+                frame.reservation = None;
             }
+            self.sources[1 - slot] = None;
         }
         if let Some((ticket, playback)) = action.prepare {
             self.sources[1 - self.shown] = None;
@@ -364,7 +364,7 @@ impl Component for Picture {
                 let reduced = sender
                     .as_ref()
                     .and_then(|settings| settings.AnimationsEnabled().ok())
-                    .map_or(true, |enabled| !enabled);
+                    .is_none_or(|enabled| !enabled);
                 let _ = completion.clone().complete(PictureMessage::Motion(reduced));
                 Ok(())
             });
