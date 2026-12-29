@@ -289,7 +289,10 @@ pub fn press_own_button(label: &str) -> Option<bool> {
 
     fn find(view: &NSView, label: &str) -> Option<Retained<NSButton>> {
         view.subviews().iter().find_map(|child| {
-            if child.downcast_ref::<NSButton>().is_some_and(|button| button.title().to_string() == label) {
+            if child
+                .downcast_ref::<NSButton>()
+                .is_some_and(|button| button.title().to_string() == label)
+            {
                 child.downcast::<NSButton>().ok()
             } else {
                 find(&child, label)
@@ -298,9 +301,12 @@ pub fn press_own_button(label: &str) -> Option<bool> {
     }
 
     let app = NSApplication::sharedApplication(MainThreadMarker::new()?);
-    app.windows().iter().filter(|window| window.isVisible()).find_map(|window| {
-        let content = window.contentView()?;
-        let button = find(&content, label)?;
-        Some(button.accessibilityPerformPress())
-    })
+    app.windows()
+        .iter()
+        .filter(|window| window.isVisible())
+        .find_map(|window| {
+            let content = window.contentView()?;
+            let button = find(&content, label)?;
+            Some(button.accessibilityPerformPress())
+        })
 }

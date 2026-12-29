@@ -144,18 +144,22 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     .unwrap();
     let log = std::fs::File::create(dir.path().join("tessera.log")).unwrap();
     let _app = Daemon(
-        Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
-            .arg("--autostart")
-            .env("TESSERA_UI_PLUGIN_DIR", &plugins)
-            .env("XDG_CURRENT_DESKTOP", "KDE")
-            .env("XDG_SESSION_TYPE", "wayland")
-            .env("RUST_LOG", "debug")
-            .env("XDG_CONFIG_HOME", dir.path().join("config"))
-            .env("XDG_STATE_HOME", dir.path().join("state"))
-            .stdout(Stdio::from(log.try_clone().unwrap()))
-            .stderr(Stdio::from(log))
-            .spawn()
-            .unwrap(),
+        Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
+        .arg("--autostart")
+        .env("TESSERA_UI_PLUGIN_DIR", &plugins)
+        .env("XDG_CURRENT_DESKTOP", "KDE")
+        .env("XDG_SESSION_TYPE", "wayland")
+        .env("RUST_LOG", "debug")
+        .env("XDG_CONFIG_HOME", dir.path().join("config"))
+        .env("XDG_STATE_HOME", dir.path().join("state"))
+        .stdout(Stdio::from(log.try_clone().unwrap()))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(40);
     let cells = loop {

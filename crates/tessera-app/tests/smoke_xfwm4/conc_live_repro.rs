@@ -161,7 +161,11 @@ impl Drop for App {
 
 /// `tessera` on the virtual display, with every user directory under `home`.
 fn tessera(display: &str, home: &Path) -> Command {
-    let mut command = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"));
+    let mut command = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    );
     ui_plugin::provide(&mut command, env!("CARGO_TARGET_TMPDIR"));
     command
         .env("DISPLAY", display)

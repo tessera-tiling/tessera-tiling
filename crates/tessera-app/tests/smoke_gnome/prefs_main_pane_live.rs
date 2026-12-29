@@ -44,7 +44,9 @@ fn the_main_pane_count_set_in_the_preferences_retiles_once_and_survives_a_restar
         let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
         Controller(
             tessera(
-                tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+                tessera_app_test_support::harness::cli::cli_test_binary()
+                    .to_str()
+                    .expect("UTF-8 executable path"),
                 env!("CARGO_TARGET_TMPDIR"),
                 &config,
             )

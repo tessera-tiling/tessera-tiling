@@ -31,13 +31,19 @@ fn exercise(returning: bool) {
             .and_then(|output| String::from_utf8(output.stdout).ok())
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(5);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(duration.saturating_add(5));
+        let deadline =
+            std::time::Instant::now() + std::time::Duration::from_secs(duration.saturating_add(5));
         while crate::windows_live::banner_visible() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         if crate::windows_live::banner_visible() {
-            let owner = crate::windows_live::banner_description().unwrap_or_else(|| "unknown owner".to_owned());
-            let case = if returning { "windows_return" } else { "multi_output_layout_command_acts_on_the_pointer_output" };
+            let owner = crate::windows_live::banner_description()
+                .unwrap_or_else(|| "unknown owner".to_owned());
+            let case = if returning {
+                "windows_return"
+            } else {
+                "multi_output_layout_command_acts_on_the_pointer_output"
+            };
             common::test_env::unrun(case, "notification", &owner);
             return;
         }
@@ -49,7 +55,11 @@ fn exercise(returning: bool) {
         .env("TESSERA_RETURN", if returning { "1" } else { "0" })
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
-        .arg(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
+        .arg(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
         .arg(dir.path())
         .output()
         .expect("PowerShell");

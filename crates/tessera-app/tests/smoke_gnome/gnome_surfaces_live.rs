@@ -59,7 +59,13 @@ fn captures_dir(fallback: &Path) -> PathBuf {
 /// extension reports their frames.
 fn leave_overview() {
     let status = Command::new("python3")
-        .args(["-c", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.github/workflows/containers/gnome-session/leave_overview.py"))])
+        .args([
+            "-c",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../.github/workflows/containers/gnome-session/leave_overview.py"
+            )),
+        ])
         .status()
         .expect("leave_overview.py starts");
     assert!(status.success(), "the overview could not be left: {status}");
@@ -70,7 +76,13 @@ fn leave_overview() {
 fn start_capture(out: &Path) -> Controller {
     Controller(
         Command::new("python3")
-            .args(["-c", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.github/workflows/containers/gnome-session/screencast.py"))])
+            .args([
+                "-c",
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../.github/workflows/containers/gnome-session/screencast.py"
+                )),
+            ])
             .arg(out)
             .spawn()
             .expect("the compositor capture starts"),
@@ -416,7 +428,9 @@ fn debug_info_reports_the_session_the_extension_serves() {
     drop(connect(&socket()));
 
     let output = tessera(
-        tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
         env!("CARGO_TARGET_TMPDIR"),
         &config,
     )
@@ -471,7 +485,9 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let controller = Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -518,7 +534,9 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
     // The controller holds the application id, so `--preferences` forwards to it and exits
     // normally: the window belongs to the controller, which must stay up.
     let mut preferences = tessera(
-        tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
         env!("CARGO_TARGET_TMPDIR"),
         &config,
     )
@@ -563,7 +581,9 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
     // A refused cycle (the session still busy) is retried by the loop that waits for the HUD.
     let cycle_layout = || {
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -681,7 +701,9 @@ fn preferences_on_the_second_monitor_are_in_the_snapshot() {
     let (dir, config) = scratch("second-monitor");
     let run = |arguments: &[&str]| {
         let mut command = tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         );

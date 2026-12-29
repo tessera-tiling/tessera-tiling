@@ -105,7 +105,11 @@ pub(super) fn run(test: &'static str, mode: &str) {
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
-        .arg(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
+        .arg(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
         .arg(dir.path())
         .arg(mode)
         .output()

@@ -171,8 +171,14 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
     match outcome.get() {
         Some(Ok(())) => {}
         Some(Err(FocusError::Unavailable)) => unavailable(name, on_unavailable),
-        Some(Err(FocusError::ActionUnavailable)) => live_session::exit_unrun(name, "Accessibility", "the test notice action is not exposed"),
-        Some(Err(FocusError::ActionRefused)) => panic!("the test notice button refused its accessibility press"),
+        Some(Err(FocusError::ActionUnavailable)) => live_session::exit_unrun(
+            name,
+            "Accessibility",
+            "the test notice action is not exposed",
+        ),
+        Some(Err(FocusError::ActionRefused)) => {
+            panic!("the test notice button refused its accessibility press")
+        }
         Some(Err(FocusError::Lost(id))) => panic!("focus moved to {id:?}"),
         None => panic!("{name} ended before the final observation"),
     }

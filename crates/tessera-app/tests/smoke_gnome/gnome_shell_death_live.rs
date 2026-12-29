@@ -37,7 +37,9 @@ fn spawn(config: &Path, log: &Path, args: &[&str]) -> Controller {
     let log = std::fs::File::create(log).unwrap();
     Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             config,
         )

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The guide is an overlay, outside the preferences tree. Record logical pixels and
 //! RGB bytes in paint order so duplicate labels and decorative cells stay distinct.
-pub use serde_json::{json, Value};
+pub use serde_json::{Value, json};
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, Scene};
 use tessera_ui::toolkit::{appearance::EnvironmentAppearance, names::ColorScheme};
 

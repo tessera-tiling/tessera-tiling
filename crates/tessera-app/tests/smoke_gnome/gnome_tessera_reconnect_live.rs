@@ -78,7 +78,9 @@ fn tessera_survives_the_extension_going_away_and_tiles_again() {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let mut controller = Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )

@@ -2,7 +2,7 @@
 use std::time::{Duration, Instant};
 
 use tessera_backend_macos::client::{AxClient, SystemAxClient};
-use tessera_backend_test_support::own_windows::{mac_front_pid, wait_for_mac_app, OwnWindows};
+use tessera_backend_test_support::own_windows::{OwnWindows, mac_front_pid, wait_for_mac_app};
 
 pub fn run() {
     tessera_backend_test_support::live_session::needs_disposable_desktop(

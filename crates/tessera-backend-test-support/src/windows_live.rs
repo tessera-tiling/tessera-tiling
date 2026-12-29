@@ -108,17 +108,31 @@ pub fn banner_visible() -> bool {
 
 pub fn banner_description() -> Option<String> {
     let window = visible_banner()?;
-    let script = format!(r#"
+    let script = format!(
+        r#"
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $e = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{})
 $all = $e.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
 $names = @($all | Where-Object {{ $_.Current.Name }} | ForEach-Object {{ $_.Current.Name }} | Select-Object -Unique)
 [Console]::WriteLine(($names -join ' | '))
-"#, window.0 as isize);
+"#,
+        window.0 as isize
+    );
     let output = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
-        .output().ok()?;
-    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &script,
+        ])
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 fn log_and_close_banner(window: HWND) -> bool {

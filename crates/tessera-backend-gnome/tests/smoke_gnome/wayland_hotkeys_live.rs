@@ -36,7 +36,13 @@ const ESCAPE: u32 = 0xff1b;
 /// Presses the chord inside the Shell; the helper exits non-zero when RemoteDesktop refuses.
 fn press(keysyms: &[u32]) -> Result<(), String> {
     let output = Command::new("python3")
-        .args(["-c", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.github/workflows/containers/gnome-session/keypress.py"))])
+        .args([
+            "-c",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../.github/workflows/containers/gnome-session/keypress.py"
+            )),
+        ])
         .args(keysyms.iter().map(|k| format!("{k:#x}")))
         .output()
         .map_err(|error| error.to_string())?;

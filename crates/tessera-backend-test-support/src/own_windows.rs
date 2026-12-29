@@ -33,11 +33,18 @@ pub fn wait_for_mac_app(pid: u32, deadline: std::time::Instant) -> bool {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::{NSDate, NSRunLoop};
 
-    assert!(MainThreadMarker::new().is_some(), "the AppKit run loop must run on the main thread");
+    assert!(
+        MainThreadMarker::new().is_some(),
+        "the AppKit run loop must run on the main thread"
+    );
     let workspace = NSWorkspace::sharedWorkspace();
     while std::time::Instant::now() < deadline {
         NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.05));
-        if workspace.runningApplications().iter().any(|app| app.processIdentifier() == pid as i32) {
+        if workspace
+            .runningApplications()
+            .iter()
+            .any(|app| app.processIdentifier() == pid as i32)
+        {
             return true;
         }
     }

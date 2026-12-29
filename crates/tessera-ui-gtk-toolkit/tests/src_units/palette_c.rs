@@ -38,17 +38,24 @@ fn danger_follows_theme_error_colour() {
             .and_then(|art| art.frame(false, None, None, Playback::Still))
             .and_then(|frame| frame.raster(size, size))
             .expect("the neutral failure artwork");
-        let expected = expected.rgba.as_chunks::<4>().0.iter()
+        let expected = expected
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|pixel| pixel[3] == 255)
             .max_by_key(|pixel| pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap())
             .expect("the failure artwork has an opaque pixel");
         let window_widget: gtk4::Window = window.clone().upcast();
         let (pixels, _, _) = paint_widget(&window_widget, &icon);
-        assert!(pixels.as_chunks::<4>().0.iter().any(|pixel| {
-            pixel[2].abs_diff(expected[0]) <= 3
-                && pixel[1].abs_diff(expected[1]) <= 3
-                && pixel[0].abs_diff(expected[2]) <= 3
-        }), "the realized failure glyph must paint the approved status colour");
+        assert!(
+            pixels.as_chunks::<4>().0.iter().any(|pixel| {
+                pixel[2].abs_diff(expected[0]) <= 3
+                    && pixel[1].abs_diff(expected[1]) <= 3
+                    && pixel[0].abs_diff(expected[2]) <= 3
+            }),
+            "the realized failure glyph must paint the approved status colour"
+        );
         let (bytes, w, h) = paint_widget(&window_widget, &banner);
         for x in [0, 1, w - 1] {
             assert_ne!(pixel_rgb(&bytes, w, x, h / 2), [255, 0, 255]);

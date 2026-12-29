@@ -239,7 +239,9 @@ floating:
     .unwrap();
     let mut daemon = Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )
@@ -362,7 +364,9 @@ floating:
     let start = Instant::now();
     let menu = Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )

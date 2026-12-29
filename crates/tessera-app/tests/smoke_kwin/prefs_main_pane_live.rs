@@ -69,17 +69,21 @@ fn the_main_pane_count_set_in_the_preferences_retiles_once_and_survives_a_restar
     let start = || {
         let log = std::fs::File::create(dir.path().join("tessera.log")).unwrap();
         Daemon(
-            Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
-                .arg("--autostart")
-                .env("TESSERA_UI_PLUGIN_DIR", &plugins)
-                .env("XDG_CURRENT_DESKTOP", "KDE")
-                .env("XDG_SESSION_TYPE", "wayland")
-                .env("XDG_CONFIG_HOME", dir.path().join("config"))
-                .env("XDG_STATE_HOME", dir.path().join("state"))
-                .stdout(Stdio::from(log.try_clone().unwrap()))
-                .stderr(Stdio::from(log))
-                .spawn()
-                .unwrap(),
+            Command::new(
+                tessera_app_test_support::harness::cli::cli_test_binary()
+                    .to_str()
+                    .expect("UTF-8 executable path"),
+            )
+            .arg("--autostart")
+            .env("TESSERA_UI_PLUGIN_DIR", &plugins)
+            .env("XDG_CURRENT_DESKTOP", "KDE")
+            .env("XDG_SESSION_TYPE", "wayland")
+            .env("XDG_CONFIG_HOME", dir.path().join("config"))
+            .env("XDG_STATE_HOME", dir.path().join("state"))
+            .stdout(Stdio::from(log.try_clone().unwrap()))
+            .stderr(Stdio::from(log))
+            .spawn()
+            .unwrap(),
         )
     };
     common::preferences_control::main_pane_change_retiles_once_and_survives_a_restart(

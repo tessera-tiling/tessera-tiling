@@ -75,7 +75,9 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
 
     let run = |args: &[&str]| {
         let mut command = tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         );
@@ -184,7 +186,9 @@ struct Program<'a>(&'a Path);
 impl Program<'_> {
     fn run(&self, args: &[&str]) -> Command {
         let mut command = tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             self.0,
         );

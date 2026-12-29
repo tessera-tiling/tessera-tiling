@@ -206,27 +206,29 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     // preferences window, whose GTK painting shares the controller's main loop
     // and starves its ticks: the drag below is then read in one batch after the
     // release and the resize reverts.
-    let app = App(Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
-        .env(
-            "TESSERA_UI_PLUGIN_DIR",
-            ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
-        )
-        .arg("--autostart")
-        .env("NOTIFY_SOCKET", home.path().join("notify.sock"))
-        .env("DISPLAY", &display)
-        .env("WAYLAND_DISPLAY", "")
-        .env("HOME", home.path())
-        .env("XDG_CONFIG_HOME", home.path().join("config"))
-        .env("XDG_DATA_HOME", home.path().join("data"))
-        .env("XDG_STATE_HOME", home.path().join("state"))
-        .env("XDG_CACHE_HOME", home.path().join("cache"))
-        .env("TESSERA_LANG", "en")
-        .env("RUST_LOG", "debug")
-        .stdin(Stdio::null())
-        .stdout(log.try_clone().expect("log handle"))
-        .stderr(log)
-        .spawn()
-        .expect("start tessera"));
+    let app = App(
+        Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+            .env(
+                "TESSERA_UI_PLUGIN_DIR",
+                ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
+            )
+            .arg("--autostart")
+            .env("NOTIFY_SOCKET", home.path().join("notify.sock"))
+            .env("DISPLAY", &display)
+            .env("WAYLAND_DISPLAY", "")
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join("config"))
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .env("XDG_STATE_HOME", home.path().join("state"))
+            .env("XDG_CACHE_HOME", home.path().join("cache"))
+            .env("TESSERA_LANG", "en")
+            .env("RUST_LOG", "debug")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().expect("log handle"))
+            .stderr(log)
+            .spawn()
+            .expect("start tessera"),
+    );
 
     let titles: Vec<String> = (0..count).map(|n| format!("resize-live-{n}")).collect();
     let settle_frames = |from: Vec<Rect>, require_move: bool| -> Vec<Rect> {

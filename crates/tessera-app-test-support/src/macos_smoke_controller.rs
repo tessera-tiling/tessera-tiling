@@ -224,7 +224,10 @@ impl MacSmokeController {
         if let Err(error) = wait_child(&mut debug, Instant::now() + WAIT) {
             let _ = owner.stop();
             if let Some(root) = owner.root.take() {
-                eprintln!("Smoke debug launch was not confirmed stopped; preserved {}", root.keep().display());
+                eprintln!(
+                    "Smoke debug launch was not confirmed stopped; preserved {}",
+                    root.keep().display()
+                );
             }
             return Err(error);
         }

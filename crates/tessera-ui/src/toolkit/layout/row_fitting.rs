@@ -172,7 +172,10 @@ pub fn compact_auto_grid(
 ) -> Option<(usize, u32)> {
     (matches!(rule, Some((_, u32::MAX))) && compact && children > 1).then(|| {
         let viewport = Viewport {
-            size: Size { width: room, height: 0 },
+            size: Size {
+                width: room,
+                height: 0,
+            },
             compact,
         };
         (

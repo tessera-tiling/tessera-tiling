@@ -243,7 +243,9 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let _controller = Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -366,7 +368,9 @@ fn a_window_dragged_on_the_second_monitor_swaps_there_and_goes_to_the_first() {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let _controller = Controller(
         tessera(
-            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )

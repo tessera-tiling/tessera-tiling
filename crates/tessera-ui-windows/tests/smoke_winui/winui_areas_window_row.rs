@@ -164,27 +164,48 @@ fn compact_area_cards_wrap_inside_the_window() {
             }
             Ok((controls, labels, combo, label))
         }
-    }).expect("the page is read");
-    assert!(label.is_none(), "the card pop-up has no separate label: {label:?}");
+    })
+    .expect("the page is read");
+    assert!(
+        label.is_none(),
+        "the card pop-up has no separate label: {label:?}"
+    );
     assert!(combo.is_some(), "the first card has its layout pop-up");
     let mut frame = RECT::default();
     let mut origin = POINT::default();
     // SAFETY: `window` is live and both pointers are writable.
     unsafe {
         GetClientRect(window, &raw mut frame).expect("client rectangle");
-        assert!(ClientToScreen(window, &raw mut origin).as_bool(), "client origin");
+        assert!(
+            ClientToScreen(window, &raw mut origin).as_bool(),
+            "client origin"
+        );
     }
     frame.left += origin.x;
     frame.right += origin.x;
     frame.top += origin.y;
     frame.bottom += origin.y;
-    assert!(controls.len() >= 2, "the board has card selectors: {controls:?}");
+    assert!(
+        controls.len() >= 2,
+        "the board has card selectors: {controls:?}"
+    );
     assert_eq!(labels.len(), 2, "both card names are visible: {labels:?}");
-    let first = controls.iter().find(|(name, _)| name == "Active layout in Area 1").expect("first selector").1;
-    assert!(controls.iter().any(|(name, _)| name == "Active layout in Area 2"), "second selector");
+    let first = controls
+        .iter()
+        .find(|(name, _)| name == "Active layout in Area 1")
+        .expect("first selector")
+        .1;
+    assert!(
+        controls
+            .iter()
+            .any(|(name, _)| name == "Active layout in Area 2"),
+        "second selector"
+    );
     for (name, rect) in controls.iter().chain(labels.iter()) {
-        assert!(rect.right > rect.left && rect.left >= frame.left && rect.right <= frame.right,
-            "card control {name:?} {rect:?} is cut by the window {frame:?}");
+        assert!(
+            rect.right > rect.left && rect.left >= frame.left && rect.right <= frame.right,
+            "card control {name:?} {rect:?} is cut by the window {frame:?}"
+        );
     }
     // SAFETY: the window is live.
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
@@ -193,15 +214,28 @@ fn compact_area_cards_wrap_inside_the_window() {
     let drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Windows);
     let room = tessera_ui_windows::preferences::paint::page_room(width, None, &drawn);
     let viewport = tessera_ui::toolkit::layout::Viewport {
-        size: tessera_ui::toolkit::layout::Size { width: room, height: 0 },
+        size: tessera_ui::toolkit::layout::Size {
+            width: room,
+            height: 0,
+        },
         compact: true,
     };
-    let expected = tessera_ui::preferences::pages::areas::board_layout(viewport, controls.len()).columns;
-    let actual = controls.iter().filter(|(_, rect)| rect.top == first.top).count();
-    assert_eq!(actual, expected, "card columns for {room} dip: {controls:?}");
+    let expected =
+        tessera_ui::preferences::pages::areas::board_layout(viewport, controls.len()).columns;
+    let actual = controls
+        .iter()
+        .filter(|(_, rect)| rect.top == first.top)
+        .count();
+    assert_eq!(
+        actual, expected,
+        "card columns for {room} dip: {controls:?}"
+    );
     for (name, rect) in &controls {
         let dip = f64::from(rect.right - rect.left) * 96.0 / f64::from(dpi);
-        assert!(dip >= 140.0, "card selector {name:?} is {dip} dip wide: clipped");
+        assert!(
+            dip >= 140.0,
+            "card selector {name:?} is {dip} dip wide: clipped"
+        );
     }
 }
 

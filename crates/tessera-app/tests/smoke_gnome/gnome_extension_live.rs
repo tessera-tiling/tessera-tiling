@@ -95,7 +95,11 @@ impl Drop for RestoreProfile {
 }
 
 fn tessera(session: &Session, config: &Path, data: &Path) -> Command {
-    let mut command = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"));
+    let mut command = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    );
     command
         .envs(session.iter().map(|(key, value)| (key, value)))
         .env("XDG_CONFIG_HOME", config)
