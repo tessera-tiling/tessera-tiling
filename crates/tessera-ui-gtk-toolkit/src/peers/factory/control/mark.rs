@@ -12,18 +12,46 @@ impl GtkFactory {
             .accessible_role(gtk4::AccessibleRole::Presentation)
             .valign(gtk4::Align::Center)
             .build();
-        area.set_draw_func(|area, cr, width, height| {
-            let ink = area.color();
-            cr.set_source_rgba(
-                f64::from(ink.red()),
-                f64::from(ink.green()),
-                f64::from(ink.blue()),
-                f64::from(ink.alpha()),
+        let current = Rc::new(RefCell::new(node.clone()));
+        let held = Rc::clone(&current);
+        let table = self.table.clone();
+        let design = self.design;
+        area.set_draw_func(move |area, cr, width, height| {
+            use tessera_ui::EnvironmentAppearance;
+            use tessera_ui::preview::artwork::SymbolPictureContext;
+            use tessera_ui::toolkit::names::ColorScheme;
+            let dark = crate::preferences::style::is_dark(area);
+            let scheme = if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let node = held.borrow();
+            let context = SymbolPictureContext::of(
+                &node,
+                &crate::preferences::style::GtkThemePalette,
+                scheme,
+                crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+                design,
+                area.direction() == gtk4::TextDirection::Rtl,
+                f64::from(area.scale_factor()),
+                &table,
             );
-            let (dots, radius) = DesignValues::drag_grip(f64::from(width), f64::from(height));
-            for (x, y) in dots {
-                cr.arc(x, y, radius, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
+            if let Some(image) = node
+                .symbol_picture(context)
+                .and_then(|picture| picture.raster())
+                && let Some(surface) = crate::preferences::pictures::artwork_surface(
+                    image.width,
+                    image.height,
+                    image.rgba,
+                )
+            {
+                crate::preferences::pictures::draw_artwork_surface(
+                    cr,
+                    &surface,
+                    f64::from(width),
+                    f64::from(height),
+                );
             }
         });
         // The core's flow lays its children along the axis its hint names, so the number sits in
@@ -44,6 +72,7 @@ impl GtkFactory {
                 area,
                 size: |_| DesignValues::GRIP_SIZE,
                 picture: None,
+                symbol_node: Some(current),
             },
             node,
         )
@@ -90,6 +119,7 @@ impl GtkFactory {
                 area,
                 size,
                 picture: None,
+                symbol_node: None,
             },
             node,
         )
@@ -119,6 +149,7 @@ impl GtkFactory {
                 area,
                 size: application_icon_size,
                 picture: None,
+                symbol_node: None,
             },
             node,
         )

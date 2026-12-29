@@ -202,6 +202,7 @@ pub struct GtkFactory {
     group_frame: fn(Option<HeadingLevel>) -> GroupFrame,
     /// The table of the look that draws the window ([`Self::with_table`]).
     table: LookTable,
+    design: tessera_ui::Design,
 }
 
 impl GtkFactory {
@@ -245,8 +246,16 @@ impl GtkFactory {
             knobs: RefCell::new(Vec::new()),
             group_frame,
             table: LookTable::default(),
+            design: tessera_ui::Design::Gnome,
             hud: None,
         }
+    }
+
+    /// Uses the design of the look that supplied the factory.
+    #[must_use]
+    pub fn with_design(mut self, design: tessera_ui::Design) -> Self {
+        self.design = design;
+        self
     }
 
     /// Every peer this factory made, in the order it made them.

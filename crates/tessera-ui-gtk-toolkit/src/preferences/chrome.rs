@@ -151,6 +151,7 @@ impl WindowChrome for PlainChrome {
             .as_ref()
             .map_or_else(|| Rc::new(|_: UiEvent| {}) as EventSink, tiling_sink);
         let mut factory = GtkFactory::new(app, Rc::clone(&parts.localizer), sink)
+            .with_design(self.0)
             .with_table(LookTable::for_design(self.0));
         let selector = choice_dropdown(&[], tessera_ui::toolkit::layout::VALUE_TEXT_MIN_CHARS);
         selector.set_widget_name("compact-section-selector");

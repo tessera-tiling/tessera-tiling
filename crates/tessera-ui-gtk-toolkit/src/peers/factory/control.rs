@@ -336,6 +336,7 @@ impl GtkFactory {
                 area,
                 size,
                 picture,
+                symbol_node: None,
             },
             node,
         )

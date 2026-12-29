@@ -36,6 +36,7 @@ impl GtkFactory {
                     area,
                     size: |_| (0, 0),
                     picture: None,
+                    symbol_node: None,
                 },
                 node,
             );
@@ -83,6 +84,7 @@ impl GtkFactory {
                         }
                     },
                     picture: None,
+                    symbol_node: None,
                 },
                 node,
             );

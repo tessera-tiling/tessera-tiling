@@ -17,6 +17,7 @@ mod box_only_number;
 mod button_one_line;
 mod chip_and_color;
 mod form_row_group;
+mod grip_raster;
 mod help_limit;
 mod overlays;
 mod own_app_icon;
