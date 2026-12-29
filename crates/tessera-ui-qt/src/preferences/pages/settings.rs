@@ -7,8 +7,11 @@ use serde_json::{Map, Value, json};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::action_of;
 use tessera_ui::preferences::pages::driver::{Follow, PreferencesPage, active_sheet};
-use tessera_ui::toolkit::component::{NodeKind, Tree};
-use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::component::{NodeKind, Symbol, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::Rect;
 use tessera_ui::view_model::McpSectionState;
 
 /// The node of the page, its editor or the open question that `id` names.
@@ -46,6 +49,8 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
     let factory = app.factory();
     let localizer = app.localizer();
     let mcp = McpSectionState::of(&app.model().general);
+    let mcp_art = mcp_art(mcp.symbol, factory.picture_values(), &localizer);
+    *factory.symbol_scope.borrow_mut() = mcp_art.clone();
     use tessera_ui::toolkit::component::settings::{first_settings_button, settings_group_is_line};
     let grouping: Map<String, Value> = tree
         .nodes()
@@ -76,6 +81,7 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
         "drawn": drawn_json(&factory.picture_values()),
         "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
+        "mcpArt": mcp_art,
         "result": app.integration_result().map(|(text, failed)| json!({ "text": text, "failed": failed })),
         "busy": app.integration_busy(),
         "follows": page.follows() != Follow::Nothing,
@@ -108,4 +114,30 @@ fn contributed_page_sheet() {
         )?;
         Some(sheet.clone())
     });
+}
+
+/// The raster of the MCP band's mark: the core states it outside the page tree.
+fn mcp_art(
+    symbol: Symbol,
+    drawn: DrawnValues,
+    localizer: &Localizer,
+) -> Option<crate::symbols::SymbolArt> {
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("mcp-mark"),
+        NodeKind::Info,
+    )
+    .with_symbol(symbol);
+    crate::symbols::publish(&ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        }),
+        localizer,
+        std::rc::Rc::new(drawn),
+    ))
 }

@@ -62,6 +62,7 @@ thread_local! {
 pub(crate) struct PictureScope {
     id: u64,
     revision: u64,
+    symbols: Vec<crate::symbols::SymbolArt>,
     _gui_thread: PhantomData<Rc<()>>,
 }
 
@@ -78,12 +79,16 @@ impl Default for PictureScope {
         Self {
             id,
             revision: 0,
+            symbols: Vec::new(),
             _gui_thread: PhantomData,
         }
     }
 }
 
 impl PictureScope {
+    pub(crate) fn replace_symbols(&mut self, symbols: Vec<crate::symbols::SymbolArt>) {
+        self.symbols = symbols;
+    }
     pub(crate) fn replace(&mut self, sources: HashMap<String, PictureSource>) {
         self.revision = self
             .revision
@@ -101,6 +106,7 @@ impl PictureScope {
     }
 
     pub(crate) fn clear(&mut self) {
+        self.symbols.clear();
         self.revision = self
             .revision
             .checked_add(1)

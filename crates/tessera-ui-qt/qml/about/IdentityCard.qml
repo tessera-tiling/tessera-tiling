@@ -95,16 +95,14 @@ Item {
             spacing: Translation.spacingGutter
 
             // The real Tessera icon (colour tiles), never the Layouts stand-in glyph.
-            Kirigami.Icon {
+            SymbolIcon {
                 readonly property string nodeId: identityCard.mark?.id ?? ""
                 objectName: "about-mark"
                 visible: identityCard.mark !== null
                 Layout.alignment: Ui.alignment(identityCard.head, true)
-                Layout.preferredWidth: Ui.measure(identityCard.mark ? identityCard.mark.size : null)
-                Layout.preferredHeight: Ui.measure(identityCard.mark ? identityCard.mark.size : null)
-                source: Ui.symbol(identityCard.mark ? identityCard.mark.symbol : "")
-                isMask: false
                 Accessible.ignored: true
+                art: identityCard.mark?.symbolArt ?? null
+                symbol: identityCard.mark?.symbol ?? ""
             }
 
             ColumnLayout {
@@ -171,8 +169,10 @@ Item {
                 objectName: "about-copy"
                 readonly property var node: identityCard.copyAction
                 Layout.alignment: identityCard.stacked ? Ui.alignment(identityCard.actions, false) : Ui.alignment(identityCard.identity, true)
-                icon.name: "edit-copy-symbolic"
-                icon.color: Kirigami.Theme.textColor
+                icon.source: Ui.symbolSource(node?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 text: Ui.text(node)
                 Accessible.name: text
                 onClicked: if (node) identityCard.controller.press(node.id)

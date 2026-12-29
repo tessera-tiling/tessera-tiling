@@ -60,7 +60,7 @@ Item {
             case "Number": return numberPart;
             case "Entry": return entryPart;
             case "Color": return colorPart;
-            case "Diagram": return view.node.diagram ? picturePart : (view.node.iconTile ? iconTilePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null));
+            case "Diagram": return view.node.diagram ? picturePart : (view.node.iconTile ? iconTilePart : (view.node.symbolArt || Ui.themedSymbol(view.node.symbol) !== "" ? glyphPart : null));
             default: return null;
             }
         }
@@ -298,15 +298,11 @@ Item {
             border.color: Translation.colorText
             Accessible.ignored: true
 
-            Kirigami.Icon {
+            SymbolIcon {
                 anchors.centerIn: parent
-                width: Translation.iconSmall
-                height: width
-                source: Ui.symbol(view.node.symbol)
-                isMask: true
-                color: parent.moreContrast ? Translation.colorText
-                    : Qt.tint(Translation.colorAccent, Qt.alpha(Translation.colorText, parent.tile.textShare / 100))
                 Accessible.ignored: true
+                art: view.node?.symbolArt ?? null
+                symbol: view.node?.symbol ?? ""
             }
         }
     }
@@ -314,12 +310,11 @@ Item {
     Component {
         id: glyphPart
 
-        Kirigami.Icon {
+        SymbolIcon {
             objectName: view.node.id
-            implicitWidth: Translation.iconSmall
-            implicitHeight: Translation.iconSmall
-            source: Ui.symbol(view.node.symbol)
             Accessible.ignored: true
+            art: view.node?.symbolArt ?? null
+            symbol: view.node?.symbol ?? ""
         }
     }
 
