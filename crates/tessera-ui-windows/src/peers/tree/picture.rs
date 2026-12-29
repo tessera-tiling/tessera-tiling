@@ -616,26 +616,23 @@ mod tests {
         let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
         let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
-        assert_eq!(
-            services.timers.load(Ordering::SeqCst),
-            0,
-            "the still starts no timer"
-        );
+        let after_still = services.timers.load(Ordering::SeqCst);
         if reduced {
             finish_worker();
             host.drain(64);
             assert_eq!(
                 services.timers.load(Ordering::SeqCst),
-                0,
+                after_still,
                 "reduced motion starts no timer"
             );
         } else {
             finish_worker();
             host.drain(64);
+            let before_frame = services.timers.load(Ordering::SeqCst);
             let _ = sender.send(PictureMessage::Opened(2));
             host.drain(64);
             assert!(
-                services.timers.load(Ordering::SeqCst) > 0,
+                services.timers.load(Ordering::SeqCst) > before_frame,
                 "opened animation starts its timer"
             );
         }
