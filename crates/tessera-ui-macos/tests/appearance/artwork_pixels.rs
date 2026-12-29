@@ -310,7 +310,13 @@ pub fn artwork_appearance_changes_offscreen() {
             let view = picture.view.as_ref().unwrap();
             let previous = view.downcast_ref::<NSImageView>().unwrap().image();
             // SAFETY: these are immutable AppKit appearance constants.
-            let name = unsafe { if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } };
+            let name = unsafe {
+                if dark {
+                    NSAppearanceNameDarkAqua
+                } else {
+                    NSAppearanceNameAqua
+                }
+            };
             view.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
             wait_image(view, previous);
         }

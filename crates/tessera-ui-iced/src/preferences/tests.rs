@@ -843,7 +843,14 @@ fn a_system_accent_change_repaints_the_open_page() {
                             return None;
                         }
                         picture
-                            .neutral_raster(false, w, h)
+                            .source
+                            .artwork(tessera_ui::preview::artwork::PictureContext {
+                                dark: false,
+                                high_contrast: false,
+                                size: (f64::from(w), f64::from(h)),
+                                playback: tessera_ui::preview::artwork::Playback::Still,
+                            })
+                            .and_then(|frame| frame.raster(w.checked_mul(2)?, h.checked_mul(2)?))
                             .map(|image| (item.frame, image))
                     })
                     .collect();

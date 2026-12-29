@@ -204,7 +204,7 @@ fn render(
 
 #[derive(Clone)]
 pub(crate) struct Picture {
-    source: PictureSource,
+    pub(crate) source: PictureSource,
     reduced_motion: bool,
     state: Arc<Mutex<State>>,
 }

@@ -2,7 +2,7 @@
 use super::*;
 use std::time::{Duration, Instant};
 use tessera_ui::preview::artwork::{
-    Frame, PictureCancellation, PictureContext, PictureQueue, Playback, PREPARED_BYTES_LIMIT,
+    Frame, PREPARED_BYTES_LIMIT, PictureCancellation, PictureContext, PictureQueue, Playback,
 };
 use tessera_ui::toolkit::factory::ResolvedNode;
 use windows_reactor::{Component, ComponentContext, ComponentTimer};
@@ -293,13 +293,13 @@ impl Component for Picture {
 mod tests {
     use super::*;
     use std::sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
     };
     use windows_reactor::test::{
         ComponentHost, ComponentServices, ComponentTimerRegistration, RecordingAdapter,
     };
-    use windows_reactor::{component, Key};
+    use windows_reactor::{Key, component};
 
     #[derive(Default)]
     struct Services {
@@ -437,15 +437,17 @@ mod tests {
 
     fn finish_worker() {
         let (send, receive) = std::sync::mpsc::channel();
-        assert!(PictureQueue::shared()
-            .submit(
-                PictureCancellation::default(),
-                || (),
-                move |_| {
-                    let _ = send.send(());
-                }
-            )
-            .is_ok());
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = send.send(());
+                    }
+                )
+                .is_ok()
+        );
         receive.recv_timeout(Duration::from_secs(20)).unwrap();
     }
 

@@ -253,7 +253,6 @@ fn the_shadow_of_a_floating_cell_has_the_colour_the_core_says() {
                 rect: rect(40.0, 20.0, 60.0, 40.0),
                 letter: "A".to_owned(),
                 main: false,
-                window: None,
             }],
             hidden: 0,
             picture_aspect: None,
