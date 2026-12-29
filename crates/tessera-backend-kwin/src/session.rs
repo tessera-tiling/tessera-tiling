@@ -81,11 +81,11 @@ impl KwinPlatform {
         self.client.window_pid(window)
     }
 
-    fn suspend_tick(
+    fn suspend(
         &self,
         core: &BridgeSessionCore<KwinBridgeClient>,
-        mut events: Vec<BackendEvent>,
-    ) -> BackendTick {
+        events: &mut Vec<BackendEvent>,
+    ) -> ObservationFailure {
         let first_loss = suspend_for_loss(
             &self.suspended,
             &mut self.held.lock().unwrap_or_else(PoisonError::into_inner),
@@ -100,14 +100,9 @@ impl KwinPlatform {
         }
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(session_epoch(self.client.epoch())));
-        BackendTick {
-            events,
-            snapshot: None,
-            no_inventory: false,
-            failures: vec![ObservationFailure {
-                stage: ObservationStage::Integration,
-                detail: script_absent().to_string(),
-            }],
+        ObservationFailure {
+            stage: ObservationStage::Integration,
+            detail: script_absent().to_string(),
         }
     }
 

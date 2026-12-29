@@ -254,3 +254,25 @@ mod poison_tests {
         assert!(!adapter.client.is_poisoned(), "recovery clears the poison");
     }
 }
+
+#[cfg(test)]
+mod serve_tests {
+    use super::*;
+    use tessera_backend::{BackendFactory, SessionFacts};
+
+    #[test]
+    fn the_factory_serves_a_kde_wayland_session_and_no_other_desktop() {
+        let factory = KWinWaylandAdapter::new();
+        let kde = SessionFacts::default()
+            .with_desktop(Some("KDE"))
+            .with_session_type(Some("wayland"));
+        assert!(factory.serves(&kde));
+        assert!(factory.serves(&kde.with_desktop(Some("ubuntu:KDE"))));
+        assert!(!factory.serves(&kde.with_session_type(Some("x11"))));
+        assert!(!factory.serves(&kde.with_desktop(Some("GNOME"))));
+        assert!(
+            !factory.serves(&SessionFacts::default().with_session_type(Some("wayland"))),
+            "an unknown desktop does not claim a compositor script"
+        );
+    }
+}

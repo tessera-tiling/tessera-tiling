@@ -205,3 +205,6 @@ pub fn x11_capability_probe(
         Probe::available_degraded(operations, degraded)
     }
 }
+
+#[cfg(test)]
+mod tests;
