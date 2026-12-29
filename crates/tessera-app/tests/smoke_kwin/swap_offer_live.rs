@@ -228,7 +228,7 @@ impl Desktop for Plasma {
         std::fs::create_dir_all(&plugins).unwrap();
         let log = std::fs::File::create(self.dir.path().join("tessera.log")).unwrap();
         self.app = Some(
-            Command::new(env!("CARGO_BIN_EXE_tessera"))
+            Command::new(common::cli::cli_test_binary())
                 .args(["--autostart", "--tiling-enabled", "--log"])
                 .env("TESSERA_UI_PLUGIN_DIR", plugins)
                 .env("XDG_CURRENT_DESKTOP", "KDE")
@@ -294,12 +294,14 @@ impl Desktop for Plasma {
         );
         eprintln!("Tessera running; four fixture windows opened");
         let atom = self.conn.intern_atom(false, b"_NET_FRAME_EXTENTS").unwrap().reply().unwrap().atom;
-        self.windows.iter().map(|window| {
+        let extents: Vec<_> = self.windows.iter().map(|window| {
             let reply = self.conn.get_property(false, window.id(), atom, AtomEnum::CARDINAL, 0, 4).unwrap().reply().unwrap();
             let values: Vec<u32> = reply.value32().expect("frame extent cardinals").collect();
             assert_eq!(values.len(), 4, "KWin did not report four frame extents");
             tessera_backend::FrameExtents::new(values[0], values[1], values[2], values[3])
-        }).collect()
+        }).collect();
+        eprintln!("fixture frame extents: {extents:?}");
+        extents
     }
     fn frames(&mut self) -> Vec<Rect> {
         self.windows
@@ -341,6 +343,9 @@ impl Desktop for Plasma {
         run("/usr/bin/python3", &["-c", NOTICE_TEXT])
     }
     fn stop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("Tessera log at failure:\n{}", self.log());
+        }
         if let Some(mut child) = self.app.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -422,4 +427,45 @@ fn decorated_minimum_frames_remain_disjoint_after_five_seconds() {
             );
         }
     }
+}
+
+struct ColorScheme(String);
+
+impl ColorScheme {
+    fn set(name: &str) -> Self {
+        let original = run("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"]);
+        let guard = Self(original.trim().to_owned());
+        run("plasma-apply-colorscheme", &[name]);
+        assert_eq!(run("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"]).trim(), name);
+        guard
+    }
+}
+
+impl Drop for ColorScheme {
+    fn drop(&mut self) {
+        let _ = Command::new("plasma-apply-colorscheme").arg(&self.0).status();
+    }
+}
+
+fn capture_theme(scheme: &str, case: &str) {
+    if !common::test_env::require_profile("kde_swap_offer_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _scheme = ColorScheme::set(scheme);
+    let mut desktop = Plasma::new();
+    let config = "tiling-enabled: true\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nswap-main:\n  mod: mod1\n  key: enter\n";
+    let work = Rect::new(1920, 0, 1600, 900).unwrap();
+    swap_offer::theme(&mut desktop, case, config, &[(711, 650), (0, 0), (711, 250), (0, 0)], work);
+}
+
+#[test]
+#[ignore = "requires the disposable KDE Plasma session"]
+fn real_swap_offer_light_theme() {
+    capture_theme("BreezeLight", "light");
+}
+
+#[test]
+#[ignore = "requires the disposable KDE Plasma session"]
+fn real_swap_offer_dark_theme() {
+    capture_theme("BreezeDark", "dark");
 }
