@@ -611,41 +611,30 @@ mod tests {
             services.clone(),
             [component::<Picture>("picture", input(reduced))],
         );
+        let before_ready = services.timers.load(Ordering::SeqCst);
         finish_worker();
         host.drain(64);
-        let before_still = services.timers.load(Ordering::SeqCst);
+        assert_eq!(
+            services.timers.load(Ordering::SeqCst),
+            before_ready,
+            "preparation does not start playback"
+        );
         let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
         let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
-        let after_still = services.timers.load(Ordering::SeqCst);
+        let after_open = services.timers.load(Ordering::SeqCst);
         assert_eq!(
-            after_still - before_still,
+            after_open - before_ready,
             usize::from(!reduced),
-            "opening the still only schedules the next preparation wake"
+            "opening the first frame starts playback only with motion enabled"
         );
-        if reduced {
-            finish_worker();
-            host.drain(64);
-            assert_eq!(
-                services.timers.load(Ordering::SeqCst),
-                after_still,
-                "reduced motion starts no timer"
-            );
-        } else {
-            finish_worker();
-            host.drain(64);
-            let before_frame = services.timers.load(Ordering::SeqCst);
-            assert_eq!(
-                before_frame, after_still,
-                "preparation does not start playback"
-            );
-            let _ = sender.send(PictureMessage::Opened(2));
-            host.drain(64);
-            assert!(
-                services.timers.load(Ordering::SeqCst) > before_frame,
-                "opened animation starts its timer"
-            );
-        }
+        let _ = sender.send(PictureMessage::Opened(2));
+        host.drain(64);
+        assert_eq!(
+            services.timers.load(Ordering::SeqCst),
+            after_open,
+            "a stale ticket does not start playback"
+        );
     }
 
     #[test]
