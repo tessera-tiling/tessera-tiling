@@ -206,7 +206,7 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     // preferences window, whose GTK painting shares the controller's main loop
     // and starves its ticks: the drag below is then read in one batch after the
     // release and the resize reverts.
-    let app = App(Command::new(env!("CARGO_BIN_EXE_tessera"))
+    let app = App(Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
         .env(
             "TESSERA_UI_PLUGIN_DIR",
             ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),

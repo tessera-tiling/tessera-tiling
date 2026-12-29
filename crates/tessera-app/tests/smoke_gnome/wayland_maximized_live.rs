@@ -102,7 +102,7 @@ fn start_daemon(dir: &Path, desktop: &str) -> (Controller, std::path::PathBuf) {
 
     let log_path = dir.join("tessera.log");
     let log = std::fs::File::create(&log_path).expect("create log file");
-    let child = Command::new(env!("CARGO_BIN_EXE_tessera"))
+    let child = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
         .arg("--autostart")
         .env("NO_COLOR", "1")
         .env("XDG_CONFIG_HOME", dir.join("config"))
@@ -204,7 +204,7 @@ impl GnomeExtensionGuard {
             None
         };
         let guard = Self { installed, backup };
-        let out = Command::new(env!("CARGO_BIN_EXE_tessera"))
+        let out = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
             .args(["gnome-extension", "install", "--yes"])
             .env("XDG_CONFIG_HOME", dir.join("config"))
             .env("XDG_STATE_HOME", dir.join("state"))

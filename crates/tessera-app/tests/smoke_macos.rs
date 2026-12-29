@@ -40,7 +40,7 @@ fn put_windows_back_live() {
     std::fs::write(config.join("tessera.yml"), tiles_only(&window.app_id)).unwrap();
     restore::exercise(
         || {
-            let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"));
+            let mut cmd = std::process::Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"));
             cmd.env("HOME", home.path())
                 .env("CFFIXED_USER_HOME", home.path());
             cmd

@@ -81,6 +81,87 @@ fn swap_offer_rank_finds_wide_without_changing_the_current_arrangement() {
 }
 
 #[test]
+fn xfce_scaled_swap_fixture_suggests_wide_without_mutation() {
+    let mut state = tall(&SEPARATE);
+    state.set_work_area(OUTPUT, rect(0, 0, 2048, 1127));
+    for id in [1, 3] {
+        state.set_declared_minimum(
+            WindowId::new(id),
+            LearnedMinimum {
+                width: 910,
+                height: 598,
+            },
+        );
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
+        Some(LayoutId::Wide)
+    );
+    assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
+}
+
+#[test]
+fn xfce_default_tall_ratio_swap_suggests_wide() {
+    let mut state = tall(&SEPARATE);
+    state.set_work_area(OUTPUT, rect(0, 0, 2048, 1152));
+    apply_command(&mut state, Command::SetMainPaneRatio(0.5)).unwrap();
+    let unconstrained = state.placements_for_output(OUTPUT).unwrap();
+    for id in [1, 3] {
+        state.set_declared_minimum(
+            WindowId::new(id),
+            LearnedMinimum {
+                width: 910,
+                height: 612,
+            },
+        );
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    eprintln!("unconstrained={unconstrained:?}; constrained={before:?}");
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
+        Some(LayoutId::Wide)
+    );
+    assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
+}
+
+#[test]
+fn kde_default_tall_asymmetric_frame_minima_suggest_bsp() {
+    let mut state = tall(&SEPARATE);
+    state.set_work_area(OUTPUT, rect(0, 0, 1600, 900));
+    apply_command(&mut state, Command::SetMainPaneRatio(0.5)).unwrap();
+    for (id, height) in [(1, 678), (3, 278)] {
+        state.set_declared_minimum(WindowId::new(id), LearnedMinimum { width: 711, height });
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal")
+    };
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
+        Some(LayoutId::Bsp)
+    );
+    assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
+    let mut staged =
+        tessera_core::commands::stage_swap(&state, WindowId::new(1), WindowId::new(4)).unwrap();
+    staged.set_output_layout(OUTPUT, LayoutId::Bsp);
+    let after = staged
+        .placements_for_output(OUTPUT)
+        .expect("the suggested layout fits");
+    assert_ne!(after, before);
+    eprintln!("suggested Bsp placements: {after:?}");
+}
+
+#[test]
 fn swap_offer_copy_group_floor_identifies_only_maximum_contributors() {
     for (second_width, expected) in [(300, vec![3, 4]), (950, vec![3, 2, 4])] {
         let mut state = tall(&SEPARATE);

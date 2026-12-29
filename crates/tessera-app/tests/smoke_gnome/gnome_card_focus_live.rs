@@ -39,7 +39,7 @@ fn the_card_leaves_the_focus_where_it_is() {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let command = || {
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )

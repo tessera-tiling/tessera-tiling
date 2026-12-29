@@ -137,6 +137,16 @@ function observed(response) {
     assert.deepEqual([...s.responses()[0].payload.windows[0].max_size], [16383, 0]);
 }
 
+{
+    const frame = { x: 0, y: 0, width: 500, height: 528 };
+    const client = { x: 0, y: 28, width: 500, height: 500 };
+    const win = fakeWindow(frame, () => {});
+    Object.defineProperty(win, 'clientGeometry', { get: () => client });
+    const s = boot(win);
+    s.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    assert.deepEqual({ ...s.responses()[0].payload.windows[0].client_rect }, client);
+}
+
 // A repeated hide writes the border once and answers that nothing changed.
 {
     const win = fakeWindow(start, () => {});

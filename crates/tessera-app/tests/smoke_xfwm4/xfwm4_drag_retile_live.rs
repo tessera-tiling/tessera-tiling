@@ -88,7 +88,7 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         .set_read_timeout(Some(Duration::from_secs(120)))
         .unwrap();
     let _app = Daemon(
-        Command::new(env!("CARGO_BIN_EXE_tessera"))
+        Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
             .arg("--autostart")
             .env("NOTIFY_SOCKET", dir.path().join("notify.sock"))
             .env(

@@ -15,7 +15,7 @@ function fakeWindow(id, normalWindow = true) {
         internalId: id, normalWindow, moveable: true, resizeable: true, minimized: false,
         fullScreen: false, modal: false, desktops: [], caption: 't', resourceClass: 'app',
         transient: false, transientFor: null, maximizeMode: 0,
-        frameGeometryChanged: signal(), minSize: { width: 0, height: 0 },
+        frameGeometryChanged: signal(), clientGeometryChanged: signal(), decorationChanged: signal(), minSize: { width: 0, height: 0 },
         maxSize: { width: 16384, height: 16384 }, writes,
         get clientGeometry() { return frame; },
         get frameGeometry() { return frame; },
@@ -92,6 +92,16 @@ scenario('existing windows are hooked', () => {
     const late = fakeWindow('w3');
     s.ws.windowAdded.emit(late);
     assert.equal(late.frameGeometryChanged.count(), 1);
+});
+
+scenario('late decoration invalidates the snapshot', () => {
+    const w = fakeWindow('w1');
+    const s = boot([w]);
+    s.command('request_snapshot_page', { epoch: 7, page_index: 0 });
+    w.decorationChanged.emit();
+    assert.equal(s.events('window_frame_changed').length, 1);
+    w.clientGeometryChanged.emit();
+    assert.equal(s.events('window_frame_changed').length, 2);
 });
 
 // 1b. A removed desktop has the inventory read again, and the page names the desktops that stay.

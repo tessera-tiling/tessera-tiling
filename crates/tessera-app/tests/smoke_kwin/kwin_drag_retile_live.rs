@@ -144,7 +144,7 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     .unwrap();
     let log = std::fs::File::create(dir.path().join("tessera.log")).unwrap();
     let _app = Daemon(
-        Command::new(env!("CARGO_BIN_EXE_tessera"))
+        Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
             .arg("--autostart")
             .env("TESSERA_UI_PLUGIN_DIR", &plugins)
             .env("XDG_CURRENT_DESKTOP", "KDE")
