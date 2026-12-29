@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The neutral symbol pictures published to QML, and the pixels of its `tessera-symbol`
 //! image provider (`cpp/shim.cpp`).
-#![allow(unsafe_code)]
-
-use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::{Mutex, PoisonError};
 
 use tessera_ui::Design;
@@ -128,29 +125,4 @@ pub fn raster(id: &str) -> Option<Thumbnail> {
             &QtTable::REFERENCE,
         )?
         .raster()
-}
-
-/// Hands the straight-alpha RGBA rows of the image `id` to `pixels`; nothing for an unknown one.
-///
-/// # Safety
-///
-/// `id` is a NUL-terminated string, and `pixels` copies the rows before it returns.
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tessera_qt_symbol_raster(
-    id: *const c_char,
-    context: *mut c_void,
-    pixels: unsafe extern "C" fn(*mut c_void, *const u8, c_int, c_int),
-) {
-    // SAFETY: the provider passes a NUL-terminated string that outlives this call.
-    let id = unsafe { CStr::from_ptr(id) };
-    let Some(image) = id.to_str().ok().and_then(raster) else {
-        eprintln!("Qt symbol picture is unknown: {id:?}");
-        return;
-    };
-    let (Ok(width), Ok(height)) = (c_int::try_from(image.width), c_int::try_from(image.height))
-    else {
-        return;
-    };
-    // SAFETY: the callback reads `width * height * 4` bytes of the live buffer.
-    unsafe { pixels(context, image.rgba.as_ptr(), width, height) };
 }
