@@ -7,6 +7,53 @@ use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
+fn swap_notice_count() -> usize {
+    let script = r#"import gi
+gi.require_version('Atspi','2.0')
+from gi.repository import Atspi
+Atspi.init()
+def walk(n):
+ yield n
+ for i in range(n.get_child_count()):
+  c=n.get_child_at_index(i)
+  if c: yield from walk(c)
+root=Atspi.get_desktop(0)
+apps=[root.get_child_at_index(i) for i in range(root.get_child_count())]
+apps=[a for a in apps if a and a.get_name()=='xfce4-notifyd']
+if not apps: raise SystemExit('xfce4-notifyd accessibility tree not found')
+count=0
+for a in apps:
+ for i in range(a.get_child_count()):
+  frame=a.get_child_at_index(i)
+  if not frame: continue
+  names=[n.get_name() or '' for n in walk(frame) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
+  if 'Tessera' in names and any(('This swap does not fit here' in s and ('Suggested layout:' in s or 'No other layout has room' in s)) or 'swapped places' in s for s in names): count+=1
+print(count)"#;
+    let output = Command::new("/usr/bin/python3")
+        .args(["-c", script])
+        .output()
+        .expect("Xfce notice count");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .expect("Xfce notice count")
+}
+
+fn require_unambiguous_notice(before: bool) {
+    if swap_notice_count() > (if before { 0 } else { 1 }) {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "xfce_swap_offer",
+            "notification",
+            "aviso igual já presente",
+        );
+    }
+}
 
 struct Xfce {
     display: String,
@@ -214,6 +261,7 @@ impl swap_offer::Desktop for Xfce {
     }
     fn press_shortcut(&mut self, name: &str) {
         assert_eq!(name, "swap-main");
+        require_unambiguous_notice(true);
         assert!(
             Command::new("xdotool")
                 .args(["key", "alt+shift+Return"])
@@ -223,6 +271,7 @@ impl swap_offer::Desktop for Xfce {
         );
     }
     fn press_button(&mut self, label: &str) {
+        require_unambiguous_notice(false);
         let script = r#"import gi,sys,time
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi
@@ -234,6 +283,7 @@ def walk(n):
   if c: yield from walk(c)
 for _ in range(100):
  d=Atspi.get_desktop(0)
+ matches=[]
  for i in range(d.get_child_count()):
   a=d.get_child_at_index(i)
   if a and a.get_name()=='xfce4-notifyd':
@@ -242,18 +292,27 @@ for _ in range(100):
     if not frame: continue
     nodes=[n for n in walk(frame) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
     names=[n.get_name() or '' for n in nodes]
-    if 'Tessera' not in names or not any('This swap does not fit here' in s or 'swapped places' in s for s in names): continue
-    for n in nodes:
-     if n.get_name()==sys.argv[1] and n.get_role_name() in ('push button','button'):
-      r=n.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
-      if r.width > 0 and r.height > 0:
-       print(r.x+r.width//2, r.y+r.height//2); sys.exit(0)
+    if 'Tessera' in names and any(('This swap does not fit here' in s and ('Suggested layout:' in s or 'No other layout has room' in s)) or 'swapped places' in s for s in names): matches.append(nodes)
+ if len(matches)>1: sys.exit(4)
+ if len(matches)==1:
+  for n in matches[0]:
+   if n.get_name()==sys.argv[1] and n.get_role_name() in ('push button','button'):
+    r=n.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+    if r.width > 0 and r.height > 0:
+     print(r.x+r.width//2, r.y+r.height//2); sys.exit(0)
  time.sleep(.1)
 sys.exit('visible notification button not found: '+sys.argv[1])"#;
         let output = Command::new("/usr/bin/python3")
             .args(["-c", script, label])
             .output()
             .unwrap();
+        if output.status.code() == Some(4) {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "xfce_swap_offer",
+                "notification",
+                "aviso igual já presente",
+            );
+        }
         assert!(
             output.status.success(),
             "{}",
@@ -284,6 +343,7 @@ sys.exit('visible notification button not found: '+sys.argv[1])"#;
         eprintln!("capture: {path}");
     }
     fn notice_text(&mut self) -> String {
+        require_unambiguous_notice(false);
         let script = r#"import gi,sys,time
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi
@@ -319,6 +379,7 @@ sys.exit('visible swap offer not found')"#;
         String::from_utf8(output.stdout).unwrap()
     }
     fn button_visible(&mut self, label: &str) -> bool {
+        require_unambiguous_notice(false);
         let script = r#"import gi,sys
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi

@@ -23,13 +23,15 @@ def button(node, label):
     for i in range(node.get_child_count()):
         found = button(node.get_child_at_index(i), label)
         if found: return found
-def walk(node, label):
+def walk(node):
     if node.get_role_name() == 'notification' and node.get_state_set().contains(Atspi.StateType.SHOWING):
         text = words(node)
-        if any('This swap does not fit here' in s or 'swapped places' in s for s in text): return button(node, label)
+        if any('Tessera' in s for s in text) and ((any('This swap does not fit here' in s for s in text) and any('Suggested layout:' in s or 'No other layout has room' in s for s in text)) or any('swapped places' in s for s in text)):
+            yield node
+            return
     for i in range(node.get_child_count()):
-        found = walk(node.get_child_at_index(i), label)
-        if found: return found
+        child = node.get_child_at_index(i)
+        if child: yield from walk(child)
 end = time.monotonic() + (0 if len(sys.argv) > 2 and sys.argv[2] == 'probe' else 12)
 saw_plasma = False
 while True:
@@ -38,7 +40,9 @@ while True:
         app = root.get_child_at_index(i)
         if app.get_name() == 'plasmashell':
             saw_plasma = True
-            node = walk(app, sys.argv[1])
+            notices = list(walk(app))
+            if len(notices) > 1: raise SystemExit(4)
+            node = button(notices[0], sys.argv[1]) if len(notices) == 1 else None
             if node:
                 if len(sys.argv) > 2 and sys.argv[2] == 'press':
                     rect = node.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
@@ -64,7 +68,7 @@ def words(node):
 def walk(node):
     if node.get_role_name() == 'notification' and node.get_state_set().contains(Atspi.StateType.SHOWING):
         text = words(node)
-        if any('This swap does not fit here' in word for word in text): return text
+        if any('Tessera' in word for word in text) and any('This swap does not fit here' in word for word in text) and any('Suggested layout:' in word or 'No other layout has room' in word for word in text): return text
     for i in range(node.get_child_count()):
         found = walk(node.get_child_at_index(i))
         if found: return found
@@ -93,6 +97,61 @@ fn run(program: &str, args: &[&str]) -> String {
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8(out.stdout).expect("desktop command output")
+}
+fn swap_notice_count() -> usize {
+    let script = r#"import gi
+gi.require_version('Atspi', '2.0')
+from gi.repository import Atspi
+Atspi.init()
+def walk(n):
+ yield n
+ for i in range(n.get_child_count()):
+  c=n.get_child_at_index(i)
+  if c: yield from walk(c)
+root=Atspi.get_desktop(0)
+apps=[root.get_child_at_index(i) for i in range(root.get_child_count())]
+apps=[a for a in apps if a and a.get_name()=='plasmashell']
+if not apps: raise SystemExit('plasmashell accessibility tree not found')
+count=0
+for app in apps:
+ for n in walk(app):
+  if n.get_role_name()!='notification' or not n.get_state_set().contains(Atspi.StateType.SHOWING): continue
+  names=[x.get_name() or '' for x in walk(n)]
+  if any('Tessera' in s for s in names) and ((any('This swap does not fit here' in s for s in names) and any('Suggested layout:' in s or 'No other layout has room' in s for s in names)) or any('swapped places' in s for s in names)): count+=1
+print(count)"#;
+    run("/usr/bin/python3", &["-c", script])
+        .trim()
+        .parse()
+        .expect("Plasma notice count")
+}
+
+fn require_unambiguous_notice(before: bool) {
+    let count = swap_notice_count();
+    if count > (if before { 0 } else { 1 }) {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "kde_swap_offer",
+            "notification",
+            "aviso igual já presente",
+        );
+    }
+}
+struct FocusScript(String);
+impl Drop for FocusScript {
+    fn drop(&mut self) {
+        let _ = Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.kde.KWin",
+                "--object-path",
+                "/Scripting",
+                "--method",
+                "org.kde.kwin.Scripting.unloadScript",
+                &self.0,
+            ])
+            .output();
+    }
 }
 
 struct Accessibility {
@@ -389,6 +448,7 @@ impl Desktop for Plasma {
             &[script.to_str().expect("probe path"), &name],
         );
         assert!(loaded.status.success(), "KWin focus probe load failed");
+        let _guard = FocusScript(name.clone());
         let started = call("org.kde.kwin.Scripting.start", &[]);
         let journal = run(
             "journalctl",
@@ -401,11 +461,7 @@ impl Desktop for Plasma {
                 "cat",
             ],
         );
-        let unloaded = call("org.kde.kwin.Scripting.unloadScript", &[&name]);
-        assert!(
-            started.status.success() && unloaded.status.success(),
-            "KWin focus probe failed"
-        );
+        assert!(started.status.success(), "KWin focus probe failed");
         let prefix = format!("js: {marker}:");
         let title = journal
             .lines()
@@ -414,10 +470,28 @@ impl Desktop for Plasma {
     }
     fn press_shortcut(&mut self, name: &str) {
         assert_eq!(name, "swap-main");
+        require_unambiguous_notice(true);
         self.keyboard.chord(&[56, 42, 28]);
     }
     fn press_button(&mut self, label: &str) {
-        let coordinates = run("/usr/bin/python3", &["-c", ACCESSIBLE, label, "press"]);
+        require_unambiguous_notice(false);
+        let output = Command::new("/usr/bin/python3")
+            .args(["-c", ACCESSIBLE, label, "press"])
+            .output()
+            .expect("Plasma accessibility probe");
+        if output.status.code() == Some(4) {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "kde_swap_offer",
+                "notification",
+                "aviso igual já presente",
+            );
+        }
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let coordinates = String::from_utf8(output.stdout).expect("button coordinates");
         let mut coordinates = coordinates.split_whitespace();
         let x = coordinates
             .next()
@@ -432,6 +506,7 @@ impl Desktop for Plasma {
         self.pointer.click_at(x, y);
     }
     fn button_visible(&mut self, label: &str) -> bool {
+        require_unambiguous_notice(false);
         let result = Command::new("/usr/bin/python3")
             .args(["-c", ACCESSIBLE, label, "probe"])
             .output()
@@ -439,6 +514,11 @@ impl Desktop for Plasma {
         match result.status.code() {
             Some(0) => true,
             Some(3) => false,
+            Some(4) => tessera_backend_test_support::live_session::exit_unrun(
+                "kde_swap_offer",
+                "notification",
+                "aviso igual já presente",
+            ),
             _ => panic!(
                 "Plasma accessibility probe failed: {}",
                 String::from_utf8_lossy(&result.stderr)
@@ -452,7 +532,9 @@ impl Desktop for Plasma {
         eprintln!("capture {path}");
     }
     fn notice_text(&mut self) -> String {
-        run("/usr/bin/python3", &["-c", NOTICE_TEXT])
+        let text = run("/usr/bin/python3", &["-c", NOTICE_TEXT]);
+        require_unambiguous_notice(false);
+        text
     }
     fn stop(&mut self) {
         if std::thread::panicking() {
