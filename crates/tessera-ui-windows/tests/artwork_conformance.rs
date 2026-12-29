@@ -336,13 +336,11 @@ fn winui_artwork_still_conforms() {
         scale: 1,
         picture: None,
     };
-    // SAFETY: this reads the current system DPI without changing the desktop.
-    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
-    assert!(
-        dpi == 96 || dpi == 192,
-        "expected a 1x or 2x display, got {dpi} DPI"
-    );
-    let scale = dpi / 96;
+    let scale: u32 = std::env::var("TESSERA_ARTWORK_SCALE")
+        .expect("TESSERA_ARTWORK_SCALE must identify the display scale")
+        .parse()
+        .expect("TESSERA_ARTWORK_SCALE must be an integer");
+    assert!(scale == 1 || scale == 2, "expected 1x or 2x display");
     surface.scale = scale;
     assert_still_artwork_at_scale(&mut surface, scale);
 }
