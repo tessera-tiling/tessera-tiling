@@ -43,7 +43,7 @@ crate::support::qt_tests! {
             assert_eq!(shown.window.intersection(shown.badge), Some(shown.badge), "cut");
             keep_picture(root, &format!("hud-qt-badge-{direction:?}.png"));
         }
-        assert_eq!(root.text("badge", "status"), "Ready", "the image is not ready");
+        assert!(support::until(|| root.text_of("badge", "status").as_deref() == Some("Ready")), "the image is not ready");
     }
 
     fn a_notice_with_only_a_title_still_draws_the_badge() {
