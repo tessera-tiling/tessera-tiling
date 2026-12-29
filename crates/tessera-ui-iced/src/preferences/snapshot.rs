@@ -1121,3 +1121,103 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
     use tessera_ui::toolkit::layout::Rect;
     use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
     use tessera_ui::toolkit::peers::Peer;
+
+    struct Palette;
+    impl ThemePalette for Palette {
+        fn color(&self, role: Color, scheme: ColorScheme) -> tessera_ui::hud::HudColor {
+            let [red, green, blue, _] =
+                crate::surface_draw::role(role, scheme.is_dark()).into_rgba8();
+            tessera_ui::hud::HudColor {
+                red,
+                green,
+                blue,
+                alpha_percent: 100,
+            }
+        }
+    }
+    for kind in [
+        NodeKind::Diagram,
+        NodeKind::Button,
+        NodeKind::NavItem,
+        NodeKind::Search,
+        NodeKind::Note,
+        NodeKind::Banner,
+        NodeKind::ListRow,
+        NodeKind::Info,
+    ] {
+        let tree = TreeNode::new(window_id().child("symbol"), kind).with_symbol(Symbol::Copy);
+        let mut node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 96,
+                height: 48,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        node.layout.ink = Some(Color::Danger);
+        for dark in [false, true] {
+            for scale in [1, 2] {
+                let scheme = if dark {
+                    ColorScheme::Dark
+                } else {
+                    ColorScheme::Light
+                };
+                let context = SymbolPictureContext::of(
+                    &node,
+                    &Palette,
+                    scheme,
+                    false,
+                    tessera_ui::Design::Gnome,
+                    false,
+                    f64::from(scale),
+                    &IcedTable,
+                );
+                let expected = node.symbol_picture(context).unwrap().raster().unwrap();
+                let store = MirrorStore::new();
+                crate::mirror::IcedPeer::new(&node, &store).update(&node);
+                let actual = render_scaled(
+                    &crate::surface_draw::plan(&store, Surface::Preferences),
+                    (96, 48),
+                    dark,
+                    None,
+                    scale,
+                );
+                let mut blank = node.clone();
+                blank.symbol = None;
+                let store = MirrorStore::new();
+                crate::mirror::IcedPeer::new(&blank, &store).update(&blank);
+                let before = render_scaled(
+                    &crate::surface_draw::plan(&store, Surface::Preferences),
+                    (96, 48),
+                    dark,
+                    None,
+                    scale,
+                );
+                let ink = [
+                    context.artwork.foreground.0,
+                    context.artwork.foreground.1,
+                    context.artwork.foreground.2,
+                ];
+                let count = |pixels: &[u8]| {
+                    pixels
+                        .chunks_exact(4)
+                        .filter(|p| {
+                            p[3] > 200 && p[..3].iter().zip(ink).all(|(a, b)| a.abs_diff(b) < 16)
+                        })
+                        .count()
+                };
+                let wanted = count(&expected.rgba);
+                let added = count(&actual).saturating_sub(count(&before));
+                assert!(
+                    wanted > 0 && added.abs_diff(wanted) <= wanted / 3 + 2,
+                    "{kind:?} dark={dark} scale={scale}: expected {wanted} ink pixels, saw {added}"
+                );
+            }
+        }
+    }
+}
