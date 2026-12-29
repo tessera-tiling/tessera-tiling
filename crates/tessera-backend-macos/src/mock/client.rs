@@ -186,6 +186,9 @@ impl AxClient for MockAxClient {
 
     fn is_attribute_settable(&self, id: WindowId, attr: AxAttribute) -> Result<bool, AxError> {
         let guard = self.state();
+        if guard.main_query_fails && attr == AxAttribute::Main {
+            return Err(AxError::CannotComplete);
+        }
         let win = guard.windows.get(&id).ok_or(AxError::InvalidUiElement)?;
         Ok(win.settable_attributes.contains(&attr))
     }

@@ -45,6 +45,10 @@ impl MockAxClient {
     pub fn set_focus_identity_failing(&self, failing: bool) {
         self.state().focus_identity_fails = failing;
     }
+    /// Makes the `AXMain` settability read fail.
+    pub fn set_main_query_failing(&self, failing: bool) {
+        self.state().main_query_fails = failing;
+    }
 
     /// Sets whether Stage Manager reads as on.
     pub fn set_stage_manager(&self, on: bool) {

@@ -98,20 +98,24 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
+                let owns_focus =
+                    !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)?;
+                if owns_focus
+                    && (current.focused
+                        || self.client.app_focused_window_is(window).unwrap_or(false))
+                {
+                    return Ok(OperationResult::applied(
+                        FocusOutcome::NoOp { window },
+                        self.clock.as_ref(),
+                    ));
+                }
                 let main_settable = self.settable(
                     window,
                     AxAttribute::Main,
                     BackendOperation::WindowFocusRequest,
                     "is_attribute_settable(AXMain)",
                 )? == Some(true);
-                let before = if main_settable
-                    && !current.minimized
-                    && self.owns_keyboard_focus(&current).map_err(map_err)?
-                {
-                    Some(window)
-                } else {
-                    None
-                };
+                let before = (main_settable && owns_focus).then_some(window);
                 let plan = tessera_backend::facets::plan_focus(
                     window,
                     before,

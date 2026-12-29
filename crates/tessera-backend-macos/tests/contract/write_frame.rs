@@ -808,3 +808,66 @@ fn unreadable_focused_window_identity_is_not_reported_as_applied() {
         Ok(OperationResult::Partial { .. })
     ));
 }
+#[test]
+fn already_focused_without_ax_main_needs_no_write() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let mut target = ax_window(420);
+    target.focused = true;
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied {
+            observed: tessera_backend::FocusOutcome::NoOp { .. },
+            ..
+        })
+    ));
+    assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn already_focused_does_not_need_ax_main_query() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let mut target = ax_window(421);
+    target.focused = true;
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(target);
+    client.set_main_query_failing(true);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied {
+            observed: tessera_backend::FocusOutcome::NoOp { .. },
+            ..
+        })
+    ));
+    assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn another_window_of_the_same_app_can_take_focus_without_ax_main() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let mut front = ax_window(422);
+    front.focused = true;
+    front.focused_in_app = true;
+    let mut target = ax_window(423);
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(front);
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied {
+            observed: tessera_backend::FocusOutcome::Executed { .. },
+            ..
+        })
+    ));
+    assert!(client.window(id).unwrap().focused);
+}
