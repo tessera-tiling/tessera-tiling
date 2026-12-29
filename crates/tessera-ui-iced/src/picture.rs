@@ -144,11 +144,12 @@ impl Picture {
             return;
         };
         cache.pending = true;
+        drop(cache);
         let weak = std::sync::Arc::downgrade(&self.cache);
         let source = self.source.clone();
         let cancellation = self.cancelled.clone();
         let delivery_cancellation = cancellation.clone();
-        let submitted = PictureQueue::shared().submit(
+        PictureQueue::shared().submit(
             cancellation,
             move || {
                 let frame = source.artwork(PictureContext {
@@ -172,12 +173,15 @@ impl Picture {
                     });
                 (timing, image)
             },
-            move |(timing, image)| {
+            move |result| {
                 if !delivery_cancellation.is_cancelled()
                     && let Some(cache) = weak.upgrade()
                 {
                     let mut cache = cache.lock().unwrap();
                     cache.pending = false;
+                    let Some((timing, image)) = result else {
+                        return;
+                    };
                     cache.timing = timing.or(cache.timing);
                     cache.image = image.map(|image| {
                         (
@@ -193,9 +197,6 @@ impl Picture {
                 }
             },
         );
-        if !submitted {
-            cache.pending = false;
-        }
     }
 
     #[cfg(test)]
