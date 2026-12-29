@@ -185,7 +185,7 @@ struct State {
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
 #[derive(Default)]
-struct Panes {
+pub(crate) struct Panes {
     scenes: HashMap<u64, Scene>,
     windows: HashMap<window::Id, u64>,
 }
@@ -210,6 +210,31 @@ struct Scene {
 }
 
 impl Panes {
+    #[cfg(test)]
+    pub(crate) fn test_show(&mut self, size: iced::Size, dark: bool, items: Vec<Item>) {
+        self.show(0, None, size, dark, items);
+        if self.scenes[&0].window.is_none() {
+            self.opened(0, window::Id::unique());
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_items(&self) -> &[Item] {
+        &self.scenes[&0].items
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_shift(&mut self, pixels: u32) {
+        for item in &mut self.scenes.get_mut(&0).unwrap().items {
+            item.frame.0 += pixels;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_close(&mut self) {
+        self.close(0);
+    }
+
     /// Stores the scene; the key's open window, if it has one (a repaint reuses it, with the
     /// frame it reported).
     fn show(
@@ -221,7 +246,7 @@ impl Panes {
         mut items: Vec<Item>,
     ) -> Option<window::Id> {
         let open = self.scenes.get(&key).filter(|scene| scene.window.is_some());
-        if let Some(previous) = open.filter(|scene| scene.dark == dark) {
+        if let Some(previous) = open {
             let pictures: HashMap<_, _> = previous
                 .items
                 .iter()
@@ -233,9 +258,8 @@ impl Panes {
             for item in &mut items {
                 if let surface_draw::Widget::Picture(picture) = &mut item.widget
                     && let Some(previous) = pictures.get(&item.id)
-                    && *previous == picture
                 {
-                    *picture = (*previous).clone();
+                    picture.reuse(previous);
                 }
             }
         }
