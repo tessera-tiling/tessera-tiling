@@ -99,6 +99,7 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
                 "width": record.drawn.hud.thumbnail_width,
                 "height": record.drawn.hud.thumbnail_height(),
                 "frames": crate::hud::miniature_frames_json(&record.drawn, miniature),
+                "artwork": picture_key,
             })
         })
         .or_else(|| {
