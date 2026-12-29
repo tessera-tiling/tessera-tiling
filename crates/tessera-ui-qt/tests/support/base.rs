@@ -302,8 +302,19 @@ pub fn run_with_skips(
         }
         if let Some(report) = &mut report {
             let reason = unrun::take_reason();
+            let failure = match &outcome {
+                Err(payload) => format!(
+                    "{name}: {}",
+                    payload
+                        .downcast_ref::<String>()
+                        .map(String::as_str)
+                        .or_else(|| payload.downcast_ref::<&str>().copied())
+                        .unwrap_or("case panicked")
+                ),
+                Ok(()) => String::new(),
+            };
             let result = match &outcome {
-                Err(_) => tessera_ui_test_support::report::Outcome::Failed("case panicked"),
+                Err(_) => tessera_ui_test_support::report::Outcome::Failed(&failure),
                 Ok(()) if unrun::skipped() > skipped_before => {
                     tessera_ui_test_support::report::Outcome::Unrun(
                         reason.as_deref().unwrap_or("prerequisite unavailable"),
