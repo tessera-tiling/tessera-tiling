@@ -373,6 +373,18 @@ impl Drop for WindowsSystemAppearance {
     }
 }
 
+fn query_reduced_motion() -> bool {
+    #[cfg(windows)]
+    {
+        windows::UI::ViewManagement::UISettings::new()
+            .and_then(|settings| settings.AnimationsEnabled())
+            .map(|enabled| !enabled)
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 impl EnvironmentAppearance for WindowsEnvironmentAppearance {
     fn color_scheme(&self) -> ColorScheme {
         self.override_scheme
@@ -380,17 +392,7 @@ impl EnvironmentAppearance for WindowsEnvironmentAppearance {
     }
 
     fn prefers_reduced_motion(&self) -> bool {
-        self.reduced_motion.unwrap_or_else(|| {
-            #[cfg(windows)]
-            {
-                return windows::UI::ViewManagement::UISettings::new()
-                    .and_then(|settings| settings.AnimationsEnabled())
-                    .map(|enabled| !enabled)
-                    .unwrap_or(false);
-            }
-            #[cfg(not(windows))]
-            false
-        })
+        self.reduced_motion.unwrap_or_else(query_reduced_motion)
     }
 
     fn prefers_high_contrast(&self) -> bool {

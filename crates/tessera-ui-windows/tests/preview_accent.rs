@@ -52,7 +52,9 @@ fn the_layout_picture_fills_its_first_window_with_the_user_accent() {
         "the displayed image must follow the user accent"
     );
     assert!(
-        blue.chunks_exact(4)
+        blue.as_chunks::<4>()
+            .0
+            .iter()
             .any(|p| p[3] > 200 && p[2] > p[0].saturating_mul(2) && p[2] > 100),
         "the displayed image must contain blue"
     );
@@ -120,7 +122,7 @@ fn miniature_image_retains_live_windows_and_theme() {
     let dark = render(true);
     assert_ne!(light, dark, "miniature pixels must follow the theme");
     assert!(
-        light.chunks_exact(4).any(|p| p[3] != 0),
+        light.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
         "the window must be visible"
     );
     let mut changed = node;

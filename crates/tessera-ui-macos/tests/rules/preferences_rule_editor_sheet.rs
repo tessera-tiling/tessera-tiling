@@ -397,12 +397,116 @@ mod native {
         spin_pooled();
     }
 
+    fn saved_rule_editor_reopens_with_controls(mtm: MainThreadMarker) {
+        let adapter = adapter();
+        let localizer = Localizer::with_locale("en");
+        let sheet = open_editor(&adapter, mtm);
+        let owner = sheet.sheetParent().expect("editor has an owner");
+        let save = titled(
+            &sheet.contentView().expect("content"),
+            &localizer.text("ui-rule-editor-save"),
+        )
+        .expect("editor offers Save");
+        // SAFETY: Save is a button of this sheet, invoked on the main thread.
+        autoreleasepool(|_| unsafe { save.performClick(None) });
+        spin_pooled();
+        assert!(owner.attachedSheet().is_none(), "Save ends the sheet");
+        let edit = localizer.text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let button =
+            labelled(&owner.contentView().expect("content"), &edit).expect("rule offers Edit");
+        // SAFETY: Edit is a button of the owner window, invoked on the main thread.
+        autoreleasepool(|_| unsafe { button.performClick(None) });
+        spin_pooled();
+        let sheet = owner.attachedSheet().expect("editor reopens");
+        crate::common::make_invisible(&sheet);
+        let content = sheet.contentView().expect("content");
+        content.layoutSubtreeIfNeeded();
+        for id in [
+            "ui-rule-editor-match-app",
+            "ui-rule-editor-match-contains",
+            "ui-rule-editor-match-exact",
+            "ui-rule-editor-cancel",
+            "ui-rule-editor-save",
+        ] {
+            let name = localizer.text(id);
+            let button = labelled(&content, &name)
+                .or_else(|| titled(&content, &name))
+                .unwrap_or_else(|| panic!("missing {name}"));
+            assert!(
+                !button.isHiddenOrHasHiddenAncestor()
+                    && button.frame().size.width > 0.0
+                    && button.frame().size.height > 0.0,
+                "{name} is not laid out"
+            );
+        }
+        let key = objc2_foundation::NSString::from_str("\u{1b}");
+        let event = objc2_app_kit::NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            objc2_app_kit::NSEventType::KeyDown,
+            objc2_core_foundation::CGPoint::ZERO,
+            objc2_app_kit::NSEventModifierFlags::empty(),
+            0.0,
+            sheet.windowNumber(),
+            None,
+            &key,
+            &key,
+            false,
+            crate::common::ESCAPE_KEY_CODE,
+        ).expect("Escape event");
+        autoreleasepool(|_| sheet.sendEvent(&event));
+        spin_pooled();
+        assert!(
+            owner.attachedSheet().is_none(),
+            "Escape ends the reopened sheet"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+    fn rule_edit_pencil_uses_approved_size(mtm: MainThreadMarker) {
+        let adapter = adapter();
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let localizer = Localizer::with_locale("en");
+        let edit = localizer.text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.rule".to_owned())],
+        );
+        let button = labelled(&window.contentView().expect("content"), &edit).expect("Edit button");
+        let image = button.image().expect("Edit image");
+        assert_eq!(
+            image.size().width,
+            16.0,
+            "the pencil has its approved width"
+        );
+        assert_eq!(
+            image.size().height,
+            16.0,
+            "the pencil has its approved height"
+        );
+        assert!(image.isTemplate(), "the pencil follows the button ink");
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         type Case = (&'static str, Box<dyn Fn()>);
         let tests: Vec<Case> = vec![
+            (
+                "rule_edit_pencil_uses_approved_size",
+                Box::new(move || rule_edit_pencil_uses_approved_size(mtm)),
+            ),
+            (
+                "saved_rule_editor_reopens_with_controls",
+                Box::new(move || saved_rule_editor_reopens_with_controls(mtm)),
+            ),
             (
                 "an_edited_rule_hangs_from_the_preferences_window",
                 Box::new(move || an_edited_rule_hangs_from_the_preferences_window(mtm)),

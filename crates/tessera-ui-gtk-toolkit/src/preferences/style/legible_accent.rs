@@ -8,12 +8,16 @@ use std::cell::RefCell;
 
 use gtk4::prelude::*;
 use tessera_ui::EnvironmentAppearance;
-use tessera_ui::accent::{AccentPaint, raw_accent_in_force, to_hex};
+#[cfg(test)]
+use tessera_ui::accent::to_hex;
+use tessera_ui::accent::{AccentPaint, raw_accent_in_force};
 use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
 use tessera_ui_tables::gtk::DARK_CLASS;
-use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS};
+
+#[cfg(test)]
+mod parity;
 
 thread_local! {
     /// The provider holding the rules, and the last window that asked for them: its theme names
@@ -59,22 +63,8 @@ fn secondary_grounds(dark: bool) -> [[u8; 3]; 6] {
     ]
 }
 
-/// Both GTK looks use the same explicit pair even when a theme ignores the variables.
 pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
-    let (fill, ink) = paint.action(true);
-    let (tint, tag) = paint.tag();
-    let [a, fill, ink, tint, tag, text, edge] =
-        [accent, fill, ink, tint, tag, paint.text(), paint.mark()].map(to_hex);
-    format!(
-        "{w} {{ --accent-color: {a}; --accent-bg-color: {fill}; --accent-fg-color: {ink}; }}
-{w} button.suggested-action:not(:disabled) {{ background-image: none; background-color: {fill}; color: {ink}; }}
-{w} button.suggested-action:not(:disabled) label {{ color: {ink}; }}
-{w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: {tint}; color: {tag}; border-color: {edge}; }}
-{w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-area-brand {{ color: {text}; border-color: {edge}; }}
-{w} .tessera-brand-small, {w} .tessera-info-accent, {w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image,
-{w} button.link, {w} button.link label {{ color: {text}; }}
-"
-    )
+    tessera_ui_tables::gtk::accent_rules::label_rules(w, accent, paint)
 }
 
 pub(super) fn preference_rules(
@@ -85,24 +75,14 @@ pub(super) fn preference_rules(
     high: bool,
     grounds: &[[u8; 3]],
 ) -> String {
-    let (track, plain) = paint.permission(false, text);
-    let (fill, ink) = paint.permission(true, text);
-    let [track, plain, fill, ink, secondary] = [
-        track,
-        plain,
-        fill,
-        ink,
-        paint.secondary(muted, high, grounds),
-    ]
-    .map(to_hex);
-    let level = super::level_selector();
-    format!(
-        "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: {track}; color: {plain}; opacity: 1; }}
-{w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}
-{w} {level}:checked, {w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; }}
-{w} button.permission-level:checked label {{ color: {ink}; opacity: 1; }}
-{w} label.tessera-secondary, {w} label.dim-label {{ color: {secondary}; opacity: 1; }}
-"
+    tessera_ui_tables::gtk::accent_rules::preference_rules(
+        w,
+        &super::level_selector(),
+        paint,
+        text,
+        muted,
+        high,
+        grounds,
     )
 }
 /// User-accent permission colors share the same computed pair as system-accent colors.
@@ -120,7 +100,12 @@ pub(super) fn user_preference_rules(w: &str, paint: AccentPaint, dark: bool) -> 
 fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
-    let a = to_hex(accent);
+    let plain = tessera_ui_tables::gtk::accent_focus_selection_rules(
+        &format!("window.{WINDOW_CLASS}{scope}"),
+        SYSTEM_ACCENT_CLASS,
+        paint.text(),
+        accent,
+    );
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
     let labels = label_rules(&scope_window, accent, paint)
         + &preference_rules(
@@ -132,17 +117,16 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
             &secondary_grounds(dark),
         );
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
-    format!(
-        "\
-{labels}
-{w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
-{w} .tessera-sidebar .navigation-results button:focus-visible \
-{{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
-{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
-{w} switch:checked {{ background-color: {a}; }}
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}
-"
-    )
+    labels
+        + &plain
+        + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, accent)
+        + &tessera_ui_tables::gtk::accent_rules::control_rules(
+            &w,
+            SYSTEM_ACCENT_CLASS,
+            paint,
+            false,
+            dark,
+        )
 }
 
 /// The stylesheet of `system`, the accent the window resolves, legible in both schemes.

@@ -55,9 +55,9 @@ fn swap_picture_delivery_submits_text_at_most_once() {
             result
         });
         assert_eq!(calls.len(), expected);
-        assert_eq!(calls[0], true);
+        assert!(calls[0]);
         if expected == 2 {
-            assert_eq!(calls[1], false);
+            assert!(!calls[1]);
         }
     }
 }

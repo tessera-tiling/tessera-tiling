@@ -141,22 +141,22 @@ impl HudSurface for Win32HudSurface {
             card.alpha = Arc::clone(&self.layer.alpha);
             let deadline = card.deadline;
             if shell::show_hud(card) {
-                if parts.comparison.is_some() {
-                    if let Some(area) = self.layer.area.get() {
-                        self.layer.refresh.replace(Some(refresh_worker(
-                            RefreshSource {
-                                tree: tree.clone(),
-                                content,
-                                localizer: Arc::clone(&self.layer.localizer),
-                                drawn: self.layer.drawn,
-                                press,
-                                alpha: Arc::clone(&self.layer.alpha),
-                                seq,
-                                deadline,
-                            },
-                            area,
-                        )));
-                    }
+                if parts.comparison.is_some()
+                    && let Some(area) = self.layer.area.get()
+                {
+                    self.layer.refresh.replace(Some(refresh_worker(
+                        RefreshSource {
+                            tree: tree.clone(),
+                            content,
+                            localizer: Arc::clone(&self.layer.localizer),
+                            drawn: self.layer.drawn,
+                            press,
+                            alpha: Arc::clone(&self.layer.alpha),
+                            seq,
+                            deadline,
+                        },
+                        area,
+                    )));
                 }
             } else {
                 self.layer.errors.record(Win32UiError::HudOpen(

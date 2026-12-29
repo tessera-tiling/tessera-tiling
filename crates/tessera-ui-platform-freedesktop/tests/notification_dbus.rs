@@ -129,7 +129,7 @@ impl FakeDaemon {
                 (160, 112, 640, true, 8, 4)
             );
             assert_eq!(image.6.len(), 160 * 112 * 4);
-            assert!(image.6.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            assert!(image.6.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
             let mut notice = swap_notice("offer");
             notice.comparison = Some((
                 tessera_ui::hud::HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Tall),
@@ -712,10 +712,12 @@ fn xfce_gets_no_button_without_a_label() {
         let rx = post();
         press(&server, 2, "default");
         assert_eq!(
-            rx.recv_timeout(ANSWER),
-            Err(RecvTimeoutError::Disconnected),
+            rx.recv_timeout(NOTHING),
+            Err(RecvTimeoutError::Timeout),
             "an action that was not sent runs nothing"
         );
+        press(&server, 2, "0");
+        assert_eq!(rx.recv_timeout(ANSWER), Ok(TrayAction::OpenPreferences));
     });
 }
 

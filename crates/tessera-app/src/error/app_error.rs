@@ -334,7 +334,7 @@ impl AppError {
         if let Some(conflict) = self.swap_conflict(localizer) {
             return Some(tessera_ui::hud::HudNotice::told(
                 tessera_ui::toolkit::component::Level::Warning,
-                format!("{}: {conflict}", localizer.text("swap-offer-title")),
+                format!("{}: {conflict}", localizer.text("ui-swap-offer-title")),
             ));
         }
         let ErrorContext::Room { output, minimum } = &self.context else {

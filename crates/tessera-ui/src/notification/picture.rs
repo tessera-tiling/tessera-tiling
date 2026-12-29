@@ -2,6 +2,7 @@
 use crate::hud::HudNotice;
 use crate::hud::HudPictureSource;
 use crate::preview::PreviewRect;
+use crate::toolkit::component::Miniature;
 
 #[cfg(test)]
 thread_local! { static RASTER_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
@@ -10,12 +11,12 @@ thread_local! { static RASTER_CALLS: std::cell::Cell<usize> = const { std::cell:
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoticePicture {
     Comparison {
-        current: Vec<PreviewRect>,
-        suggested: Vec<PreviewRect>,
+        current: Miniature,
+        suggested: Miniature,
         description: String,
     },
     Applied {
-        layout: Vec<PreviewRect>,
+        layout: Miniature,
         description: String,
     },
 }
@@ -69,7 +70,7 @@ impl NoticePicture {
     pub fn raster(
         &self,
         platform: PicturePlatform,
-        _drawn: &crate::toolkit::drawn::DrawnValues,
+        drawn: &crate::toolkit::drawn::DrawnValues,
         dark: bool,
         rtl: bool,
     ) -> Option<PictureRaster> {
@@ -94,8 +95,9 @@ impl NoticePicture {
         } else {
             (160usize, 112usize, 160u32, 112u32)
         };
-        let render =
-            |sample: &Vec<PreviewRect>| picture_frame(sample).raster(sample_width, sample_height);
+        let render = |sample: &Miniature| {
+            picture_frame(sample, drawn, dark)?.raster(sample_width, sample_height)
+        };
         let second = render(suggested)?;
         let mut pixels = crate::thumbnail::Thumbnail {
             width,
@@ -148,132 +150,116 @@ impl NoticePicture {
     }
 }
 
-fn areas(source: &HudPictureSource) -> Option<Vec<PreviewRect>> {
-    let (area, frames) = match source {
+fn normalized(
+    area: tessera_core::geometry::Rect,
+    frame: tessera_core::geometry::Rect,
+) -> PreviewRect {
+    let bounds = crate::toolkit::drawn::PREVIEW_AREA;
+    PreviewRect {
+        x: (f64::from(frame.x()) - f64::from(area.x())) * f64::from(bounds.width())
+            / f64::from(area.width()),
+        y: (f64::from(frame.y()) - f64::from(area.y())) * f64::from(bounds.height())
+            / f64::from(area.height()),
+        width: f64::from(frame.width()) * f64::from(bounds.width()) / f64::from(area.width()),
+        height: f64::from(frame.height()) * f64::from(bounds.height()) / f64::from(area.height()),
+    }
+}
+
+fn picture_plan(
+    sample: &Miniature,
+    drawn: &crate::toolkit::drawn::DrawnValues,
+) -> Option<crate::preview::PicturePlan> {
+    let mut cells = crate::preview::miniature_cells(sample);
+    let bounds = crate::toolkit::drawn::PREVIEW_AREA;
+    for cell in &mut cells {
+        let rect = cell.rect;
+        cell.rect = PreviewRect {
+            x: 7. + rect.x * 216. / f64::from(bounds.width()),
+            y: 7. + rect.y * 132. / f64::from(bounds.height()),
+            width: (rect.width * 216. / f64::from(bounds.width()) - 6.).max(0.),
+            height: (rect.height * 132. / f64::from(bounds.height()) - 6.).max(0.),
+        };
+    }
+    let mut values = *drawn;
+    values.preview.area = tessera_core::geometry::Rect::new(0, 0, 224, 140)?;
+    let mut plan = crate::preview::thumbnail_plan(
+        &cells,
+        sample.hidden,
+        &values,
+        224.,
+        140.,
+        sample.picture_aspect,
+    )?;
+    plan.canvas = None;
+    Some(plan)
+}
+
+fn picture_frame(
+    sample: &Miniature,
+    drawn: &crate::toolkit::drawn::DrawnValues,
+    dark: bool,
+) -> Option<crate::preview::artwork::Frame> {
+    Some(picture_plan(sample, drawn)?.artwork(crate::preview::preview_palette(drawn, dark)))
+}
+
+fn sample(source: &HudPictureSource, mut miniature: Miniature) -> Option<Miniature> {
+    match source {
         HudPictureSource::BuiltIn(layout) => {
+            miniature = crate::preview::tiles::thumbnail_miniature(
+                *layout,
+                crate::preview::tiles::HUD_SAMPLE_WINDOWS,
+            );
             let scene = crate::preview::build_scene(*layout, &Default::default())?;
-            (
-                scene.area,
-                scene
-                    .windows
-                    .into_iter()
-                    .map(|window| window.frame)
-                    .collect::<Vec<_>>(),
-            )
+            let mut frames = Vec::new();
+            for window in scene.windows {
+                if !frames.contains(&window.frame) {
+                    frames.push(window.frame);
+                }
+            }
+            for (piece, frame) in miniature
+                .tiled
+                .iter_mut()
+                .chain(&mut miniature.floating)
+                .zip(frames)
+            {
+                piece.rect = normalized(scene.area, frame);
+            }
         }
         HudPictureSource::Evaluated {
             area, placements, ..
         } => {
-            let mut placements = placements.clone();
-            placements.sort_by_key(|placement| placement.window);
-            (
-                *area,
-                placements
-                    .into_iter()
-                    .map(|placement| placement.frame)
-                    .collect::<Vec<_>>(),
-            )
+            for piece in miniature.tiled.iter_mut().chain(&mut miniature.floating) {
+                let frame = placements
+                    .iter()
+                    .find(|p| Some(p.window) == piece.window)?
+                    .frame;
+                piece.rect = normalized(*area, frame);
+            }
         }
-    };
-    Some(
-        frames
-            .into_iter()
-            .map(|frame| PreviewRect {
-                x: (f64::from(frame.x()) - f64::from(area.x())) / f64::from(area.width()),
-                y: (f64::from(frame.y()) - f64::from(area.y())) / f64::from(area.height()),
-                width: f64::from(frame.width()) / f64::from(area.width()),
-                height: f64::from(frame.height()) / f64::from(area.height()),
-            })
-            .collect(),
-    )
-}
-
-fn picture_frame(areas: &[PreviewRect]) -> crate::preview::artwork::Frame {
-    use std::fmt::Write;
-    let mut svg = String::from(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 140"><defs><linearGradient id="sea" x1="18%" y1="0%" x2="78%" y2="100%"><stop stop-color="#3f82d9"/><stop offset="1" stop-color="#1757aa"/></linearGradient><linearGradient id="ice" x1="18%" y1="0%" x2="78%" y2="100%"><stop stop-color="#e4edfa"/><stop offset="1" stop-color="#bdd4f2"/></linearGradient></defs>"##,
-    );
-    for (index, rect) in areas.iter().enumerate() {
-        let (x, y) = (7. + rect.x * 216., 7. + rect.y * 132.);
-        let (w, h) = (
-            (rect.width * 216. - 6.).max(0.),
-            (rect.height * 132. - 6.).max(0.),
-        );
-        let radii = [
-            if rect.x <= 0. && rect.y <= 0. {
-                16.
-            } else {
-                4.9
-            },
-            if rect.x + rect.width >= 1. && rect.y <= 0. {
-                16.
-            } else {
-                4.9
-            },
-            if rect.x + rect.width >= 1. && rect.y + rect.height >= 1. {
-                16.
-            } else {
-                4.9
-            },
-            if rect.x <= 0. && rect.y + rect.height >= 1. {
-                16.
-            } else {
-                4.9
-            },
-        ]
-        .map(|r: f64| r.min(w / 2.).min(h / 2.));
-        let path = |inset: f64| {
-            let [a, b, c, d] = radii.map(|r| (r - inset).max(0.));
-            let (right, bottom) = (w - inset, h - inset);
-            format!(
-                "M{} {inset}H{}Q{right} {inset} {right} {}V{}Q{right} {bottom} {} {bottom}H{}Q{inset} {bottom} {inset} {}V{}Q{inset} {inset} {} {inset}Z",
-                inset + a,
-                right - b,
-                inset + b,
-                bottom - c,
-                right - c,
-                inset + d,
-                bottom - d,
-                inset + a,
-                inset + a
-            )
-        };
-        let outer = path(0.);
-        write!(svg, r##"<g transform="translate({x} {y})">"##).unwrap();
-        if index == 0 {
-            write!(svg, r##"<defs><clipPath id="pane"><path d="{outer}"/></clipPath></defs><g clip-path="url(#pane)"><rect width="{w}" height="{h}" fill="url(#sea)"/><g transform="scale({w} {h})"><path fill="#000" opacity=".18" d="M0 .86C.37 .47 .65 .71 1 .26V1H0Z"/><path fill="#fff" opacity=".22" d="M0 .52C.35 .78 .57 .56 1 .89V1H0Z"/></g></g>"##).unwrap();
-        } else {
-            write!(
-                svg,
-                r##"<path fill="#667a91" d="{outer}"/><path fill="url(#ice)" d="{}"/>"##,
-                path(0.75)
-            )
-            .unwrap();
-        }
-        let color = if index == 0 { "#fff" } else { "#667a91" };
-        for dot in [11., 17.8, 24.6] {
-            write!(
-                svg,
-                r##"<rect x="{dot}" y="9" width="4" height="4" rx="2" fill="{color}"/>"##
-            )
-            .unwrap();
-        }
-        svg.push_str("</g>");
     }
-    svg.push_str("</svg>");
-    crate::preview::artwork::Frame::still(svg.into())
+    Some(miniature)
 }
-
 pub(crate) fn picture_for_notice(notice: &HudNotice) -> Option<NoticePicture> {
-    if let Some((current, suggested)) = &notice.comparison {
-        Some(NoticePicture::Comparison {
-            current: areas(current)?,
-            suggested: areas(suggested)?,
+    let mut card = notice.clone();
+    let receipt = card.comparison.is_none();
+    if receipt {
+        let applied = card.applied_picture.clone()?;
+        card.comparison = Some((applied.clone(), applied));
+    }
+    let tree = crate::toolkit::hud::hud(&card);
+    let parts = crate::toolkit::hud::HudParts::of(&tree)?.comparison?;
+    let (current, suggested) = card.comparison.as_ref()?;
+    let now = sample(current, parts.now.miniature.clone()?)?;
+    let next = sample(suggested, parts.suggested.miniature.clone()?)?;
+    if receipt {
+        Some(NoticePicture::Applied {
+            layout: next,
             description: notice.text.clone(),
         })
     } else {
-        Some(NoticePicture::Applied {
-            layout: areas(notice.applied_picture.as_ref()?)?,
+        Some(NoticePicture::Comparison {
+            current: now,
+            suggested: next,
             description: notice.text.clone(),
         })
     }

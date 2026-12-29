@@ -60,15 +60,18 @@ fn german_layouts_use_the_page_term_and_keep_both_search_terms() {
 #[test]
 fn swap_offer_copy_formats_the_conflict_and_action() {
     let en = Localizer::with_locale("en");
-    assert_eq!(en.text("swap-offer-title"), "This swap does not fit here");
+    assert_eq!(
+        en.text("ui-swap-offer-title"),
+        "This swap does not fit here"
+    );
     assert_eq!(
         en.text_with_pairs(
-            "swap-conflict-column",
+            "ui-swap-conflict-column",
             &[("first", "Music".into()), ("second", "Messages".into())]
         ),
         "Music and Messages do not fit in the same column."
     );
-    assert_eq!(en.text("swap-offer-apply"), "Use this layout and swap");
+    assert_eq!(en.text("ui-swap-offer-apply"), "Use this layout and swap");
 }
 #[test]
 fn swap_offer_copy_formats_counts_in_every_shipped_locale() {
@@ -77,9 +80,9 @@ fn swap_offer_copy_formats_counts_in_every_shipped_locale() {
         for count in [1, 2, 5, 21] {
             let mut args = tessera_i18n::FluentArgs::new();
             args.set("count", count);
-            let text = localizer.text_with("swap-offer-no-fit", &args);
+            let text = localizer.text_with("ui-swap-offer-no-fit", &args);
             assert!(
-                !text.contains("{ $count }") && !text.contains("swap-offer-no-fit"),
+                !text.contains("{ $count }") && !text.contains("ui-swap-offer-no-fit"),
                 "{locale}: {text}"
             );
             if count != 1 {

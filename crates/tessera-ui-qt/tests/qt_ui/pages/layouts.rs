@@ -892,7 +892,7 @@ crate::support::qt_tests! {
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("image request");
             let mut request = [0; 1024];
-            stream.read(&mut request).expect("request headers");
+            assert!(stream.read(&mut request).expect("request headers") > 0, "empty image request");
             gate.recv().expect("release image");
             let body = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="25"><rect width="40" height="25" fill="#ff0000"/></svg>"##;
             write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: image/svg+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).expect("image response");

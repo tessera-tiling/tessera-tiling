@@ -704,11 +704,80 @@ fn a_key_cap_takes_the_drawn_key_cap_values(mtm: MainThreadMarker) {
     }
 }
 
+fn picture_matches(view: &NSView, frame: &tessera_ui::preview::artwork::Frame) -> bool {
+    let Some(image) = view
+        .downcast_ref::<objc2_app_kit::NSImageView>()
+        .and_then(|v| v.image())
+    else {
+        return false;
+    };
+    let image_view = objc2_app_kit::NSImageView::new(MainThreadMarker::new().unwrap());
+    image_view.setFrame(view.bounds());
+    image_view.setAppearance(Some(&view.effectiveAppearance()));
+    image_view.setImage(Some(&image));
+    let Some(bitmap) = image_view.bitmapImageRepForCachingDisplayInRect(image_view.bounds()) else {
+        return false;
+    };
+    image_view.cacheDisplayInRect_toBitmapImageRep(image_view.bounds(), &bitmap);
+    let (width, height) = (bitmap.pixelsWide() as usize, bitmap.pixelsHigh() as usize);
+    let Some(expected) = frame.raster(width as u32, height as u32) else {
+        return false;
+    };
+    [(0.2, 0.3), (0.2, 0.5), (0.3, 0.3), (0.3, 0.5)]
+        .into_iter()
+        .filter(|&(x, y)| {
+            let (x, y) = ((width as f64 * x) as usize, (height as f64 * y) as usize);
+            let offset = (y * width + x) * 4;
+            let Some(pixel) = bitmap.colorAtX_y(x as isize, y as isize) else {
+                return false;
+            };
+            let Some(pixel) = pixel.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) else {
+                return false;
+            };
+            let actual = [
+                pixel.redComponent(),
+                pixel.greenComponent(),
+                pixel.blueComponent(),
+            ]
+            .map(|v| (v * 255.0).round() as u8);
+            expected.rgba[offset + 3] > 240
+                && pixel.alphaComponent() > 0.94
+                && actual
+                    .iter()
+                    .zip(&expected.rgba[offset..offset + 3])
+                    .all(|(a, b)| a.abs_diff(*b) <= 15)
+        })
+        .count()
+        >= 2
+}
+
+fn hud_picture(raw: [u8; 3]) -> tessera_ui::preview::artwork::Frame {
+    use tessera_ui::preview::{
+        PreviewColor,
+        artwork::{Artwork, Playback},
+    };
+    let mut drawn = DrawnValues::DEFAULT
+        .for_notice(&tessera_ui_macos::AppKitEnvironmentAppearance)
+        .with_accent(PreviewColor(raw[0], raw[1], raw[2]));
+    let fill = tessera_ui::accent::layout_card_fill(raw);
+    let ink = tessera_ui::accent::on_accent(fill);
+    drawn.dark.preview.accent.fill = PreviewColor(fill[0], fill[1], fill[2]);
+    drawn.dark.preview.accent.dots = PreviewColor(ink[0], ink[1], ink[2]);
+    Artwork::Layout(
+        tessera_core::layout::LayoutId::Tall,
+        drawn.hud.thumbnail_width,
+    )
+    .frame(true, Some(&drawn.dark.preview), None, Playback::Still)
+    .expect("HUD artwork")
+}
+
 /// The open Layouts page of a configured adapter: its previews read back as pixels.
 struct LayoutsWindow<'a> {
     adapter: &'a tessera_ui_macos::AppKitRuntimeAdapter,
     mtm: MainThreadMarker,
     window: Option<Retained<NSWindow>>,
+    accents: std::cell::RefCell<Vec<([u8; 3], [u8; 3])>>,
+    previous_hud: std::cell::Cell<Option<[u8; 3]>>,
 }
 
 impl LayoutsWindow<'_> {
@@ -716,7 +785,6 @@ impl LayoutsWindow<'_> {
         use tessera_ui::HudSurface;
         use tessera_ui::hud::{Hud, HudNotice};
         use tessera_ui::panel::PanelSurface;
-        use tessera_ui::preview::PreviewColor;
         use tessera_ui_test_support::conformance::guide::fixture;
 
         let area = tessera_core::geometry::Rect::new(0, 0, 1120, 677).expect("work area");
@@ -753,13 +821,22 @@ impl LayoutsWindow<'_> {
         common::settle(&card);
         let mut pictures = Vec::new();
         common::pictures(&card.contentView().expect("card content"), &mut pictures);
-        let [r, g, b] = tessera_ui::accent::layout_card_fill(raw);
+        let expected = hud_picture(raw);
         assert!(
-            pictures
-                .iter()
-                .any(|view| common::shows(view, PreviewColor(r, g, b))),
-            "the next layout card does not paint {r}, {g}, {b}"
+            pictures.iter().any(|view| picture_matches(view, &expected)),
+            "the next layout card paints the current accent"
         );
+        if let Some(previous) = self
+            .previous_hud
+            .replace(Some(raw))
+            .filter(|previous| *previous != raw)
+        {
+            let old = hud_picture(previous);
+            assert!(
+                !pictures.iter().any(|view| picture_matches(view, &old)),
+                "the next layout card still paints the old accent"
+            );
+        }
         hud.destroy();
     }
 }
@@ -870,17 +947,47 @@ impl RealizedAccent for LayoutsWindow<'_> {
             })
     }
 
-    fn preview_paints(&self, [r, g, b]: [u8; 3]) -> bool {
+    fn preview_paints(&self, rgb: [u8; 3]) -> bool {
+        use tessera_ui::preview::{PreviewColor, artwork::Playback};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        let current =
+            tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
+        let mut accents = self.accents.borrow_mut();
+        if tessera_ui::accent::accent_fill(current).0 == rgb
+            && !accents.iter().any(|(key, _)| *key == rgb)
+        {
+            accents.push((rgb, current));
+        }
+        let Some(raw) = accents
+            .iter()
+            .find_map(|(key, value)| (*key == rgb).then_some(*value))
+        else {
+            return false;
+        };
+        drop(accents);
+        let drawn = DrawnValues::DEFAULT.with_accent(PreviewColor(raw[0], raw[1], raw[2]));
+        let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
+            &NodeId::root(Surface::Preferences),
+            "tall",
+            tessera_core::layout::LayoutId::Tall,
+            &drawn,
+            f64::from(drawn.layouts.row_thumbnail_width),
+        );
+        let preview = node.preview.expect("thumbnail preview");
+        let (width, height) = tessera_ui::preview::extent(&preview, &drawn);
+        let Some(expected) =
+            preview.artwork(&drawn, self.dark(), false, width, height, Playback::Still)
+        else {
+            return false;
+        };
         let content = self
             .window
             .as_ref()
             .and_then(|window| window.contentView())
-            .expect("the window has content");
+            .expect("window content");
         let mut found = Vec::new();
         common::pictures(&content, &mut found);
-        found
-            .iter()
-            .any(|view| common::shows(view, tessera_ui::preview::PreviewColor(r, g, b)))
+        found.iter().any(|view| picture_matches(view, &expected))
     }
     fn close(&mut self) {
         if let Some(window) = self.window.take() {
@@ -890,6 +997,7 @@ impl RealizedAccent for LayoutsWindow<'_> {
 }
 
 pub fn a_system_accent_change_repaints_the_open_previews(mtm: MainThreadMarker) {
+    tessera_ui_macos::set_reduce_motion_for_test(Some(true));
     use tessera_ui::PreferencesHost;
     let adapter = tessera_ui_macos::AppKitRuntimeAdapter::new();
     common::grant(&adapter);
@@ -907,9 +1015,12 @@ pub fn a_system_accent_change_repaints_the_open_previews(mtm: MainThreadMarker) 
             adapter: &adapter,
             mtm,
             window: None,
+            accents: std::cell::RefCell::new(Vec::new()),
+            previous_hud: std::cell::Cell::new(None),
         },
         source,
     );
+    tessera_ui_macos::set_reduce_motion_for_test(None);
 }
 
 /// The sRGB bytes of `color`.

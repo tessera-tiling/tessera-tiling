@@ -221,7 +221,7 @@ pub fn notification_text_without_buttons(
         if matches!(action, TrayAction::AnswerSwap { .. }) {
             if !swap_place {
                 body.push('\n');
-                body.push_str(&localizer.text("swap-offer-open-layouts"));
+                body.push_str(&localizer.text("ui-swap-offer-open-layouts"));
                 swap_place = true;
             }
             continue;
@@ -261,7 +261,7 @@ fn swap_notification_requires_button_and_names_the_recovery_page() {
     assert_eq!(notification_actions(&tree, &localizer).len(), 2);
     let (_, body) = notification_text_without_buttons(&tree, &localizer).unwrap();
     assert_eq!(
-        body.matches(&localizer.text("swap-offer-open-layouts"))
+        body.matches(&localizer.text("ui-swap-offer-open-layouts"))
             .count(),
         1
     );

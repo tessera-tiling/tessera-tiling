@@ -52,14 +52,8 @@ fn swap_picture_plan_offer_contains_the_comparison() {
     else {
         panic!("offer must carry a comparison");
     };
-    assert_eq!(
-        *current,
-        areas(&HudPictureSource::BuiltIn(LayoutId::Tall)).unwrap()
-    );
-    assert_eq!(
-        *suggested,
-        areas(&HudPictureSource::BuiltIn(LayoutId::Wide)).unwrap()
-    );
+    assert_eq!(current.layout, LayoutId::Tall);
+    assert_eq!(suggested.layout, LayoutId::Wide);
     assert_eq!(description, "A layout fits");
     let picture = tree.root().notice_picture.as_ref().unwrap();
     let raster = picture
@@ -73,8 +67,11 @@ fn swap_picture_plan_offer_contains_the_comparison() {
     assert_eq!((raster.pixels.width, raster.pixels.height), (364, 180));
     assert_eq!(raster.description, "A layout fits");
     for (sample, x) in [(current, 16), (suggested, 198)] {
-        assert_eq!(sample.len(), 4);
-        let expected = picture_frame(sample).raster(150, 105).unwrap();
+        assert_eq!(sample.tiled.len() + sample.floating.len(), 4);
+        let expected = picture_frame(sample, &crate::toolkit::drawn::DrawnValues::DEFAULT, false)
+            .unwrap()
+            .raster(150, 105)
+            .unwrap();
         for y in 0..105 {
             let start = ((y + 38) * 364 + x) * 4;
             assert_eq!(
@@ -104,10 +101,7 @@ fn swap_picture_plan_receipt_has_only_the_applied_sample() {
     else {
         panic!("receipt must carry the applied layout");
     };
-    assert_eq!(
-        *layout,
-        areas(&HudPictureSource::BuiltIn(LayoutId::Wide)).unwrap()
-    );
+    assert_eq!(layout.layout, LayoutId::Wide);
     assert_eq!(description, "Swap applied");
     let picture = tree.root().notice_picture.as_ref().unwrap();
     let raster = picture
@@ -124,7 +118,9 @@ fn swap_picture_plan_receipt_has_only_the_applied_sample() {
         raster
             .pixels
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[3] != 0)
     );
 }
@@ -153,7 +149,9 @@ fn swap_picture_plan_selects_compact_and_mirrors_the_crop() {
         compact
             .pixels
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[3] != 0)
     );
     assert!(left_to_right.suggested_crop[0] > right_to_left.suggested_crop[0]);
@@ -164,7 +162,7 @@ fn swap_picture_plan_selects_compact_and_mirrors_the_crop() {
 }
 
 #[test]
-fn swap_picture_plan_is_still_and_ignores_the_active_accent() {
+fn swap_picture_plan_is_still_and_uses_the_active_accent() {
     let mut notice = HudNotice::told(Level::Info, "A layout fits");
     notice.comparison = Some((
         HudPictureSource::BuiltIn(LayoutId::Tall),
@@ -182,11 +180,15 @@ fn swap_picture_plan_is_still_and_ignores_the_active_accent() {
             .unwrap()
     );
     let mut changed = drawn;
-    changed.light.preview.accent.fill = crate::preview::PreviewColor(20, 170, 70);
+    changed.light.preview.accent.fill = crate::preview::PreviewColor(145, 40, 200);
     let tinted = picture
         .raster(PicturePlatform::Windows, &changed, false, false)
         .unwrap();
-    assert_eq!(original.pixels, tinted.pixels);
+    assert_ne!(original.pixels, tinted.pixels);
+    let dark = picture
+        .raster(PicturePlatform::Windows, &changed, true, false)
+        .unwrap();
+    assert_ne!(tinted.pixels, dark.pixels);
 }
 
 #[test]
@@ -221,10 +223,10 @@ fn swap_picture_plan_hud_delivery_never_rasterizes_native_picture() {
 #[test]
 fn swap_picture_plan_keeps_the_localized_description() {
     let localizer = tessera_i18n::Localizer::with_locale("pt-BR");
-    let text = localizer.text("swap-offer-title");
+    let text = localizer.text("ui-swap-offer-title");
     assert_ne!(
         text,
-        tessera_i18n::Localizer::with_locale("en").text("swap-offer-title")
+        tessera_i18n::Localizer::with_locale("en").text("ui-swap-offer-title")
     );
     let mut notice = HudNotice::told(Level::Info, &text);
     notice.comparison = Some((
@@ -256,4 +258,155 @@ fn swap_picture_native_encodes_a_valid_png() {
     };
     let bytes = raster.png().expect("encoded PNG");
     assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+}
+
+#[test]
+fn swap_picture_violet_main_pane_is_not_blue() {
+    let notice = HudNotice::told(Level::Info, "layout")
+        .with_applied_picture(HudPictureSource::BuiltIn(LayoutId::Wide));
+    let mut drawn = crate::toolkit::drawn::DrawnValues::DEFAULT;
+    drawn.light.preview.accent.fill = crate::preview::PreviewColor(145, 40, 200);
+    let pixels = picture_for_notice(&notice)
+        .unwrap()
+        .raster(PicturePlatform::Freedesktop, &drawn, false, false)
+        .unwrap()
+        .pixels;
+    let pixel = &pixels.rgba[(25 * pixels.width + 40) * 4..][..4];
+    assert!(pixel[0] > pixel[1] && pixel[2] > pixel[1], "{pixel:?}");
+}
+
+#[test]
+fn swap_picture_keeps_floating_and_hidden_marks() {
+    let notice = HudNotice::told(Level::Info, "layout")
+        .with_applied_picture(HudPictureSource::BuiltIn(LayoutId::Wide));
+    let Some(NoticePicture::Applied { mut layout, .. }) = picture_for_notice(&notice) else {
+        panic!()
+    };
+    let drawn = crate::toolkit::drawn::DrawnValues::DEFAULT;
+    let render = |sample: &Miniature| {
+        picture_frame(sample, &drawn, false)
+            .unwrap()
+            .raster(160, 112)
+            .unwrap()
+    };
+    let original = render(&layout);
+    layout.hidden = 2;
+    let hidden = render(&layout);
+    assert_ne!(original, hidden);
+    let piece = layout.tiled.pop().unwrap();
+    layout.floating.push(piece);
+    assert_ne!(hidden, render(&layout));
+}
+
+#[test]
+fn swap_picture_preserves_window_geometry_by_identity() {
+    use crate::toolkit::component::MiniaturePiece;
+    use tessera_core::{
+        geometry::Rect,
+        layout::{Placement, WindowId},
+    };
+    let piece = |id| MiniaturePiece {
+        window: Some(WindowId::new(id)),
+        rect: PreviewRect {
+            x: 0.,
+            y: 0.,
+            width: 1.,
+            height: 1.,
+        },
+        letter: String::new(),
+        main: id == 1,
+    };
+    let miniature = Miniature {
+        layout: LayoutId::Wide,
+        tiled: vec![piece(1), piece(4)],
+        floating: vec![piece(2)],
+        hidden: 1,
+        picture_aspect: None,
+    };
+    let source = HudPictureSource::Evaluated {
+        name: "custom".into(),
+        area: Rect::new(0, 0, 100, 100).unwrap(),
+        placements: (1..=4)
+            .map(|id| Placement {
+                window: WindowId::new(id),
+                frame: Rect::new(((id - 1) * 25) as i32, 0, 25, 100).unwrap(),
+            })
+            .collect(),
+    };
+    let sample = sample(&source, miniature).unwrap();
+    assert_eq!(sample.tiled[0].rect.x, 0.);
+    assert_eq!(sample.tiled[1].rect.x, 120.);
+    assert_eq!(sample.floating[0].rect.x, 40.);
+    assert!(sample.tiled[0].main);
+    assert_eq!(sample.hidden, 1);
+    let plan = picture_plan(&sample, &crate::toolkit::drawn::DrawnValues::DEFAULT).unwrap();
+    assert_eq!(plan.cells.len(), 3);
+    assert_eq!(plan.cells[0].fill, crate::preview::PaletteRole::AccentFill);
+    assert_eq!(plan.cells[1].fill, crate::preview::PaletteRole::WindowFill);
+    assert_eq!(plan.cells[2].fill, crate::preview::PaletteRole::WindowFill);
+    assert!(plan.cells[0].body.rect.x < plan.cells[2].body.rect.x);
+    assert!(plan.cells[2].body.rect.x < plan.cells[1].body.rect.x);
+    for cell in &plan.cells {
+        assert!(cell.outline.rect.x >= cell.body.rect.x);
+        assert!(
+            cell.outline.rect.x + cell.outline.rect.width
+                <= cell.body.rect.x + cell.body.rect.width
+        );
+    }
+    assert!(!plan.cells[2].shadow.is_empty());
+    let shadow = plan.cells[2].shadow[0].rect;
+    assert!((shadow.x - plan.cells[2].body.rect.x).abs() < 1.);
+    assert!(shadow.y >= plan.cells[2].body.rect.y);
+}
+
+#[test]
+fn swap_picture_evaluated_grid_matches_hud_pane_roles() {
+    use tessera_core::{
+        geometry::Rect,
+        layout::{Placement, WindowId},
+    };
+    let source = HudPictureSource::Evaluated {
+        name: "Grid".into(),
+        area: Rect::new(0, 0, 100, 100).unwrap(),
+        placements: (0..4)
+            .map(|i| Placement {
+                window: WindowId::new(i + 1),
+                frame: Rect::new(((i % 2) * 50) as i32, ((i / 2) * 50) as i32, 50, 50).unwrap(),
+            })
+            .collect(),
+    };
+    let mut notice = HudNotice::told(Level::Info, "layout");
+    notice.comparison = Some((source.clone(), source));
+    let hud = crate::toolkit::hud::hud(&notice);
+    let hud_sample = crate::toolkit::hud::HudParts::of(&hud)
+        .unwrap()
+        .comparison
+        .unwrap()
+        .suggested
+        .miniature
+        .as_ref()
+        .unwrap();
+    let Some(NoticePicture::Comparison { suggested, .. }) = picture_for_notice(&notice) else {
+        panic!()
+    };
+    assert!(hud_sample.tiled.iter().all(|piece| !piece.main));
+    assert_eq!(
+        hud_sample
+            .tiled
+            .iter()
+            .map(|piece| piece.main)
+            .collect::<Vec<_>>(),
+        suggested
+            .tiled
+            .iter()
+            .map(|piece| piece.main)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        picture_plan(&suggested, &crate::toolkit::drawn::DrawnValues::DEFAULT)
+            .unwrap()
+            .cells
+            .iter()
+            .all(|cell| cell.fill == crate::preview::PaletteRole::WindowFill)
+    );
 }
