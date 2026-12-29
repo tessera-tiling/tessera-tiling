@@ -153,6 +153,106 @@ fn queued_picture_polls_until_the_result_or_cancellation() {
     );
 }
 
+fn animated_picture() -> (PicturePlayer, u64) {
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
+    let ticket = player
+        .event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        )
+        .prepare
+        .unwrap()
+        .0;
+    (player, ticket)
+}
+
+#[test]
+fn failed_animation_retains_the_picture_until_the_still_is_ready() {
+    let (mut player, first) = animated_picture();
+    assert_eq!(
+        player
+            .event(
+                0,
+                PictureEvent::Prepared {
+                    ticket: first,
+                    duration_ms: 100,
+                    loop_ms: 100,
+                    frame_ms: 20
+                }
+            )
+            .show,
+        Some(Playback::At(0))
+    );
+    let animated = player.event(20, PictureEvent::Wake).prepare.unwrap().0;
+    let fallback = player.event(21, PictureEvent::Failed { ticket: animated });
+    assert!(!fallback.clear);
+    let (still, playback) = fallback.prepare.unwrap();
+    assert_eq!(playback, Playback::Still);
+    assert_ne!(still, animated);
+    let shown = player.event(
+        22,
+        PictureEvent::Prepared {
+            ticket: still,
+            duration_ms: 0,
+            loop_ms: 0,
+            frame_ms: 0,
+        },
+    );
+    assert_eq!(shown.show, Some(Playback::Still));
+    assert!(shown.wake_ms.is_none());
+}
+
+#[test]
+fn failed_still_is_terminal() {
+    let (mut player, animated) = animated_picture();
+    let still = player
+        .event(1, PictureEvent::Failed { ticket: animated })
+        .prepare
+        .unwrap()
+        .0;
+    let failed = player.event(2, PictureEvent::Failed { ticket: still });
+    assert!(failed.prepare.is_none());
+    assert!(failed.wake_ms.is_none());
+    assert_eq!(
+        player.event(100, PictureEvent::Wake),
+        PictureAction::default()
+    );
+}
+
+#[test]
+fn obsolete_failure_does_not_interrupt_current_picture() {
+    let (mut player, old) = animated_picture();
+    let mut changed = playback_test_spec();
+    changed.context.dark = true;
+    let current = player
+        .event(1, PictureEvent::Input(Box::new(changed)))
+        .prepare
+        .unwrap()
+        .0;
+    assert_eq!(
+        player.event(2, PictureEvent::Failed { ticket: old }),
+        PictureAction::default()
+    );
+    assert_eq!(
+        player
+            .event(
+                3,
+                PictureEvent::Prepared {
+                    ticket: current,
+                    duration_ms: 100,
+                    loop_ms: 100,
+                    frame_ms: 20
+                }
+            )
+            .show,
+        Some(Playback::At(0))
+    );
+}
+
 #[test]
 fn playback_invalidates_work_only_when_picture_inputs_change() {
     use crate::toolkit::component::{NodeKind, TreeNode};
@@ -681,14 +781,18 @@ fn failed_replacement_requires_a_visible_clear_action() {
         .prepare
         .unwrap()
         .0;
+    let fallback = player.event(
+        3,
+        PictureEvent::Failed {
+            ticket: replacement,
+        },
+    );
+    assert!(!fallback.clear);
+    let (still, playback) = fallback.prepare.unwrap();
+    assert_eq!(playback, Playback::Still);
     assert!(
         player
-            .event(
-                3,
-                PictureEvent::Failed {
-                    ticket: replacement
-                }
-            )
+            .event(4, PictureEvent::Failed { ticket: still })
             .clear
     );
     assert!(!player.event(4, PictureEvent::Empty).clear);

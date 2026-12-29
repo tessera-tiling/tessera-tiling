@@ -316,16 +316,25 @@ impl PicturePlayer {
                 _ => PictureAction::default(),
             },
             PictureEvent::Failed { ticket } => {
-                if matches!(self.phase, Phase::Preparing { ticket: current, .. } | Phase::Pending { ticket: current, .. } if current == ticket)
-                {
-                    self.phase = Phase::Idle;
-                    let clear = self.displayed.take().is_some();
-                    PictureAction {
-                        clear,
-                        ..PictureAction::default()
+                let playback = match self.phase {
+                    Phase::Preparing {
+                        ticket: current,
+                        playback,
                     }
-                } else {
-                    PictureAction::default()
+                    | Phase::Pending {
+                        ticket: current,
+                        playback,
+                    } if current == ticket => playback,
+                    _ => return PictureAction::default(),
+                };
+                if matches!(playback, Playback::At(_)) {
+                    return self.prepare(Playback::Still);
+                }
+                self.phase = Phase::Idle;
+                let clear = self.displayed.take().is_some();
+                PictureAction {
+                    clear,
+                    ..PictureAction::default()
                 }
             }
             PictureEvent::Prepared {
