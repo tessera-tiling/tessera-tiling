@@ -118,6 +118,7 @@ error-app-config-save = 无法保存配置文件
 error-app-config-save-open = 无法保存。更改现已生效，Tessera 会再次尝试。在此之前重新加载配置会丢失该更改。
 log-info-app-config-defaults = 未找到配置文件。使用内置默认值
 log-info-app-config-migrated = 配置已从 { $from } 移动到 { $to }
+log-info-app-config-linked = 配置已从 { $from } 链接到 { $to }
 log-warning-app-config-duplicate = 在 { $former } 和 { $current } 中都找到了配置：保留 { $current } 中的配置
 log-warning-app-language-override = 不支持所请求的语言。使用英语
 error-app-backend = 无法初始化窗口管理后端

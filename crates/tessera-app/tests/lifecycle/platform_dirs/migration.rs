@@ -125,13 +125,34 @@ fn a_relative_link_still_reaches_its_target_after_the_move() {
 
     assert!(matches!(
         migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(_)
+        ConfigMigration::Linked(_)
     ));
     assert_eq!(
         std::fs::read_to_string(current.join("tessera.yml")).unwrap(),
         "linked"
     );
     assert!(current.join("tessera.yml").is_symlink());
+}
+
+/// A linked configuration already in the current folder is not a linked migration when only layouts move.
+#[cfg(unix)]
+#[test]
+fn an_existing_linked_configuration_does_not_label_a_layout_move_as_linked() {
+    let root = tempdir();
+    let (former, current) = (
+        root.path().join("old/tessera"),
+        root.path().join("new/tessera"),
+    );
+    let target = root.path().join("dotfiles/tessera.yml");
+    write(&target, "existing");
+    write(&former.join("layouts/a.js"), "move");
+    std::fs::create_dir_all(&current).unwrap();
+    std::os::unix::fs::symlink(&target, current.join("tessera.yml")).unwrap();
+
+    assert_eq!(
+        migrate_config_dir(&former, &current).unwrap(),
+        ConfigMigration::Moved(vec![current.join("layouts")])
+    );
 }
 
 /// A dangling link in the new folder is still "there": the current configuration wins.
@@ -200,7 +221,7 @@ fn a_former_folder_that_is_a_link_is_never_emptied() {
 
     assert!(matches!(
         migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(_)
+        ConfigMigration::Linked(_)
     ));
     assert_eq!(
         std::fs::read_to_string(dotfiles.join("tessera.yml")).unwrap(),
@@ -241,7 +262,7 @@ fn a_former_folder_behind_a_linked_ancestor_is_never_emptied() {
 
     assert!(matches!(
         migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(_)
+        ConfigMigration::Linked(_)
     ));
     assert_eq!(
         std::fs::read_to_string(dotfiles.join("tessera.yml")).unwrap(),
@@ -361,7 +382,7 @@ fn a_link_into_the_current_entry_inside_a_linked_former_folder_never_deletes_it(
 
     assert!(matches!(
         migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(_)
+        ConfigMigration::Linked(_)
     ));
     assert!(!current.join("layouts").is_symlink());
     assert_eq!(
@@ -499,10 +520,12 @@ fn a_link_into_the_former_folder_names_the_moved_file() {
         std::fs::create_dir_all(former.join(&name).parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(&link, former.join(&name)).unwrap();
 
-        assert!(matches!(
-            migrate_config_dir(&former, &current).unwrap(),
-            ConfigMigration::Moved(_)
-        ));
+        let result = migrate_config_dir(&former, &current).unwrap();
+        match (target, result) {
+            ("absolute" | "relative-out-and-back", ConfigMigration::Linked(_)) => {}
+            ("absolute-in-a-subfolder", ConfigMigration::Moved(_)) => {}
+            (target, result) => panic!("{target}: unexpected migration result {result:?}"),
+        }
         assert!(!former.exists(), "{target}: the emptied folder is removed");
         assert_eq!(
             std::fs::read_to_string(current.join(&name)).unwrap(),
@@ -531,7 +554,7 @@ fn a_link_to_a_missing_target_survives_the_removal_of_the_former_folder() {
 
     assert!(matches!(
         migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(_)
+        ConfigMigration::Linked(_)
     ));
     assert!(!former.exists());
     write(
@@ -634,7 +657,7 @@ fn folders_on_different_volumes_are_linked_not_renamed() {
 
     assert!(matches!(
         migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(_)
+        ConfigMigration::Linked(_)
     ));
     assert_eq!(
         std::fs::read_to_string(current.join("tessera.yml")).unwrap(),

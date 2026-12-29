@@ -118,6 +118,7 @@ error-app-config-save = no se pudo guardar el archivo de configuración
 error-app-config-save-open = No se pudo guardar. El cambio se aplica ahora y Tessera lo intenta de nuevo. Si recargas la configuración antes, el cambio se pierde.
 log-info-app-config-defaults = no se encontró ningún archivo de configuración; se usan los valores predeterminados integrados
 log-info-app-config-migrated = configuración movida de { $from } a { $to }
+log-info-app-config-linked = configuración enlazada de { $from } a { $to }
 log-warning-app-config-duplicate = configuración encontrada en { $former } y en { $current }: se mantiene la de { $current }
 log-warning-app-language-override = el idioma solicitado no es compatible; se usará inglés
 error-app-backend = no se pudo inicializar el backend de gestión de ventanas

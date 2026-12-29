@@ -118,6 +118,7 @@ error-app-config-save = не удалось сохранить файл конф
 error-app-config-save-open = Не удалось сохранить. Изменение действует сейчас, и Tessera повторит попытку. Если перезагрузить конфигурацию раньше, изменение пропадёт.
 log-info-app-config-defaults = файл конфигурации не найден. Используются встроенные значения по умолчанию
 log-info-app-config-migrated = конфигурация перемещена из { $from } в { $to }
+log-info-app-config-linked = конфигурация связана из { $from } в { $to }
 log-warning-app-config-duplicate = конфигурация найдена в { $former } и в { $current }: используется файл из { $current }
 log-warning-app-language-override = запрошенный язык не поддерживается. Используется английский
 error-app-backend = не удалось инициализировать бэкенд управления окнами
