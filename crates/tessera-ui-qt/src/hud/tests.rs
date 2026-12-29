@@ -6,14 +6,23 @@ fn artwork_qt_hud_uses_neutral_thumbnail() {
     let localizer = Localizer::with_locale("en");
     let notice = tessera_ui::hud::HudNotice::layout_card(LayoutId::Tall, None, None, &localizer);
     let tree = tessera_ui::toolkit::hud::hud(&notice);
-    let value: serde_json::Value =
-        serde_json::from_str(&card_content(&tree, &localizer, &DrawnValues::DEFAULT).json())
-            .unwrap();
-    assert!(
-        value["artwork"]["dark"]["still"]
-            .as_str()
-            .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-    );
+    let content = card_content(&tree, &localizer, &DrawnValues::DEFAULT);
+    let value: serde_json::Value = serde_json::from_str(&content.json()).unwrap();
+    let key = serde_json::from_value(value["artwork"].clone()).unwrap();
+    let source = crate::preferences::pictures::sources::lookup(&key).expect("published thumbnail");
+    for dark in [false, true] {
+        for high_contrast in [false, true] {
+            let frame = source
+                .artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark,
+                    high_contrast,
+                    size: (72.0, 48.0),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .expect("thumbnail artwork");
+            assert!(frame.paint(72, 48).is_some());
+        }
+    }
 }
 
 #[test]
