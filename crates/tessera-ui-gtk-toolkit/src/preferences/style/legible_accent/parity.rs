@@ -9,6 +9,7 @@ fn adwaita_matching_rules_equal_beta_for_system_accent() {
         let paint = preference_paint(raw, dark);
         let accent = paint.control_mark();
         let a = to_hex(accent);
+        let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
         let scope_window = format!("window.{WINDOW_CLASS}{scope}");
         let labels = label_rules(&scope_window, accent, paint)
             + &preference_rules(
@@ -21,7 +22,7 @@ fn adwaita_matching_rules_equal_beta_for_system_accent() {
             );
         let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
         let expected = format!(
-            "{labels}\n{w} .tessera-sidebar .navigation-sidebar row:focus-visible, {w} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {} solid {a}; outline-offset: -{}; }}\n{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {} {a}; }}\n{w} switch:checked {{ background-color: {a}; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}\n",
+            "{labels}\n{w} .tessera-sidebar .navigation-sidebar row:focus-visible, {w} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {} solid {focus}; outline-offset: -{}; }}\n{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {} {a}; }}\n{w} switch:checked {{ background-color: {a}; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}\n",
             tessera_ui_tables::gtk::chrome::OUTLINE_WIDTH,
             tessera_ui_tables::gtk::chrome::OUTLINE_WIDTH,
             tessera_ui_tables::gtk::chrome::RING_OUTLINE
