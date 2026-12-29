@@ -26,6 +26,7 @@ use tessera_ui::toolkit::peers::Peer;
 use tessera_ui_macos::peers::{AppKitFactory, AppKitPeer};
 use tessera_ui_test_support::conformance::{
     ArtworkCase, RealizedStillArtwork, assert_artwork_pixels, assert_still_artwork_conforms,
+    compare_artwork_pixels,
 };
 
 fn capture(view: &NSView) -> Thumbnail {
@@ -245,7 +246,7 @@ pub fn run() {
     assert_artwork_pixels(&correct, &expected);
     for image in [&shifted, &missing_stroke, &gap] {
         assert!(
-            std::panic::catch_unwind(|| assert_artwork_pixels(image, &expected)).is_err(),
+            compare_artwork_pixels(image, &expected).is_err(),
             "the deliberately wrong drawing must fail"
         );
     }

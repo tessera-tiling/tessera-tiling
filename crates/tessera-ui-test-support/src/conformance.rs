@@ -40,7 +40,7 @@ pub use announcements::RecordedAnnouncements;
 pub use artwork::{
     ARTWORK_CHANNEL_TOLERANCE, ArtworkCase, ArtworkMotion, RealizedArtwork, RealizedStillArtwork,
     assert_artwork_conforms, assert_artwork_pixels, assert_still_artwork_at_scale,
-    assert_still_artwork_conforms,
+    assert_still_artwork_conforms, check_still_artwork_at_scale, compare_artwork_pixels,
 };
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
