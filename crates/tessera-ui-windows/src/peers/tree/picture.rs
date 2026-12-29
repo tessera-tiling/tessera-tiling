@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use std::sync::{Arc, Mutex};
+
 use std::time::{Duration, Instant};
 use tessera_ui::preview::artwork::{
     PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureCancellation,
@@ -49,14 +49,14 @@ struct Slot {
     reservation: Option<PictureReservation>,
 }
 
-#[derive(Clone)]
 pub(super) enum PictureMessage {
-    Ready(u64, PictureCancellation, Arc<Mutex<Option<Prepared>>>),
+    Ready(u64, PictureCancellation, Option<Prepared>),
     Failed(u64),
     Opened(u64),
     BudgetAvailable(PictureCancellation),
     Motion(bool),
     Visibility(bool),
+    Occlusion(bool),
     Scale,
     Wake,
 }
@@ -88,7 +88,9 @@ impl WindowEvents {
         let id = (&*sender as *const windows_reactor::ComponentCompletion<PictureMessage>) as usize;
         // SAFETY: the box remains at this address until the subclass is removed.
         unsafe {
-            SetWindowSubclass(hwnd, Some(picture_window_proc), id, id).ok()?;
+            SetWindowSubclass(hwnd, Some(picture_window_proc), id, id)
+                .ok()
+                .ok()?;
         }
         Some(Self { hwnd, sender })
     }
@@ -117,7 +119,9 @@ unsafe extern "system" fn picture_window_proc(
     id: usize,
     data: usize,
 ) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::UI::WindowsAndMessaging::{WM_DPICHANGED, WM_NCDESTROY, WM_SHOWWINDOW};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SIZE_MINIMIZED, WM_DPICHANGED, WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE,
+    };
     // SAFETY: the subclass is registered with the stable address of this sender.
     let sender = unsafe { &*(data as *const windows_reactor::ComponentCompletion<PictureMessage>) };
     match message {
@@ -125,6 +129,11 @@ unsafe extern "system" fn picture_window_proc(
             let _ = sender
                 .clone()
                 .complete(PictureMessage::Visibility(wparam.0 != 0));
+        }
+        WM_SIZE => {
+            let _ = sender.clone().complete(PictureMessage::Occlusion(
+                wparam.0 != SIZE_MINIMIZED as usize,
+            ));
         }
         WM_DPICHANGED => {
             let _ = sender.clone().complete(PictureMessage::Scale);
@@ -251,11 +260,8 @@ impl Picture {
                 })
             },
             move |prepared| {
-                let _ = completion.complete(PictureMessage::Ready(
-                    ticket,
-                    completed_cancel,
-                    Arc::new(Mutex::new(prepared)),
-                ));
+                let _ =
+                    completion.complete(PictureMessage::Ready(ticket, completed_cancel, prepared));
             },
         );
         self.event(
@@ -269,21 +275,50 @@ impl Picture {
     }
 
     fn observe_window(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
-        if self.window.is_some() { return; }
+        if self.window.is_some() {
+            return;
+        }
         let secondary = input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
-        let Some(hwnd) = crate::platform::window::surface_window(secondary) else { return; };
-        let Some(window) = WindowEvents::new(hwnd, context) else { return; };
+        let Some(hwnd) = crate::platform::window::surface_window(secondary) else {
+            return;
+        };
+        let Some(window) = WindowEvents::new(hwnd, context) else {
+            return;
+        };
         // SAFETY: the handle identifies a live window of this process.
-        let visible = unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() };
+        let visible =
+            unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() };
+        // SAFETY: this is a query of the same live window.
+        let unminimized =
+            !unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(hwnd).as_bool() };
         self.window = Some(window);
-        self.event(PictureEvent::Visibility { visible, attached: true }, context);
+        self.event(
+            PictureEvent::Occlusion {
+                visible: unminimized,
+            },
+            context,
+        );
+        self.event(
+            PictureEvent::Visibility {
+                visible,
+                attached: true,
+            },
+            context,
+        );
     }
 
     fn input(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
         let secondary = input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
         let dpi = crate::platform::window::surface_window(secondary)
-            .map(|window| unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) })
-            .unwrap_or_else(|| unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() });
+            .map(|window| {
+                // SAFETY: this is a live window from this process.
+                unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
+            })
+            .unwrap_or_else(|| {
+                // SAFETY: this only queries the system DPI.
+                unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() }
+            })
+            .max(96);
         let pixels = (
             (input.context.size.0 * f64::from(dpi) / 96.0).round() as u32,
             (input.context.size.1 * f64::from(dpi) / 96.0).round() as u32,
@@ -367,11 +402,7 @@ impl Component for Picture {
                 if !cancel.shares_with(&self.player.cancellation()) {
                     return;
                 }
-                let Some(prepared) = prepared
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take()
-                else {
+                let Some(prepared) = prepared else {
                     self.event(PictureEvent::Failed { ticket }, context);
                     return;
                 };
@@ -419,7 +450,16 @@ impl Component for Picture {
                 self.event(PictureEvent::MotionChanged(reduced), context)
             }
             PictureMessage::Visibility(visible) => {
-                self.event(PictureEvent::Visibility { visible, attached: true }, context);
+                self.event(
+                    PictureEvent::Visibility {
+                        visible,
+                        attached: true,
+                    },
+                    context,
+                );
+            }
+            PictureMessage::Occlusion(visible) => {
+                self.event(PictureEvent::Occlusion { visible }, context);
             }
             PictureMessage::Scale => {
                 self.input(context.input(), context);
@@ -448,8 +488,8 @@ impl Component for Picture {
                 && loading == slot
             {
                 image
-                    .on_opened(context.message(PictureMessage::Opened(ticket)))
-                    .on_failed(context.message(PictureMessage::Failed(ticket)))
+                    .on_opened(context.callback(move |_| PictureMessage::Opened(ticket)))
+                    .on_failed(context.callback(move |_| PictureMessage::Failed(ticket)))
             } else {
                 image
             }
