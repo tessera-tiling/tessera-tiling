@@ -7,12 +7,13 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use tessera_ui::Design;
 use tessera_ui::hud::HudColor;
-use tessera_ui::preview::artwork::{SymbolPictureContext, SymbolPictureSource};
+use tessera_ui::preview::PreviewColor;
+use tessera_ui::preview::artwork::{
+    ArtworkContext, Playback, SymbolPictureContext, SymbolPictureSource,
+};
 use tessera_ui::thumbnail::Thumbnail;
 use tessera_ui::toolkit::factory::ResolvedNode;
-use tessera_ui::toolkit::names::{
-    Color, ColorScheme, ColorSpec, DefaultThemePalette, ThemePalette,
-};
+use tessera_ui::toolkit::names::{Color, ColorScheme, ColorSpec, ThemePalette};
 use tessera_ui_tables::qt::QtTable;
 
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(0);
@@ -38,8 +39,6 @@ impl Drop for Registered {
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SymbolArt {
     pub key: usize,
-    pub width: f64,
-    pub height: f64,
     #[serde(skip)]
     lease: Arc<Registered>,
 }
@@ -47,8 +46,6 @@ pub struct SymbolArt {
 impl PartialEq for SymbolArt {
     fn eq(&self, other: &Self) -> bool {
         self.lease.identity == other.lease.identity
-            && self.width == other.width
-            && self.height == other.height
     }
 }
 
@@ -56,20 +53,20 @@ impl PartialEq for SymbolArt {
 /// for (an extension's icon, a regular expression).
 pub fn publish(node: &ResolvedNode) -> Option<SymbolArt> {
     node.symbol?;
-    // shortcut: the reference Kirigami units size the symbol, pass the live units when a theme
-    // changes its small icon size.
-    let context = SymbolPictureContext::of(
-        node,
-        &DefaultThemePalette,
-        ColorScheme::Light,
-        false,
-        Design::Kde,
-        false,
-        1.0,
-        &QtTable::REFERENCE,
-    );
+    let context = SymbolPictureContext {
+        artwork: ArtworkContext {
+            design: Design::Kde,
+            dark: false,
+            high_contrast: false,
+            rtl: false,
+            foreground: PreviewColor(0, 0, 0),
+            size: (1.0, 1.0),
+            playback: Playback::Still,
+        },
+        background: PreviewColor(255, 255, 255),
+        scale: 1.0,
+    };
     node.symbol_picture(context)?;
-    let (width, height) = context.artwork.size;
     let source = SymbolPictureSource::of(node);
     let identity = format!("{source:?}");
     let key = NEXT_KEY
@@ -86,12 +83,7 @@ pub fn publish(node: &ResolvedNode) -> Option<SymbolArt> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(key, Arc::downgrade(&lease));
-    Some(SymbolArt {
-        key,
-        width,
-        height,
-        lease,
-    })
+    Some(SymbolArt { key, lease })
 }
 
 /// The colours of the Qt theme, as QML lists them (`Role=rrggbb` or `Role=aarrggbb`, comma
@@ -143,6 +135,28 @@ pub fn raster(id: &str) -> Option<Thumbnail> {
     let (dark, contrast, rtl) = (flag()?, flag()?, flag()?);
     let scale: f64 = parts.next()?.parse().ok()?;
     let palette = QmlPalette(parts.next().unwrap_or_default());
+    let measurements = parts
+        .next()?
+        .split(',')
+        .map(str::parse::<f64>)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let [grid, small, large, icon, body, caption, mono] = measurements.as_slice() else {
+        return None;
+    };
+    let units = [
+        ("grid", *grid),
+        ("small", *small),
+        ("large", *large),
+        ("icon", *icon),
+        ("body", *body),
+        ("caption", *caption),
+        ("mono", *mono),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value))
+    .collect();
+    let table = QtTable::from_units(&units);
     let source = SOURCES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -155,15 +169,7 @@ pub fn raster(id: &str) -> Option<Thumbnail> {
     };
     source
         .source
-        .picture(
-            &palette,
-            scheme,
-            contrast,
-            Design::Kde,
-            rtl,
-            scale,
-            &QtTable::REFERENCE,
-        )?
+        .picture(&palette, scheme, contrast, Design::Kde, rtl, scale, &table)?
         .raster()
 }
 
@@ -195,7 +201,10 @@ mod tests {
             Rc::new(DrawnValues::DEFAULT),
         );
         let art = publish(&node).expect("symbol is published");
-        let url = format!("{}/0/0/0/1/", art.key);
+        let url = format!("{}/0/0/0/1//18,4,8,16,19,15,18", art.key);
+        let larger = format!("{}/0/0/0/1//18,4,8,24,19,15,18", art.key);
+        assert_eq!(raster(&url).unwrap().width, 16);
+        assert_eq!(raster(&larger).unwrap().width, 24);
         let retained = art.clone();
         drop(art);
         assert!(raster(&url).is_some(), "a live symbol must remain drawable");

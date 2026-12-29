@@ -15,10 +15,11 @@ Item {
     readonly property string source: root.art ? Ui.symbolSource(root.art, root.dark, Screen.devicePixelRatio)
                                               : Ui.themedSymbol(root.symbol)
 
-    implicitWidth: root.art ? root.art.width : Translation.iconSmall
-    implicitHeight: root.art ? root.art.height : Translation.iconSmall
+    implicitWidth: root.art ? image.sourceSize.width / Screen.devicePixelRatio : Translation.iconSmall
+    implicitHeight: root.art ? image.sourceSize.height / Screen.devicePixelRatio : Translation.iconSmall
 
     Image {
+        id: image
         anchors.fill: parent
         source: root.art ? root.source : ""
         fillMode: Image.PreserveAspectFit

@@ -191,7 +191,9 @@ QtObject {
     // The neutral raster of a node's `symbolArt` at `scale`, empty for none.
     function symbolSource(art, dark, scale) {
         return art ? "image://tessera-symbol/" + [art.key, +dark, +Translation.moreContrast,
-            +(Qt.application.layoutDirection === Qt.RightToLeft), scale, symbolPalette].join("/") : "";
+            +(Qt.application.layoutDirection === Qt.RightToLeft), scale, symbolPalette,
+            [Translation.units.grid, Translation.units.small, Translation.units.large, Translation.units.icon,
+             Translation.units.body, Translation.units.caption, Translation.units.mono].join(",")].join("/") : "";
     }
 
     // The theme icon of a symbol the core draws no artwork for: an extension's own icon, and

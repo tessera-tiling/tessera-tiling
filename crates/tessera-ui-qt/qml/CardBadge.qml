@@ -21,7 +21,7 @@ Image {
     // The neutral raster of the mark node, at the size of this place; a window with no such node
     // shows the application icon.
     property var art: null
-    source: art ? (place.size ? Ui.symbolSource(art, true, Screen.devicePixelRatio * place.size / art.width) : "")
+    source: art ? (place.size ? Ui.symbolSource(art, true, Screen.devicePixelRatio) : "")
                 : "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg"
     sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
     Accessible.ignored: true
