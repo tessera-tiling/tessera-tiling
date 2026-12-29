@@ -136,7 +136,7 @@ const TEST_DEADLINE: Duration = Duration::from_secs(180);
 /// `after_each`: the shim never destroys a window, so one process holding hundreds of tests
 /// would keep every window of every test alive (and slow each later event loop); the tests that
 /// own their windows have them destroyed after each test.
-pub fn run(all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
+fn selected_tests<'a>(all: &[(&'a str, fn())]) -> (Vec<(&'a str, fn())>, bool) {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|arg| arg == flag);
     let exact = has("--exact");
@@ -171,13 +171,49 @@ pub fn run(all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
         .filter(|_| !has("--ignored"))
         .copied()
         .collect();
-    if has("--list") {
+    (tests, has("--list"))
+}
+
+pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
+    if std::env::var_os("TESSERA_TEST_REPORT").is_none() {
+        return;
+    }
+    let (tests, list) = selected_tests(all);
+    if list {
+        return;
+    }
+    let mut report = tessera_ui_test_support::report::Report::from_env(
+        &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
+        &tests.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+    )
+    .expect("cannot write test report plan");
+    if let Some(report) = &mut report {
+        for (name, _) in tests {
+            report
+                .case(
+                    name,
+                    tessera_ui_test_support::report::Outcome::Unrun(reason),
+                    Duration::ZERO,
+                )
+                .expect("cannot write test report case");
+        }
+    }
+}
+
+pub fn run(binary: &str, all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
+    let (tests, list) = selected_tests(all);
+    if list {
         for (name, _) in &tests {
             println!("{name}: test");
         }
         return ExitCode::SUCCESS;
     }
     let tests = &tests[..];
+    let mut report = tessera_ui_test_support::report::Report::from_env(
+        &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
+        &tests.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+    )
+    .expect("cannot write test report plan");
     let mut failed = Vec::new();
     let mut unrun = 0;
     println!("running {} tests", tests.len());
@@ -206,6 +242,21 @@ pub fn run(all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
         drop(finished);
         if let Some(after_each) = after_each {
             after_each();
+        }
+        if let Some(report) = &mut report {
+            let reason = unrun::take_reason();
+            let result = match &outcome {
+                Err(_) => tessera_ui_test_support::report::Outcome::Failed("case panicked"),
+                Ok(()) if unrun::skipped() > skipped_before => {
+                    tessera_ui_test_support::report::Outcome::Unrun(
+                        reason.as_deref().unwrap_or("prerequisite unavailable"),
+                    )
+                }
+                Ok(()) => tessera_ui_test_support::report::Outcome::Passed,
+            };
+            report
+                .case(name, result, started.elapsed())
+                .expect("cannot write test report case");
         }
         match outcome {
             Ok(()) if unrun::skipped() > skipped_before => {
