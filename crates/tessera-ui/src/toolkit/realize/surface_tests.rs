@@ -47,7 +47,12 @@ fn nested_nodes_inherit_the_nearest_painted_role() {
         (leaf, Color::Accent),
     ] {
         assert_eq!(
-            nodes.iter().find(|n| n.id == id).unwrap().surface_color,
+            nodes
+                .iter()
+                .find(|n| n.id == id)
+                .unwrap()
+                .surface_color
+                .role,
             color
         );
     }
@@ -67,6 +72,6 @@ fn changing_only_the_surface_updates_the_peer() {
     )
     .unwrap();
     let mut changed = nodes.clone();
-    changed[0].surface_color = Color::Card;
+    changed[0].surface_color = crate::toolkit::names::ColorSpec::role(Color::Card);
     assert_eq!(diff(&nodes, &changed), vec![Patch::Update(id)]);
 }

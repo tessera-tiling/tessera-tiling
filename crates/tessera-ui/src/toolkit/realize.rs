@@ -22,7 +22,10 @@ use super::layout::{
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
+mod surface;
 
+#[cfg(test)]
+mod selected_fill_tests;
 #[cfg(test)]
 mod surface_tests;
 
@@ -413,7 +416,15 @@ fn resolve(
         }
     };
     let mut resolved = Vec::new();
-    let mut pending = vec![(tree.root(), None, 0, super::names::Color::WindowBackground)];
+    let mut pending = vec![(
+        tree.root(),
+        None,
+        0,
+        (
+            super::names::ColorSpec::role(super::names::Color::WindowBackground),
+            Vec::new(),
+        ),
+    )];
     let mut parents: HashMap<&NodeId, &NodeId> = HashMap::new();
     while let Some((node, parent, index, inherited_surface)) = pending.pop() {
         let compact = compact_at(&node.id);
@@ -475,27 +486,10 @@ fn resolve(
             }
         }
         resolved_node.ground = ground_of(tree, node, &parents);
-        use super::component::{Look, NodeState};
-        use super::names::Color;
-        resolved_node.surface_color = if node.prominent || node.look == Look::IconTile {
-            Color::Accent
-        } else if matches!(node.state, NodeState::Checked(true))
-            && matches!(
-                node.kind,
-                NodeKind::NavItem | NodeKind::Chip | NodeKind::Card
-            )
-        {
-            Color::Selection
-        } else {
-            match node.kind {
-                NodeKind::Window => Color::WindowBackground,
-                NodeKind::Sidebar => Color::Sidebar,
-                NodeKind::Card => Color::Card,
-                NodeKind::Sheet | NodeKind::Dialog | NodeKind::Question => Color::Surface,
-                _ => inherited_surface,
-            }
-        };
-        let surface_color = resolved_node.surface_color;
+        let (surface_color, surface_tints) =
+            surface::painted_surface(node, drawn, inherited_surface);
+        resolved_node.surface_color = surface_color;
+        resolved_node.surface_tints.clone_from(&surface_tints);
         resolved.push(resolved_node);
         let body = body_shown(node);
         let children: Vec<&TreeNode> = node
@@ -508,7 +502,14 @@ fn resolve(
                 .into_iter()
                 .enumerate()
                 .rev()
-                .map(|(place, child)| (child, Some(&node.id), place, surface_color)),
+                .map(|(place, child)| {
+                    (
+                        child,
+                        Some(&node.id),
+                        place,
+                        (surface_color, surface_tints.clone()),
+                    )
+                }),
         );
     }
     Ok(resolved)

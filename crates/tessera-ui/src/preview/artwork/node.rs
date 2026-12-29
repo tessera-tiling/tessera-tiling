@@ -46,21 +46,58 @@ impl SymbolPictureContext {
             let value = palette.color(role, scheme);
             PreviewColor(value.red, value.green, value.blue)
         };
-        let ink = node.ink().unwrap_or(if !node.enabled {
+        let base = node.surface_color.resolve_with(palette, scheme);
+        let mut ground = [base.red, base.green, base.blue];
+        for tint in &node.surface_tints {
+            let top = palette.color(tint.color, scheme);
+            let alpha = u32::from(tint.percent.min(100));
+            for (channel, foreground) in ground.iter_mut().zip([top.red, top.green, top.blue]) {
+                *channel =
+                    ((u32::from(foreground) * alpha + u32::from(*channel) * (100 - alpha) + 50)
+                        / 100) as u8;
+            }
+        }
+        let background = PreviewColor(ground[0], ground[1], ground[2]);
+        let fallback = if !node.enabled {
             Color::DisabledText
-        } else {
-            match node.surface_color {
+        } else if node.surface_tints.is_empty() && node.surface_color.mix.is_none() {
+            match node.surface_color.role {
                 Color::Accent => Color::OnAccent,
                 Color::Selection => Color::OnSelection,
                 _ => Color::Text,
             }
-        });
+        } else {
+            [
+                Color::Text,
+                Color::OnAccent,
+                Color::OnSelection,
+                Color::OnDanger,
+            ]
+            .into_iter()
+            .max_by(|a, b| {
+                let contrast = |role| {
+                    let c = palette.color(role, scheme);
+                    crate::wcag::contrast_ratio(
+                        [c.red, c.green, c.blue].map(f64::from),
+                        ground.map(f64::from),
+                    )
+                };
+                contrast(*a).total_cmp(&contrast(*b))
+            })
+            .unwrap_or(Color::Text)
+        };
+        let ink = node.ink().unwrap_or(fallback);
         let foreground = match node.symbol_ink {
             Some(SymbolInk::Brand) => crate::brand::brand(scheme.is_dark()).brand,
             None => color(ink),
         };
         let side = match node.layout.size {
-            SizeRule::Metric(measure) => table.metric(measure),
+            SizeRule::Metric(
+                measure @ (Measure::IconSide
+                | Measure::NavIconSize
+                | Measure::BrandMarkSize
+                | Measure::StatusItemSide),
+            ) => table.metric(measure),
             _ => table.metric(Measure::IconSide),
         };
         let size = if node.symbol == Some(Symbol::Grip) {
@@ -78,7 +115,7 @@ impl SymbolPictureContext {
                 size,
                 playback: Playback::Still,
             },
-            background: color(node.surface_color),
+            background,
             scale,
         }
     }

@@ -18,8 +18,12 @@ impl TranslationTable for Table {
     fn text(&self, _: crate::toolkit::names::Text) -> u32 {
         0
     }
-    fn metric(&self, _: Measure) -> u32 {
-        16
+    fn metric(&self, name: Measure) -> u32 {
+        if name == Measure::SidebarWidth {
+            200
+        } else {
+            16
+        }
     }
     fn rule_row_step(&self) -> u32 {
         0
@@ -77,7 +81,7 @@ fn resolves_ink_and_background_by_role_and_state() {
         (Color::Selection, Color::OnSelection),
         (Color::Accent, Color::OnAccent),
     ] {
-        n.surface_color = surface;
+        n.surface_color = crate::toolkit::names::ColorSpec::role(surface);
         let c = context(&n, false);
         let rgb = expected.srgb(false);
         assert_eq!(c.artwork.foreground, PreviewColor(rgb[0], rgb[1], rgb[2]));
@@ -110,6 +114,8 @@ fn resolves_size_direction_and_native_symbols() {
     assert_eq!(context(&n, false).artwork.size, (side, side));
     n.layout.size = SizeRule::Metric(Measure::IconSide);
     assert_eq!(context(&n, true).artwork.size, (side, side));
+    n.layout.size = SizeRule::Metric(Measure::SidebarWidth);
+    assert_eq!(context(&n, false).artwork.size, (side, side));
     assert!(context(&n, true).artwork.rtl);
     n.symbol = Some(Symbol::Grip);
     assert_eq!(context(&n, false).artwork.size, (12.0, 16.0));

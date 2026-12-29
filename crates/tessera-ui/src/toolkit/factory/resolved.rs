@@ -202,7 +202,9 @@ pub struct ResolvedNode {
     /// reads the page's brush for it.
     pub ground: Ground,
     /// The role of the nearest painted surface under this node.
-    pub surface_color: crate::toolkit::names::Color,
+    pub surface_color: crate::toolkit::names::ColorSpec,
+    /// Translucent fills over the base surface, in paint order.
+    pub surface_tints: Vec<crate::toolkit::names::Tint>,
 }
 
 impl ResolvedNode {
@@ -464,7 +466,10 @@ impl ResolvedNode {
             spoken_combination,
             row_captions: false,
             ground: Ground::Plain,
-            surface_color: crate::toolkit::names::Color::WindowBackground,
+            surface_color: crate::toolkit::names::ColorSpec::role(
+                crate::toolkit::names::Color::WindowBackground,
+            ),
+            surface_tints: Vec::new(),
         }
     }
 }
