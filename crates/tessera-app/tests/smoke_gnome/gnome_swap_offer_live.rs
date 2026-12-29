@@ -102,6 +102,20 @@ fn shell(code: &str) -> String {
     result
 }
 
+fn ensure_clean_shell() {
+    shell(
+        "(() => { for (const item of Object.values(Main.panel.statusArea)) if (item?.menu?.isOpen) item.menu.close(); return true; })()",
+    );
+    let clean = shell("Main.modalCount === 0");
+    assert!(
+        clean.contains("'true'"),
+        "GNOME retains a modal grab: {}",
+        shell(
+            "JSON.stringify({mode:Main.actionMode,actors:Main.modalActorFocusStack.map(e=>String(e.actor))})"
+        )
+    );
+}
+
 fn offer_exists() -> bool {
     shell("Main.messageTray.getSources().some(s => s.notifications.some(n => n.body?.includes('do not fit') && n._actions.some(a => a._label === 'Use this layout and swap')))").contains("'true'")
 }
@@ -117,6 +131,7 @@ fn run(apply: bool) {
     if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
         return;
     }
+    ensure_clean_shell();
     let (dir, config) = scratch();
     std::fs::write(config.join("tessera/tessera.yml"), "layouts: [tall, 3column-left]\nmouse-swaps-windows: true\nnotification-style: system\nfloat-small-windows: false\n").unwrap();
     assert_fixture_ready();
