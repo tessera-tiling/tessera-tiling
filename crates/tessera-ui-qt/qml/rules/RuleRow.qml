@@ -385,7 +385,6 @@ Item {
                 Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.earlier ? line.earlier.enabled : false
                 readonly property string readerName: line.earlier && line.earlier.accessibleName ? line.earlier.accessibleName : text
-                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
                 icon.source: Ui.symbolSource(line.earlier?.symbolArt, Ui.dark, Screen.devicePixelRatio)
                 icon.color: "transparent"
                 icon.width: Translation.iconSmall
@@ -405,7 +404,6 @@ Item {
                 Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.later ? line.later.enabled : false
                 readonly property string readerName: line.later && line.later.accessibleName ? line.later.accessibleName : text
-                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
                 icon.source: Ui.symbolSource(line.later?.symbolArt, Ui.dark, Screen.devicePixelRatio)
                 icon.color: "transparent"
                 icon.width: Translation.iconSmall
