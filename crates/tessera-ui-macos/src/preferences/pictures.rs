@@ -500,6 +500,8 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
         (size.1 * scale).round() as u32,
     );
     let bytes = tessera_ui::preview::artwork::picture_preparation_bytes(pixels.0, pixels.1, false);
+    #[cfg(debug_assertions)]
+    eprintln!("picture input dark={} appearance={}", is_dark(&view.effectiveAppearance()), view.effectiveAppearance().name());
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     picture_input_changed(
         picture,
