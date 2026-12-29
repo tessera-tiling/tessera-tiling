@@ -56,11 +56,17 @@ impl PictureCancellation {
 
 type Work = Box<dyn FnOnce() + Send + 'static>;
 
-struct Delivery<T, F: FnOnce(Option<T>)>(Option<F>, std::marker::PhantomData<T>);
+struct Delivery<T, F: FnOnce(Option<T>)>(Arc<Mutex<Option<F>>>, std::marker::PhantomData<T>);
 
 impl<T, F: FnOnce(Option<T>)> Delivery<T, F> {
-    fn complete(mut self, value: T) {
-        if let Some(deliver) = self.0.take() {
+    fn take(&self) -> Option<F> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+    fn complete(self, value: T) {
+        if let Some(deliver) = self.take() {
             deliver(Some(value));
         }
     }
@@ -68,7 +74,7 @@ impl<T, F: FnOnce(Option<T>)> Delivery<T, F> {
 
 impl<T, F: FnOnce(Option<T>)> Drop for Delivery<T, F> {
     fn drop(&mut self) {
-        if let Some(deliver) = self.0.take() {
+        if let Some(deliver) = self.take() {
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| deliver(None)));
         }
     }
@@ -96,24 +102,37 @@ impl PictureQueue {
         &QUEUE
     }
 
-    pub fn submit<T: Send + 'static>(
+    /// Returns the untouched delivery callback when the job was not accepted.
+    #[must_use = "a refused job must be retried or otherwise handled"]
+    pub fn submit<T: Send + 'static, F: FnOnce(Option<T>) + Send + 'static>(
         &self,
         cancellation: PictureCancellation,
         work: impl FnOnce() -> T + Send + 'static,
-        deliver: impl FnOnce(Option<T>) + Send + 'static,
-    ) -> bool {
-        let delivery = Delivery(Some(deliver), std::marker::PhantomData);
-        self.sender
-            .try_send(Box::new(move || {
-                if cancellation.is_cancelled() {
-                    return;
-                }
-                let result = work();
-                if !cancellation.is_cancelled() {
-                    delivery.complete(result);
-                }
-            }))
-            .is_ok()
+        deliver: F,
+    ) -> Result<(), F> {
+        let callback = Arc::new(Mutex::new(Some(deliver)));
+        let delivery = Delivery(Arc::clone(&callback), std::marker::PhantomData);
+        let job = Box::new(move || {
+            if cancellation.is_cancelled() {
+                return;
+            }
+            let result = work();
+            if !cancellation.is_cancelled() {
+                delivery.complete(result);
+            }
+        });
+        match self.sender.try_send(job) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                let deliver = callback
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take()
+                    .expect("refused job retains callback");
+                drop(error);
+                Err(deliver)
+            }
+        }
     }
 }
 
