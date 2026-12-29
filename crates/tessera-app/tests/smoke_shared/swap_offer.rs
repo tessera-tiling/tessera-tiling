@@ -4,6 +4,10 @@
 use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 
+#[path = "notify_monitor.rs"]
+mod notify_monitor;
+use notify_monitor::{NotificationMonitor, PictureEvidence};
+
 /// A disposable live desktop. Implementations must stop only the processes they started.
 pub trait Desktop {
     /// Starts the real Tessera application with the supplied private configuration.
@@ -26,8 +30,6 @@ pub trait Desktop {
     fn notice_text(&mut self) -> String;
     /// Whether the named button is currently visible on the desktop.
     fn button_visible(&mut self, label: &str) -> bool;
-    /// Whether the visible notice carries an image supplied by Tessera.
-    fn notice_has_picture(&mut self) -> bool;
     /// Stops the application and windows started by this fixture.
     fn stop(&mut self);
 }
@@ -184,6 +186,58 @@ pub fn scaled_offer_minima(
     minimum_sizes
 }
 
+/// Proves no built-in alternative for swapping the main window with the selected window.
+pub fn prove_no_fit(
+    work: Rect,
+    minima: &[(u32, u32)],
+    cycle: &[tessera_core::layout::LayoutId],
+    focus_index: usize,
+) {
+    use tessera_core::commands::{Command, apply_command};
+    use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
+    assert!(focus_index > 0 && focus_index < minima.len());
+    let mut session = tall_session(work, minima);
+    session
+        .set_configured_layouts(cycle.to_vec())
+        .expect("fixture layout cycle");
+    let before = ordered_frames(&session);
+    let tessera_core::CoreError::ExchangeRefused(facts) = apply_command(
+        &mut session,
+        Command::SwapWindows {
+            left: WindowId::new(1),
+            right: WindowId::new(focus_index as u64 + 1),
+        },
+    )
+    .expect_err("no-fit fixture must refuse the original swap") else {
+        panic!("no-fit fixture did not produce an exchange refusal")
+    };
+    assert!(
+        suggest_builtin_swap_layout(&session, &facts).is_none(),
+        "the fixture has a built-in alternative"
+    );
+    assert_eq!(
+        ordered_frames(&session),
+        before,
+        "refusal changed the no-fit fixture"
+    );
+}
+
+/// Scales the three-window no-fit fixture to the given work area and checks the neutral solver.
+pub fn scaled_no_fit_minima(
+    work: Rect,
+    cycle: &[tessera_core::layout::LayoutId],
+) -> [(u32, u32); 3] {
+    let width = |value: u64| (u64::from(work.width()) * value / 1280) as u32;
+    let height = |value: u64| (u64::from(work.height()) * value / 800) as u32;
+    let minima = [
+        (width(500), height(700)),
+        (width(500), height(300)),
+        (width(300), height(300)),
+    ];
+    prove_no_fit(work, &minima, cycle, 1);
+    minima
+}
+
 #[test]
 fn scaled_xfce_fixture_is_proven_by_the_neutral_solver() {
     let work = Rect::new(0, 0, 2048, 1152).unwrap();
@@ -314,6 +368,13 @@ pub fn exercise(
         "windows are on the wrong output: {before:?}"
     );
     focus_fourth(desktop);
+    let monitor = NotificationMonitor::start().unwrap_or_else(|| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "swap_offer",
+            "notification monitor",
+            "the session bus did not allow monitoring",
+        )
+    });
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
     let text = desktop.notice_text();
@@ -321,6 +382,23 @@ pub fn exercise(
     assert!(
         text.contains(&expected_name),
         "notice did not name the suggested layout {expected_name:?}: {text:?}"
+    );
+    let sent = monitor.wait_for(&expected_name);
+    match sent.picture {
+        PictureEvidence::Present => {}
+        PictureEvidence::Absent => panic!("the offer did not send an image hint"),
+        PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
+            "swap_offer",
+            "notification call",
+            "the image hint could not be observed",
+        ),
+    }
+    let apply = localizer.text("ui-swap-offer-apply");
+    let dismiss = localizer.text("ui-swap-offer-dismiss");
+    assert!(
+        sent.actions.contains(&apply) && sent.actions.contains(&dismiss),
+        "the actual Notify call did not carry both actions: {:?}",
+        sent.actions
     );
     assert_eq!(
         desktop.frames(),
@@ -375,7 +453,10 @@ pub fn undo(desktop: &mut impl Desktop, original: &[Rect]) {
 
 /// What could be observed after the action lifetime.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExpiryObservation { NoVisibleButton, StaleButtonRejected }
+pub enum ExpiryObservation {
+    NoVisibleButton,
+    StaleButtonRejected,
+}
 
 /// A vanished button proves no movement, but only a visible stale button tests its callback.
 pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) -> ExpiryObservation {
@@ -398,16 +479,49 @@ pub fn no_fit(desktop: &mut impl Desktop, case: &str, focus_index: usize, expect
     desktop.focus_window(focus_index);
     let deadline = Instant::now() + Duration::from_secs(5);
     while desktop.focused_window() != Some(focus_index) {
-        assert!(Instant::now() < deadline, "no-fit window did not receive compositor focus");
+        assert!(
+            Instant::now() < deadline,
+            "no-fit window did not receive compositor focus"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
+    let monitor = NotificationMonitor::start().unwrap_or_else(|| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "swap_no_fit",
+            "notification monitor",
+            "the session bus did not allow monitoring",
+        )
+    });
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
     let text = desktop.notice_text();
-    assert!(text.contains(expected_text), "no-fit explanation missing {expected_text:?}: {text:?}");
-    assert!(!desktop.notice_has_picture(), "no-fit notice contains a picture");
-    assert!(!desktop.button_visible("Use this layout and swap"), "no-fit notice offers an action");
-    assert!(!desktop.button_visible("Dismiss"), "no-fit notice offers dismissal");
+    assert!(
+        text.contains(expected_text),
+        "no-fit explanation missing {expected_text:?}: {text:?}"
+    );
+    let sent = monitor.wait_for(expected_text);
+    match sent.picture {
+        PictureEvidence::Absent => {}
+        PictureEvidence::Present => panic!("no-fit Notify call contains an image hint"),
+        PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
+            "swap_no_fit",
+            "notification call",
+            "the image hint could not be observed",
+        ),
+    }
+    assert!(
+        sent.actions.is_empty(),
+        "no-fit Notify call contains actions: {:?}",
+        sent.actions
+    );
+    assert!(
+        !desktop.button_visible("Use this layout and swap"),
+        "no-fit notice offers an action"
+    );
+    assert!(
+        !desktop.button_visible("Dismiss"),
+        "no-fit notice offers dismissal"
+    );
     assert_eq!(desktop.frames(), before, "no-fit exchange moved a window");
 }
 
@@ -418,10 +532,28 @@ pub fn theme(
     config: &str,
     minimum_sizes: &[(u32, u32)],
     work: Rect,
+    expected_name: &str,
 ) {
     desktop.stop();
     setup(desktop, config, minimum_sizes, work);
     focus_fourth(desktop);
+    let monitor = NotificationMonitor::start().unwrap_or_else(|| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "swap_theme",
+            "notification monitor",
+            "the session bus did not allow monitoring",
+        )
+    });
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
+    let sent = monitor.wait_for(expected_name);
+    match sent.picture {
+        PictureEvidence::Present => {}
+        PictureEvidence::Absent => panic!("theme offer did not send an image hint"),
+        PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
+            "swap_theme",
+            "notification call",
+            "the image hint could not be observed",
+        ),
+    }
 }
