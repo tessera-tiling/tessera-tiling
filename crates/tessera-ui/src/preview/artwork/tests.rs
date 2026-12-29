@@ -157,6 +157,48 @@ fn artwork_spacing_respects_custom_screen_dimensions() {
 }
 
 #[test]
+fn font_fallback_is_independent_of_face_registration_order() {
+    use std::sync::Arc;
+    use usvg::fontdb::{
+        Database, FaceInfo, Family, ID, Language, Query, Source, Stretch, Style, Weight,
+    };
+
+    fn selected(names: &[&str]) -> String {
+        let mut db = Database::new();
+        for name in names {
+            db.push_face_info(FaceInfo {
+                id: ID::dummy(),
+                source: Source::Binary(Arc::new(Vec::<u8>::new())),
+                index: 0,
+                families: vec![((*name).to_owned(), Language::English_UnitedStates)],
+                post_script_name: (*name).to_owned(),
+                style: Style::Normal,
+                weight: Weight::NORMAL,
+                stretch: Stretch::Normal,
+                monospaced: false,
+            });
+        }
+        super::configure_font_fallbacks(&mut db);
+        let id = db
+            .query(&Query {
+                families: &[Family::SansSerif],
+                ..Default::default()
+            })
+            .unwrap();
+        db.face(id).unwrap().families[0].0.clone()
+    }
+
+    assert_eq!(
+        selected(&["Zulu", "Noto Sans", "DejaVu Sans"]),
+        "DejaVu Sans"
+    );
+    assert_eq!(
+        selected(&["DejaVu Sans", "Noto Sans", "Zulu"]),
+        "DejaVu Sans"
+    );
+    assert_eq!(selected(&["Zulu", "Alpha"]), selected(&["Alpha", "Zulu"]));
+}
+#[test]
 fn artwork_raster_paints_text_in_document_order() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><text x="10" y="38" font-family="sans-serif" font-size="40" fill="#000000">MMMM</text><rect x="50" y="0" width="50" height="50" fill="#ff0000"/></svg>"##;
     let frame = Frame::still(svg.into()).paint(100, 50).unwrap();
