@@ -360,6 +360,17 @@ impl App {
         let tail = observation
             .and_then(|()| settle_failure.map_or(Ok(()), Err))
             .and_then(|()| self.tile_after_tick(relayout, observed, now));
+        if tail.is_ok()
+            && events
+                .iter()
+                .any(|e| matches!(e, BackendEvent::OutputsChanged))
+        {
+            for output in self.state.tiled_outputs() {
+                if let Err(_) = self.apply_overflow_policy_for_output(output) {
+                    tracing::warn!("overflow policy failed for output {output:?}");
+                }
+            }
+        }
         match failure.or_else(|| tail.err()) {
             Some(error) => Err(error),
             None => Ok(()),
