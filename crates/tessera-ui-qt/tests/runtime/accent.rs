@@ -126,7 +126,9 @@ QQC2.ApplicationWindow {
     width: 550; height: 120; visible: true
     readonly property bool dark: true
     readonly property color card: Ui.surfaceBackground
-    Component.onCompleted: { Ui.host = window; Bus.attach(); }
+    property var previousHost
+    Component.onCompleted: { previousHost = Ui.host; Ui.host = window; Bus.attach(); }
+    function restore() { Ui.host = previousHost; }
     NumberRow { objectName: "probe-number"; width: parent.width; label: "Spacing"; from: 0; to: 10; value: 5 }
 }"#).expect("the slider probe is written");
         let probe = shim::load(&format!("file://{}", file.display())).expect("the slider probe loaded");
@@ -158,6 +160,9 @@ QQC2.ApplicationWindow {
             }
         }
         notify_accent(None);
+        // The next test of this process starts from the scheme and the host it found.
+        notify_scheme(SchemeChoice::System);
+        probe.invoke("restore");
         probe.invoke("close");
     }
 
@@ -185,7 +190,8 @@ QQC2.ApplicationWindow {
         tessera_ui::plugin::notify_accent(Some([0xaf, 0xff, 0x00]));
         support::settle();
         assert_eq!(probe.items_painting("narrow-action", [0xaf, 0xff, 0x00]), Some(1), "the free-colour face is present");
-        assert_eq!(probe.items_painting("narrow-action", [0, 0, 0]), Some(1), "the caption paints within the button");
+        // A layout is arranged when the window next polishes, which may follow the first grab.
+        assert!(support::until(|| probe.items_painting("narrow-action", [0, 0, 0]) == Some(1)), "the caption paints within the button");
         assert_eq!(probe.items_painting("overflow-", [0, 0, 0]), Some(0), "the long caption paints beyond the button");
         tessera_ui::plugin::notify_accent(None);
         probe.invoke("close");
@@ -248,10 +254,12 @@ QQC2.ApplicationWindow {
         support::settle();
         let read = |property| probe.text_of("wide-action", property).expect(property);
         let number = |property| read(property).parse::<f64>().expect(property);
-        let (right, width, left) = (number("iconRight"), number("iconWidth"), number("captionLeft"));
         let native_icon = [255, 0, 255];
         let middle = probe.items_painting("native-icon-middle", native_icon);
         let edge = probe.items_painting("native-icon-edge", native_icon);
+        // The grabs above polish the window; the layout may be arranged one frame later.
+        support::until(|| (120.0..240.0).contains(&number("iconRight")));
+        let (right, width, left) = (number("iconRight"), number("iconWidth"), number("captionLeft"));
         notify_accent(None);
         probe.invoke("close");
         assert_eq!((middle, edge), (Some(1), Some(0)), "the native button paints its icon near the centre, not at the edge");
@@ -276,7 +284,9 @@ QQC2.ApplicationWindow {
     id: frame
     width: 420; height: 120; visible: true
     readonly property bool dark: true
-    Component.onCompleted: { Ui.host = frame; Bus.attach(); }
+    property var previousHost
+    Component.onCompleted: { previousHost = Ui.host; Ui.host = frame; Bus.attach(); }
+    function restore() { Ui.host = previousHost; }
     readonly property color nativeField: view.Kirigami.Theme.backgroundColor
     readonly property color nativeInk: view.Kirigami.Theme.textColor
     Item {
@@ -307,6 +317,8 @@ QQC2.ApplicationWindow {
         let selection_ink = read("palette.highlightedText");
         let caption_painted = probe.items_painting(name, ink);
         notify_accent(None);
+        notify_scheme(SchemeChoice::System);
+        probe.invoke("restore");
         probe.invoke("close");
         assert_eq!(system_pair, (expected_face.clone(), expected_ink), "the dark field uses the theme's View pair");
         assert_eq!(free_face, expected_face, "a free accent leaves the unselected field face alone");
