@@ -25,9 +25,9 @@ use crate::preferences::pages::shell::page_head_id;
 mod surface;
 
 #[cfg(test)]
-mod selected_fill_tests;
+mod selected_fill;
 #[cfg(test)]
-mod surface_tests;
+mod surface_checks;
 
 pub struct ChoiceDisplay<'a> {
     pub placeholder: Option<&'a str>,
