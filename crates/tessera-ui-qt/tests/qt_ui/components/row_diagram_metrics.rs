@@ -9,9 +9,9 @@ use std::rc::Rc;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::diagram::{DiagramGeometry, RowDiagram};
 use tessera_ui::preferences::pages::previews;
+use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -23,6 +23,67 @@ use tessera_ui_qt::preferences::pictures::diagram::shapes_json;
 use tessera_ui_qt::profile::QtProfile;
 
 crate::support::qt_tests! {
+    fn a_picture_removed_from_a_card_is_cleared() {
+        let open = OpenWindow::open();
+        open.show(tessera_ui::SectionId::Mouse);
+        let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
+        let image = format!("{diagram}-artwork");
+        assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")));
+        assert!(open.root.set_text(&diagram, "shapes", ""));
+        support::settle();
+        assert_eq!(open.root.text_of(&image, "source").as_deref(), Some(""));
+        assert_eq!(open.root.text_of(&image, "visible").as_deref(), Some("false"));
+    }
+
+    fn replacing_a_picture_waiting_for_budget_keeps_the_old_picture() {
+        use tessera_ui::preview::artwork::{PictureBudget, PREPARED_BYTES_LIMIT};
+
+        let open = OpenWindow::open();
+        open.show(tessera_ui::SectionId::Mouse);
+        let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
+        let image = format!("{diagram}-artwork");
+        assert!(open.root.set_text(&diagram, "lessMotion", "true"));
+        assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")));
+        let width = open.number(&image, "width").round() as u32;
+        let height = open.number(&image, "height").round() as u32;
+        let old = open.root.item_rgba(&image, width, height).expect("the old picture paints");
+        let budget = PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT).expect("the budget is free");
+        let replacement = shapes_json(&DrawnValues::DEFAULT, &RowDiagram::SwapOnDrag.geometry());
+        assert!(open.root.set_text(&diagram, "shapes", &replacement));
+        support::settle();
+        let waiting = open.root.item_rgba(&image, width, height).expect("the old picture remains visible");
+        drop(budget);
+        assert_eq!(waiting, old, "the old picture must stay visible while the replacement waits");
+        assert!(support::until(|| open.root.item_rgba(&image, width, height).is_some_and(|pixels| pixels != old)));
+    }
+
+    fn reduced_motion_enabled_in_an_open_window_shows_the_settled_picture() {
+        let drawn = DrawnValues::DEFAULT;
+        let geometry = RowDiagram::PointerFollowsFocus.geometry();
+        let open = OpenWindow::builder().drawn(drawn).open();
+        open.show(tessera_ui::SectionId::Mouse);
+        let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
+        let image = format!("{diagram}-artwork");
+        assert!(open.root.set_text(&diagram, "lessMotion", "false"));
+        assert!(open.root.set_text(&diagram, "frameIndex", "0"));
+        assert!(open.root.set_text(&diagram, "lessMotion", "true"));
+        assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")));
+        let width = open.number(&image, "width").round() as u32;
+        let height = open.number(&image, "height").round() as u32;
+        let dark = open.root.text_of(&diagram, "dark").as_deref() == Some("true");
+        let expected = Artwork::Diagram(Diagram::for_geometry(&geometry, false).unwrap())
+            .frame(dark, Some(tessera_ui::preview::preview_palette(&drawn, dark)), None, Playback::Still)
+            .unwrap().raster(width, height).unwrap();
+        let actual = tessera_ui::thumbnail::Thumbnail {
+            width: width as usize,
+            height: height as usize,
+            rgba: open.root.item_rgba(&image, width, height).expect("the settled picture paints"),
+        };
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&actual, &expected);
+        let before = open.root.item_rgba(&image, width, height).unwrap();
+        support::settle();
+        assert_eq!(open.root.item_rgba(&image, width, height).unwrap(), before);
+    }
     /// Mouse artwork is present in both schemes and actually paints in Qt.
     fn the_diagram_model_carries_what_the_core_paints() {
         let drawn = DrawnValues::DEFAULT;
