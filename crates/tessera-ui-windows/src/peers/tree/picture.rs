@@ -69,30 +69,32 @@ pub(super) struct Picture {
     loading: Option<(usize, u64, u32, u32, u32)>,
     timer: Option<ComponentTimer>,
     budget_wait: Option<(u64, PictureBudgetWait)>,
-    motion: Option<(windows::UI::ViewManagement::UISettings, i64)>,
+
     window: Option<WindowEvents>,
 }
 
+thread_local! {
+    static WINDOW_PICTURES: std::cell::RefCell<Vec<(usize, usize, windows_reactor::ComponentCompletion<PictureMessage>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 struct WindowEvents {
-    hwnd: windows::Win32::Foundation::HWND,
     sender: Box<windows_reactor::ComponentCompletion<PictureMessage>>,
 }
 
 impl WindowEvents {
     fn new(
         hwnd: windows::Win32::Foundation::HWND,
+        secondary: bool,
         context: &ComponentContext<Picture>,
     ) -> Option<Self> {
-        use windows::Win32::UI::Shell::SetWindowSubclass;
+        if !crate::platform::window::observe_picture_window(hwnd, secondary) {
+            return None;
+        }
         let sender = Box::new(context.completion());
         let id = (&*sender as *const windows_reactor::ComponentCompletion<PictureMessage>) as usize;
-        // SAFETY: the box remains at this address until the subclass is removed.
-        unsafe {
-            SetWindowSubclass(hwnd, Some(picture_window_proc), id, id)
-                .ok()
-                .ok()?;
-        }
-        Some(Self { hwnd, sender })
+        WINDOW_PICTURES
+            .with_borrow_mut(|pictures| pictures.push((hwnd.0 as usize, id, (*sender).clone())));
+        Some(Self { sender })
     }
 }
 
@@ -100,58 +102,50 @@ impl Drop for WindowEvents {
     fn drop(&mut self) {
         let id =
             (&*self.sender as *const windows_reactor::ComponentCompletion<PictureMessage>) as usize;
-        // SAFETY: the subclass belongs to this window and is removed before its sender is freed.
-        unsafe {
-            let _ = windows::Win32::UI::Shell::RemoveWindowSubclass(
-                self.hwnd,
-                Some(picture_window_proc),
-                id,
-            );
-        }
+        WINDOW_PICTURES
+            .with_borrow_mut(|pictures| pictures.retain(|(_, current, _)| *current != id));
     }
 }
 
-unsafe extern "system" fn picture_window_proc(
+#[derive(Clone, Copy)]
+enum WindowSignal {
+    Motion(bool),
+    Visibility(bool),
+    Occlusion(bool),
+    Scale,
+}
+
+pub(crate) fn picture_window_message(
     hwnd: windows::Win32::Foundation::HWND,
     message: u32,
-    wparam: windows::Win32::Foundation::WPARAM,
-    lparam: windows::Win32::Foundation::LPARAM,
-    id: usize,
-    data: usize,
-) -> windows::Win32::Foundation::LRESULT {
+    value: usize,
+) {
     use windows::Win32::UI::WindowsAndMessaging::{
-        SIZE_MINIMIZED, WM_DPICHANGED, WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE,
+        SIZE_MINIMIZED, WM_DPICHANGED, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE,
     };
-    // SAFETY: the subclass is registered with the stable address of this sender.
-    let sender = unsafe { &*(data as *const windows_reactor::ComponentCompletion<PictureMessage>) };
-    match message {
-        WM_SHOWWINDOW => {
-            let _ = sender
-                .clone()
-                .complete(PictureMessage::Visibility(wparam.0 != 0));
-        }
-        WM_SIZE => {
-            let _ = sender.clone().complete(PictureMessage::Occlusion(
-                wparam.0 != SIZE_MINIMIZED as usize,
-            ));
-        }
-        WM_DPICHANGED => {
-            let _ = sender.clone().complete(PictureMessage::Scale);
-        }
-        WM_NCDESTROY => {
-            // SAFETY: the window is being destroyed and this subclass is still installed.
-            unsafe {
-                let _ = windows::Win32::UI::Shell::RemoveWindowSubclass(
-                    hwnd,
-                    Some(picture_window_proc),
-                    id,
-                );
-            }
-        }
-        _ => {}
+    let signal = match message {
+        WM_SETTINGCHANGE => WindowSignal::Motion(reduced_motion()),
+        WM_SHOWWINDOW => WindowSignal::Visibility(value != 0),
+        WM_SIZE => WindowSignal::Occlusion(value != SIZE_MINIMIZED as usize),
+        WM_DPICHANGED => WindowSignal::Scale,
+        _ => return,
+    };
+    let senders: Vec<_> = WINDOW_PICTURES.with_borrow(|pictures| {
+        pictures
+            .iter()
+            .filter(|(window, _, _)| *window == hwnd.0 as usize)
+            .map(|(_, _, sender)| sender.clone())
+            .collect()
+    });
+    for sender in senders {
+        let message = match signal {
+            WindowSignal::Motion(value) => PictureMessage::Motion(value),
+            WindowSignal::Visibility(value) => PictureMessage::Visibility(value),
+            WindowSignal::Occlusion(value) => PictureMessage::Occlusion(value),
+            WindowSignal::Scale => PictureMessage::Scale,
+        };
+        let _ = sender.complete(message);
     }
-    // SAFETY: forward the original message to the next subclass.
-    unsafe { windows::Win32::UI::Shell::DefSubclassProc(hwnd, message, wparam, lparam) }
 }
 
 impl Picture {
@@ -282,7 +276,7 @@ impl Picture {
         let Some(hwnd) = crate::platform::window::surface_window(secondary) else {
             return;
         };
-        let Some(window) = WindowEvents::new(hwnd, context) else {
+        let Some(window) = WindowEvents::new(hwnd, secondary, context) else {
             return;
         };
         // SAFETY: the handle identifies a live window of this process.
@@ -336,12 +330,11 @@ impl Picture {
             context,
         );
     }
-}
 
-impl Drop for Picture {
-    fn drop(&mut self) {
-        if let Some((settings, token)) = self.motion.take() {
-            let _ = settings.RemoveAnimationsEnabledChanged(token);
+    fn motion(&mut self, reduced: bool, context: &ComponentContext<Self>) {
+        if let Some(mut spec) = self.player.spec().cloned() {
+            spec.reduced_motion = reduced;
+            self.event(PictureEvent::Input(Box::new(spec)), context);
         }
     }
 }
@@ -351,26 +344,6 @@ impl Component for Picture {
     type Message = PictureMessage;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
-        use windows::Foundation::TypedEventHandler;
-        use windows::UI::ViewManagement::{
-            UISettings, UISettingsAnimationsEnabledChangedEventArgs,
-        };
-        let completion = context.completion();
-        let motion = UISettings::new().ok().and_then(|settings| {
-            let handler = TypedEventHandler::<
-                UISettings,
-                UISettingsAnimationsEnabledChangedEventArgs,
-            >::new(move |sender, _| {
-                let reduced = sender
-                    .as_ref()
-                    .and_then(|settings| settings.AnimationsEnabled().ok())
-                    .is_none_or(|enabled| !enabled);
-                let _ = completion.clone().complete(PictureMessage::Motion(reduced));
-                Ok(())
-            });
-            let token = settings.AnimationsEnabledChanged(&handler).ok()?;
-            Some((settings, token))
-        });
         let mut picture = Self {
             player: PicturePlayer::default(),
             clock: Instant::now(),
@@ -379,7 +352,7 @@ impl Component for Picture {
             loading: None,
             timer: None,
             budget_wait: None,
-            motion,
+
             window: None,
         };
         picture.event(
@@ -453,9 +426,7 @@ impl Component for Picture {
                 }
                 self.event(PictureEvent::BudgetAvailable { ticket }, context);
             }
-            PictureMessage::Motion(reduced) => {
-                self.event(PictureEvent::MotionChanged(reduced), context)
-            }
+            PictureMessage::Motion(reduced) => self.motion(reduced, context),
             PictureMessage::Visibility(visible) => {
                 self.event(
                     PictureEvent::Visibility {
@@ -470,7 +441,7 @@ impl Component for Picture {
             }
             PictureMessage::Scale => {
                 self.input(context.input(), context);
-                self.event(PictureEvent::MotionChanged(reduced_motion()), context);
+                self.motion(reduced_motion(), context);
             }
             PictureMessage::Wake => {
                 self.timer = None;
