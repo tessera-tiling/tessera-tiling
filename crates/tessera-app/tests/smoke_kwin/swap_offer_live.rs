@@ -570,6 +570,6 @@ fn real_swap_without_a_fitting_layout() {
     ];
     let sizes = swap_offer::scaled_no_fit_minima(work, &cycle);
     let setup = swap_offer::setup(&mut desktop, config, &sizes, work);
-    swap_offer::prove_no_fit(work, &setup.frame_minima, &cycle, 1);
-    swap_offer::no_fit(&mut desktop, "no-fit", 1, "No other layout has room");
+    swap_offer::prove_no_fit(work, &setup.frame_minima, &cycle, 3);
+    swap_offer::no_fit(&mut desktop, "no-fit", 3, "No other layout has room");
 }

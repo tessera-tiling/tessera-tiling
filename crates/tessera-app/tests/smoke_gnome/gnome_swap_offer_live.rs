@@ -402,8 +402,8 @@ fn real_swap_no_fit_has_no_suggestion() {
     ];
     let minima = scenario::scaled_no_fit_minima(work, &cycle);
     let setup = scenario::setup(&mut desktop, CONFIG, &minima, work);
-    scenario::prove_no_fit(work, &setup.frame_minima, &cycle, 1);
-    scenario::no_fit(&mut desktop, "no-fit", 1, "No other layout has room");
+    scenario::prove_no_fit(work, &setup.frame_minima, &cycle, 3);
+    scenario::no_fit(&mut desktop, "no-fit", 3, "No other layout has room");
 }
 
 struct ColorScheme(String);

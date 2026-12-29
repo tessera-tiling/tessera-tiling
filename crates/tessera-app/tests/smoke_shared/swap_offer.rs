@@ -222,11 +222,11 @@ pub fn prove_no_fit(
     );
 }
 
-/// Finds minimums that fit Tall but leave no built-in alternative after swapping windows 1 and 2.
+/// Finds four windows that fit Tall but have no built-in alternative after swapping windows 1 and 4.
 pub fn scaled_no_fit_minima(
     work: Rect,
     cycle: &[tessera_core::layout::LayoutId],
-) -> [(u32, u32); 3] {
+) -> [(u32, u32); 4] {
     use tessera_core::commands::{Command, apply_command};
     use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
     let width = |percent: u64| (u64::from(work.width()) * percent / 100) as u32;
@@ -234,49 +234,61 @@ pub fn scaled_no_fit_minima(
     let mut initial_rejected = 0;
     let mut swap_not_refused = 0;
     let mut alternative_found = 0;
+    let mut alternatives = std::collections::BTreeMap::<&'static str, usize>::new();
     for first_width in [35, 42, 48] {
-        for second_width in [35, 42, 48] {
+        for second_width in [25, 35, 45] {
             for third_width in [25, 35, 45] {
-                for first_height in [80, 85, 90] {
-                    for second_height in [25, 35, 42] {
-                        'candidate: for third_height in [25, 35, 42] {
-                            let minima = [
-                                (width(first_width), height(first_height)),
-                                (width(second_width), height(second_height)),
-                                (width(third_width), height(third_height)),
-                            ];
-                            // Frame decorations measured on GNOME, KDE and Xfce respectively.
-                            for (horizontal, vertical) in [(0, 0), (0, 28), (2, 25)] {
-                                let frames = minima.map(|(w, h)| (w + horizontal, h + vertical));
-                                let mut session = tall_session(work, &frames);
-                                session
-                                    .set_configured_layouts(cycle.to_vec())
-                                    .expect("fixture layout cycle");
-                                if session
-                                    .placements_for_output(tessera_core::model::OutputId::new(0))
-                                    .is_err()
-                                {
-                                    initial_rejected += 1;
-                                    continue 'candidate;
-                                }
-                                let Err(tessera_core::CoreError::ExchangeRefused(facts)) =
-                                    apply_command(
-                                        &mut session,
-                                        Command::SwapWindows {
-                                            left: WindowId::new(1),
-                                            right: WindowId::new(2),
-                                        },
-                                    )
-                                else {
-                                    swap_not_refused += 1;
-                                    continue 'candidate;
-                                };
-                                if suggest_builtin_swap_layout(&session, &facts).is_some() {
-                                    alternative_found += 1;
-                                    continue 'candidate;
+                for fourth_width in [25, 35, 45] {
+                    for first_height in [80, 85, 90] {
+                        for second_height in [20, 25, 30] {
+                            for third_height in [20, 25, 30] {
+                                'candidate: for fourth_height in [20, 25, 30] {
+                                    let minima = [
+                                        (width(first_width), height(first_height)),
+                                        (width(second_width), height(second_height)),
+                                        (width(third_width), height(third_height)),
+                                        (width(fourth_width), height(fourth_height)),
+                                    ];
+                                    // Frame decorations measured on GNOME, KDE and Xfce respectively.
+                                    for (horizontal, vertical) in [(0, 0), (0, 28), (2, 25)] {
+                                        let frames =
+                                            minima.map(|(w, h)| (w + horizontal, h + vertical));
+                                        let mut session = tall_session(work, &frames);
+                                        session
+                                            .set_configured_layouts(cycle.to_vec())
+                                            .expect("fixture layout cycle");
+                                        if session
+                                            .placements_for_output(
+                                                tessera_core::model::OutputId::new(0),
+                                            )
+                                            .is_err()
+                                        {
+                                            initial_rejected += 1;
+                                            continue 'candidate;
+                                        }
+                                        let Err(tessera_core::CoreError::ExchangeRefused(facts)) =
+                                            apply_command(
+                                                &mut session,
+                                                Command::SwapWindows {
+                                                    left: WindowId::new(1),
+                                                    right: WindowId::new(4),
+                                                },
+                                            )
+                                        else {
+                                            swap_not_refused += 1;
+                                            continue 'candidate;
+                                        };
+                                        if let Some((layout, _)) =
+                                            suggest_builtin_swap_layout(&session, &facts)
+                                        {
+                                            alternative_found += 1;
+                                            *alternatives.entry(layout.key()).or_default() += 1;
+                                            continue 'candidate;
+                                        }
+                                    }
+                                    return minima;
                                 }
                             }
-                            return minima;
                         }
                     }
                 }
@@ -284,7 +296,7 @@ pub fn scaled_no_fit_minima(
         }
     }
     panic!(
-        "no no-fit fixture for {work:?}: {initial_rejected} initial layouts rejected, {swap_not_refused} swaps not refused, {alternative_found} alternatives found"
+        "no no-fit fixture for {work:?}: {initial_rejected} initial layouts rejected, {swap_not_refused} swaps not refused, {alternative_found} alternatives found: {alternatives:?}"
     );
 }
 
@@ -307,8 +319,8 @@ fn no_fit_minima_are_proven_for_desktop_work_areas() {
         ),
     ] {
         let minima = scaled_no_fit_minima(work, &cycle);
-        let frames = frame_minima(&minima, &[extents; 3]);
-        prove_no_fit(work, &frames, &cycle, 1);
+        let frames = frame_minima(&minima, &[extents; 4]);
+        prove_no_fit(work, &frames, &cycle, 3);
     }
 }
 
