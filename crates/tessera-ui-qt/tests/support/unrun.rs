@@ -18,12 +18,10 @@ pub static TOOL_SKIPPED: AtomicUsize = AtomicUsize::new(0);
 /// Tests that skipped themselves in this process.
 pub static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 thread_local! {
-    static REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    pub(crate) static REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-pub fn set_reason(reason: &str) {
-    REASON.with_borrow_mut(|value| *value = Some(reason.to_owned()));
-}
+// Host-based cases set this state; the runtime binary only reads it.
 
 pub fn take_reason() -> Option<String> {
     REASON.with_borrow_mut(Option::take)

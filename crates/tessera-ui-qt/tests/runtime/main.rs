@@ -52,7 +52,7 @@ fn main() -> std::process::ExitCode {
                 ]
                 .concat()
             };
-            support::report_unrun("runtime", &tests, reason.reason());
+            support::report_unrun_with_skips("runtime", &tests, &[], reason.reason());
         }
         return reason.report("runtime");
     }
@@ -77,10 +77,10 @@ fn main() -> std::process::ExitCode {
             sheet_accessibility::TESTS,
         ]
         .concat();
-        return support::run("runtime", &live, None);
+        return support::run_with_skips("runtime", &live, &[], None);
     }
     if reload::qt_failed() {
-        support::report_unrun(
+        support::report_unrun_with_skips(
             "runtime",
             &[
                 reload::TESTS,
@@ -89,6 +89,7 @@ fn main() -> std::process::ExitCode {
                 accent::TESTS,
             ]
             .concat(),
+            &[],
             "Qt could not start on the offscreen platform",
         );
         return support::unrun::unrun("runtime", "Qt could not start on the offscreen platform");
@@ -101,7 +102,7 @@ fn main() -> std::process::ExitCode {
         accent::TESTS,
     ]
     .concat();
-    support::run("runtime", &all, None)
+    support::run_with_skips("runtime", &all, &[], None)
 }
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]

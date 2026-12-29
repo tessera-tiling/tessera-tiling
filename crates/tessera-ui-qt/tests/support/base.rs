@@ -222,15 +222,7 @@ pub fn report_unrun_with_skips(
         }
     }
 }
-pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
-    report_unrun_with_skips(binary, all, &[], reason);
-}
-
 /// Runs the selected cases on the Qt thread, preserving libtest-style output and filters.
-pub fn run(binary: &str, all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
-    run_with_skips(binary, all, &[], after_each)
-}
-
 pub fn run_with_skips(
     binary: &str,
     all: &[(&str, fn())],

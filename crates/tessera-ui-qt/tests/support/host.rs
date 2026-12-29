@@ -57,13 +57,17 @@ pub(crate) fn destroy_loaded_and_flush() {
     shim::flush_deferred_deletes();
 }
 
+fn set_reason(reason: &str) {
+    unrun::REASON.with_borrow_mut(|value| *value = Some(reason.to_owned()));
+}
+
 impl Unrun {
     /// One test cannot run.
     pub fn skip(self, what: &str) {
         match self {
             Self::Tool(reason) => skip_test(what, &reason),
             Self::Profile(reason) => {
-                unrun::set_reason(&reason);
+                set_reason(&reason);
                 unrun::binary::report_reason(what, &reason);
                 SKIPPED.fetch_add(1, Ordering::Relaxed);
             }
@@ -73,7 +77,7 @@ impl Unrun {
 
 /// Records a missing tool separately from an inapplicable profile.
 pub fn skip_test(what: &str, reason: &str) {
-    unrun::set_reason(reason);
+    set_reason(reason);
     unrun::binary::report_reason(what, reason);
     SKIPPED.fetch_add(1, Ordering::Relaxed);
     unrun::TOOL_SKIPPED.fetch_add(1, Ordering::Relaxed);
