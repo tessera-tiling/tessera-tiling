@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use tessera_core::geometry::{Insets, Rect};
 use tessera_core::layout::{
-    compute_layout, compute_layout_with_floors, LayoutError, LayoutId, LayoutOptions,
-    LayoutRequest, WindowFrameMargins, WindowMinimumSize, WindowTile,
+    LayoutError, LayoutId, LayoutOptions, LayoutRequest, WindowFrameMargins, WindowMinimumSize,
+    WindowTile, compute_layout, compute_layout_with_floors,
 };
 
 const WINDOW_COUNT: u64 = 100;
