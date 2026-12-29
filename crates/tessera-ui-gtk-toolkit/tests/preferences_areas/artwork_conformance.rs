@@ -731,3 +731,27 @@ fn gtk_empty_artwork_stops_drawing_after_its_first_draw() {
         surface.close();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        case.size = (1024, 1024);
+        surface.window.set_default_size(1024, 1024);
+        surface.show(&case);
+        assert_eq!(surface.area.as_ref().unwrap().width(), 1024);
+        assert_eq!(surface.area.as_ref().unwrap().height(), 1024);
+        surface.assert_still(&case);
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
