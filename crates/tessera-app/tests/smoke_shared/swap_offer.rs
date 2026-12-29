@@ -8,8 +8,8 @@ use tessera_core::geometry::Rect;
 pub trait Desktop {
     /// Starts the real Tessera application with the supplied private configuration.
     fn start(&mut self, config: &str);
-    /// Opens one fixture window per minimum size, in order, on the test output.
-    fn open_windows(&mut self, minimum_sizes: &[(u32, u32)]);
+    /// Opens the fixture windows and returns their compositor-reported frame extents in the same order.
+    fn open_windows(&mut self, minimum_sizes: &[(u32, u32)]) -> Vec<tessera_backend::FrameExtents>;
     /// Reads the fixture window frames from the compositor, not from Tessera.
     fn frames(&mut self) -> Vec<Rect>;
     /// Focuses fixture window `index` through the desktop's real input mechanism.
@@ -22,6 +22,8 @@ pub trait Desktop {
     fn press_button(&mut self, label: &str);
     /// Captures the visible session for the named case.
     fn capture(&mut self, case: &str);
+    /// Reads the text of the visible offer from the desktop notification.
+    fn notice_text(&mut self) -> String;
     /// Stops the application and windows started by this fixture.
     fn stop(&mut self);
 }
@@ -38,7 +40,11 @@ fn tall_session(work: Rect, minimum_sizes: &[(u32, u32)]) -> tessera_core::model
     session.set_output_layout(output, LayoutId::Tall);
     session.update_policy(|policy| {
         policy.new_windows_to_main = false;
-        policy.window_frame_margins = WindowFrameMargins { enabled: true, smart: false, size: 5 };
+        policy.window_frame_margins = WindowFrameMargins {
+            enabled: true,
+            smart: false,
+            size: 5,
+        };
     });
     for id in 1..=4 {
         let mut window = Window::new(WindowId::new(id), output, WorkspaceId::new(0));
@@ -48,55 +54,130 @@ fn tall_session(work: Rect, minimum_sizes: &[(u32, u32)]) -> tessera_core::model
     assert_eq!(minimum_sizes.len(), 4, "the fixture requires four windows");
     for (index, &(width, height)) in minimum_sizes.iter().enumerate() {
         if width != 0 || height != 0 {
-            session.set_declared_minimum(WindowId::new(index as u64 + 1), LearnedMinimum { width, height });
+            session.set_declared_minimum(
+                WindowId::new(index as u64 + 1),
+                LearnedMinimum { width, height },
+            );
         }
     }
     session
 }
 
+fn ordered_frames(session: &tessera_core::model::Session) -> Vec<Rect> {
+    let mut placements = session
+        .placements_for_output(tessera_core::model::OutputId::new(0))
+        .expect("the neutral layout fits");
+    placements.sort_by_key(|placement| placement.window);
+    placements
+        .into_iter()
+        .map(|placement| placement.frame)
+        .collect()
+}
+
 /// The four Tall frames predicted by the neutral model, including the declared minima.
 pub fn tall_plan(work: Rect, minimum_sizes: &[(u32, u32)]) -> Vec<Rect> {
-    use tessera_core::model::OutputId;
-    tall_session(work, minimum_sizes).placements_for_output(OutputId::new(0)).unwrap().into_iter().map(|placement| placement.frame).collect()
+    ordered_frames(&tall_session(work, minimum_sizes))
 }
 
-fn same_frames(actual: &[Rect], expected: &[Rect]) -> bool {
-    actual.len() == expected.len() && actual.iter().zip(expected).all(|(a, b)| {
-        a.x().abs_diff(b.x()) <= 2 && a.y().abs_diff(b.y()) <= 2 && a.width().abs_diff(b.width()) <= 2 && a.height().abs_diff(b.height()) <= 2
-    })
-}
-
-/// Scales the Tall-to-Wide fixture and proves it on the neutral solver before opening windows.
-pub fn wide_offer_minima(work: Rect) -> [(u32, u32); 4] {
-    use tessera_core::commands::{Command, apply_command};
-    use tessera_core::layout::{LayoutId, WindowId, suggest_builtin_swap_layout};
-    use tessera_core::model::OutputId;
-    let width = (u64::from(work.width()) * 800 / 1800) as u32;
-    let height = (u64::from(work.height()) * 600 / 1129) as u32;
-    let minimum_sizes = [(width, height), (0, 0), (width, height), (0, 0)];
-    let output = OutputId::new(0);
-    let mut session = tall_session(work, &minimum_sizes);
-    let before = session.placements_for_output(output).unwrap();
-    let tessera_core::CoreError::ExchangeRefused(facts) = apply_command(
-        &mut session,
-        Command::SwapWindows {
-            left: WindowId::new(1),
-            right: WindowId::new(4),
-        },
-    )
-    .expect_err("scaled fixture must refuse the original swap") else {
-        panic!("scaled fixture did not produce an exchange refusal")
-    };
+/// Converts client minimums to frame minimums using each window's observed decoration.
+pub fn frame_minima(
+    minimum_sizes: &[(u32, u32)],
+    extents: &[tessera_backend::FrameExtents],
+) -> Vec<(u32, u32)> {
     assert_eq!(
-        suggest_builtin_swap_layout(&session, &facts).map(|(layout, _)| layout),
-        Some(LayoutId::Wide),
-        "scaled fixture must suggest Wide"
+        minimum_sizes.len(),
+        extents.len(),
+        "every fixture window needs observed frame extents"
     );
+    minimum_sizes
+        .iter()
+        .zip(extents)
+        .map(|(&(width, height), extent)| {
+            (
+                if width == 0 {
+                    0
+                } else {
+                    width
+                        .checked_add(extent.horizontal())
+                        .expect("frame minimum width")
+                },
+                if height == 0 {
+                    0
+                } else {
+                    height
+                        .checked_add(extent.vertical())
+                        .expect("frame minimum height")
+                },
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn frame_minimum_includes_reported_decorations() {
+    use tessera_backend::FrameExtents;
+    let minima = [(910, 612), (0, 0), (910, 612), (0, 0)];
+    let extents = [FrameExtents::new(1, 1, 24, 1); 4];
     assert_eq!(
-        session.placements_for_output(output).unwrap(),
+        frame_minima(&minima, &extents),
+        [(912, 637), (0, 0), (912, 637), (0, 0)]
+    );
+}
+
+/// The suggested layout and its exact frames in original window order.
+pub struct ExpectedOffer {
+    pub layout: tessera_core::layout::LayoutId,
+    pub frames: Vec<Rect>,
+}
+
+/// Refuses swap 1↔4 using the configured cycle, then stages the suggested layout and frames.
+pub fn prove_offer(
+    work: Rect,
+    minimum_sizes: &[(u32, u32)],
+    cycle: &[tessera_core::layout::LayoutId],
+) -> ExpectedOffer {
+    use tessera_core::commands::{Command, apply_command, stage_swap};
+    use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
+    use tessera_core::model::OutputId;
+    let output = OutputId::new(0);
+    let mut session = tall_session(work, minimum_sizes);
+    session
+        .set_configured_layouts(cycle.to_vec())
+        .expect("fixture layout cycle");
+    let before = ordered_frames(&session);
+    let left = WindowId::new(1);
+    let right = WindowId::new(4);
+    let tessera_core::CoreError::ExchangeRefused(facts) =
+        apply_command(&mut session, Command::SwapWindows { left, right })
+            .expect_err("fixture must refuse the original swap")
+    else {
+        panic!("fixture did not produce an exchange refusal")
+    };
+    let layout = suggest_builtin_swap_layout(&session, &facts)
+        .map(|(layout, _)| layout)
+        .expect("fixture must suggest a layout");
+    assert_eq!(
+        ordered_frames(&session),
         before,
         "refusal changed the fixture"
     );
+    let mut staged = stage_swap(&session, left, right).expect("the exchange can be staged");
+    staged.set_output_layout(output, layout);
+    ExpectedOffer {
+        layout,
+        frames: ordered_frames(&staged),
+    }
+}
+
+/// Scales the fixture and checks the neutral solver before opening windows.
+pub fn scaled_offer_minima(
+    work: Rect,
+    cycle: &[tessera_core::layout::LayoutId],
+) -> [(u32, u32); 4] {
+    let width = (u64::from(work.width()) * 800 / 1800) as u32;
+    let height = (u64::from(work.height()) * 600 / 1129) as u32;
+    let minimum_sizes = [(width, height), (0, 0), (width, height), (0, 0)];
+    let _ = prove_offer(work, &minimum_sizes, cycle);
     minimum_sizes
 }
 
@@ -104,7 +185,13 @@ pub fn wide_offer_minima(work: Rect) -> [(u32, u32); 4] {
 fn scaled_xfce_fixture_is_proven_by_the_neutral_solver() {
     let work = Rect::new(0, 0, 2048, 1152).unwrap();
     assert_eq!(
-        wide_offer_minima(work),
+        scaled_offer_minima(
+            work,
+            &[
+                tessera_core::layout::LayoutId::Tall,
+                tessera_core::layout::LayoutId::Wide
+            ]
+        ),
         [(910, 612), (0, 0), (910, 612), (0, 0)]
     );
 }
@@ -116,31 +203,44 @@ pub enum Decision {
     Dismiss,
 }
 
-/// Starts the application and opens the windows, then waits for three stable reads 200 ms apart matching the neutral Tall plan.
+/// Ready fixture frames and measured frame minima used by the neutral solver.
+pub struct Setup {
+    pub frames: Vec<Rect>,
+    pub frame_minima: Vec<(u32, u32)>,
+}
+
+/// Starts the application and waits for three stable reads matching the neutral Tall plan.
 pub fn setup(
     desktop: &mut impl Desktop,
     config: &str,
     minimum_sizes: &[(u32, u32)],
     work: Rect,
-) -> Vec<Rect> {
+) -> Setup {
     desktop.start(config);
-    desktop.open_windows(minimum_sizes);
-    let expected = tall_plan(work, minimum_sizes);
+    let extents = desktop.open_windows(minimum_sizes);
+    let minima = frame_minima(minimum_sizes, &extents);
+    let expected = tall_plan(work, &minima);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let first = desktop.frames();
-        if same_frames(&first, &expected) {
+        if first == expected {
             std::thread::sleep(Duration::from_millis(200));
             let second = desktop.frames();
             if second == first {
                 std::thread::sleep(Duration::from_millis(200));
                 let third = desktop.frames();
                 if third == second {
-                    return third;
+                    return Setup {
+                        frames: third,
+                        frame_minima: minima,
+                    };
                 }
             }
         }
-        assert!(Instant::now() < deadline, "fixture windows not settled on neutral plan {expected:?}: {first:?}");
+        assert!(
+            Instant::now() < deadline,
+            "fixture windows not settled on neutral plan {expected:?}: {first:?}"
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -149,7 +249,11 @@ fn focus_fourth(desktop: &mut impl Desktop) {
     desktop.focus_window(3);
     let deadline = Instant::now() + Duration::from_secs(5);
     while desktop.focused_window() != Some(3) {
-        assert!(Instant::now() < deadline, "compositor focus never reached window 4: {:?}", desktop.focused_window());
+        assert!(
+            Instant::now() < deadline,
+            "compositor focus never reached window 4: {:?}",
+            desktop.focused_window()
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -157,18 +261,33 @@ fn focus_fourth(desktop: &mut impl Desktop) {
 /// Without minimum-size conflicts, focusing window 4 and pressing `swap-main` must exchange windows 1 and 4.
 pub fn shortcut_control(desktop: &mut impl Desktop, output_left: i32) {
     let before = desktop.frames();
-    assert_eq!(before.len(), 4, "the control requires four compositor windows");
-    assert!(before.iter().all(|frame| frame.x() >= output_left), "control windows are on the wrong output: {before:?}");
+    assert_eq!(
+        before.len(),
+        4,
+        "the control requires four compositor windows"
+    );
+    assert!(
+        before.iter().all(|frame| frame.x() >= output_left),
+        "control windows are on the wrong output: {before:?}"
+    );
     focus_fourth(desktop);
     desktop.press_shortcut("swap-main");
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let after = desktop.frames();
-        if after.len() == 4 && after[0] == before[3] && after[3] == before[0] && after[1] == before[1] && after[2] == before[2] {
+        if after.len() == 4
+            && after[0] == before[3]
+            && after[3] == before[0]
+            && after[1] == before[1]
+            && after[2] == before[2]
+        {
             eprintln!("shortcut control: before {before:?}, after {after:?}");
             return;
         }
-        assert!(Instant::now() < deadline, "shortcut did not exchange windows one and four: before {before:?}, after {after:?}");
+        assert!(
+            Instant::now() < deadline,
+            "shortcut did not exchange windows one and four: before {before:?}, after {after:?}"
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -179,13 +298,27 @@ pub fn exercise(
     case: &str,
     decision: Decision,
     output_left: i32,
+    expected: &ExpectedOffer,
+    localizer: &tessera_i18n::Localizer,
 ) -> Vec<Rect> {
     let before = desktop.frames();
-    assert!(!before.is_empty(), "the compositor returned no fixture windows");
-    assert!(before.iter().all(|frame| frame.x() >= output_left), "windows are on the wrong output: {before:?}");
+    assert!(
+        !before.is_empty(),
+        "the compositor returned no fixture windows"
+    );
+    assert!(
+        before.iter().all(|frame| frame.x() >= output_left),
+        "windows are on the wrong output: {before:?}"
+    );
     focus_fourth(desktop);
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
+    let text = desktop.notice_text();
+    let expected_name = tessera_ui::preferences::layout_label(expected.layout, localizer);
+    assert!(
+        text.contains(&expected_name),
+        "notice did not name the suggested layout {expected_name:?}: {text:?}"
+    );
     assert_eq!(
         desktop.frames(),
         before,
@@ -199,17 +332,14 @@ pub fn exercise(
     match decision {
         Decision::Apply => loop {
             let after = desktop.frames();
-            if after != before {
-                assert!(
-                    after.iter().all(|frame| frame.x() >= output_left),
-                    "accepted offer moved a window off its output: {after:?}"
-                );
+            if after == expected.frames {
                 eprintln!("{case}: before {before:?}, after {after:?}");
                 break;
             }
             assert!(
                 Instant::now() < deadline,
-                "accepted offer never changed window frames: {after:?}"
+                "accepted offer did not reach the neutral plan {:?}: {after:?}",
+                expected.frames
             );
             std::thread::sleep(Duration::from_millis(100));
         },
@@ -250,7 +380,13 @@ pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) {
 }
 
 /// Starts a fresh private application configuration, shows an offer and captures the selected theme.
-pub fn theme(desktop: &mut impl Desktop, case: &str, config: &str, minimum_sizes: &[(u32, u32)], work: Rect) {
+pub fn theme(
+    desktop: &mut impl Desktop,
+    case: &str,
+    config: &str,
+    minimum_sizes: &[(u32, u32)],
+    work: Rect,
+) {
     desktop.stop();
     setup(desktop, config, minimum_sizes, work);
     focus_fourth(desktop);
