@@ -53,7 +53,7 @@ fn render(draw: impl FnOnce(&cairo::Context)) -> Pixels {
     }
 }
 
-fn render_picture(picture: &super::super::picture::Picture) -> Pixels {
+fn render_picture(picture: &super::super::picture::Picture, ready: impl Fn(&Pixels) -> bool) -> Pixels {
     use gtk4::prelude::*;
     picture.held.borrow_mut().animations = false;
     let window = gtk4::Window::new();
@@ -64,17 +64,17 @@ fn render_picture(picture: &super::super::picture::Picture) -> Pixels {
         super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
     });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-    while !picture.held.borrow().has_prepared_frame() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "picture preparation timed out"
-        );
+    let result = loop {
         while gtk4::glib::MainContext::default().iteration(false) {}
+        let pixels = render(|cr| {
+            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+        });
+        if picture.held.borrow().has_prepared_frame() && ready(&pixels) {
+            break pixels;
+        }
+        assert!(std::time::Instant::now() < deadline, "picture preparation timed out");
         std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    let result = render(|cr| {
-        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-    });
+    };
     window.set_child(None::<&gtk4::Widget>);
     window.destroy();
     result
@@ -149,7 +149,7 @@ fn artwork_gtk_real_welcome_uses_neutral_approved_picture() {
         .unwrap()
         .raster(320, 200)
         .unwrap();
-    let actual = render_picture(&picture);
+    let actual = render_picture(&picture, |_| true);
     let mut wrong = 0;
     for y in 0..200usize {
         for x in 0..320usize {
@@ -206,7 +206,7 @@ fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
         .unwrap()
         .raster(320, 200)
         .unwrap();
-    let actual = render_picture(&picture);
+    let actual = render_picture(&picture, |_| true);
     let mut wrong = 0;
     for y in 0..200usize {
         for x in 0..320usize {
@@ -272,7 +272,13 @@ fn artwork_gtk_peer_repaints_when_layout_changes() {
             .unwrap()
             .raster(320, 200)
             .unwrap();
-        let actual = render_picture(&picture);
+        let actual = render_picture(&picture, |actual| {
+            [(30, 45), (30, 125), (210, 55), (210, 155)].into_iter().all(|(x, y)| {
+                let pixel = expected.rgba.as_chunks::<4>().0[y * 320 + x];
+                let premul = |c: u8| ((u16::from(c) * u16::from(pixel[3]) + 127) / 255) as u8;
+                near(actual.at(x as f64, y as f64), [premul(pixel[0]), premul(pixel[1]), premul(pixel[2]), pixel[3]])
+            })
+        });
         for (x, y) in [(30, 45), (30, 125), (210, 55), (210, 155)] {
             let a = actual.at(x as f64, y as f64);
             let p = expected.rgba.as_chunks::<4>().0[y * 320 + x];
