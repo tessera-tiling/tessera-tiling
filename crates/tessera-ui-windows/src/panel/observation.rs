@@ -6,7 +6,7 @@ use std::time::Duration;
 use tessera_ui::{EnvironmentAppearance, toolkit::names::ColorScheme};
 use tessera_ui_platform_windows::{WindowsEnvironmentAppearance, contrast_theme};
 use tessera_ui_test_support::conformance::guide::{Value, fixture, json, verify};
-use windows::Win32::UI::Accessibility::UIA_WindowControlTypeId;
+use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_IsDialogPropertyId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_ESCAPE, keybd_event,
 };
@@ -80,14 +80,22 @@ pub(super) fn on_tick() {
 
 fn observe() -> Value {
     let window = wait_until(WAIT, process_window).unwrap();
-    let (title, role) = wait_until(WAIT, || {
-        with_uia(window, |_, root| {
-            // SAFETY: the root belongs to the live test window on this automation thread.
+    let (title, is_dialog) = wait_until(WAIT, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: the root and descendants belong to the live test window.
             unsafe {
-                Ok((
-                    String::from_utf16_lossy(&root.CurrentName()?),
-                    root.CurrentControlType()?,
-                ))
+                let title = String::from_utf16_lossy(&root.CurrentName()?);
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut is_dialog = false;
+                for i in 0..all.Length()? {
+                    let element = all.GetElement(i)?;
+                    if String::from_utf16_lossy(&element.CurrentName()?) == title {
+                        let value = element.GetCurrentPropertyValue(UIA_IsDialogPropertyId)?;
+                        is_dialog |= bool::try_from(&value).unwrap_or(false);
+                    }
+                }
+                Ok((title, is_dialog))
             }
         })
     })
@@ -96,11 +104,7 @@ fn observe() -> Value {
     *REQUEST.lock().unwrap() = Some(send);
     let mut frame = recv.recv_timeout(WAIT).expect("WinUI canvas paint");
     frame["title"] = json!(title);
-    frame["role"] = json!(if role == UIA_WindowControlTypeId {
-        "window"
-    } else {
-        "other"
-    });
+    frame["role"] = json!(if is_dialog { "dialog" } else { "other" });
     frame
 }
 

@@ -323,6 +323,11 @@ impl Component for Window {
         });
         Border::new()
             .element_ref(&panel)
+            .automation_name(&input.title)
+            .automation_is_dialog(matches!(
+                Panel::ROLE,
+                tessera_ui::toolkit::component::Role::Dialog
+            ))
             .is_tab_stop(true)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
                 info.key.0 == 27 && sender.send(Message::Close)

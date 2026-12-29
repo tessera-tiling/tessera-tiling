@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The guide is an overlay, outside the preferences tree. Record logical pixels and
 //! RGB bytes in paint order so duplicate labels and decorative cells stay distinct.
-pub use serde_json::{Value, json};
+pub use serde_json::{json, Value};
 use tessera_ui::panel::{Contrast, Panel, PanelEvent, Scene};
 use tessera_ui::toolkit::{appearance::EnvironmentAppearance, names::ColorScheme};
 
@@ -155,7 +155,6 @@ fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> V
         // Preserve platform roles. A window control alone cannot establish a dialog subtype.
         expected[state]["role"] = json!(match provider {
             "macos" => "AXWindow",
-            "winui" => "window",
             _ => "dialog",
         });
         for cell in expected[state]["cells"].as_array_mut().unwrap() {

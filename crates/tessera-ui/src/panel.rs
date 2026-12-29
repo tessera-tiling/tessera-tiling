@@ -2,8 +2,8 @@
 //! The shortcut guide. Providers draw the same bands and return only user input.
 use crate::accent;
 use crate::preferences::{
-    PreferencesModel, layout_label, pages::shortcuts::keycap_titles_on,
-    sections::describe_command_shortcuts,
+    layout_label, pages::shortcuts::keycap_titles_on, sections::describe_command_shortcuts,
+    PreferencesModel,
 };
 use crate::toolkit::names::ColorScheme;
 use tessera_i18n::Localizer;
@@ -50,8 +50,8 @@ mod controller;
 pub use controller::Controller;
 mod interaction;
 pub use interaction::{
-    GUIDE_ABOVE_WINDOWS, GUIDE_FOCUS_OUTLINE, GUIDE_FOREGROUND_POLL, GuideForeground,
-    GuideForegroundStep, GuideScroll, GuideViewport,
+    GuideForeground, GuideForegroundStep, GuideScroll, GuideViewport, GUIDE_ABOVE_WINDOWS,
+    GUIDE_FOCUS_OUTLINE, GUIDE_FOREGROUND_POLL,
 };
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Held {
@@ -76,12 +76,20 @@ impl PanelEvent {
     }
 
     pub const fn edit_activation(focused: bool) -> Option<Self> {
-        if focused { Some(Self::Change) } else { None }
+        if focused {
+            Some(Self::Change)
+        } else {
+            None
+        }
     }
 
     /// The result of an ending control: shortcut change or ordinary dismissal.
     pub const fn dismissal(change: bool) -> Self {
-        if change { Self::Change } else { Self::Closed }
+        if change {
+            Self::Change
+        } else {
+            Self::Closed
+        }
     }
 
     /// What one place for the last event holds when `self` comes after `earlier`: nothing takes
@@ -120,6 +128,8 @@ pub trait PanelSurface {
 }
 
 impl Panel {
+    pub const ROLE: crate::toolkit::component::Role = crate::toolkit::component::Role::Dialog;
+
     /// Resolves the panel mark and the key pair independently from the raw accent.
     pub fn paint_with(&mut self, accent: [u8; 3]) {
         self.accent =
@@ -401,4 +411,4 @@ impl Band {
 mod picture;
 mod scene;
 pub use picture::Picture;
-pub use scene::{Cell, Contrast, LINE, Scene, frame_in};
+pub use scene::{frame_in, Cell, Contrast, Scene, LINE};

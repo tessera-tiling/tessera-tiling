@@ -23,7 +23,25 @@ fn windows_return() {
     exercise(true);
 }
 fn exercise(returning: bool) {
-    crate::windows_live::wait_for_clear_desktop();
+    if crate::windows_live::banner_visible() {
+        let duration = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-ItemProperty -Path 'HKCU:\\Control Panel\\Accessibility' -Name MessageDuration -ErrorAction SilentlyContinue).MessageDuration"])
+            .output()
+            .ok()
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(5);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(duration.saturating_add(5));
+        while crate::windows_live::banner_visible() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        if crate::windows_live::banner_visible() {
+            let owner = crate::windows_live::banner_description().unwrap_or_else(|| "unknown owner".to_owned());
+            let case = if returning { "windows_return" } else { "multi_output_layout_command_acts_on_the_pointer_output" };
+            common::test_env::unrun(case, "notification", &owner);
+            return;
+        }
+    }
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("multi_output.ps1");
     std::fs::write(&script, SCRIPT).unwrap();
@@ -148,9 +166,9 @@ try {
     $env:XDG_CONFIG_HOME = $env:APPDATA
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
     # The console that runs this test sits on the first display; floating it leaves that display to the fixture pair.
-    Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfocus-follows-mouse: true`nfloating:`n  - process_name: WindowsTerminal.exe`n  - process_name: conhost.exe`nlayouts:`n  - tall`n  - wide"
+    Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nlayout-suggestions: false`nfloat-small-windows: false`nfocus-follows-mouse: true`nfloating:`n  - process_name: WindowsTerminal.exe`n  - process_name: conhost.exe`nlayouts:`n  - tall`n  - wide"
     if ($env:TESSERA_RETURN -eq '1') {
-        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^tessera-mo-'`nlayouts: [tall]"
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nlayout-suggestions: false`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^tessera-mo-'`nlayouts: [tall]"
     }
     $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled','--log' -PassThru -RedirectStandardOutput (Join-Path $Dir 'app.out') -RedirectStandardError (Join-Path $Dir 'app.err')
     TesseraDo 'arrangement-independent-per-output'

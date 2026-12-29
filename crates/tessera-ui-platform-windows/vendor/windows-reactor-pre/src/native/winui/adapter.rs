@@ -147,6 +147,9 @@ impl WinUiAdapter {
                 Mutation::SetAutomationRaw { object, raw } => {
                     self.set_automation_raw(*object, *raw)?;
                 }
+                Mutation::SetAutomationIsDialog { object, is_dialog } => {
+                    self.set_automation_is_dialog(*object, *is_dialog)?;
+                }
                 Mutation::SetEvents { object, set, clear } => {
                     self.set_events(*object, set, clear)?;
                 }
