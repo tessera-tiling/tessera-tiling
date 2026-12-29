@@ -422,8 +422,18 @@ fn accepted_midpoint_does_not_restore_before_the_inventory_observes_it() {
     let mut c = conciliator();
     c.plan_frames(&[place(wid(1), original)]);
     c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
-    c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    c.settle(outcome(wid(1), original, clamped, SettleStatus::Rejected));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(
+            wid(1),
+            original,
+            clamped,
+            SettleStatus::Rejected
+        ))
+    ));
     c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1));
     c.settle(outcome(wid(1), midpoint, midpoint, SettleStatus::Applied));
     assert!(
@@ -436,6 +446,14 @@ fn accepted_midpoint_does_not_restore_before_the_inventory_observes_it() {
             .corrections,
         vec![request(wid(1), original)]
     );
+    c.settle(outcome(wid(1), original, original, SettleStatus::Applied));
+    for millis in [4, 1000, 5000] {
+        assert!(
+            c.reconcile(&[seen(wid(1), original)], &none(), at(t0, millis))
+                .corrections
+                .is_empty()
+        );
+    }
 }
 
 #[test]
@@ -449,7 +467,12 @@ fn a_midpoint_that_reaches_a_different_size_restores_the_plan() {
     c.plan_frames(&[place(wid(1), original)]);
     c.reconcile(&[seen(wid(1), first)], &none(), t0);
     c.settle(outcome(wid(1), original, first, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(wid(1), original, first, SettleStatus::Clamped))
+    ));
     c.reconcile(&[seen(wid(1), first)], &none(), at(t0, 1));
     c.settle(outcome(wid(1), midpoint, second, SettleStatus::Clamped));
     assert_eq!(
@@ -474,8 +497,18 @@ fn midpoint_observed_before_its_answer_still_restores_the_plan() {
     let mut c = conciliator();
     c.plan_frames(&[place(wid(1), original)]);
     c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
-    c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    c.settle(outcome(wid(1), original, clamped, SettleStatus::Rejected));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(
+            wid(1),
+            original,
+            clamped,
+            SettleStatus::Rejected
+        ))
+    ));
     c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1));
     assert!(
         c.reconcile(&[seen(wid(1), midpoint)], &none(), at(t0, 2))
@@ -490,6 +523,14 @@ fn midpoint_observed_before_its_answer_still_restores_the_plan() {
             .corrections,
         vec![request(wid(1), original)]
     );
+    c.settle(outcome(wid(1), original, original, SettleStatus::Applied));
+    for millis in [4, 1000, 5000] {
+        assert!(
+            c.reconcile(&[seen(wid(1), original)], &none(), at(t0, millis))
+                .corrections
+                .is_empty()
+        );
+    }
 }
 
 #[test]
@@ -502,7 +543,12 @@ fn dragging_during_measurement_rejects_its_late_answer() {
     c.plan_frames(&[place(wid(1), original)]);
     c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
     c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(wid(1), original, clamped, SettleStatus::Clamped))
+    ));
     assert_eq!(
         c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1))
             .corrections,
@@ -534,7 +580,12 @@ fn a_closed_window_rejects_its_in_flight_measurement() {
     c.plan_frames(&[place(wid(1), original)]);
     c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
     c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(wid(1), original, clamped, SettleStatus::Clamped))
+    ));
     c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1));
     c.forget(wid(1));
     let late = outcome(wid(1), midpoint, midpoint, SettleStatus::Applied);
@@ -554,7 +605,12 @@ fn a_replaced_plan_rejects_its_in_flight_measurement() {
     c.plan_frames(&[place(wid(1), original)]);
     c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
     c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(wid(1), original, clamped, SettleStatus::Clamped))
+    ));
     c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1));
     c.plan_frames(&[place(wid(1), replacement)]);
     let late = outcome(wid(1), midpoint, midpoint, SettleStatus::Applied);
@@ -578,7 +634,12 @@ fn accepted_measurement(c: &mut LayoutConciliator, t0: Instant) {
         vec![request(wid(1), original)]
     );
     c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
-    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(c.measure_frame(
+        wid(1),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(outcome(wid(1), original, clamped, SettleStatus::Clamped))
+    ));
     assert_eq!(
         c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1))
             .corrections,

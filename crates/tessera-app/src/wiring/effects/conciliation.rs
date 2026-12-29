@@ -265,15 +265,15 @@ impl App {
             if let Some(planned) = self.frames.conciliator.planned_frame(window) {
                 self.corroborate_size_limit(window, planned, observed)?;
             }
-            if let Some((original, target)) = self.state.size_measurement_request(window, observed)
+            if let Some((first, target)) = self.state.size_measurement_request(window, observed)
                 && !self.frames.conciliator.measure_frame(
                     window,
-                    original,
+                    first.requested,
                     target,
-                    tessera_core::conciliation::MeasurementPurpose::ConfirmLimit,
+                    tessera_core::conciliation::MeasurementPurpose::ConfirmLimit(first),
                 )
             {
-                self.state.cancel_size_measurement(window, None);
+                self.state.defer_size_measurement(window);
             }
         }
         if !self.state.policy.tiling_enabled {

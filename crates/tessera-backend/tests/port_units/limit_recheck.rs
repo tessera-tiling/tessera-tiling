@@ -383,11 +383,17 @@ fn fixed_main_window_gives_its_unused_width_to_both_stack_windows() {
     conc.settle(first);
     session.measure_size_reply(first);
     session.observe(ObservedChange::Rebuild(snapshot(fixed)));
-    let (original, midpoint) = session
+    let (sample, midpoint) = session
         .size_measurement_request(main, fixed)
         .unwrap_or_else(|| panic!("no recheck for desired={desired:?}, fixed={fixed:?}"));
+    let original = sample.requested;
     assert_ne!(midpoint, original, "the confirmation must reach the client");
-    assert!(conc.measure_frame(main, original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(conc.measure_frame(
+        main,
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(sample)
+    ));
     assert!(
         conc.reconcile(&observed(fixed), &held, clock.now())
             .corrections
@@ -458,4 +464,146 @@ fn fixed_main_window_gives_its_unused_width_to_both_stack_windows() {
         );
     }
     assert_eq!(client.0.borrow().len(), 2);
+}
+
+#[test]
+fn a_late_larger_frame_removes_a_learned_maximum_and_restores_the_plan() {
+    let mut session = Session::default();
+    let output = OutputId::new(0);
+    session.set_work_area(output, frame(1800));
+    session.set_output_layout(output, LayoutId::Column);
+    session.update_policy(|policy| policy.window_frame_margins.enabled = false);
+    inventory(&mut session, frame(520), 1800);
+    let first = SettleOutcome {
+        window: ID,
+        requested: frame(900),
+        effective: frame(520),
+        status: SettleStatus::Rejected,
+    };
+    session.measure_size_reply(first);
+    inventory(&mut session, frame(520), 1800);
+    let (sample, midpoint) = session.size_measurement_request(ID, frame(520)).unwrap();
+    assert_eq!(sample, first);
+    session.measure_size_reply(SettleOutcome {
+        window: ID,
+        requested: midpoint,
+        effective: frame(520),
+        status: SettleStatus::Rejected,
+    });
+    inventory(&mut session, frame(520), 1800);
+    assert!(session.corroborate_size_reply(ID, frame(900), frame(520)));
+    assert_eq!(session.maximum_ceiling(ID).width, 520);
+    inventory(&mut session, frame(900), 1800);
+    assert_eq!(session.disprove_observed_limits(ID), Some(output));
+    assert_eq!(session.maximum_ceiling(ID).width, 0);
+    let plan = session.placements_for_output(output).unwrap();
+    assert_eq!(
+        plan.iter().find(|p| p.window == ID).unwrap().frame.width(),
+        900
+    );
+}
+
+#[test]
+fn a_smaller_observed_frame_removes_a_learned_minimum() {
+    let mut session = Session::default();
+    inventory(&mut session, frame(700), 1800);
+    session.record_learned_minimum(
+        ID,
+        tessera_core::overflow::LearnedMinimum {
+            width: 700,
+            height: 0,
+        },
+    );
+    inventory(&mut session, frame(600), 1800);
+    assert_eq!(session.disprove_observed_limits(ID), Some(OutputId::new(0)));
+    assert_eq!(session.minimum_floor(ID).width, 0);
+}
+
+#[test]
+fn an_opening_sample_waits_for_an_active_height_recheck() {
+    use std::collections::HashSet;
+    use tessera_core::conciliation::{
+        Correction, LayoutConciliator, MeasurementPurpose, ObservedWindow, RetryPolicy,
+    };
+    use tessera_core::layout::Placement;
+    let clock = FakeClock::new();
+    let mut session = Session::default();
+    inventory(&mut session, frame(520), 1800);
+    let first = SettleOutcome {
+        window: ID,
+        requested: frame(900),
+        effective: frame(520),
+        status: SettleStatus::Rejected,
+    };
+    let mut conc = LayoutConciliator::new(RetryPolicy::default());
+    conc.plan_frames(&[Placement {
+        window: ID,
+        frame: first.requested,
+    }]);
+    let seen = [ObservedWindow {
+        window: ID,
+        frame: first.effective,
+        workspace: WorkspaceId::new(0),
+        mapped: true,
+        fullscreen: false,
+    }];
+    let held = HashSet::new();
+    conc.reconcile(&seen, &held, clock.now());
+    conc.settle(first);
+    let height = Rect::new(0, 0, 900, 1000).unwrap();
+    assert!(conc.measure_frame(
+        ID,
+        first.requested,
+        height,
+        MeasurementPurpose::RecheckHeight
+    ));
+    assert!(!conc.measure_frame(
+        ID,
+        first.requested,
+        frame(710),
+        MeasurementPurpose::ConfirmLimit(first)
+    ));
+    conc.reconcile(&seen, &held, clock.now());
+    session.measure_size_reply(first);
+    inventory(&mut session, first.effective, 1800);
+    let (sample, midpoint) = session
+        .size_measurement_request(ID, first.effective)
+        .unwrap();
+    assert!(!conc.measure_frame(
+        ID,
+        first.requested,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(sample)
+    ));
+    session.defer_size_measurement(ID);
+    session.measure_size_reply(SettleOutcome {
+        window: ID,
+        requested: height,
+        effective: first.effective,
+        status: SettleStatus::Rejected,
+    });
+    conc.settle(SettleOutcome {
+        window: ID,
+        requested: height,
+        effective: first.effective,
+        status: SettleStatus::Rejected,
+    });
+    conc.reconcile(&seen, &held, clock.now());
+    let (sample, retried) = session
+        .size_measurement_request(ID, first.effective)
+        .unwrap();
+    assert_eq!(retried, midpoint);
+    assert!(conc.measure_frame(
+        ID,
+        first.requested,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(sample)
+    ));
+    assert_eq!(
+        conc.reconcile(&seen, &held, clock.now()).corrections,
+        vec![Correction::RequestFrame {
+            window: ID,
+            frame: midpoint
+        }]
+    );
 }

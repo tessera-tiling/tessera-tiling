@@ -11,7 +11,8 @@ pub(crate) enum LimitMeasurement {
     #[default]
     Idle,
     Opening(SettleOutcome, ObsSeq),
-    Confirming(SettleOutcome, Rect),
+    Deferred(SettleOutcome, ObsSeq),
+    Confirming(SettleOutcome, Rect, ObsSeq),
     Corroborating {
         original: Rect,
         reply: SettleOutcome,
@@ -86,14 +87,15 @@ impl Session {
             )
         };
         let first = match *measurement {
-            Confirming(first, target) if target == outcome.requested => {
+            Confirming(first, target, _) if target == outcome.requested => {
                 *measurement = Measured(first.requested);
                 first
             }
+            Deferred(_, _) => return false,
             Opening(first, _) if first.requested == outcome.requested => {
                 return false;
             }
-            Confirming(first, _) if first.requested == outcome.requested => return false,
+            Confirming(first, _, _) if first.requested == outcome.requested => return false,
             Corroborating {
                 original, reply, ..
             } if original == outcome.requested || reply.requested == outcome.requested => {
@@ -153,14 +155,24 @@ impl Session {
         };
         let measurement = &mut window.model.limit_measurement;
         let original = match *measurement {
-            LimitMeasurement::Opening(outcome, _) | LimitMeasurement::Confirming(outcome, _) => {
-                outcome.requested
-            }
+            LimitMeasurement::Opening(outcome, _)
+            | LimitMeasurement::Deferred(outcome, _)
+            | LimitMeasurement::Confirming(outcome, _, _) => outcome.requested,
             LimitMeasurement::Corroborating { original, .. } => original,
             LimitMeasurement::Idle | LimitMeasurement::Measured(_) => return,
         };
         if planned != Some(original) {
             *measurement = LimitMeasurement::Idle;
+        }
+    }
+
+    /// Retains the opening reply if another frame measurement is still in flight.
+    pub fn defer_size_measurement(&mut self, id: WindowId) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        if let LimitMeasurement::Confirming(first, _, sequence) = window.model.limit_measurement {
+            window.model.limit_measurement = LimitMeasurement::Deferred(first, sequence);
         }
     }
 
@@ -203,13 +215,13 @@ impl Session {
         &mut self,
         id: WindowId,
         observed: Rect,
-    ) -> Option<(Rect, Rect)> {
+    ) -> Option<(SettleOutcome, Rect)> {
         use LimitMeasurement::*;
         let sequence = self.observed_seq;
         let window = self.window_mut(id)?;
         let measurement = &mut window.model.limit_measurement;
         let (sample, since) = match *measurement {
-            Opening(sample, since) => (sample, since),
+            Opening(sample, since) | Deferred(sample, since) => (sample, since),
             _ => return None,
         };
         if sequence <= since || observed != sample.effective {
@@ -230,7 +242,7 @@ impl Session {
             *measurement = Measured(original);
             return None;
         }
-        *measurement = Confirming(sample, target);
-        Some((original, target))
+        *measurement = Confirming(sample, target, since);
+        Some((sample, target))
     }
 }

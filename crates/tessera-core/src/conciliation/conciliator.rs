@@ -237,17 +237,21 @@ impl LayoutConciliator {
         purpose: super::frame_ledger::MeasurementPurpose,
     ) -> bool {
         let budget = self.policy.max_attempts;
+        let last_sent = self.last_sent.get(&window).copied().flatten();
         let Some(frame) = self.frame_ledger(window) else {
             return false;
         };
-        if budget == 0 || frame.target != original || frame.one_off || frame.measurement.is_some() {
+        let active = frame.measurement.is_some_and(|measurement| {
+            !matches!(
+                measurement.purpose,
+                super::frame_ledger::MeasurementPurpose::RecheckHeight
+            ) || last_sent != Some(measurement.target)
+                || !matches!(frame.core.wait, Wait::Unsent | Wait::Over)
+        });
+        if budget == 0 || frame.target != original || frame.one_off || active {
             return false;
         }
-        frame.measurement = (target != original).then_some(FrameMeasurement {
-            target,
-            purpose,
-            first: frame.outcome,
-        });
+        frame.measurement = (target != original).then_some(FrameMeasurement { target, purpose });
         frame.core.attempts = budget - 1;
         frame.outcome = None;
         frame.core.wait = Wait::Unsent;

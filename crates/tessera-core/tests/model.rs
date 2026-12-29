@@ -351,7 +351,7 @@ mod session_model {
             inventory(&mut state, id, Some(first.effective));
             assert_eq!(
                 state.size_measurement_request(id, first.effective),
-                Some((first.requested, midpoint))
+                Some((first, midpoint))
             );
             state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
                 window: id,
@@ -394,7 +394,7 @@ mod session_model {
             let confirming = measured(id, 500, 600);
             assert_eq!(
                 state.size_measurement_request(id, first.effective),
-                Some((first.requested, confirming.requested))
+                Some((first, confirming.requested))
             );
             assert!(!state.measure_size_reply(first));
             assert_eq!(state.minimum_floor(id).width, 0);

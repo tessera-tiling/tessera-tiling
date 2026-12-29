@@ -83,7 +83,7 @@ pub(super) enum GaveUp {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MeasurementPurpose {
     /// A limit confirmation returns to the planned frame when accepted.
-    ConfirmLimit,
+    ConfirmLimit(SettleOutcome),
     /// A height recheck keeps the accepted frame to disprove an old limit.
     RecheckHeight,
 }
@@ -92,7 +92,6 @@ pub enum MeasurementPurpose {
 pub(super) struct FrameMeasurement {
     pub(super) target: Rect,
     pub(super) purpose: MeasurementPurpose,
-    pub(super) first: Option<SettleOutcome>,
 }
 
 /// A frame order and what the conciliator knows about it.
@@ -143,7 +142,7 @@ impl FrameLedger {
     pub(super) fn standing(&self, seen: &ObservedWindow, now: Instant) -> Standing {
         if self.measurement.is_some_and(|measurement| {
             measurement.target == seen.frame
-                && measurement.purpose == MeasurementPurpose::ConfirmLimit
+                && matches!(measurement.purpose, MeasurementPurpose::ConfirmLimit(_))
         }) && self.outcome.is_none()
         {
             return self.core.unless_waiting(
@@ -170,7 +169,7 @@ impl FrameLedger {
             Some(outcome)
                 if self.measurement.is_some_and(|measurement| {
                     measurement.target == outcome.requested
-                        && measurement.purpose == MeasurementPurpose::ConfirmLimit
+                        && matches!(measurement.purpose, MeasurementPurpose::ConfirmLimit(_))
                 }) && outcome.status == SettleStatus::Applied =>
             {
                 self.core.unless_waiting(now, kind)
@@ -199,15 +198,13 @@ impl FrameLedger {
         let Some(outcome) = self.outcome else {
             return;
         };
-        if measurement.purpose != MeasurementPurpose::ConfirmLimit
-            || outcome.effective != seen
-            || outcome.status == SettleStatus::Suppressed
-        {
+        let MeasurementPurpose::ConfirmLimit(first) = measurement.purpose else {
+            return;
+        };
+        if outcome.effective != seen || outcome.status == SettleStatus::Suppressed {
             return;
         }
-        let confirms = measurement.first.is_some_and(|first| {
-            crate::model::limit_measurement::confirmed_axes(first, outcome) != (0, 0)
-        });
+        let confirms = crate::model::limit_measurement::confirmed_axes(first, outcome) != (0, 0);
         if !confirms {
             self.measurement = None;
             self.outcome = None;
