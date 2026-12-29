@@ -167,6 +167,25 @@ pub fn tiles_only(app_id: &str) -> String {
     format!("layouts:\n  - tall\nfloating-is-blacklist: false\nfloating:\n  - id: {app_id}\n")
 }
 
+/// A configuration whose session tiles only the named windows of `app_id`.
+#[must_use]
+pub fn tiles_only_titles(app_id: &str, titles: &[&str]) -> String {
+    assert!(
+        !app_id.is_empty() && !titles.is_empty() && titles.iter().all(|title| !title.is_empty()),
+        "a live fixture needs an application id and window titles"
+    );
+    let id = tessera_core::rules::literal_class_pattern(app_id);
+    let patterns: Vec<_> = titles
+        .iter()
+        .map(|title| tessera_core::rules::exact_title_pattern(title))
+        .collect();
+    let id = serde_json::to_string(&id).expect("application id is JSON");
+    let patterns = serde_json::to_string(&patterns).expect("window titles are JSON");
+    format!(
+        "layouts:\n  - tall\nfloating-is-blacklist: false\nfloating:\n  - id: {id}\n    window-titles: {patterns}\n"
+    )
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod live_test_window {
     use super::*;
