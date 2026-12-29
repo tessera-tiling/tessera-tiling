@@ -106,6 +106,34 @@ fn xfce_scaled_swap_fixture_suggests_wide_without_mutation() {
 }
 
 #[test]
+fn xfce_default_tall_ratio_swap_suggests_wide() {
+    let mut state = tall(&SEPARATE);
+    state.set_work_area(OUTPUT, rect(0, 0, 2048, 1152));
+    apply_command(&mut state, Command::SetMainPaneRatio(0.5)).unwrap();
+    let unconstrained = state.placements_for_output(OUTPUT).unwrap();
+    for id in [1, 3] {
+        state.set_declared_minimum(
+            WindowId::new(id),
+            LearnedMinimum {
+                width: 910,
+                height: 612,
+            },
+        );
+    }
+    let before = state.placements_for_output(OUTPUT).unwrap();
+    eprintln!("unconstrained={unconstrained:?}; constrained={before:?}");
+    let CoreError::ExchangeRefused(facts) = apply_command(&mut state, swap(1, 4)).unwrap_err()
+    else {
+        panic!("expected an exchange refusal");
+    };
+    assert_eq!(
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
+        Some(LayoutId::Wide)
+    );
+    assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
+}
+
+#[test]
 fn swap_offer_copy_group_floor_identifies_only_maximum_contributors() {
     for (second_width, expected) in [(300, vec![3, 4]), (950, vec![3, 2, 4])] {
         let mut state = tall(&SEPARATE);

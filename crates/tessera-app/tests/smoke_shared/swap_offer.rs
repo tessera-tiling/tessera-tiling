@@ -26,11 +26,12 @@ pub trait Desktop {
     fn stop(&mut self);
 }
 
-fn tall_session(work: Rect) -> tessera_core::model::Session {
+fn tall_session(work: Rect, minimum_sizes: &[(u32, u32)]) -> tessera_core::model::Session {
     use tessera_core::commands::{Command, apply_command};
     use tessera_core::layout::{LayoutId, WindowFrameMargins, WindowId};
     use tessera_core::model::{OutputId, Session, WorkspaceId};
     use tessera_core::observed::Window;
+    use tessera_core::overflow::LearnedMinimum;
     let output = OutputId::new(0);
     let mut session = Session::default();
     session.set_work_area(output, work);
@@ -44,14 +45,19 @@ fn tall_session(work: Rect) -> tessera_core::model::Session {
         window.observed.client = Rect::new(0, 0, 800, 600);
         apply_command(&mut session, Command::AddWindow(Box::new(window))).unwrap();
     }
-    apply_command(&mut session, Command::SetMainPaneRatio(0.751)).unwrap();
+    assert_eq!(minimum_sizes.len(), 4, "the fixture requires four windows");
+    for (index, &(width, height)) in minimum_sizes.iter().enumerate() {
+        if width != 0 || height != 0 {
+            session.set_declared_minimum(WindowId::new(index as u64 + 1), LearnedMinimum { width, height });
+        }
+    }
     session
 }
 
-/// The four Tall frames predicted by the neutral model for the given work area.
-pub fn tall_plan(work: Rect) -> Vec<Rect> {
+/// The four Tall frames predicted by the neutral model, including the declared minima.
+pub fn tall_plan(work: Rect, minimum_sizes: &[(u32, u32)]) -> Vec<Rect> {
     use tessera_core::model::OutputId;
-    tall_session(work).placements_for_output(OutputId::new(0)).unwrap().into_iter().map(|placement| placement.frame).collect()
+    tall_session(work, minimum_sizes).placements_for_output(OutputId::new(0)).unwrap().into_iter().map(|placement| placement.frame).collect()
 }
 
 fn same_frames(actual: &[Rect], expected: &[Rect]) -> bool {
@@ -65,15 +71,11 @@ pub fn wide_offer_minima(work: Rect) -> [(u32, u32); 4] {
     use tessera_core::commands::{Command, apply_command};
     use tessera_core::layout::{LayoutId, WindowId, suggest_builtin_swap_layout};
     use tessera_core::model::OutputId;
-    use tessera_core::overflow::LearnedMinimum;
     let width = (u64::from(work.width()) * 800 / 1800) as u32;
     let height = (u64::from(work.height()) * 600 / 1129) as u32;
-    let minimum = LearnedMinimum { width, height };
+    let minimum_sizes = [(width, height), (0, 0), (width, height), (0, 0)];
     let output = OutputId::new(0);
-    let mut session = tall_session(work);
-    for id in [1, 3] {
-        session.set_declared_minimum(WindowId::new(id), minimum);
-    }
+    let mut session = tall_session(work, &minimum_sizes);
     let before = session.placements_for_output(output).unwrap();
     let tessera_core::CoreError::ExchangeRefused(facts) = apply_command(
         &mut session,
@@ -95,15 +97,15 @@ pub fn wide_offer_minima(work: Rect) -> [(u32, u32); 4] {
         before,
         "refusal changed the fixture"
     );
-    [(width, height), (0, 0), (width, height), (0, 0)]
+    minimum_sizes
 }
 
 #[test]
 fn scaled_xfce_fixture_is_proven_by_the_neutral_solver() {
-    let work = Rect::new(0, 0, 2048, 1127).unwrap();
+    let work = Rect::new(0, 0, 2048, 1152).unwrap();
     assert_eq!(
         wide_offer_minima(work),
-        [(910, 598), (0, 0), (910, 598), (0, 0)]
+        [(910, 612), (0, 0), (910, 612), (0, 0)]
     );
 }
 
@@ -123,7 +125,7 @@ pub fn setup(
 ) -> Vec<Rect> {
     desktop.start(config);
     desktop.open_windows(minimum_sizes);
-    let expected = tall_plan(work);
+    let expected = tall_plan(work, minimum_sizes);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let first = desktop.frames();
