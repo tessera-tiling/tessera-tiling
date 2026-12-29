@@ -4,6 +4,75 @@
 use super::*;
 use tessera_ui::toolkit::design_values::DesignValues;
 
+impl GtkFactory {
+    pub(super) fn symbol_widget(
+        &self,
+        node: &ResolvedNode,
+    ) -> Option<(gtk4::DrawingArea, Rc<RefCell<ResolvedNode>>)> {
+        use tessera_ui::EnvironmentAppearance;
+        use tessera_ui::preview::artwork::SymbolPictureContext;
+        use tessera_ui::toolkit::names::ColorScheme;
+
+        let context = SymbolPictureContext::of(
+            node,
+            &crate::preferences::style::GtkThemePalette,
+            ColorScheme::Light,
+            false,
+            self.design,
+            false,
+            1.0,
+            &self.table,
+        );
+        node.symbol_picture(context)?;
+        let area = gtk4::DrawingArea::builder()
+            .halign(gtk4::Align::Center)
+            .valign(gtk4::Align::Center)
+            .content_width(context.artwork.size.0.round() as i32)
+            .content_height(context.artwork.size.1.round() as i32)
+            .accessible_role(gtk4::AccessibleRole::Presentation)
+            .build();
+        let current = Rc::new(RefCell::new(node.clone()));
+        let held = Rc::clone(&current);
+        let table = self.table.clone();
+        let design = self.design;
+        area.set_draw_func(move |area, cr, width, height| {
+            let node = held.borrow();
+            let scheme = if crate::preferences::style::is_dark(area) {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let context = SymbolPictureContext::of(
+                &node,
+                &crate::preferences::style::GtkThemePalette,
+                scheme,
+                crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+                design,
+                area.direction() == gtk4::TextDirection::Rtl,
+                f64::from(area.scale_factor()),
+                &table,
+            );
+            if let Some(image) = node
+                .symbol_picture(context)
+                .and_then(|picture| picture.raster())
+                && let Some(surface) = crate::preferences::pictures::artwork_surface(
+                    image.width,
+                    image.height,
+                    image.rgba,
+                )
+            {
+                crate::preferences::pictures::draw_artwork_surface(
+                    cr,
+                    &surface,
+                    f64::from(width),
+                    f64::from(height),
+                );
+            }
+        });
+        Some((area, current))
+    }
+}
+
 /// The glyph a button or diagram draws for its symbol. A symbol with no glyph of its own draws none.
 pub(super) fn icon_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
     match symbol {

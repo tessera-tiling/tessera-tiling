@@ -418,6 +418,7 @@ pub(super) struct Built {
     pub(super) placeholder: Option<Rc<Cell<usize>>>,
     /// What [`GtkFactory::native`] answers, where it is not `root`.
     pub(super) native: Option<gtk4::Widget>,
+    pub(super) symbol: Option<(gtk4::DrawingArea, Rc<RefCell<ResolvedNode>>)>,
 }
 
 impl Built {
@@ -431,6 +432,7 @@ impl Built {
             placed: true,
             placeholder: None,
             native: None,
+            symbol: None,
         }
     }
 

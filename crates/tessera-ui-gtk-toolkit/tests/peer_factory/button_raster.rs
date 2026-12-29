@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::rc::Rc;
+
+use gtk4::prelude::*;
+use tessera_i18n::Localizer;
+use tessera_ui::EnvironmentAppearance;
+use tessera_ui::preview::artwork::SymbolPictureContext;
+use tessera_ui::toolkit::component::{NodeKind, Symbol, SymbolInk, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::{Rect, SizeRule};
+use tessera_ui::toolkit::names::{ColorScheme, Measure};
+use tessera_ui_gtk_toolkit::peers::GtkFactory;
+use tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+use tessera_ui_tables::gtk::GnomeHig;
+
+#[test]
+#[ignore = "live session: requires a private GTK display"]
+fn buttons_draw_neutral_symbol_colour_and_size() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let words = Rc::new(Localizer::with_locale("en"));
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.Tessera.ButtonRaster")
+            .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        for symbol in [Symbol::Edit, Symbol::Plus] {
+            let tree = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Button)
+                .with_symbol(symbol)
+                .with_symbol_ink(SymbolInk::Brand);
+            let mut node = ResolvedNode::of(
+                &tree,
+                None,
+                0,
+                Position::Frame(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 40,
+                    height: 40,
+                }),
+                &words,
+                Rc::new(DrawnValues::for_design(tessera_ui::Design::Gnome)),
+            );
+            node.layout.size = SizeRule::Metric(Measure::StatusItemSide);
+            let mut factory = GtkFactory::new(&app, Rc::clone(&words), Rc::new(|_| {}));
+            let _peer = factory.button(&node);
+            let root = factory.native(&node.id).expect("button");
+            let icon = root.first_child().expect("button symbol");
+            let window = gtk4::Window::builder().child(&root).build();
+            window.present();
+            let scale = icon.scale_factor() as u32;
+            let expected = node
+                .symbol_picture(SymbolPictureContext::of(
+                    &node,
+                    &GtkThemePalette,
+                    ColorScheme::Light,
+                    tessera_ui_gtk_toolkit::preferences::GtkEnvironmentAppearance
+                        .prefers_high_contrast(),
+                    tessera_ui::Design::Gnome,
+                    false,
+                    f64::from(scale),
+                    &GnomeHig,
+                ))
+                .unwrap()
+                .raster()
+                .unwrap();
+            assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            let (width, height) = (expected.width / scale, expected.height / scale);
+            let area = icon
+                .downcast_ref::<gtk4::DrawingArea>()
+                .expect("neutral symbol");
+            assert_eq!(
+                (area.content_width(), area.content_height()),
+                (width as i32, height as i32)
+            );
+            let mut rendered = None;
+            assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
+                let snapshot = gtk4::Snapshot::new();
+                gtk4::gdk::prelude::PaintableExt::snapshot(
+                    &gtk4::WidgetPaintable::new(Some(&icon)),
+                    &snapshot,
+                    f64::from(width),
+                    f64::from(height),
+                );
+                rendered = snapshot.to_node();
+                rendered.is_some()
+            }));
+            let surface = gtk4::cairo::ImageSurface::create(
+                gtk4::cairo::Format::ARgb32,
+                expected.width as i32,
+                expected.height as i32,
+            )
+            .unwrap();
+            let cr = gtk4::cairo::Context::new(&surface).unwrap();
+            cr.scale(f64::from(scale), f64::from(scale));
+            rendered.unwrap().draw(&cr);
+            drop(cr);
+            let actual = surface.take_data().unwrap();
+            assert!(actual.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            for (a, e) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
+                assert!(a[3].abs_diff(e[3]) <= 2, "{symbol:?}: {a:?} vs {e:?}");
+                for (actual, expected) in a[..3].iter().zip(e[..3].iter().rev()) {
+                    let premultiplied =
+                        ((u16::from(*expected) * u16::from(e[3]) + 127) / 255) as u8;
+                    assert!(
+                        actual.abs_diff(premultiplied) <= 2,
+                        "{symbol:?}: {a:?} vs {e:?}"
+                    );
+                }
+            }
+            window.destroy();
+        }
+    });
+}

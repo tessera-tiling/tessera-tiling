@@ -23,7 +23,7 @@ impl GtkFactory {
     /// A button that reports `Edit::Press` when the user activates it.
     pub(super) fn pressable(&self, node: &ResolvedNode, link: bool) -> Built {
         let disclosure = link && node.symbol == Some(Symbol::Disclosure);
-        let built = button(link, disclosure);
+        let mut built = button(link, disclosure);
         if node.kind == NodeKind::Button {
             built.root.add_css_class("tessera-plain-button");
             if node.id.surface() == TreeSurface::Hud {
@@ -44,9 +44,26 @@ impl GtkFactory {
                 built.root.add_css_class("tessera-flush-button");
             }
         }
-        // A button with no text draws the glyph of its symbol alone, with no bezel
-        // (`.btn.icon.flat`).
-        if node.text.as_deref().is_none_or(str::is_empty)
+        if (!link || disclosure)
+            && let Some((area, current)) = self.symbol_widget(node)
+            && let Some(button) = built.root.downcast_ref::<gtk4::Button>()
+        {
+            if disclosure {
+                if let Some(content) = button.child().and_downcast::<gtk4::Box>() {
+                    if let Some(arrow) = content.last_child() {
+                        content.remove(&arrow);
+                    }
+                    content.append(&area);
+                }
+            } else if !link && node.text.as_deref().is_none_or(str::is_empty) {
+                button.set_child(Some(&area));
+                button.set_size_request(ICON_BUTTON_SIDE, ICON_BUTTON_SIDE);
+                built.root.add_css_class("tessera-icon-button");
+            } else if !link {
+                attach_button_glyph(button, area.upcast_ref(), node.look == Look::AddRow);
+            }
+            built.symbol = Some((area, current));
+        } else if node.text.as_deref().is_none_or(str::is_empty)
             && let Some(glyph) = icon_glyph(node.symbol)
             && let Some(button) = built.root.downcast_ref::<gtk4::Button>()
         {
@@ -121,6 +138,8 @@ impl GtkFactory {
             table: self.table.clone(),
             described: Cell::new(false),
             control: built.control,
+            symbol: built.symbol,
+            design: self.design,
         }
     }
 
