@@ -186,79 +186,81 @@ impl PreviewCache {
                 let worker_token = token.clone();
                 #[cfg(test)]
                 let gate = gate.take();
-                submitted = PictureQueue::shared().submit(
-                    token.clone(),
-                    move || {
-                        let frame = |playback| {
-                            source.artwork(PictureContext {
-                                playback,
-                                ..context
-                            })
-                        };
-                        let still = PictureBudget::shared()
-                            .reserve_raster(size.0, size.1, 2)
-                            .and_then(|reservation| {
-                                let pixels = Pixels::from_frame(
-                                    &frame(Playback::Still)?.paint(size.0, size.1)?,
-                                );
-                                Some((pixels, reservation))
-                            });
-                        #[cfg(test)]
-                        if let Some((started, release)) = gate {
-                            let _ = started.send(());
-                            let _ = release.recv();
-                        }
-                        if worker_token.is_cancelled()
-                            || still_result.send(Message::Still(still)).is_err()
-                            || !animated
-                        {
-                            return None;
-                        }
-                        let first = frame(Playback::At(0))?;
-                        let frame_ms = first.frame_ms.max(1);
-                        let count = 1usize
-                            .checked_add(
-                                (first.duration_ms.max(first.loop_ms).saturating_sub(1) / frame_ms)
-                                    as usize,
-                            )?
-                            .checked_add(usize::from(
-                                first.loop_ms == 0 && first.duration_ms > 0,
-                            ))?;
-                        let reservation = PictureBudget::shared().reserve_raster(
-                            size.0,
-                            size.1,
-                            count.checked_mul(2)?,
-                        )?;
-                        let prepared = PreparedAnimation::new(size.0, size.1, |playback| {
-                            if worker_token.is_cancelled() {
-                                None
-                            } else {
-                                frame(playback)
+                submitted = PictureQueue::shared()
+                    .submit(
+                        token.clone(),
+                        move || {
+                            let frame = |playback| {
+                                source.artwork(PictureContext {
+                                    playback,
+                                    ..context
+                                })
+                            };
+                            let still = PictureBudget::shared()
+                                .reserve_raster(size.0, size.1, 2)
+                                .and_then(|reservation| {
+                                    let pixels = Pixels::from_frame(
+                                        &frame(Playback::Still)?.paint(size.0, size.1)?,
+                                    );
+                                    Some((pixels, reservation))
+                                });
+                            #[cfg(test)]
+                            if let Some((started, release)) = gate {
+                                let _ = started.send(());
+                                let _ = release.recv();
                             }
-                        })?;
-                        let end = prepared.duration_ms.max(prepared.loop_ms);
-                        let mut frames = Vec::with_capacity(count);
-                        for ms in (0..end.max(1)).step_by(prepared.frame_ms as usize) {
-                            if worker_token.is_cancelled() {
+                            if worker_token.is_cancelled()
+                                || still_result.send(Message::Still(still)).is_err()
+                                || !animated
+                            {
                                 return None;
                             }
-                            frames.push(Pixels::from_frame(prepared.at(ms)));
-                        }
-                        if prepared.loop_ms == 0 && prepared.duration_ms > 0 {
-                            frames.push(Pixels::from_frame(prepared.at(prepared.duration_ms)));
-                        }
-                        Some(AnimationPixels {
-                            frames,
-                            duration_ms: prepared.duration_ms,
-                            loop_ms: prepared.loop_ms,
-                            frame_ms: prepared.frame_ms,
-                            reservation,
-                        })
-                    },
-                    move |animation| {
-                        let _ = animation_result.send(Message::Animation(animation.flatten()));
-                    },
-                );
+                            let first = frame(Playback::At(0))?;
+                            let frame_ms = first.frame_ms.max(1);
+                            let count = 1usize
+                                .checked_add(
+                                    (first.duration_ms.max(first.loop_ms).saturating_sub(1)
+                                        / frame_ms) as usize,
+                                )?
+                                .checked_add(usize::from(
+                                    first.loop_ms == 0 && first.duration_ms > 0,
+                                ))?;
+                            let reservation = PictureBudget::shared().reserve_raster(
+                                size.0,
+                                size.1,
+                                count.checked_mul(2)?,
+                            )?;
+                            let prepared = PreparedAnimation::new(size.0, size.1, |playback| {
+                                if worker_token.is_cancelled() {
+                                    None
+                                } else {
+                                    frame(playback)
+                                }
+                            })?;
+                            let end = prepared.duration_ms.max(prepared.loop_ms);
+                            let mut frames = Vec::with_capacity(count);
+                            for ms in (0..end.max(1)).step_by(prepared.frame_ms as usize) {
+                                if worker_token.is_cancelled() {
+                                    return None;
+                                }
+                                frames.push(Pixels::from_frame(prepared.at(ms)));
+                            }
+                            if prepared.loop_ms == 0 && prepared.duration_ms > 0 {
+                                frames.push(Pixels::from_frame(prepared.at(prepared.duration_ms)));
+                            }
+                            Some(AnimationPixels {
+                                frames,
+                                duration_ms: prepared.duration_ms,
+                                loop_ms: prepared.loop_ms,
+                                frame_ms: prepared.frame_ms,
+                                reservation,
+                            })
+                        },
+                        move |animation| {
+                            let _ = animation_result.send(Message::Animation(animation.flatten()));
+                        },
+                    )
+                    .is_ok();
             }
             while let Ok(message) = receiver.try_recv() {
                 let mut cache = cache.borrow_mut();

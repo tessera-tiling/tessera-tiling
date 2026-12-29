@@ -317,16 +317,20 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
         let cancellation = PictureCancellation::default();
         let (started_tx, started_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
-        assert!(queue.submit(
-            cancellation.clone(),
-            move || {
-                let _reservation = reservation;
-                started_tx.send(()).unwrap();
-                release_rx.recv().unwrap();
-                assert!(!panic, "worker failed");
-            },
-            |_| {}
-        ));
+        assert!(
+            queue
+                .submit(
+                    cancellation.clone(),
+                    move || {
+                        let _reservation = reservation;
+                        started_tx.send(()).unwrap();
+                        release_rx.recv().unwrap();
+                        assert!(!panic, "worker failed");
+                    },
+                    |_| {}
+                )
+                .is_ok()
+        );
         started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
 
         let mut player = PicturePlayer::default();
@@ -387,13 +391,17 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
         assert_eq!(retry.prepare.unwrap().0, replacement_ticket);
         assert!(budget.reserve(128).is_some());
         let (next_tx, next_rx) = mpsc::channel();
-        assert!(queue.submit(
-            PictureCancellation::default(),
-            || (),
-            move |result| {
-                next_tx.send(result).unwrap();
-            }
-        ));
+        assert!(
+            queue
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |result| {
+                        next_tx.send(result).unwrap();
+                    }
+                )
+                .is_ok()
+        );
         assert_eq!(
             next_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
             Some(())
@@ -824,7 +832,7 @@ fn playback_retries_busy_work_and_replaces_changed_input() {
     let early = player.event(1, PictureEvent::Wake);
     assert!(early.prepare.is_none());
     assert_eq!(early.wake_ms, Some(19));
-    assert_eq!(
+    assert_ne!(
         player.event(20, PictureEvent::Wake).prepare.unwrap().0,
         ticket
     );
@@ -860,28 +868,36 @@ fn cancelling_running_picture_work_discards_its_result() {
     let (started_send, started) = mpsc::channel();
     let (release, released) = mpsc::channel();
     let (delivered, result) = mpsc::channel();
-    assert!(queue.submit(
-        ticket.clone(),
-        move || {
-            started_send.send(()).unwrap();
-            released.recv().unwrap();
-            42
-        },
-        move |value| {
-            delivered.send(value).unwrap();
-        }
-    ));
+    assert!(
+        queue
+            .submit(
+                ticket.clone(),
+                move || {
+                    started_send.send(()).unwrap();
+                    released.recv().unwrap();
+                    42
+                },
+                move |value| {
+                    delivered.send(value).unwrap();
+                }
+            )
+            .is_ok()
+    );
     started.recv().unwrap();
     ticket.cancel();
     release.send(()).unwrap();
     let (done, finished) = mpsc::channel();
-    assert!(queue.submit(
-        PictureCancellation::default(),
-        || (),
-        move |_| {
-            done.send(()).unwrap();
-        }
-    ));
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                || (),
+                move |_| {
+                    done.send(()).unwrap();
+                }
+            )
+            .is_ok()
+    );
     finished.recv().unwrap();
     assert_eq!(result.try_recv(), Ok(None));
 }

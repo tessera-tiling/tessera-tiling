@@ -24,13 +24,17 @@ fn preparing() -> (PicturePlayer, u64) {
 fn worker_panic_delivers_a_terminal_result() {
     let queue = PictureQueue::new(1);
     let (tx, rx) = mpsc::channel();
-    assert!(queue.submit(
-        PictureCancellation::default(),
-        || -> () { panic!("worker panic") },
-        move |result| {
-            tx.send(result).unwrap();
-        }
-    ));
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                || -> () { panic!("worker panic") },
+                move |result| {
+                    tx.send(result).unwrap();
+                }
+            )
+            .is_ok()
+    );
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), None);
 }
 
@@ -39,28 +43,54 @@ fn refused_work_does_not_deliver_failure() {
     let queue = PictureQueue::new(1);
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    assert!(queue.submit(
-        PictureCancellation::default(),
-        move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-        },
-        |_| {}
-    ));
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                move || {
+                    started_tx.send(()).unwrap();
+                    release_rx.recv().unwrap();
+                },
+                |_| {}
+            )
+            .is_ok()
+    );
     started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    assert!(queue.submit(PictureCancellation::default(), || (), |_| {}));
+    let (drained_tx, drained_rx) = mpsc::channel();
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                || (),
+                move |_| {
+                    drained_tx.send(()).unwrap();
+                }
+            )
+            .is_ok()
+    );
     let (tx, rx) = mpsc::channel();
     let keep_sender = tx.clone();
-    assert!(!queue.submit(
+    let callback = match queue.submit(
         PictureCancellation::default(),
         || (),
         move |result| {
             tx.send(result).unwrap();
-        }
-    ));
+        },
+    ) {
+        Err(callback) => callback,
+        Ok(()) => panic!("queue should refuse"),
+    };
+    assert!(rx.try_recv().is_err());
+    release_tx.send(()).unwrap();
+    drained_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(
+        queue
+            .submit(PictureCancellation::default(), || (), callback)
+            .is_ok()
+    );
+    assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), Some(()));
     assert!(rx.try_recv().is_err());
     drop(keep_sender);
-    release_tx.send(()).unwrap();
 }
 
 #[test]
