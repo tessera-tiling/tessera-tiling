@@ -24,7 +24,8 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let paint = preference_paint(raw, dark);
     let accent = paint.control_mark();
     let a = to_hex(accent);
-    let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
+    let focus_color = tessera_ui::toolkit::focus_ring::color(dark);
+    let focus = to_hex(focus_color);
     let width = tessera_ui::toolkit::focus_ring::WIDTH;
     let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
     let on = to_hex(paint.symbol());
@@ -36,11 +37,11 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     beta + &tessera_ui_tables::gtk::accent_focus_selection_rules(
         &w,
         super::SYSTEM_ACCENT_CLASS,
-        paint.text(),
+        focus_color,
         accent,
     ) + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(
         &format!("{w}:not(.{})", super::SYSTEM_ACCENT_CLASS),
-        paint.text(),
+        focus_color,
     ) + &tessera_ui_tables::gtk::accent_rules::control_rules(
         &w,
         super::SYSTEM_ACCENT_CLASS,
