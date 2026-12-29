@@ -258,6 +258,10 @@ impl GtkFactory {
         self
     }
 
+    pub(crate) fn design(&self) -> tessera_ui::Design {
+        self.design
+    }
+
     /// Every peer this factory made, in the order it made them.
     pub fn inventory(&self) -> &[PeerRecord] {
         &self.made
