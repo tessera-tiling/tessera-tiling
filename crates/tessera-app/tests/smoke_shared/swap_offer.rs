@@ -231,58 +231,84 @@ pub fn scaled_no_fit_minima(
     use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
     let width = |percent: u64| (u64::from(work.width()) * percent / 100) as u32;
     let height = |percent: u64| (u64::from(work.height()) * percent / 100) as u32;
+    let mut initial_rejected = 0;
+    let mut swap_not_refused = 0;
+    let mut alternative_found = 0;
     for first_width in [35, 42, 48] {
         for second_width in [35, 42, 48] {
             for third_width in [25, 35, 45] {
                 for first_height in [80, 85, 90] {
                     for second_height in [25, 35, 42] {
-                        for third_height in [25, 35, 42] {
+                        'candidate: for third_height in [25, 35, 42] {
                             let minima = [
                                 (width(first_width), height(first_height)),
                                 (width(second_width), height(second_height)),
                                 (width(third_width), height(third_height)),
                             ];
-                            let mut session = tall_session(work, &minima);
-                            session
-                                .set_configured_layouts(cycle.to_vec())
-                                .expect("fixture layout cycle");
-                            if session
-                                .placements_for_output(tessera_core::model::OutputId::new(0))
-                                .is_err()
-                            {
-                                continue;
+                            // Frame decorations measured on GNOME, KDE and Xfce respectively.
+                            for (horizontal, vertical) in [(0, 0), (0, 28), (2, 25)] {
+                                let frames = minima.map(|(w, h)| (w + horizontal, h + vertical));
+                                let mut session = tall_session(work, &frames);
+                                session
+                                    .set_configured_layouts(cycle.to_vec())
+                                    .expect("fixture layout cycle");
+                                if session
+                                    .placements_for_output(tessera_core::model::OutputId::new(0))
+                                    .is_err()
+                                {
+                                    initial_rejected += 1;
+                                    continue 'candidate;
+                                }
+                                let Err(tessera_core::CoreError::ExchangeRefused(facts)) =
+                                    apply_command(
+                                        &mut session,
+                                        Command::SwapWindows {
+                                            left: WindowId::new(1),
+                                            right: WindowId::new(2),
+                                        },
+                                    )
+                                else {
+                                    swap_not_refused += 1;
+                                    continue 'candidate;
+                                };
+                                if suggest_builtin_swap_layout(&session, &facts).is_some() {
+                                    alternative_found += 1;
+                                    continue 'candidate;
+                                }
                             }
-                            let Err(tessera_core::CoreError::ExchangeRefused(facts)) =
-                                apply_command(
-                                    &mut session,
-                                    Command::SwapWindows {
-                                        left: WindowId::new(1),
-                                        right: WindowId::new(2),
-                                    },
-                                )
-                            else {
-                                continue;
-                            };
-                            if suggest_builtin_swap_layout(&session, &facts).is_none() {
-                                return minima;
-                            }
+                            return minima;
                         }
                     }
                 }
             }
         }
     }
-    panic!("no three-window no-fit fixture found for work area {work:?}");
+    panic!(
+        "no no-fit fixture for {work:?}: {initial_rejected} initial layouts rejected, {swap_not_refused} swaps not refused, {alternative_found} alternatives found"
+    );
 }
 
 #[test]
 fn no_fit_minima_are_proven_for_desktop_work_areas() {
     use tessera_core::layout::LayoutId;
     let cycle = [LayoutId::Tall, LayoutId::Wide];
-    for (width, height) in [(1600, 900), (1920, 1080), (2048, 1152)] {
-        let work = Rect::new(0, 0, width, height).unwrap();
+    for (work, extents) in [
+        (
+            Rect::new(1920, 0, 1600, 900).unwrap(),
+            tessera_backend::FrameExtents::new(0, 0, 28, 0),
+        ),
+        (
+            Rect::new(1920, 0, 1920, 1080).unwrap(),
+            tessera_backend::FrameExtents::new(0, 0, 0, 0),
+        ),
+        (
+            Rect::new(2048, 0, 2048, 1152).unwrap(),
+            tessera_backend::FrameExtents::new(1, 1, 24, 1),
+        ),
+    ] {
         let minima = scaled_no_fit_minima(work, &cycle);
-        prove_no_fit(work, &minima, &cycle, 1);
+        let frames = frame_minima(&minima, &[extents; 3]);
+        prove_no_fit(work, &frames, &cycle, 1);
     }
 }
 
