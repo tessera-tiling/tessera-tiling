@@ -346,6 +346,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn empty_picture_does_not_restart_or_schedule_another_wake() {
+        use std::rc::Rc;
+        use tessera_ui::toolkit::component::{NodeKind, PreviewFrame, TreeNode};
+        use tessera_ui::toolkit::drawn::DrawnValues;
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::Rect;
+
+        let node = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("empty-picture"),
+            NodeKind::Preview,
+        )
+        .with_preview(PreviewFrame::monitor_topology(0.6));
+        let node = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 72,
+                height: 48,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let store = crate::mirror::MirrorStore::new();
+        let _peer = crate::mirror::IcedPeer::new(&node, &store);
+        let items = crate::surface_draw::plan(&store, Surface::Preferences);
+        let crate::surface_draw::Widget::Picture(picture) = &items[0].widget else {
+            panic!("the empty preview must use the picture control");
+        };
+        picture.prepare_at(false, 72, 48, 1.0, Duration::ZERO);
+        let cancellation = picture.state.lock().unwrap().player.cancellation();
+        for elapsed in 1..=3 {
+            picture.prepare_at(false, 72, 48, 1.0, Duration::from_millis(elapsed));
+            let state = picture.state.lock().unwrap();
+            assert!(
+                state.player.cancellation().shares_with(&cancellation),
+                "unchanged input must not restart"
+            );
+            assert!(state.image.is_none());
+            assert!(state.pending.is_none());
+            assert!(state.wake.is_none());
+        }
+    }
+
+    #[test]
     fn showing_a_frame_releases_its_preparation_budget() {
         let budget = PictureBudget::new(8);
         let frame = PreparedImage {
