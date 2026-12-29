@@ -260,6 +260,16 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
             "the sheet is a ContentDialog: no `{part}` in {seen:?}"
         );
     }
+    let title_text = format!("|{title}");
+    let headings: Vec<_> = seen
+        .iter()
+        .filter(|part| part.starts_with("TextBlock|") && part.ends_with(&title_text))
+        .collect();
+    assert_eq!(
+        headings.len(),
+        1,
+        "the sheet shows its title once: {seen:?}"
+    );
     let close = format!("|{}", localizer.text("ui-button-close"));
     assert!(
         seen.iter()
