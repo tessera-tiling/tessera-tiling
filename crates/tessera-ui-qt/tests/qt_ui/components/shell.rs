@@ -697,10 +697,15 @@ crate::support::qt_tests! {
         let open = OpenWindow::open();
         let sections = open.state.pages().len();
         assert!(sections >= 8, "only {sections} sections");
+        let mut pictures = std::collections::BTreeSet::new();
         for index in 0..sections {
             let icon = format!("section-{index}-icon");
             assert_eq!(open.text(&icon, "visible"), "true", "{icon} is hidden");
-            assert_eq!(open.text(&icon, "valid"), "true", "Qt cannot draw {icon}");
+            open.painted_symbol(&icon);
+            assert!(
+                pictures.insert(open.symbol(&icon, "source").1.rgba),
+                "{icon} repeats another section's picture"
+            );
             assert!(
                 open.number(&icon, "width") > 0.0 && open.number(&icon, "height") > 0.0,
                 "{icon} has no size"
