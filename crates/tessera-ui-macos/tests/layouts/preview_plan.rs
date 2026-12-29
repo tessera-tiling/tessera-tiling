@@ -594,6 +594,40 @@ mod native {
         set_reduce_motion_for_test(None);
     }
 
+    pub fn empty_picture_does_not_request_repeated_redraws() {
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::container_hints;
+
+        let view = preview_view();
+        let tree = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("empty-preview"),
+            NodeKind::Preview,
+        );
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Container(container_hints(&tree, false, &DRAWN)),
+            &tessera_i18n::Localizer::with_locale("en"),
+            std::rc::Rc::new(DRAWN),
+        );
+        show_picture(&view, &node);
+        assert!(view.image().is_none());
+        NSView::setNeedsDisplay(&view, false);
+        show_picture(&view, &node);
+        assert!(
+            !view.needsDisplay(),
+            "an unchanged empty picture requested another redraw"
+        );
+        assert!(
+            !tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test(
+                &view
+            )
+        );
+    }
+
     pub fn playback_ticks_stop_for_still_and_reduced_motion() {
         use std::sync::{
             Arc,
@@ -748,6 +782,8 @@ mod native {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub use native::empty_picture_does_not_request_repeated_redraws;
 #[cfg(target_os = "macos")]
 pub use native::playback_ticks_stop_for_still_and_reduced_motion;
 #[cfg(all(target_os = "macos", debug_assertions))]

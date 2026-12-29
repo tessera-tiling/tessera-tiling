@@ -728,6 +728,10 @@ fn main() -> std::process::ExitCode {
                 "playback_ticks_stop_for_still_and_reduced_motion",
                 preview_plan::playback_ticks_stop_for_still_and_reduced_motion,
             ),
+            (
+                "empty_picture_does_not_request_repeated_redraws",
+                preview_plan::empty_picture_does_not_request_repeated_redraws,
+            ),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
             ("row_text_gives_way", row_text_gives_way::run),
