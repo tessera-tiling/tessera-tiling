@@ -265,10 +265,10 @@ impl Picture {
             },
         );
         self.event(
-            if submitted {
+            if submitted.is_ok() {
                 PictureEvent::Queued { ticket }
             } else {
-                PictureEvent::Failed { ticket }
+                PictureEvent::Busy { ticket }
             },
             context,
         );
