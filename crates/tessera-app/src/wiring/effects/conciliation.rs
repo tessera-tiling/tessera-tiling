@@ -206,6 +206,14 @@ impl App {
             return Ok(());
         }
         let plan = self.frames.frame_plan(&self.state);
+        let windows: Vec<_> = self.state.windows.keys().copied().collect();
+        for window in windows {
+            let planned = plan
+                .iter()
+                .find(|placement| placement.window == window)
+                .map(|placement| placement.frame);
+            self.state.cancel_size_measurement(window, planned);
+        }
         for placement in &plan {
             self.state.freeze_natural_size(placement.window);
         }
@@ -244,6 +252,9 @@ impl App {
         }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
+        for &window in &held {
+            self.state.cancel_size_measurement(window, None);
+        }
         for index in 0..self.frames.observed().len() {
             let seen = &self.frames.observed()[index];
             let window = seen.window;
@@ -256,9 +267,12 @@ impl App {
             }
             if let Some((original, target)) = self.state.size_measurement_request(window, observed)
             {
-                self.frames
-                    .conciliator
-                    .measure_frame(window, original, target);
+                self.frames.conciliator.measure_frame(
+                    window,
+                    original,
+                    target,
+                    tessera_core::conciliation::MeasurementPurpose::ConfirmLimit,
+                );
             }
         }
         if !self.state.policy.tiling_enabled {

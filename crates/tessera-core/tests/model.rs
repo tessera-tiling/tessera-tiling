@@ -338,6 +338,53 @@ mod session_model {
         }
 
         #[test]
+        fn a_cancelled_measurement_can_learn_after_a_fresh_refusal() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, midpoint) = state.size_measurement_request(id, first.effective).unwrap();
+            state.cancel_size_measurement(id, None);
+            assert!(!state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first.requested, midpoint))
+            );
+            state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: midpoint,
+                effective: first.effective,
+                status: tessera_core::conciliation::SettleStatus::Rejected,
+            });
+            inventory(&mut state, id, Some(first.effective));
+            assert!(state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 520);
+        }
+
+        #[test]
+        fn a_new_plan_cancels_but_the_same_plan_keeps_the_measurement() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, midpoint) = state.size_measurement_request(id, first.effective).unwrap();
+            state.cancel_size_measurement(id, Some(first.requested));
+            state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: midpoint,
+                effective: first.effective,
+                status: tessera_core::conciliation::SettleStatus::Rejected,
+            });
+            state.cancel_size_measurement(id, Some(Rect::new(10, 50, 1000, 800).unwrap()));
+            inventory(&mut state, id, Some(first.effective));
+            assert!(!state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+        }
+
+        #[test]
         fn a_persistent_limit_binds_only_after_a_fresh_read_and_a_distinct_request() {
             let (mut state, id) = session();
             let first = measured(id, 400, 600);

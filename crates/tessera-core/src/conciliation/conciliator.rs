@@ -209,7 +209,7 @@ impl LayoutConciliator {
     /// confirmation cannot extend a replacement order's wait.
     pub fn hold_frame_until(&mut self, window: WindowId, requested: Rect, deadline: Instant) {
         if let Some(frame) = self.frame_ledger(window)
-            && frame.measurement.unwrap_or(frame.target) == requested
+            && frame.requested_frame() == requested
         {
             frame.hold_until(deadline);
         }
@@ -229,7 +229,13 @@ impl LayoutConciliator {
     }
 
     /// Gives one settled measurement attempt without changing the layout plan.
-    pub fn measure_frame(&mut self, window: WindowId, original: Rect, target: Rect) -> bool {
+    pub fn measure_frame(
+        &mut self,
+        window: WindowId,
+        original: Rect,
+        target: Rect,
+        purpose: super::frame_ledger::MeasurementPurpose,
+    ) -> bool {
         let budget = self.policy.max_attempts;
         let Some(frame) = self.frame_ledger(window) else {
             return false;
@@ -237,7 +243,7 @@ impl LayoutConciliator {
         if budget == 0 || frame.target != original || frame.one_off || frame.measurement.is_some() {
             return false;
         }
-        frame.measurement = (target != original).then_some(target);
+        frame.measurement = (target != original).then_some((target, purpose));
         frame.core.attempts = budget - 1;
         frame.outcome = None;
         frame.core.wait = Wait::Unsent;

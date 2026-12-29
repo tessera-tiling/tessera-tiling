@@ -140,6 +140,24 @@ impl Session {
         false
     }
 
+    /// Cancels an unfinished measurement when held or its planned frame changes.
+    pub fn cancel_size_measurement(&mut self, id: WindowId, planned: Option<Rect>) {
+        let Some(window) = self.window_mut(id) else {
+            return;
+        };
+        let measurement = &mut window.model.limit_measurement;
+        let original = match *measurement {
+            LimitMeasurement::Opening(outcome, _) | LimitMeasurement::Confirming(outcome, _) => {
+                outcome.requested
+            }
+            LimitMeasurement::Corroborating { original, .. } => original,
+            LimitMeasurement::Idle | LimitMeasurement::Measured(_) => return,
+        };
+        if planned != Some(original) {
+            *measurement = LimitMeasurement::Idle;
+        }
+    }
+
     /// Promotes a distinct settled reply only when a newer inventory confirms it.
     pub fn corroborate_size_reply(&mut self, id: WindowId, planned: Rect, observed: Rect) -> bool {
         let now = self.observed_seq;

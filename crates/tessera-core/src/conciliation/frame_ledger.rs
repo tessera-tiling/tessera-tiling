@@ -79,11 +79,20 @@ pub(super) enum GaveUp {
     Quiet(Rect),
 }
 
+/// What an accepted temporary frame means for the planned frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MeasurementPurpose {
+    /// A limit confirmation returns to the planned frame when accepted.
+    ConfirmLimit,
+    /// A height recheck keeps the accepted frame to disprove an old limit.
+    RecheckHeight,
+}
+
 /// A frame order and what the conciliator knows about it.
 #[derive(Debug)]
 pub(super) struct FrameLedger {
     pub(super) target: Rect,
-    pub(super) measurement: Option<Rect>,
+    pub(super) measurement: Option<(Rect, MeasurementPurpose)>,
     pub(super) core: Core,
     /// Set for an order outside the plan (`LayoutConciliator::order_frame`):
     /// it ends when satisfied or given up instead of when a plan omits it.
@@ -119,20 +128,31 @@ impl FrameLedger {
         }
     }
 
+    pub(super) fn requested_frame(&self) -> Rect {
+        self.measurement.map_or(self.target, |(frame, _)| frame)
+    }
+
     pub(super) fn standing(&self, seen: &ObservedWindow, now: Instant) -> Standing {
-        if seen.frame == self.measurement.unwrap_or(self.target) {
+        if seen.frame == self.requested_frame() {
             return Standing::Satisfied;
         }
         if self.gave_up == Some(GaveUp::Quiet(seen.frame)) {
             return Standing::Quiet;
         }
         let kind = DivergenceKind::FrameMismatch {
-            requested: self.measurement.unwrap_or(self.target),
+            requested: self.requested_frame(),
             observed: seen.frame,
         };
         match self.outcome {
             // An answer arrived: it explains the observation, or the
             // observation contradicts it and a retry is due now.
+            Some(outcome)
+                if self.measurement
+                    == Some((outcome.requested, MeasurementPurpose::ConfirmLimit))
+                    && outcome.status == SettleStatus::Applied =>
+            {
+                self.core.unless_waiting(now, kind)
+            }
             Some(outcome) if explains(outcome, seen.frame) => Standing::Explained(outcome),
             Some(outcome) if self.measurement.is_some() && outcome.effective == seen.frame => {
                 Standing::Explained(outcome)
@@ -145,19 +165,21 @@ impl FrameLedger {
     /// Records the answer to the latest request, unless it is for another
     /// frame or no request is out.
     pub(super) fn record_outcome(&mut self, outcome: SettleOutcome) {
-        if self.measurement.unwrap_or(self.target) == outcome.requested
-            && !matches!(self.core.wait, Wait::Unsent)
+        if self.requested_frame() == outcome.requested && !matches!(self.core.wait, Wait::Unsent) {
+            self.outcome = Some(outcome);
+        }
+    }
+
+    pub(super) fn finish_measurement(&mut self, seen: Rect) {
+        if self.measurement == Some((seen, MeasurementPurpose::ConfirmLimit))
+            && self.outcome.is_some_and(|outcome| {
+                outcome.status == SettleStatus::Applied && outcome.effective == seen
+            })
         {
-            if self.measurement == Some(outcome.requested)
-                && outcome.status == SettleStatus::Applied
-            {
-                self.measurement = None;
-                self.outcome = None;
-                self.core.attempts = 0;
-                self.core.wait = Wait::Unsent;
-            } else {
-                self.outcome = Some(outcome);
-            }
+            self.measurement = None;
+            self.outcome = None;
+            self.core.attempts = 0;
+            self.core.wait = Wait::Unsent;
         }
     }
     /// Holds an in-flight frame order until the backend's pending confirmation deadline.
@@ -227,7 +249,7 @@ impl FrameLedger {
         self.outcome = None;
         Correction::RequestFrame {
             window,
-            frame: self.measurement.unwrap_or(self.target),
+            frame: self.requested_frame(),
         }
     }
 
