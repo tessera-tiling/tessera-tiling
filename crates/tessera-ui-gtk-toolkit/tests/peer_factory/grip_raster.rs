@@ -65,6 +65,8 @@ fn grip_draws_neutral_narrow_artwork() {
             .unwrap()
             .raster()
             .unwrap();
+        assert_eq!((expected.width, expected.height), (12 * scale, 16 * scale));
+        assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
         let mut rendered = None;
         assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
             let snapshot = gtk4::Snapshot::new();
@@ -88,16 +90,20 @@ fn grip_draws_neutral_narrow_artwork() {
         rendered.expect("painted grip").draw(&cr);
         drop(cr);
         let actual = surface.take_data().unwrap();
-        for (a, e) in actual
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(expected.rgba.as_chunks::<4>().0)
-        {
+        assert!(actual.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert_eq!(actual.len(), expected.rgba.len());
+        for (a, e) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
             assert!(
                 a[3].abs_diff(e[3]) <= 2,
                 "grip alpha differs: {a:?} vs {e:?}"
             );
+            for (actual, expected) in a[..3].iter().zip(e[..3].iter().rev()) {
+                let premultiplied = ((u16::from(*expected) * u16::from(e[3]) + 127) / 255) as u8;
+                assert!(
+                    actual.abs_diff(premultiplied) <= 2,
+                    "grip color differs: {a:?} vs {e:?}"
+                );
+            }
         }
         window.destroy();
     });

@@ -84,8 +84,7 @@ impl GtkFactory {
     ///
     /// The tile lies over the drawing area of the diagram, which GTK's profile names for the kind
     /// and which takes the size; the area paints nothing.
-    /// The mark of Tessera on About and on the card of the HUD: the real icon, never a
-    /// drawn stand-in. The area keeps the diagram's size and accessible name; the image paints.
+    /// The HUD keeps its application badge; About and Welcome draw the neutral mark.
     pub(in crate::peers::factory) fn own_application_mark(
         &mut self,
         node: &ResolvedNode,
@@ -99,16 +98,54 @@ impl GtkFactory {
         } else {
             brand_mark_size
         };
-        let icon = if on_card {
-            crate::hud::badge()
-        } else {
-            let icon = brand_icon(size(&node.drawn).0);
-            icon.add_css_class("tessera-about-mark");
-            icon
-        };
+        let current = (!on_card).then(|| Rc::new(RefCell::new(node.clone())));
+        if let Some(held) = current.clone() {
+            let table = self.table.clone();
+            let design = self.design;
+            area.add_css_class("tessera-about-mark");
+            area.set_draw_func(move |area, cr, width, height| {
+                use tessera_ui::EnvironmentAppearance;
+                use tessera_ui::preview::artwork::SymbolPictureContext;
+                use tessera_ui::toolkit::names::ColorScheme;
+                let scheme = if crate::preferences::style::is_dark(area) {
+                    ColorScheme::Dark
+                } else {
+                    ColorScheme::Light
+                };
+                let node = held.borrow();
+                let context = SymbolPictureContext::of(
+                    &node,
+                    &crate::preferences::style::GtkThemePalette,
+                    scheme,
+                    crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+                    design,
+                    area.direction() == gtk4::TextDirection::Rtl,
+                    f64::from(area.scale_factor()),
+                    &table,
+                );
+                if let Some(image) = node
+                    .symbol_picture(context)
+                    .and_then(|picture| picture.raster())
+                    && let Some(surface) = crate::preferences::pictures::artwork_surface(
+                        image.width,
+                        image.height,
+                        image.rgba,
+                    )
+                {
+                    crate::preferences::pictures::draw_artwork_surface(
+                        cr,
+                        &surface,
+                        f64::from(width),
+                        f64::from(height),
+                    );
+                }
+            });
+        }
         let root = gtk4::Overlay::builder().can_target(!on_card).build();
         root.set_child(Some(&area));
-        root.add_overlay(&icon);
+        if on_card {
+            root.add_overlay(&crate::hud::badge());
+        }
         let name = TextSink::Name(area.clone().upcast());
         let mut built = Built::new(&area, name);
         built.root = root.upcast();
@@ -119,7 +156,7 @@ impl GtkFactory {
                 area,
                 size,
                 picture: None,
-                symbol_node: None,
+                symbol_node: current,
             },
             node,
         )

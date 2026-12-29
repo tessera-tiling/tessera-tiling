@@ -20,7 +20,6 @@ mod form_row_group;
 mod grip_raster;
 mod help_limit;
 mod overlays;
-mod own_app_icon;
 mod owner_hide;
 mod peer_span_compact;
 mod row_columns;
