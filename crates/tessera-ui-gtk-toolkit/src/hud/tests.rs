@@ -328,57 +328,93 @@ fn hud_stylesheet_keeps_the_card_values() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn hud_thumbnail_follows_the_theme_accent() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::system_appearance::{
+        follow_system_appearance, stop_following_system_appearance,
+    };
     if !display_available("hud_thumbnail_follows_the_theme_accent") {
         return;
     }
     gtk4::test_synced(|| {
-        const FIRST: &str = "\
-@define-color theme_bg_color #102030;
-@define-color theme_fg_color #f0e0d0;
-@define-color theme_selected_bg_color #00aa55;
-";
-        const SECOND: &str = "\
-@define-color theme_bg_color #203040;
-@define-color theme_fg_color #e0f0d0;
-@define-color theme_selected_bg_color #aa0055;
-";
-        let first = ThemeGuard::install(FIRST, gtk4::STYLE_PROVIDER_PRIORITY_USER + 1);
-        let h = HudHarness::new(HUD_CARD, false);
-        h.present_and_settle();
-        assert_rgba_near(
-            h.title.color(),
-            HudColor {
-                red: 0xff,
-                green: 0xff,
-                blue: 0xff,
-                alpha_percent: 100,
-            },
-        );
-        assert_pixel_near(
-            thumbnail_pixels(&DrawnValues::DEFAULT).1,
-            [0x00, 0xaa, 0x55],
-            "the thumbnail reads the theme accent under the first theme",
-        );
-
-        let second = ThemeGuard::install(SECOND, gtk4::STYLE_PROVIDER_PRIORITY_USER + 2);
-        h.window.queue_draw();
-        let context = gtk4::glib::MainContext::default();
-        while context.pending() {
-            context.iteration(false);
+        let previous = tessera_ui::accent::user_accent();
+        tessera_ui::plugin::notify_accent(None);
+        follow_system_appearance(Rc::new(crate::platform::GtkSystemAppearance));
+        let hud = hud_on("theme_accent");
+        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
+        let en = Localizer::with_locale("en");
+        let notice = HudNotice::layout_card(LayoutId::Tall, None, None, &en);
+        let tree = Hud::tree(&notice);
+        let id = tree
+            .nodes()
+            .find(|node| node.miniature.is_some())
+            .expect("the card has a thumbnail")
+            .id
+            .clone();
+        let mut samples = Vec::new();
+        for (css, expected_accent) in [
+            ("@define-color accent_bg_color #00aa55;", [0, 170, 85]),
+            ("@define-color accent_bg_color #aa0055;", [170, 0, 85]),
+        ] {
+            let theme = ThemeGuard::install(css, gtk4::STYLE_PROVIDER_PRIORITY_USER + 2);
+            gtk4::Settings::default()
+                .expect("GTK settings")
+                .notify("gtk-theme-name");
+            pump_until("the theme accent notification", || {
+                tessera_ui::accent::raw_accent_in_force(false) == Some(expected_accent)
+            });
+            hud.show(&tree);
+            let area = hud
+                .realizer
+                .borrow()
+                .factory()
+                .native(&id)
+                .and_then(|widget| widget.downcast::<gtk4::DrawingArea>().ok())
+                .expect("the thumbnail is a drawing area");
+            pump_until("the thumbnail to map", || {
+                area.is_mapped() && area.width() > 0 && area.height() > 0
+            });
+            let (width, height) = (area.width() as u32, area.height() as u32);
+            let dark = crate::preferences::style::is_dark(&area);
+            let drawn =
+                DrawnValues::DEFAULT.for_notice(&crate::preferences::GtkEnvironmentAppearance);
+            let raster = notice
+                .still_artwork(&drawn, dark)
+                .and_then(|frame| frame.raster(width, height))
+                .expect("the neutral thumbnail artwork");
+            let offset = ((height / 2 * width + width / 4) * 4) as usize;
+            let expected: [u8; 3] = raster.rgba[offset..offset + 3].try_into().unwrap();
+            assert_eq!(
+                raster.rgba[offset + 3],
+                255,
+                "the sampled artwork is opaque"
+            );
+            let mut sample = None;
+            pump_until("the thumbnail to paint its accent", || {
+                sample = comparison_pixels(hud.window.window(), &area).map(|pixels| {
+                    [
+                        pixels[offset],
+                        pixels[offset + 1],
+                        pixels[offset + 2],
+                        pixels[offset + 3],
+                    ]
+                });
+                sample.is_some_and(|p| {
+                    p[3] == 255
+                        && p[2].abs_diff(expected[0]) <= 2
+                        && p[1].abs_diff(expected[1]) <= 2
+                        && p[0].abs_diff(expected[2]) <= 2
+                })
+            });
+            samples.push(expected);
+            drop(theme);
         }
-        assert_eq!(
-            h.title.color().red(),
-            1.0,
-            "the card text does not follow the theme"
+        assert_ne!(
+            samples[0], samples[1],
+            "the accents change the same thumbnail cell"
         );
-        assert_pixel_near(
-            thumbnail_pixels(&DrawnValues::DEFAULT).1,
-            [0xaa, 0x00, 0x55],
-            "the thumbnail reads the theme accent under the second theme",
-        );
-
-        drop(second);
-        drop(first);
+        hud.destroy();
+        stop_following_system_appearance();
+        tessera_ui::plugin::notify_accent(previous);
     });
 }
 

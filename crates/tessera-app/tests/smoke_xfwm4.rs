@@ -22,6 +22,13 @@ mod open_windows_x11_live;
 #[path = "smoke_xfwm4/xfwm4_drag_retile_live.rs"]
 mod xfwm4_drag_retile_live;
 
+#[cfg(feature = "ui-plugins")]
+#[path = "smoke_shared/swap_offer.rs"]
+mod swap_offer;
+#[cfg(feature = "ui-plugins")]
+#[path = "smoke_xfwm4/swap_offer_live.rs"]
+mod swap_offer_live;
+
 #[cfg(target_os = "linux")]
 #[path = "smoke_xfwm4/cli_debug_info_no_wm.rs"]
 mod cli_debug_info_no_wm;

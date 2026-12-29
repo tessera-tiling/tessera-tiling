@@ -234,7 +234,7 @@ impl Ledger {
 
     pub(super) fn requested_frame(&self) -> Option<Rect> {
         match self {
-            Self::Frame(ledger) => Some(ledger.measurement.unwrap_or(ledger.target)),
+            Self::Frame(ledger) => Some(ledger.requested_frame()),
             Self::State(_) => None,
         }
     }

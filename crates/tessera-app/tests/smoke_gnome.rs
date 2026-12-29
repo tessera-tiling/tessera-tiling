@@ -36,6 +36,8 @@ mod gnome_size_steps_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_surfaces_live.rs"]
 mod gnome_surfaces_live;
+#[path = "smoke_gnome/gnome_swap_offer_live.rs"]
+mod gnome_swap_offer_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_tessera_live.rs"]
 mod gnome_tessera_live;

@@ -26,6 +26,102 @@ const SCRIPT: &str = "function run(argv) {
     app.run;
 }";
 
+/// Turns the main run loop until AppKit lists the test-owned process or the deadline expires.
+#[cfg(target_os = "macos")]
+pub fn wait_for_mac_app(pid: u32, deadline: std::time::Instant) -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSDate, NSRunLoop};
+
+    assert!(
+        MainThreadMarker::new().is_some(),
+        "the AppKit run loop must run on the main thread"
+    );
+    let workspace = NSWorkspace::sharedWorkspace();
+    while std::time::Instant::now() < deadline {
+        NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.05));
+        if workspace
+            .runningApplications()
+            .iter()
+            .any(|app| app.processIdentifier() == pid as i32)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// The process AppKit currently considers frontmost.
+#[cfg(target_os = "macos")]
+pub fn mac_front_pid() -> Option<u32> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .and_then(|app| u32::try_from(app.processIdentifier()).ok())
+}
+
+/// Requests activation of a test-owned process.
+#[cfg(target_os = "macos")]
+pub fn activate_mac_app(pid: u32) -> bool {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32)
+        .is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::empty()))
+}
+
+#[cfg(target_os = "macos")]
+pub fn prepare_focus_witness(pid: u32) -> bool {
+    if !wait_for_mac_app(
+        pid,
+        std::time::Instant::now() + std::time::Duration::from_secs(10),
+    ) {
+        return false;
+    }
+    activate_mac_app(pid);
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn prepare_focus_witness(_: u32) -> bool {
+    true
+}
+
+#[cfg(target_os = "macos")]
+pub fn focus_witness_ready(pid: u32) -> bool {
+    if mac_front_pid() == Some(pid) {
+        return true;
+    }
+    wait_for_mac_app(
+        pid,
+        std::time::Instant::now() + std::time::Duration::from_millis(100),
+    );
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn focus_witness_ready(_: u32) -> bool {
+    true
+}
+
+#[cfg(target_os = "macos")]
+pub fn wait_focus_witness(pid: u32) {
+    wait_for_mac_app(
+        pid,
+        std::time::Instant::now() + std::time::Duration::from_millis(100),
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn wait_focus_witness(_: u32) {
+    std::thread::sleep(std::time::Duration::from_millis(50));
+}
+
+#[cfg(target_os = "macos")]
+pub fn report_focus_witness(pid: u32) {
+    eprintln!("witness {pid} frontmost after wait: {:?}", mac_front_pid());
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn report_focus_witness(_: u32) {}
+
 /// The applications a test started. Dropping it stops them and no other process.
 #[derive(Default)]
 pub struct OwnWindows(Vec<Child>);

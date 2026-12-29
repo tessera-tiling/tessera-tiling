@@ -14,11 +14,24 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
     }
 }
 
-pub(super) fn run() {
+pub(super) fn run() -> Option<&'static str> {
+    #[path = "../smoke_macos/limit_gap.rs"]
+    mod limit_gap;
+    if std::env::args().any(|argument| argument == "limit_gap_live") {
+        limit_gap::run();
+        return None;
+    }
+    #[path = "../smoke_macos/macos_restore_live.rs"]
+    mod macos_restore_live;
+    if std::env::args().any(|argument| argument == "put_windows_back_live") {
+        macos_restore_live::run();
+        return None;
+    }
     #[path = "macos_windows_return.rs"]
     mod windows_return;
     if std::env::args().any(|argument| argument == "windows_return") {
-        return windows_return::run();
+        windows_return::run();
+        return None;
     }
 
     use std::sync::Arc;
@@ -36,7 +49,7 @@ pub(super) fn run() {
             "TESSERA_VDISPLAY_BIN",
             "set it to the virtual display helper",
         );
-        return;
+        return None;
     };
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
@@ -45,7 +58,7 @@ pub(super) fn run() {
             "Accessibility",
             "this process has no Accessibility trust",
         );
-        return;
+        return None;
     }
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
@@ -82,6 +95,8 @@ pub(super) fn run() {
     let quitter = std::rc::Rc::clone(&adapter);
     let result = std::rc::Rc::new(std::cell::RefCell::new(None::<Result<(), String>>));
     let done = std::rc::Rc::clone(&result);
+    let missing_display = std::rc::Rc::new(std::cell::Cell::new(false));
+    let unavailable = std::rc::Rc::clone(&missing_display);
     use tessera_ui::Timers;
     adapter.once_after(
         Duration::from_secs(8),
@@ -133,13 +148,16 @@ pub(super) fn run() {
                     check_foreign();
                     std::thread::sleep(Duration::from_millis(150));
                 }
-                let area = client
+                let Some(area) = client
                     .displays()
                     .expect("displays")
                     .into_iter()
                     .find(|d| !known.contains(&d.output_id))
-                    .expect("the virtual display is attached")
-                    .full_area;
+                    .map(|d| d.full_area)
+                else {
+                    unavailable.set(true);
+                    return;
+                };
                 // Start on the built-in display, so landing on the other one proves the move.
                 client
                     .set_position(window.window_id, 60, 60)
@@ -184,9 +202,31 @@ pub(super) fn run() {
                         window: window.window_id,
                         output,
                     }));
+                assert!(
+                    moved.result.is_ok(),
+                    "monitor move failed: {:?}",
+                    moved.result
+                );
+                let expected = session
+                    .state()
+                    .placements_for_output(tessera_core::OutputId::new(output))
+                    .expect("destination placements")
+                    .into_iter()
+                    .find(|placement| placement.window == window.window_id)
+                    .expect("moved window has a destination placement")
+                    .frame;
+                assert!(
+                    area.intersection(expected).is_some(),
+                    "selected output is not the virtual display: {expected:?}, {area:?}"
+                );
                 std::thread::sleep(Duration::from_secs(2));
                 check_foreign();
                 let after = client.window(window.window_id).expect("window after");
+                assert!(
+                    tessera_backend::inspection::matching_observed_frames(expected, after.frame),
+                    "expected neutral frame {expected:?}, observed {:?}",
+                    after.frame
+                );
                 println!(
                     "live: move ok={} window {:?} -> {:?}, display {:?}",
                     moved.result.is_ok(),
@@ -211,6 +251,9 @@ pub(super) fn run() {
     drop(foreign_windows);
     drop(windows);
     drop(display);
+    if missing_display.get() {
+        return Some("the virtual second display did not attach");
+    }
     match result.borrow_mut().take() {
         Some(Ok(())) => {
             println!("test live_move_window_to_monitor_through_the_areas_action ... ok")
@@ -218,4 +261,5 @@ pub(super) fn run() {
         Some(Err(message)) => panic!("{message}"),
         None => panic!("the AppKit loop ended before the check ran"),
     }
+    None
 }

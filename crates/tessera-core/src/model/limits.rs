@@ -20,7 +20,16 @@ impl Session {
         minimum: crate::overflow::LearnedMinimum,
     ) {
         if let Some(win) = self.window_mut(window) {
-            win.model.declared_minimum = (!minimum.is_unknown()).then_some(minimum);
+            let declared = (!minimum.is_unknown()).then_some(minimum);
+            if win.model.declared_minimum != declared
+                && matches!(
+                    win.model.limit_measurement,
+                    super::limit_measurement::LimitMeasurement::Healed(..)
+                )
+            {
+                win.model.limit_measurement = super::limit_measurement::LimitMeasurement::Idle;
+            }
+            win.model.declared_minimum = declared;
         }
     }
 
@@ -81,23 +90,36 @@ impl Session {
             return None;
         }
         let mut changed = false;
-        if let Some(mut limit) = window.model.learned_maximum
-            && limit.height != 0
-            && frame.height() > limit.height
-        {
-            limit.height = 0;
+        if let Some(mut limit) = window.model.learned_maximum {
+            if limit.width != 0 && frame.width() > limit.width {
+                limit.width = 0;
+                changed = true;
+            }
+            if limit.height != 0 && frame.height() > limit.height {
+                limit.height = 0;
+                changed = true;
+            }
             window.model.learned_maximum = (!limit.is_unknown()).then_some(limit);
-            changed = true;
         }
-        if window.waits_for_space()
-            && let Some(before) = window.model.learned_minimum
-        {
-            let limit = crate::overflow::LearnedMinimum {
-                width: before.width.min(frame.width()),
-                height: before.height.min(frame.height()),
-            };
+        if let Some(mut limit) = window.model.learned_minimum {
+            if limit.width != 0 && frame.width() < limit.width && !window.placement().is_tiled() {
+                limit.width = 0;
+                changed = true;
+            }
+            if limit.height != 0 && frame.height() < limit.height && !window.placement().is_tiled()
+            {
+                limit.height = 0;
+                changed = true;
+            }
             window.model.learned_minimum = (!limit.is_unknown()).then_some(limit);
-            changed |= before != limit;
+        }
+        if changed
+            && let super::limit_measurement::LimitMeasurement::Measured(original, effective, probe) =
+                window.model.limit_measurement
+        {
+            window.model.limit_measurement = super::limit_measurement::LimitMeasurement::Healed(
+                original, effective, probe, None,
+            );
         }
         changed.then(|| window.output())
     }
@@ -117,7 +139,6 @@ impl Session {
             return;
         };
         if minimum.is_unknown() {
-            win.model.learned_minimum = None;
             return;
         }
         let mut entry = win.model.learned_minimum.unwrap_or_default();
@@ -195,7 +216,16 @@ impl Session {
         maximum: crate::overflow::LearnedMaximum,
     ) {
         if let Some(win) = self.window_mut(window) {
-            win.model.declared_maximum = (!maximum.is_unknown()).then_some(maximum);
+            let declared = (!maximum.is_unknown()).then_some(maximum);
+            if win.model.declared_maximum != declared
+                && matches!(
+                    win.model.limit_measurement,
+                    super::limit_measurement::LimitMeasurement::Healed(..)
+                )
+            {
+                win.model.limit_measurement = super::limit_measurement::LimitMeasurement::Idle;
+            }
+            win.model.declared_maximum = declared;
         }
     }
 

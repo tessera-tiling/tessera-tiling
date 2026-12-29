@@ -15,7 +15,7 @@ mod macos_move;
 #[cfg(not(target_os = "macos"))]
 mod macos_move {
     pub(super) fn precondition(original: bool) -> Option<&'static str> {
-        if original {
+        if original || std::env::args().nth(1).as_deref() == Some("limit_gap_live") {
             Some("needs macOS")
         } else if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
             Some("needs TESSERA_DISPOSABLE_DESKTOP=1")
@@ -24,12 +24,13 @@ mod macos_move {
         }
     }
 
-    pub(super) fn run() {
+    pub(super) fn run() -> Option<&'static str> {
         tessera_ui_test_support::test_support::test_env::unrun(
             "smoke_macos_live_move",
             "macOS",
             "needs macOS",
         );
+        None
     }
 }
 #[path = "smoke_shared/notice.rs"]
@@ -42,28 +43,37 @@ fn main() {
     let Some(mut report) =
         Report::from_env("tessera-app::smoke_macos_live_move", &[CASE]).expect("open test report")
     else {
-        return run(None, started);
+        if let Some(reason) = run(None, started) {
+            tessera_ui_test_support::test_support::test_env::exit_unrun(
+                CASE,
+                "second display",
+                reason,
+            );
+        }
+        return;
     };
     let selected = std::env::args().nth(1);
     let original = !matches!(
         selected.as_deref(),
-        Some("notice_card_focus_live" | "notice_buttons_live")
+        Some(
+            "notice_card_focus_live"
+                | "notice_buttons_live"
+                | "put_windows_back_live"
+                | "limit_gap_live"
+        )
     );
     if let Some(reason) = macos_move::precondition(original) {
         report
             .case(CASE, Outcome::Unrun(reason), started.elapsed())
             .expect("write test report");
-        return run(None, started);
+        let _ = run(None, started);
+        return;
     }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run(Some(&mut report), started)
     })) {
-        Ok(()) => {
-            let outcome = if original && selected.as_deref() != Some("windows_return") {
-                Outcome::Unrun("move result is not asserted")
-            } else {
-                Outcome::Passed
-            };
+        Ok(reason) => {
+            let outcome = reason.map_or(Outcome::Passed, Outcome::Unrun);
             report
                 .case(CASE, outcome, started.elapsed())
                 .expect("write test report");
@@ -85,7 +95,7 @@ fn main() {
 fn run(
     mut report: Option<&mut tessera_ui_test_support::report::Report>,
     started: std::time::Instant,
-) {
+) -> Option<&'static str> {
     let on_unavailable = || {
         if let Some(report) = &mut report {
             report
@@ -100,8 +110,14 @@ fn run(
         }
     };
     match std::env::args().nth(1).as_deref() {
-        Some("notice_card_focus_live") => notice_live::run(true, on_unavailable),
-        Some("notice_buttons_live") => notice_live::run(false, on_unavailable),
+        Some("notice_card_focus_live") => {
+            notice_live::run(true, on_unavailable);
+            None
+        }
+        Some("notice_buttons_live") => {
+            notice_live::run(false, on_unavailable);
+            None
+        }
         _ => macos_move::run(),
     }
 }

@@ -491,6 +491,7 @@ pub struct RowsModelRust {
     rows: Vec<crate::preferences::widgets::PageRow>,
     /// The tree those rows were read from.
     tree: Option<tessera_ui::toolkit::component::Tree>,
+    picture_scope: crate::preferences::pictures::sources::PictureScope,
 }
 
 #[derive(Default)]

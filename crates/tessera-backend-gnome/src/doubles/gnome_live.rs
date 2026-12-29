@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use tessera_backend::facets::WindowInfo;
 use tessera_backend::operation::OperationResult;
 
+mod sized;
 pub use super::gnome_pointer::ShellState;
 use super::shell_process::session_xwayland;
 
@@ -43,7 +44,7 @@ from gi.repository import Gtk, GLib
 Gtk.init()
 w = Gtk.Window(title=sys.argv[1])
 w.set_default_size(500, 400)
-w.set_size_request({}, {})
+w.set_size_request(int(sys.argv[2]) if len(sys.argv) > 2 else {}, int(sys.argv[3]) if len(sys.argv) > 3 else {})
 w.present()
 GLib.MainLoop().run()
 "#,

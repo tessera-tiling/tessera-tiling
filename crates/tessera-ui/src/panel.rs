@@ -120,6 +120,8 @@ pub trait PanelSurface {
 }
 
 impl Panel {
+    pub const ROLE: crate::toolkit::component::Role = crate::toolkit::component::Role::Dialog;
+
     /// Resolves the panel mark and the key pair independently from the raw accent.
     pub fn paint_with(&mut self, accent: [u8; 3]) {
         self.accent =

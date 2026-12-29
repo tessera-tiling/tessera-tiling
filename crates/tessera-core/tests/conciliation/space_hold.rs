@@ -33,6 +33,41 @@ fn a_window_still_unapplied_long_after_its_request_holds_its_space_before_it_eve
     assert_eq!(r.corrections, Vec::new());
     assert_eq!(r.pending, vec![wid(1), wid(2)]);
 }
+#[test]
+fn a_gated_measurement_is_cancelled_before_a_provisional_layout() {
+    let t0 = Instant::now();
+    let mut c = conciliator();
+    let original = rect(100, 0, 200, 100);
+    let before = rect(100, 0, 100, 100);
+    let midpoint = rect(100, 0, 150, 100);
+    let first = outcome(wid(2), original, before, SettleStatus::Clamped);
+    c.plan_frames(&[
+        place(wid(1), rect(400, 0, 100, 100)),
+        place(wid(2), original),
+    ]);
+    let observed = [seen(wid(1), rect(150, 0, 100, 100)), seen(wid(2), before)];
+    c.reconcile(&observed, &none(), t0);
+    c.settle(first);
+    assert!(c.measure_frame(
+        wid(2),
+        original,
+        midpoint,
+        MeasurementPurpose::ConfirmLimit(first)
+    ));
+    let gated = c.reconcile(&observed, &none(), at(t0, 300));
+    assert!(!gated.corrections.contains(&request(wid(2), midpoint)));
+    assert!(gated.pending.contains(&wid(2)));
+    c.cancel_limit_measurement(wid(2));
+    let opened = [seen(wid(1), rect(400, 0, 100, 100)), seen(wid(2), before)];
+    for millis in [301, 600, 3000] {
+        assert!(
+            !c.reconcile(&opened, &none(), at(t0, millis))
+                .corrections
+                .contains(&request(wid(2), midpoint))
+        );
+    }
+    assert!(!c.accepts_outcome(outcome(wid(2), midpoint, midpoint, SettleStatus::Applied)));
+}
 
 /// The settle answer of a refused drag arrives long before the late landing:
 /// the refusal explains the old frame, yet the window still holds its space

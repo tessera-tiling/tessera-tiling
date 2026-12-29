@@ -219,6 +219,22 @@ pub struct CardComparison {
     pub suggested_description: String,
 }
 
+/// Keeps the picture source available while a card is presented.
+#[derive(Clone)]
+pub struct PictureLease(Rc<RefCell<crate::preferences::pictures::sources::PictureScope>>);
+
+impl std::fmt::Debug for PictureLease {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PictureLease")
+    }
+}
+
+impl PartialEq for PictureLease {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// What the card shows for the tree of a notice, as the strings its QML properties hold.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CardContent {
@@ -235,6 +251,8 @@ pub struct CardContent {
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
     pub comparison: Option<CardComparison>,
+    #[doc(hidden)]
+    pub picture_lease: Option<PictureLease>,
 }
 
 impl CardContent {
@@ -280,6 +298,23 @@ pub(super) fn card_content_of(
     let Some(parts) = HudParts::of(tree) else {
         return CardContent::default();
     };
+    let picture = parts.thumbnail.filter(|_| parts.comparison.is_none());
+    let mut sources = std::collections::HashMap::new();
+    let id = picture.and_then(|node| {
+        let source =
+            crate::preferences::pictures::sources::source_for(node, Rc::new(*drawn), localizer)?;
+        let id = node.id.to_string();
+        sources.insert(id.clone(), source);
+        Some(id)
+    });
+    let artwork = {
+        let mut scope = factory.picture_scope.borrow_mut();
+        scope.replace(sources);
+        id.map(|id| serde_json::to_value(scope.key(&id)).expect("picture key"))
+    };
+    let picture_lease = artwork
+        .as_ref()
+        .map(|_| PictureLease(Rc::clone(&factory.picture_scope)));
     let record = |node: &tessera_ui::toolkit::component::TreeNode| factory.record(&node.id);
     let text = |node: &tessera_ui::toolkit::component::TreeNode| {
         record(node).and_then(|peer| peer.text).unwrap_or_default()
@@ -310,37 +345,8 @@ pub(super) fn card_content_of(
                     .unwrap_or_default(),
             })
         }),
-        artwork: parts
-            .thumbnail
-            .filter(|_| parts.comparison.is_none())
-            .and_then(|node| {
-                use tessera_ui::preview::artwork::PictureContext;
-                use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-                let resolved = ResolvedNode::of(
-                    node,
-                    None,
-                    0,
-                    Position::Frame(tessera_ui::toolkit::layout::Rect {
-                        x: 0,
-                        y: 0,
-                        width: drawn.hud.thumbnail_width,
-                        height: drawn.hud.thumbnail_height(),
-                    }),
-                    localizer,
-                    Rc::new(*drawn),
-                );
-                crate::preferences::pictures::artwork_json(|dark, playback| {
-                    resolved.picture_artwork(PictureContext {
-                        dark,
-                        high_contrast: false,
-                        size: (
-                            f64::from(drawn.hud.thumbnail_width),
-                            f64::from(drawn.hud.thumbnail_height()),
-                        ),
-                        playback,
-                    })
-                })
-            }),
+        artwork,
+        picture_lease,
         frames: parts
             .thumbnail
             .filter(|_| parts.comparison.is_none())

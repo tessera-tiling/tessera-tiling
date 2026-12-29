@@ -65,6 +65,10 @@ pub enum Mutation {
         object: ObjectId,
         raw: bool,
     },
+    SetAutomationIsDialog {
+        object: ObjectId,
+        is_dialog: bool,
+    },
     SetEvents {
         object: ObjectId,
         set: Rc<[Event]>,
@@ -359,6 +363,7 @@ struct RetainedObject {
     exit_transition: Option<ExitTransition>,
     window_title_bar: Option<WindowTitleBarHeight>,
     automation_raw: bool,
+    automation_is_dialog: bool,
     attachments: Option<Box<RetainedAttachments>>,
     properties: SharedList<Property>,
     /// The values observations are compared against where `properties` does not hold them: the

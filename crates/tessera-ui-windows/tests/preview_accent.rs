@@ -43,7 +43,7 @@ fn the_layout_picture_fills_its_first_window_with_the_user_accent() {
                 tessera_ui::preview::artwork::Playback::Still,
             )
             .unwrap();
-        pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
+        pixels(artwork_png(&frame, 160, 100).unwrap())
     };
     let blue = render(&drawn);
     let default = render(&DrawnValues::DEFAULT);
@@ -116,7 +116,7 @@ fn miniature_image_retains_live_windows_and_theme() {
                 playback: Playback::Still,
             })
             .unwrap();
-        pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
+        pixels(artwork_png(&frame, 160, 100).unwrap())
     };
     let light = render(false);
     let dark = render(true);
@@ -150,7 +150,7 @@ fn miniature_image_retains_live_windows_and_theme() {
         .unwrap();
     assert_ne!(
         light,
-        pixels(artwork_png(&changed, 160.0, 100.0).unwrap()),
+        pixels(artwork_png(&changed, 160, 100).unwrap()),
         "moving a live window changes the visible miniature"
     );
 }
@@ -175,7 +175,7 @@ fn animated_preview_changes_the_visible_frame_and_settles() {
         let frame = preview
             .artwork(&DrawnValues::DEFAULT, false, false, 160.0, 100.0, playback)
             .unwrap();
-        pixels(artwork_png(&frame, 160.0, 100.0).unwrap())
+        pixels(artwork_png(&frame, 160, 100).unwrap())
     };
     assert_ne!(sample(Playback::At(0)), sample(Playback::Still));
     assert_eq!(

@@ -179,6 +179,16 @@ pub struct GtkDiagram {
     picture: Option<Picture>,
 }
 
+#[doc(hidden)]
+impl GtkDiagram {
+    /// Drives the neutral picture player at an explicit elapsed time in conformance tests.
+    pub fn set_picture_time_for_test(&self, now: u64) {
+        if let Some(picture) = &self.picture {
+            picture.set_test_time(now);
+        }
+    }
+}
+
 peer_through_core!(GtkWindow, GtkList, GtkBoard, GtkDialog, GtkSearch);
 
 /// The class of the shortcut row that records: the accent tints its fill (`.sc-row.rec`).

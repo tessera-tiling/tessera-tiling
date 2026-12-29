@@ -30,6 +30,7 @@ use tessera_ui_gtk_toolkit::peers::GtkFactory;
 struct Pixels {
     data: Vec<u8>,
     stride: usize,
+    dark: bool,
 }
 
 impl Pixels {
@@ -109,6 +110,7 @@ fn paint(node: TreeNode, drawn: &DrawnValues, width: i32, height: i32, detach: b
     support::settle_until("the picture is laid out", || {
         area.is_mapped() && area.width() == width && area.height() == height
     });
+    let dark = tessera_ui_gtk_toolkit::preferences::style::scheme::is_dark(&area);
     let snapshot = gtk4::Snapshot::new();
     gtk4::WidgetPaintable::new(Some(&area)).snapshot(
         &snapshot,
@@ -129,11 +131,70 @@ fn paint(node: TreeNode, drawn: &DrawnValues, width: i32, height: i32, detach: b
     Pixels {
         data: surface.take_data().expect("the pixels").to_vec(),
         stride,
+        dark,
     }
 }
 
 fn near(actual: [u8; 4], expected: [u8; 4]) -> bool {
     actual.iter().zip(expected).all(|(a, e)| a.abs_diff(e) <= 2)
+}
+
+fn neutral_picture(
+    node: &TreeNode,
+    drawn: &DrawnValues,
+    width: u32,
+    height: u32,
+    dark: bool,
+) -> Vec<u8> {
+    use tessera_ui::preview::artwork::{PictureContext, Playback};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    let mut resolved = ResolvedNode::of(
+        node,
+        None,
+        0,
+        Position::Frame(tessera_ui::toolkit::layout::Rect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(drawn.with_accent_in_force()),
+    );
+    resolved.compact = true;
+    resolved
+        .picture_artwork(PictureContext {
+            dark,
+            high_contrast: tessera_ui::EnvironmentAppearance::prefers_high_contrast(
+                &tessera_ui_gtk_toolkit::preferences::GtkEnvironmentAppearance,
+            ),
+            size: (f64::from(width), f64::from(height)),
+            playback: Playback::Still,
+        })
+        .and_then(|frame| frame.raster(width, height))
+        .expect("neutral picture raster")
+        .rgba
+}
+
+fn assert_neutral_picture(actual: &Pixels, expected: &[u8], width: usize, height: usize) {
+    for y in 0..height {
+        for x in 0..width {
+            let i = (y * width + x) * 4;
+            let p = &expected[i..i + 4];
+            let rgb =
+                [p[0], p[1], p[2]].map(|v| ((u16::from(v) * u16::from(p[3]) + 127) / 255) as u8);
+            let observed = actual.at(x, y);
+            assert!(
+                observed[3].abs_diff(p[3]) <= 3
+                    && observed[..3]
+                        .iter()
+                        .zip(rgb)
+                        .all(|(a, b)| a.abs_diff(b) <= 3),
+                "at ({x},{y}) GTK painted {observed:?}, neutral premultiplied {rgb:?} alpha {}",
+                p[3]
+            );
+        }
+    }
 }
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> PreviewRect {
@@ -150,30 +211,22 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> PreviewRect {
 fn the_layout_picture_sits_in_the_screen_area_the_core_declares() {
     gtk4::test_synced(|| {
         let mut drawn = DrawnValues::DEFAULT;
-        // Half as wide as the default area: on a 160 x 100 surface the scale is 1 and the
-        // canvas spans x 40..120, centred.
         drawn.preview.area = Rect::new(0, 0, 80, 100).expect("a screen area");
-        let pixels = paint(
-            layout_preview(&root(), "tall", LayoutId::Tall, &drawn),
-            &drawn,
-            160,
-            100,
-            true,
+        let node = layout_preview(&root(), "tall", LayoutId::Tall, &drawn);
+        let pixels = paint(node.clone(), &drawn, 160, 100, true);
+        let expected = neutral_picture(&node, &drawn, 160, 100, pixels.dark);
+        assert_ne!(
+            expected,
+            neutral_picture(
+                &layout_preview(&root(), "tall", LayoutId::Tall, &DrawnValues::DEFAULT),
+                &DrawnValues::DEFAULT,
+                160,
+                100,
+                pixels.dark
+            ),
+            "changing the declared area must change the neutral picture"
         );
-        assert_eq!(
-            pixels.at(20, 50)[3],
-            0,
-            "left of the area nothing is painted"
-        );
-        assert!(
-            pixels.at(60, 50)[3] > 0,
-            "the canvas is painted inside the area"
-        );
-        assert_eq!(
-            pixels.at(140, 50)[3],
-            0,
-            "right of the area nothing is painted"
-        );
+        assert_neutral_picture(&pixels, &expected, 160, 100);
     });
 }
 
@@ -213,27 +266,19 @@ fn the_spacing_picture_shows_as_many_windows_as_the_core_says() {
             layout: LayoutId::Tall,
             ..PreviewSpacing::default()
         };
-        let sides = |drawn: &DrawnValues| {
-            let pixels = paint(
-                spacing_preview(&root(), spacing, drawn),
-                drawn,
-                420,
-                270,
-                false,
-            );
-            (pixels.at(206, 135), pixels.at(214, 135))
-        };
-        let (left, right) = sides(&DrawnValues::DEFAULT);
-        assert!(
-            !near(left, right),
-            "three windows: the main pane and the stack differ: {left:?} {right:?}"
-        );
-        let mut drawn = DrawnValues::DEFAULT;
-        drawn.preview.spacing_windows = 1;
-        let (left, right) = sides(&drawn);
-        assert!(
-            near(left, right),
-            "one window fills the picture: {left:?} {right:?}"
+        let mut results = Vec::new();
+        for count in [DrawnValues::DEFAULT.preview.spacing_windows, 1] {
+            let mut drawn = DrawnValues::DEFAULT;
+            drawn.preview.spacing_windows = count;
+            let node = spacing_preview(&root(), spacing, &drawn);
+            let pixels = paint(node.clone(), &drawn, 420, 270, false);
+            let expected = neutral_picture(&node, &drawn, 420, 270, pixels.dark);
+            assert_neutral_picture(&pixels, &expected, 420, 270);
+            results.push(expected);
+        }
+        assert_ne!(
+            results[0], results[1],
+            "the neutral artwork changes with the window count"
         );
     });
 }
@@ -276,23 +321,18 @@ fn the_shadow_of_a_floating_cell_has_the_colour_the_core_says() {
 fn a_diagram_is_stroked_in_the_accent_the_core_says() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
-        // The core strokes a diagram in the scheme accent, not in a fixed brand value.
-        let drawn = DrawnValues::DEFAULT;
-        let ink = drawn.light.preview.accent.fill;
-        // The grid is 72 x 48: at twice the size, the top swap arrow (x 26..46, y 18) sits at
-        // y 36 in the gap between the two frames (x 72) and is stroked in the accent colour.
-        let pixels = paint(
-            row_diagram(&root(), "pointer-warp", RowDiagram::SwapOnDrag),
-            &drawn,
-            144,
-            96,
-            false,
-        );
-        let stroke = pixels.at(72, 36);
-        assert!(
-            near(stroke, [ink.0, ink.1, ink.2, 255]),
-            "the stroke: {stroke:?}, expected {:?}",
-            [ink.0, ink.1, ink.2, 255]
+        let base = DrawnValues::DEFAULT;
+        let mut results = Vec::new();
+        for drawn in [base, base.with_accent(PreviewColor(230, 40, 70))] {
+            let node = row_diagram(&root(), "pointer-warp", RowDiagram::SwapOnDrag);
+            let pixels = paint(node.clone(), &drawn, 144, 96, false);
+            let expected = neutral_picture(&node, &drawn, 144, 96, pixels.dark);
+            assert_neutral_picture(&pixels, &expected, 144, 96);
+            results.push(expected);
+        }
+        assert_ne!(
+            results[0], results[1],
+            "the diagram changes with the accent"
         );
     });
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // moved from style/palette.rs: mod status_colour_tests
 use crate::support::test_helpers::{
-    StyleProviderGuard, TestWindow, assert_rgba_near, custom_drawn, display_test, paint_widget,
-    pixel_rgb,
+    StyleProviderGuard, custom_drawn, display_test, paint_widget, pixel_rgb,
 };
 use gtk4::prelude::*;
-use tessera_ui::preview::PreviewColor;
+use std::rc::Rc;
+use tessera_ui::preview::artwork::{Artwork, Playback};
+use tessera_ui::toolkit::component::{Level, Symbol};
+use tessera_ui_gtk_toolkit::preferences::PlainLook;
 use tessera_ui_gtk_toolkit::preferences::style::palette::Palette;
-use tessera_ui_gtk_toolkit::preferences::style::{WINDOW_CLASS, stylesheet};
+use tessera_ui_gtk_toolkit::preferences::style::stylesheet;
 
-/// The danger of the rules is the theme's `@error_color` by name, and the failure banner
-/// paints the colour the theme defines, not a fixed one.
+/// A real failure banner paints the semantic status artwork, not the theme's error colour.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn danger_follows_theme_error_colour() {
@@ -23,21 +24,42 @@ fn danger_follows_theme_error_colour() {
         let theme = "@define-color error_color #ff00ff;\n@define-color window_fg_color #101010;\n";
         let css = format!("{theme}{}", stylesheet(&drawn));
         let _guard = StyleProviderGuard::install_with_theme(&css, None);
-        let win = TestWindow::new(&[WINDOW_CLASS]);
-        let banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        banner.add_css_class("tessera-banner");
-        banner.add_css_class("tessera-drawn-failure");
-        let icon = gtk4::Image::from_icon_name("dialog-error-symbolic");
-        icon.add_css_class("tessera-notice-icon");
-        banner.append(&icon);
-        banner.set_size_request(40, 40);
-        win.window.set_child(Some(&banner));
-        win.present_and_settle();
-        let (bytes, w, h) = paint_widget(&win.window, &banner);
-        let danger = PreviewColor(0xff, 0x00, 0xff);
-        assert_rgba_near(icon.color(), danger, "failure icon");
+        let app = tessera_ui_linux_test_support::gtk::error_banner::application("status_color");
+        let window = tessera_ui_linux_test_support::gtk::error_banner::window_with_failed_save(
+            &app,
+            Rc::new(PlainLook::xfce()),
+            800,
+        );
+        let banner = tessera_ui_linux_test_support::gtk::error_banner::banner(&window)
+            .expect("the failed save shows its banner");
+        let icon = banner.first_child().expect("the banner has a status glyph");
+        let size = icon.width().min(icon.height()) as u32;
+        let expected = Artwork::symbol(Symbol::Level(Level::Failure), true)
+            .and_then(|art| art.frame(false, None, None, Playback::Still))
+            .and_then(|frame| frame.raster(size, size))
+            .expect("the neutral failure artwork");
+        let expected = expected
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[3] == 255)
+            .max_by_key(|pixel| pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap())
+            .expect("the failure artwork has an opaque pixel");
+        let window_widget: gtk4::Window = window.clone().upcast();
+        let (pixels, _, _) = paint_widget(&window_widget, &icon);
+        assert!(
+            pixels.as_chunks::<4>().0.iter().any(|pixel| {
+                pixel[2].abs_diff(expected[0]) <= 3
+                    && pixel[1].abs_diff(expected[1]) <= 3
+                    && pixel[0].abs_diff(expected[2]) <= 3
+            }),
+            "the realized failure glyph must paint the approved status colour"
+        );
+        let (bytes, w, h) = paint_widget(&window_widget, &banner);
         for x in [0, 1, w - 1] {
             assert_ne!(pixel_rgb(&bytes, w, x, h / 2), [255, 0, 255]);
         }
+        window.destroy();
     });
 }

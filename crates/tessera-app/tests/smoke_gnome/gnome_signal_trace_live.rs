@@ -32,7 +32,9 @@ fn resize_trace_records_mutter_signal_before_reread() {
     let log = std::fs::File::create(dir.path().join("tessera.log")).unwrap();
     let _controller = live_harness::Controller(
         live_harness::tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -141,7 +143,9 @@ fn multi_operation_trace_dates_every_resize() {
     let log = std::fs::File::create(dir.path().join("tessera.log")).unwrap();
     let _controller = live_harness::Controller(
         live_harness::tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -183,7 +187,9 @@ fn multi_operation_trace_dates_every_resize() {
             loop {
                 let action = format!("select-{}-layout", LAYOUTS[next_layout % LAYOUTS.len()]);
                 let out = live_harness::tessera(
-                    env!("CARGO_BIN_EXE_tessera"),
+                    tessera_app_test_support::harness::cli::cli_test_binary()
+                        .to_str()
+                        .expect("UTF-8 executable path"),
                     env!("CARGO_TARGET_TMPDIR"),
                     &config,
                 )

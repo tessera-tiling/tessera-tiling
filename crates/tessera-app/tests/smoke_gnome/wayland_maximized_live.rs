@@ -102,20 +102,24 @@ fn start_daemon(dir: &Path, desktop: &str) -> (Controller, std::path::PathBuf) {
 
     let log_path = dir.join("tessera.log");
     let log = std::fs::File::create(&log_path).expect("create log file");
-    let child = Command::new(env!("CARGO_BIN_EXE_tessera"))
-        .arg("--autostart")
-        .env("NO_COLOR", "1")
-        .env("XDG_CONFIG_HOME", dir.join("config"))
-        .env("XDG_STATE_HOME", dir.join("state"))
-        .env("XDG_CURRENT_DESKTOP", desktop)
-        .env("XDG_SESSION_TYPE", "wayland")
-        .env("TESSERA_UI_PLUGIN_DIR", &plugins)
-        .env("TESSERA_LANG", "en")
-        .env("RUST_LOG", TRACE_FILTER)
-        .stdout(Stdio::from(log.try_clone().expect("clone log fd")))
-        .stderr(Stdio::from(log))
-        .spawn()
-        .expect("spawn tessera");
+    let child = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    )
+    .arg("--autostart")
+    .env("NO_COLOR", "1")
+    .env("XDG_CONFIG_HOME", dir.join("config"))
+    .env("XDG_STATE_HOME", dir.join("state"))
+    .env("XDG_CURRENT_DESKTOP", desktop)
+    .env("XDG_SESSION_TYPE", "wayland")
+    .env("TESSERA_UI_PLUGIN_DIR", &plugins)
+    .env("TESSERA_LANG", "en")
+    .env("RUST_LOG", TRACE_FILTER)
+    .stdout(Stdio::from(log.try_clone().expect("clone log fd")))
+    .stderr(Stdio::from(log))
+    .spawn()
+    .expect("spawn tessera");
     (Controller(child), log_path)
 }
 
@@ -204,13 +208,17 @@ impl GnomeExtensionGuard {
             None
         };
         let guard = Self { installed, backup };
-        let out = Command::new(env!("CARGO_BIN_EXE_tessera"))
-            .args(["gnome-extension", "install", "--yes"])
-            .env("XDG_CONFIG_HOME", dir.join("config"))
-            .env("XDG_STATE_HOME", dir.join("state"))
-            .env("TESSERA_LANG", "en")
-            .output()
-            .expect("run tessera gnome-extension install");
+        let out = Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
+        .args(["gnome-extension", "install", "--yes"])
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_STATE_HOME", dir.join("state"))
+        .env("TESSERA_LANG", "en")
+        .output()
+        .expect("run tessera gnome-extension install");
         assert!(
             out.status.success(),
             "tessera gnome-extension install failed: {} {}",

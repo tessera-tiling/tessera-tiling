@@ -44,6 +44,7 @@ impl App {
             AppError::backend_operation(error)
         })?;
         for window in self.backend.held_windows() {
+            self.state.cancel_size_measurement(window, None);
             self.frames.conciliator.forget_drag(window);
         }
         self.diagnostics
@@ -180,6 +181,7 @@ impl App {
                 self.drag_origin = None;
                 // This frame is the user's, not an answer: an order still open would read it as
                 // a refusal and learn a size limit from it.
+                self.state.cancel_size_measurement(*window, None);
                 self.frames.conciliator.forget_drag(*window);
             }
             match event {
@@ -358,6 +360,17 @@ impl App {
         let tail = observation
             .and_then(|()| settle_failure.map_or(Ok(()), Err))
             .and_then(|()| self.tile_after_tick(relayout, observed, now));
+        if tail.is_ok()
+            && events
+                .iter()
+                .any(|e| matches!(e, BackendEvent::OutputsChanged))
+        {
+            for output in self.state.tiled_outputs() {
+                if let Err(_) = self.apply_overflow_policy_for_output(output) {
+                    tracing::warn!("overflow policy failed for output {output:?}");
+                }
+            }
+        }
         match failure.or_else(|| tail.err()) {
             Some(error) => Err(error),
             None => Ok(()),

@@ -155,7 +155,6 @@ fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> V
         // Preserve platform roles. A window control alone cannot establish a dialog subtype.
         expected[state]["role"] = json!(match provider {
             "macos" => "AXWindow",
-            "winui" => "window",
             _ => "dialog",
         });
         for cell in expected[state]["cells"].as_array_mut().unwrap() {

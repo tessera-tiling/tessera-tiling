@@ -20,26 +20,12 @@ import app.tesseratiling.tessera
 
 QQC2.ScrollView {
     id: root
-    component ArtworkImage: Image {
-        id: artworkImage
+    component ArtworkImage: ArtworkView {
         property var picture
-        property url fallback
-        property bool lessMotion: Translation.lessMotion
-        readonly property var artwork: root.moreContrast ? picture?.preview?.artworkHighContrast ?? null : picture?.preview?.artwork ?? null
-        readonly property var track: artwork?.[root.dark ? "dark" : "light"] ?? null
-        readonly property int frameCount: !track ? 0 : artwork.loopMs > 0 ? Math.min(track.frames.length, Math.ceil(artwork.loopMs / Math.max(1, artwork.frameMs))) : track.frames.length
-        readonly property int loopMs: artwork ? artwork.loopMs : 0
-        property int frameIndex: 0
-        onArtworkChanged: frameIndex = 0
-        onTrackChanged: frameIndex = 0
-        source: !track ? fallback : lessMotion || frameIndex >= track.frames.length ? track.still : track.frames[frameIndex]
-        Timer {
-            interval: artworkImage.artwork ? Math.max(1, artworkImage.artwork.frameMs) : 1
-            repeat: true
-            running: artworkImage.visible && !artworkImage.lessMotion && artworkImage.track && artworkImage.frameIndex < artworkImage.track.frames.length
-            onTriggered: artworkImage.frameIndex = artworkImage.artwork.loopMs > 0
-                ? (artworkImage.frameIndex + 1) % artworkImage.frameCount : artworkImage.frameIndex + 1
-        }
+        pictureKey: picture?.preview?.artwork ?? null
+        dark: root.dark
+        contrast: root.moreContrast
+        reducedMotion: Translation.lessMotion
     }
 
     component LayoutRows: Item {
@@ -199,16 +185,6 @@ QQC2.ScrollView {
         });
     }
 
-    // The picture of the layout `key`; the arguments make the binding draw it again with every
-    // new tree and every change of the theme.
-    function previewSource(key, tree, dark) {
-        return layouts.preview(key, dark);
-    }
-
-    // The big picture of the detail pane: the same, with the gap and the screen edges the user set.
-    function detailPreviewSource(key, tree, dark) {
-        return layouts.detailPreview(key, dark);
-    }
 
     // The glyph of a symbol the core names beside a node's text, as this look draws it; empty
     // for a symbol this look has no glyph for.
@@ -540,11 +516,6 @@ QQC2.ScrollView {
                                     ArtworkImage {
                                         readonly property string nodeId: card.picture?.id ?? ""
                                         picture: card.picture
-                                        fallback: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
-                                        fillMode: Image.PreserveAspectFit
-                                        retainWhileLoading: true
-                                        // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                        sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: width * (card.picture && card.picture.preview ? card.picture.preview.aspect : 0)
                                         Accessible.ignored: true
@@ -627,10 +598,6 @@ QQC2.ScrollView {
                 anchors.fill: parent
                 objectName: bandItem.objectName + "-preview"
                 picture: bandPicture.picture
-                fallback: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
-                fillMode: Image.PreserveAspectFit
-                retainWhileLoading: true
-                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                 Accessible.ignored: true
             }
         }
@@ -946,12 +913,7 @@ QQC2.ScrollView {
                                             readonly property var badge: plan ? plan.badge : null
                                             readonly property real ratio: width / reserve
                                             readonly property real unit: plan ? plan.fit.scale * ratio : 0
-                                            fillMode: Image.PreserveAspectFit
-                                            retainWhileLoading: true
-                                            // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                             picture: row.picture
-                                            fallback: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
                                             Accessible.ignored: true
 
                                             HiddenBadge {
@@ -1159,13 +1121,8 @@ QQC2.ScrollView {
                             ArtworkImage {
                                 anchors.fill: parent
                                 objectName: "layout-detail-preview"
-                                fillMode: Image.PreserveAspectFit
-                                readonly property bool paintReady: status === Image.Ready
-                                retainWhileLoading: true
-                                // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                                readonly property bool paintReady: ready
                                 picture: detail.picture
-                                fallback: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
                                 Accessible.ignored: true
                             }
                         }

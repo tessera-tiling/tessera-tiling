@@ -7,6 +7,8 @@ Item {
     id: diagram
     required property string shapes
     required property string description
+    property bool decorative: false
+    property bool lessMotion: Translation.lessMotion
     readonly property var model: shapes !== "" ? JSON.parse(shapes) : null
     readonly property real gridWidth: model ? model.width : 0
     readonly property real gridHeight: model ? model.height : 0
@@ -14,8 +16,6 @@ Item {
     readonly property bool compact: Ui.compact
     readonly property bool drawn: SettingsPolicy.switchDiagram(model !== null, compact)
     readonly property var artwork: model ? model.artwork : null
-    readonly property var track: artwork ? artwork[dark ? "dark" : "light"] : null
-    property int frameIndex: 0
     objectName: "diagram"
     visible: drawn
     implicitWidth: drawn ? gridWidth : 0
@@ -24,20 +24,16 @@ Item {
     height: implicitHeight
     Accessible.role: Accessible.Graphic
     Accessible.name: description
-    Accessible.ignored: !drawn
-    onModelChanged: frameIndex = 0
-    onDarkChanged: frameIndex = 0
+    Accessible.ignored: !drawn || decorative
 
-    Image {
+    ArtworkView {
         anchors.fill: parent
         objectName: diagram.objectName + "-artwork"
         visible: diagram.artwork !== null
-        retainWhileLoading: true
-        fillMode: Image.PreserveAspectFit
-        sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-        sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-        source: !diagram.track ? "" : Translation.lessMotion || diagram.frameIndex >= diagram.track.frames.length
-            ? diagram.track.still : diagram.track.frames[diagram.frameIndex]
+        pictureKey: diagram.artwork
+        dark: diagram.dark
+        contrast: Translation.moreContrast
+        reducedMotion: diagram.lessMotion
         Accessible.ignored: true
     }
     PaintedPicture {
@@ -45,12 +41,6 @@ Item {
         visible: diagram.artwork === null
         ops: diagram.model ? diagram.model[diagram.dark ? "dark" : "light"] : []
         Accessible.ignored: true
-    }
-    Timer {
-        interval: diagram.artwork ? Math.max(1, diagram.artwork.frameMs) : 1
-        repeat: true
-        running: diagram.drawn && !Translation.lessMotion && diagram.track && diagram.frameIndex < diagram.track.frames.length
-        onTriggered: diagram.frameIndex++
     }
     Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 }

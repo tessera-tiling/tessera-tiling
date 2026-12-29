@@ -11,6 +11,8 @@ pub mod launcher;
 pub mod live_client;
 #[cfg(target_os = "macos")]
 pub mod macos_monitor_rule_live;
+#[cfg(target_os = "macos")]
+pub mod macos_smoke_controller;
 pub mod mcp_listener;
 #[cfg(any(target_os = "linux", windows))]
 pub mod monitor_rule_live;

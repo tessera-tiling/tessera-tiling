@@ -406,6 +406,32 @@ pub(super) fn picture(
             width * f64::from(geometry.height) / f64::from(geometry.width),
         )
     };
+    picture_with(
+        node,
+        if expose_ids { "" } else { name },
+        localizer,
+        compact,
+        drawn,
+        tessera_ui::preview::artwork::PictureContext {
+            dark: scheme == ColorScheme::Dark,
+            high_contrast: theme::contrast().is_some(),
+            size: (width, height),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        },
+        super::picture::reduced_motion(),
+    )
+}
+
+pub(crate) fn picture_with(
+    node: &TreeNode,
+    name: &str,
+    localizer: &Localizer,
+    compact: bool,
+    drawn: DrawnValues,
+    context: tessera_ui::preview::artwork::PictureContext,
+    reduced: bool,
+) -> Option<View> {
+    let (width, height) = context.size;
     let mut resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
         node,
         None,
@@ -420,33 +446,13 @@ pub(super) fn picture(
         Rc::new(drawn),
     );
     resolved.compact = compact;
-    let reduced = super::picture::reduced_motion();
-    let context = tessera_ui::preview::artwork::PictureContext {
-        dark: scheme == ColorScheme::Dark,
-        high_contrast: theme::contrast().is_some(),
-        size: (width, height),
-        playback: if reduced {
-            tessera_ui::preview::artwork::Playback::Still
-        } else {
-            tessera_ui::preview::artwork::Playback::At(0)
-        },
-    };
-    let animated = resolved.picture_artwork(context)?;
-    let artwork = initial_artwork(&resolved, context)?;
-    let initial = crate::preferences::svg::artwork_png(&artwork, width, height)?;
+
     let picture = View::component::<super::picture::Picture>(super::picture::PictureInput {
         node: node.clone(),
         resolved: Rc::new(resolved),
         context,
-        name: if !name.is_empty() && !expose_ids {
-            name.to_owned()
-        } else {
-            String::new()
-        },
-        initial,
-        duration_ms: animated.duration_ms,
-        frame_ms: animated.frame_ms,
-        reduced_motion: super::picture::reduced_motion,
+        name: name.to_owned(),
+        reduced,
     });
     if node.miniature.is_some() {
         Some(
@@ -459,15 +465,6 @@ pub(super) fn picture(
     } else {
         Some(picture)
     }
-}
-fn initial_artwork(
-    resolved: &tessera_ui::toolkit::factory::ResolvedNode,
-    context: tessera_ui::preview::artwork::PictureContext,
-) -> Option<tessera_ui::preview::artwork::Frame> {
-    resolved.picture_artwork(tessera_ui::preview::artwork::PictureContext {
-        playback: tessera_ui::preview::artwork::Playback::Still,
-        ..context
-    })
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.
@@ -503,57 +500,4 @@ pub(crate) fn badged(image: Image, badge: Option<BadgeLabel>) -> View {
             ),
         ])
         .into()
-}
-
-#[cfg(test)]
-mod initial_picture_tests {
-    use super::*;
-    use tessera_ui::preview::artwork::{PictureContext, Playback};
-    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-    use tessera_ui::toolkit::id::{NodeId, Surface};
-    use tessera_ui::toolkit::layout::Rect;
-
-    #[test]
-    fn animated_picture_first_source_is_the_still() {
-        let node = tessera_ui::preferences::pages::previews::sample_preview(
-            &NodeId::root(Surface::Preferences),
-            "animated",
-            tessera_core::layout::LayoutId::Tall,
-            &DrawnValues::DEFAULT,
-            None,
-            5,
-            Some(tessera_core::layout::LayoutOptions::default()),
-        );
-        let resolved = ResolvedNode::of(
-            &node,
-            None,
-            0,
-            Position::Frame(Rect {
-                x: 0,
-                y: 0,
-                width: 160,
-                height: 100,
-            }),
-            &Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
-        );
-        let context = PictureContext {
-            dark: false,
-            high_contrast: false,
-            size: (160.0, 100.0),
-            playback: Playback::At(0),
-        };
-        let initial = initial_artwork(&resolved, context).unwrap();
-        let still = resolved
-            .picture_artwork(PictureContext {
-                playback: Playback::Still,
-                ..context
-            })
-            .unwrap();
-        assert_eq!(
-            crate::preferences::svg::artwork_png(&initial, 160.0, 100.0),
-            crate::preferences::svg::artwork_png(&still, 160.0, 100.0),
-            "the first published source must show the still picture"
-        );
-    }
 }

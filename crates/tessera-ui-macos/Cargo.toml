@@ -192,6 +192,8 @@ tessera-settings.workspace = true
 tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 tessera-backend-test-support.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
 # The live Undo scenario over the session (`tests/undo/undo_live.rs`).
 
 [[test]]

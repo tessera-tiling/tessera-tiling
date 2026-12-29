@@ -53,6 +53,168 @@ fn render(draw: impl FnOnce(&cairo::Context)) -> Pixels {
     }
 }
 
+fn resolved_layout(layout: LayoutId) -> tessera_ui::toolkit::factory::ResolvedNode {
+    use tessera_ui::toolkit::{
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    let node = tessera_ui::preferences::pages::previews::layout_preview(
+        &NodeId::root(Surface::Preferences),
+        "test",
+        layout,
+        &DRAWN,
+    );
+    ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 200,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DRAWN),
+    )
+}
+
+#[test]
+fn artwork_first_draw_does_not_rasterize() {
+    use gtk4::prelude::*;
+    gtk4::test_synced(|| {
+        gtk4::init().unwrap();
+        let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+        let window = gtk4::Window::new();
+        window.set_default_size(WIDTH, HEIGHT);
+        window.set_child(Some(&picture.area));
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        super::super::cache::TEST_GATE
+            .with_borrow_mut(|gate| *gate = Some((started_tx, release_rx)));
+        picture.update(&resolved_layout(LayoutId::Tall));
+        let pixels = render(|cr| {
+            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320.0, 200.0)
+        });
+        assert!(
+            pixels.data.iter().all(|byte| *byte == 0),
+            "the first draw must not synchronously rasterize"
+        );
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("background preparation starts");
+        release_tx.send(()).unwrap();
+        window.set_child(None::<&gtk4::Widget>);
+        window.destroy();
+    });
+}
+
+#[test]
+fn artwork_replaced_node_never_delivers_old_pixels() {
+    use gtk4::prelude::*;
+    gtk4::test_synced(|| {
+        gtk4::init().unwrap();
+        let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+        let window = gtk4::Window::new();
+        window.set_default_size(WIDTH, HEIGHT);
+        window.set_child(Some(&picture.area));
+        window.present();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+        picture.held.borrow_mut().animations = false;
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        super::super::cache::TEST_GATE
+            .with_borrow_mut(|gate| *gate = Some((started_tx, release_rx)));
+        picture.update(&resolved_layout(LayoutId::Tall));
+        let _ = render(|cr| {
+            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320.0, 200.0)
+        });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("old preparation runs");
+        let replacement = resolved_layout(LayoutId::Grid);
+        picture.update(&replacement);
+        let _ = render(|cr| {
+            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320.0, 200.0)
+        });
+        release_tx.send(()).unwrap();
+        let dark = crate::preferences::style::is_dark(&picture.area);
+        let scale = picture.area.scale_factor().max(1) as u32;
+        let frame = replacement
+            .preview
+            .unwrap()
+            .artwork(&DRAWN, dark, false, 320.0, 200.0, Playback::Still)
+            .unwrap()
+            .paint(320 * scale, 200 * scale)
+            .unwrap();
+        let expected = render(|cr| draw_artwork(cr, &frame, 320.0, 200.0));
+        assert!(
+            tessera_ui_linux_test_support::gtk::wait_until_within(
+                std::time::Duration::from_secs(15),
+                || {
+                    let actual = render(|cr| {
+                        super::super::picture::paint(
+                            &picture.held.borrow(),
+                            &picture.area,
+                            cr,
+                            320.0,
+                            200.0,
+                        )
+                    });
+                    picture.held.borrow().has_prepared_frame() && actual.data == expected.data
+                },
+            ),
+            "old picture replaced the new picture"
+        );
+        window.set_child(None::<&gtk4::Widget>);
+        window.destroy();
+    });
+}
+
+fn render_picture(
+    picture: &super::super::picture::Picture,
+    ready: impl Fn(&Pixels) -> bool,
+) -> Pixels {
+    use gtk4::prelude::*;
+    picture.held.borrow_mut().animations = false;
+    let window = gtk4::Window::new();
+    window.set_default_size(WIDTH, HEIGHT);
+    window.set_child(Some(&picture.area));
+    window.present();
+    let _ = render(|cr| {
+        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+    });
+    let mut result = None;
+    assert!(
+        tessera_ui_linux_test_support::gtk::wait_until_within(
+            std::time::Duration::from_secs(15),
+            || {
+                let pixels = render(|cr| {
+                    super::super::picture::paint(
+                        &picture.held.borrow(),
+                        &picture.area,
+                        cr,
+                        320.,
+                        200.,
+                    )
+                });
+                let done = picture.held.borrow().has_prepared_frame() && ready(&pixels);
+                if done {
+                    result = Some(pixels);
+                }
+                done
+            },
+        ),
+        "picture preparation timed out"
+    );
+    window.set_child(None::<&gtk4::Widget>);
+    window.destroy();
+    result.expect("prepared picture")
+}
+
 fn opaque(color: PreviewColor) -> [u8; 4] {
     [color.0, color.1, color.2, 255]
 }
@@ -122,9 +284,7 @@ fn artwork_gtk_real_welcome_uses_neutral_approved_picture() {
         .unwrap()
         .raster(320, 200)
         .unwrap();
-    let actual = render(|cr| {
-        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-    });
+    let actual = render_picture(&picture, |_| true);
     let mut wrong = 0;
     for y in 0..200usize {
         for x in 0..320usize {
@@ -181,9 +341,7 @@ fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
         .unwrap()
         .raster(320, 200)
         .unwrap();
-    let actual = render(|cr| {
-        super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-    });
+    let actual = render_picture(&picture, |_| true);
     let mut wrong = 0;
     for y in 0..200usize {
         for x in 0..320usize {
@@ -249,8 +407,22 @@ fn artwork_gtk_peer_repaints_when_layout_changes() {
             .unwrap()
             .raster(320, 200)
             .unwrap();
-        let actual = render(|cr| {
-            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
+        let actual = render_picture(&picture, |actual| {
+            [(30, 45), (30, 125), (210, 55), (210, 155)]
+                .into_iter()
+                .all(|(x, y)| {
+                    let pixel = expected.rgba.as_chunks::<4>().0[y * 320 + x];
+                    let premul = |c: u8| ((u16::from(c) * u16::from(pixel[3]) + 127) / 255) as u8;
+                    near(
+                        actual.at(x as f64, y as f64),
+                        [
+                            premul(pixel[0]),
+                            premul(pixel[1]),
+                            premul(pixel[2]),
+                            pixel[3],
+                        ],
+                    )
+                })
         });
         for (x, y) in [(30, 45), (30, 125), (210, 55), (210, 155)] {
             let a = actual.at(x as f64, y as f64);
@@ -694,6 +866,7 @@ fn high_contrast_spacing_outlines_use_ink() {
         let rect = plan.windows[1].body.rect;
         let x = plan.fit.left + rect.x * plan.fit.scale;
         let y = plan.fit.top + (rect.y + rect.height / 2.) * plan.fit.scale;
+        let mut frames = Vec::new();
         for high in [false, true] {
             crate::preferences::style::set_provider_high_contrast(high);
             let pixels = render(|cr| {
@@ -715,7 +888,29 @@ fn high_contrast_spacing_outlines_use_ink() {
             } else {
                 palette.window.stroke
             };
-            assert!(near(pixels.at(x + 1., y), opaque(stroke)));
+            let expected = frame
+                .artwork(
+                    &drawn,
+                    true,
+                    high,
+                    320.,
+                    200.,
+                    tessera_ui::preview::artwork::Playback::At(0),
+                )
+                .and_then(|frame| frame.raster(320, 200))
+                .expect("neutral spacing artwork");
+            let at = ((y as usize * 320) + (x + 1.) as usize) * 4;
+            let p = &expected.rgba[at..at + 4];
+            let rgb =
+                [p[0], p[1], p[2]].map(|v| ((u16::from(v) * u16::from(p[3]) + 127) / 255) as u8);
+            assert!(
+                near(pixels.at(x + 1., y), [rgb[0], rgb[1], rgb[2], p[3]]),
+                "high contrast={high}: pixel at ({}, {y}) painted {:?}, neutral {:?}",
+                x + 1.,
+                pixels.at(x + 1., y),
+                p
+            );
+            frames.push(expected.rgba);
             if high {
                 let rgb = |PreviewColor(r, g, b)| [r, g, b].map(f64::from);
                 assert!(
@@ -723,5 +918,9 @@ fn high_contrast_spacing_outlines_use_ink() {
                 );
             }
         }
+        assert_ne!(
+            frames[0], frames[1],
+            "high contrast changes the neutral artwork"
+        );
     });
 }

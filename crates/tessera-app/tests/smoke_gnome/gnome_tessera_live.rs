@@ -55,7 +55,9 @@ fn tessera_tiles_native_wayland_and_xwayland_windows_on_gnome_through_the_extens
     )
     .unwrap();
     let status = tessera(
-        env!("CARGO_BIN_EXE_tessera"),
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
         env!("CARGO_TARGET_TMPDIR"),
         &config,
     )
@@ -102,7 +104,9 @@ fn tessera_tiles_native_wayland_and_xwayland_windows_on_gnome_through_the_extens
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let controller = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )

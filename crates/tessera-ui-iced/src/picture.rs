@@ -7,127 +7,8 @@ use tessera_ui::preview::PictureWeights;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 
-#[derive(Clone, Debug)]
-pub(crate) struct Picture {
-    source: tessera_ui::preview::artwork::PictureSource,
-    reduced_motion: bool,
-    started: std::time::Instant,
-    cache: std::sync::Arc<std::sync::Mutex<PictureCache>>,
-}
-
-#[derive(Debug, Default)]
-struct PictureCache {
-    duration_ms: Option<u32>,
-    image: Option<(
-        bool,
-        u32,
-        u32,
-        tessera_ui::preview::artwork::Playback,
-        iced::widget::image::Handle,
-    )>,
-}
-
-impl PartialEq for Picture {
-    fn eq(&self, other: &Self) -> bool {
-        self.source == other.source && self.reduced_motion == other.reduced_motion
-    }
-}
-
-impl Picture {
-    pub(crate) fn new(node: &tessera_ui::toolkit::factory::ResolvedNode) -> Self {
-        Self {
-            source: tessera_ui::preview::artwork::PictureSource::of(node),
-            reduced_motion: true,
-            started: std::time::Instant::now(),
-            cache: Default::default(),
-        }
-    }
-
-    pub(crate) fn set_reduced_motion(&mut self, reduced: bool) {
-        if self.reduced_motion != reduced {
-            self.reduced_motion = reduced;
-            self.started = std::time::Instant::now();
-            self.cache = Default::default();
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn neutral_raster(
-        &self,
-        dark: bool,
-        width: u32,
-        height: u32,
-    ) -> Option<tessera_ui::thumbnail::Thumbnail> {
-        self.source
-            .artwork(tessera_ui::preview::artwork::PictureContext {
-                dark,
-                high_contrast: false,
-                size: (f64::from(width), f64::from(height)),
-                playback: tessera_ui::preview::artwork::Playback::Still,
-            })?
-            .raster(width.checked_mul(2)?, height.checked_mul(2)?)
-    }
-
-    pub(crate) fn image(
-        &self,
-        dark: bool,
-        width: u32,
-        height: u32,
-    ) -> Option<iced::widget::image::Handle> {
-        self.image_at(dark, width, height, self.started.elapsed())
-    }
-
-    pub(crate) fn image_at(
-        &self,
-        dark: bool,
-        width: u32,
-        height: u32,
-        elapsed: std::time::Duration,
-    ) -> Option<iced::widget::image::Handle> {
-        use tessera_ui::preview::artwork::Playback;
-        let mut cache = self.cache.lock().unwrap();
-        let elapsed = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
-        let playback = if self.reduced_motion
-            || cache
-                .duration_ms
-                .is_some_and(|duration| elapsed >= duration)
-        {
-            Playback::Still
-        } else {
-            Playback::At(elapsed)
-        };
-        if let Some((cached_dark, cached_width, cached_height, cached_playback, image)) =
-            &cache.image
-            && (
-                *cached_dark,
-                *cached_width,
-                *cached_height,
-                *cached_playback,
-            ) == (dark, width, height, playback)
-        {
-            return Some(image.clone());
-        }
-        let frame = self
-            .source
-            .artwork(tessera_ui::preview::artwork::PictureContext {
-                dark,
-                high_contrast: false,
-                size: (f64::from(width), f64::from(height)),
-                playback,
-            })?;
-        if cache.duration_ms.is_none() && !self.reduced_motion {
-            cache.duration_ms = Some(frame.duration_ms);
-        }
-        let pixels = frame.raster(width.checked_mul(2)?, height.checked_mul(2)?)?;
-        let image = iced::widget::image::Handle::from_rgba(
-            pixels.width as u32,
-            pixels.height as u32,
-            pixels.rgba,
-        );
-        cache.image = Some((dark, width, height, playback, image.clone()));
-        Some(image)
-    }
-}
+mod playback;
+pub(crate) use playback::Picture;
 
 fn color(rgba: Rgba) -> iced::Color {
     iced::Color::from_rgba8(rgba.red, rgba.green, rgba.blue, rgba.alpha as f32)
@@ -278,5 +159,54 @@ impl<Message> canvas::Program<Message> for CardPicture {
         let mut frame = Frame::new(renderer, bounds.size());
         self.0.paint(&mut FramePainter { frame: &mut frame });
         vec![frame.into_geometry()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picture_raster_matches_the_window_scale() {
+        use std::rc::Rc;
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::Rect;
+        let node = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("picture"),
+            NodeKind::Diagram,
+        )
+        .with_diagram(tessera_ui::preferences::diagram::RowDiagram::SwapOnDrag.geometry());
+        let node = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 72,
+                height: 48,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(tessera_ui::toolkit::drawn::DrawnValues::DEFAULT),
+        );
+        let picture = Picture::new(&node);
+        picture.prepare_for_snapshot(false, 72, 48, 1.0, std::time::Duration::ZERO);
+        let iced::widget::image::Handle::Rgba { width, height, .. } =
+            picture.image(false, 72, 48).unwrap()
+        else {
+            panic!("expected RGBA image")
+        };
+        assert_eq!((width, height), (72, 48));
+        for (scale, expected) in [(1.5, (108, 72)), (2.0, (144, 96)), (1.0, (72, 48))] {
+            picture.prepare_for_snapshot(false, 72, 48, scale, std::time::Duration::ZERO);
+            let iced::widget::image::Handle::Rgba { width, height, .. } =
+                picture.image(false, 72, 48).unwrap()
+            else {
+                panic!("expected RGBA image")
+            };
+            assert_eq!((width, height), expected);
+        }
     }
 }

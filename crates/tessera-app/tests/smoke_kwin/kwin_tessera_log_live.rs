@@ -54,7 +54,9 @@ fn the_daemon_logs_a_strangers_refused_hello_in_portuguese_under_the_real_kwin()
     // The container's XDG_DATA_HOME stays: it holds the shipped KWin script KWin loaded.
     let _controller = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )

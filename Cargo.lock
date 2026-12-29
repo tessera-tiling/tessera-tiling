@@ -6006,6 +6006,7 @@ dependencies = [
  "gtk4",
  "libc",
  "libloading 0.9.1",
+ "objc2-foundation 0.3.2",
  "open",
  "predicates",
  "proptest",
@@ -6071,6 +6072,7 @@ dependencies = [
 name = "tessera-app-test-support"
 version = "1.0.0-beta.6"
 dependencies = [
+ "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "pretty_assertions",
  "rustix 1.1.7",
@@ -6190,6 +6192,9 @@ dependencies = [
 name = "tessera-backend-test-support"
 version = "1.0.0-beta.6"
 dependencies = [
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "pretty_assertions",
  "serde_json",
  "strum",
@@ -6602,6 +6607,8 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.24",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

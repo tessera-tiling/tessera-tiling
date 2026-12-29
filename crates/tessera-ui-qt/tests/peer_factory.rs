@@ -580,13 +580,23 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let n5_json = node_json(factory, tree.get(&root.keyed("preview", "sample")).unwrap()).unwrap();
     assert!(n5_json["picture_plan_settled"].is_object());
     assert!(n5_json["preview"]["picturePlanSettled"].is_object());
-    for theme in ["light", "dark"] {
-        assert!(
-            n5_json["preview"]["artwork"][theme]["still"]
-                .as_str()
-                .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-        );
-    }
+    assert_eq!(n5_json["preview"]["artwork"]["node"], n5_json["id"]);
+    assert!(
+        n5_json["preview"]["artwork"]["scope"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            > 0
+    );
+    assert!(
+        n5_json["preview"]["artwork"]["revision"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            > 0
+    );
     assert!(
         !n5_json["picture_plan_settled"]["windows"]
             .as_array()
@@ -596,17 +606,15 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
 
     let n6_json = node_json(factory, tree.get(&root.child("spacing-preview")).unwrap()).unwrap();
     assert!(n6_json["picture_plan_settled"].is_object());
-    for theme in ["light", "dark"] {
-        assert!(
-            n6_json["preview"]["artwork"][theme]["still"]
-                .as_str()
-                .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-        );
-        assert_ne!(
-            n6_json["preview"]["artwork"][theme]["still"],
-            n6_json["preview"]["artworkHighContrast"][theme]["still"]
-        );
-    }
+    assert_eq!(n6_json["preview"]["artwork"]["node"], n6_json["id"]);
+    assert_eq!(
+        n6_json["preview"]["artwork"]["scope"],
+        n5_json["preview"]["artwork"]["scope"]
+    );
+    assert_ne!(
+        n6_json["preview"]["artwork"]["revision"],
+        n5_json["preview"]["artwork"]["revision"]
+    );
 
     // In compact form, Compact::Only realizes
     realizer.set_compact(true);

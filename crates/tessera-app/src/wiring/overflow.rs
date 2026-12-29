@@ -226,7 +226,7 @@ impl App {
 
     /// Whether the script that arranges the output of `window` did not give it `frame`. The
     /// answer of the script replaces such a frame, so a refusal of it takes no window out.
-    fn is_provisional(&self, window: WindowId, frame: Rect) -> bool {
+    pub(in crate::wiring) fn is_provisional(&self, window: WindowId, frame: Rect) -> bool {
         let Some(output) = self.state.window(window).map(Window::output) else {
             return false;
         };

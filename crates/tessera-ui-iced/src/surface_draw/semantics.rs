@@ -15,8 +15,7 @@ impl Semantics {
             order: None,
             expanded: checked.filter(|_| node.kind == NodeKind::Fold),
             selected: checked.filter(|_| node.kind == NodeKind::Chip),
-            // A separator is decorative: no assistive technology lists it.
-            role: (node.kind != NodeKind::Separator).then_some(node.role),
+            role: (!node.decorative && node.kind != NodeKind::Separator).then_some(node.role),
             name: read.name,
             value: read.value,
             description: read.description,

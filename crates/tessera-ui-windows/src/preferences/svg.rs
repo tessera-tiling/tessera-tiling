@@ -29,13 +29,14 @@ pub fn preview_svg(
 
 pub fn artwork_png(
     artwork: &tessera_ui::preview::artwork::Frame,
-    width: f64,
-    height: f64,
+    width: u32,
+    height: u32,
 ) -> Option<Vec<u8>> {
-    let pixels = artwork.raster((width * 2.0).round() as u32, (height * 2.0).round() as u32)?;
+    let pixels = artwork.raster(width, height)?;
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, pixels.width as u32, pixels.height as u32);
     encoder.set_color(png::ColorType::Rgba);
+    encoder.set_compression(png::Compression::Fastest);
     encoder
         .write_header()
         .ok()?
@@ -129,7 +130,7 @@ mod tests {
         );
         assert!(count(&light, "rect") >= 2, "screen and windows are rects");
         assert_ne!(light, dark);
-        let encoded = artwork_png(&expected, width, height).unwrap();
+        let encoded = artwork_png(&expected, width.round() as u32, height.round() as u32).unwrap();
         let mut reader = png::Decoder::new(std::io::Cursor::new(encoded))
             .read_info()
             .unwrap();

@@ -34,6 +34,7 @@ const INTERNAL_TITLES: [&str; 2] = ["windows-notifyicon", "TransientMenuHost"];
 
 /// The subclass id of the preferences window's own procedure.
 const PREFERENCES_SUBCLASS: usize = 0x5445_5342;
+const PICTURE_OBSERVER_ONLY: usize = 2;
 
 /// The window property that marks a handle whose subclass and frame are already set.
 const PREPARED_PROPERTY: windows::core::PCWSTR = w!("TesseraPreferencesWindow");
@@ -43,6 +44,23 @@ const PREPARED_PROPERTY: windows::core::PCWSTR = w!("TesseraPreferencesWindow");
 /// native window exists.
 pub(crate) fn prepare_preferences_window(secondary: bool) {
     guarded_winui("winui window", (), || attach_preferences_window(secondary))
+}
+
+pub(crate) fn observe_picture_window(hwnd: HWND, secondary: bool) -> bool {
+    // SAFETY: the handle names a live window of this process.
+    if !unsafe { GetPropW(hwnd, PREPARED_PROPERTY) }.0.is_null() {
+        return true;
+    }
+    // SAFETY: this installs the same subclass that the preferences window later prepares.
+    unsafe {
+        SetWindowSubclass(
+            hwnd,
+            Some(preferences_window_proc),
+            PREFERENCES_SUBCLASS,
+            PICTURE_OBSERVER_ONLY | usize::from(secondary),
+        )
+        .as_bool()
+    }
 }
 
 /// Subclasses the window once per handle, so a window recreated by a later start gets its own
@@ -356,6 +374,17 @@ unsafe extern "system" fn preferences_window_proc(
     subclass: usize,
     data: usize,
 ) -> LRESULT {
+    crate::peers::tree::picture_window_message(hwnd, msg, wparam.0);
+    if data & PICTURE_OBSERVER_ONLY != 0 {
+        if msg == WM_NCDESTROY {
+            // SAFETY: this window is being destroyed and the subclass is still installed.
+            unsafe {
+                let _ = RemoveWindowSubclass(hwnd, Some(preferences_window_proc), subclass);
+            }
+        }
+        // SAFETY: the observation-only subclass does not change the window's behavior.
+        return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    }
     if data != 0 && msg != WM_NCDESTROY {
         if msg == WM_CLOSE {
             crate::preferences::window::send_to(true, RemoteEvent::Closed);

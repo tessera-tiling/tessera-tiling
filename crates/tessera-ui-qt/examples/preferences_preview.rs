@@ -592,9 +592,12 @@ pub(crate) mod imp {
                 tessera_ui::preferences::capture::Shot::FirstStart
             )
         });
-        let root = if first_start {
+        let preview = first_start.then(|| {
             tessera_ui_qt::runtime::open_first_start(services.clone())
                 .expect("the window of the first start opens")
+        });
+        let root = if let Some(preview) = &preview {
+            preview.root()
         } else {
             shim::load_with(
                 PREFERENCES_URL,

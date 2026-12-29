@@ -71,7 +71,7 @@ impl Painter<'_, '_> {
             grid,
             self.compact,
             node.children.len(),
-            drawn.page_padding_compact,
+            self.room.get(),
         );
         match (grid, auto) {
             (_, Some((columns, room))) => {

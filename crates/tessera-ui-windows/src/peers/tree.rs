@@ -61,6 +61,7 @@ mod look;
 mod measure;
 pub(crate) use look::*;
 use measure::*;
+pub(crate) use picture::picture_window_message;
 pub(crate) use stepper::Typing;
 
 fn exclusive_choice(node: &TreeNode, levels: bool) -> Option<bool> {

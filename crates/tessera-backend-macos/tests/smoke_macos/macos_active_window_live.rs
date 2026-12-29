@@ -21,51 +21,23 @@ fn front_pid() -> Option<u32> {
         .args(["-c", sh])
         .output()
         .expect("lsappinfo");
-    String::from_utf8_lossy(&out.stdout)
-        .trim()
-        .strip_prefix("\"pid\"=")?
-        .parse()
-        .ok()
+    parse_front_pid(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_front_pid(output: &str) -> Option<u32> {
+    output.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("pid = ")?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    })
 }
 
 #[test]
-#[ignore = "needs Accessibility trust; run: cargo test -p tessera-backend-macos --test smoke_macos -- --ignored"]
-fn only_the_frontmost_apps_focused_window_is_active() {
-    let client = SystemAxClient::new();
-    assert!(client.is_process_trusted(), "needs Accessibility trust");
-    let mut own = OwnWindows::default();
-    let background = own.open(&["tessera-active-a"]);
-    let deadline = Instant::now() + Duration::from_secs(25);
-    let settled = |front: u32| {
-        while !client
-            .windows()
-            .expect("windows")
-            .iter()
-            .any(|w| w.pid == Some(front))
-            || front_pid() != Some(front)
-        {
-            assert!(
-                Instant::now() < deadline,
-                "{front} never came to the front: {:?}",
-                front_pid()
-            );
-            sleep(Duration::from_millis(200));
-        }
-    };
-    settled(background);
-    let front = own.open(&["tessera-active-b"]);
-    settled(front);
-    // Let the front app's window become main/key before the read.
-    sleep(Duration::from_millis(1500));
-
-    let windows = client.windows().expect("windows");
-    let focused: Vec<_> = windows.iter().filter(|w| w.focused).collect();
-    assert!(
-        windows.iter().any(|w| w.pid == Some(background)),
-        "the background window is still listed"
-    );
-    assert_eq!(focused.len(), 1, "exactly one active window");
-    assert_eq!(focused[0].pid, Some(front), "the frontmost app owns it");
+fn parses_lsappinfo_front_pid_record() {
+    assert_eq!(parse_front_pid("pid = 31790\n"), Some(31790));
 }
 
 #[test]

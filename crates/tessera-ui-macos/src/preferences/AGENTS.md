@@ -19,7 +19,6 @@ The Preferences window of the AppKit provider: window construction, navigation (
 | `style.rs` | Semantic colour palette for AppKit surfaces. |
 | `widgets.rs` | Native controls of the Preferences and consent windows. |
 | `permission/view.rs` | The permissions page realized from `PermissionPageState::tree`. |
-| `pictures/diagram.rs` | `DiagramView`: an `NSView` that passes the neutral shapes of a `RowDiagram` to the core's `paint_mouse_diagram` through the AppKit vector painter. |
 | `welcome.rs` | The Welcome window |
 
 ## Subdirectories

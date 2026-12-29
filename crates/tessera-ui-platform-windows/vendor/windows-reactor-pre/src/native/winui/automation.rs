@@ -8,6 +8,32 @@ pub(super) struct LiveRegionBatch {
 }
 
 impl WinUiAdapter {
+    pub(super) fn set_automation_is_dialog(
+        &self,
+        object: ObjectId,
+        is_dialog: bool,
+    ) -> Result<(), WinUiError> {
+        let element = self
+            .ui_element(object)?
+            .cast::<native::IDependencyObject>()?;
+        static FACTORY: windows_core::imp::FactoryCache<
+            native::AutomationProperties,
+            IsDialogStatics,
+        > = windows_core::imp::FactoryCache::new();
+        FACTORY.call(|factory| {
+            // SAFETY: the IID, method order and Boolean ABI are from the pinned Microsoft.UI.Xaml.winmd.
+            unsafe {
+                (Interface::vtable(factory).set_is_dialog)(
+                    factory.as_raw(),
+                    element.as_raw(),
+                    u8::from(is_dialog),
+                )
+                .ok()
+            }
+        })?;
+        Ok(())
+    }
+
     pub(super) fn set_automation_raw(&self, object: ObjectId, raw: bool) -> Result<(), WinUiError> {
         let element = self
             .ui_element(object)?
@@ -171,5 +197,22 @@ pub struct AccessibilityViewStaticsVtbl {
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
         i32,
+    ) -> windows_core::HRESULT,
+}
+
+windows_core::imp::define_interface!(
+    IsDialogStatics,
+    IsDialogStaticsVtbl,
+    0xb1e3e0f3_112f_5966_87dc_7862d4ad50e5
+);
+
+#[repr(C)]
+pub struct IsDialogStaticsVtbl {
+    base: windows_core::IInspectable_Vtbl,
+    preceding_methods: [usize; 78],
+    set_is_dialog: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        u8,
     ) -> windows_core::HRESULT,
 }

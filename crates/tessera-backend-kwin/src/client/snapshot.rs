@@ -288,16 +288,16 @@ fn assemble(
                 tessera_core::observed::Observed::Known(&workspaces),
                 active_workspace,
             );
+            let client = window.client_rect.and_then(|rect| rect.to_rect());
             windows.push(WindowInfo {
                 window: WindowId::new(window.id),
                 frame,
-                client: window
-                    .client_rect
-                    .and_then(|rect| rect.to_rect())
-                    .unwrap_or(frame),
+                client: client.unwrap_or(frame),
                 membership,
                 state,
-                extents: None,
+                extents: client.and_then(|client| {
+                    tessera_backend::facets::FrameExtents::between(frame, client)
+                }),
                 output: window
                     .output
                     .and_then(|wire| output_by_wire.get(&wire).copied()),
@@ -362,13 +362,47 @@ fn not_a_desktop(wire: u32) -> KWinIpcError {
 }
 
 #[cfg(test)]
-#[path = "snapshot/output_cases.rs"]
-mod outputs_tests;
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn frame_and_client_rectangles_preserve_decoration_extents() {
+        use tessera_backend::facets::FrameExtents;
+        let cases = [
+            (
+                r#"{"x":10,"y":48,"width":500,"height":500}"#,
+                Some(FrameExtents::new(0, 0, 28, 0)),
+            ),
+            (
+                r#"{"x":10,"y":20,"width":500,"height":528}"#,
+                Some(FrameExtents::default()),
+            ),
+            (
+                r#"{"x":12,"y":44,"width":495,"height":500}"#,
+                Some(FrameExtents::new(2, 3, 24, 4)),
+            ),
+            ("null", None),
+            (r#"{"x":9,"y":20,"width":500,"height":528}"#, None),
+        ];
+        for (client, expected) in cases {
+            for (fullscreen, maximized) in [(false, false), (true, false), (false, true)] {
+                let page: KWinSnapshotPage = serde_json::from_str(&format!(
+                r#"{{"epoch":1,"page_index":0,"total_pages":1,"windows":[{{"id":1,"window_type":"normal",
+                "frame":{{"x":10,"y":20,"width":500,"height":528}},"client_rect":{client},
+                "workspaces":[1],"state":{{"iconic":false,"fullscreen":{fullscreen},"modal":false,
+                "sticky":false,"fixed_size":false,"maximized":{maximized}}},"title":null,"app_id":null,"parent":"none","min_size":[711,478],"max_size":[1000,500]}}],
+                "outputs":[{{"id":1,"name":"test","geometry":{{"x":0,"y":0,"width":800,"height":600}},
+                "work_area":null,"scale":1,"primary":true}}],"active_workspace":1,"workspaces_count":1,"focused_window":1}}"#
+            )).unwrap();
+                let assembled = assemble(&[page], Path::new("/no/ports")).unwrap();
+                assert_eq!(assembled.snapshot.windows[0].extents, expected);
+                let metadata = &assembled.metadata[&WindowId::new(1)];
+                assert_eq!(metadata.minimum_size.map(|size| size.height), Some(478));
+                assert_eq!(metadata.maximum_size.map(|size| size.height), Some(500));
+            }
+        }
+    }
 
     /// A window's `parent` reaches its metadata as sent: a child on page 0 names its parent on
     /// page 1, and a child whose parent no page lists still names it (never "no parent").
@@ -409,6 +443,12 @@ mod tests {
             ]
         );
     }
+}
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::*;
+    use std::path::Path;
 
     #[test]
     fn an_empty_snapshot_page_list_is_rejected() {
@@ -493,3 +533,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "snapshot/output_cases.rs"]
+mod outputs_tests;

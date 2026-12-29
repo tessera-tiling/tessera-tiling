@@ -88,23 +88,27 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         .set_read_timeout(Some(Duration::from_secs(120)))
         .unwrap();
     let _app = Daemon(
-        Command::new(env!("CARGO_BIN_EXE_tessera"))
-            .arg("--autostart")
-            .env("NOTIFY_SOCKET", dir.path().join("notify.sock"))
-            .env(
-                "TESSERA_UI_PLUGIN_DIR",
-                ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
-            )
-            .env("HOME", dir.path())
-            .env("XDG_CONFIG_HOME", dir.path().join("config"))
-            .env("XDG_DATA_HOME", dir.path().join("data"))
-            .env("XDG_STATE_HOME", dir.path().join("state"))
-            .env("XDG_CACHE_HOME", dir.path().join("cache"))
-            .env("WAYLAND_DISPLAY", "")
-            .stdout(Stdio::from(log.try_clone().unwrap()))
-            .stderr(Stdio::from(log))
-            .spawn()
-            .unwrap(),
+        Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
+        .arg("--autostart")
+        .env("NOTIFY_SOCKET", dir.path().join("notify.sock"))
+        .env(
+            "TESSERA_UI_PLUGIN_DIR",
+            ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
+        )
+        .env("HOME", dir.path())
+        .env("XDG_CONFIG_HOME", dir.path().join("config"))
+        .env("XDG_DATA_HOME", dir.path().join("data"))
+        .env("XDG_STATE_HOME", dir.path().join("state"))
+        .env("XDG_CACHE_HOME", dir.path().join("cache"))
+        .env("WAYLAND_DISPLAY", "")
+        .stdout(Stdio::from(log.try_clone().unwrap()))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .unwrap(),
     );
     let mut ready = [0u8; 256];
     loop {

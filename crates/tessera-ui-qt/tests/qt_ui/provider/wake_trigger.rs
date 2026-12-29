@@ -11,39 +11,40 @@ use tessera_ui_qt::platform::shim;
 
 crate::support::qt_tests! {
     fn welcome_artwork_restarts_at_its_loop_duration() {
-        use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
         let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
-        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml").expect("welcome loads");
-        let frame = Artwork::Diagram(Diagram::Welcome).frame(false, None, None, Playback::Still).unwrap();
-        let url = tessera_ui_qt::preferences::pictures::svg_data_url(frame.svg());
-        let initial = Artwork::Diagram(Diagram::Welcome).frame(false, None, None, Playback::At(0)).unwrap();
-        let initial_url = tessera_ui_qt::preferences::pictures::svg_data_url(initial.svg());
-        let track = serde_json::json!({"still": url, "frames": [initial_url, url, url]});
-        let figure = serde_json::json!({"caption": "", "picture": {"width": 160, "height": 100, "artwork": {"light": track, "dark": track, "frameMs": 100, "loopMs": 200}}});
-        let payload = serde_json::json!({"width": 640, "margin": "page", "gap": "related", "pictures": [figure, figure]});
-        assert!(page.set_text("welcome", "payload", &payload.to_string()));
-        assert!(page.invoke("present"));
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::preferences::PreferencesModel::new(&localizer);
+        model.welcome = Some(tessera_ui::preferences::Welcome { start_at_login: Some(true), can_arrange: true, needs_permission: false });
+        let services = tessera_ui_qt::preferences::window::Services::new(model.drawn, Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        let preview = tessera_ui_qt::runtime::open_first_start(services).expect("welcome opens");
+        let page = preview.root();
         let image = "welcome-after-artwork";
-        assert!(support::until(|| page.text_of(image, "status").as_deref() == Some("Ready")));
-        assert!(page.set_text(image, "frameIndex", "1"));
-        let before = page.text_of(image, "source").unwrap();
-        assert!(support::until(|| page.text_of(image, "frameIndex").as_deref() == Some("0")));
-        assert_ne!(before, page.text_of(image, "source").unwrap());
+        assert!(page.set_text(image, "reducedMotion", "false"));
+        assert!(support::until(|| page.text_of(image, "ready").as_deref() == Some("true")));
+        let rect = page.item_rect(image).unwrap();
+        let (width, height) = (rect[2].round() as u32, rect[3].round() as u32);
+        let first = page.item_rgba(image, width, height).unwrap();
+        assert!(support::until(|| page.item_rgba(image, width, height).is_some_and(|pixels| pixels != first)));
+        drop(preview);
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
     }
 
     fn welcome_artwork_paints_the_neutral_still() {
         use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
         let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
-        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml").expect("welcome loads");
-        let frame = Artwork::Diagram(Diagram::Welcome).frame(false, None, None, Playback::Still).unwrap();
-        let url = tessera_ui_qt::preferences::pictures::svg_data_url(frame.svg());
-        let track = serde_json::json!({"still": url, "frames": []});
-        let figure = serde_json::json!({"caption": "", "picture": {"width": 160, "height": 100, "artwork": {"light": track, "dark": track, "frameMs": 1, "loopMs": 0}}});
-        let payload = serde_json::json!({"width": 640, "margin": "page", "gap": "related", "pictures": [figure, figure]});
-        assert!(page.set_text("welcome", "payload", &payload.to_string()));
-        assert!(page.invoke("present"));
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::preferences::PreferencesModel::new(&localizer);
+        model.welcome = Some(tessera_ui::preferences::Welcome { start_at_login: Some(true), can_arrange: true, needs_permission: false });
+        let drawn = model.drawn.with_accent_in_force();
+        let services = tessera_ui_qt::preferences::window::Services::new(model.drawn, Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        let preview = tessera_ui_qt::runtime::open_first_start(services).expect("welcome opens");
+        let page = preview.root();
         let image = "welcome-after-artwork";
-        assert!(support::until(|| page.text_of(image, "status").as_deref() == Some("Ready")));
+        assert!(page.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| page.text_of(image, "ready").as_deref() == Some("true") && page.text_of(image, "wakePending").as_deref() == Some("false")));
+        let dark = page.text_of(image, "dark").as_deref() == Some("true");
+        let frame = Artwork::Diagram(Diagram::Welcome).frame(dark, Some(tessera_ui::preview::preview_palette(&drawn, dark)), None, Playback::Still).unwrap();
         support::settle();
         let rect = page.item_rect(image).unwrap();
         let (width, height) = (rect[2].round() as u32, rect[3].round() as u32);
@@ -62,6 +63,9 @@ crate::support::qt_tests! {
             }
         }
         assert!(colored_matches >= 4, "only {colored_matches} artwork pixels matched");
+        drop(preview);
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
     }
 
     fn a_trigger_runs_on_the_ui_thread_and_after_the_loop_does_nothing() {
@@ -202,11 +206,13 @@ crate::support::qt_tests! {
             Rc::new(move || model.clone()),
             Rc::new(|_| Ok(())),
         );
-        let page = tessera_ui_qt::runtime::open_first_start(services).expect("welcome window");
+        let preview = tessera_ui_qt::runtime::open_first_start(services).expect("welcome window");
+        let page = preview.root();
         support::settle();
         let names = page.accessible_names("welcome-shortcut-0");
         let all = page.accessible_names("welcome-all");
         let cap = page.text_of("welcome-shortcut-0-key-0", "text");
+        drop(preview);
         page.invoke("deleteLater");
         shim::flush_deferred_deletes();
         assert_eq!(names.as_deref(), Some("Cycle layout forward   Alt+Shift+Space"));

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use std::time::Duration;
-use tessera_ui::preview::artwork::{PictureContext, Playback};
+
+use std::time::{Duration, Instant};
+use tessera_ui::preview::artwork::{
+    PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureCancellation,
+    PictureContext, PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSource,
+    PictureSpec, Playback, picture_preparation_bytes,
+};
 use tessera_ui::toolkit::factory::ResolvedNode;
-use windows_reactor::{Component, ComponentContext, ComponentTask, ComponentTimer};
+use windows_reactor::{Component, ComponentContext, ComponentTimer};
 
 pub(super) fn reduced_motion() -> bool {
     windows::UI::ViewManagement::UISettings::new()
@@ -17,10 +22,7 @@ pub(super) struct PictureInput {
     pub resolved: Rc<ResolvedNode>,
     pub context: PictureContext,
     pub name: String,
-    pub initial: Vec<u8>,
-    pub duration_ms: u32,
-    pub frame_ms: u32,
-    pub reduced_motion: fn() -> bool,
+    pub reduced: bool,
 }
 
 impl PartialEq for PictureInput {
@@ -30,115 +32,334 @@ impl PartialEq for PictureInput {
             && self.resolved.compact == other.resolved.compact
             && self.context == other.context
             && self.name == other.name
+            && self.reduced == other.reduced
     }
 }
 
-#[derive(Clone)]
+pub(super) struct Prepared {
+    image: EncodedImage,
+    reservation: PictureReservation,
+    duration_ms: u32,
+    loop_ms: u32,
+    frame_ms: u32,
+}
+
+struct Slot {
+    image: EncodedImage,
+    reservation: Option<PictureReservation>,
+}
+
 pub(super) enum PictureMessage {
-    StillOpened,
-    Prepared(Option<Vec<EncodedImage>>),
-    FrameOpened,
-    FrameFailed,
-    Tick,
+    Ready(u64, PictureCancellation, Option<Prepared>),
+    Failed(u64),
+    Opened(u64),
+    BudgetAvailable(u64),
+    Motion(bool),
+    Visibility(bool),
+    Occlusion(bool),
+    Scale,
+    Wake,
 }
 
 pub(super) struct Picture {
-    still: EncodedImage,
-    sources: [Option<EncodedImage>; 2],
-    decoded: [bool; 2],
+    player: PicturePlayer,
+    clock: Instant,
+    sources: [Option<Slot>; 2],
     shown: usize,
-    loading: Option<usize>,
-    frames: Vec<EncodedImage>,
-    next: usize,
-    finished: bool,
-    task: Option<ComponentTask>,
+    loading: Option<(usize, u64, u32, u32, u32)>,
     timer: Option<ComponentTimer>,
-    window: Option<windows::Win32::Foundation::HWND>,
+    budget_wait: Option<(u64, PictureBudgetWait)>,
+
+    window: Option<WindowEvents>,
+}
+
+thread_local! {
+    static WINDOW_PICTURES: std::cell::RefCell<Vec<(usize, usize, windows_reactor::ComponentCompletion<PictureMessage>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+struct WindowEvents {
+    sender: Box<windows_reactor::ComponentCompletion<PictureMessage>>,
+}
+
+impl WindowEvents {
+    fn new(
+        hwnd: windows::Win32::Foundation::HWND,
+        secondary: bool,
+        context: &ComponentContext<Picture>,
+    ) -> Option<Self> {
+        if !crate::platform::window::observe_picture_window(hwnd, secondary) {
+            return None;
+        }
+        let sender = Box::new(context.completion());
+        let id = (&*sender as *const windows_reactor::ComponentCompletion<PictureMessage>) as usize;
+        WINDOW_PICTURES
+            .with_borrow_mut(|pictures| pictures.push((hwnd.0 as usize, id, (*sender).clone())));
+        Some(Self { sender })
+    }
+}
+
+impl Drop for WindowEvents {
+    fn drop(&mut self) {
+        let id =
+            (&*self.sender as *const windows_reactor::ComponentCompletion<PictureMessage>) as usize;
+        WINDOW_PICTURES
+            .with_borrow_mut(|pictures| pictures.retain(|(_, current, _)| *current != id));
+    }
+}
+
+#[derive(Clone, Copy)]
+enum WindowSignal {
+    Motion(bool),
+    Visibility(bool),
+    Occlusion(bool),
+    Scale,
+    #[cfg(debug_assertions)]
+    TestWake,
+}
+
+pub(crate) fn picture_window_message(
+    hwnd: windows::Win32::Foundation::HWND,
+    message: u32,
+    value: usize,
+) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SIZE_MINIMIZED, WM_DPICHANGED, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE,
+    };
+    let signal = match message {
+        WM_SETTINGCHANGE => WindowSignal::Motion(reduced_motion()),
+        WM_SHOWWINDOW => WindowSignal::Visibility(value != 0),
+        WM_SIZE => WindowSignal::Occlusion(value != SIZE_MINIMIZED as usize),
+        WM_DPICHANGED => WindowSignal::Scale,
+        #[cfg(debug_assertions)]
+        crate::platform::PICTURE_TEST_WAKE => WindowSignal::TestWake,
+        _ => return,
+    };
+    let senders: Vec<_> = WINDOW_PICTURES.with_borrow(|pictures| {
+        pictures
+            .iter()
+            .filter(|(window, _, _)| *window == hwnd.0 as usize)
+            .map(|(_, _, sender)| sender.clone())
+            .collect()
+    });
+    for sender in senders {
+        let message = match signal {
+            WindowSignal::Motion(value) => PictureMessage::Motion(value),
+            WindowSignal::Visibility(value) => PictureMessage::Visibility(value),
+            WindowSignal::Occlusion(value) => PictureMessage::Occlusion(value),
+            WindowSignal::Scale => PictureMessage::Scale,
+            #[cfg(debug_assertions)]
+            WindowSignal::TestWake => PictureMessage::Wake,
+        };
+        let _ = sender.complete(message);
+    }
 }
 
 impl Picture {
-    fn restart(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
-        if let Some(task) = self.task.take() {
-            task.cancel();
-        }
-        self.timer = None;
-        let same_still = self.decoded[0]
-            && self.sources[0]
-                .as_ref()
-                .is_some_and(|source| source.as_bytes() == input.initial);
-        self.still = EncodedImage::new(input.initial.clone());
-        self.sources = [Some(self.still.clone()), None];
-        self.decoded = [same_still, false];
-        self.shown = 0;
-        self.loading = None;
-        self.frames.clear();
-        self.next = 0;
-        self.finished = input.duration_ms == 0;
-        self.window = None;
-        self.task = (!self.finished).then(|| {
-            let source = tessera_ui::preview::artwork::PictureSource::of(&input.resolved);
-            let sample = input.context;
-            let duration = input.duration_ms;
-            let interval = input.frame_ms.max(1);
-            let still = self.still.clone();
-            context.spawn_background(move |cancel| {
-                let prepare = || -> Option<Vec<EncodedImage>> {
-                    let count = usize::try_from(duration.div_ceil(interval))
-                        .ok()?
-                        .checked_add(1)?;
-                    let width = (sample.size.0 * 2.0).round() as usize;
-                    let height = (sample.size.1 * 2.0).round() as usize;
-                    if width
-                        .checked_mul(height)?
-                        .checked_mul(4)?
-                        .checked_mul(count)?
-                        > tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT
-                    {
-                        return None;
-                    }
-                    let mut frames = Vec::with_capacity(count);
-                    for elapsed in (0..duration).step_by(interval as usize) {
-                        if cancel.is_cancelled() {
-                            return None;
-                        }
-                        let frame = source.artwork(PictureContext {
-                            playback: Playback::At(elapsed),
-                            ..sample
-                        })?;
-                        frames.push(EncodedImage::new(crate::preferences::svg::artwork_png(
-                            &frame,
-                            sample.size.0,
-                            sample.size.1,
-                        )?));
-                    }
-                    frames.push(still);
-                    Some(frames)
-                };
-                PictureMessage::Prepared(prepare())
-            })
-        });
+    fn event(&mut self, event: PictureEvent, context: &ComponentContext<Self>) {
+        #[cfg(debug_assertions)]
+        let now = crate::platform::picture_test_time()
+            .map(u128::from)
+            .unwrap_or_else(|| self.clock.elapsed().as_millis());
+        #[cfg(not(debug_assertions))]
+        let now = self.clock.elapsed().as_millis();
+        let action = self.player.event(now, event);
+        self.apply(action, context);
     }
 
-    fn load_next(&mut self, context: &ComponentContext<Self>) {
-        let Some(frame) = self.frames.get(self.next).cloned() else {
-            self.finished = true;
+    fn apply(&mut self, action: PictureAction, context: &ComponentContext<Self>) {
+        if action.drop {
+            self.timer = None;
+            self.budget_wait = None;
+            self.loading = None;
+        }
+        if action.discard_non_visible {
+            self.sources[1 - self.shown] = None;
+            self.loading = None;
+        }
+        if action.clear {
+            self.timer = None;
+            self.sources = [None, None];
+            self.loading = None;
+        }
+        if action.show.is_some()
+            && let Some((slot, _, _, _, _)) = self.loading.take()
+        {
+            self.shown = slot;
+            if let Some(frame) = &mut self.sources[slot] {
+                frame.reservation = None;
+            }
+            self.sources[1 - slot] = None;
+        }
+        if let Some((ticket, playback)) = action.prepare {
+            self.sources[1 - self.shown] = None;
+            self.loading = None;
+            self.prepare(ticket, playback, context);
+        }
+        #[cfg(debug_assertions)]
+        let schedule_timer = crate::platform::picture_test_time().is_none();
+        #[cfg(not(debug_assertions))]
+        let schedule_timer = true;
+        if schedule_timer && let Some(delay) = action.wake_ms {
+            self.timer =
+                Some(context.set_timeout(Duration::from_millis(delay), PictureMessage::Wake));
+        }
+    }
+
+    fn prepare(&mut self, ticket: u64, playback: Playback, context: &ComponentContext<Self>) {
+        let spec = self
+            .player
+            .spec()
+            .expect("preparation requires a picture")
+            .clone();
+        let bytes = match playback {
+            Playback::Still => spec.still_bytes,
+            Playback::At(_) => spec.frame_bytes,
+        };
+        let Some(bytes) = bytes else {
+            self.event(PictureEvent::Failed { ticket }, context);
             return;
         };
-        let slot = 1 - self.shown;
-        let ready = self.decoded[slot] && self.sources[slot].as_ref() == Some(&frame);
-        self.sources[slot] = Some(frame);
-        self.decoded[slot] = ready;
-        self.loading = Some(slot);
-        if ready {
-            let _ = context.sender().send(PictureMessage::FrameOpened);
-        }
+        let cancel = self.player.cancellation();
+        let wake = context.completion();
+        let reservation = match PictureBudget::shared().reserve_or_wait(bytes, move || {
+            let _ = wake.complete(PictureMessage::BudgetAvailable(ticket));
+        }) {
+            Some(PictureBudgetRequest::Reserved(reservation)) => reservation,
+            Some(PictureBudgetRequest::Waiting(wait)) => {
+                self.budget_wait = Some((ticket, wait));
+                self.event(PictureEvent::BudgetBlocked { ticket }, context);
+                return;
+            }
+            None => {
+                self.event(PictureEvent::Failed { ticket }, context);
+                return;
+            }
+        };
+        let work_cancel = cancel.clone();
+        let completed_cancel = cancel.clone();
+        let completion = context.completion();
+        let submitted = PictureQueue::shared().submit(
+            cancel,
+            move || {
+                let mut reservation = reservation;
+                let frame = spec.source.artwork(PictureContext {
+                    playback,
+                    ..spec.context
+                })?;
+                if work_cancel.is_cancelled() {
+                    return None;
+                }
+                let bytes =
+                    crate::preferences::svg::artwork_png(&frame, spec.pixels.0, spec.pixels.1)?;
+                let retained = (spec.pixels.0 as usize)
+                    .checked_mul(spec.pixels.1 as usize)?
+                    .checked_mul(4)?
+                    .checked_add(bytes.len())?;
+                if !reservation.shrink_to(retained) {
+                    return None;
+                }
+                Some(Prepared {
+                    image: EncodedImage::new(bytes),
+                    reservation,
+                    duration_ms: frame.duration_ms,
+                    loop_ms: frame.loop_ms,
+                    frame_ms: frame.frame_ms,
+                })
+            },
+            move |prepared| {
+                let _ = completion.complete(PictureMessage::Ready(
+                    ticket,
+                    completed_cancel,
+                    prepared.flatten(),
+                ));
+            },
+        );
+        self.event(
+            if submitted.is_ok() {
+                PictureEvent::Queued { ticket }
+            } else {
+                PictureEvent::Busy { ticket }
+            },
+            context,
+        );
     }
-}
 
-impl Drop for Picture {
-    fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.cancel();
+    fn observe_window(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
+        if self.window.is_some() {
+            return;
+        }
+        let secondary = input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
+        let Some(hwnd) = crate::platform::window::surface_window(secondary) else {
+            return;
+        };
+        let Some(window) = WindowEvents::new(hwnd, secondary, context) else {
+            return;
+        };
+        // SAFETY: the handle identifies a live window of this process.
+        let visible =
+            unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() };
+        // SAFETY: this is a query of the same live window.
+        let unminimized =
+            !unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(hwnd).as_bool() };
+        self.window = Some(window);
+        #[cfg(debug_assertions)]
+        let reduced = if crate::platform::picture_test_time().is_some() {
+            input.reduced
+        } else {
+            reduced_motion()
+        };
+        #[cfg(not(debug_assertions))]
+        let reduced = reduced_motion();
+        self.motion(reduced, context);
+        self.event(
+            PictureEvent::Occlusion {
+                visible: unminimized,
+            },
+            context,
+        );
+        self.event(
+            PictureEvent::Visibility {
+                visible,
+                attached: true,
+            },
+            context,
+        );
+    }
+
+    fn input(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
+        let secondary = input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
+        let dpi = crate::platform::window::surface_window(secondary)
+            .map(|window| {
+                // SAFETY: this is a live window from this process.
+                unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
+            })
+            .unwrap_or_else(|| {
+                // SAFETY: this only queries the system DPI.
+                unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() }
+            })
+            .max(96);
+        let pixels = (
+            (input.context.size.0 * f64::from(dpi) / 96.0).round() as u32,
+            (input.context.size.1 * f64::from(dpi) / 96.0).round() as u32,
+        );
+        let bytes = picture_preparation_bytes(pixels.0, pixels.1, true);
+        self.event(
+            PictureEvent::Input(Box::new(PictureSpec {
+                source: PictureSource::of(&input.resolved),
+                context: input.context,
+                pixels,
+                reduced_motion: input.reduced,
+                still_bytes: bytes,
+                frame_bytes: bytes,
+            })),
+            context,
+        );
+    }
+
+    fn motion(&mut self, reduced: bool, context: &ComponentContext<Self>) {
+        if let Some(mut spec) = self.player.spec().cloned() {
+            spec.reduced_motion = reduced;
+            self.event(PictureEvent::Input(Box::new(spec)), context);
         }
     }
 }
@@ -148,95 +369,109 @@ impl Component for Picture {
     type Message = PictureMessage;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
-        let still = EncodedImage::new(input.initial.clone());
         let mut picture = Self {
-            still: still.clone(),
-            sources: [Some(still), None],
-            decoded: [false; 2],
+            player: PicturePlayer::default(),
+            clock: Instant::now(),
+            sources: [None, None],
             shown: 0,
             loading: None,
-            frames: Vec::new(),
-            next: 0,
-            finished: false,
-            task: None,
             timer: None,
+            budget_wait: None,
+
             window: None,
         };
-        picture.restart(input, context);
+        picture.event(
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+            context,
+        );
+        picture.input(input, context);
+        picture.observe_window(input, context);
         picture
     }
 
     fn input_changed(&mut self, input: &Self::Input, context: &ComponentContext<Self>) {
-        self.restart(input, context);
+        self.input(input, context);
     }
 
     fn update(&mut self, message: PictureMessage, context: &ComponentContext<Self>) {
-        let input = context.input();
         match message {
-            PictureMessage::StillOpened => {
-                self.decoded[0] = true;
-                if !self.frames.is_empty() && self.loading.is_none() && !self.finished {
-                    self.load_next(context);
+            PictureMessage::Ready(ticket, cancel, prepared) => {
+                self.observe_window(context.input(), context);
+                if !cancel.shares_with(&self.player.cancellation()) {
+                    return;
                 }
-            }
-            PictureMessage::Prepared(frames) => {
-                self.task = None;
-                if (input.reduced_motion)() {
-                    self.finished = true;
-                } else if let Some(frames) = frames {
-                    self.frames = frames;
-                    if self.decoded[0] {
-                        self.load_next(context);
-                    }
-                } else {
-                    self.finished = true;
-                }
-            }
-            PictureMessage::FrameOpened => {
-                let Some(slot) = self.loading.take() else {
+                let Some(prepared) = prepared else {
+                    self.event(PictureEvent::Failed { ticket }, context);
                     return;
                 };
-                self.decoded[slot] = true;
-                self.shown = slot;
-                self.next += 1;
-                if self.next < self.frames.len() && !self.finished {
-                    self.timer = Some(context.set_timeout(
-                        Duration::from_millis(u64::from(input.frame_ms.max(1))),
-                        PictureMessage::Tick,
-                    ));
-                } else {
-                    self.finished = true;
-                    self.frames.clear();
-                }
-            }
-            PictureMessage::FrameFailed => {
-                self.loading = None;
-                self.finished = true;
-                self.frames.clear();
-            }
-            PictureMessage::Tick => {
-                if self.window.is_none() {
-                    let secondary =
-                        input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
-                    self.window =
-                        crate::platform::window::surface_window(secondary).filter(|&hwnd| {
-                            // SAFETY: this only queries the process window returned by surface_window.
-                            unsafe {
-                                windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd)
-                                    .as_bool()
-                            }
-                        });
-                }
-                let hidden = self.window.is_some_and(|hwnd| {
-                    // SAFETY: this only queries the previously observed process window.
-                    !unsafe {
-                        windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool()
-                    }
+                let slot = 1 - self.shown;
+                self.sources[slot] = Some(Slot {
+                    image: prepared.image,
+                    reservation: Some(prepared.reservation),
                 });
-                if hidden || (input.reduced_motion)() {
-                    self.next = self.frames.len().saturating_sub(1);
+                self.loading = Some((
+                    slot,
+                    ticket,
+                    prepared.duration_ms,
+                    prepared.loop_ms,
+                    prepared.frame_ms,
+                ));
+            }
+            PictureMessage::Opened(ticket) => {
+                let Some((_, current, duration_ms, loop_ms, frame_ms)) = self.loading else {
+                    return;
+                };
+                if ticket != current {
+                    return;
                 }
-                self.load_next(context);
+                self.timer = None;
+                self.event(
+                    PictureEvent::Prepared {
+                        ticket,
+                        duration_ms,
+                        loop_ms,
+                        frame_ms,
+                    },
+                    context,
+                );
+            }
+            PictureMessage::Failed(ticket) => {
+                self.event(PictureEvent::Failed { ticket }, context);
+            }
+            PictureMessage::BudgetAvailable(ticket) => {
+                if self
+                    .budget_wait
+                    .as_ref()
+                    .is_some_and(|(current, _)| *current == ticket)
+                {
+                    self.budget_wait = None;
+                }
+                self.event(PictureEvent::BudgetAvailable { ticket }, context);
+            }
+            PictureMessage::Motion(reduced) => self.motion(reduced, context),
+            PictureMessage::Visibility(visible) => {
+                self.event(
+                    PictureEvent::Visibility {
+                        visible,
+                        attached: true,
+                    },
+                    context,
+                );
+            }
+            PictureMessage::Occlusion(visible) => {
+                self.event(PictureEvent::Occlusion { visible }, context);
+            }
+            PictureMessage::Scale => {
+                self.input(context.input(), context);
+                self.motion(reduced_motion(), context);
+            }
+            PictureMessage::Wake => {
+                self.timer = None;
+                self.observe_window(context.input(), context);
+                self.event(PictureEvent::Wake, context);
             }
         }
     }
@@ -245,23 +480,26 @@ impl Component for Picture {
         let image = |slot: usize| {
             let image = Image::new()
                 .max_width(input.context.size.0)
+                .automation_raw(input.node.decorative)
                 .stretch(Stretch::Uniform)
                 .opacity(if self.shown == slot { 1.0 } else { 0.0 });
             let Some(source) = &self.sources[slot] else {
                 return image;
             };
-            let image = image.source_data(source.clone());
-            if self.loading == Some(slot) {
+            let image = image.source_data(source.image.clone());
+            if let Some((loading, ticket, _, _, _)) = self.loading
+                && loading == slot
+            {
                 image
-                    .on_opened(context.message(PictureMessage::FrameOpened))
-                    .on_failed(context.message(PictureMessage::FrameFailed))
-            } else if slot == 0 && !self.decoded[0] {
-                image.on_opened(context.message(PictureMessage::StillOpened))
+                    .on_opened(context.callback(move |_| PictureMessage::Opened(ticket)))
+                    .on_failed(context.callback(move |_| PictureMessage::Failed(ticket)))
             } else {
                 image
             }
         };
-        let picture = Grid::new().children((image(0), image(1)));
+        let picture = Grid::new()
+            .automation_raw(input.node.decorative)
+            .children((image(0), image(1)));
         if input.name.is_empty() {
             picture.into()
         } else {
@@ -269,11 +507,12 @@ impl Component for Picture {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicUsize, Ordering},
     };
     use windows_reactor::test::{
@@ -283,17 +522,19 @@ mod tests {
 
     #[derive(Default)]
     struct Services {
-        work: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
         timers: AtomicUsize,
     }
+
     struct Timer;
     impl ComponentTimerRegistration for Timer {
         fn cancel(&self) {}
     }
+
     impl ComponentServices for Services {
         fn spawn_background(&self, work: Box<dyn FnOnce() + Send>) {
-            self.work.lock().unwrap().push(work);
+            work();
         }
+
         fn set_timeout(
             &self,
             _: Duration,
@@ -304,17 +545,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn playback_waits_for_slow_preparation() {
-        check_playback(false);
-    }
-
-    #[test]
-    fn reduced_motion_keeps_the_still_without_a_timer() {
-        check_playback(true);
-    }
-
-    fn check_playback(reduced: bool) {
+    fn input(reduced: bool) -> PictureInput {
         use tessera_ui::toolkit::factory::{Position, ResolvedNode};
         use tessera_ui::toolkit::id::{NodeId, Surface};
         use tessera_ui::toolkit::layout::Rect;
@@ -340,62 +571,83 @@ mod tests {
             &tessera_i18n::Localizer::with_locale("en"),
             Rc::new(DrawnValues::DEFAULT),
         );
-        let input = PictureInput {
+        PictureInput {
             node,
             resolved: Rc::new(resolved),
             context: PictureContext {
                 dark: false,
                 high_contrast: false,
                 size: (32.0, 20.0),
-                playback: Playback::At(0),
+                playback: Playback::Still,
             },
             name: String::new(),
-            initial: vec![1],
-            duration_ms: 4900,
-            frame_ms: 40,
-            reduced_motion: if reduced { || true } else { || false },
-        };
+            reduced,
+        }
+    }
+
+    fn finish_worker() {
+        let (send, receive) = std::sync::mpsc::channel();
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = send.send(());
+                    }
+                )
+                .is_ok(),
+            "queue marker"
+        );
+        receive
+            .recv_timeout(Duration::from_secs(20))
+            .expect("worker marker");
+    }
+
+    fn check_playback(reduced: bool) {
         let services = Arc::new(Services::default());
         let mut host = ComponentHost::mount_with_services(
             RecordingAdapter::default(),
             services.clone(),
-            [component::<Picture>("picture", input)],
+            [component::<Picture>("picture", input(reduced))],
         );
-        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
-        let _ = sender.send(PictureMessage::StillOpened);
+        finish_worker();
         host.drain(64);
-        let still = host.test_adapter_mut().clone();
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
         assert_eq!(
             services.timers.load(Ordering::SeqCst),
             0,
-            "reduced_motion={reduced}; last action=StillOpened"
+            "the still starts no timer"
         );
-        let work = services
-            .work
-            .lock()
-            .unwrap()
-            .pop()
-            .expect("frame preparation starts");
-        work();
-        let prepared = host.drain(64);
-        let _ = sender.send(PictureMessage::FrameOpened);
-        let opened = host.drain(64);
         if reduced {
+            finish_worker();
+            host.drain(64);
             assert_eq!(
                 services.timers.load(Ordering::SeqCst),
                 0,
-                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
-            );
-            assert_eq!(
-                *host.test_adapter_mut(),
-                still,
-                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+                "reduced motion starts no timer"
             );
         } else {
+            finish_worker();
+            host.drain(64);
+            let _ = sender.send(PictureMessage::Opened(2));
+            host.drain(64);
             assert!(
                 services.timers.load(Ordering::SeqCst) > 0,
-                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+                "opened animation starts its timer"
             );
         }
+    }
+
+    #[test]
+    fn playback_waits_for_slow_preparation() {
+        check_playback(false);
+    }
+
+    #[test]
+    fn reduced_motion_keeps_the_still_without_a_timer() {
+        check_playback(true);
     }
 }
