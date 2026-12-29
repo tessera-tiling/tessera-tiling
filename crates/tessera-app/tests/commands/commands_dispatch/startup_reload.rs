@@ -1243,8 +1243,8 @@ fn a_layout_that_no_longer_fits_the_learned_floors_applies_the_policy() {
     // decides what happens to the window that does not fit.
     let mut inventory = narrow_second_output_snapshot();
     inventory.outputs[0].frame = Some(rect(0, 0, 500, 800));
-    inventory.windows[0].frame = rect(0, 0, 250, 800);
-    inventory.windows[0].client = rect(0, 0, 250, 800);
+    inventory.windows[0].frame = rect(0, 0, 638, 800);
+    inventory.windows[0].client = rect(0, 0, 638, 800);
     inventory.windows[1].frame = rect(250, 0, 250, 800);
     inventory.windows[1].client = rect(250, 0, 250, 800);
     *fx.shared.inventory.lock().unwrap() = Some(inventory);
