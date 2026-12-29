@@ -745,13 +745,46 @@ fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
         let mut surface = picture_surface();
         let scale = surface.window.scale_factor() as u32;
         let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
-        case.size = (1024, 1024);
-        surface.window.set_default_size(1024, 1024);
+        case.size = (1280, 960);
+        let frame = PictureSource::of(&case.node)
+            .artwork(PictureContext {
+                dark: false,
+                high_contrast: false,
+                size: (1280.0, 960.0),
+                playback: Playback::At(0),
+            })
+            .expect("animated picture");
+        let span = frame.duration_ms.max(frame.loop_ms);
+        let count = 1
+            + span.saturating_sub(1) / frame.frame_ms.max(1)
+            + u32::from(frame.loop_ms == 0 && frame.duration_ms > 0);
+        let bytes = tessera_ui::preview::artwork::picture_preparation_bytes(
+            1280 * scale,
+            960 * scale,
+            false,
+        )
+        .unwrap();
+        assert!(
+            bytes * count as usize > tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT,
+            "animation must exceed the budget"
+        );
+        assert!(
+            bytes <= tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT,
+            "still must fit the budget"
+        );
+        surface.window.set_default_size(1280, 960);
         surface.show(&case);
-        crate::support::settle_until("large picture allocation", || {
-            let area = surface.area.as_ref().unwrap();
-            area.width() == 1024 && area.height() == 1024
-        });
+        crate::support::spin(std::time::Duration::from_millis(300));
+        assert_eq!(
+            (
+                surface.window.width(),
+                surface.window.height(),
+                surface.area.as_ref().unwrap().width(),
+                surface.area.as_ref().unwrap().height()
+            ),
+            (1280, 960, 1280, 960),
+            "window and picture allocation"
+        );
         surface.show(&case);
         surface.assert_still(&case);
         surface.close();
