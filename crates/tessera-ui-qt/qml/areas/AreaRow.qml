@@ -40,6 +40,7 @@ Rectangle {
     // The tags after the mode (`.win-tags`): the main pane, pinned, scratchpad and zoomed marks the window has.
     readonly property var marks: modelData.marksStart === null ? [] : (part(modelData, "says")?.children.slice(modelData.marksStart) ?? [])
     readonly property var move: part(modelData, "move")
+    readonly property var gripNode: part(modelData, "grip")
     readonly property var rule: part(modelData, "rule")
     objectName: "areas-row-bg-" + modelData.key
     Layout.fillWidth: true
@@ -89,16 +90,15 @@ Rectangle {
             Item {
                 implicitWidth: Translation.iconSmall
                 implicitHeight: Translation.iconSmall
-                visible: line.move !== null
-                Kirigami.Icon {
+                visible: line.gripNode !== null
+                SymbolIcon {
                     id: grip
                     objectName: "areas-grip-" + line.modelData.key
-                    source: "handle-sort-symbolic"
-                    isMask: true
-                    color: Ui.textColor
+                    art: line.gripNode?.symbolArt ?? null
+                    symbol: line.gripNode?.symbol ?? ""
                     opacity: Ui.mutedText.a
-                    width: parent.width
-                    height: parent.height
+                    width: implicitWidth
+                    height: implicitHeight
                     Accessible.ignored: true
                     // The drag is driven here, not bound: the move happens only on `Drag.drop()`.
                     Drag.source: line

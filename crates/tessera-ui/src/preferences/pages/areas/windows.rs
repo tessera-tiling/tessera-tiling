@@ -195,6 +195,11 @@ pub(super) fn window_row(
                     size: SizeRule::Fill,
                     ..LayoutSpec::of(NodeKind::Group)
                 })
+                .with_children(move_to.as_ref().map(|_| {
+                    TreeNode::new(id.child("says").child("grip"), NodeKind::Diagram)
+                        .with_symbol(Symbol::Grip)
+                        .with_decorative(true)
+                }))
                 .with_child(select)
                 .with_child(icon)
                 .with_child(names)
