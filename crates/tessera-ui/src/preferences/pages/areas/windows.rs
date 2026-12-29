@@ -144,6 +144,8 @@ pub(super) fn window_row(
             window.app.as_str(),
             window.app_name.as_str(),
         ])))
+        // `.app-ic` draws the glyph in `var(--brand)`.
+        .with_symbol_ink(SymbolInk::Brand)
         .with_decorative(true);
     let copy = says.child("copy");
     let names = TreeNode::new(copy.clone(), NodeKind::Group)

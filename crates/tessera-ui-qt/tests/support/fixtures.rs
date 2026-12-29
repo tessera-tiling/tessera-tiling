@@ -138,6 +138,24 @@ pub trait Probe {
             .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
     }
 
+    /// The colours (`rrggbb`) of the densest pixels `object` draws, once it draws one: the ink
+    /// of a symbol raster, which has no `color` property.
+    fn inks(&self, object: &str) -> std::collections::BTreeSet<String> {
+        super::wait_for(&format!("the pixels of {object}"), || {
+            let width = self.number(object, "width").round() as u32;
+            let height = self.number(object, "height").round() as u32;
+            let pixels = self.root().item_rgba(object, width, height)?;
+            // A thin glyph has no fully opaque pixel: the ink is that of its densest ones.
+            let densest = pixels.chunks_exact(4).map(|pixel| pixel[3]).max()?;
+            let inks: std::collections::BTreeSet<String> = pixels
+                .chunks_exact(4)
+                .filter(|pixel| densest > 0 && pixel[3] == densest)
+                .map(|pixel| format!("{:02x}{:02x}{:02x}", pixel[0], pixel[1], pixel[2]))
+                .collect();
+            (!inks.is_empty()).then_some(inks)
+        })
+    }
+
     /// The corner of `object` in the window: comparable between items of different groups, whose
     /// own `x` and `y` count from their group.
     fn corner(&self, object: &str) -> [f64; 2] {
