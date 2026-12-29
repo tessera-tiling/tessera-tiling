@@ -120,6 +120,7 @@ error-app-config-save = the configuration file could not be saved
 error-app-config-save-open = Could not save. The change applies now, and Tessera tries again. Reloading the configuration before then drops the change.
 log-info-app-config-defaults = no configuration file was found. Using built-in defaults
 log-info-app-config-migrated = configuration moved from { $from } to { $to }
+log-info-app-config-linked = configuration linked from { $from } to { $to }
 log-warning-app-config-duplicate = configuration found in { $former } and in { $current }: keeping the one in { $current }
 log-warning-app-language-override = the requested language is not supported. Using English
 error-app-backend = the window-management backend could not be initialized

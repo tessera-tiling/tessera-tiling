@@ -30,6 +30,8 @@ pub mod message_ids {
     pub const CONFIG_MIGRATION: Message = ids::ERROR_APP_CONFIG_MIGRATION;
     /// The configuration was moved from its former folder.
     pub const CONFIG_MIGRATED: Message = ids::LOG_INFO_APP_CONFIG_MIGRATED;
+    /// The configuration was linked from its former folder.
+    pub const CONFIG_LINKED: Message = ids::LOG_INFO_APP_CONFIG_LINKED;
     /// A configuration file exists in the former and in the current folder; the current one is used.
     pub const CONFIG_DUPLICATE: Message = ids::LOG_WARNING_APP_CONFIG_DUPLICATE;
     /// The configuration file exists but could not be loaded.
