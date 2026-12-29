@@ -138,6 +138,9 @@ impl PicturePlayer {
     }
 
     fn reset(&mut self) -> PictureAction {
+        if self.spec.is_none() && self.displayed.is_none() && matches!(self.phase, Phase::Idle) {
+            return PictureAction::default();
+        }
         self.cancellation.cancel();
         self.early_budget_wake = None;
         self.cancellation = PictureCancellation::default();
@@ -176,6 +179,18 @@ impl PicturePlayer {
         action
     }
 
+    fn clear_input(&mut self) -> PictureAction {
+        if self.spec.is_none() && self.displayed.is_none() {
+            return PictureAction::default();
+        }
+        self.spec = None;
+        let clear = self.displayed.is_some();
+        let mut action = self.reset();
+        self.displayed = None;
+        action.clear = clear;
+        action
+    }
+
     pub fn event(&mut self, now_ms: u128, event: PictureEvent) -> PictureAction {
         if matches!(&event, PictureEvent::Wake) {
             tracing::trace!(target: "tessera_ui::artwork_playback", picture = ?self.spec.as_ref().map(|spec| spec.source.id()), "picture playback tick");
@@ -183,11 +198,7 @@ impl PicturePlayer {
         match event {
             PictureEvent::Input(spec) => {
                 if !spec.source.has_picture() {
-                    self.spec = None;
-                    self.displayed = None;
-                    let mut action = self.reset();
-                    action.clear = true;
-                    return action;
+                    return self.clear_input();
                 }
                 if self.spec.as_ref() == Some(spec.as_ref()) {
                     return PictureAction::default();
@@ -197,7 +208,7 @@ impl PicturePlayer {
                 let mut action = self.reset();
                 if matches!(self.phase, Phase::Unavailable) {
                     tracing::warn!("artwork picture exceeds the shared byte budget");
-                    action.clear = self.displayed.as_ref().is_none_or(|displayed| {
+                    action.clear = self.displayed.as_ref().is_some_and(|displayed| {
                         !displayed.same_subject(&self.spec.as_ref().expect("input set").source)
                     });
                     if action.clear {
@@ -206,13 +217,7 @@ impl PicturePlayer {
                 }
                 action
             }
-            PictureEvent::Empty => {
-                self.spec = None;
-                self.displayed = None;
-                let mut action = self.reset();
-                action.clear = true;
-                action
-            }
+            PictureEvent::Empty => self.clear_input(),
             PictureEvent::Visibility { visible, attached } => {
                 if (self.visible, self.attached) == (visible, attached) {
                     return PictureAction::default();
@@ -314,9 +319,9 @@ impl PicturePlayer {
                 if matches!(self.phase, Phase::Preparing { ticket: current, .. } | Phase::Pending { ticket: current, .. } if current == ticket)
                 {
                     self.phase = Phase::Idle;
-                    self.displayed = None;
+                    let clear = self.displayed.take().is_some();
                     PictureAction {
-                        clear: true,
+                        clear,
                         ..PictureAction::default()
                     }
                 } else {
