@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use tessera_ui::preview::artwork::{
-    picture_preparation_bytes, PictureAction, PictureBudget, PictureBudgetRequest,
-    PictureBudgetWait, PictureContext, PictureEvent, PicturePlayer, PictureQueue,
-    PictureReservation, PictureSource, PictureSpec, Playback,
+    PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureContext,
+    PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSource, PictureSpec,
+    Playback, picture_preparation_bytes,
 };
 
 type Image = iced::widget::image::Handle;
@@ -124,7 +124,7 @@ impl State {
                             });
                         },
                     );
-                    if submitted {
+                    if submitted.is_ok() {
                         self.pending = Some(ticket);
                         action = self.player.event(now, PictureEvent::Queued { ticket });
                     } else {
@@ -371,21 +371,23 @@ mod tests {
         let mut state = State::default();
         let visible = Image::from_rgba(1, 1, vec![1, 2, 3, 255]);
         state.image = Some(visible.clone());
-        assert!(state
-            .sender
-            .send(Delivery::Ready {
-                ticket: 1,
-                image: Some((
-                    PreparedImage {
-                        image: Image::from_rgba(1, 1, vec![4, 5, 6, 255]),
-                        reservation: budget.reserve(8).unwrap(),
-                    },
-                    0,
-                    0,
-                    0,
-                )),
-            })
-            .is_ok());
+        assert!(
+            state
+                .sender
+                .send(Delivery::Ready {
+                    ticket: 1,
+                    image: Some((
+                        PreparedImage {
+                            image: Image::from_rgba(1, 1, vec![4, 5, 6, 255]),
+                            reservation: budget.reserve(8).unwrap(),
+                        },
+                        0,
+                        0,
+                        0,
+                    )),
+                })
+                .is_ok()
+        );
         state.apply(
             0,
             PictureAction {
