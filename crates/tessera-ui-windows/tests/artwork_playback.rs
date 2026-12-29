@@ -334,14 +334,18 @@ fn replacement_discards_a_picture_waiting_in_the_worker() {
     let before = picture.painted();
     let (started, start) = mpsc::channel();
     let (release, released) = mpsc::channel();
-    assert!(PictureQueue::shared().submit(
-        PictureCancellation::default(),
-        move || {
-            started.send(()).expect("worker gate");
-            released.recv().expect("release worker");
-        },
-        |_| {}
-    ));
+    assert!(
+        PictureQueue::shared()
+            .submit(
+                PictureCancellation::default(),
+                move || {
+                    started.send(()).expect("worker gate");
+                    released.recv().expect("release worker");
+                },
+                |_| {}
+            )
+            .is_ok()
+    );
     start
         .recv_timeout(Duration::from_secs(30))
         .expect("worker gate did not start");
@@ -469,14 +473,18 @@ fn closing_picture_cancels_queued_work_and_wakes() {
     .expect("playback did not reach the neutral tick");
     let (started, start) = mpsc::channel();
     let (release, released) = mpsc::channel();
-    assert!(PictureQueue::shared().submit(
-        PictureCancellation::default(),
-        move || {
-            started.send(()).expect("worker gate");
-            released.recv().expect("release worker");
-        },
-        |_| {}
-    ));
+    assert!(
+        PictureQueue::shared()
+            .submit(
+                PictureCancellation::default(),
+                move || {
+                    started.send(()).expect("worker gate");
+                    released.recv().expect("release worker");
+                },
+                |_| {}
+            )
+            .is_ok()
+    );
     start
         .recv_timeout(Duration::from_secs(30))
         .expect("worker gate did not start");
