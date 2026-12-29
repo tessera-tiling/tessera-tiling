@@ -11,7 +11,7 @@ use crate::layout::WindowId;
 use super::ledger::{Core, Standing, Wait};
 use super::order::ObservedWindow;
 use super::report::{Correction, DivergenceKind};
-use super::settle::{SettleOutcome, explains};
+use super::settle::{SettleOutcome, SettleStatus, explains};
 
 /// How late a window applies the requests for one frame order: when the first
 /// request since the order was last satisfied went out, and where the window
@@ -148,7 +148,16 @@ impl FrameLedger {
         if self.measurement.unwrap_or(self.target) == outcome.requested
             && !matches!(self.core.wait, Wait::Unsent)
         {
-            self.outcome = Some(outcome);
+            if self.measurement == Some(outcome.requested)
+                && outcome.status == SettleStatus::Applied
+            {
+                self.measurement = None;
+                self.outcome = None;
+                self.core.attempts = 0;
+                self.core.wait = Wait::Unsent;
+            } else {
+                self.outcome = Some(outcome);
+            }
         }
     }
     /// Holds an in-flight frame order until the backend's pending confirmation deadline.

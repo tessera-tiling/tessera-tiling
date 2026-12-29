@@ -11,8 +11,6 @@ pub(crate) enum LimitMeasurement {
     #[default]
     Idle,
     Opening(SettleOutcome, ObsSeq),
-    Rechecking(Rect),
-    Rechecked(SettleOutcome, ObsSeq),
     Confirming(SettleOutcome, Rect),
     Corroborating {
         original: Rect,
@@ -63,15 +61,7 @@ impl Session {
                 *measurement = Measured(first.requested);
                 first
             }
-            Rechecking(original) if original == outcome.requested => {
-                *measurement = if constrained(outcome) {
-                    Rechecked(outcome, sequence)
-                } else {
-                    Measured(original)
-                };
-                return false;
-            }
-            Opening(first, _) | Rechecked(first, _) if first.requested == outcome.requested => {
+            Opening(first, _) if first.requested == outcome.requested => {
                 return false;
             }
             Confirming(first, _) if first.requested == outcome.requested => return false,
@@ -194,19 +184,14 @@ impl Session {
         let sequence = self.observed_seq;
         let window = self.window_mut(id)?;
         let measurement = &mut window.model.limit_measurement;
-        let (sample, since, first) = match *measurement {
-            Opening(sample, since) => (sample, since, true),
-            Rechecked(sample, since) => (sample, since, false),
+        let (sample, since) = match *measurement {
+            Opening(sample, since) => (sample, since),
             _ => return None,
         };
         if sequence <= since || observed != sample.effective {
             return None;
         }
         let original = sample.requested;
-        if first {
-            *measurement = Rechecking(original);
-            return Some((original, original));
-        }
         let midpoint = |asked: u32, reached: u32| {
             if asked.abs_diff(reached) < 2 || !measurable_axis(sample.status, asked, reached) {
                 asked

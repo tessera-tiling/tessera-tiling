@@ -344,19 +344,13 @@ mod session_model {
             assert!(!state.measure_size_reply(first));
             assert_eq!(state.size_measurement_request(id, first.effective), None);
             inventory(&mut state, id, Some(first.effective));
-            assert_eq!(
-                state.size_measurement_request(id, first.effective),
-                Some((first.requested, first.requested))
-            );
-            assert!(!state.measure_size_reply(first));
-            assert!(!state.measure_size_reply(first));
-            assert_eq!(state.minimum_floor(id).width, 0);
-            inventory(&mut state, id, Some(first.effective));
             let confirming = measured(id, 500, 600);
             assert_eq!(
                 state.size_measurement_request(id, first.effective),
                 Some((first.requested, confirming.requested))
             );
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.minimum_floor(id).width, 0);
             assert!(!state.measure_size_reply(confirming));
             assert_eq!(state.minimum_floor(id).width, 0);
             inventory(&mut state, id, Some(confirming.effective));
@@ -370,6 +364,84 @@ mod session_model {
             );
             inventory(&mut state, id, Some(first.effective));
             assert_eq!(state.size_measurement_request(id, first.effective), None);
+        }
+
+        #[test]
+        fn accepting_the_midpoint_does_not_learn_or_repeat_a_limit() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, target) = state.size_measurement_request(id, first.effective).unwrap();
+            assert_eq!(target.width(), 710);
+            state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: target,
+                effective: target,
+                status: tessera_core::conciliation::SettleStatus::Applied,
+            });
+            inventory(&mut state, id, Some(target));
+            assert!(!state.corroborate_size_reply(id, first.requested, target));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+            for _ in 0..3 {
+                inventory(&mut state, id, Some(target));
+                assert_eq!(state.size_measurement_request(id, target), None);
+            }
+        }
+
+        #[test]
+        fn a_stepped_answer_does_not_teach_or_restart_a_limit() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, target) = state.size_measurement_request(id, first.effective).unwrap();
+            let stepped = measured(id, target.width(), 524);
+            state.measure_size_reply(stepped);
+            inventory(&mut state, id, Some(stepped.effective));
+            assert!(!state.corroborate_size_reply(id, first.requested, stepped.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+            assert_eq!(state.size_measurement_request(id, stepped.effective), None);
+        }
+
+        #[test]
+        fn a_one_point_gap_does_not_loop_a_recheck() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 401);
+            state.measure_size_reply(first);
+            for _ in 0..3 {
+                inventory(&mut state, id, Some(first.effective));
+                assert_eq!(state.size_measurement_request(id, first.effective), None);
+            }
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn independent_recheck_confirms_both_constrained_axes() {
+            use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+            let (mut state, id) = session();
+            let first = SettleOutcome {
+                window: id,
+                requested: Rect::new(10, 50, 900, 700).unwrap(),
+                effective: Rect::new(10, 50, 520, 900).unwrap(),
+                status: SettleStatus::Clamped,
+            };
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, target) = state.size_measurement_request(id, first.effective).unwrap();
+            assert_eq!((target.width(), target.height()), (710, 800));
+            state.measure_size_reply(SettleOutcome {
+                window: id,
+                requested: target,
+                effective: first.effective,
+                status: SettleStatus::Rejected,
+            });
+            inventory(&mut state, id, Some(first.effective));
+            assert!(state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 520);
+            assert_eq!(state.minimum_floor(id).height, 900);
+            assert_eq!(state.maximum_ceiling(id).height, 0);
+            assert_eq!(state.minimum_floor(id).width, 0);
         }
 
         #[test]
@@ -468,12 +540,7 @@ mod session_model {
         let (_, first) = state
             .size_measurement_request(id, opening.effective)
             .unwrap();
-        assert_eq!(first, opening.requested);
-        state.measure_size_reply(opening);
-        limit_evidence::inventory(state, id, Some(opening.effective));
-        let (_, target) = state
-            .size_measurement_request(id, opening.effective)
-            .unwrap();
+        let target = first;
         state.measure_size_reply(limit_evidence::measured(id, target.width(), reached));
         limit_evidence::inventory(state, id, Some(opening.effective));
         assert!(state.corroborate_size_reply(id, opening.requested, opening.effective));

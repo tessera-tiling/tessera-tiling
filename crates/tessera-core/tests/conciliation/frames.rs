@@ -412,3 +412,70 @@ fn a_decoration_change_does_not_spend_the_frame_order_budget() {
         vec![mismatch(wid(1), frame, rect(0, 0, 80, 100), 1)]
     );
 }
+
+fn accepted_measurement(c: &mut LayoutConciliator, t0: Instant) {
+    let original = rect(0, 0, 900, 100);
+    let midpoint = rect(0, 0, 710, 100);
+    let clamped = rect(0, 0, 520, 100);
+    c.plan_frames(&[place(wid(1), original)]);
+    assert_eq!(
+        c.reconcile(&[seen(wid(1), clamped)], &none(), t0)
+            .corrections,
+        vec![request(wid(1), original)]
+    );
+    c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
+    assert!(c.measure_frame(wid(1), original, midpoint));
+    assert_eq!(
+        c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1))
+            .corrections,
+        vec![request(wid(1), midpoint)]
+    );
+    c.settle(outcome(wid(1), midpoint, midpoint, SettleStatus::Applied));
+}
+
+#[test]
+fn an_accepted_measurement_restores_once_then_respects_a_refusal() {
+    let t0 = Instant::now();
+    let mut c = conciliator();
+    accepted_measurement(&mut c, t0);
+    let original = rect(0, 0, 900, 100);
+    let midpoint = rect(0, 0, 710, 100);
+    let seen = [seen(wid(1), midpoint)];
+    assert_eq!(
+        c.reconcile(&seen, &none(), at(t0, 2)).corrections,
+        vec![request(wid(1), original)]
+    );
+    c.settle(outcome(wid(1), original, midpoint, SettleStatus::Rejected));
+    assert!(
+        c.reconcile(&seen, &none(), at(t0, 1000))
+            .corrections
+            .is_empty()
+    );
+}
+
+#[test]
+fn dragging_after_an_accepted_measurement_prevents_restoration() {
+    let t0 = Instant::now();
+    let mut c = conciliator();
+    accepted_measurement(&mut c, t0);
+    let held = [wid(1)].into_iter().collect();
+    assert!(
+        c.reconcile(&[seen(wid(1), rect(0, 0, 710, 100))], &held, at(t0, 2))
+            .corrections
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_changed_plan_after_a_measurement_replaces_the_old_restore() {
+    let t0 = Instant::now();
+    let mut c = conciliator();
+    accepted_measurement(&mut c, t0);
+    let new_plan = rect(0, 0, 1000, 100);
+    c.plan_frames(&[place(wid(1), new_plan)]);
+    assert_eq!(
+        c.reconcile(&[seen(wid(1), rect(0, 0, 710, 100))], &none(), at(t0, 2))
+            .corrections,
+        vec![request(wid(1), new_plan)]
+    );
+}
