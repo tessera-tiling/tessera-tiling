@@ -116,6 +116,11 @@ fn refresh(held: &Held, area: &gtk4::DrawingArea, width: f64, height: f64) {
     let mut node = node.clone();
     node.compact = held.compact;
     let scale = area.scale_factor().max(1) as u32;
+    let pixels = (
+        (width.round() as u32).saturating_mul(scale),
+        (height.round() as u32).saturating_mul(scale),
+    );
+    let bytes = tessera_ui::preview::artwork::picture_preparation_bytes(pixels.0, pixels.1, false);
     super::cache::input(
         &held.cache,
         area,
@@ -127,11 +132,10 @@ fn refresh(held: &Held, area: &gtk4::DrawingArea, width: f64, height: f64) {
                 size: (width, height),
                 playback: Playback::Still,
             },
-            pixels: (
-                (width.round() as u32).saturating_mul(scale),
-                (height.round() as u32).saturating_mul(scale),
-            ),
+            pixels,
             reduced_motion: !held.animations,
+            still_bytes: bytes,
+            frame_bytes: bytes,
         },
     );
 }
@@ -199,6 +203,20 @@ impl Picture {
                 if width > 0 && height > 0 {
                     refresh(&current, area, f64::from(width), f64::from(height));
                 }
+            });
+        }
+        {
+            let held = Rc::clone(&held);
+            area.connect_notify_local(Some("scale-factor"), move |area, _| {
+                if area.width() > 0 && area.height() > 0 {
+                    refresh(
+                        &held.borrow(),
+                        area,
+                        f64::from(area.width()),
+                        f64::from(area.height()),
+                    );
+                }
+                area.queue_draw();
             });
         }
         {
@@ -295,6 +313,15 @@ impl Picture {
         self.held.borrow_mut().compact = compact;
         cap_width(&self.area, &self.held.borrow());
         if changed {
+            if self.area.width() > 0 && self.area.height() > 0 {
+                refresh(
+                    &self.held.borrow(),
+                    &self.area,
+                    f64::from(self.area.width()),
+                    f64::from(self.area.height()),
+                );
+            }
+            self.area.queue_draw();
             self.area.queue_resize();
         }
     }

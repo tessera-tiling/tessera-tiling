@@ -3,11 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-    mpsc,
-};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use gtk4::{cairo, glib, prelude::*};
@@ -62,20 +58,23 @@ pub(super) struct Driver {
     started: Instant,
     timer: Option<glib::SourceId>,
     receiver: Option<(u64, mpsc::Receiver<Prepared>)>,
-    wait: Option<PictureBudgetWait>,
-    budget_ready: Arc<AtomicBool>,
+    wait: Option<(u64, PictureBudgetWait)>,
+    budget_tx: mpsc::Sender<u64>,
+    budget_rx: mpsc::Receiver<u64>,
     surface: Option<cairo::ImageSurface>,
 }
 
 impl Default for Driver {
     fn default() -> Self {
+        let (budget_tx, budget_rx) = mpsc::channel();
         Self {
             player: PicturePlayer::default(),
             started: Instant::now(),
             timer: None,
             receiver: None,
             wait: None,
-            budget_ready: Arc::new(AtomicBool::new(false)),
+            budget_tx,
+            budget_rx,
             surface: None,
         }
     }
@@ -97,9 +96,20 @@ pub(super) fn event(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, even
 }
 
 pub(super) fn input(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, spec: PictureSpec) {
-    if driver.borrow().budget_ready.swap(false, Ordering::AcqRel) {
-        driver.borrow_mut().wait.take();
-        event(driver, area, PictureEvent::BudgetAvailable);
+    loop {
+        let ticket = driver.borrow().budget_rx.try_recv().ok();
+        let Some(ticket) = ticket else {
+            break;
+        };
+        if driver
+            .borrow()
+            .wait
+            .as_ref()
+            .is_some_and(|(waiting, _)| *waiting == ticket)
+        {
+            driver.borrow_mut().wait.take();
+        }
+        event(driver, area, PictureEvent::BudgetAvailable { ticket });
     }
     event(driver, area, PictureEvent::Input(Box::new(spec)));
 }
@@ -115,28 +125,28 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
         }
         state.receiver.take();
         state.wait.take();
-        state.budget_ready.store(false, Ordering::Release);
     }
     if action.clear {
         driver.borrow_mut().surface.take();
         area.queue_draw();
     }
     if let Some((ticket, playback)) = action.prepare {
-        let (spec, cancellation, ready) = {
+        let (spec, cancellation, budget_tx) = {
             let state = driver.borrow();
             (
                 state.player.spec().expect("picture input").clone(),
                 state.player.cancellation(),
-                Arc::clone(&state.budget_ready),
+                state.budget_tx.clone(),
             )
         };
-        let bytes = (spec.pixels.0 as usize)
-            .checked_mul(spec.pixels.1 as usize)
-            .and_then(|n| n.checked_mul(8))
-            .expect("picture player checked its size");
+        let bytes = match playback {
+            tessera_ui::preview::artwork::Playback::Still => spec.still_bytes,
+            tessera_ui::preview::artwork::Playback::At(_) => spec.frame_bytes,
+        }
+        .expect("picture player checked its size");
         let weak_area: glib::SendWeakRef<gtk4::DrawingArea> = area.downgrade().into();
         let request = PictureBudget::shared().reserve_or_wait(bytes, move || {
-            ready.store(true, Ordering::Release);
+            let _ = budget_tx.send(ticket);
             glib::idle_add_once(move || {
                 if let Some(area) = weak_area.upgrade() {
                     area.queue_draw();
@@ -144,13 +154,13 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
             });
         });
         let reservation = match request {
-            PictureBudgetRequest::Reserved(reservation) => reservation,
-            PictureBudgetRequest::Waiting(wait) => {
-                driver.borrow_mut().wait = Some(wait);
+            Some(PictureBudgetRequest::Reserved(reservation)) => reservation,
+            Some(PictureBudgetRequest::Waiting(wait)) => {
+                driver.borrow_mut().wait = Some((ticket, wait));
                 event(driver, area, PictureEvent::BudgetBlocked { ticket });
                 return;
             }
-            PictureBudgetRequest::Oversized => {
+            None => {
                 event(driver, area, PictureEvent::Failed { ticket });
                 return;
             }
@@ -183,7 +193,10 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
                 Prepared { ticket, frame }
             },
             move |result| {
-                let _ = send.send(result);
+                let _ = send.send(result.unwrap_or(Prepared {
+                    ticket,
+                    frame: None,
+                }));
             },
         );
         if !submitted {
