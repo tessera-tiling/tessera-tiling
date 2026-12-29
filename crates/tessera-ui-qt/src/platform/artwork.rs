@@ -3,7 +3,7 @@
 #![allow(unsafe_code)]
 #![expect(
     clippy::too_many_arguments,
-    reason = "the Qt invokable takes the item's properties one by one"
+    reason = "the method exposed to Qt takes the item's properties one by one"
 )]
 
 use std::pin::Pin;
