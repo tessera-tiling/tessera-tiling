@@ -150,10 +150,13 @@ pub fn run_cases(package: &str, binary: &str, cases: &[Case]) -> ExitCode {
     }
     if selected.len() == 1 {
         let _ = SINGLE_CASE.set(selected[0].0);
-        let result = run_in_child(&selected);
+        let result = run_in_child(&selected, report.as_mut());
         if result == ExitCode::SUCCESS {
             println!("case {} ... ok", selected[0].0);
             print_summary(1, 0, 0);
+        } else if result == ExitCode::from(3) {
+            println!("case {} ... UNRUN", selected[0].0);
+            print_summary(0, 0, 1);
         } else {
             println!("case {} ... FAILED", selected[0].0);
             print_summary(0, 1, 0);
