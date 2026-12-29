@@ -19,6 +19,7 @@ mod chip_and_color;
 mod form_row_group;
 mod grip_raster;
 mod help_limit;
+mod navigation_raster;
 mod overlays;
 mod owner_hide;
 mod peer_span_compact;
