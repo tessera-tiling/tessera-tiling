@@ -12,4 +12,14 @@ pub mod conformance;
 pub mod macos;
 pub mod test_support;
 
+#[cfg(target_os = "macos")]
+pub fn press_notice_button(label: &str) -> Option<bool> {
+    macos::press_own_button(label)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn press_notice_button(_: &str) -> Option<bool> {
+    None
+}
+
 use tessera_ui::*;

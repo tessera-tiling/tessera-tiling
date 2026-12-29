@@ -67,6 +67,61 @@ pub fn activate_mac_app(pid: u32) -> bool {
         .is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::empty()))
 }
 
+#[cfg(target_os = "macos")]
+pub fn prepare_focus_witness(pid: u32) -> bool {
+    if !wait_for_mac_app(
+        pid,
+        std::time::Instant::now() + std::time::Duration::from_secs(10),
+    ) {
+        return false;
+    }
+    activate_mac_app(pid);
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn prepare_focus_witness(_: u32) -> bool {
+    true
+}
+
+#[cfg(target_os = "macos")]
+pub fn focus_witness_ready(pid: u32) -> bool {
+    if mac_front_pid() == Some(pid) {
+        return true;
+    }
+    wait_for_mac_app(
+        pid,
+        std::time::Instant::now() + std::time::Duration::from_millis(100),
+    );
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn focus_witness_ready(_: u32) -> bool {
+    true
+}
+
+#[cfg(target_os = "macos")]
+pub fn wait_focus_witness(pid: u32) {
+    wait_for_mac_app(
+        pid,
+        std::time::Instant::now() + std::time::Duration::from_millis(100),
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn wait_focus_witness(_: u32) {
+    std::thread::sleep(std::time::Duration::from_millis(50));
+}
+
+#[cfg(target_os = "macos")]
+pub fn report_focus_witness(pid: u32) {
+    eprintln!("witness {pid} frontmost after wait: {:?}", mac_front_pid());
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn report_focus_witness(_: u32) {}
+
 /// The applications a test started. Dropping it stops them and no other process.
 #[derive(Default)]
 pub struct OwnWindows(Vec<Child>);

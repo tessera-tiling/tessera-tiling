@@ -99,7 +99,6 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
     let shown = placement.clone();
     let mut since = Instant::now();
     let mut waiting = false;
-    #[cfg(target_os = "macos")]
     let mut card_action_requested = false;
     app.timers().every(
         Duration::from_millis(25),
@@ -124,9 +123,8 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
                 since = Instant::now();
                 waiting = true;
             }
-            #[cfg(target_os = "macos")]
-            if card_only && waiting && !card_action_requested {
-                if let Some(pressed) = tessera_ui_test_support::macos::press_own_button("Open") {
+            if std::env::consts::OS == "macos" && card_only && waiting && !card_action_requested {
+                if let Some(pressed) = tessera_ui_test_support::press_notice_button("Open") {
                     if !pressed {
                         observed.set(Some(Err(FocusError::ActionRefused)));
                         hud.destroy();
@@ -153,8 +151,7 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
                 return false;
             }
             if since.elapsed() > Duration::from_secs(30) {
-                #[cfg(target_os = "macos")]
-                if card_only && !card_action_requested {
+                if std::env::consts::OS == "macos" && card_only && !card_action_requested {
                     observed.set(Some(Err(FocusError::ActionUnavailable)));
                 }
                 hud.destroy();
@@ -256,22 +253,12 @@ impl FocusWindow {
         // X11 inspection sessions cannot enumerate windows.
         let session = platform::backend_registry().ok()?.select(None).ok()?;
         let pid = windows.focus_witness().ok()?;
-        #[cfg(target_os = "macos")]
-        {
-            use tessera_backend_test_support::own_windows::{activate_mac_app, wait_for_mac_app};
-            if !wait_for_mac_app(pid, Instant::now() + Duration::from_secs(10)) {
-                return None;
-            }
-            activate_mac_app(pid);
+        if !tessera_backend_test_support::own_windows::prepare_focus_witness(pid) {
+            return None;
         }
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(10) {
-            #[cfg(target_os = "macos")]
-            if tessera_backend_test_support::own_windows::mac_front_pid() != Some(pid) {
-                tessera_backend_test_support::own_windows::wait_for_mac_app(
-                    pid,
-                    Instant::now() + Duration::from_millis(100),
-                );
+            if !tessera_backend_test_support::own_windows::focus_witness_ready(pid) {
                 continue;
             }
             let tick = session.tick_fresh().ok()?;
@@ -285,19 +272,9 @@ impl FocusWindow {
             {
                 return Some(Self { session, id });
             }
-            #[cfg(target_os = "macos")]
-            tessera_backend_test_support::own_windows::wait_for_mac_app(
-                pid,
-                Instant::now() + Duration::from_millis(100),
-            );
-            #[cfg(not(target_os = "macos"))]
-            std::thread::sleep(Duration::from_millis(50));
+            tessera_backend_test_support::own_windows::wait_focus_witness(pid);
         }
-        #[cfg(target_os = "macos")]
-        eprintln!(
-            "witness {pid} frontmost after wait: {:?}",
-            tessera_backend_test_support::own_windows::mac_front_pid()
-        );
+        tessera_backend_test_support::own_windows::report_focus_witness(pid);
         None
     }
 
