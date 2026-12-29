@@ -66,13 +66,6 @@ unsafe extern "C" {
         y: f64,
         out: *mut c_int,
     ) -> c_int;
-    fn tessera_qt_item_matches(
-        root: *mut c_void,
-        name: *const c_char,
-        rgba: *const u8,
-        width: c_int,
-        height: c_int,
-    ) -> c_int;
     fn tessera_qt_top_window(name: *const c_char) -> *mut c_void;
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
@@ -550,35 +543,6 @@ impl Root {
         // string lives through the call.
         let drawn = unsafe { tessera_qt_item_pixel(self.0, name.as_ptr(), x, y, out.as_mut_ptr()) };
         (drawn != 0).then(|| out.map(|channel| u8::try_from(channel).unwrap_or(u8::MAX)))
-    }
-
-    /// Compares every rendered pixel of an item with the expected RGBA raster.
-    pub fn item_matches(
-        self,
-        object_name: &str,
-        expected: &tessera_ui::thumbnail::Thumbnail,
-    ) -> bool {
-        on_app_thread();
-        let (Ok(width), Ok(height)) = (
-            c_int::try_from(expected.width),
-            c_int::try_from(expected.height),
-        ) else {
-            return false;
-        };
-        if expected
-            .width
-            .checked_mul(expected.height)
-            .and_then(|pixels| pixels.checked_mul(4))
-            != Some(expected.rgba.len())
-        {
-            return false;
-        }
-        let name = c_string(object_name);
-        // SAFETY: the live root, name and validated RGBA buffer remain valid during the call.
-        unsafe {
-            tessera_qt_item_matches(self.0, name.as_ptr(), expected.rgba.as_ptr(), width, height)
-                != 0
-        }
     }
 }
 

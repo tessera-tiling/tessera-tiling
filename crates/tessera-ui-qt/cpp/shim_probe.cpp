@@ -880,38 +880,6 @@ int tessera_qt_item_pixel(void *root, const char *object_name, double x, double 
     out[3] = qBlue(pixel);
     return 1;
 }
-int tessera_qt_item_matches(void *root, const char *object_name, const uint8_t *rgba, int width, int height) {
-    auto *item = qobject_cast<QQuickItem *>(find(root, object_name));
-    if (!item || !rgba || width <= 0 || height <= 0 || item->width() <= 0 || item->height() <= 0)
-        return 0;
-    const auto grab = item->grabToImage();
-    if (!grab)
-        return 0;
-    QEventLoop loop;
-    QObject::connect(grab.data(), &QQuickItemGrabResult::ready, &loop, &QEventLoop::quit);
-    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
-    loop.exec();
-    const QImage image = grab->image().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    if (image.isNull())
-        return 0;
-    for (int y = 0; y < height; ++y) {
-        const int py = std::min(static_cast<int>((y + 0.5) * image.height() / height), image.height() - 1);
-        const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(py));
-        for (int x = 0; x < width; ++x) {
-            const int px = std::min(static_cast<int>((x + 0.5) * image.width() / width), image.width() - 1);
-            const auto pixel = row[px];
-            const auto *expected = rgba + (static_cast<size_t>(y) * width + x) * 4;
-            const int alpha = expected[3];
-            if (std::abs(qAlpha(pixel) - alpha) > 12 ||
-                std::abs(qRed(pixel) - expected[0] * alpha / 255) > 12 ||
-                std::abs(qGreen(pixel) - expected[1] * alpha / 255) > 12 ||
-                std::abs(qBlue(pixel) - expected[2] * alpha / 255) > 12)
-                return 0;
-        }
-    }
-    return 1;
-}
-
 
 // The visible items below `item` whose object name starts with `prefix`, depth first.
 static void items_named(QQuickItem *item, const QString &prefix, std::vector<QQuickItem *> &out) {

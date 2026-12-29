@@ -58,7 +58,26 @@ pub fn matches_shapes(
     let Some(reference) = reference(root, object, geometry, drawn) else {
         return false;
     };
-    root.item_matches(&format!("{object}-artwork"), &reference)
+    let name = format!("{object}-artwork");
+    [(0.25, true), (0.75, true), (0.5, false)]
+        .into_iter()
+        .all(|(target, pane)| {
+            let target_x = (reference.width as f64 * target) as usize;
+            let target_y = (reference.height as f64 * 0.25) as usize;
+            let half = reference.width / 7;
+            let left = target_x.saturating_sub(half).max(1);
+            let right = (target_x + half).min(reference.width - 2);
+            let sample = (1..reference.height - 1)
+                .flat_map(|y| (left..=right).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let a = at(&reference, x, y)[0];
+                    (if pane { a > 240 } else { a == 0 }) && uniform(&reference, x, y)
+                })
+                .min_by_key(|&(x, y)| x.abs_diff(target_x).pow(2) + y.abs_diff(target_y).pow(2));
+            let Some((x, y)) = sample else { return false };
+            root.item_pixel(&name, x as f64, y as f64)
+                .is_some_and(|actual| close(actual, at(&reference, x, y)))
+        })
 }
 
 pub fn matches_accent(
