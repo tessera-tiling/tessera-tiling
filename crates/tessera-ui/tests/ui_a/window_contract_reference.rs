@@ -158,15 +158,49 @@ fn each_mutated_window_core_value_fails_the_contract_at_its_step() {
             assert_window_conforms(&mut controller(), &mut host);
         });
         let payload = result.expect_err("a mutated core value must fail the contract");
-        let message = payload
-            .downcast_ref::<String>()
-            .cloned()
-            .unwrap_or_default();
+        let message = panic_message(payload.as_ref());
         assert!(
             message.contains(&format!("`{step}`")),
             "{mutation:?}: {message}"
         );
     }
+}
+
+#[test]
+fn swapping_saved_toast_mutations_does_not_pass_the_controls() {
+    for (mutation, expected, actual) in [
+        (
+            Mutation::ToastLifetime,
+            "step `saved toast` failed: sidebar order",
+            "step `saved toast` failed: toast lifetime",
+        ),
+        (
+            Mutation::SectionOrderAfterToast,
+            "step `saved toast` failed: toast lifetime",
+            "step `saved toast` failed: sidebar order",
+        ),
+    ] {
+        let failure = std::panic::catch_unwind(|| {
+            tessera_ui_test_support::expect_refusal(expected, || {
+                let mut host = Mutated {
+                    inner: ReferenceHost::default(),
+                    mutation,
+                };
+                assert_window_conforms(&mut controller(), &mut host);
+            });
+        })
+        .expect_err("a different mutation must not satisfy the control");
+        let message = panic_message(failure.as_ref());
+        assert!(message.contains(actual), "{message}");
+    }
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .expect("window contract message")
 }
 
 type Drop = fn(&WindowCommand) -> bool;
@@ -180,10 +214,7 @@ fn fails_when_dropping(drop: Drop) -> String {
         assert_window_conforms(&mut controller(), &mut host);
     });
     let payload = result.expect_err("a host that drops a command must fail the contract");
-    payload
-        .downcast_ref::<String>()
-        .cloned()
-        .unwrap_or_default()
+    panic_message(payload.as_ref()).to_owned()
 }
 
 #[test]

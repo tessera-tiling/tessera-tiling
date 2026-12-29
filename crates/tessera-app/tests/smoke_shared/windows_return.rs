@@ -156,11 +156,13 @@ fn kwin_workspace_is_restored_after_panic() {
         })
         .join("kwinrc");
     let before = std::fs::read(&config).unwrap();
-    let result = std::panic::catch_unwind(|| {
-        let _workspace = KwinWorkspace::ensure_two().expect("temporary workspace");
-        panic!("exercise workspace cleanup");
-    });
-    assert!(result.is_err());
+    tessera_backend_test_support::expected_panic::expect_refusal(
+        "exercise workspace cleanup",
+        || {
+            let _workspace = KwinWorkspace::ensure_two().expect("temporary workspace");
+            panic!("exercise workspace cleanup");
+        },
+    );
     assert!(kwin_second().is_empty());
     assert_eq!(std::fs::read(config).unwrap(), before);
 }
