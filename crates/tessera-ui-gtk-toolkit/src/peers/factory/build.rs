@@ -69,10 +69,10 @@ pub(super) fn feedback_line() -> Built {
 
 /// A band that says what happened: its own text on top, and under it the lines and the action
 /// the tree gives it, in the order it lists them.
-pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
+pub(super) fn banner_strip(node: &ResolvedNode, glyph: Option<gtk4::Widget>) -> Built {
     let root = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     root.add_css_class("tessera-banner");
-    if let Some(glyph) = banner_glyph(node.symbol) {
+    if let Some(glyph) = glyph.or_else(|| icon_glyph(node.symbol)) {
         glyph.set_valign(if container(node).axis == Axis::Horizontal {
             gtk4::Align::Center
         } else {
@@ -119,12 +119,6 @@ pub(in crate::peers) fn update_banner(root: &gtk4::Widget, node: &ResolvedNode) 
         } else {
             root.remove_css_class(class);
         }
-    }
-    if let Some(name) = banner_icon_name(node.symbol)
-        && let Some(image) = root.first_child().and_downcast::<gtk4::Image>()
-        && image.icon_name().as_deref() != Some(name)
-    {
-        image.set_icon_name(Some(name));
     }
 }
 
@@ -354,15 +348,6 @@ pub(super) fn diagram_size(drawn: &DrawnValues) -> (i32, i32) {
     )
 }
 
-/// The real icon of Tessera (`tessera-window` in the icon theme) for a square of `box_side`.
-pub(in crate::peers) fn brand_icon(box_side: i32) -> gtk4::Image {
-    gtk4::Image::builder()
-        .icon_name(tessera_ui::WINDOW_ICON_NAME)
-        .pixel_size(DesignValues::window_icon_box_size(box_side))
-        .accessible_role(gtk4::AccessibleRole::Presentation)
-        .build()
-}
-
 /// The role of the picture of `node`. A decorative one is `Presentation`, which GTK never shows
 /// to assistive technology; the `Hidden` state is no substitute, since GTK clears it on each map.
 pub(super) fn picture_role(node: &ResolvedNode) -> gtk4::AccessibleRole {
@@ -391,26 +376,20 @@ pub(super) fn application_icon_size(_drawn: &DrawnValues) -> (i32, i32) {
     (side, side)
 }
 
-/// The icon of the application `app` (`org.mozilla.firefox`): the glyph the look's table names
-/// for its kind when the theme has it (every application is a glyph in an
-/// accent tile), else the theme's own icon under its id or its last name (`firefox`), else the
-/// generic executable mark. The tile it sits in is the style's (`.tessera-area-icon`); the
-/// application's name is the text of the row, never the icon's.
-pub(super) fn application_icon(app: &str, glyph: &str) -> gtk4::Image {
+/// The application's own icon, when the theme knows its id or its last name.
+pub(super) fn application_icon(app: &str) -> Option<gtk4::Image> {
     let image = gtk4::Image::builder()
         .pixel_size(APPLICATION_ICON_PIXEL)
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build();
-    image.add_css_class("tessera-area-icon");
     let theme = gtk4::IconTheme::for_display(&image.display());
-    let icon = tessera_ui::toolkit::app_glyph::application_icon(
-        app,
-        glyph,
-        super::super::GENERIC_LAUNCHER_ICON,
-        |name| theme.has_icon(name),
-    );
+    let icon =
+        tessera_ui::toolkit::app_glyph::application_icon(app, "", "", |name| theme.has_icon(name));
+    if icon.is_empty() {
+        return None;
+    }
     image.set_icon_name(Some(icon.as_ref()));
-    image
+    Some(image)
 }
 
 /// A native widget before it has a peer.
@@ -427,6 +406,7 @@ pub(super) struct Built {
     pub(super) placeholder: Option<Rc<Cell<usize>>>,
     /// What [`GtkFactory::native`] answers, where it is not `root`.
     pub(super) native: Option<gtk4::Widget>,
+    pub(super) symbol: Option<(gtk4::DrawingArea, Rc<RefCell<ResolvedNode>>)>,
 }
 
 impl Built {
@@ -440,6 +420,7 @@ impl Built {
             placed: true,
             placeholder: None,
             native: None,
+            symbol: None,
         }
     }
 

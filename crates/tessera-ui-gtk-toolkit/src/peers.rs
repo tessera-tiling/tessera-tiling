@@ -20,8 +20,8 @@ use flow_widget::FlowWidget;
 
 pub use factory::{GroupFrame, GtkFactory, PeerRecord};
 pub use hud::GtkHudWindow;
-pub use recorder::GtkRecorder;
 pub(crate) use recorder::press_of;
+pub use recorder::GtkRecorder;
 pub use tessera_ui_tables::gtk::XfceGreybird;
 
 use std::cell::{Cell, RefCell};
@@ -29,7 +29,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use tessera_ui::Design;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, NumberState, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -37,14 +36,15 @@ use tessera_ui::toolkit::factory::ScreenReaderAnnouncer;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
-    Align, Axis, ChildHint, Compact, ContainerHint, Inset, LayoutSpec, Region, ShellFrame,
-    SizeRule, Span, TranslationTable, allocate_row, child_form, child_hints, container_form,
-    peer_cross_alignment,
+    allocate_row, child_form, child_hints, container_form, peer_cross_alignment, Align, Axis,
+    ChildHint, Compact, ContainerHint, Inset, LayoutSpec, Region, ShellFrame, SizeRule, Span,
+    TranslationTable,
 };
-use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, ControlSize, Measure, Spacing, Text};
+use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing, Text, AREA_SEGMENT_STYLE};
 use tessera_ui::toolkit::peers::{
     BoardPeer, CardPeer, DiagramPeer, DialogPeer, ListPeer, Peer, SearchPeer, ToastPeer, WindowPeer,
 };
+use tessera_ui::Design;
 pub use tessera_ui_platform_freedesktop::{SniTrayBackend, SystemNotificationBackend};
 
 use crate::preferences::pictures::picture::Picture;
@@ -82,8 +82,6 @@ pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
 /// Zero spacing on a `GtkBox` whose per-child margins carry the declared gaps.
 const NO_GAP: i32 = 0;
 
-/// The icon of a launcher whose own icon the theme does not have.
-const GENERIC_LAUNCHER_ICON: &str = "application-x-executable-symbolic";
 /// Speaks `text` from the window holding `widget` (falling back to `widget` when detached):
 /// newly inserted live widgets have an unrealized AT context that GTK would drop.
 pub(crate) fn announce(
@@ -177,6 +175,7 @@ pub struct GtkDiagram {
     size: fn(&DrawnValues) -> (i32, i32),
     /// What the area paints from its node; the HUD thumbnail paints its own.
     picture: Option<Picture>,
+    symbol_node: Option<Rc<RefCell<ResolvedNode>>>,
 }
 
 #[doc(hidden)]
@@ -284,6 +283,9 @@ impl Peer for GtkToast {
 impl Peer for GtkDiagram {
     fn update(&mut self, node: &ResolvedNode) {
         self.core.update(node);
+        if let Some(current) = &self.symbol_node {
+            current.replace(node.clone());
+        }
         let (width, height) = (self.size)(&node.drawn);
         // A miniature fills the width of its card, so two cards share a line of a narrow window;
         // the drawn width is only the width a diagram asks for.

@@ -119,9 +119,9 @@ fn compact_nav_band_applies_padding_border_and_muted_label_in_both_schemes() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons() {
+fn sidebar_shows_divider_regular_row_height_and_caption_padding() {
     display_test(
-        "sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons",
+        "sidebar_shows_divider_regular_row_height_and_caption_padding",
         || {
             let _guard = default_guard(Some(THEME_COLORS));
             let win = scheme_window(false);
@@ -174,14 +174,6 @@ fn sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons()
                 caption.color().alpha() < plain.color().alpha(),
                 "group title must be muted relative to body text"
             );
-
-            for section in tessera_ui::SectionId::all().iter().copied() {
-                assert!(
-                    section.icon_name().ends_with("-symbolic"),
-                    "{} is not a monochrome symbolic icon",
-                    section.icon_name()
-                );
-            }
         },
     );
 }

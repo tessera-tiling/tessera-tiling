@@ -2,20 +2,22 @@
 //! Cairo implementation of [`VectorPainter`] for GTK 4 drawing areas and HUD cards.
 
 use gtk4::cairo;
-use tessera_ui::hud::HudCard;
 #[cfg(test)]
 use tessera_ui::preview::PreviewRect;
+use tessera_ui::preview::artwork::SymbolPicture;
 #[cfg(test)]
 use tessera_ui::toolkit::drawn::DrawnValues;
 #[cfg(test)]
 use tessera_ui::toolkit::names::ColorSpec;
 
+#[cfg(test)]
 use super::style::hud_color;
 #[cfg(test)]
 use crate::preferences::pictures::draw_rounded_rect;
+#[cfg(test)]
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::Weight;
-use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter, paint_level_sign};
+use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 
 /// Cairo implementation of [`VectorPainter`] wrapping a borrowed [`cairo::Context`].
 pub struct CairoVectorPainter<'a> {
@@ -265,35 +267,16 @@ pub(crate) fn paint_thumbnail(
     }
 }
 
-/// Paints the sign of `level` in the square `place` with the colours of `card`.
-pub(crate) fn paint_sign(
-    cr: &gtk4::cairo::Context,
-    card: &HudCard,
-    level: Level,
-    place: RectF,
-    dark: bool,
-    scale: i32,
-) {
-    use tessera_ui::preview::artwork::Playback;
-    let frame = level.hud_sign_artwork().and_then(|art| {
-        let width = (place.width * f64::from(scale.max(1))).round() as u32;
-        let height = (place.height * f64::from(scale.max(1))).round() as u32;
-        art.frame(dark, None, None, Playback::Still)
-            .and_then(|f| f.paint(width, height))
-    });
-    if let Some(frame) = frame {
+/// Paints the neutral sign in its allocated place.
+pub(crate) fn paint_sign(cr: &gtk4::cairo::Context, picture: &SymbolPicture, place: RectF) {
+    if let Some(image) = picture.raster()
+        && let Some(surface) =
+            crate::preferences::pictures::artwork_surface(image.width, image.height, image.rgba)
+    {
         let _ = cr.save();
         cr.translate(place.x, place.y);
-        crate::preferences::pictures::draw_artwork(cr, &frame, place.width, place.height);
+        crate::preferences::pictures::draw_artwork_surface(cr, &surface, place.width, place.height);
         let _ = cr.restore();
-    } else {
-        paint_level_sign(
-            &mut CairoVectorPainter::new(cr),
-            card,
-            level,
-            place,
-            &hud_color,
-        );
     }
 }
 
@@ -319,25 +302,59 @@ mod tests {
 
     #[test]
     fn artwork_gtk_hud_signs_match_neutral_status_pixels() {
-        use tessera_ui::preview::artwork::{Artwork, Playback};
+        use tessera_ui::preview::artwork::{Artwork, Playback, SymbolPictureContext};
+        use tessera_ui::toolkit::{
+            component::{NodeKind, Symbol, TreeNode},
+            factory::{Position, ResolvedNode},
+            id::{NodeId, Surface},
+            layout::Rect,
+            names::{ColorScheme, DefaultThemePalette, DrawnText},
+        };
         for (level, name) in [
             (Level::Warning, "hud-warning"),
             (Level::Failure, "hud-error"),
         ] {
+            let mut drawn = DrawnValues::DEFAULT;
+            drawn.hud.sign = 32;
+            let tree = TreeNode::new(NodeId::root(Surface::Hud), NodeKind::Info)
+                .with_drawn_text(DrawnText::HudTitle)
+                .with_symbol(Symbol::Level(level));
+            let node = ResolvedNode::of(
+                &tree,
+                None,
+                0,
+                Position::Frame(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 32,
+                    height: 32,
+                }),
+                &tessera_i18n::Localizer::with_locale("en"),
+                drawn.into(),
+            );
+            let picture = node
+                .symbol_picture(SymbolPictureContext::of(
+                    &node,
+                    &DefaultThemePalette,
+                    ColorScheme::Light,
+                    false,
+                    tessera_ui::Design::Gnome,
+                    false,
+                    1.,
+                    &tessera_ui_tables::gtk::GnomeHig,
+                ))
+                .unwrap();
             let mut actual = cairo::ImageSurface::create(cairo::Format::ARgb32, 32, 32).unwrap();
             let cr = cairo::Context::new(&actual).unwrap();
             paint_sign(
                 &cr,
-                &DrawnValues::DEFAULT.hud,
-                level,
+                &picture,
                 RectF {
                     x: 0.,
                     y: 0.,
                     width: 32.,
                     height: 32.,
                 },
-                false,
-                1,
             );
             drop(cr);
             let mut expected = cairo::ImageSurface::create(cairo::Format::ARgb32, 32, 32).unwrap();

@@ -150,7 +150,7 @@ fn the_main_area_label_is_one_line_and_the_steps_take_the_core_knob_gap() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_remove_control_uses_the_theme_trash_icon() {
+fn the_remove_control_uses_the_neutral_symbol() {
     gtk4::test_synced(|| {
         // `new_pages` seeds windows with a floating rule and area rules, so the Rules
         // page — like the Layouts page — offers removing a row.
@@ -158,9 +158,7 @@ fn the_remove_control_uses_the_theme_trash_icon() {
             .id("gtk.remove-uses-trash-icon")
             .size(1120, 780)
             .open();
-        // Both pages carry a Remove control through the shared factory mapping
-        // Icon::Removal -> Symbol::Remove -> user-trash-symbolic. The Layouts control is
-        // a labelled "Remove …"; the Rules control is the icon-only "remove" node.
+        // Both pages carry a Remove control through the shared symbol selector.
         for section in [
             tessera_ui::preferences::navigation::SectionId::Layouts,
             tessera_ui::preferences::navigation::SectionId::Rules,
@@ -178,13 +176,12 @@ fn the_remove_control_uses_the_theme_trash_icon() {
                 })
             })
             .unwrap_or_else(|| panic!("the {} page offers removing a row", section.id()));
-            let image = support::find_widget(&remove, &|widget| widget.is::<gtk4::Image>())
-                .expect("the Remove button carries an icon");
-            let image = image.downcast::<gtk4::Image>().unwrap();
-            assert_eq!(
-                image.icon_name().as_deref(),
-                Some("user-trash-symbolic"),
-                "the {} page's Remove button shows the theme's trash icon",
+            let area = support::find_widget(&remove, &|widget| widget.is::<gtk4::DrawingArea>())
+                .expect("the Remove button carries a symbol");
+            let area = area.downcast::<gtk4::DrawingArea>().unwrap();
+            assert!(
+                area.content_width() > 0 && area.content_height() > 0,
+                "{}",
                 section.id()
             );
         }

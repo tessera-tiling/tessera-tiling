@@ -145,6 +145,7 @@ impl AdwFactory {
         adw.init()?;
         Ok(Self {
             gtk: GtkFactory::new(app, localizer, Rc::clone(&sink))
+                .with_design(tessera_ui::Design::Gnome)
                 .with_group_frame(group_frame)
                 .with_table(tessera_ui_tables::adwaita::Libadwaita),
             adw,
