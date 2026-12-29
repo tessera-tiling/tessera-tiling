@@ -57,6 +57,23 @@ impl SymbolPictureContext {
                         / 100) as u8;
             }
         }
+        if node.kind == crate::toolkit::component::NodeKind::NavItem
+            && node.state == crate::toolkit::component::NodeState::Checked(true)
+            && node.surface_tints.is_empty()
+        {
+            let selection = node.drawn.sidebar_selection;
+            let top = palette.color(selection.fill, scheme);
+            let alpha = u32::from(if scheme.is_dark() {
+                selection.fill_alpha_dark
+            } else {
+                selection.fill_alpha_light
+            });
+            for (channel, foreground) in ground.iter_mut().zip([top.red, top.green, top.blue]) {
+                *channel =
+                    ((u32::from(foreground) * alpha + u32::from(*channel) * (255 - alpha) + 127)
+                        / 255) as u8;
+            }
+        }
         let background = PreviewColor(ground[0], ground[1], ground[2]);
         let fallback = if !node.enabled {
             Color::DisabledText
@@ -91,14 +108,22 @@ impl SymbolPictureContext {
             Some(SymbolInk::Brand) => crate::brand::brand(scheme.is_dark()).brand,
             None => color(ink),
         };
-        let side = match node.layout.size {
-            SizeRule::Metric(
-                measure @ (Measure::IconSide
-                | Measure::NavIconSize
-                | Measure::BrandMarkSize
-                | Measure::StatusItemSide),
-            ) => table.metric(measure),
-            _ => table.metric(Measure::IconSide),
+        let side = if node.id.surface() == Surface::Hud
+            && node.drawn_text == Some(crate::toolkit::names::DrawnText::HudTitle)
+        {
+            node.drawn.hud.sign
+        } else if node.kind == crate::toolkit::component::NodeKind::NavItem {
+            table.metric(Measure::NavIconSize)
+        } else {
+            match node.layout.size {
+                SizeRule::Metric(
+                    measure @ (Measure::IconSide
+                    | Measure::NavIconSize
+                    | Measure::BrandMarkSize
+                    | Measure::StatusItemSide),
+                ) => table.metric(measure),
+                _ => table.metric(Measure::IconSide),
+            }
         };
         let size = if node.symbol == Some(Symbol::Grip) {
             (12.0, 16.0)
@@ -118,6 +143,75 @@ impl SymbolPictureContext {
             background,
             scale,
         }
+    }
+}
+
+/// A thread-safe snapshot of the data needed to resolve a symbol.
+#[derive(Clone, Debug)]
+pub struct SymbolPictureSource {
+    node: crate::toolkit::component::TreeNode,
+    drawn: crate::toolkit::drawn::DrawnValues,
+    surface_color: crate::toolkit::names::ColorSpec,
+    surface_tints: Vec<crate::toolkit::names::Tint>,
+}
+
+impl SymbolPictureSource {
+    pub fn of(node: &ResolvedNode) -> Self {
+        let mut tree = crate::toolkit::component::TreeNode::new(node.id.clone(), node.kind);
+        tree.symbol = node.symbol;
+        tree.symbol_ink = node.symbol_ink;
+        tree.layout = node.layout;
+        tree.look = node.look;
+        tree.enabled = node.enabled;
+        tree.state = node.state.clone();
+        tree.drawn_text = node.drawn_text;
+        Self {
+            node: tree,
+            drawn: *node.drawn,
+            surface_color: node.surface_color,
+            surface_tints: node.surface_tints.clone(),
+        }
+    }
+
+    pub fn picture(
+        &self,
+        palette: &dyn crate::toolkit::names::ThemePalette,
+        scheme: crate::toolkit::names::ColorScheme,
+        high_contrast: bool,
+        design: Design,
+        rtl: bool,
+        scale: f64,
+        table: &dyn crate::toolkit::layout::TranslationTable,
+    ) -> Option<SymbolPicture> {
+        use crate::toolkit::factory::Position;
+        use crate::toolkit::layout::Rect;
+        let mut node = ResolvedNode::of(
+            &self.node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            self.drawn.into(),
+        );
+        node.layout = self.node.layout;
+        node.surface_color = self.surface_color;
+        node.surface_tints.clone_from(&self.surface_tints);
+        let context = SymbolPictureContext::of(
+            &node,
+            palette,
+            scheme,
+            high_contrast,
+            design,
+            rtl,
+            scale,
+            table,
+        );
+        node.symbol_picture(context)
     }
 }
 

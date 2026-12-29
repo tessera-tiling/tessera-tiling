@@ -31,7 +31,7 @@ mod plates;
 pub use motion::{PASS_MS, Playback, comparison_miniatures, swap_frames};
 pub use node::{
     ArtworkContext, PictureContext, PictureSource, SymbolPicture, SymbolPictureContext,
-    SymbolPictureKey,
+    SymbolPictureKey, SymbolPictureSource,
 };
 #[cfg(test)]
 mod tests;
