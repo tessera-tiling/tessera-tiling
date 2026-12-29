@@ -41,8 +41,15 @@ name = "tessera-gui"
 path = "src/bin/tessera-gui.rs"
 
 [dependencies]
-ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
-rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "=3.6.0", default-features = false, features = [
+  "rustls-no-provider",
+  "platform-verifier",
+] }
+rustls = { version = "=0.23.49", default-features = false, features = [
+  "ring",
+  "std",
+  "tls12",
+] }
 semver = "=1.0.28"
 clap = { version = "4.6.7", features = ["derive"] }
 thiserror.workspace = true
@@ -137,6 +144,14 @@ clap_mangen.workspace = true
 tessera-backend-test-support.workspace = true
 # The GNOME fake-shell test support (`tessera-backend-gnome/tests/support/dto.rs`) builds wire DTOs.
 tessera-backend-bridge = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "NSDate",
+  "NSRunLoop",
+] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The GNOME Shell extension doubles (`tessera_backend_gnome::doubles`).
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
@@ -168,6 +183,12 @@ name = "smoke_macos_live_main_pane"
 path = "tests/smoke_macos_live_main_pane.rs"
 harness = false
 # Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_main_pane` in a logged-in session.
+test = false
+
+[[test]]
+name = "smoke_macos_live_limit_gap"
+path = "tests/smoke_macos_live_limit_gap.rs"
+harness = false
 test = false
 
 [build-dependencies]

@@ -6006,6 +6006,7 @@ dependencies = [
  "gtk4",
  "libc",
  "libloading 0.9.1",
+ "objc2-foundation",
  "open",
  "predicates",
  "proptest",
