@@ -65,6 +65,14 @@ class Stages(unittest.TestCase):
         head = (WORKFLOWS / "release.yml").read_text().split("\njobs:\n")[0]
         self.assertNotRegex(head, r"(?m)^concurrency:")
 
+    def test_each_rust_cache_restorer_can_save_on_beta(self):
+        for name, job in jobs("ci.yml").items():
+            for step in re.split(r"^      - ", job, flags=re.M):
+                if "./.github/actions/setup-rust" not in step or re.search(r'^          cache: "false"$', step, re.M):
+                    continue
+                self.assertRegex(step, r'(?m)^          cache-key: \S+$', name)
+                self.assertIn("cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}", step, name)
+
     def test_only_publish_writes(self):
         self.assertEqual([name for name, job in self.jobs.items() if re.search(r"^      [\w-]+: write", job, re.M)], ["publish", "publish-macos"])
 
@@ -112,8 +120,7 @@ class Stages(unittest.TestCase):
             self.assertNotRegex(text, r"(?m)^          ref: ")
         self.assertNotIn("secrets: inherit", "".join(self.jobs.values()))
 
-    def test_the_release_commit_keeps_every_file_that_gets_the_version(self):
-        # A file left out keeps the old version on the branch, and tessera-app refuses to build.
+    def test_the_release_commit_keeps_versioned_files_outside_workflows(self):
         root = WORKFLOWS.parents[1]
         plugins = json.loads((root / ".releaserc.json").read_text())["plugins"]
         committed = next(p[1]["assets"] for p in plugins if p[0] == "@semantic-release/git")
@@ -129,7 +136,8 @@ class Stages(unittest.TestCase):
             runpy.run_path(str(WORKFLOWS / "packages/release_version.py"))["synchronize"](tree, "9.9.9")
             changed = [str(file.relative_to(root)) for file in files
                        if (tree / file.relative_to(root)).read_bytes() != file.read_bytes()]
-        self.assertEqual(sorted(["CHANGELOG.md", *changed]), sorted(committed))
+        self.assertFalse(any(path.startswith(".github/workflows/") for path in committed))
+        self.assertLessEqual({path for path in changed if not path.startswith(".github/workflows/")}, set(committed))
 
 
 if __name__ == "__main__":

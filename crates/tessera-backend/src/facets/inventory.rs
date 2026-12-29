@@ -154,6 +154,23 @@ impl FrameExtents {
             bottom,
         }
     }
+
+    /// Derives decorations when the client rectangle lies inside the frame.
+    pub fn between(frame: Rect, client: Rect) -> Option<Self> {
+        if frame.intersection(client) != Some(client) {
+            return None;
+        }
+        let left = i64::from(client.x()) - i64::from(frame.x());
+        let top = i64::from(client.y()) - i64::from(frame.y());
+        let right = i64::from(frame.width()) - i64::from(client.width()) - left;
+        let bottom = i64::from(frame.height()) - i64::from(client.height()) - top;
+        Some(Self::new(
+            u32::try_from(left).ok()?,
+            u32::try_from(right).ok()?,
+            u32::try_from(top).ok()?,
+            u32::try_from(bottom).ok()?,
+        ))
+    }
     /// Whether the window has no frame decoration.
     pub const fn is_zero(self) -> bool {
         self.left == 0 && self.right == 0 && self.top == 0 && self.bottom == 0

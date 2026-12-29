@@ -53,10 +53,10 @@ pub(crate) fn deliver(
             None
         }
     });
-    if let Some(assets) = &assets {
-        if let Err(error) = assets.cleanup(now, super::picture_file::is_regular) {
-            tracing::warn!(%error, "Could not clean expired notification pictures");
-        }
+    if let Some(assets) = &assets
+        && let Err(error) = assets.cleanup(now, super::picture_file::is_regular)
+    {
+        tracing::warn!(%error, "Could not clean expired notification pictures");
     }
     let picture = if windows::ApplicationModel::Package::Current()
         .is_err_and(|error| error.code().0 as u32 == 0x8007_3d54)
@@ -111,13 +111,14 @@ pub(crate) fn deliver(
     let mut picture_sent = picture.is_some();
     let toast = tessera_ui::notification::prepare_picture(picture.is_some(), |with_picture| {
         picture_sent = with_picture;
-        if !with_picture && let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
-            if let Err(error) = assets.retire(path) {
-                tracing::warn!(%error, "Could not retire rejected notification picture");
-            }
+        if !with_picture
+            && let (Some(assets), Some((path, _, _))) = (&assets, &picture)
+            && let Err(error) = assets.retire(path)
+        {
+            tracing::warn!(%error, "Could not retire rejected notification picture");
         }
         let image = with_picture
-            .then(|| picture.as_ref())
+            .then_some(picture.as_ref())
             .flatten()
             .map(|(_, uri, description)| (uri.as_str(), description.as_str()));
         let xml = payload.xml_for_picture(&id, image);
@@ -165,10 +166,11 @@ pub(crate) fn deliver(
             .remove(&id);
         return Err(delivery_failed(err));
     }
-    if picture_sent && let (Some(assets), Some((path, _, _))) = (&assets, &picture) {
-        if let Err(error) = assets.retain_for(path, retention) {
-            tracing::warn!(%error, "Could not retain notification picture");
-        }
+    if picture_sent
+        && let (Some(assets), Some((path, _, _))) = (&assets, &picture)
+        && let Err(error) = assets.retain_for(path, retention)
+    {
+        tracing::warn!(%error, "Could not retain notification picture");
     }
     let is_swap =
         tessera_ui::notification::replaces_swap_actions(&payload.actions, &payload.actions);

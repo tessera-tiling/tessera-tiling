@@ -325,13 +325,12 @@ mod native {
         use tessera_ui::hud::HudPictureSource;
         fn pictures(view: &NSView, out: &mut Vec<Retained<NSImageView>>) {
             for child in view.subviews().iter() {
-                if let Some(image) = child.downcast_ref::<NSImageView>() {
-                    if image
+                if let Some(image) = child.downcast_ref::<NSImageView>()
+                    && image
                         .image()
                         .is_some_and(|image| image.size().width >= 50.0)
-                    {
-                        out.push(image.retain());
-                    }
+                {
+                    out.push(image.retain());
                 }
                 pictures(&child, out);
             }
