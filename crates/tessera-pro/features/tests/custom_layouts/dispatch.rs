@@ -55,6 +55,21 @@ fn custom_layout_diagnostics_follow_the_frames_sent_to_the_backend() {
     *fx.shared.inventory.lock().unwrap() = Some(inventory.clone());
     fx.session.handle(Input::Tick).result.unwrap();
     assert!(
+        fx.shared
+            .take()
+            .iter()
+            .any(|request| request == "geometry:1:0,0,300x450")
+    );
+    // The independent limit probe must land before a later displacement can diverge.
+    inventory.windows[0].frame = rect(0, 0, 300, 450);
+    inventory.windows[0].client = inventory.windows[0].frame;
+    *fx.shared.inventory.lock().unwrap() = Some(inventory.clone());
+    fx.session.handle(Input::Tick).result.unwrap();
+    inventory.windows[0].frame = rect(0, 0, 100, 100);
+    inventory.windows[0].client = inventory.windows[0].frame;
+    *fx.shared.inventory.lock().unwrap() = Some(inventory.clone());
+    fx.session.handle(Input::Tick).result.unwrap();
+    assert!(
         fx.session.divergences().is_empty(),
         "{:?}",
         fx.session.divergences()
@@ -63,7 +78,7 @@ fn custom_layout_diagnostics_follow_the_frames_sent_to_the_backend() {
     inventory.windows[0].frame = rect(50, 0, 100, 100);
     *fx.shared.inventory.lock().unwrap() = Some(inventory);
     fx.session.handle(Input::Tick).result.unwrap();
-    assert!(fx.session.divergences().iter().any(|d| d.window == WindowId::new(1) && matches!(d.kind, DivergenceKind::FrameMismatch { requested, .. } if requested == rect(0, 0, 100, 100))));
+    assert!(fx.session.divergences().iter().any(|d| d.window == WindowId::new(1) && matches!(d.kind, DivergenceKind::FrameMismatch { requested, .. } if requested == rect(0, 0, 100, 100))), "{:?}", fx.session.divergences());
 }
 
 impl LayoutEvaluator for FakeEvaluator {

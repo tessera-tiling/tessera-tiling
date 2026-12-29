@@ -102,12 +102,11 @@ impl Session {
             window.model.learned_maximum = (!limit.is_unknown()).then_some(limit);
         }
         if let Some(mut limit) = window.model.learned_minimum {
-            if limit.width != 0 && frame.width() < limit.width && !window.placement().is_tiled() {
+            if limit.width != 0 && frame.width() < limit.width {
                 limit.width = 0;
                 changed = true;
             }
-            if limit.height != 0 && frame.height() < limit.height && !window.placement().is_tiled()
-            {
+            if limit.height != 0 && frame.height() < limit.height {
                 limit.height = 0;
                 changed = true;
             }
@@ -139,6 +138,7 @@ impl Session {
             return;
         };
         if minimum.is_unknown() {
+            win.model.learned_minimum = None;
             return;
         }
         let mut entry = win.model.learned_minimum.unwrap_or_default();

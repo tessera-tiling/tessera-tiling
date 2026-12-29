@@ -294,11 +294,12 @@ impl RealizedStillArtwork for WinUiArtwork {
                     .sum::<u16>()
                     / 3;
             for c in [2, 1, 0] {
-                rgba.push(if alpha == 0 {
-                    0
-                } else {
-                    ((u16::from(b[c]) * 255 + alpha / 2) / alpha).min(255) as u8
-                });
+                rgba.push(
+                    ((u16::from(b[c]) * 255 + alpha / 2)
+                        .checked_div(alpha)
+                        .unwrap_or(0))
+                    .min(255) as u8,
+                );
             }
             rgba.push(alpha as u8);
         }

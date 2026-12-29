@@ -487,8 +487,10 @@ mod frame_tests {
         });
         let first = Image::from_rgba(1, 1, bytes);
         let retained = first.clone();
-        let mut state = State::default();
-        state.image = Some(first);
+        let mut state = State {
+            image: Some(first),
+            ..State::default()
+        };
         state.image = Some(Image::from_rgba(1, 1, vec![4, 5, 6, 255]));
         assert_eq!(
             drops.load(Ordering::SeqCst),
