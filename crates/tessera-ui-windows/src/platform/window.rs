@@ -375,6 +375,9 @@ unsafe extern "system" fn preferences_window_proc(
     data: usize,
 ) -> LRESULT {
     crate::peers::tree::picture_window_message(hwnd, msg, wparam.0);
+    if msg == WM_DPICHANGED {
+        send_to(data & 1 != 0, RemoteEvent::Scale);
+    }
     if data & PICTURE_OBSERVER_ONLY != 0 {
         if msg == WM_NCDESTROY {
             // SAFETY: this window is being destroyed and the subclass is still installed.
@@ -384,10 +387,6 @@ unsafe extern "system" fn preferences_window_proc(
         }
         // SAFETY: the observation-only subclass does not change the window's behavior.
         return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-    }
-    if msg == WM_DPICHANGED {
-        // The symbol images are part of the tree, so the window builds it again.
-        send_to(data != 0, RemoteEvent::Scale);
     }
     if data != 0 && msg != WM_NCDESTROY {
         if msg == WM_CLOSE {
