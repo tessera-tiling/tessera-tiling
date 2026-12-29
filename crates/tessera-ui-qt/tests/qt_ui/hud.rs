@@ -25,6 +25,27 @@ use tessera_ui_qt::palette;
 use tessera_ui_qt::peers::factory::QtFactory;
 use tessera_ui_qt::platform::shim::{self, Root};
 
+struct HudGuard(QtHud);
+
+impl HudGuard {
+    fn detached(timeout: std::time::Duration, localizer: std::sync::Arc<Localizer>, drawn: DrawnValues) -> Self {
+        Self(QtHud::detached(timeout, localizer, drawn))
+    }
+}
+
+impl std::ops::Deref for HudGuard {
+    type Target = QtHud;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for HudGuard {
+    fn drop(&mut self) {
+        self.0.destroy();
+    }
+}
+
 fn load_hud() -> Root {
     support::track(load(HUD_URL, &DrawnValues::DEFAULT))
         .unwrap_or_else(|| panic!("{HUD_URL} does not load"))
@@ -315,7 +336,7 @@ crate::support::qt_tests! {
         assert_eq!(root.text("hud", "swapCacheKey"), "");
         assert!(root.invoke("deleteLater"));
         shim::flush_deferred_deletes();
-        let hud = QtHud::detached(std::time::Duration::from_secs(15), std::sync::Arc::new(Localizer::with_locale("en")), DrawnValues::DEFAULT);
+        let hud = HudGuard::detached(std::time::Duration::from_secs(15), std::sync::Arc::new(Localizer::with_locale("en")), DrawnValues::DEFAULT);
         hud.place_within(work_area());
         hud.show(&tree);
         let root = support::track(hud.window_root()).expect("visible HUD");
@@ -373,10 +394,10 @@ crate::support::qt_tests! {
         use tessera_ui::hud::HudPictureSource;
         let mut notice = HudNotice::told(Level::Info, "Swap offer");
         notice.comparison = Some((HudPictureSource::BuiltIn(LayoutId::Tall), HudPictureSource::BuiltIn(LayoutId::Grid)));
-        let hud = QtHud::detached(std::time::Duration::from_secs(15), std::sync::Arc::new(Localizer::with_locale("en")), DrawnValues::DEFAULT);
+        let hud = HudGuard::detached(std::time::Duration::from_secs(15), std::sync::Arc::new(Localizer::with_locale("en")), DrawnValues::DEFAULT);
         hud.place_within(Rect::new(0, 0, 1120, 900).unwrap());
         hud.show(&Hud::tree(&notice));
-        let root = shim::top_window("hud").expect("visible HUD");
+        let root = support::track(hud.window_root()).expect("visible HUD");
         assert!(support::until(|| root.text_of("comparison-now", "imageReady").as_deref() == Some("true")));
         let key = root.text("hud", "swapCacheKey");
         assert!(root.set_text("hud", "lessMotion", "true"));
@@ -643,7 +664,7 @@ crate::support::qt_tests! {
     /// Without it the card starts as the core's timeline does.
     fn the_card_appears_at_once_when_the_system_asks_for_less_motion() {
         let drawn = DrawnValues::DEFAULT;
-        let hud = QtHud::detached(
+        let hud = HudGuard::detached(
             std::time::Duration::from_secs(5),
             std::sync::Arc::new(Localizer::with_locale("en")),
             drawn,
@@ -651,7 +672,7 @@ crate::support::qt_tests! {
         hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
         let show = || hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
         show();
-        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let root = support::track(hud.window_root()).expect("the HUD window is loaded");
         let first_frame = |less: bool| {
             assert!(root.set_text("hud", "lessMotion", &less.to_string()));
             show();
@@ -669,7 +690,7 @@ crate::support::qt_tests! {
     /// is the one of before. A black colour scheme asks for nothing.
     fn a_card_opens_with_the_contrast_that_is_asked_for() {
         let _pinned = PinnedScheme::new(true);
-        let hud = QtHud::detached(
+        let hud = HudGuard::detached(
             std::time::Duration::from_secs(5),
             std::sync::Arc::new(Localizer::with_locale("en")),
             DrawnValues::DEFAULT,
@@ -677,7 +698,7 @@ crate::support::qt_tests! {
         hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
         let show = || hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
         show();
-        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let root = support::track(hud.window_root()).expect("the HUD window is loaded");
         let card = || {
             show();
             (
@@ -821,7 +842,7 @@ crate::support::qt_tests! {
     /// word. The next card, news that is good, has no sign.
     fn a_failure_shows_a_sign_before_its_first_word() {
         let card = DrawnValues::DEFAULT.hud;
-        let hud = QtHud::detached(
+        let hud = HudGuard::detached(
             std::time::Duration::from_secs(5),
             std::sync::Arc::new(Localizer::with_locale("en")),
             DrawnValues::DEFAULT,
@@ -832,7 +853,7 @@ crate::support::qt_tests! {
             support::settle();
         };
         show("Tall", Level::Info);
-        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let root = support::track(hud.window_root()).expect("the HUD window is loaded");
         // The first frame of a card without motion is whole, so its colours are its own.
         assert!(root.set_text("hud", "lessMotion", "true"));
 
@@ -1069,7 +1090,7 @@ crate::support::qt_tests! {
             label: TextRef::verbatim(label),
             action,
         };
-        let hud = QtHud::detached(
+        let hud = HudGuard::detached(
             std::time::Duration::from_secs(5),
             std::sync::Arc::new(Localizer::with_locale("en")),
             DrawnValues::DEFAULT,
@@ -1083,7 +1104,7 @@ crate::support::qt_tests! {
         );
         hud.show(&Hud::tree(&card));
         support::settle();
-        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let root = support::track(hud.window_root()).expect("the HUD window is loaded");
         let below = |upper: &str, lower: &str| {
             root.number(lower, "y") - (root.number(upper, "y") + root.number(upper, "height"))
         };
