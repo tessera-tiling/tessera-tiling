@@ -338,7 +338,32 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
             let distance: u16 = (0..3).map(|c| u16::from(edge[c].abs_diff(inner[c]))).sum();
             assert!(
                 distance >= 12,
-                "{label}: no 1 px border: edge {edge:?}, inside {inner:?} ({chain:?})"
+                "{label}: no 1 px border: edge {edge:?}, second {second:?}, inside {inner:?}; distance {distance}, texture {w}x{h}, scale {}, bounds {:?}, neutral RGBA at (0,{mid_y}), (1,{mid_y}), (6,{mid_y}): {:?} ({chain:?})",
+                picture.scale_factor(),
+                picture.compute_bounds(&open.window),
+                {
+                    use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+                    use tessera_ui::preview::artwork::Playback;
+                    use tessera_ui::toolkit::drawn::DrawnValues;
+                    use tessera_ui::toolkit::id::{NodeId, Surface};
+                    let drawn = DrawnValues::DEFAULT.with_accent_in_force();
+                    spacing_preview(
+                        &NodeId::root(Surface::Preferences),
+                        spacing_of(&open.model),
+                        &drawn,
+                    )
+                    .preview
+                    .and_then(|frame| {
+                        frame.artwork(&drawn, false, false, w as f64, h as f64, Playback::Still)
+                    })
+                    .and_then(|frame| frame.raster(w as u32, h as u32))
+                    .map(|raster| {
+                        [0, 1, 6].map(|x| {
+                            let at = (mid_y * w + x) * 4;
+                            <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap()
+                        })
+                    })
+                }
             );
             assert!(
                 near(second, inner, 3),
