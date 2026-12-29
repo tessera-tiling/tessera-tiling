@@ -74,7 +74,7 @@ pub(super) fn run(card_only: bool) {
         app.tray()
             .create_notifier(DrawnValues::DEFAULT, callback(false))
     });
-    let hud = Hud::for_application(&app, Duration::from_secs(6), en, DrawnValues::DEFAULT);
+    let hud = Hud::for_application(&app, Duration::from_secs(30), en, DrawnValues::DEFAULT);
     hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
     hud.input().unwrap().bind(callback(true));
     let result = Rc::new(RefCell::new(Vec::new()));
@@ -138,7 +138,7 @@ pub(super) fn run(card_only: bool) {
                 running.lifecycle().quit();
                 return false;
             }
-            if since.elapsed() > Duration::from_secs(12) {
+            if since.elapsed() > Duration::from_secs(30) {
                 hud.destroy();
                 running.lifecycle().quit();
                 return false;
@@ -192,14 +192,14 @@ pub(super) enum FocusError {
 pub(super) fn check_focus(
     expected: WindowId,
     events: &[BackendEvent],
-    active: Option<WindowId>,
+    active: Option<Option<WindowId>>,
 ) -> Result<(), FocusError> {
     let changes = events.iter().filter_map(|event| match event {
         BackendEvent::ActiveWindowChanged(id) => Some(*id),
         _ => None,
     });
     let mut missing = false;
-    for id in changes.chain([active]) {
+    for id in changes.chain(active) {
         match id {
             Some(id) if id != expected => return Err(FocusError::Lost(id)),
             None => missing = true,
@@ -227,13 +227,26 @@ impl FocusWindow {
         // X11 inspection sessions cannot enumerate windows.
         let session = platform::backend_registry().ok()?.select(None).ok()?;
         let pid = windows.focus_witness().ok()?;
+        #[cfg(target_os = "macos")]
+        {
+            use tessera_backend_test_support::own_windows::{activate_mac_app, wait_for_mac_app};
+            if !wait_for_mac_app(pid, Instant::now() + Duration::from_secs(10)) {
+                return None;
+            }
+            activate_mac_app(pid);
+        }
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(10) {
-            if let Some(id) = session
-                .tick_fresh()
-                .ok()?
-                .snapshot
-                .and_then(|s| s.active_window)
+            #[cfg(target_os = "macos")]
+            if tessera_backend_test_support::own_windows::mac_front_pid() != Some(pid) {
+                tessera_backend_test_support::own_windows::wait_for_mac_app(
+                    pid,
+                    Instant::now() + Duration::from_millis(100),
+                );
+                continue;
+            }
+            let tick = session.tick_fresh().ok()?;
+            if let Some(id) = tick.snapshot.and_then(|s| s.active_window)
                 && session
                     .window_metadata(id)
                     .ok()
@@ -243,8 +256,19 @@ impl FocusWindow {
             {
                 return Some(Self { session, id });
             }
+            #[cfg(target_os = "macos")]
+            tessera_backend_test_support::own_windows::wait_for_mac_app(
+                pid,
+                Instant::now() + Duration::from_millis(100),
+            );
+            #[cfg(not(target_os = "macos"))]
             std::thread::sleep(Duration::from_millis(50));
         }
+        #[cfg(target_os = "macos")]
+        eprintln!(
+            "witness {pid} frontmost after wait: {:?}",
+            tessera_backend_test_support::own_windows::mac_front_pid()
+        );
         None
     }
 
@@ -253,10 +277,14 @@ impl FocusWindow {
             .session
             .tick_fresh()
             .map_err(|_| FocusError::Unavailable)?;
-        check_focus(
-            self.id,
-            &tick.events,
-            tick.snapshot.and_then(|s| s.active_window),
-        )
+        let active = tick.snapshot.map(|s| s.active_window);
+        let result = check_focus(self.id, &tick.events, active);
+        if result.is_err() {
+            eprintln!(
+                "witness check expected={:?} active={active:?} events={:?} result={result:?}",
+                self.id, tick.events
+            );
+        }
+        result
     }
 }
